@@ -1,83 +1,157 @@
-// Buildings from parts (src/render/props.ts), low-poly or voxel: one InstancedMesh per
-// kind, so the whole town is a handful of draw calls. Damage darkens a building toward
-// charred red. Lanterns on the keep, towers and gates light up at night.
+// Buildings from code-built models (src/render/city/buildings.ts), low-poly or voxel: one
+// InstancedMesh per model, so the whole town is a handful of draw calls. Houses pick one of
+// three variants and a quarter turn from their id; walls are a post plus an arm toward every
+// wall, gate or tower neighbour; a gate turns to its wall run. Damage darkens a building
+// toward charred red. Lanterns and lit windows glow at night.
 
 import * as THREE from 'three';
-import { BUILDINGS, TILE, type BuildingKind } from '../sim/config.ts';
-import type { SimState } from '../sim/types.ts';
-import { BUILDING_PARTS, buildGeometry, type Kit } from './props.ts';
+import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
+import type { Building, SimState } from '../sim/types.ts';
+import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
+import { buildGeometry, type Kit } from './props.ts';
 
-/** Lantern height per kind (top of the model). */
-const HEIGHT: Record<BuildingKind, number> = { keep: 6.8, house: 3, woodcutter: 2.4, quarry: 1.2, wall: 3.2, gate: 3.8, tower: 7.0 };
-
-const KINDS = Object.keys(BUILDING_PARTS) as BuildingKind[];
+const NAMES = Object.keys(MODELS) as ModelName[];
 const CHARRED = new THREE.Color(0x3a140c);
+const DEFENCE = new Set(['wall', 'gate', 'tower']);
+/** Neighbour offsets (grid x, grid y → world z) and the arm turn that points +x at them. */
+const DIRS: [number, number, number][] = [
+  [1, 0, 0],
+  [0, -1, Math.PI / 2],
+  [-1, 0, Math.PI],
+  [0, 1, -Math.PI / 2],
+];
 
 export interface TownView {
   update(state: SimState, daylight: number): void;
   setKit(kit: Kit): void;
-  /** Night glow points (lanterns), world positions, read by the glow layer. */
+  /** Night glow points (lanterns, lit windows), world positions, read by the glow layer. */
   lanternPoints: THREE.Vector3[];
+}
+
+interface Placed {
+  model: ModelName;
+  matrix: THREE.Matrix4;
+  building: Building;
 }
 
 export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): TownView {
   let kit = startKit;
-  const geos = new Map<BuildingKind, THREE.BufferGeometry>();
-  const geoFor = (k: BuildingKind): THREE.BufferGeometry => {
+  const geos = new Map<ModelName, THREE.BufferGeometry>();
+  const geoFor = (k: ModelName): THREE.BufferGeometry => {
     let g = geos.get(k);
     if (!g) {
-      g = buildGeometry(BUILDING_PARTS[k], kit);
+      g = buildGeometry(MODELS[k].parts, kit);
       geos.set(k, g);
     }
     return g;
   };
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const meshes = new Map<BuildingKind, THREE.InstancedMesh>();
-  const base = new Map<BuildingKind, THREE.Color>();
-  const capacity = new Map<BuildingKind, number>();
+  const meshes = new Map<ModelName, THREE.InstancedMesh>();
+  const capacity = new Map<ModelName, number>();
 
-  const makeMesh = (kind: BuildingKind, cap: number): THREE.InstancedMesh => {
-    const old = meshes.get(kind);
+  const makeMesh = (name: ModelName, cap: number): THREE.InstancedMesh => {
+    const old = meshes.get(name);
     if (old) {
       scene.remove(old);
       old.dispose();
     }
-    const mesh = new THREE.InstancedMesh(geoFor(kind), material, cap);
+    const mesh = new THREE.InstancedMesh(geoFor(name), material, cap);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
     mesh.setColorAt(0, new THREE.Color(0xffffff));
     scene.add(mesh);
-    meshes.set(kind, mesh);
-    capacity.set(kind, cap);
+    meshes.set(name, mesh);
+    capacity.set(name, cap);
     return mesh;
   };
-  for (const k of KINDS) {
-    base.set(k, new THREE.Color(0xffffff));
-    makeMesh(k, k === 'wall' ? 512 : 64);
-  }
+  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : 64);
 
-  const lanternGeo = new THREE.BoxGeometry(0.3, 0.4, 0.3);
+  const lanternGeo = new THREE.BoxGeometry(0.22, 0.28, 0.22);
   const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 1 });
-  const lanterns = new THREE.InstancedMesh(lanternGeo, lanternMat, 512);
+  const lanterns = new THREE.InstancedMesh(lanternGeo, lanternMat, 1024);
   lanterns.frustumCulled = false;
   lanterns.count = 0;
   scene.add(lanterns);
 
-  const m = new THREE.Matrix4();
-  const c = new THREE.Color();
+  let placed: Placed[] = [];
+  let lights: THREE.Vector3[] = [];
   let lastRev = -1;
   let lastState: SimState | null = null;
-
   const lanternPoints: THREE.Vector3[] = [];
-  const lanternAt = (x: number, y: number, z: number): void => {
-    m.makeTranslation(x, y, z);
-    lanterns.setMatrixAt(lantern, m);
-    (lanternPoints[lantern] ??= new THREE.Vector3()).set(x, y, z);
-    lantern++;
+  const c = new THREE.Color();
+  const v = new THREE.Vector3();
+
+  /** Where every model instance goes, from the building list (on a grid change only). */
+  const layout = (state: SimState): void => {
+    const occ = new Map<number, string>();
+    for (const b of state.buildings) if (DEFENCE.has(b.kind)) occ.set(b.y * GRID + b.x, b.kind);
+    const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
+    placed = [];
+    lights = [];
+    const put = (model: ModelName, b: Building, cx: number, cz: number, ry: number): void => {
+      const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, 0, cz);
+      placed.push({ model, matrix: m, building: b });
+      for (const l of MODELS[model].lights ?? []) lights.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
+    };
+    for (const b of state.buildings) {
+      const size = BUILDINGS[b.kind].size * TILE;
+      const cx = b.x * TILE + size / 2;
+      const cz = b.y * TILE + size / 2;
+      const turn = ((b.id * 2654435761) >>> 0) % 4;
+      switch (b.kind) {
+        case 'house':
+          put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
+          break;
+        case 'woodcutter':
+        case 'quarry':
+          put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          break;
+        case 'keep':
+          put('keep', b, cx, cz, 0);
+          break;
+        case 'gate': {
+          const ew = at(b.x - 1, b.y) || at(b.x + 1, b.y);
+          const ns = at(b.x, b.y - 1) || at(b.x, b.y + 1);
+          put('gate', b, cx, cz, !ew && ns ? Math.PI / 2 : 0);
+          break;
+        }
+        case 'wall':
+        case 'tower': {
+          put(b.kind === 'wall' ? 'wallCore' : 'tower', b, cx, cz, 0);
+          for (const [dx, dy, ry] of DIRS) {
+            const n = at(b.x + dx, b.y + dy);
+            if (!n) continue;
+            // A gate's piers reach its tile edge; a tower's drum does not, so arms bridge to both.
+            put('wallArm', b, cx, cz, ry);
+          }
+          break;
+        }
+      }
+    }
+    const counts = new Map<ModelName, number>();
+    for (const p of placed) counts.set(p.model, (counts.get(p.model) ?? 0) + 1);
+    for (const k of NAMES) {
+      const need = counts.get(k) ?? 0;
+      if (need > capacity.get(k)!) makeMesh(k, Math.max(need, capacity.get(k)! * 2));
+    }
+    const idx = new Map<ModelName, number>();
+    for (const p of placed) {
+      const i = idx.get(p.model) ?? 0;
+      idx.set(p.model, i + 1);
+      meshes.get(p.model)!.setMatrixAt(i, p.matrix);
+    }
+    for (const k of NAMES) {
+      const mesh = meshes.get(k)!;
+      mesh.count = idx.get(k) ?? 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    const lm = new THREE.Matrix4();
+    lanterns.count = Math.min(lights.length, 1024);
+    for (let i = 0; i < lanterns.count; i++) lanterns.setMatrixAt(i, lm.makeTranslation(lights[i]!.x, lights[i]!.y, lights[i]!.z));
+    lanterns.instanceMatrix.needsUpdate = true;
   };
-  let lantern = 0;
 
   return {
     lanternPoints,
@@ -86,59 +160,30 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       kit = next;
       for (const g of geos.values()) g.dispose();
       geos.clear();
-      for (const k of KINDS) meshes.get(k)!.geometry = geoFor(k);
+      for (const k of NAMES) meshes.get(k)!.geometry = geoFor(k);
     },
     update(state, daylight) {
-      const rebuild = state !== lastState || state.gridRev !== lastRev;
+      if (state !== lastState || state.gridRev !== lastRev) layout(state);
       lastState = state;
       lastRev = state.gridRev;
-      const counts = new Map<BuildingKind, number>();
-      for (const b of state.buildings) counts.set(b.kind, (counts.get(b.kind) ?? 0) + 1);
-      if (rebuild) {
-        for (const k of KINDS) {
-          const need = counts.get(k) ?? 0;
-          if (need > capacity.get(k)!) makeMesh(k, Math.max(need, capacity.get(k)! * 2));
-        }
+      const idx = new Map<ModelName, number>();
+      for (const p of placed) {
+        const i = idx.get(p.model) ?? 0;
+        idx.set(p.model, i + 1);
+        const hpFrac = p.building.hp / BUILDINGS[p.building.kind].hp;
+        c.setRGB(1, 1, 1).lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
+        meshes.get(p.model)!.setColorAt(i, c);
       }
-      const idx = new Map<BuildingKind, number>();
-      lantern = 0;
-      for (const b of state.buildings) {
-        const mesh = meshes.get(b.kind)!;
-        const i = idx.get(b.kind) ?? 0;
-        idx.set(b.kind, i + 1);
-        const size = BUILDINGS[b.kind].size * TILE;
-        const cx = b.x * TILE + size / 2;
-        const cz = b.y * TILE + size / 2;
-        if (rebuild) {
-          m.makeTranslation(cx, 0, cz);
-          mesh.setMatrixAt(i, m);
-        }
-        const hpFrac = b.hp / BUILDINGS[b.kind].hp;
-        c.copy(base.get(b.kind)!).lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
-        mesh.setColorAt(i, c);
-        // Lanterns: keep corners, tower tops, both sides of a gate.
-        if (daylight < 0.7 && lantern < 508) {
-          const h = HEIGHT[b.kind];
-          if (b.kind === 'keep') {
-            for (const [ox, oz] of [[-1.6, 2.6], [1.6, 2.6], [-1.6, -2.6], [1.6, -2.6]] as const) lanternAt(cx + ox, 3.2, cz + oz);
-          } else if (b.kind === 'tower') {
-            lanternAt(cx, h, cz);
-          } else if (b.kind === 'gate') {
-            lanternAt(cx - 0.8, h + 0.25, cz + 0.6);
-            lanternAt(cx + 0.8, h + 0.25, cz + 0.6);
-          }
-        }
-      }
-      for (const k of KINDS) {
+      for (const k of NAMES) {
         const mesh = meshes.get(k)!;
-        mesh.count = idx.get(k) ?? 0;
-        if (rebuild) mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
-      lanterns.count = lantern;
-      lanternPoints.length = lantern;
-      lanterns.instanceMatrix.needsUpdate = true;
+      // Lights show from dusk; the glow layer reads the points.
+      const on = daylight < 0.7;
+      lanterns.visible = on;
       lanternMat.opacity = Math.min(1, (0.7 - daylight) / 0.4);
+      lanternPoints.length = 0;
+      if (on) for (const l of lights) lanternPoints.push(v.copy(l).clone());
     },
   };
 }

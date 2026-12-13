@@ -111,6 +111,7 @@ startLoop(
     const dt = Math.min(0.1, frameTime);
     if (!paused) animTime += dt * speed;
     world.setClock(viewHour ?? hourOf(state.tick), seasonOf(state.tick));
+    world.setTown(state);
     tool.update();
     town.update(state, world.daylight);
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
@@ -186,7 +187,7 @@ window.__lanternfall = {
   },
   /** Render-only crowd: n characters in a block around (x, z), mixed clips. */
   crowdTest(n: number, opts: { kind?: Extra['kind']; x?: number; z?: number; spacing?: number } = {}) {
-    const kind = opts.kind ?? 'barbarian';
+    const kind = opts.kind ?? 'raider';
     const side = Math.ceil(Math.sqrt(n));
     const sp = opts.spacing ?? 1.6;
     const cx = opts.x ?? SPAN / 2;

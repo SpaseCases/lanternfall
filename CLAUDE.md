@@ -25,7 +25,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed.
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
-- `node tools/bake-characters.ts`: bakes the KayKit characters (needs `reference/packs/kaykit-adventurers`, gitignored) into `public/units/*.bin`, low-poly and voxel.
+- `node tools/bake-characters.ts [--only=raider]`: bakes the Quaternius cast (needs `reference/packs/quaternius/`, gitignored) into `public/units/*.bin`, low-poly and voxel; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
 - Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
@@ -54,11 +54,15 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/town.ts` | The scripted test town, and M2's siege layouts (closed, gap, double ring), for tests and tools |
 | `src/main.ts` | Wires sim, loop, renderer, camera, build tool, HUD; the dev hook |
 | `src/render/scene.ts` | Renderer, sun and moon by the clock, ground by season, forest, build grid lines |
-| `src/render/townView.ts`, `unitView.ts` | Buildings (from parts) and units as InstancedMeshes; villagers and raiders as animated crowds, render-only `extras` (knights); units interpolated between ticks |
+| `src/render/townView.ts`, `unitView.ts` | Buildings (one InstancedMesh per city model: house variants and turns, wall arms toward neighbours, gate turned to its run, night lanterns) and units as InstancedMeshes; villagers and raiders as animated crowds, render-only `extras` (knights); units interpolated between ticks |
 | `src/render/crowd.ts` | Reads baked character files; GPU skinning from a bone texture per instance (clip + start time in one vec4) |
-| `src/render/props.ts` | Buildings and trees as parts-as-data, built low-poly or as voxels |
+| `src/render/props.ts` | Parts-as-data geometry (box, cyl with taper, cone, roof, ico blob), built low-poly or as voxels |
+| `src/render/city/kit.ts`, `buildings.ts` | The city kit: palette, part helpers, small props (barrels, crates, fences, lantern posts); every building model (keep, wall core and arm, gate, tower, 3 houses, woodcutter, quarry) |
+| `src/render/city/nature.ts`, `ground.ts` | Pines, oaks, stumps, rocks, grass tufts; the ground texture (season grass, worn paths) and tuft and rock placement, repainted on a grid or season change |
 | `src/render/look.ts`, `gpuTimer.ts` | The four looks, the pixel pass (low-res target, colour steps, depth outlines), night glow sprites; GPU timer query |
-| `tools/bake-characters.ts` | GLB → crowd file bake (PNG decode, animation sampling, voxelizer) |
+| `tools/bake-characters.ts` | The cast (parts, colour ramps, gear) and bake runner; `--only=name`, `--kaykit` |
+| `tools/bake/` | `gltf.ts` (glTF/GLB, PNG, poses, clips), `crowdFile.ts` (format, voxelizer), `quaternius.ts` (parts → bind space, weld and simplify, retarget, skin check), `gear.ts` (code-built axe, hatchet, sword, shield, helm), `kaykit.ts` (M3 route) |
+| `tools/inspect-gltf.ts`, `tools/make-picker.ts` | Print a glTF's meshes, joints, clips; inline a shot folder's images into a self-contained `picker.html` |
 | `src/game/camera.ts`, `buildTool.ts`, `keys.ts` | Overhead camera; build tools and ghosts; held keys |
 | `src/core/` | Fixed-tick loop, settings, storage, right-drag orbit (copied from Park Laps) |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |

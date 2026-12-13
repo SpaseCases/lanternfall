@@ -1,0 +1,189 @@
+// Code-built gear for the crowd characters: axes, a sword, a heater shield and a great helm.
+// Each piece is built from three.js primitives in bind space, placed from the skeleton's own
+// joints (grip from the hand and thumb, shield on the outer forearm, helm fitted to the head's
+// vertices), and rides one bone rigidly.
+
+import * as THREE from 'three';
+
+export interface GearSpec {
+  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm';
+  /** Joint the piece rides (collapsed name). */
+  joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head';
+}
+
+export interface BodyFrame {
+  up: THREE.Vector3;
+  fwd: THREE.Vector3;
+  right: THREE.Vector3;
+  /** Bind-space position of a skeleton joint by name. */
+  joint: (name: string) => THREE.Vector3;
+  /** Bind-space vertices riding the Head bone. */
+  headPts: THREE.Vector3[];
+  /** Body height in file units. */
+  height: number;
+}
+
+export interface GearPart {
+  pos: number[];
+  nor: number[];
+  col: number[];
+  idx: number[];
+}
+
+type RGB = [number, number, number];
+const STEEL: RGB = [196, 202, 212];
+const STEEL_D: RGB = [120, 126, 136];
+const IRON: RGB = [92, 92, 98];
+const WOOD: RGB = [96, 64, 38];
+const WOOD_D: RGB = [58, 40, 26];
+const LEATHER: RGB = [70, 44, 28];
+const BLUE: RGB = [34, 60, 140];
+const CROSS: RGB = [222, 196, 96];
+const PLUME: RGB = [168, 28, 30];
+const SLIT: RGB = [18, 18, 22];
+
+/** Orthonormal axes: `a` kept, `b` made perpendicular to it, third = a × b. */
+function axes(a: THREE.Vector3, b: THREE.Vector3): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
+  const x = a.clone().normalize();
+  const y = b.clone().addScaledVector(x, -b.dot(x)).normalize();
+  return [x, y, new THREE.Vector3().crossVectors(x, y)];
+}
+
+class Builder {
+  out: GearPart = { pos: [], nor: [], col: [], idx: [] };
+  /** Local frame: X, Y, Z axes and origin in bind space. */
+  private m: THREE.Matrix4;
+  constructor(m: THREE.Matrix4) {
+    this.m = m;
+  }
+  add(geo: THREE.BufferGeometry, c: RGB, local = new THREE.Matrix4()): void {
+    const g = (geo.index ? geo.toNonIndexed() : geo).applyMatrix4(local).applyMatrix4(this.m);
+    g.computeVertexNormals();
+    const p = g.getAttribute('position');
+    const n = g.getAttribute('normal');
+    const base = this.out.pos.length / 3;
+    for (let i = 0; i < p.count; i++) {
+      this.out.pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      this.out.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      this.out.col.push(...c);
+      this.out.idx.push(base + i);
+    }
+  }
+  /** Box centred at (x, y, z) in the local frame. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, c: RGB): void {
+    this.add(new THREE.BoxGeometry(w, h, d), c, new THREE.Matrix4().makeTranslation(x, y, z));
+  }
+  /** Cylinder along local Y from y0 to y1. */
+  cyl(y0: number, y1: number, r: number, c: RGB, sides = 6, x = 0, z = 0): void {
+    this.add(new THREE.CylinderGeometry(r, r, y1 - y0, sides, 1), c, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z));
+  }
+}
+
+function frameMatrix(x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3, o: THREE.Vector3): THREE.Matrix4 {
+  return new THREE.Matrix4().makeBasis(x, y, z).setPosition(o);
+}
+
+/** Grip frame for a hand: Y along the held handle (thumb side), X toward the knuckles, Z palm-out. */
+function grip(f: BodyFrame, side: 'l' | 'r'): THREE.Matrix4 {
+  const h = f.joint(`hand_${side}`);
+  const knuckles = f.joint(`middle_01_${side}`).sub(h);
+  const thumb = f.joint(`thumb_01_${side}`).sub(h);
+  const [x, y] = axes(knuckles, thumb);
+  // Palm side: away from the back of the hand (bind pose has palms down).
+  let z = new THREE.Vector3().crossVectors(x, y);
+  const palm = f.up.clone().negate();
+  if (z.dot(palm) < 0) z = z.negate();
+  const o = h.clone().addScaledVector(x, knuckles.length() * 0.95).addScaledVector(z, knuckles.length() * 0.35);
+  return frameMatrix(x, y, z, o);
+}
+
+export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
+  const s = f.height / 1.8; // file units per metre of a 1.8 m figure
+  if (spec.kind === 'axe' || spec.kind === 'hatchet' || spec.kind === 'sword') {
+    const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
+    if (spec.kind === 'sword') {
+      b.cyl(-0.07 * s, 0.06 * s, 0.016 * s, LEATHER);
+      b.box(0, -0.085 * s, 0, 0.04 * s, 0.03 * s, 0.04 * s, STEEL_D); // pommel
+      b.box(0, 0.075 * s, 0, 0.2 * s, 0.025 * s, 0.035 * s, STEEL_D); // crossguard, along the knuckles
+      b.box(0, 0.47 * s, 0, 0.052 * s, 0.76 * s, 0.012 * s, STEEL); // blade
+      b.box(0, 0.87 * s, 0, 0.03 * s, 0.05 * s, 0.01 * s, STEEL); // tip
+    } else {
+      const k = spec.kind === 'axe' ? 1 : 0.7;
+      const top = 0.48 * s * k;
+      b.cyl(-0.13 * s * k, top + 0.03 * s, 0.018 * s, spec.kind === 'axe' ? WOOD_D : WOOD);
+      // Head: a wedge-ish blade toward the knuckles, a short spike behind.
+      const iron = spec.kind === 'axe' ? IRON : STEEL_D;
+      b.box(0.05 * s * k, top - 0.02 * s, 0, 0.1 * s * k, 0.08 * s * k, 0.022 * s, iron);
+      b.box(0.11 * s * k, top - 0.03 * s * k, 0, 0.05 * s * k, 0.17 * s * k, 0.014 * s, iron); // bearded edge
+      b.box(-0.04 * s * k, top - 0.01 * s, 0, 0.06 * s * k, 0.035 * s, 0.03 * s, iron);
+    }
+    return b.out;
+  }
+  if (spec.kind === 'shield') {
+    const elbow = f.joint('lowerarm_l');
+    const wrist = f.joint('hand_l');
+    const along = wrist.clone().sub(elbow);
+    const thumb = f.joint('thumb_01_l').sub(wrist);
+    // X along the forearm, Z out of the back of the forearm (palms down: up), Y toward the thumb.
+    const x = along.clone().normalize();
+    const zUp = f.up.clone().addScaledVector(x, -f.up.dot(x)).normalize();
+    const y0 = new THREE.Vector3().crossVectors(zUp, x);
+    const y = y0.dot(thumb) < 0 ? y0.negate() : y0;
+    const z = new THREE.Vector3().crossVectors(x, y);
+    const o = elbow.clone().addScaledVector(x, along.length() * 0.55).addScaledVector(z.dot(zUp) > 0 ? z : z.clone().negate(), 0.07 * s);
+    const zOut = z.dot(zUp) > 0 ? z : z.clone().negate();
+    const b = new Builder(frameMatrix(x, y, zOut, o));
+    // Heater outline in (width along the forearm, height toward the thumb).
+    const heater = (w: number, h: number): THREE.Shape => {
+      const sh = new THREE.Shape();
+      sh.moveTo(-w / 2, h * 0.42);
+      sh.lineTo(w / 2, h * 0.42);
+      sh.lineTo(w / 2, -h * 0.02);
+      sh.quadraticCurveTo(w * 0.45, -h * 0.38, 0, -h * 0.58);
+      sh.quadraticCurveTo(-w * 0.45, -h * 0.38, -w / 2, -h * 0.02);
+      sh.closePath();
+      return sh;
+    };
+    const ext = (sh: THREE.Shape, depth: number): THREE.BufferGeometry => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 3 });
+    // Shape X runs along the forearm, shape Y toward the thumb (the shield's top in guard).
+    const turn = new THREE.Matrix4();
+    b.add(ext(heater(0.5 * s, 0.64 * s), 0.03 * s), STEEL_D, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.015 * s)));
+    b.add(ext(heater(0.44 * s, 0.57 * s), 0.006 * s), BLUE, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.015 * s)));
+    b.add(new THREE.BoxGeometry(0.06 * s, 0.4 * s, 0.004 * s), CROSS, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.023 * s)));
+    b.add(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.004 * s), CROSS, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.08 * s, 0.023 * s)));
+    return b.out;
+  }
+  // Great helm fitted to the head's vertices.
+  const pts = f.headPts;
+  const head = f.joint('Head');
+  let top = -Infinity;
+  for (const p of pts) top = Math.max(top, p.clone().sub(head).dot(f.up));
+  const c = new THREE.Vector3();
+  let n = 0;
+  for (const p of pts) {
+    if (p.clone().sub(head).dot(f.up) > 0.02 * s) {
+      c.add(p);
+      n++;
+    }
+  }
+  c.divideScalar(Math.max(1, n));
+  c.addScaledVector(f.up, -c.clone().sub(head).dot(f.up)); // centre axis at the Head joint's height
+  let r = 0;
+  for (const p of pts) {
+    const d = p.clone().sub(c);
+    if (d.dot(f.up) < 0.01 * s) continue;
+    d.addScaledVector(f.up, -d.dot(f.up));
+    r = Math.max(r, d.length());
+  }
+  r *= 1.1;
+  const b = new Builder(frameMatrix(f.right, f.up, f.fwd, c));
+  const y0 = -0.035 * s;
+  const y1 = top + 0.01 * s - r * 0.35;
+  b.cyl(y0, y1, r, STEEL, 10);
+  b.add(new THREE.SphereGeometry(r, 10, 3, 0, Math.PI * 2, 0, Math.PI / 2), STEEL, new THREE.Matrix4().makeTranslation(0, y1, 0).multiply(new THREE.Matrix4().makeScale(1, 0.55, 1)));
+  const eye = y0 + (y1 - y0) * 0.62;
+  b.box(0, eye, r * 0.93, r * 1.3, 0.022 * s, r * 0.2, SLIT); // eye slit
+  b.box(0, (y0 + eye) / 2, r * 0.98, 0.016 * s, (eye - y0) * 0.8, 0.012 * s, STEEL_D); // nose ridge
+  b.box(0, y1 + r * 0.62, -r * 0.1, 0.03 * s, 0.09 * s, r * 1.5, PLUME); // crest
+  return b.out;
+}

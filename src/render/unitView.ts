@@ -9,7 +9,7 @@ import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData
 import type { Kit } from './props.ts';
 
 export interface Extra {
-  kind: 'knight' | 'barbarian' | 'villager';
+  kind: 'knight' | 'raider' | 'villager';
   x: number;
   z: number;
   yaw: number;
@@ -30,7 +30,7 @@ export interface UnitView {
   crowdTriangles(): number;
 }
 
-const CHARS = ['knight', 'barbarian', 'villager'] as const;
+const CHARS = ['knight', 'raider', 'villager'] as const;
 type Char = (typeof CHARS)[number];
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
@@ -49,7 +49,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
   const crowds = new Map<Char, Crowd>();
   const cache = new Map<string, CrowdData>();
-  const counts: Record<Char, number> = { knight: 0, barbarian: 0, villager: 0 };
+  const counts: Record<Char, number> = { knight: 0, raider: 0, villager: 0 };
   /** Per unit: current clip and when it started (anim seconds). */
   const clips = new Map<number, [number, number]>();
   const torchPoints: THREE.Vector3[] = [];
@@ -136,7 +136,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       let nl = 0;
       let nt = 0;
       counts.knight = 0;
-      counts.barbarian = 0;
+      counts.raider = 0;
       counts.villager = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
@@ -167,9 +167,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           rams.setMatrixAt(nm++, m);
         } else {
           const want = moving ? CLIP.run : CLIP.chop;
-          put('barbarian', m, want, clipFor(u.id, want, animTime, false), true);
+          put('raider', m, want, clipFor(u.id, want, animTime, false), true);
           if (torchesOn && u.id % 3 === 0) {
-            pos.set(x - Math.cos(yaw) * 0.6, 1.7, z + Math.sin(yaw) * 0.6);
+            pos.set(x - Math.cos(yaw) * 0.38, 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);
             (torchPoints[nt] ??= new THREE.Vector3()).set(pos.x, pos.y + 0.32, pos.z);
             torches.setMatrixAt(nt++, m);

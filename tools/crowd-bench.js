@@ -16,7 +16,7 @@ async () => {
   for (const look of looks) {
     await L.setLook(look);
     for (const n of counts) {
-      L.crowdTest(n, { kind: 'barbarian', spacing: 1.25 });
+      L.crowdTest(n, { kind: 'raider', spacing: 1.25 });
       await wait(1500);
       await wait(4500);
       const s = L.stats();

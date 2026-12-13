@@ -6,12 +6,16 @@ import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
 import { hash2 } from '../sim/rng.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
-import { TREE_CANOPY, TREE_TRUNK, buildGeometry, type Kit } from './props.ts';
+import type { SimState } from '../sim/types.ts';
+import { createGround } from './city/ground.ts';
+import { oakCrown, oakTrunk, pineCrown, pineTrunk, stump } from './city/nature.ts';
+import { buildGeometry, type Kit, type Part } from './props.ts';
 
 export const SPAN = GRID * TILE;
 
-const SEASON_GRASS: Record<Season, number> = { spring: 0x6f9f4a, summer: 0x7d9f45, autumn: 0x9c8a45, winter: 0xd5dadc };
-const SEASON_TREES: Record<Season, number> = { spring: 0x2f6a35, summer: 0x2c5f2e, autumn: 0x8a5a24, winter: 0x7c8f86 };
+const SEASON_PINES: Record<Season, number> = { spring: 0x2f6a35, summer: 0x2c5f2e, autumn: 0x31543a, winter: 0x3d5546 };
+/** Oaks go gold in autumn and bare in winter (crowns hidden). */
+const SEASON_OAKS: Record<Season, number> = { spring: 0x5d8f3a, summer: 0x4f7f33, autumn: 0xb5672a, winter: 0x000000 };
 
 export interface World {
   renderer: THREE.WebGLRenderer;
@@ -24,6 +28,8 @@ export interface World {
   setClock(hour: number, season: Season): void;
   resize(): void;
   setKit(kit: Kit): void;
+  /** The valley floor follows the town: worn paths, tufts and rocks (repaints on a grid change). */
+  setTown(state: SimState): void;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
   draw(look: LookName): number;
 }
@@ -59,18 +65,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   sun.target.position.set(SPAN / 2, 0, SPAN / 2);
   scene.add(sun, sun.target);
 
-  // The valley floor (the build area) and the wild around it.
-  // One texel per tile, a little brightness noise, so the grid reads in every look.
-  const tiles = new Uint8Array(GRID * GRID * 4);
-  for (let i = 0; i < GRID * GRID; i++) {
-    const v = Math.round(255 * (0.9 + hash2(i, 9) * 0.1));
-    tiles.set([v, v, Math.round(v * 0.97), 255], i * 4);
-  }
-  const tileTex = new THREE.DataTexture(tiles, GRID, GRID);
-  tileTex.magFilter = THREE.NearestFilter;
-  tileTex.colorSpace = THREE.SRGBColorSpace;
-  tileTex.needsUpdate = true;
-  const groundMat = new THREE.MeshLambertMaterial({ color: SEASON_GRASS.spring, map: tileTex });
+  // The valley floor (the build area) and the wild around it. The ground texture carries the
+  // season's grass and the worn paths (src/render/city/ground.ts).
+  const floor = createGround(scene);
+  const groundMat = new THREE.MeshLambertMaterial({ map: floor.texture });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(SPAN / 2, 0, SPAN / 2);
@@ -83,29 +81,59 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   wild.receiveShadow = true;
   scene.add(wild);
 
-  // Decorative forest outside the valley (a stateless hash, so the sim's random isn't touched).
-  const treeMat = new THREE.MeshLambertMaterial({ color: SEASON_TREES.spring, vertexColors: true, flatShading: true });
+  // Decorative forest outside the valley (a stateless hash, so the sim's random isn't touched):
+  // pines, oaks and the odd stump. Crowns are tinted by season; trunks keep their colours.
+  const crownMat = new THREE.MeshLambertMaterial({ color: SEASON_PINES.spring, vertexColors: true, flatShading: true });
+  const oakMat = new THREE.MeshLambertMaterial({ color: SEASON_OAKS.spring, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const TREES = 700;
-  const trees = new THREE.InstancedMesh(buildGeometry(TREE_CANOPY, 'smooth'), treeMat, TREES);
-  const trunks = new THREE.InstancedMesh(buildGeometry(TREE_TRUNK, 'smooth'), trunkMat, TREES);
-  const m = new THREE.Matrix4();
-  let n = 0;
-  for (let i = 0; n < TREES && i < TREES * 4; i++) {
-    const x = -90 + hash2(i, 1) * (SPAN + 180);
-    const z = -90 + hash2(i, 2) * (SPAN + 180);
-    if (x > -6 && x < SPAN + 6 && z > -6 && z < SPAN + 6) continue;
-    const s = 0.7 + hash2(i, 3) * 0.8;
-    m.makeScale(s, s * (0.8 + hash2(i, 4) * 0.5), s).setPosition(x, 0, z);
-    trees.setMatrixAt(n, m);
-    trunks.setMatrixAt(n++, m);
+  const forestParts: [() => Part[], THREE.Material][] = [
+    [pineCrown, crownMat],
+    [pineTrunk, trunkMat],
+    [oakCrown, oakMat],
+    [oakTrunk, trunkMat],
+    [stump, trunkMat],
+  ];
+  const TREES = 760;
+  const forest = forestParts.map(([parts, mat]) => {
+    const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, TREES);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  });
+  const [pines, pineTrunks, oaks, oakTrunks, stumps] = forest as [THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh];
+  {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const p = new THREE.Vector3();
+    const sv = new THREE.Vector3();
+    const put = (mesh: THREE.InstancedMesh): void => {
+      mesh.setMatrixAt(mesh.count++, m);
+    };
+    let n = 0;
+    for (let i = 0; n < TREES && i < TREES * 4; i++) {
+      const x = -90 + hash2(i, 1) * (SPAN + 180);
+      const z = -90 + hash2(i, 2) * (SPAN + 180);
+      if (x > -5 && x < SPAN + 5 && z > -5 && z < SPAN + 5) continue;
+      n++;
+      const s = 0.75 + hash2(i, 3) * 0.7;
+      q.setFromAxisAngle(up, hash2(i, 5) * Math.PI * 2);
+      m.compose(p.set(x, 0, z), q, sv.set(s, s * (0.85 + hash2(i, 4) * 0.4), s));
+      // Oaks in loose groves (a coarse hash), pines elsewhere; stumps near the valley edge.
+      const edge = Math.min(Math.abs(x), Math.abs(z), Math.abs(SPAN - x), Math.abs(SPAN - z));
+      const kind = hash2(i, 6);
+      if (edge < 14 && kind < 0.12) put(stumps);
+      else if (hash2(Math.floor(x / 24) * 97 + Math.floor(z / 24), 7) < 0.35 ? kind < 0.75 : kind < 0.15) {
+        put(oaks);
+        put(oakTrunks);
+      } else {
+        put(pines);
+        put(pineTrunks);
+      }
+    }
   }
-  trees.count = n;
-  trunks.count = n;
-  trees.castShadow = true;
-  trunks.castShadow = true;
-  trees.receiveShadow = true;
-  scene.add(trees, trunks);
 
   // Build grid lines, shown while a build tool is picked.
   const pts: number[] = [];
@@ -128,6 +156,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const MOON = new THREE.Color(0x9fb4ff);
   const sky = new THREE.Color();
   let lastSeason: Season | null = null;
+  let season_: Season = 'spring';
 
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
@@ -148,23 +177,30 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         sun.color.copy(MOON);
         sun.intensity = 0.95;
       }
-      hemi.intensity = 0.85 + 0.4 * day;
-      hemi.color.setHex(0xcfe2ff).lerp(new THREE.Color(0x30446e), 1 - day);
+      // Night keeps a cool ambient lift so dark stone and dark cloaks still read (M3b QA).
+      hemi.intensity = 1.05 + 0.2 * day;
+      hemi.color.setHex(0xcfe2ff).lerp(new THREE.Color(0x3d5688), 1 - day);
       sky.copy(NIGHT_SKY).lerp(DAY_SKY, day).lerp(DUSK_SKY, dusk * 0.45);
       (scene.background as THREE.Color).copy(sky);
       (scene.fog as THREE.Fog).color.copy(sky);
       if (season !== lastSeason) {
         lastSeason = season;
-        groundMat.color.setHex(SEASON_GRASS[season]);
-        treeMat.color.setHex(SEASON_TREES[season]);
+        season_ = season;
+        crownMat.color.setHex(SEASON_PINES[season]);
+        oakMat.color.setHex(SEASON_OAKS[season]);
+        oaks.visible = season !== 'winter';
         wildMat.color.setHex(season === 'winter' ? 0xc2c9cc : 0x4d6b3a);
       }
     },
     setKit(kit) {
-      trees.geometry.dispose();
-      trunks.geometry.dispose();
-      trees.geometry = buildGeometry(TREE_CANOPY, kit, 0.3);
-      trunks.geometry = buildGeometry(TREE_TRUNK, kit, 0.3);
+      forest.forEach((mesh, i) => {
+        mesh.geometry.dispose();
+        mesh.geometry = buildGeometry(forestParts[i]![0](), kit, 0.3);
+      });
+      floor.setKit(kit);
+    },
+    setTown(state) {
+      floor.update(state, season_);
     },
     draw(look) {
       renderer.info.reset();
