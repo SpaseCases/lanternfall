@@ -4,3 +4,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 
 | Date | Who | Comment (their words) | Root cause | Milestone |
 |---|---|---|---|---|
+| 2026-12-13 | Owner | "i would prefer differnt raider models. Darker, less cartoon" | KayKit Adventurers are chibi (big heads) in bright colours | Open: source to be decided |
