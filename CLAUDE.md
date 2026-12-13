@@ -20,7 +20,12 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized. No accounts and no online play in v1.
 
 ## Commands
-(filled in by M1: dev, preview, test (quiet reporter), headless check tools)
+- `npm run dev`: dev server. `npm run build` then `npm run preview`: the production build, for every performance check. `.claude/launch.json` has both (dev 5180, preview 4180).
+- `npm test`: Node's test runner with the dot reporter, so it prints only failures. Node 24 runs the `.ts` files directly (type stripping: import with `.ts` extensions, no enums).
+- `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
+- `node tools/headless-raid.ts [seeds=20] [size=12] [--night]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`. `?seed=N` in the URL fixes the town's seed.
+- Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
 - Commit at the end of each milestone. **Ask the owner before any push or deploy.**
@@ -28,6 +33,28 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Code map
 (add a row per file as the code grows; mark any file over ~400 lines "read by range")
+
+| File | What it is |
+|---|---|
+| `src/sim/config.ts` | Every tuning number: tick, grid, day length, building stats and costs, raider, tower, raid schedule (`raidPlan`) |
+| `src/sim/types.ts` | The state shape (`SimState`, `Building`, `Unit`, `UnitInput`, `Command`) |
+| `src/sim/state.ts` | `createState(seed)`, add/remove buildings and units, `emit` events |
+| `src/sim/sim.ts` | `step(state, commands)`: one tick; `applyCommands` (also used while paused) |
+| `src/sim/build.ts` | Place, drag-wall, gate, demolish; `buildProblem`, `wallPlan` (the ghost reads these) |
+| `src/sim/units.ts` | Villager and raider brains, `applyInput` (the one move/attack step), job assignment, `breakCost` |
+| `src/sim/field.ts` | Dijkstra distance fields for raiders and villagers, cached per `gridRev` (M2 replaces the raider one) |
+| `src/sim/combat.ts` | Building damage, towers, arrows |
+| `src/sim/raids.ts` | The raid schedule and spawning a band at an edge |
+| `src/sim/clock.ts`, `grid.ts`, `rng.ts`, `hash.ts` | Time of day and season; tile helpers; seeded random; state hash |
+| `src/sim/town.ts` | The scripted test town for tests and tools |
+| `src/main.ts` | Wires sim, loop, renderer, camera, build tool, HUD; the dev hook |
+| `src/render/scene.ts` | Renderer, sun and moon by the clock, ground by season, forest, build grid lines |
+| `src/render/townView.ts`, `unitView.ts` | Buildings and units as InstancedMeshes; units interpolated between ticks |
+| `src/game/camera.ts`, `buildTool.ts`, `keys.ts` | Overhead camera; build tools and ghosts; held keys |
+| `src/core/` | Fixed-tick loop, settings, storage, right-drag orbit (copied from Park Laps) |
+| `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |
+| `test/sim.test.ts` | All sim tests, including the purity scan |
+| `tools/headless-raid.ts` | Headless raid runner over seeds |
 
 # Compact instructions
 When compacting, keep: the current milestone number and its notes file path, the files being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.

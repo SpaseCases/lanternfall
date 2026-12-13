@@ -1,0 +1,77 @@
+// Damage to buildings, archer towers and their arrows.
+
+import { DT, TOWER } from './config.ts';
+import { buildingCentre } from './grid.ts';
+import { emit, removeBuilding } from './state.ts';
+import type { Building, SimState, Unit } from './types.ts';
+
+const NAMES: Record<Building['kind'], string> = {
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry',
+  wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower',
+};
+
+export function damageBuilding(s: SimState, b: Building, dmg: number): void {
+  if (b.hp <= 0) return;
+  b.hp -= dmg;
+  if (b.hp > 0) return;
+  b.hp = 0;
+  s.stats.buildingsLost++;
+  if (b.kind === 'keep') {
+    s.outcome = 'lost';
+    emit(s, 'keepFallen', 'The keep has fallen.');
+    return;
+  }
+  removeBuilding(s, b);
+  emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
+}
+
+/** Towers pick the nearest raider in range (ties go to the lower id) and loose an arrow. */
+export function stepTowers(s: SimState): void {
+  const r2 = TOWER.range * TOWER.range;
+  for (const b of s.buildings) {
+    if (b.kind !== 'tower') continue;
+    if (b.cooldown > 0) {
+      b.cooldown--;
+      continue;
+    }
+    const c = buildingCentre(b);
+    let best: Unit | null = null;
+    let bestD = r2;
+    for (const u of s.units) {
+      if (u.kind !== 'raider' || u.hp <= 0) continue;
+      const dx = u.x - c.x;
+      const dz = u.z - c.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD || (d === bestD && best && u.id < best.id)) {
+        bestD = d;
+        best = u;
+      }
+    }
+    if (!best) continue;
+    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((TOWER.range * 2) / TOWER.arrowSpeed / DT) });
+    b.cooldown = TOWER.reloadTicks;
+  }
+}
+
+/** Arrows home in on their target and hit when they reach it. */
+export function stepArrows(s: SimState): void {
+  const step = TOWER.arrowSpeed * DT;
+  const keep: typeof s.arrows = [];
+  for (const a of s.arrows) {
+    const t = s.units.find((u) => u.id === a.target && u.hp > 0);
+    if (!t || --a.ttl <= 0) continue;
+    const dx = t.x - a.x;
+    const dy = 1.2 - a.y;
+    const dz = t.z - a.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d <= step) {
+      t.hp -= TOWER.damage;
+      continue;
+    }
+    a.x += (dx / d) * step;
+    a.y += (dy / d) * step;
+    a.z += (dz / d) * step;
+    keep.push(a);
+  }
+  s.arrows = keep;
+}

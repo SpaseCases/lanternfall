@@ -48,3 +48,6 @@ Picked from: Marchhold, Hearthwall, Frontier Keep, Emberwatch, Thornmarch, Harro
 
 ## 2026-12-13 · ☁ milestones go to Duet
 The owner has free Duet credits. Duet runs Claude Code with the owner's skills and returns a GitHub branch and PR. Milestones are flagged ☁ cloud, ☁ build / 🖥 check, or 🖥 PC only (rules in `game-design` `workflow.md` section 3a). The PC session writes each ☁ milestone's notes, answers its questions, reviews and merges its PR.
+
+## 2026-12-13 · M1 controls and grid: 30 Hz tick, 2 m square tiles, drag-line walls, WASD + right-drag camera
+Answered at the start of Milestone 1. Tick: the owner said "30hz unless the computer can handle more". A deterministic sim needs one fixed rate on every machine, so it's 30 Hz now and M3/M4 raise it if the Neo stand-in has headroom. Dropped: hex tiles, free placement, one-segment-at-a-time walls, edge-scroll camera.

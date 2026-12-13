@@ -1,0 +1,89 @@
+// A fresh town: the keep in the middle of an empty valley, a few villagers.
+
+import { BUILDINGS, GRID, SIM_VERSION, START, TILE, type BuildingKind } from './config.ts';
+import { tileIndex } from './grid.ts';
+import { randRange } from './rng.ts';
+import type { Building, EventType, SimState, Unit } from './types.ts';
+
+export const EVENT_KEEP = 30;
+
+export function createState(seed: number): SimState {
+  const s: SimState = {
+    version: SIM_VERSION,
+    seed,
+    tick: 0,
+    rng: (Math.imul(seed | 0, 2654435761) ^ 0x9e3779b9) >>> 0,
+    nextId: 1,
+    grid: new Array<number>(GRID * GRID).fill(0),
+    gridRev: 0,
+    wood: START.wood,
+    stone: START.stone,
+    buildings: [],
+    units: [],
+    arrows: [],
+    raids: [],
+    nextRaid: 0,
+    spawnTimer: 0,
+    events: [],
+    eventSeq: 0,
+    outcome: 'playing',
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0 },
+  };
+  const k = Math.floor(GRID / 2) - 1;
+  addBuilding(s, 'keep', k, k);
+  for (let i = 0; i < START.villagers; i++) addVillager(s);
+  return s;
+}
+
+/** Places a building with no checks (callers check). */
+export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number): Building {
+  const b: Building = { id: s.nextId++, kind, x, y, hp: BUILDINGS[kind].hp, workers: [], cooldown: 0 };
+  s.buildings.push(b);
+  const size = BUILDINGS[kind].size;
+  for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;
+  s.gridRev++;
+  return b;
+}
+
+export function removeBuilding(s: SimState, b: Building): void {
+  const size = BUILDINGS[b.kind].size;
+  for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(b.x + dx, b.y + dy)] = 0;
+  s.buildings = s.buildings.filter((o) => o.id !== b.id);
+  for (const u of s.units) {
+    if (u.job === b.id) {
+      u.job = -1;
+      if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
+    }
+  }
+  s.gridRev++;
+}
+
+function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: number): Unit {
+  return {
+    id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
+    ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, raid: -1,
+  };
+}
+
+export function addVillager(s: SimState): Unit {
+  const keep = s.buildings.find((b) => b.kind === 'keep')!;
+  // Step out of the keep's south door.
+  const x = (keep.x + 1.5) * TILE + randRange(s, -1.5, 1.5);
+  const z = (keep.y + 3.4) * TILE + randRange(s, 0, 1);
+  const u = blankUnit(s, 'villager', x, z, 20);
+  s.units.push(u);
+  return u;
+}
+
+export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number): Unit {
+  const u = blankUnit(s, 'raider', x, z, hp);
+  u.raid = raid;
+  s.units.push(u);
+  return u;
+}
+
+export function emit(s: SimState, type: EventType, msg: string): void {
+  s.events.push({ seq: ++s.eventSeq, tick: s.tick, type, msg });
+  if (s.events.length > EVENT_KEEP) s.events.shift();
+}

@@ -106,7 +106,7 @@ One milestone = one fresh session under about 300K context, ending in a check th
 
 | # | Milestone | Done when | Model | Where |
 |---|---|---|---|---|
-| 1 | **Greybox core loop:** flat valley, keep, grid build (house, woodcutter, quarry, wall segment, gate, archer tower), villagers carry wood and stone, one season and day/night cycle, raiders by day and night that path to the keep, hit a wall segment and get shot by archers. Real overhead camera. Base pieces copied in. | Tests pass (incl. sim purity); headless run of one raid is deterministic over seeds; plays in the browser at 60 fps on the stand-in. Owner playtest: build a wall, survive one day raid and one night raid. | Opus 5.5 high | 🖥 PC only |
+| 1 ✅ | **Greybox core loop:** flat valley, keep, grid build (house, woodcutter, quarry, wall segment, gate, archer tower), villagers carry wood and stone, one season and day/night cycle, raiders by day and night that path to the keep, hit a wall segment and get shot by archers. Real overhead camera. Base pieces copied in. | Tests pass (incl. sim purity); headless run of one raid is deterministic over seeds; plays in the browser at 60 fps on the stand-in. Owner playtest: build a wall, survive one day raid and one night raid. | Opus 5.5 high | 🖥 PC only |
 | 2 | **Spike: siege pathing.** Flow fields over the town grid, walls and gates as costly-but-breakable, rebuilt on breach; rams target gates, others pick the cheapest way in. | Headless siege check: N attackers vs 3 wall layouts, each reaches the keep or breaches where expected; rebuild time on breach under budget; numbers in notes. | Opus 5.5 high | ☁ cloud |
 | 3 | **Spike: the look and the crowd.** Same greybox scene in 2–3 styles (pixelated 3D, voxel, low-poly) with animated CC0 soldiers (instanced), frame times measured for each on the stand-in; find out which browser the school Macs use. | A table of frame time against unit count per style; screenshots at Neo size; the crowd budget written into this doc. **Owner picks the style.** | Opus 5.5 high | 🖥 PC only |
 | 4 | **Spike: the general.** First person in the greybox: sword or axe with shield, bow, swap; hit feedback; switch in and out of the overhead view mid-raid. | Plays at 60 fps; switching keeps the sim identical (state hash test). Owner playtest: fight 10 raiders with each weapon; report what feels floaty or unfair. | Opus 5.5 high | 🖥 PC only |
@@ -132,5 +132,5 @@ If a milestone looks bigger than one session when it starts, split it (for examp
 
 ## Owner playtests (oldest first)
 
-- (none yet)
+- M1 (2026-12-13): build a wall ring with a gate and two towers, survive the day raid and the night raid. Report camera feel, wall placing, night readability.
 - Pending, whenever they arrive: re-measure frame times on a real MacBook Neo.
