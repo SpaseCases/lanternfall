@@ -54,3 +54,9 @@ Answered at the start of Milestone 1. Tick: the owner said "30hz unless the comp
 
 ## 2026-12-13 · M2 siege pathing: weak spots, a test ram, crowd spreading
 The owner's picks: raiders cost a wall by its current hp (fields rebuilt at most every 0.5 s), so damaged sections draw the band; M2 includes a greybox ram that targets gates only, to prove that rule before M8; raiders push apart (spatial hash) so a band spreads along a wall.
+
+## 2026-12-13 · M2 build choices (Duet): costed hp in the state, a breach-spread rule, collision for attackers
+- **The hp that paths see lives in the state.** Each building has `pathHp`, copied from `hp` every 0.5 s of sim time (on ticks that are a multiple of 15), and `pathRev` counts the copies. Keeping it in the cache instead would have made a saved and reloaded town path differently for up to 0.5 s. A breach (a building gone, `gridRev`) rebuilds the fields at once. This bumps the save to version 2, with `src/sim/migrate.ts` and a test.
+- **Breach spread.** A raider standing at a wall hits it if breaking through there costs at most 6 tiles of walking more than the band's best way in (`BREACH_SPREAD`). With crowding, that's what makes a band work a stretch of wall. It only matters at walls, since anywhere else going round is far cheaper than breaking through. Dropped: one queue at a single segment (that's what M1 did).
+- **The test ram** goes through open ground and gates only, hits gates only, and stops beside the keep without hitting it. With no gate it waits outside. It takes a gap if that's a shorter way in than breaking a gate (about 7 tiles of walking). Towers shoot it, and it counts toward the raid.
+- **Attackers can't step onto a building's tile.** They slide along walls one axis at a time. Villagers still walk into the keep, their workplace and gates.

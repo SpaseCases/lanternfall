@@ -2,19 +2,13 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BUILDINGS, DT, JOBS, RAIDER, STEP_COST, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
-import { UNREACHABLE, NEIGHBOURS, raiderField, villagerField } from './field.ts';
+import { BREACH_SPREAD, BUILDINGS, CROWD, DT, JOBS, RAIDER, RAM, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
+import { NEIGHBOURS, UNREACHABLE, buildingById, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
-
-/** How many tenths-of-a-tile a raider would walk in the time it takes to break `b`. */
-export function breakCost(b: Building): number {
-  const seconds = (BUILDINGS[b.kind].hp / RAIDER.damage) * (RAIDER.attackTicks / TICK_HZ);
-  return Math.round(((seconds * RAIDER.speed) / TILE) * STEP_COST);
-}
 
 function towards(u: Unit, x: number, z: number): UnitInput {
   const dx = x - u.x;
@@ -25,56 +19,105 @@ function towards(u: Unit, x: number, z: number): UnitInput {
   return { mx: (dx / d) * k, mz: (dz / d) * k, attack: -1 };
 }
 
+function tileOf(u: Unit): number {
+  return tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+}
+
+/** Adds a crowding push to an input (applyInput clamps the length). */
+function pushed(input: UnitInput, px: number, pz: number): UnitInput {
+  if (px === 0 && pz === 0) return input;
+  const w = input.attack >= 0 ? CROWD.pushWhileAttacking : CROWD.push;
+  return { mx: input.mx + px * w, mz: input.mz + pz * w, attack: input.attack };
+}
+
 /**
- * The best next tile from where the unit stands on a field: the neighbour
- * with the lowest (step cost + its field value), or -1 if nothing is reachable.
+ * Raiders follow the shared flow field to the keep. A building on the way
+ * gets attacked when it's in reach. A raider standing at a wall also hits
+ * it if breaking through here costs no more than BREACH_SPREAD over the
+ * band's best way in, so a band works a stretch of wall, not one segment.
  */
-function nextTile(u: Unit, field: Float64Array, enter: (t: number) => number, corner: (t: number) => boolean): number {
-  const tx = tileOfMetres(u.x);
-  const ty = tileOfMetres(u.z);
+export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0): UnitInput {
+  const f = raiderField(s);
+  if (!f) return IDLE;
+  const t = tileOf(u);
+  let n = f.next[t]!;
+  let attack: Building | null = null;
+  if (nearBuilding(s, t)) {
+    const pick = pickAtWall(s, u, f, t);
+    n = pick.n;
+    attack = pick.attack;
+  }
+  if (n < 0 && !attack) return pushed(IDLE, px, pz);
+  if (!attack && s.grid[n]) {
+    const b = buildingById(s, s.grid[n]!);
+    if (b && distToBuilding(b, u.x, u.z) <= RAIDER.reach) attack = b;
+  }
+  if (attack) return pushed({ mx: 0, mz: 0, attack: attack.id }, px, pz);
+  const nx = n % GRID;
+  const ny = (n - nx) / GRID;
+  return pushed(towards(u, tileCentre(nx) + u.ox, tileCentre(ny) + u.oz), px, pz);
+}
+
+function nearBuilding(s: SimState, t: number): boolean {
+  const tx = t % GRID;
+  const ty = (t - tx) / GRID;
+  for (const [dx, dy] of NEIGHBOURS) {
+    const nx = tx + dx;
+    const ny = ty + dy;
+    if (nx >= 0 && ny >= 0 && nx < GRID && ny < GRID && s.grid[ny * GRID + nx]) return true;
+  }
+  return false;
+}
+
+/** The best next tile, plus a building in reach that's close enough in cost to hit instead. */
+function pickAtWall(s: SimState, u: Unit, f: FlowField, t: number): { n: number; attack: Building | null } {
+  const tx = t % GRID;
+  const ty = (t - tx) / GRID;
   let best = -1;
   let bestCost = UNREACHABLE;
+  let wall: Building | null = null;
+  let wallCost = UNREACHABLE;
   for (const [dx, dy, mul] of NEIGHBOURS) {
     const nx = tx + dx;
     const ny = ty + dy;
     if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-    if (dx !== 0 && dy !== 0 && (corner(tileIndex(nx, ty)) || corner(tileIndex(tx, ny)))) continue;
-    const n = tileIndex(nx, ny);
-    const e = enter(n);
-    if (e < 0 || field[n]! >= UNREACHABLE) continue;
-    const c = (e * mul) / 10 + field[n]!;
+    if (dx !== 0 && dy !== 0 && (f.solid[ny * GRID + tx] || f.solid[ty * GRID + nx])) continue;
+    const nb = ny * GRID + nx;
+    const e = f.cost[nb]!;
+    if (e < 0 || f.dist[nb]! >= UNREACHABLE) continue;
+    const c = e * (mul / 10) + f.dist[nb]!;
     if (c < bestCost) {
       bestCost = c;
-      best = n;
+      best = nb;
+    }
+    const id = s.grid[nb]!;
+    if (id && c < wallCost) {
+      const b = buildingById(s, id);
+      if (b && distToBuilding(b, u.x, u.z) <= RAIDER.reach) {
+        wall = b;
+        wallCost = c;
+      }
     }
   }
-  return best;
+  if (wall && wallCost <= bestCost + BREACH_SPREAD) return { n: best, attack: wall };
+  return { n: best, attack: null };
 }
 
-export function raiderBrain(s: SimState, u: Unit): UnitInput {
-  const keep = keepOf(s);
-  if (!keep) return IDLE;
-  const field = raiderField(s, keep, breakCost);
-  const byTile = (t: number): Building | null => {
-    const id = s.grid[t]!;
-    return id ? findBuilding(s, id) : null;
-  };
-  const n = nextTile(
-    u, field,
-    (t) => {
-      const b = byTile(t);
-      return b ? STEP_COST + breakCost(b) : STEP_COST;
-    },
-    (t) => s.grid[t]! !== 0,
-  );
+/** The test ram rolls to the keep through open ground and gates, and only ever hits gates. */
+export function ramBrain(s: SimState, u: Unit): UnitInput {
+  const f = ramField(s);
+  if (!f) return IDLE;
+  const n = f.next[tileOf(u)]!;
   if (n < 0) return IDLE;
-  const target = byTile(n);
-  if (target) {
-    if (distToBuilding(target, u.x, u.z) <= RAIDER.reach) return { mx: 0, mz: 0, attack: target.id };
+  const id = s.grid[n]!;
+  if (id) {
+    const b = buildingById(s, id);
+    if (!b || b.kind !== 'gate') return IDLE; // at the keep: nothing left for it to hit
+    if (distToBuilding(b, u.x, u.z) <= RAM.reach) return { mx: 0, mz: 0, attack: b.id };
   }
   const nx = n % GRID;
   const ny = (n - nx) / GRID;
-  return towards(u, tileCentre(nx) + u.ox, tileCentre(ny) + u.oz);
+  return towards(u, tileCentre(nx), tileCentre(ny));
 }
 
 function onFootprint(u: Unit, b: Building): boolean {
@@ -83,12 +126,7 @@ function onFootprint(u: Unit, b: Building): boolean {
 
 /** Walks a villager toward a building through open ground and gates. */
 function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
-  const field = villagerField(s, b);
-  const passable = (t: number): boolean => {
-    const id = s.grid[t]!;
-    return id === 0 || id === b.id || findBuilding(s, id)?.kind === 'gate';
-  };
-  const n = nextTile(u, field, (t) => (passable(t) ? STEP_COST : -1), (t) => !passable(t));
+  const n = villagerField(s, b).next[tileOf(u)]!;
   if (n < 0) return IDLE;
   const nx = n % GRID;
   const ny = (n - nx) / GRID;
@@ -161,9 +199,18 @@ function deposit(s: SimState, u: Unit): void {
   u.carryRes = null;
 }
 
+const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed };
+
+/** Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates). */
+function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boolean {
+  if (u.kind === 'villager') return false;
+  const t = tileIndex(tileOfMetres(x), tileOfMetres(z));
+  return t !== from && s.grid[t]! !== 0;
+}
+
 /** The one place a unit moves and attacks, whoever drives it. */
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
-  const speed = u.kind === 'raider' ? RAIDER.speed : VILLAGER.speed;
+  const speed = SPEED[u.kind];
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);
@@ -172,15 +219,22 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
     mz /= len;
   }
   const max = GRID * TILE - 0.01;
-  u.x = Math.min(max, Math.max(0, u.x + mx * speed * DT));
-  u.z = Math.min(max, Math.max(0, u.z + mz * speed * DT));
+  const from = tileOf(u);
+  // Move one axis at a time so an attacker slides along a wall instead of entering it.
+  const x = Math.min(max, Math.max(0, u.x + mx * speed * DT));
+  if (!blocks(s, u, x, u.z, from)) u.x = x;
+  const z = Math.min(max, Math.max(0, u.z + mz * speed * DT));
+  if (!blocks(s, u, u.x, z, from)) u.z = z;
   if (u.attackCd > 0) u.attackCd--;
-  if (input.attack >= 0 && u.attackCd <= 0 && u.kind === 'raider') {
-    const b = findBuilding(s, input.attack);
-    if (b && distToBuilding(b, u.x, u.z) <= RAIDER.reach + 0.05) {
-      damageBuilding(s, b, RAIDER.damage);
-      u.attackCd = RAIDER.attackTicks;
-    }
+  if (input.attack < 0 || u.attackCd > 0 || u.kind === 'villager') return;
+  const b = findBuilding(s, input.attack);
+  if (!b) return;
+  if (u.kind === 'raider' && distToBuilding(b, u.x, u.z) <= RAIDER.reach + 0.05) {
+    damageBuilding(s, b, RAIDER.damage);
+    u.attackCd = RAIDER.attackTicks;
+  } else if (u.kind === 'ram' && b.kind === 'gate' && distToBuilding(b, u.x, u.z) <= RAM.reach + 0.05) {
+    damageBuilding(s, b, RAM.damage);
+    u.attackCd = RAM.attackTicks;
   }
 }
 

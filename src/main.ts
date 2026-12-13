@@ -55,7 +55,7 @@ function setSpeed(n: number): void {
 }
 
 function focusRaid(): void {
-  const r = state.units.filter((u) => u.kind === 'raider');
+  const r = state.units.filter((u) => u.kind !== 'villager');
   if (!r.length) return;
   let x = 0;
   let z = 0;
@@ -122,8 +122,8 @@ window.__lanternfall = {
     for (let i = 0; i < n; i++) simStep();
     return state.tick;
   },
-  spawnRaid(cfg: { size?: number; edge?: number } = {}) {
-    queue({ t: 'raid', size: cfg.size ?? 10, edge: cfg.edge });
+  spawnRaid(cfg: { size?: number; edge?: number; rams?: number } = {}) {
+    queue({ t: 'raid', size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams });
   },
   cmd(c: Command) {
     queue(c);
@@ -132,6 +132,7 @@ window.__lanternfall = {
   stats: () => ({
     ...fps.stats(),
     raiders: state.units.filter((u) => u.kind === 'raider').length,
+    rams: state.units.filter((u) => u.kind === 'ram').length,
     villagers: state.units.filter((u) => u.kind === 'villager').length,
     buildings: state.buildings.length,
     drawCalls: world.renderer.info.render.calls,

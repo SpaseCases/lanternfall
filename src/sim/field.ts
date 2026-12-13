@@ -1,29 +1,26 @@
-// Distance fields over the tile grid (Dijkstra from goal tiles outward).
-// One field serves every unit heading to the same place. They're derived
-// data, cached per state object and rebuilt when `gridRev` changes, never
-// stored in the state. M2 replaces the raider costs with real flow fields.
+// Flow fields over the tile grid (M2). Each one is three layers:
+//   cost:  what it costs to step onto each tile (tenths of a tile; < 0 = can't)
+//   dist:  the integration field, Dijkstra from the goal tiles outward
+//   next:  a direction per tile: the neighbour tile to step to, or -1
+// One field serves every unit heading to the same place. Fields are derived
+// data, cached per state object, never stored in the state. Raider and ram
+// fields are re-costed when `gridRev` (a building appeared or went: a breach
+// rebuilds at once) or `pathRev` (hp re-read, at most every 0.5 s) changes.
 
-import { BUILDINGS, GRID, STEP_COST } from './config.ts';
+import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
 
 export const UNREACHABLE = 1e9;
-const N = GRID * GRID;
 
-interface Cache {
-  rev: number;
-  raider: Float64Array | null;
-  villager: Map<number, Float64Array>;
-}
-const caches = new WeakMap<SimState, Cache>();
-
-function cacheOf(state: SimState): Cache {
-  let c = caches.get(state);
-  if (!c || c.rev !== state.gridRev) {
-    c = { rev: state.gridRev, raider: null, villager: new Map() };
-    caches.set(state, c);
-  }
-  return c;
+export interface FlowField {
+  /** Grid width in tiles. */
+  w: number;
+  cost: Float64Array;
+  dist: Float64Array;
+  next: Int32Array;
+  /** 1 where a tile blocks diagonal steps past its corner (no corner cutting). */
+  solid: Uint8Array;
 }
 
 /** 8 neighbours: dx, dy, cost multiplier (10 straight, 14 diagonal). */
@@ -32,46 +29,74 @@ export const NEIGHBOURS: ReadonlyArray<readonly [number, number, number]> = [
   [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14],
 ];
 
-/**
- * Cost of entering a tile, in tenths of a tile; < 0 means it can't be entered.
- * `diagonalOk` says whether a diagonal step may pass beside a tile (no corner cutting).
- */
-type EnterCost = (tile: number) => number;
+const NDX = NEIGHBOURS.map((n) => n[0]);
+const NDY = NEIGHBOURS.map((n) => n[1]);
+const NMUL = NEIGHBOURS.map((n) => n[2] / 10);
 
 /**
- * Dijkstra from `goals` (field 0). field[t] = cheapest cost to walk from t
- * to a goal, where each step costs enterCost(next) scaled by the step length.
+ * Builds a flow field on a w×w grid from a cost layer and goal tiles.
+ * Pure arrays in, arrays out, so tools can time it at any grid size.
  */
-function build(goals: number[], enterCost: EnterCost, blocksCorner: (tile: number) => boolean): Float64Array {
-  const dist = new Float64Array(N).fill(UNREACHABLE);
-  const heap = new MinHeap();
+export function buildFlow(w: number, goals: readonly number[], cost: Float64Array, solid: Uint8Array): FlowField {
+  const n = w * w;
+  const dist = new Float64Array(n).fill(UNREACHABLE);
+  const heap = heapFor(n, goals.length);
   for (const g of goals) {
     dist[g] = 0;
     heap.push(g, 0);
   }
+  // Integration: walking from a neighbour onto t costs cost[t] × step length.
   while (heap.size > 0) {
     const t = heap.popIndex();
     const d = heap.lastKey;
     if (d > dist[t]!) continue;
-    const tx = t % GRID;
-    const ty = (t - tx) / GRID;
-    const costHere = enterCost(t);
-    if (costHere < 0) continue;
-    for (const [dx, dy, mul] of NEIGHBOURS) {
-      const nx = tx + dx;
-      const ny = ty + dy;
-      if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID) continue;
-      if (dx !== 0 && dy !== 0 && (blocksCorner(tileIndex(nx, ty)) || blocksCorner(tileIndex(tx, ny)))) continue;
-      const n = tileIndex(nx, ny);
-      // Walking from n onto t costs entering t.
-      const nd = d + (costHere * mul) / 10;
-      if (nd < dist[n]!) {
-        dist[n] = nd;
-        heap.push(n, nd);
+    const c = cost[t]!;
+    if (c < 0) continue;
+    const tx = t % w;
+    const ty = (t - tx) / w;
+    for (let k = 0; k < 8; k++) {
+      const nx = tx + NDX[k]!;
+      const ny = ty + NDY[k]!;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+      if (k >= 4 && (solid[ny * w + tx] || solid[ty * w + nx])) continue;
+      const nb = ny * w + nx;
+      const nd = d + c * NMUL[k]!;
+      if (nd < dist[nb]!) {
+        dist[nb] = nd;
+        heap.push(nb, nd);
       }
     }
   }
-  return dist;
+  // Directions: the neighbour with the lowest (step cost + its distance).
+  const next = new Int32Array(n).fill(-1);
+  for (let t = 0; t < n; t++) {
+    if (dist[t] === 0) continue;
+    next[t] = bestNeighbour(w, t, cost, dist, solid);
+  }
+  return { w, cost, dist, next, solid };
+}
+
+/** The cheapest neighbour to step to from tile t, or -1 (ties go to NEIGHBOURS order). */
+export function bestNeighbour(w: number, t: number, cost: Float64Array, dist: Float64Array, solid: Uint8Array): number {
+  const tx = t % w;
+  const ty = (t - tx) / w;
+  let best = -1;
+  let bestCost = UNREACHABLE;
+  for (let k = 0; k < 8; k++) {
+    const nx = tx + NDX[k]!;
+    const ny = ty + NDY[k]!;
+    if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+    if (k >= 4 && (solid[ny * w + tx] || solid[ty * w + nx])) continue;
+    const nb = ny * w + nx;
+    const e = cost[nb]!;
+    if (e < 0 || dist[nb]! >= UNREACHABLE) continue;
+    const c = (e * NMUL[k]!) + dist[nb]!;
+    if (c < bestCost) {
+      bestCost = c;
+      best = nb;
+    }
+  }
+  return best;
 }
 
 /** Tiles of a building's footprint. */
@@ -82,54 +107,150 @@ export function footprint(b: Building): number[] {
   return out;
 }
 
+/** How many tenths-of-a-tile an attacker would walk in the time it takes to break `hp`. */
+export function breakCost(hp: number, a: { damage: number; attackTicks: number; speed: number }): number {
+  const seconds = (Math.max(0, hp) / a.damage) * (a.attackTicks / TICK_HZ);
+  return Math.round(((seconds * a.speed) / TILE) * STEP_COST);
+}
+
+// ---- Path-cost refresh (writes the state; called once per tick by step) ----
+
 /**
- * Raiders head for the keep. Open tiles cost a step; a building costs about
- * as much as walking around for as long as it takes to break it, so a short
- * detour through a gap beats hacking through, and a long one doesn't.
+ * Every PATH_REFRESH_TICKS, copies each building's hp into `pathHp` and
+ * bumps `pathRev` if any changed. Keeping the costed hp in the state (not
+ * in the cache) means a saved and reloaded town paths exactly the same.
  */
-export function raiderField(state: SimState, keep: Building, breakCost: (b: Building) => number): Float64Array {
-  const c = cacheOf(state);
+export function refreshPathCosts(s: SimState): void {
+  if (s.tick % PATH_REFRESH_TICKS !== 0) return;
+  let changed = false;
+  for (const b of s.buildings) {
+    if (b.pathHp !== b.hp) {
+      b.pathHp = b.hp;
+      changed = true;
+    }
+  }
+  if (changed) s.pathRev++;
+}
+
+// ---- Cached fields for a state ----
+
+interface Cache {
+  gridRev: number;
+  pathRev: number;
+  byId: Map<number, Building>;
+  solid: Uint8Array;
+  raider: FlowField | null;
+  ram: FlowField | null;
+  villager: Map<number, FlowField>;
+}
+const caches = new WeakMap<SimState, Cache>();
+/** Field builds since load, for tools that time them. */
+export const fieldBuilds = { count: 0 };
+
+function cacheOf(s: SimState): Cache {
+  let c = caches.get(s);
+  if (!c || c.gridRev !== s.gridRev) {
+    const solid = new Uint8Array(GRID * GRID);
+    for (let t = 0; t < solid.length; t++) solid[t] = s.grid[t]! !== 0 ? 1 : 0;
+    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, villager: new Map() };
+    caches.set(s, c);
+  } else if (c.pathRev !== s.pathRev) {
+    c.pathRev = s.pathRev;
+    c.raider = null;
+    c.ram = null;
+  }
+  return c;
+}
+
+/** Fast building lookup by id (cached per gridRev). */
+export function buildingById(s: SimState, id: number): Building | null {
+  return cacheOf(s).byId.get(id) ?? null;
+}
+
+function keepGoal(s: SimState): Building | null {
+  for (const b of s.buildings) if (b.kind === 'keep') return b;
+  return null;
+}
+
+/**
+ * Raiders head for the keep. Open tiles cost a step; a building costs a step
+ * plus the walk it would take to break it at its last-seen hp, so a short
+ * detour through a gap beats hacking through, a long one doesn't, and a
+ * damaged segment draws the band.
+ */
+export function raiderField(s: SimState): FlowField | null {
+  const c = cacheOf(s);
   if (c.raider) return c.raider;
-  const byId = new Map(state.buildings.map((b) => [b.id, b]));
-  const enter = (t: number): number => {
-    const id = state.grid[t]!;
-    if (!id) return STEP_COST;
-    const b = byId.get(id);
-    return b ? STEP_COST + breakCost(b) : STEP_COST;
-  };
-  c.raider = build(footprint(keep), enter, (t) => state.grid[t]! !== 0);
+  const keep = keepGoal(s);
+  if (!keep) return null;
+  const cost = new Float64Array(GRID * GRID);
+  for (let t = 0; t < cost.length; t++) {
+    const id = s.grid[t]!;
+    const b = id ? c.byId.get(id) : undefined;
+    cost[t] = b ? STEP_COST + breakCost(b.pathHp, RAIDER) : STEP_COST;
+  }
+  fieldBuilds.count++;
+  c.raider = buildFlow(GRID, footprint(keep), cost, c.solid);
   return c.raider;
 }
 
+/**
+ * The test ram also heads for the keep, but it can only break gates: open
+ * ground and gates are passable, every other building is a wall to it.
+ * It stops when it reaches the keep.
+ */
+export function ramField(s: SimState): FlowField | null {
+  const c = cacheOf(s);
+  if (c.ram) return c.ram;
+  const keep = keepGoal(s);
+  if (!keep) return null;
+  const cost = new Float64Array(GRID * GRID);
+  for (let t = 0; t < cost.length; t++) {
+    const id = s.grid[t]!;
+    const b = id ? c.byId.get(id) : undefined;
+    cost[t] = !b ? STEP_COST : b.kind === 'gate' ? STEP_COST + breakCost(b.pathHp, RAM) : b.kind === 'keep' ? STEP_COST : -1;
+  }
+  fieldBuilds.count++;
+  c.ram = buildFlow(GRID, footprint(keep), cost, c.solid);
+  return c.ram;
+}
+
 /** Villagers walk on open tiles and through gates to a target building. */
-export function villagerField(state: SimState, target: Building): Float64Array {
-  const c = cacheOf(state);
+export function villagerField(s: SimState, target: Building): FlowField {
+  const c = cacheOf(s);
   const hit = c.villager.get(target.id);
   if (hit) return hit;
-  const kinds = new Map(state.buildings.map((b) => [b.id, b.kind]));
-  const passable = (t: number): boolean => {
-    const id = state.grid[t]!;
-    return id === 0 || id === target.id || kinds.get(id) === 'gate';
-  };
-  const f = build(footprint(target), (t) => (passable(t) ? STEP_COST : -1), (t) => !passable(t));
+  const cost = new Float64Array(GRID * GRID);
+  const solid = new Uint8Array(GRID * GRID);
+  for (let t = 0; t < cost.length; t++) {
+    const id = s.grid[t]!;
+    const pass = id === 0 || id === target.id || c.byId.get(id)?.kind === 'gate';
+    cost[t] = pass ? STEP_COST : -1;
+    solid[t] = pass ? 0 : 1;
+  }
+  const f = buildFlow(GRID, footprint(target), cost, solid);
   c.villager.set(target.id, f);
   return f;
 }
 
-/** Binary min-heap of tile indices keyed by distance. */
+/**
+ * Binary min-heap of tile indices keyed by distance, on typed arrays that
+ * are kept between builds (a rebuild allocates only the field it returns).
+ * Each relaxation pushes once, so 8 per tile plus the goals is enough.
+ */
 class MinHeap {
-  private idx: number[] = [];
-  private key: number[] = [];
+  private idx: Int32Array;
+  private key: Float64Array;
+  size = 0;
   lastKey = 0;
-  get size(): number {
-    return this.idx.length;
+  constructor(cap: number) {
+    this.idx = new Int32Array(cap);
+    this.key = new Float64Array(cap);
   }
   push(i: number, k: number): void {
     const a = this.idx;
     const b = this.key;
-    let p = a.length;
-    a.push(i);
-    b.push(k);
+    let p = this.size++;
     while (p > 0) {
       const q = (p - 1) >> 1;
       if (b[q]! <= k) break;
@@ -145,10 +266,10 @@ class MinHeap {
     const b = this.key;
     const top = a[0]!;
     this.lastKey = b[0]!;
-    const li = a.pop()!;
-    const lk = b.pop()!;
-    const n = a.length;
+    const n = --this.size;
     if (n > 0) {
+      const li = a[n]!;
+      const lk = b[n]!;
       let p = 0;
       for (;;) {
         let c = 2 * p + 1;
@@ -164,4 +285,16 @@ class MinHeap {
     }
     return top;
   }
+}
+
+const heaps = new Map<number, MinHeap>();
+function heapFor(n: number, goals: number): MinHeap {
+  const cap = n * 8 + goals;
+  let h = heaps.get(cap);
+  if (!h) {
+    h = new MinHeap(cap);
+    heaps.set(cap, h);
+  }
+  h.size = 0;
+  return h;
 }
