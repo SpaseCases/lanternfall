@@ -51,3 +51,6 @@ The owner has free Duet credits. Duet runs Claude Code with the owner's skills a
 
 ## 2026-12-13 · M1 controls and grid: 30 Hz tick, 2 m square tiles, drag-line walls, WASD + right-drag camera
 Answered at the start of Milestone 1. Tick: the owner said "30hz unless the computer can handle more". A deterministic sim needs one fixed rate on every machine, so it's 30 Hz now and M3/M4 raise it if the Neo stand-in has headroom. Dropped: hex tiles, free placement, one-segment-at-a-time walls, edge-scroll camera.
+
+## 2026-12-13 · M2 siege pathing: weak spots, a test ram, crowd spreading
+The owner's picks: raiders cost a wall by its current hp (fields rebuilt at most every 0.5 s), so damaged sections draw the band; M2 includes a greybox ram that targets gates only, to prove that rule before M8; raiders push apart (spatial hash) so a band spreads along a wall.

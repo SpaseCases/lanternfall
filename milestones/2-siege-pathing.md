@@ -11,10 +11,10 @@ Prove that hundreds of attackers can path around the walls a player builds and r
 - `milestones/1-greybox.md` "Result", especially "Notes for M2".
 - `src/sim/field.ts`, `src/sim/units.ts` (`raiderBrain`, `breakCost`, `nextTile`), `src/sim/config.ts`.
 
-## Open questions (answered on the PC when the Duet prompt is written; else ship on the recommended answer and record it)
-1. **Damaged segments:** count a segment's *current* hp in its cost, so a band piles onto a weakened spot, with the field rebuilt at most every 0.5 s (recommended) / keep max hp.
-2. **Rams in M2:** a greybox ram unit (slow, tough, big damage to gates only) to prove "rams target gates" (recommended) / leave rams to M8.
-3. **Crowding:** push raiders apart with a spatial hash so a band spreads along a wall (recommended) / leave them bunched.
+## Decisions (the owner's answers, 2026-12-13; nothing left open)
+1. **Damaged segments:** yes, hit weak spots. A segment's cost uses its *current* hp, so a band piles onto a weakened spot; the field is rebuilt at most every 0.5 s of sim time (ticks, not wall clock).
+2. **Rams:** add a test ram in M2. A greybox unit, slow and tough, that targets gates only and does big damage to them.
+3. **Crowding:** spread out. Raiders push apart through a spatial hash so a band spreads along a wall.
 
 ## Scope
 - Flow field: cost field → integration field → a direction per tile, shared by every attacker going to the same goal.
@@ -34,7 +34,7 @@ Before touching `src/sim/`: save `node tools/headless-raid.ts 20 12` and `--nigh
 - **Owner playtest (PC, after merge):** leave a gap in a wall ring and watch a raid take it; close it and watch them breach. Report whether they look smart or silly.
 
 ## Verify
-(filled in during the milestone)
+(filled in during the milestone; a cloud build puts these in its PR note and the PC review copies them here)
 
 ## Result
-(filled in at the end)
+(filled in at the end; a cloud build puts these in its PR note and the PC review copies them here)
