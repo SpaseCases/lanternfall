@@ -23,7 +23,7 @@ for (const n of names) {
     /* a name the page never loads */
   }
 }
-// Every <img src="X"> the page builds goes through IMG[X].
-const out = html.replace('<script>', `<script>\n  const IMG=${JSON.stringify(img)};`).replace(/<img src="\$\{([^}]+)\}"/g, '<img src="${IMG[$1]}"');
+// Every <img src="...${...}..."> the page builds is looked up in IMG by its built name.
+const out = html.replace('<script>', `<script>\n  const IMG=${JSON.stringify(img)};`).replace(/<img src="([^"]*\$\{[^"]*)"/g, (_m, t: string) => '<img src="${IMG[`' + t + '`]}"');
 writeFileSync(join(dir, 'picker.html'), out);
 console.log(`${join(dir, 'picker.html')}: ${Object.keys(img).length} images, ${(out.length / 1e6).toFixed(1)} MB`);

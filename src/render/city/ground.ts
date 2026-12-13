@@ -31,6 +31,16 @@ export function createGround(scene: THREE.Scene): Ground {
   texture.magFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
   const wear = new Float32Array(N * N);
+  // Per-texel noise never changes: worked out once.
+  const bright = new Float32Array(N * N);
+  const grit = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      bright[i] = 0.9 + hash2((y >> 2) * GRID + (x >> 2), 9) * 0.1 + (hash2(i, 13) - 0.5) * 0.05;
+      grit[i] = 0.85 + hash2(i, 17) * 0.15;
+    }
+  }
 
   // Grass normals point up, so tufts light like the ground they stand on (no dark sides).
   const tuftGeometry = (kit: Kit): THREE.BufferGeometry => {
@@ -84,12 +94,10 @@ export function createGround(scene: THREE.Scene): Ground {
     }
   };
 
+  let lastKey = '';
   let lastState: SimState | null = null;
   let lastRev = -1;
   let lastSeason: Season | null = null;
-  const grass = new THREE.Color();
-  const dirt = new THREE.Color();
-  const col = new THREE.Color();
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -126,21 +134,28 @@ export function createGround(scene: THREE.Scene): Ground {
         }
       }
     }
-    grass.setHex(SEASON_GRASS[season]);
-    dirt.setHex(DIRT[season]);
+    // Mixed straight in sRGB bytes (no colour conversions per texel: this runs on a build).
+    const g = SEASON_GRASS[season];
+    const d = DIRT[season];
+    const gr = (g >> 16) & 255, gg = (g >> 8) & 255, gb = g & 255;
+    const dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
     for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
+      // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
+      let o = (N - 1 - y) * N * 4;
+      for (let x = 0; x < N; x++, o += 4) {
         const i = y * N + x;
-        const tile = (y >> 2) * GRID + (x >> 2);
-        const bright = 0.9 + hash2(tile, 9) * 0.1 + (hash2(i, 13) - 0.5) * 0.05;
-        const w = Math.min(1, wear[i]! * 1.4);
-        col.copy(grass).multiplyScalar(bright).lerp(dirt, w * (0.85 + hash2(i, 17) * 0.15));
-        col.convertLinearToSRGB();
-        // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
-        const o = ((N - 1 - y) * N + x) * 4;
-        data[o] = Math.round(col.r * 255);
-        data[o + 1] = Math.round(col.g * 255);
-        data[o + 2] = Math.round(col.b * 255);
+        const w = wear[i]!;
+        const k = bright[i]!;
+        if (w <= 0) {
+          data[o] = gr * k;
+          data[o + 1] = gg * k;
+          data[o + 2] = gb * k;
+        } else {
+          const t = Math.min(1, w * 1.4) * grit[i]!;
+          data[o] = gr * k + (dr - gr * k) * t;
+          data[o + 1] = gg * k + (dg - gg * k) * t;
+          data[o + 2] = gb * k + (db - gb * k) * t;
+        }
         data[o + 3] = 255;
       }
     }
@@ -193,10 +208,17 @@ export function createGround(scene: THREE.Scene): Ground {
   return {
     texture,
     update(state, season) {
+      // Repaint only when a path's end (home, work site, gate, keep) or the season changed.
+      // Walls and towers come and go in a siege (every breach bumps gridRev); a tuft under a
+      // new wall is hidden inside it, and a broken wall's tile just stays bare.
       if (state === lastState && state.gridRev === lastRev && season === lastSeason) return;
       lastState = state;
       lastRev = state.gridRev;
       lastSeason = season;
+      let key = season;
+      for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
+      if (key === lastKey) return;
+      lastKey = key;
       paint(state, season);
     },
     setKit(kit) {
