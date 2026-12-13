@@ -25,7 +25,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
 }
 
-/** Towers pick the nearest raider in range (ties go to the lower id) and loose an arrow. */
+/** Towers pick the nearest attacker (raider or ram) in range (ties go to the lower id) and loose an arrow. */
 export function stepTowers(s: SimState): void {
   const r2 = TOWER.range * TOWER.range;
   for (const b of s.buildings) {
@@ -38,7 +38,7 @@ export function stepTowers(s: SimState): void {
     let best: Unit | null = null;
     let bestD = r2;
     for (const u of s.units) {
-      if (u.kind !== 'raider' || u.hp <= 0) continue;
+      if (u.kind === 'villager' || u.hp <= 0) continue;
       const dx = u.x - c.x;
       const dz = u.z - c.z;
       const d = dx * dx + dz * dz;

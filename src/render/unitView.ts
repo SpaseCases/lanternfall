@@ -1,4 +1,4 @@
-// Villagers, raiders (with torches at night) and arrows as instanced boxes,
+// Villagers, raiders (with torches at night), test rams and arrows as instanced boxes,
 // drawn between the last two sim ticks so motion is smooth at any frame rate.
 
 import * as THREE from 'three';
@@ -28,9 +28,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const raiders = boxMesh(scene, 0.65, 1.75, 0.65, 0.87, new THREE.MeshLambertMaterial({ color: 0xa8322a }), CAP);
   const torchMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true });
   const torches = boxMesh(scene, 0.16, 0.55, 0.16, 0, torchMat, CAP, false);
+  const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
   const arrows = boxMesh(scene, 0.07, 0.07, 1.0, 0, new THREE.MeshBasicMaterial({ color: 0x2a2018 }), CAP, false);
 
   let prev = new Map<number, number[]>();
+  /** Last facing per unit, so one that stops (to hit a wall) keeps facing it. */
+  const yaws = new Map<number, number>();
   let spare = new Map<number, number[]>();
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -61,6 +64,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       let nl = 0;
       let nr = 0;
       let nt = 0;
+      let nm = 0;
       const torchesOn = daylight < 0.6;
       for (const u of state.units) {
         if (u.task === 'sheltered') continue;
@@ -73,7 +77,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const dz = u.z - pz;
         const moving = dx * dx + dz * dz > 1e-6;
         const bob = moving ? Math.abs(Math.sin((x + z) * 2.2)) * 0.14 : 0;
-        const yaw = moving ? Math.atan2(dx, dz) : 0;
+        const yaw = moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
+        if (moving) yaws.set(u.id, yaw);
         q.setFromEuler(e.set(0, yaw, 0));
         pos.set(x, bob, z);
         m.compose(pos, q, one);
@@ -81,6 +86,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (nv >= CAP) continue;
           villagers.setMatrixAt(nv++, m);
           if (u.carry > 0) loads.setMatrixAt(nl++, m);
+        } else if (u.kind === 'ram') {
+          if (nm >= 64) continue;
+          pos.set(x, 0, z);
+          m.compose(pos, q, one);
+          rams.setMatrixAt(nm++, m);
         } else {
           if (nr >= CAP) continue;
           raiders.setMatrixAt(nr++, m);
@@ -109,7 +119,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       raiders.count = nr;
       torches.count = nt;
       arrows.count = na;
-      for (const mesh of [villagers, loads, raiders, torches, arrows]) mesh.instanceMatrix.needsUpdate = true;
+      rams.count = nm;
+      if (yaws.size > 4 * state.units.length + 64) for (const id of [...yaws.keys()]) if (!prev.has(id)) yaws.delete(id);
+      for (const mesh of [villagers, loads, raiders, torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
       torchMat.opacity = Math.min(1, (0.6 - daylight) / 0.3);
     },
   };

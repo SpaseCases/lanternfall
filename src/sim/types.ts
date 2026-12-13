@@ -14,9 +14,11 @@ export interface Building {
   workers: number[];
   /** Ticks until a tower can shoot again. */
   cooldown: number;
+  /** hp as the path fields last saw it (refreshed every PATH_REFRESH_TICKS). */
+  pathHp: number;
 }
 
-export type UnitKind = 'villager' | 'raider';
+export type UnitKind = 'villager' | 'raider' | 'ram';
 export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered';
 
 export interface Unit {
@@ -39,7 +41,7 @@ export interface Unit {
   timer: number;
   carryRes: Resource | null;
   carry: number;
-  // Raider only
+  // Raider and ram
   raid: number;
 }
 
@@ -92,6 +94,8 @@ export interface SimState {
   grid: number[];
   /** Bumped whenever a building appears or goes, so path fields know to rebuild. */
   gridRev: number;
+  /** Bumped when building hp is re-read into `pathHp`, so path fields re-cost. */
+  pathRev: number;
   wood: number;
   stone: number;
   buildings: Building[];
@@ -112,5 +116,5 @@ export type Command =
   | { t: 'build'; kind: BuildableKind; x: number; y: number }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'demolish'; x: number; y: number }
-  | { t: 'raid'; size: number; edge?: number }
+  | { t: 'raid'; size: number; edge?: number; rams?: number }
   | { t: 'unit'; id: number; input: UnitInput };

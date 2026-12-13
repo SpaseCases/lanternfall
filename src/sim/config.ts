@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 1;
+export const SIM_VERSION = 2;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -85,6 +85,24 @@ export function raidPlan(i: number): { day: number; hour: number; size: number }
   return { day: 1 + i, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
 }
 
-// ---- Pathing costs (M1's simple field; M2 replaces it with flow fields) ----
-/** Cost of stepping onto an open tile (diagonals cost 14). */
+/** The test ram (M2; M8 adds the real siege engines): slow, tough, and it only hits gates. */
+export const RAM = { hp: 400, speed: 0.7, damage: 60, attackTicks: 2 * TICK_HZ, reach: 1.2 };
+
+// ---- Pathing (M2: flow fields) ----
+/** Cost of stepping onto an open tile, in tenths of a tile (diagonals cost 14). */
 export const STEP_COST = 10;
+/**
+ * Path costs use a building's hp as of the last refresh, so a damaged
+ * segment gets cheaper and draws the band. Refreshed at most this often
+ * (0.5 s of sim time, owner's answer); a breach rebuilds at once.
+ */
+export const PATH_REFRESH_TICKS = Math.round(0.5 * TICK_HZ);
+/**
+ * A raider standing at a wall hits it if breaking through here costs at
+ * most this much more than the band's best way in (in tenths of a tile:
+ * 60 = six tiles of walking). That spreads a band along a wall instead of
+ * queueing at one segment.
+ */
+export const BREACH_SPREAD = 60;
+/** Crowding: attackers closer than this (metres) push apart; rams count as wider. */
+export const CROWD = { radius: 0.9, ramRadius: 1.6, push: 0.9, pushWhileAttacking: 0.3 };

@@ -35,3 +35,48 @@ export function testTown(seed: number): SimState {
   step(s, testTownCommands());
   return s;
 }
+
+// ---- M2 siege layouts (no towers, so the check sees pure pathing) ----
+
+export type SiegeLayout = 'closed' | 'gap' | 'double';
+export const SIEGE_LAYOUTS: readonly SiegeLayout[] = ['closed', 'gap', 'double'];
+
+/** A square ring of wall from (a, a) to (b, b). */
+function ring(a: number, b: number): Command[] {
+  return [
+    { t: 'wall', x0: a, y0: a, x1: b, y1: a },
+    { t: 'wall', x0: b, y0: a, x1: b, y1: b },
+    { t: 'wall', x0: b, y0: b, x1: a, y1: b },
+    { t: 'wall', x0: a, y0: b, x1: a, y1: a },
+  ];
+}
+
+/** Outer ring tiles of each layout (the inner ring is INNER_RING, double only). */
+export const OUTER_RING = { closed: { min: 23, max: 39 }, gap: { min: 23, max: 39 }, double: { min: 19, max: 43 } } as const;
+export const INNER_RING = { min: 26, max: 38 };
+/** The gap layout's opening: two tiles in the east wall. */
+export const GAP_TILES: ReadonlyArray<readonly [number, number]> = [[39, 31], [39, 32]];
+
+/**
+ * closed: one ring with a south gate. gap: the same ring with a two-tile
+ * opening in the east wall. double: an outer and an inner ring, each with a
+ * south gate. The keep sits at tiles 31..33.
+ */
+export function siegeTownCommands(layout: SiegeLayout): Command[] {
+  const mid = Math.floor(GRID / 2);
+  const o = OUTER_RING[layout];
+  const cmds: Command[] = [...ring(o.min, o.max), { t: 'build', kind: 'gate', x: mid, y: o.max }];
+  if (layout === 'gap') for (const [x, y] of GAP_TILES) cmds.push({ t: 'demolish', x, y });
+  if (layout === 'double') cmds.push(...ring(INNER_RING.min, INNER_RING.max), { t: 'build', kind: 'gate', x: mid, y: INNER_RING.max });
+  return cmds;
+}
+
+export function siegeTown(layout: SiegeLayout, seed: number): SimState {
+  const s = createState(seed);
+  s.wood += 2000;
+  s.stone += 200;
+  step(s, siegeTownCommands(layout));
+  // The checks run their own raids: the schedule's never start.
+  s.nextRaid = 1e6;
+  return s;
+}

@@ -7,7 +7,9 @@ import { stepArrows, stepTowers } from './combat.ts';
 import { spawnRaid, stepSchedule } from './raids.ts';
 import { addVillager, emit } from './state.ts';
 import type { Command, SimState, UnitInput } from './types.ts';
-import { IDLE, applyInput, assignJobs, raiderBrain, villagerBrain } from './units.ts';
+import { crowdPushes } from './crowd.ts';
+import { refreshPathCosts } from './field.ts';
+import { IDLE, applyInput, assignJobs, ramBrain, raiderBrain, villagerBrain } from './units.ts';
 
 export function housingCap(s: SimState): number {
   return START.villagers + VILLAGERS_PER_HOUSE * s.buildings.filter((b) => b.kind === 'house').length;
@@ -26,7 +28,11 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Map<nu
       case 'build': build(s, c.kind, c.x, c.y); break;
       case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1); break;
       case 'demolish': demolish(s, c.x, c.y); break;
-      case 'raid': spawnRaid(s, Math.max(1, Math.min(400, Math.floor(c.size))), c.edge); break;
+      case 'raid': {
+        const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
+        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
+        break;
+      }
       case 'unit': playerInputs.set(c.id, c.input); break;
     }
   }
@@ -50,10 +56,18 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   } else s.spawnTimer = 0;
   assignJobs(s);
 
+  refreshPathCosts(s);
   const raidOn = s.raids.some((r) => !r.done);
-  for (const u of s.units) {
+  const push = crowdPushes(s);
+  const units = s.units;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i]!;
     if (u.hp <= 0) continue;
-    const input = u.ctrl === 'player' ? (playerInputs.get(u.id) ?? IDLE) : u.kind === 'raider' ? raiderBrain(s, u) : villagerBrain(s, u, raidOn);
+    const input =
+      u.ctrl === 'player' ? (playerInputs.get(u.id) ?? IDLE)
+      : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
+      : u.kind === 'ram' ? ramBrain(s, u)
+      : villagerBrain(s, u, raidOn);
     applyInput(s, u, input);
     if (s.outcome !== 'playing') break;
   }
@@ -64,7 +78,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   // The fallen leave; a band with no one left is a raid survived.
   if (s.units.some((u) => u.hp <= 0)) {
     for (const u of s.units) {
-      if (u.hp > 0 || u.kind !== 'raider') continue;
+      if (u.hp > 0 || u.kind === 'villager') continue;
       s.stats.raidersKilled++;
       const r = s.raids.find((q) => q.id === u.raid);
       if (r && --r.alive <= 0 && !r.done) {

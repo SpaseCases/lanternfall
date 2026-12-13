@@ -16,6 +16,7 @@ export function createState(seed: number): SimState {
     nextId: 1,
     grid: new Array<number>(GRID * GRID).fill(0),
     gridRev: 0,
+    pathRev: 0,
     wood: START.wood,
     stone: START.stone,
     buildings: [],
@@ -37,7 +38,7 @@ export function createState(seed: number): SimState {
 
 /** Places a building with no checks (callers check). */
 export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number): Building {
-  const b: Building = { id: s.nextId++, kind, x, y, hp: BUILDINGS[kind].hp, workers: [], cooldown: 0 };
+  const b: Building = { id: s.nextId++, kind, x, y, hp: BUILDINGS[kind].hp, workers: [], cooldown: 0, pathHp: BUILDINGS[kind].hp };
   s.buildings.push(b);
   const size = BUILDINGS[kind].size;
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;
@@ -76,8 +77,8 @@ export function addVillager(s: SimState): Unit {
   return u;
 }
 
-export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number): Unit {
-  const u = blankUnit(s, 'raider', x, z, hp);
+export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider'): Unit {
+  const u = blankUnit(s, kind, x, z, hp);
   u.raid = raid;
   s.units.push(u);
   return u;

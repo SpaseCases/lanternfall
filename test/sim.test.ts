@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BUILDINGS, GRID, SIM_VERSION, TICK_HZ, raidPlan } from '../src/sim/config.ts';
+import { BUILDINGS, GRID, PATH_REFRESH_TICKS, SIM_VERSION, TICK_HZ, raidPlan } from '../src/sim/config.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { buildingAt, keepOf } from '../src/sim/grid.ts';
+import { raiderField, ramField } from '../src/sim/field.ts';
+import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
+import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
 import { addRaider, createState } from '../src/sim/state.ts';
-import { testTown } from '../src/sim/town.ts';
-import type { SimState } from '../src/sim/types.ts';
+import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
+import type { Building, SimState } from '../src/sim/types.ts';
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s);
@@ -183,4 +185,143 @@ test('a player-driven unit moves only by its input commands (the general rule)',
   for (let i = 0; i < TICK_HZ; i++) step(s, [{ t: 'unit', id: u.id, input: { mx: 1, mz: 0, attack: -1 } }]);
   assert.ok(Math.abs(u.x - 11.7) < 1e-9, `x ${u.x}`);
   assert.equal(u.z, 10);
+});
+
+// ---- M2: siege pathing ----
+
+interface Lost { kind: Building['kind']; x: number; y: number }
+
+/** Sends a band (and rams) from `edge` and runs until the keep is first hit (or `sec`). Returns what fell, in order. */
+function siege(s: SimState, size: number, edge: number, rams = 0, sec = 120): { lost: Lost[]; keepHit: boolean; hit: Set<number> } {
+  const all = new Map(s.buildings.map((b) => [b.id, b]));
+  const hp0 = new Map(s.buildings.map((b) => [b.id, b.hp]));
+  const keep = keepOf(s)!;
+  step(s, [{ t: 'raid', size, edge, rams }]);
+  const lost: Lost[] = [];
+  let ids = new Set(s.buildings.map((b) => b.id));
+  for (let i = 0; i < sec * TICK_HZ && keep.hp === BUILDINGS.keep.hp; i++) {
+    step(s);
+    if (s.buildings.length !== ids.size) {
+      const now = new Set(s.buildings.map((b) => b.id));
+      for (const id of ids) if (!now.has(id)) lost.push({ kind: all.get(id)!.kind, x: all.get(id)!.x, y: all.get(id)!.y });
+      ids = now;
+    }
+  }
+  const hit = new Set<number>();
+  for (const [id, hp] of hp0) if (all.get(id)!.hp < hp) hit.add(id);
+  return { lost, keepHit: keep.hp < BUILDINGS.keep.hp, hit };
+}
+
+const onRing = (l: Lost, r: { min: number; max: number }): boolean => (l.x === r.min || l.x === r.max || l.y === r.min || l.y === r.max) && l.x >= r.min && l.x <= r.max && l.y >= r.min && l.y <= r.max;
+
+test('flow field: from every open tile outside a closed ring, the directions lead to the keep', () => {
+  const s = siegeTown('closed', 1);
+  const f = raiderField(s)!;
+  const keep = keepOf(s)!;
+  const goal = new Set([0, 1, 2].flatMap((y) => [0, 1, 2].map((x) => tileIndex(keep.x + x, keep.y + y))));
+  for (const start of [tileIndex(0, 0), tileIndex(63, 5), tileIndex(10, 63), tileIndex(63, 63)]) {
+    let t = start;
+    for (let i = 0; i < 400 && !goal.has(t); i++) t = f.next[t]!;
+    assert.ok(goal.has(t), `no way from tile ${start}`);
+  }
+});
+
+test('gap layout: the band walks through the gap and breaks nothing', () => {
+  for (const edge of [0, 3]) {
+    const r = siege(siegeTown('gap', 2), 20, edge);
+    assert.ok(r.keepHit, 'never reached the keep');
+    assert.deepEqual(r.lost, []);
+  }
+});
+
+test('closed ring: the band breaks a wall on its own side, not the stronger gate', () => {
+  for (const edge of [0, 1, 2, 3]) {
+    const r = siege(siegeTown('closed', 3), 30, edge);
+    assert.ok(r.keepHit, `edge ${edge}: never reached the keep`);
+    const first = r.lost[0]!;
+    assert.equal(first.kind, 'wall');
+    const o = OUTER_RING.closed;
+    const facing = edge === 0 ? first.y === o.min : edge === 1 ? first.x === o.max : edge === 2 ? first.y === o.max : first.x === o.min;
+    assert.ok(facing, `edge ${edge}: breached at ${first.x},${first.y}`);
+  }
+});
+
+test('double ring: the band breaks the outer ring, then the inner one', () => {
+  const r = siege(siegeTown('double', 4), 30, 2);
+  assert.ok(r.keepHit);
+  const outer = r.lost.findIndex((l) => onRing(l, OUTER_RING.double));
+  const inner = r.lost.findIndex((l) => onRing(l, INNER_RING));
+  assert.ok(outer >= 0 && inner > outer, JSON.stringify(r.lost));
+});
+
+test('a damaged segment draws the band (weak spot), even round the side', () => {
+  const s = siegeTown('closed', 5);
+  const weak = s.buildings.find((b) => b.x === 39 && b.y === 32)!;
+  weak.hp = 40;
+  const r = siege(s, 20, 0);
+  assert.deepEqual(r.lost[0], { kind: 'wall', x: 39, y: 32 });
+});
+
+test('crowding: a band spreads along the wall instead of stacking on one segment', () => {
+  const s = siegeTown('closed', 6);
+  const r = siege(s, 40, 0);
+  const segs = [...r.hit].filter((id) => s.buildings.find((b) => b.id === id)?.kind !== 'keep').length;
+  assert.ok(segs >= 3, `only ${segs} segments hit`);
+  // Nobody stands inside a building's tile.
+  for (const u of s.units) {
+    if (u.kind === 'villager') continue;
+    const id = s.grid[tileIndex(Math.floor(u.x / 2), Math.floor(u.z / 2))]!;
+    assert.equal(id, 0, `attacker ${u.id} inside building ${id}`);
+  }
+});
+
+test('the test ram only ever hits gates, and goes round to find one', () => {
+  const s = siegeTown('closed', 7);
+  const before = new Map(s.buildings.map((b) => [b.id, b.hp]));
+  const gate = s.buildings.find((b) => b.kind === 'gate')!;
+  siege(s, 0, 0, 1, 400);
+  assert.equal(s.buildings.some((b) => b.id === gate.id), false, 'gate still standing');
+  for (const b of s.buildings) assert.equal(b.hp, before.get(b.id), `${b.kind} at ${b.x},${b.y} damaged`);
+  // With no gate in the ring, a ram has no way in at all.
+  const s2 = siegeTown('closed', 7);
+  step(s2, [{ t: 'demolish', x: gate.x, y: gate.y }, { t: 'wall', x0: gate.x, y0: gate.y, x1: gate.x, y1: gate.y }]);
+  const f = ramField(s2)!;
+  assert.ok(f.dist[tileIndex(0, 0)]! >= 1e9);
+});
+
+test('path costs: damage shows up at the next 0.5 s refresh; a breach rebuilds at once', () => {
+  const s = siegeTown('closed', 8);
+  while (s.tick % PATH_REFRESH_TICKS !== 1) step(s);
+  const wall = s.buildings.find((b) => b.kind === 'wall' && b.x === 30 && b.y === 23)!;
+  const t = tileIndex(wall.x, wall.y);
+  const full = raiderField(s)!.cost[t]!;
+  wall.hp = 100;
+  step(s);
+  assert.equal(raiderField(s)!.cost[t], full, 'damage re-costed before the refresh');
+  while (s.tick % PATH_REFRESH_TICKS !== 0) step(s);
+  step(s);
+  assert.ok(raiderField(s)!.cost[t]! < full, 'damage never re-costed');
+  step(s, [{ t: 'demolish', x: wall.x, y: wall.y }]);
+  assert.equal(raiderField(s)!.cost[t], 10, 'breach not rebuilt at once');
+});
+
+test('saves: a version-1 save migrates to version 2 and plays on the same as a fresh one', () => {
+  const a = testTown(9);
+  run(a, 15);
+  const v1 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  v1.version = 1;
+  delete v1.pathRev;
+  for (const b of v1.buildings as Array<Record<string, unknown>>) delete b.pathHp;
+  const b = migrate(v1);
+  assert.equal(b.version, SIM_VERSION);
+  // The fresh town has pathRev from building it; a v1 save starts at 0, so compare play, not the counter.
+  b.pathRev = a.pathRev;
+  assert.deepEqual(b, a);
+  step(a, [{ t: 'raid', size: 8, edge: 1 }]);
+  step(b, [{ t: 'raid', size: 8, edge: 1 }]);
+  run(a, 30 * TICK_HZ);
+  run(b, 30 * TICK_HZ);
+  assert.equal(hashState(a), hashState(b));
+  assert.throws(() => migrate({ version: SIM_VERSION + 1 }));
+  assert.throws(() => migrate({}));
 });
