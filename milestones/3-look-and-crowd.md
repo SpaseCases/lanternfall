@@ -50,7 +50,7 @@ Render the same town scene in three looks (pixelated 3D, voxel, clean low-poly) 
 - **Built (2026-12-13):** `tools/bake-characters.ts` → `public/units/{knight,barbarian,villager}[-voxel].bin` (~2.2 MB total). Knight 5,296 tris, barbarian 5,335, villager 4,005; voxel copies (0.09 m) ~3,000–3,300. 20–22 bones, 183 frames at 30 fps over 6 clips (Idle, Walking_A, Running_A, 1H_Melee_Attack_Chop, Death_A, Interact). Two influences per vertex.
 - `src/render/crowd.ts` (GPU skinning from a float bone texture via `onBeforeCompile` on Lambert + depth material), `props.ts` (parts → low-poly or 0.25 m voxels), `look.ts` (pixel pass, glow), townView/unitView/scene changed, hooks in `main.ts`: `setLook`, `viewClock`, `camPose('overhead'|'street'|pose)`, `loadTown('test'|layout)`, `crowdTest(n, {kind,x,z,spacing})` (render-only).
 - Checked in the browser (dev): all clips play, weapons sit in the hands, characters face their walking direction; voxel figures ride the same bones. Baked colours are sRGB bytes, converted to linear on load (they looked washed out before).
-- Night: glow sprites at lanterns and every third raider's torch; first try was too big (2.6 m), now 1.5 m at 0.7 strength. Night ambient raised (hemi 0.6 → 0.85 minimum) so raiders aren't pure silhouettes.
+- Night: glow sprites at lanterns and every third raider's torch; first try was too big (2.6 m), then 1.5 m, final 0.7 m at 0.7 strength (after QA). Night ambient raised (hemi 0.6 → 0.85 minimum) so raiders aren't pure silhouettes.
 - Voxel faces lose their eyes at 0.09 m; fine for the spike.
 
 ## Result (2026-12-13, PC: Ryzen 5 7600X, Radeon RX 6800 XT, 170 Hz screen)
@@ -71,7 +71,7 @@ PC GPU ms per frame, crowd shadows on. Crowd shadows off (500 / 1,000 / 2,000): 
 - **Triangles:** 5,300 per armed character (low-poly), drawn twice with shadows: 21.5 million a frame at 2,000. Voxel characters 3,000–3,300.
 - **End to end, real sim:** 400 raiders in a real raid (4 edges × 100): JS 1.8–1.9 ms a frame, GPU 0.43–0.53 ms, sim 0.15 ms a frame. M2's sim cost: 0.27 ms a tick at 400 raiders.
 
-**Neo estimate (a guess until real Neos):** the Neo's 5-core GPU is roughly 1.9 TFLOPS (A18 Pro about 2.3 at 6 cores) against the RX 6800 XT's roughly 20, so about **10× the PC's GPU ms**. Keeping the GPU under about 10 ms (room for the art pass and the UI):
+**Neo estimate (a guess until real Neos):** the Neo's 5-core GPU is roughly 1.9 TFLOPS (A18 Pro about 2.3 at 6 cores) against the RX 6800 XT's roughly 20, so about **6–10× the PC's GPU ms** (spec sites disagree: the A18 Pro is listed at 2.3 and at 3.6 TFLOPS, and the 6800 XT figure wasn't checked against a source). The table uses ×10, the cautious end. Keeping the GPU under about 10 ms (room for the art pass and the UI):
 
 | Look | Units, crowd shadows on | Units, crowd shadows off |
 |---|---|---|
@@ -92,7 +92,7 @@ A mobile tile GPU pays more than this for filling 4 million pixels, so the full-
   - Night walls went near black: moonlight 0.55 → 0.95.
 - **Left for the art pass:** voxel shields are noisy clumps and voxel faces lose their eyes (0.09 m voxels); chunky pixel turns a tight knight squad into a grey blob at street level.
 
-**Screenshots:** `milestones/3-looks/` (16 JPEGs at 2408×1506 and `index.html`, a side-by-side picker). Same seed, raid, camera and frozen animation in every look.
+**Screenshots:** `milestones/3-looks/` (16 JPEGs at 2408×1506 and `index.html`, a side-by-side picker). Same seed, raid (state hash `409951ac`), camera and hour in every look. Animation poses differ a little between the low-poly/voxel day shots and the rest (taken in an earlier page load).
 
 **Not checked by Claude:** how any look feels in motion on a real screen; Safari; a real Neo's GPU.
 
