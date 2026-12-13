@@ -7,7 +7,6 @@ import { isNight } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
 import { RING, testTown } from '../src/sim/town.ts';
-import type { SimState } from '../src/sim/types.ts';
 
 const args = process.argv.slice(2);
 const nums = args.filter((a) => !a.startsWith('--')).map(Number);
@@ -32,9 +31,11 @@ export interface RaidResult {
 
 export function runRaid(seed: number, raidSize: number, atNight: boolean): RaidResult {
   const s = testTown(seed);
+  // The tool runs its own raid: the schedule's raids never start.
+  s.nextRaid = 1e6;
   // Let the town settle, then wait for night if asked.
   for (let i = 0; i < 5 * TICK_HZ; i++) step(s);
-  if (atNight) while (!isNight(s.tick)) stepNoRaid(s);
+  if (atNight) while (!isNight(s.tick)) step(s);
   const before = new Map(s.buildings.map((b) => [b.id, b.hp]));
   const walls = s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate').map((b) => b.id);
   step(s, [{ t: 'raid', size: raidSize }]);
@@ -64,14 +65,6 @@ export function runRaid(seed: number, raidSize: number, atNight: boolean): RaidR
     outcome: s.outcome === 'lost' ? 'keep fell' : raid.done ? 'survived' : 'timeout',
     hash: hashState(s),
   };
-}
-
-/** Steps without letting the schedule's own raids start (headless runs control raids themselves). */
-function stepNoRaid(s: SimState): void {
-  const keepRaid = s.nextRaid;
-  s.nextRaid = 1e6;
-  step(s);
-  s.nextRaid = keepRaid;
 }
 
 if (import.meta.main) {

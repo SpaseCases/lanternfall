@@ -44,7 +44,15 @@ function div(cls: string, parent: HTMLElement, text = ''): HTMLDivElement {
 }
 
 export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
-  // Clicks on the HUD stay on the HUD.
+  // HUD buttons never take keyboard focus, so Space and the number keys
+  // keep driving the game after a click (click events still fire).
+  root.addEventListener(
+    'mousedown',
+    (e) => {
+      if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+    },
+    true,
+  );
   const top = div('hud-top', root);
   const res = div('panel res', top);
   const clock = div('panel clock', top);

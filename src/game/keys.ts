@@ -5,6 +5,7 @@ export class Keys {
   constructor(onPress: (code: string, e: KeyboardEvent) => void) {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
+      if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
       if (!e.repeat) onPress(e.code, e);
       this.held.add(e.code);
     });
