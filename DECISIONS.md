@@ -1,0 +1,50 @@
+# Decisions
+
+One heading per decision: what was decided and why, including what was dropped. Newest at the bottom.
+
+## 2026-12-13 · Core fun: siege on the walls plus conquering land
+The owner picked two answers: "the siege hits my walls" and "conquering other lands". Version 1 serves both. Sieges test the town you built, and claiming regions gives the conquest feel. A full Conquest mode (attacking rival towns) is later. It's postponed, not dropped.
+
+## 2026-12-13 · Siege mode first, Conquest mode later
+Each part (city builder, tower defense, army, first-person action, conquest) could be a whole game. Version 1 is one mode, Siege. Conquest gets its own planning session after version 1.
+
+## 2026-12-13 · Concept A: one town in a ring of regions
+Picked over B (several walled villages, defending many fronts) and C (one long valley with a single front). A gives a clear centre (the keep), outward growth and a shifting frontier.
+
+## 2026-12-13 · The frontier rule: raids only hit frontier regions
+The owner's own rule: "once you grow territory if something is in the backline you don't have to worry about raids". A claimed region is frontier if it borders unclaimed land or the wild. Raids target frontier regions only, so claimed land behind the frontier is safe.
+
+## 2026-12-13 · Territory grows by claiming regions
+Clear a region's bandit camp (if it has one), then build an outpost. Picked over territory spreading in a circle around buildings and over conquering camps only.
+
+## 2026-12-13 · Time: seasons, plus raids by day as well as night
+Seasons: build and farm in spring and summer; raids mostly in autumn; a siege each winter. Real-time and pausable. The owner added mid-planning: "they should also be able to raid in the day". So there is a day/night cycle, and raids can come at either time. Suggestion, not decided: day raids are spotted further out, night raids show only as torches.
+
+## 2026-12-13 · Long saved towns
+A town lasts several hours over many sittings, with autosave. Win by surviving the Great Siege; lose if the keep falls. Short runs and endless mode were dropped.
+
+## 2026-12-13 · Squads with orders, not individual units
+Squads of 10–20 get move, hold, charge, man walls and guard gate orders. Rally-flag control and full RTS unit control were dropped.
+
+## 2026-12-13 · The general: switch in during sieges; sword or axe with shield, plus a bow
+The owner wants "sword axe and shield but also bow with swap". It's a drop-in during sieges and raids, not always on. Melee is the riskiest feel in the game, so M4 is a spike for it. The general is an ordinary sim unit driven by player inputs.
+
+## 2026-12-13 · Walls breach by section
+Walls are segments and gates with health. Rams hit gates, ladders and siege towers climb, catapults break segments, and you repair between fights. Fully destructible walls were dropped for v1 (cost and performance).
+
+## 2026-12-13 · Mood: cozy, then tense
+
+## 2026-12-13 · Art style not decided; the owner leans pixelated
+The owner: "i think pixilated but im really not sure". M3 renders 2–3 looks of the same scene and the owner picks from screenshots. A low-resolution pixel render also saves GPU on the Neo's high-resolution screen.
+
+## 2026-12-13 · Target: MacBook Neo, not Chromebooks
+The school is getting MacBook Neos ("soon"): A18 Pro, 5-core GPU, 8 GB, 2408×1506 screen. That breaks the user's Chromebook default and allows bigger battles. Until they arrive, the stand-in is the production build on the PC at 4× CPU slowdown, 1280×800 at pixel ratio 2. Open question for M3: will the school Macs use Safari or managed Chrome? Every other default stays: browser, TypeScript, Vite, Three.js, assets bundled, Firebase Hosting, synthesized sound.
+
+## 2026-12-13 · Crowd pathing: flow fields, not Saltline's nav grid
+Saltline's `src/sim/nav.js` paths one FPS player hull at a time. Hundreds of attackers need shared flow fields (cost → integration → direction per tile). Walls count as costly-but-passable, and the field is rebuilt when a segment breaks. Proven in the M2 spike.
+
+## 2026-12-13 · Working name: Lanternfall
+Picked from: Marchhold, Hearthwall, Frontier Keep, Emberwatch, Thornmarch, Harrowkeep, Lanternfall.
+
+## 2026-12-13 · ☁ milestones go to Duet
+The owner has free Duet credits. Duet runs Claude Code with the owner's skills and returns a GitHub branch and PR. Milestones are flagged ☁ cloud, ☁ build / 🖥 check, or 🖥 PC only (rules in `game-design` `workflow.md` section 3a). The PC session writes each ☁ milestone's notes, answers its questions, reviews and merges its PR.
