@@ -2,3 +2,4 @@ node_modules/
 dist/
 reference/packs/
 .env*
+milestones/3-looks/picker.html

@@ -35,7 +35,7 @@
   const grid = document.getElementById('grid');
   const zoom = document.getElementById('zoom');
   const fig = (look, shot) => `<figure><img src="${look}-${shot}.jpeg" alt=""><figcaption>${LOOKS[look]} · ${SHOTS[shot]}</figcaption></figure>`;
-  const views = [['By shot', null], ...Object.entries(LOOKS)];
+  const views = [['By shot'], ...Object.values(LOOKS).map((label) => [label])];
   function show(i) {
     [...tabs.children].forEach((b, k) => b.classList.toggle('on', k === i));
     const [, name] = views[i];
