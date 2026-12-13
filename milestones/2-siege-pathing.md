@@ -71,11 +71,11 @@ Another program (`larp`) was using about 6 cores during the review.
 - **Checks:** 23 tests pass, typecheck clean, build 575 KB (148.7 KB gzip), siege check all 32 band runs and 12 ram runs as expected, two runs identical apart from timings. `headless-raid.ts 20 12` (day and night) repeats identically and matches the averages above.
 - **Field rebuild, 64×64, node at High priority:** re-cost avg 0.53–0.57, p95 0.70–0.73, max 0.79–0.89 ms. Breach avg 0.55–0.59, p95 0.72–0.75, max 1.7–2.7 ms. 128×128 avg 2.2, max 3.0 ms. Sim tick at 200 raiders avg 0.10, worst 1.4 ms. **Inside the 2 ms budget** apart from a rare single spike.
   At normal priority the same code showed p95 1.1–3.6 ms and spikes of 8–27 ms. A test loop that allocates nothing showed the same spikes, so they came from the busy machine.
-- **Frame rate, production build, 4× CPU, 1280×800 at pixel ratio 2, 200 raiders + 1 ram:** average 90–157 fps, game JS 4–6 ms a frame, 14 draw calls. 95th-percentile frame 12–19 ms in the last run and 23 ms in the first; the empty map also read up to 23 ms. **Average holds 60 fps; the slow-frame tail needs a re-check on a quiet PC.** The CPU slowdown doesn't slow this GPU.
+- **Frame rate, production build, 4× CPU, 1280×800 at pixel ratio 2, 200 raiders + 1 ram:** average 90–157 fps, game JS 4–6 ms a frame, 14 draw calls. 95th-percentile frame 12–19 ms in the last run and 23 ms in the first; the empty map also read up to 23 ms. For comparison, M1 had p95 6.0 ms with 50 raiders. **60 fps is not confirmed; re-run with `larp` closed.** The CPU slowdown doesn't slow this GPU.
 - **The ram** is a plain brown box, the same colour family as the walls: easy to see on grass, nearly black at night. At the gate its nose overlaps the gate face by about 0.1 m.
 - **The band** walks in as files that meet at one breach and pour through it.
 
 **Open, not fixed:**
-1. A ram with no gate to go through and no tower in reach waits forever, so the raid never ends and villagers stay sheltered. Only the dev hook spawns rams now; fix before M8.
+1. A ram that outlives its band and is out of every tower's reach never ends the raid, so villagers stay sheltered. It happens beside the keep (it never hits it; checked: `siegeTown(closed)`, ram alone, 10 min, raid not done) and outside a ring with no gate. In the test town the towers kill the ram. Only the dev hook spawns rams now; fix before M8.
 2. `migrate()` is tested but nothing calls it: there is no save loading yet (M10).
 3. The PR changed CLAUDE.md, DECISIONS.md, `sim.ts`, `types.ts` and `units.ts` from CRLF to LF line endings. The repo has no `.gitattributes`.
