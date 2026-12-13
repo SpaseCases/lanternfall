@@ -25,7 +25,9 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed.
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
-- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`. `?seed=N` in the URL fixes the town's seed.
+- `node tools/bake-characters.ts`: bakes the KayKit characters (needs `reference/packs/kaykit-adventurers`, gitignored) into `public/units/*.bin`, low-poly and voxel.
+- `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
@@ -52,7 +54,11 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/town.ts` | The scripted test town, and M2's siege layouts (closed, gap, double ring), for tests and tools |
 | `src/main.ts` | Wires sim, loop, renderer, camera, build tool, HUD; the dev hook |
 | `src/render/scene.ts` | Renderer, sun and moon by the clock, ground by season, forest, build grid lines |
-| `src/render/townView.ts`, `unitView.ts` | Buildings and units (villagers, raiders, test rams) as InstancedMeshes; units interpolated between ticks |
+| `src/render/townView.ts`, `unitView.ts` | Buildings (from parts) and units as InstancedMeshes; villagers and raiders as animated crowds, render-only `extras` (knights); units interpolated between ticks |
+| `src/render/crowd.ts` | Reads baked character files; GPU skinning from a bone texture per instance (clip + start time in one vec4) |
+| `src/render/props.ts` | Buildings and trees as parts-as-data, built low-poly or as voxels |
+| `src/render/look.ts`, `gpuTimer.ts` | The four looks, the pixel pass (low-res target, colour steps, depth outlines), night glow sprites; GPU timer query |
+| `tools/bake-characters.ts` | GLB → crowd file bake (PNG decode, animation sampling, voxelizer) |
 | `src/game/camera.ts`, `buildTool.ts`, `keys.ts` | Overhead camera; build tools and ghosts; held keys |
 | `src/core/` | Fixed-tick loop, settings, storage, right-drag orbit (copied from Park Laps) |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |

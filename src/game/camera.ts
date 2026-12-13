@@ -40,6 +40,16 @@ export class OverheadCamera {
     );
   }
 
+  /** Jumps straight to a pose (dev hook camera presets for look screenshots). */
+  setPose(p: Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>): void {
+    Object.assign(this.goal, p);
+    this.tx = this.goal.tx;
+    this.tz = this.goal.tz;
+    this.yaw = this.goal.yaw;
+    this.pitch = this.goal.pitch;
+    this.dist = this.goal.dist;
+  }
+
   /** Looks at a point on the ground (used to jump to a raid). */
   focus(x: number, z: number): void {
     this.goal.tx = x;

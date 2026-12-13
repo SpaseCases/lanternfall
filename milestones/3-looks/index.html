@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lanternfall M3: pick a look</title>
+<style>
+  body { margin: 0; background: #16181c; color: #e8e2d4; font: 15px/1.4 system-ui, sans-serif; }
+  header { padding: 18px 24px 6px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p { margin: 0 0 10px; color: #b9b2a3; max-width: 70em; }
+  .tabs { display: flex; gap: 8px; padding: 0 24px 12px; flex-wrap: wrap; }
+  .tabs button { background: #2a2d33; color: #e8e2d4; border: 1px solid #444; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .tabs button.on { background: #c99a3e; color: #16181c; border-color: #c99a3e; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 24px 24px; }
+  .grid.one { grid-template-columns: 1fr 1fr; }
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; image-rendering: pixelated; border-radius: 4px; cursor: zoom-in; }
+  figcaption { font-size: 12px; color: #9a9384; padding: 2px 0 6px; }
+  .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; align-items: center; justify-content: center; }
+  .zoom img { max-width: 98vw; max-height: 96vh; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pick a look</h1>
+  <p>The same town, raid and camera in four looks, shown at MacBook Neo size (2408×1506). The characters are KayKit Adventurers (CC0) and animate in the game. Click a picture to see it full size. "By shot" puts the same shot side by side in every look.</p>
+</header>
+<div class="tabs" id="tabs"></div>
+<div class="grid" id="grid"></div>
+<div class="zoom" id="zoom"><img alt=""></div>
+<script>
+  const LOOKS = { lowpoly: 'Clean low-poly', pixel: 'Pixelated (chunky)', 'pixel-fine': 'Pixelated (fine)', voxel: 'Voxel' };
+  const SHOTS = { 'day-overhead': 'Day, overhead', 'day-street': 'Day, street level', 'night-overhead': 'Night raid, overhead', 'night-street': 'Night raid, street level' };
+  const tabs = document.getElementById('tabs');
+  const grid = document.getElementById('grid');
+  const zoom = document.getElementById('zoom');
+  const fig = (look, shot) => `<figure><img src="${look}-${shot}.jpeg" alt=""><figcaption>${LOOKS[look]} · ${SHOTS[shot]}</figcaption></figure>`;
+  const views = [['By shot', null], ...Object.entries(LOOKS)];
+  function show(i) {
+    [...tabs.children].forEach((b, k) => b.classList.toggle('on', k === i));
+    const [, name] = views[i];
+    const look = Object.keys(LOOKS)[i - 1];
+    grid.className = i === 0 ? 'grid' : 'grid one';
+    grid.innerHTML = i === 0
+      ? Object.keys(SHOTS).map((s) => Object.keys(LOOKS).map((l) => fig(l, s)).join('')).join('')
+      : Object.keys(SHOTS).map((s) => fig(look, s)).join('');
+  }
+  views.forEach(([label], i) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => show(i);
+    tabs.appendChild(b);
+  });
+  grid.onclick = (e) => { if (e.target.tagName === 'IMG') { zoom.firstElementChild.src = e.target.src; zoom.style.display = 'flex'; } };
+  zoom.onclick = () => (zoom.style.display = 'none');
+  show(0);
+</script>
+</body>
+</html>

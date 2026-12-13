@@ -1,14 +1,37 @@
-// Villagers, raiders (with torches at night), test rams and arrows as instanced boxes,
-// drawn between the last two sim ticks so motion is smooth at any frame rate.
+// Villagers and raiders as animated crowds (src/render/crowd.ts, KayKit characters baked
+// by tools/bake-characters.ts), raiders' torches at night, test rams and arrows as
+// instanced boxes, all drawn between the last two sim ticks so motion is smooth.
+// Render-only "extras" (a knight squad for the M3 look shots) never touch the sim.
 
 import * as THREE from 'three';
 import type { SimState } from '../sim/types.ts';
+import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
+import type { Kit } from './props.ts';
+
+export interface Extra {
+  kind: 'knight' | 'barbarian' | 'villager';
+  x: number;
+  z: number;
+  yaw: number;
+  clip: ClipName;
+}
 
 export interface UnitView {
   /** Call just before each sim step: remembers where everything was. */
   beforeStep(state: SimState): void;
-  update(state: SimState, alpha: number, daylight: number): void;
+  /** animTime: seconds of animation (render clock times game speed). */
+  update(state: SimState, alpha: number, daylight: number, animTime: number): void;
+  setKit(kit: Kit): Promise<void>;
+  extras: Extra[];
+  /** Whether crowds cast shadows (M3 measurement). */
+  setShadows(on: boolean): void;
+  /** Night glow points (torches), world positions. */
+  torchPoints: THREE.Vector3[];
+  crowdTriangles(): number;
 }
+
+const CHARS = ['knight', 'barbarian', 'villager'] as const;
+type Char = (typeof CHARS)[number];
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -22,12 +45,19 @@ function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number,
 }
 
 export function createUnitView(scene: THREE.Scene): UnitView {
-  const CAP = 1024;
-  const villagers = boxMesh(scene, 0.55, 1.45, 0.55, 0.72, new THREE.MeshLambertMaterial({ color: 0xe2cfa4 }), CAP);
-  const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.65, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
-  const raiders = boxMesh(scene, 0.65, 1.75, 0.65, 0.87, new THREE.MeshLambertMaterial({ color: 0xa8322a }), CAP);
-  const torchMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true });
-  const torches = boxMesh(scene, 0.16, 0.55, 0.16, 0, torchMat, CAP, false);
+  const CAP = 4096;
+  const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
+  const crowds = new Map<Char, Crowd>();
+  const cache = new Map<string, CrowdData>();
+  const counts: Record<Char, number> = { knight: 0, barbarian: 0, villager: 0 };
+  /** Per unit: current clip and when it started (anim seconds). */
+  const clips = new Map<number, [number, number]>();
+  const torchPoints: THREE.Vector3[] = [];
+  let shadows = true;
+  const extras: Extra[] = [];
+  const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
+  const torchMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1e, transparent: true });
+  const torches = boxMesh(scene, 0.12, 0.5, 0.12, 0, torchMat, CAP, false);
   const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
   const arrows = boxMesh(scene, 0.07, 0.07, 1.0, 0, new THREE.MeshBasicMaterial({ color: 0x2a2018 }), CAP, false);
 
@@ -43,7 +73,50 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const dir = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1);
 
+  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean): void => {
+    const c = crowds.get(ch);
+    if (!c || counts[ch] >= CAP) return;
+    c.set(counts[ch]++, m4, clip, start, loop);
+  };
+  const clipFor = (id: number, want: number, t: number, sync: boolean): number => {
+    const cur = clips.get(id);
+    if (cur && cur[0] === want) return cur[1];
+    const start = sync ? t : t - phase(id);
+    clips.set(id, [want, start]);
+    return start;
+  };
+
   return {
+    extras,
+    torchPoints,
+    setShadows(on) {
+      shadows = on;
+      for (const c of crowds.values()) c.mesh.castShadow = on;
+    },
+    crowdTriangles() {
+      let n = 0;
+      for (const ch of CHARS) n += (crowds.get(ch)?.data.triangles ?? 0) * counts[ch];
+      return n;
+    },
+    async setKit(kit) {
+      const base = import.meta.env.BASE_URL;
+      const datas = await Promise.all(
+        CHARS.map(async (ch) => {
+          const url = `${base}units/${ch}${kit === 'voxel' ? '-voxel' : ''}.bin`;
+          let d = cache.get(url);
+          if (!d) {
+            d = await loadCrowd(url);
+            cache.set(url, d);
+          }
+          return d;
+        }),
+      );
+      CHARS.forEach((ch, i) => {
+        crowds.get(ch)?.dispose();
+        crowds.set(ch, createCrowd(scene, datas[i]!, CAP, true));
+        crowds.get(ch)!.mesh.castShadow = shadows;
+      });
+    },
     beforeStep(state) {
       const next = spare;
       next.clear();
@@ -59,11 +132,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       spare = prev;
       prev = next;
     },
-    update(state, alpha, daylight) {
-      let nv = 0;
+    update(state, alpha, daylight, animTime) {
       let nl = 0;
-      let nr = 0;
       let nt = 0;
+      counts.knight = 0;
+      counts.barbarian = 0;
+      counts.villager = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
       for (const u of state.units) {
@@ -76,15 +150,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const dx = u.x - px;
         const dz = u.z - pz;
         const moving = dx * dx + dz * dz > 1e-6;
-        const bob = moving ? Math.abs(Math.sin((x + z) * 2.2)) * 0.14 : 0;
+        const bob = 0;
         const yaw = moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
         if (moving) yaws.set(u.id, yaw);
         q.setFromEuler(e.set(0, yaw, 0));
         pos.set(x, bob, z);
         m.compose(pos, q, one);
         if (u.kind === 'villager') {
-          if (nv >= CAP) continue;
-          villagers.setMatrixAt(nv++, m);
+          const want = moving ? CLIP.walk : u.task === 'work' ? CLIP.chop : CLIP.idle;
+          put('villager', m, want, clipFor(u.id, want, animTime, want === CLIP.chop), true);
           if (u.carry > 0) loads.setMatrixAt(nl++, m);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
@@ -92,11 +166,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           m.compose(pos, q, one);
           rams.setMatrixAt(nm++, m);
         } else {
-          if (nr >= CAP) continue;
-          raiders.setMatrixAt(nr++, m);
-          if (torchesOn) {
-            pos.set(x + Math.cos(yaw) * 0.42, bob + 1.85, z - Math.sin(yaw) * 0.42);
+          const want = moving ? CLIP.run : CLIP.chop;
+          put('barbarian', m, want, clipFor(u.id, want, animTime, false), true);
+          if (torchesOn && u.id % 3 === 0) {
+            pos.set(x - Math.cos(yaw) * 0.6, 1.7, z + Math.sin(yaw) * 0.6);
             m.compose(pos, q, one);
+            (torchPoints[nt] ??= new THREE.Vector3()).set(pos.x, pos.y + 0.32, pos.z);
             torches.setMatrixAt(nt++, m);
           }
         }
@@ -114,14 +189,26 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         m.compose(pos, q, one);
         arrows.setMatrixAt(na++, m);
       }
-      villagers.count = nv;
+      extras.forEach((ex, i) => {
+        q.setFromEuler(e.set(0, ex.yaw, 0));
+        pos.set(ex.x, 0, ex.z);
+        m.compose(pos, q, one);
+        put(ex.kind, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(i + 7919), ex.clip !== 'death');
+      });
+      for (const ch of CHARS) {
+        const c = crowds.get(ch);
+        if (!c) continue;
+        c.finish(counts[ch]);
+        c.setTime(animTime);
+      }
       loads.count = nl;
-      raiders.count = nr;
       torches.count = nt;
+      torchPoints.length = nt;
+      if (clips.size > 4 * state.units.length + 64) for (const id of [...clips.keys()]) if (!prev.has(id)) clips.delete(id);
       arrows.count = na;
       rams.count = nm;
       if (yaws.size > 4 * state.units.length + 64) for (const id of [...yaws.keys()]) if (!prev.has(id)) yaws.delete(id);
-      for (const mesh of [villagers, loads, raiders, torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
+      for (const mesh of [loads, torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
       torchMat.opacity = Math.min(1, (0.6 - daylight) / 0.3);
     },
   };

@@ -7,7 +7,9 @@ import { loadSettings } from './core/settings.ts';
 import { BuildTool, TOOLS } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
-import { createWorld } from './render/scene.ts';
+import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
+import { createGpuTimer } from './render/gpuTimer.ts';
+import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
 import { TICK_HZ } from './sim/config.ts';
@@ -15,7 +17,9 @@ import { hourOf, seasonOf } from './sim/clock.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { createState } from './sim/state.ts';
+import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
 import type { Command, SimState } from './sim/types.ts';
+import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 
@@ -27,8 +31,17 @@ let state: SimState = createState(Number(params.get('seed')) || newSeed());
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
-const town = createTownView(world.scene);
+let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'lowpoly';
+const town = createTownView(world.scene, LOOKS[look].kit);
 const units = createUnitView(world.scene);
+const glow = createGlow(world.scene);
+const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
+world.setKit(LOOKS[look].kit);
+void units.setKit(LOOKS[look].kit);
+/** Render-only overrides for look screenshots: the clock shown, without stepping the sim. */
+let viewHour: number | null = null;
+let animTime = 0;
+let lastPixels = 0;
 
 let paused = false;
 let speed = 1;
@@ -95,11 +108,16 @@ startLoop(
     const now = performance.now();
     camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     lastFrame = now;
-    world.setClock(hourOf(state.tick), seasonOf(state.tick));
+    const dt = Math.min(0.1, frameTime);
+    if (!paused) animTime += dt * speed;
+    world.setClock(viewHour ?? hourOf(state.tick), seasonOf(state.tick));
     tool.update();
     town.update(state, world.daylight);
-    units.update(state, paused ? 1 : alpha, world.daylight);
-    world.renderer.render(world.scene, world.camera);
+    units.update(state, paused ? 1 : alpha, world.daylight, animTime);
+    glow.update([town.lanternPoints, units.torchPoints], Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35)));
+    gpu.begin();
+    lastPixels = world.draw(look);
+    gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
@@ -138,11 +156,54 @@ window.__lanternfall = {
     drawCalls: world.renderer.info.render.calls,
     triangles: world.renderer.info.render.triangles,
     pixelRatio: world.renderer.getPixelRatio(),
+    look,
+    pixelsShaded: lastPixels,
+    gpuMs: +gpu.ms().toFixed(2),
+    crowdTriangles: units.crowdTriangles(),
     size: [canvas.clientWidth, canvas.clientHeight],
   }),
   setSpeed,
   pause: (on: boolean) => (paused = on),
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
+  },
+  // ---- M3 look spike (render-only; none of these write the sim state) ----
+  looks: LOOK_NAMES,
+  async setLook(name: LookName) {
+    look = name;
+    world.setKit(LOOKS[name].kit);
+    town.setKit(LOOKS[name].kit);
+    await units.setKit(LOOKS[name].kit);
+    return look;
+  },
+  viewClock: (hour: number | null) => (viewHour = hour),
+  camPose: (p: 'overhead' | 'street' | Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>) =>
+    camera.setPose(p === 'overhead' ? { tx: SPAN / 2, tz: SPAN / 2 + 4, yaw: 0.55, pitch: 0.92, dist: 62 } : p === 'street' ? { tx: SPAN / 2 + 1, tz: SPAN / 2 + 14, yaw: 0.35, pitch: 0.12, dist: 15 } : p),
+  /** Replaces the sim with a scripted town (test town or an M2 siege layout). */
+  loadTown(kind: 'test' | SiegeLayout = 'test', seed = 1) {
+    state = kind === 'test' ? testTown(seed) : siegeTown(kind, seed);
+    pending.length = 0;
+  },
+  /** Render-only crowd: n characters in a block around (x, z), mixed clips. */
+  crowdTest(n: number, opts: { kind?: Extra['kind']; x?: number; z?: number; spacing?: number } = {}) {
+    const kind = opts.kind ?? 'barbarian';
+    const side = Math.ceil(Math.sqrt(n));
+    const sp = opts.spacing ?? 1.6;
+    const cx = opts.x ?? SPAN / 2;
+    const cz = opts.z ?? SPAN / 2;
+    units.extras.length = 0;
+    for (let i = 0; i < n; i++) {
+      const r = Math.floor(i / side);
+      const c = i % side;
+      units.extras.push({ kind, x: cx + (c - side / 2) * sp, z: cz + (r - side / 2) * sp, yaw: Math.PI * (r % 2 ? 0.1 : 0.9), clip: i % 4 === 3 ? 'chop' : i % 4 === 2 ? 'idle' : 'run' });
+    }
+    return units.extras.length;
+  },
+  extras: units.extras,
+  crowdShadows: (on: boolean) => units.setShadows(on),
+  gpuName: () => {
+    const gl = world.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   },
 };

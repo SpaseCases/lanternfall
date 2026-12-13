@@ -1,35 +1,37 @@
-// Buildings as grey boxes: one InstancedMesh per kind, so the whole town is
-// a handful of draw calls. Damage darkens a building toward charred red.
-// Lanterns on the keep, towers and gates light up at night.
+// Buildings from parts (src/render/props.ts), low-poly or voxel: one InstancedMesh per
+// kind, so the whole town is a handful of draw calls. Damage darkens a building toward
+// charred red. Lanterns on the keep, towers and gates light up at night.
 
 import * as THREE from 'three';
 import { BUILDINGS, TILE, type BuildingKind } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
+import { BUILDING_PARTS, buildGeometry, type Kit } from './props.ts';
 
-interface Look {
-  width: number;
-  height: number;
-  color: number;
-}
+/** Lantern height per kind (top of the model). */
+const HEIGHT: Record<BuildingKind, number> = { keep: 6.8, house: 3, woodcutter: 2.4, quarry: 1.2, wall: 3.2, gate: 3.8, tower: 7.0 };
 
-const LOOKS: Record<BuildingKind, Look> = {
-  keep: { width: 5.6, height: 8, color: 0x8d929c },
-  house: { width: 3.4, height: 3, color: 0xc9a46b },
-  woodcutter: { width: 3.4, height: 2.4, color: 0x7a5530 },
-  quarry: { width: 3.6, height: 1.2, color: 0xa3a3a3 },
-  wall: { width: 2, height: 3.2, color: 0x8b6a45 },
-  gate: { width: 2, height: 3.8, color: 0x4f3420 },
-  tower: { width: 1.8, height: 7.5, color: 0x6e5a44 },
-};
-
-const KINDS = Object.keys(LOOKS) as BuildingKind[];
+const KINDS = Object.keys(BUILDING_PARTS) as BuildingKind[];
 const CHARRED = new THREE.Color(0x3a140c);
 
 export interface TownView {
   update(state: SimState, daylight: number): void;
+  setKit(kit: Kit): void;
+  /** Night glow points (lanterns), world positions, read by the glow layer. */
+  lanternPoints: THREE.Vector3[];
 }
 
-export function createTownView(scene: THREE.Scene): TownView {
+export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): TownView {
+  let kit = startKit;
+  const geos = new Map<BuildingKind, THREE.BufferGeometry>();
+  const geoFor = (k: BuildingKind): THREE.BufferGeometry => {
+    let g = geos.get(k);
+    if (!g) {
+      g = buildGeometry(BUILDING_PARTS[k], kit);
+      geos.set(k, g);
+    }
+    return g;
+  };
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const meshes = new Map<BuildingKind, THREE.InstancedMesh>();
   const base = new Map<BuildingKind, THREE.Color>();
   const capacity = new Map<BuildingKind, number>();
@@ -40,26 +42,23 @@ export function createTownView(scene: THREE.Scene): TownView {
       scene.remove(old);
       old.dispose();
     }
-    const look = LOOKS[kind];
-    const geo = new THREE.BoxGeometry(look.width, look.height, look.width);
-    geo.translate(0, look.height / 2, 0);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), cap);
+    const mesh = new THREE.InstancedMesh(geoFor(kind), material, cap);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
-    mesh.setColorAt(0, new THREE.Color(look.color));
+    mesh.setColorAt(0, new THREE.Color(0xffffff));
     scene.add(mesh);
     meshes.set(kind, mesh);
     capacity.set(kind, cap);
     return mesh;
   };
   for (const k of KINDS) {
-    base.set(k, new THREE.Color(LOOKS[k].color));
+    base.set(k, new THREE.Color(0xffffff));
     makeMesh(k, k === 'wall' ? 512 : 64);
   }
 
-  const lanternGeo = new THREE.BoxGeometry(0.4, 0.5, 0.4);
+  const lanternGeo = new THREE.BoxGeometry(0.3, 0.4, 0.3);
   const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 1 });
   const lanterns = new THREE.InstancedMesh(lanternGeo, lanternMat, 512);
   lanterns.frustumCulled = false;
@@ -71,7 +70,24 @@ export function createTownView(scene: THREE.Scene): TownView {
   let lastRev = -1;
   let lastState: SimState | null = null;
 
+  const lanternPoints: THREE.Vector3[] = [];
+  const lanternAt = (x: number, y: number, z: number): void => {
+    m.makeTranslation(x, y, z);
+    lanterns.setMatrixAt(lantern, m);
+    (lanternPoints[lantern] ??= new THREE.Vector3()).set(x, y, z);
+    lantern++;
+  };
+  let lantern = 0;
+
   return {
+    lanternPoints,
+    setKit(next) {
+      if (next === kit) return;
+      kit = next;
+      for (const g of geos.values()) g.dispose();
+      geos.clear();
+      for (const k of KINDS) meshes.get(k)!.geometry = geoFor(k);
+    },
     update(state, daylight) {
       const rebuild = state !== lastState || state.gridRev !== lastRev;
       lastState = state;
@@ -85,7 +101,7 @@ export function createTownView(scene: THREE.Scene): TownView {
         }
       }
       const idx = new Map<BuildingKind, number>();
-      let lantern = 0;
+      lantern = 0;
       for (const b of state.buildings) {
         const mesh = meshes.get(b.kind)!;
         const i = idx.get(b.kind) ?? 0;
@@ -102,20 +118,14 @@ export function createTownView(scene: THREE.Scene): TownView {
         mesh.setColorAt(i, c);
         // Lanterns: keep corners, tower tops, both sides of a gate.
         if (daylight < 0.7 && lantern < 508) {
-          const h = LOOKS[b.kind].height;
+          const h = HEIGHT[b.kind];
           if (b.kind === 'keep') {
-            for (const [ox, oz] of [[-2.9, -2.9], [2.9, -2.9], [-2.9, 2.9], [2.9, 2.9]] as const) {
-              m.makeTranslation(cx + ox, h + 0.3, cz + oz);
-              lanterns.setMatrixAt(lantern++, m);
-            }
+            for (const [ox, oz] of [[-1.6, 2.6], [1.6, 2.6], [-1.6, -2.6], [1.6, -2.6]] as const) lanternAt(cx + ox, 3.2, cz + oz);
           } else if (b.kind === 'tower') {
-            m.makeTranslation(cx, h + 0.3, cz);
-            lanterns.setMatrixAt(lantern++, m);
+            lanternAt(cx, h, cz);
           } else if (b.kind === 'gate') {
-            m.makeTranslation(cx - 0.8, h + 0.25, cz);
-            lanterns.setMatrixAt(lantern++, m);
-            m.makeTranslation(cx + 0.8, h + 0.25, cz);
-            lanterns.setMatrixAt(lantern++, m);
+            lanternAt(cx - 0.8, h + 0.25, cz + 0.6);
+            lanternAt(cx + 0.8, h + 0.25, cz + 0.6);
           }
         }
       }
@@ -126,6 +136,7 @@ export function createTownView(scene: THREE.Scene): TownView {
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
       lanterns.count = lantern;
+      lanternPoints.length = lantern;
       lanterns.instanceMatrix.needsUpdate = true;
       lanternMat.opacity = Math.min(1, (0.7 - daylight) / 0.4);
     },
