@@ -84,7 +84,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     capacity.set(name, cap);
     return mesh;
   };
-  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : 64);
+  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : k === 'wallPier' ? 128 : 64);
 
   // Stone footings: one unit box, scaled per building.
   const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), 1024);
@@ -157,6 +157,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'wall':
         case 'tower': {
           put(b.kind === 'wall' ? 'wallCore' : 'tower', b, cx, cz, 0);
+          // A wall that turns, ends or meets another gets a pier over its post (round 3).
+          if (b.kind === 'wall') {
+            const e = !!at(b.x + 1, b.y), w = !!at(b.x - 1, b.y), n = !!at(b.x, b.y - 1), so = !!at(b.x, b.y + 1);
+            const straight = (e && w && !n && !so) || (n && so && !e && !w);
+            if (!straight) put('wallPier', b, cx, cz, 0);
+          }
           for (const [dx, dy, ry] of DIRS) {
             const n = at(b.x + dx, b.y + dy);
             if (!n) continue;

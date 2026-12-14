@@ -64,17 +64,61 @@ function keep(): Model {
 
 const WALL_H = 2.7;
 const WALL_T = 1.3;
+/** Round 3: the wall walk's level; the parapets rise from here to WALL_H, the merlons above. */
+const WALK_Y = 2.2;
+const PARAPET_T = 0.26;
 
-/** Wall post at the tile centre (x, z within ±0.65; its plinth ±0.72). */
+/**
+ * Ashlar blocks proud of a wall face (faces +z at depth z, between x0..x1): courses of
+ * staggered blocks in three tones, so the face reads as laid stone, not a grey slab.
+ */
+function ashlar(seed: number, x0: number, x1: number, y0: number, y1: number, z: number): Part[] {
+  const r = rng(seed);
+  const out: Part[] = [];
+  const course = 0.36;
+  let row = 0;
+  for (let y = y0; y + course * 0.8 <= y1; y += course, row++) {
+    let x = x0 + (row % 2 ? 0.18 : 0) - (row % 2 ? 0.36 : 0);
+    while (x < x1) {
+      const w = 0.42 + r() * 0.3;
+      const a = Math.max(x, x0);
+      const e = Math.min(x + w, x1);
+      // Every block isn't shown: gaps between them are the plain face, which reads as mortar.
+      if (e - a > 0.12 && r() < 0.72) out.push(box((a + e) / 2, y + 0.02, z + 0.015, e - a - 0.05, course - 0.05, 0.03, shade(C.STONE, 0.86 + r() * 0.24)));
+      x += w;
+    }
+  }
+  return out;
+}
+
+/** The base every wall piece shares: a stepped, battered plinth with a damp band. */
+function plinth(cx: number, w: number, d: number): Part[] {
+  return [
+    box(cx, 0, 0, w, 0.32, d + 0.26, C.STONE_D),
+    box(cx, 0.32, 0, w, 0.18, d + 0.12, shade(C.STONE_D, 1.08)),
+    box(cx, 0.5, 0, w, 0.22, d + 0.04, C.MOSS),
+  ];
+}
+
+/** Wall post at the tile centre (x, z within ±0.65; its plinth ±0.78). */
 function wallCore(): Model {
-  return {
-    parts: [
-      box(0, 0, 0, WALL_T + 0.14, 0.45, WALL_T + 0.14, C.STONE_D),
-      box(0, 0.45, 0, WALL_T, WALL_H - 0.45, WALL_T, C.STONE),
-      box(0, 0.45, 0, WALL_T + 0.04, 0.3, WALL_T + 0.04, C.MOSS),
-      box(0, WALL_H, 0, WALL_T - 0.3, 0.06, WALL_T - 0.3, C.STONE_D),
-    ],
-  };
+  const h = WALK_Y - 0.5;
+  const p: Part[] = [
+    ...plinth(0, WALL_T + 0.02, WALL_T),
+    box(0, 0.5, 0, WALL_T, h, WALL_T, C.STONE),
+    box(0, WALK_Y - 0.02, 0, WALL_T - 2 * PARAPET_T, 0.04, WALL_T - 0.1, C.STONE_D), // wall walk
+    box(0, WALK_Y - 0.28, 0, WALL_T, 0.12, WALL_T + 0.12, C.STONE_L), // string course
+  ];
+  // Parapets on both faces (the merlons are the arms' share), blocks, and one arrow loop a face.
+  for (const sz of [-1, 1]) {
+    p.push(box(0, WALK_Y, sz * (WALL_T / 2 - PARAPET_T / 2), WALL_T, WALL_H - WALK_Y, PARAPET_T, C.STONE));
+    p.push(box(0, WALL_H, sz * (WALL_T / 2 - PARAPET_T / 2), WALL_T, 0.05, PARAPET_T + 0.06, C.STONE_L));
+    p.push(...at(ashlar(21 + sz, -0.62, 0.62, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
+    p.push(...at([box(0, 1.0, WALL_T / 2 + 0.01, 0.1, 0.62, 0.03, C.WINDOW), box(0, 1.24, WALL_T / 2 + 0.01, 0.3, 0.07, 0.03, C.WINDOW), box(0, 0.95, WALL_T / 2 + 0.03, 0.3, 0.06, 0.06, C.STONE_L), box(0.05, 0.62, WALL_T / 2 + 0.02, 0.05, 0.33, 0.02, shade(C.STONE_D, 0.9))], 0, 0, sz > 0 ? 0 : Math.PI));
+  }
+  // Blocks on the ends too (they show where the wall stops or turns).
+  for (const sx of [-1, 1]) p.push(...at(ashlar(31 + sx, -0.62, 0.62, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, (sx * Math.PI) / 2));
+  return { parts: p };
 }
 
 /**
@@ -87,14 +131,40 @@ function wallArm(): Model {
   const L = 1 - x0;
   const cx = x0 + L / 2;
   const p: Part[] = [
-    box(0.72 + 0.14, 0, 0, 0.28, 0.45, WALL_T + 0.14, C.STONE_D),
-    box(cx, 0.45, 0, L, WALL_H - 0.45, WALL_T, C.STONE),
-    box(cx, 0.45, 0, L, 0.3, WALL_T + 0.04, C.MOSS),
-    box(cx, WALL_H, 0, L, 0.06, WALL_T - 0.3, C.STONE_D),
+    ...plinth(cx, L, WALL_T),
+    box(cx, 0.5, 0, L, WALK_Y - 0.5, WALL_T, C.STONE),
+    box(cx, WALK_Y - 0.02, 0, L, 0.04, WALL_T - 0.1, C.STONE_D),
+    box(cx, WALK_Y - 0.28, 0, L, 0.12, WALL_T + 0.12, C.STONE_L),
   ];
-  for (const z of [-1, 1]) {
-    p.push(box(0.5, WALL_H, z * 0.5, 0.46, 0.62, 0.3, C.STONE), box(0.5, WALL_H + 0.18, z * 0.66, 0.09, 0.34, 0.02, C.WINDOW));
-    p.push(box(0.84, 1.25, z * 0.66, 0.1, 0.5, 0.02, C.WINDOW), box(0.84, 1.15, z * 0.68, 0.24, 0.07, 0.04, C.STONE_L));
+  for (const sz of [-1, 1]) {
+    const zf = sz * (WALL_T / 2 - PARAPET_T / 2);
+    p.push(box(cx, WALK_Y, zf, L, WALL_H - WALK_Y, PARAPET_T, C.STONE), box(cx, WALL_H, zf, L, 0.05, PARAPET_T + 0.06, C.STONE_L));
+    // The merlon: a capped block with an arrow slit, a corbel under the string course below it.
+    p.push(box(0.5, WALL_H + 0.05, zf, 0.5, 0.58, PARAPET_T + 0.02, C.STONE), box(0.5, WALL_H + 0.63, zf, 0.56, 0.06, PARAPET_T + 0.1, C.STONE_L));
+    p.push(box(0.5, WALL_H + 0.16, sz * (WALL_T / 2 + 0.005), 0.08, 0.36, 0.02, C.WINDOW));
+    p.push(box(0.82, WALK_Y - 0.46, sz * (WALL_T / 2 + 0.06), 0.16, 0.18, 0.12, C.STONE_D));
+    p.push(...at(ashlar(41 + sz, x0, 1, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
+  }
+  return { parts: p };
+}
+
+/**
+ * A pier where a wall turns, ends or meets another (round 3): a broader, taller block with its
+ * own crenellation, so corners and ends read as strong points rather than a bent slab.
+ */
+function wallPier(): Model {
+  const r = rng(51);
+  const S = 1.62;
+  const top = WALL_H + 0.55;
+  const p: Part[] = [box(0, 0, 0, S + 0.28, 0.4, S + 0.28, C.STONE_D), box(0, 0.4, 0, S + 0.12, 0.2, S + 0.12, shade(C.STONE_D, 1.08)), box(0, 0.6, 0, S, top - 0.6, S, C.STONE)];
+  p.push(box(0, 0.6, 0, S + 0.04, 0.24, S + 0.04, C.MOSS), box(0, top - 0.3, 0, S + 0.14, 0.14, S + 0.14, C.STONE_L), box(0, top, 0, S - 0.4, 0.04, S - 0.4, C.STONE_D));
+  for (let f = 0; f < 4; f++) {
+    const ry = (f * Math.PI) / 2;
+    p.push(...at(ashlar(61 + f, -S / 2 + 0.05, S / 2 - 0.05, 0.9, top - 0.36, S / 2), 0, 0, ry));
+    // Two merlons a face, with corbels under the course, and a loop.
+    for (const x of [-0.5, 0.5]) p.push(...at([box(x, top, S / 2 - 0.15, 0.48, 0.62, 0.3, C.STONE), box(x, top + 0.62, S / 2 - 0.15, 0.54, 0.06, 0.38, C.STONE_L), box(x, top - 0.5, S / 2 + 0.06, 0.18, 0.2, 0.12, C.STONE_D)], 0, 0, ry));
+    p.push(...at([box(0, 1.4, S / 2 + 0.01, 0.1, 0.7, 0.03, C.WINDOW), box(0, 1.33, S / 2 + 0.03, 0.3, 0.06, 0.06, C.STONE_L)], 0, 0, ry));
+    p.push(...at([box(-0.2 + r() * 0.4, 0.84, S / 2 + 0.02, 0.06, 0.5 + r() * 0.3, 0.02, shade(C.STONE_D, 0.85))], 0, 0, ry));
   }
   return { parts: p };
 }
@@ -150,60 +220,157 @@ interface HouseOpts {
   jetty: boolean;
   chimney: number;
   yard: 'barrels' | 'garden' | 'woodpile';
+  /** Round 3: the plaster's limewash (cream, white, ochre, pink) and the frame's timber. */
+  plaster: number;
+  timber: number;
+  /** A lean-to on the back, a pentice over the door, or a dormer on the front slope. */
+  extra: 'outshot' | 'pentice' | 'dormer' | 'none';
+  flowers: boolean;
 }
 
+/** A timber between two points on a face in the x-y plane (z is the face depth). */
+function brace(x1: number, y1: number, x2: number, y2: number, z: number, c: number, t = 0.1): Part {
+  const L = Math.hypot(x2 - x1, y2 - y1);
+  const rz = Math.atan2(-(x2 - x1), y2 - y1);
+  // A part turned on z sits with its centre at y + w / 2 (see props.ts), so lower it by that.
+  return { s: 'box', x: (x1 + x2) / 2, y: (y1 + y2) / 2 - t / 2, z, w: t, h: L, d: 0.05, c, rz };
+}
+
+/**
+ * A half-timbered cottage (round 3): a stone plinth, close timber framing proud of a limewashed
+ * infill with sole plate, mid rail and braces, a coursed roof (layered thatch or tile courses)
+ * with plastered gables, a stone chimney with a pot, a planked door in a frame, glazed
+ * windows with mullions, shutters and sills, and one extra per house.
+ */
 function house(o: HouseOpts): Model {
   const r = rng(o.seed);
   const W = 3.1;
   const D = 2.5;
   const BASE = 0.45;
   const top = o.jetty ? 3.05 : 2.4;
-  const p: Part[] = [box(0, 0, 0, W + 0.12, BASE, D + 0.12, C.WARM_D)];
-  /** One storey of plaster with its timber frame, w × d, from y0 to y1. */
-  const storey = (y0: number, y1: number, w: number, d: number): void => {
+  const T = o.timber;
+  const stone = shade(C.WARM, 1.02);
+  const p: Part[] = [box(0, 0, 0, W + 0.18, BASE, D + 0.18, stone), box(0, BASE - 0.05, 0, W + 0.24, 0.06, D + 0.24, shade(stone, 1.12))];
+  for (const ry of [0, Math.PI]) p.push(...at(stones(r, -W / 2, W / 2, 0.04, BASE - 0.12, (D + 0.18) / 2, stone, 5), 0, 0, ry));
+  for (const ry of [Math.PI / 2, -Math.PI / 2]) p.push(...at(stones(r, -D / 2, D / 2, 0.04, BASE - 0.12, (W + 0.18) / 2, stone, 3), 0, 0, ry));
+  /** One storey: plaster with its frame proud of it, on all four faces. */
+  const storey = (y0: number, y1: number, w: number, d: number, upper: boolean): void => {
     const h = y1 - y0;
-    p.push(box(0, y0, 0, w, h, d, C.PLASTER));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(box(sx * (w / 2 - 0.06), y0, sz * (d / 2 - 0.06), 0.16, h, 0.16, C.TIMBER));
-    for (const x of [-0.8, 0.8]) p.push(box(x, y0, 0, 0.12, h, d + 0.05, C.TIMBER));
-    p.push(box(0, y0, 0, w + 0.05, h, 0.12, C.TIMBER));
-    p.push(box(0, y1 - 0.12, 0, w + 0.06, 0.14, d + 0.06, C.TIMBER));
+    const rail = y0 + Math.min(0.92, h * 0.47);
+    p.push(box(0, y0, 0, w, h, d, o.plaster));
+    p.push(box(0, y0, 0, w + 0.06, 0.14, d + 0.06, T)); // sole plate
+    p.push(box(0, y1 - 0.13, 0, w + 0.07, 0.14, d + 0.07, T)); // wall plate
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(box(sx * (w / 2 - 0.05), y0, sz * (d / 2 - 0.05), 0.17, h, 0.17, T));
+    // Front and back (z faces): mid rail, two studs, and braces in the upper panels.
+    for (const sz of [-1, 1]) {
+      const z = sz * (d / 2 + 0.015);
+      p.push(box(0, rail, z, w, 0.1, 0.05, T));
+      for (const x of [-0.22, 1.05]) p.push(box(sz * x, y0, z, 0.11, h, 0.05, T));
+      for (const sx of [-1, 1]) p.push(brace(sx * (w / 2 - 0.12), rail + 0.08, sx * (w / 2 - 0.58), y1 - 0.12, z, T));
+      if (upper) p.push(brace(-0.2, rail + 0.08, 0.3, y1 - 0.12, z, T), brace(0.8, rail + 0.08, 0.3, y1 - 0.12, z, T));
+    }
+    // Ends (x faces): a centre post, the rail, and a St Andrew's cross in the plain end's lower panel.
+    for (const sx of [-1, 1]) {
+      const parts: Part[] = [box(0, rail, 0, d, 0.1, 0.05, T), box(0, y0, 0, 0.11, h, 0.05, T)];
+      if (sx < 0 || upper) parts.push(brace(-d / 2 + 0.12, y0 + 0.12, -0.08, rail, 0, T), brace(d / 2 - 0.12, y0 + 0.12, 0.08, rail, 0, T));
+      parts.push(brace(-d / 2 + 0.12, rail + 0.08, -0.1, y1 - 0.12, 0, T), brace(d / 2 - 0.12, rail + 0.08, 0.1, y1 - 0.12, 0, T));
+      p.push(...at(parts.map((q) => ({ ...q, z: q.z + w / 2 + 0.015 })), 0, 0, (sx * Math.PI) / 2));
+    }
   };
   if (o.jetty) {
-    storey(BASE, 1.7, W, D);
-    p.push(box(0, 1.7, 0, W + 0.26, 0.14, D + 0.26, C.TIMBER));
-    storey(1.84, top, W + 0.22, D + 0.22);
+    storey(BASE, 1.7, W, D, false);
+    // The jetty: joist ends showing under the overhanging upper floor.
+    p.push(box(0, 1.7, 0, W + 0.28, 0.14, D + 0.28, T));
+    for (let i = 0; i < 6; i++) p.push(box(-1.3 + i * 0.52, 1.6, D / 2 + 0.08, 0.1, 0.1, 0.18, T), box(-1.3 + i * 0.52, 1.6, -D / 2 - 0.08, 0.1, 0.1, 0.18, T));
+    storey(1.84, top, W + 0.22, D + 0.22, true);
   } else {
-    storey(BASE, top, W, D);
-    p.push(box(0, 1.35, 0, W + 0.06, 0.12, D + 0.06, C.TIMBER));
+    storey(BASE, top, W, D, false);
   }
   const hw = W / 2;
   const hd = D / 2;
-  // Door (front, +z) and a step.
-  p.push(box(0.55, BASE, hd, 0.72, 1.38, 0.12, C.DOOR), box(0.55, 1.83, hd + 0.02, 0.92, 0.1, 0.1, C.TIMBER), box(0.55, 0, hd + 0.3, 0.9, 0.22, 0.4, C.WARM));
-  /** Window with shutters and a sill on a face; (x, z) is the face point, ry turns +z to the face's outward normal. */
-  const win = (x: number, y: number, z: number, ry: number): void => {
-    p.push(...at([box(0, y, 0.02, 0.5, 0.5, 0.08, C.WINDOW), box(-0.33, y, 0.05, 0.14, 0.52, 0.05, C.SHUTTER), box(0.33, y, 0.05, 0.14, 0.52, 0.05, C.SHUTTER), box(0, y - 0.07, 0.08, 0.66, 0.06, 0.12, C.TIMBER)], x, z, ry));
+  // Door: a planked leaf in a frame with a lintel, iron hinges, and a worn step.
+  p.push(box(0.55, BASE, hd + 0.01, 0.76, 1.4, 0.1, C.DOOR));
+  for (const x of [0.37, 0.55, 0.73]) p.push(box(x, BASE + 0.04, hd + 0.065, 0.02, 1.3, 0.01, shade(C.DOOR, 0.7)));
+  for (const y of [0.75, 1.5]) p.push(box(0.5, y, hd + 0.07, 0.5, 0.05, 0.01, C.IRON));
+  for (const x of [0.12, 0.98]) p.push(box(x, BASE, hd + 0.03, 0.12, 1.5, 0.08, T));
+  p.push(box(0.55, BASE + 1.48, hd + 0.03, 1.0, 0.13, 0.1, T), box(0.55, 0, hd + 0.3, 0.95, 0.2, 0.42, shade(stone, 1.08)), box(0.55, 0, hd + 0.62, 0.7, 0.1, 0.25, shade(stone, 0.95)));
+  /** A window: dark glazing with a mullion and transom, shutters, a sill, maybe a flower box. */
+  const win = (x: number, y: number, z: number, ry: number, flowers = false): void => {
+    const q: Part[] = [
+      box(0, y - 0.26, 0.02, 0.58, 0.56, 0.06, T),
+      box(0, y - 0.22, 0.04, 0.48, 0.48, 0.04, C.WINDOW),
+      box(0, y - 0.22, 0.07, 0.04, 0.48, 0.02, T),
+      box(0, y - 0.01, 0.07, 0.48, 0.035, 0.02, T),
+      box(-0.36, y - 0.25, 0.06, 0.15, 0.52, 0.04, C.SHUTTER),
+      box(0.36, y - 0.25, 0.06, 0.15, 0.52, 0.04, C.SHUTTER),
+      box(0, y - 0.31, 0.09, 0.7, 0.06, 0.14, T),
+    ];
+    if (flowers) {
+      q.push(box(0, y - 0.47, 0.14, 0.56, 0.15, 0.16, shade(C.TIMBER_L, 1.1)));
+      for (let i = 0; i < 4; i++) q.push(blob(-0.2 + i * 0.13, y - 0.33, 0.14, 0.15, 0.13, 0.13, [0xc8473c, 0xe2c04a, 0xd7d0e6, 0x5f8a3c][i]!));
+    }
+    p.push(...at(q, x, z, ry));
   };
-  win(-0.75, 0.95, hd, 0);
-  win(0.2, 0.95, -hd, Math.PI);
-  win(hw, 0.95, 0.1, Math.PI / 2);
+  win(-0.75, 1.21, hd, 0, o.flowers);
+  win(0.2, 1.21, -hd, Math.PI);
+  win(hw, 1.21, 0.1, Math.PI / 2);
   if (o.jetty) {
     const uhd = hd + 0.11;
-    win(-0.75, 2.3, uhd, 0);
-    win(0.75, 2.3, uhd, 0);
-    win(-0.4, 2.3, -uhd, Math.PI);
-    win(-hw - 0.11, 2.3, 0, -Math.PI / 2);
+    win(-0.75, 2.62, uhd, 0, o.flowers);
+    win(0.75, 2.62, uhd, 0);
+    win(-0.4, 2.62, -uhd, Math.PI);
+    win(-hw - 0.11, 2.62, 0, -Math.PI / 2);
   }
-  // Roof, ridge along x.
+  // Roof, ridge along x: courses as stepped layers (each a hair proud of the one above), so the
+  // slopes read as thatch bundles or rows of tiles; plastered gables under the verges.
   const ow = o.jetty ? 0.11 : 0;
-  const rw = W + 2 * ow + 0.7;
-  const rd = D + 2 * ow + 0.8;
-  if (o.roof === 'thatch') {
-    p.push(roof(0, top, 0, rw, 1.75, rd, C.THATCH), roof(0, top + 1.33, 0, rw + 0.04, 0.42, 0.8, C.THATCH_D), roof(0, top - 0.08, 0, rw + 0.08, 0.2, rd + 0.1, C.THATCH_D));
-  } else {
-    p.push(roof(0, top, 0, rw - 0.2, 1.6, rd - 0.15, C.TILE), roof(0, top + 1.3, 0, rw - 0.16, 0.3, 0.5, C.TILE_D), box(0, top - 0.06, 0, rw - 0.2, 0.08, rd - 0.15, C.TILE_D));
+  const rw = W + 2 * ow + 0.34;
+  const rd = D + 2 * ow + 0.85;
+  const thatch = o.roof === 'thatch';
+  const rh = thatch ? 1.8 : 1.6;
+  const n = thatch ? 3 : 6;
+  const step = thatch ? 0.09 : 0.04;
+  const c0 = thatch ? C.THATCH : C.TILE;
+  for (let k = 0; k < n; k++) {
+    const f = k / n;
+    p.push(roof(0, top - 0.04 + f * rh, 0, rw + (thatch ? 0.06 : 0), rh * (1 - f) + step * (rh / rd) * 2, rd * (1 - f) + step * 2, shade(c0, k % 2 ? 0.92 : 1.0 + r() * 0.04)));
   }
-  p.push(box(o.chimney, 1.2, -0.55, 0.5, top + 0.7, 0.5, C.WARM), box(o.chimney, top + 1.9, -0.55, 0.6, 0.12, 0.6, C.WARM_D));
+  if (thatch) p.push(roof(0, top + rh - 0.42, 0, rw + 0.1, 0.5, 0.9, C.THATCH_D), roof(0, top - 0.1, 0, rw + 0.1, 0.22, rd + 0.16, C.THATCH_D));
+  else p.push(roof(0, top + rh - 0.24, 0, rw + 0.04, 0.32, 0.44, C.TILE_D), box(0, top - 0.08, 0, rw, 0.08, rd, C.TILE_D));
+  for (const sx of [-1, 1]) {
+    // The gable: plaster set in under the verge, with a king post, collar and two braces.
+    const gx = sx * (rw / 2 + (thatch ? 0.05 : 0.02));
+    const gh = rh * 0.74;
+    const gd = rd * 0.74;
+    p.push(roof(gx, top - 0.02, 0, 0.03, gh, gd, o.plaster));
+    const g: Part[] = [box(0, top - 0.02, 0, 0.1, gh - 0.12, 0.04, T), box(0, top + gh * 0.36, 0, gd * 0.62, 0.09, 0.04, T), brace(-gd * 0.42, top + 0.04, -0.06, top + gh * 0.34, 0, T), brace(gd * 0.42, top + 0.04, 0.06, top + gh * 0.34, 0, T)];
+    p.push(...at(g.map((q) => ({ ...q, z: q.z + Math.abs(gx) + 0.03 })), 0, 0, (sx * Math.PI) / 2));
+  }
+  // Stone chimney with a cap and a pot, through the back slope.
+  const ch = shade(C.WARM, 0.96);
+  p.push(box(o.chimney, 1.1, -0.55, 0.52, top + 0.9, 0.52, ch), box(o.chimney, top + 1.65, -0.55, 0.64, 0.12, 0.64, shade(ch, 1.12)), cyl(o.chimney + 0.08, top + 1.77, -0.55, 0.09, 0.26, C.TILE_D, 6));
+  for (const y of [1.4, 1.9, 2.5]) if (y < top) p.push(box(o.chimney, y, -0.28, 0.54, 0.05, 0.02, shade(ch, 0.85)));
+  // The house's extra.
+  if (o.extra === 'outshot') {
+    // A lean-to along the back, its roof a single slope from under the eaves. (A tilted
+    // part is centred at y + w/2; rx > 0 drops its +z edge.)
+    p.push(box(-0.35, BASE, -hd - 0.35, 1.9, 1.15, 0.7, o.plaster), box(-0.35, BASE, -hd - 0.35, 1.94, 0.12, 0.74, T));
+    for (const x of [-1.27, 0.57]) p.push(box(x, BASE, -hd - 0.66, 0.13, 1.15, 0.13, T));
+    p.push({ s: 'box', x: -0.35, y: BASE + 1.45 - 1.05, z: -hd - 0.4, w: 2.1, h: 0.08, d: 1.02, c: thatch ? C.THATCH_D : C.TILE, rx: -0.6 } as Part);
+  } else if (o.extra === 'pentice') {
+    // A little roof over the door on two brackets: sloping down and out from the wall.
+    // (A tilted part is centred at y + w/2, hence the w/2 taken off its y.)
+    p.push({ s: 'box', x: 0.55, y: BASE + 1.55 - 0.6, z: hd + 0.3, w: 1.2, h: 0.07, d: 0.62, c: thatch ? C.THATCH_D : C.TILE, rx: 0.5 } as Part);
+    p.push({ s: 'box', x: 0.55, y: BASE + 1.66, z: hd + 0.04, w: 1.3, h: 0.08, d: 0.1, c: T } as Part);
+    for (const x of [0.05, 1.05]) p.push({ s: 'box', x, y: BASE + 1.36 - 0.04, z: hd + 0.2, w: 0.08, h: 0.08, d: 0.46, c: T, rx: -0.75 } as Part);
+  } else if (o.extra === 'dormer') {
+    // A dormer on the front slope with its own little gable.
+    const dz = rd / 2 * 0.42;
+    const dy = top + rh * 0.4;
+    p.push(box(-0.7, dy - 0.3, dz, 0.9, 0.85, 0.7, o.plaster), box(-0.7, dy - 0.3, dz + 0.36, 0.96, 0.85, 0.06, T));
+    p.push(box(-0.7, dy - 0.05, dz + 0.4, 0.44, 0.44, 0.04, C.WINDOW), box(-0.7, dy - 0.05, dz + 0.42, 0.04, 0.44, 0.02, T));
+    p.push(roof(-0.7, dy + 0.55, dz - 0.05, 1.18, 0.55, 1.05, C.TILE, Math.PI / 2));
+  }
   // Yard, inside the 4 × 4 footprint.
   if (o.yard === 'barrels') p.push(...barrel(-1.65, 1.62), ...barrel(-1.15, 1.7, 0.55), ...crate(1.62, 1.6, 0.45, 0.4));
   else if (o.yard === 'garden') {
@@ -211,8 +378,8 @@ function house(o: HouseOpts): Model {
     for (let i = 0; i < 4; i++) p.push(blob(-1.55 + i * 0.36, 0, 1.6, 0.3, 0.3 + r() * 0.12, 0.3, shade(0x5e8a3c, 0.85 + r() * 0.3)));
   } else {
     // Woodpile against the left end, end grain out, under a plank lean-to.
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 7; i++) p.push(log(-hw - 0.27, row * 0.19, -0.6 + i * 0.19 + (row % 2) * 0.09, 0.095, 0.36, shade(C.LOG, 0.9 + r() * 0.25), 0, 6));
-    p.push(box(-hw - 0.27, 0.62, 0, 0.5, 0.05, 1.6, C.TIMBER_L));
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 7; i++) p.push(log(-hw - 0.3, row * 0.19, -0.6 + i * 0.19 + (row % 2) * 0.09, 0.095, 0.36, shade(C.LOG, 0.9 + r() * 0.25), 0, 6));
+    p.push(box(-hw - 0.3, 0.62, 0, 0.5, 0.05, 1.6, C.TIMBER_L));
   }
   return { parts: p, lights: [[-0.75, 0.95, hd + 0.25], [0.55, 1.95, hd + 0.25]] };
 }
@@ -269,14 +436,16 @@ export const MODELS = {
   keep: keep(),
   wallCore: wallCore(),
   wallArm: wallArm(),
+  wallPier: wallPier(),
   gate: gate(),
   tower: tower(),
-  houseA: house({ seed: 1, roof: 'thatch', jetty: false, chimney: 1.0, yard: 'barrels' }),
-  houseB: house({ seed: 2, roof: 'tile', jetty: true, chimney: -1.0, yard: 'garden' }),
-  houseC: house({ seed: 3, roof: 'thatch', jetty: false, chimney: -0.9, yard: 'woodpile' }),
+  houseA: house({ seed: 1, roof: 'thatch', jetty: false, chimney: 1.0, yard: 'barrels', plaster: 0xe6d8b6, timber: C.TIMBER, extra: 'pentice', flowers: true }),
+  houseB: house({ seed: 2, roof: 'tile', jetty: true, chimney: -1.0, yard: 'garden', plaster: 0xece7da, timber: C.TIMBER, extra: 'dormer', flowers: false }),
+  houseC: house({ seed: 3, roof: 'thatch', jetty: false, chimney: -0.9, yard: 'woodpile', plaster: 0xdcc28e, timber: 0x55392a, extra: 'outshot', flowers: false }),
+  houseD: house({ seed: 4, roof: 'tile', jetty: false, chimney: 0.95, yard: 'barrels', plaster: 0xe3cbbb, timber: 0x5b4636, extra: 'outshot', flowers: true }),
   woodcutter: woodcutter(),
   quarry: quarry(),
 } satisfies Record<string, Model>;
 
 export type ModelName = keyof typeof MODELS;
-export const HOUSES: ModelName[] = ['houseA', 'houseB', 'houseC'];
+export const HOUSES: ModelName[] = ['houseA', 'houseB', 'houseC', 'houseD'];
