@@ -82,3 +82,9 @@ Owner's asks: "slightly less pixilated", "fix the torches in hand thing", "envir
 - **Woods:** two tiers: near full models with shadows, far one-mesh trees without, so 2,000 trees cost about the same shadow pass as M3b's 760.
 - **Torch:** a baked `raider-torch` variant with the left arm pinned, as planned on the PC. The bake needs the Quaternius packs, which the cloud can't fetch, so the renderer falls back to M3b's loose torch box until `raider-torch.bin` exists.
 
+
+## 2026-12-14 · M3c round 2 (Duet): relief without a sim height map, roads in the sim, clearing in the renderer
+Owner's asks: no flat build plate, trees cleared as the town grows, roads, hills and valleys, groves, plains, rock areas, several tree kinds; villagers prefer roads. Workers, resource nodes, storehouses and carts went to M5 (and node placement to M6).
+- **Relief is render-only.** The valley rolls by a few metres but the sim grid stays flat, so flow fields, raid results and saves don't change. Slopes are kept gentle (max 0.32 per m) so anything can be built anywhere; buildings stand at the highest ground under them on a stone footing. A sim height map (slope costs, height advantage for archers) can come later if the design wants it.
+- **Roads are sim state** (save v3), because pathing and speed depend on them. They're free and block nobody; villagers cost a road step at 3 against 10, so they detour onto roads. Raiders ignore them, so raid balance is untouched.
+- **Clearing is render-only for now**: trees aren't sim objects until M5's resource nodes, so the cleared set lives in the renderer and resets on reload. M5 moves trees into the sim and clearing with them.

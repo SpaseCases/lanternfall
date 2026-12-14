@@ -106,3 +106,27 @@ Built by Duet on 2026-12-14, branch `m3c-polish`, as a PR (not merged). Not seen
 
 **Left for the PC session:** the raider-torch bake and `TORCH_TIP`; the arm tuning and line-up check; `tools/crowd-bench.js` (pixel-fine at 500 / 1,000 / 2,000, 4× CPU, preview build); the 4 shots into `milestones/3c-shots/`; screenshot QA; `make-picker`; a look at night brightness under the filmic curve; the owner's playtest.
 
+
+## Round 2 (owner's feedback on the shots, 2026-12-14)
+Owner, after the first shots: "don't just have the build plate look there should be able to be stuff around where you build as you expand buildings will get rid of trees. You should also be able to build the roads and there should be hills and valleys, Groves of trees and planes and rock areas and such. Resource nodes should be a thing. There should be multiple types of trees. You should have to have free workers to actually build stuff". Then: "Make it so when traveling places the villagers default to traveling in the road", and "Make it to their store, houses, and villagers have to transport goods in between places using carts".
+
+Answers sent with defaults (no reply, so the defaults stand): build anywhere, stone footings on slopes; cleared trees give no wood until M5; roads free, dragged, removed with Demolish, block nobody, villagers faster on them, no raider bonus; rocky patches are scenery now, quarry nodes in M5.
+
+**Built here (branch `m3c-polish`, PR 2):**
+- **Roads in the sim** (save v3, migration v2 → v3 with a test): `SimState.roads` (sorted tile indices) and `roadRev`; a `road` command dragged like a wall (`roadPlan` skips buildings and existing road); free; Demolish on a bare road tile takes it up; a building placed over road replaces it. Villagers walk 1.4× faster on road (`ROAD.villagerSpeed`) and their flow field costs a road step 3 against 10 for open ground (`ROAD.stepCost`), so they go out of their way to join a road and leave it near where they're going. Raider and ram fields ignore roads. Road tool is key 7 on the build bar (Demolish is 8); its ghost is a flat slab on the ground.
+- **The valley is no longer a plate** (`terrain.ts`, render-only; the sim grid stays flat): `valleyRelief` adds weathered knolls and dips and a slow tilt, calmer round the keep. Valley heights −2.2 to 3.7 m, max slope 0.32 per m (average 0.065); the worst 2×2 site spans 1.26 m. The hills sit on top of the relief past the edge band. `groundAt` is a 1 m height table for units.
+- **Buildings sit on the land:** each one stands at the highest ground under it, on a stone footing down to the lowest (`footingSpan` in `townView.ts`). Walls and gates take the same rule tile by tile, so drag-walls follow slopes. The build ghosts, wall ghosts and road ghosts sit on the ground; the mouse picks the ground under it (a few plane steps against `groundAt`).
+- **Groves, meadows and rocky areas in the valley:** woodland density now reaches into the valley as groves (none within 16 m of the keep), about 48% of the valley wooded; `rockiness` gives stony patches with boulders (about 13%); open meadow between. Ground colour adds forest litter and stony tints. 520 trees, 260 bushes, 180 boulders inside the valley.
+- **Five tree kinds** (`nature.ts`, `forest.ts`): pine, spruce (taller, on higher ground), oak (in low stands), birch (white trunks in their own stands), and dead snags (2%). Oak and birch lose their leaves in winter.
+- **Clearing:** a building, wall or road removes the valley trees, bushes and boulders on its tiles, and worn paths clear them too. This is render-only and per session (it resets on reload, and a demolished building doesn't grow trees back), because trees aren't sim objects yet. When M5 makes trees resource nodes, clearing moves into the sim.
+- **Units on the land:** villagers, raiders, rams, arrows, torches and line-up extras stand on `groundAt`.
+
+**Moved to later milestones (owner's wishes written into their rows in `GAME_DESIGN.md`):**
+- M5: construction needs free workers (builders); resource nodes (trees for woodcutters, stone and ore deposits for quarries and mines, nodes run out); felled trees give wood once trees are sim nodes; storehouses, and villagers haul goods between work sites, stores and houses in carts that use the roads.
+- M6: groves, rock areas and resource nodes placed per region by the valley generator.
+
+**Checks run in the cloud:** `npm test` (all pass, including the new road tests and the reworked terrain tests: gentle valley, edge band, groves clear of the keep), `npm run typecheck`, `npm run build`. Raid stats are identical to before roads per seed; the hashes changed only because the state has two new keys (`roads`, `roadRev`): stripping them reproduces the old hashes exactly. New `node tools/headless-raid.ts 6` hashes: `9837464d 37bf344e 4fbc76ff bb7d996b b23236f3 9c397e2b`. Night run and `node tools/siege-check.ts 4 40 --quick` unchanged apart from timings ("All runs as expected").
+
+**Screenshots** (software WebGL in the cloud, about 12 fps there, which says nothing about real speed): `/mnt/project-files/lanternfall/m3c-screens/round2/` (outside the repo).
+
+**Left for the PC:** everything in the Result above, plus the bench with the valley forest (about 960 more instances inside the valley; if over budget, cut `VALLEY_TREES` first), and a feel check of the road tool and picking on slopes.
