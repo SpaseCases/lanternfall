@@ -4,6 +4,7 @@
 //   open    open (boundary) edges per piece: see-through holes from behind
 //   grip    for each held handle, how far the closed fingers sit from the handle's axis
 //   clear   gear and armour passing into the body: points of a piece inside another bone's capsule
+//   cross   held gear through other gear (a sword's edges through the shield's faces), per clip
 //
 //   node tools/cast-check.ts [--only=name] [--verbose]
 
@@ -175,6 +176,7 @@ for (const b of CAST) {
     console.log(`       points: ${line.join(', ')}`);
   }
 
+  crossings(r);
   clearance(r, b.name);
   if (verbose) for (const g of r.ranges) console.log(`  ${g.node.padEnd(28)} ${g.joint ?? ''} v ${g.v0}-${g.v1} t ${g.t0}-${g.t1}`);
 }
@@ -247,4 +249,64 @@ function clearance(r: QuaterniusResult, name: string): void {
   const worst = [...pairs].sort((a, b) => b[1] - a[1]).slice(0, verbose ? 40 : 8);
   if (worst.length) console.log(`       worst pairs: ${worst.map(([k, d]) => `${k} ${(d * 100).toFixed(1)}`).join(', ')}`);
   void name;
+}
+
+/**
+ * Crossings (general weapons): for every pair of gear pieces on different bones (a sword in the
+ * right fist, a shield on the left forearm), the frames of each clip where an edge of one piece
+ * passes through a triangle of the other, skinned like the GPU.
+ */
+function crossings(r: QuaterniusResult): void {
+  const gear = r.ranges.filter((g) => g.node.startsWith('gear:'));
+  const I = r.baked.index;
+  const bone = (g: (typeof gear)[number]): number => r.baked.bones[g.v0 * 2]!;
+  for (let a = 0; a < gear.length; a++)
+    for (let b = a + 1; b < gear.length; b++) {
+      const A = gear[a]!;
+      const B = gear[b]!;
+      if (bone(A) === bone(B)) continue;
+      const line: string[] = [];
+      for (const clip of r.baked.clips) {
+        let hit = 0;
+        for (let f = clip.start; f < clip.start + clip.count; f++) {
+          const pa = new Map<number, THREE.Vector3>();
+          const pb = new Map<number, THREE.Vector3>();
+          const at = (m: Map<number, THREE.Vector3>, i: number): THREE.Vector3 => {
+            let v = m.get(i);
+            if (!v) m.set(i, (v = skin(r, i, f)));
+            return v;
+          };
+          if (edgesCross(A, B, at, pa, pb, I) || edgesCross(B, A, at, pb, pa, I)) hit++;
+        }
+        line.push(`${clip.name.replace(/_Loop|_Fwd/g, '')} ${hit}/${clip.count}`);
+      }
+      console.log(`  cross ${A.node.slice(5)} × ${B.node.slice(5)}: frames where one passes through the other: ${line.join(', ')}`);
+    }
+}
+
+type Range = QuaterniusResult['ranges'][number];
+/** Does any edge of piece E pass through any triangle of piece T? */
+function edgesCross(E: Range, T: Range, at: (m: Map<number, THREE.Vector3>, i: number) => THREE.Vector3, pe: Map<number, THREE.Vector3>, pt: Map<number, THREE.Vector3>, I: Uint32Array): boolean {
+  // Bounding boxes first.
+  const box = (g: Range, m: Map<number, THREE.Vector3>): THREE.Box3 => {
+    const bb = new THREE.Box3();
+    for (let t = g.t0; t < g.t1; t++) for (let k = 0; k < 3; k++) bb.expandByPoint(at(m, I[t * 3 + k]!));
+    return bb;
+  };
+  if (!box(E, pe).intersectsBox(box(T, pt))) return false;
+  const ray = new THREE.Ray();
+  const hitP = new THREE.Vector3();
+  for (let e = E.t0; e < E.t1; e++)
+    for (let k = 0; k < 3; k++) {
+      const p = at(pe, I[e * 3 + k]!);
+      const q = at(pe, I[e * 3 + ((k + 1) % 3)]!);
+      const len = p.distanceTo(q);
+      if (len < 1e-6) continue;
+      ray.set(p, q.clone().sub(p).divideScalar(len));
+      for (let t = T.t0; t < T.t1; t++) {
+        const h = ray.intersectTriangle(at(pt, I[t * 3]!), at(pt, I[t * 3 + 1]!), at(pt, I[t * 3 + 2]!), false, hitP);
+        if (h && p.distanceTo(hitP) < len - 1e-4 && p.distanceTo(hitP) > 1e-4) return true;
+      }
+    }
+  return false;
 }
