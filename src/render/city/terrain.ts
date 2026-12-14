@@ -1,5 +1,8 @@
-// The land around the valley (M3c): rolling wooded hills that rise with distance to a ridged
-// skyline, flat for a few metres past the valley edge so the town's floor meets it cleanly.
+// The land (M3c): rolling wooded hills that rise with distance to a ridged skyline around the
+// valley. Round 2 (owner's ask): the valley itself is no flat build plate any more: gentle
+// knolls and dips, groves reaching in from the woods, open meadows and rocky patches, all
+// continuing past the edge without a seam. The sim's grid stays flat; only the drawing sits on
+// the land (buildings on footings, units on the ground).
 // Height, forest density and meadow patches are pure functions of world x, z (value noise
 // from the stateless hash2, never the sim's random), shared by the terrain mesh, the tree and
 // bush placement, the valley ground's colour patches, the camera's ground clamp and
@@ -10,7 +13,7 @@ import { GRID, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 
 const SPAN = GRID * TILE;
-/** The terrain's flat level, just under the valley floor (y 0) so the two never fight. */
+/** The terrain mesh sits this far under the true ground so it never fights the valley floor. */
 export const FLAT_Y = -0.03;
 /** Hills start this far (m) past the valley edge at the least; the foot line wanders 6–12 m. */
 export const FLAT_BAND = 6;
@@ -115,14 +118,29 @@ export function edgeDistance(x: number, z: number): number {
   return Math.hypot(dx, dz);
 }
 
-/** Ground height (m) at world x, z: FLAT_Y in the valley and the flat band, hills beyond. */
+/**
+ * The valley's own lie of the land (round 2), defined everywhere so it carries on under the
+ * hills: weathered knolls and dips of a few metres, a slow tilt, and a calmer patch around the
+ * keep. Slopes stay gentle (well under 1 in 4) so anything can be built anywhere on a footing.
+ */
+export function valleyRelief(x: number, z: number): number {
+  const knolls = eroded(x + 311, z - 173, 58, 4, 131) * 3.0;
+  const tilt = (fbm(x, z, 150, 2, 137) - 0.5) * 4.5;
+  const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
+  // The keep's rise: the relief settles toward a low, broad knoll in the middle.
+  const calm = 0.3 + 0.7 * smooth(8, 30, r);
+  return (knolls + tilt) * calm + (1 - smooth(0, 26, r)) * 0.6;
+}
+
+/** Ground height (m) at world x, z: the valley's relief, and the hills rising beyond its edge. */
 export function terrainHeight(x: number, z: number): number {
+  const base = valleyRelief(x, z);
   const d = edgeDistance(x, z);
-  if (d <= FLAT_BAND) return FLAT_Y;
+  if (d <= FLAT_BAND) return base;
   // The hills' foot wanders between 6 and 12 m out.
   const foot = FLAT_BAND + 6 * valueNoise(x / 45, z / 45, 101);
   const t = d - foot;
-  if (t <= 0) return FLAT_Y;
+  if (t <= 0) return base;
   // Warp the domain a little so hills lean and wander instead of sitting on a grid.
   const wx = x + (fbm(x, z, 160, 2, 103) - 0.5) * 70;
   const wz = z + (fbm(x, z, 160, 2, 107) - 0.5) * 70;
@@ -133,18 +151,30 @@ export function terrainHeight(x: number, z: number): number {
   const hills = (eroded(wx, wz, 230, 6, 109) * 0.5 + 0.55) * relief;
   const bumps = (fbm(x, z, 14, 2, 127) - 0.5) * 1.0 * smooth(0, 20, t);
   const h = (climb + Math.max(0, hills)) * smooth(0, 34, t) + bumps;
-  return FLAT_Y + Math.max(0, h);
+  return base + Math.max(0, h);
 }
 
-/** Woodland density 0..1: woods and clearings, thinned near the valley (felled for the town) and on high ridges. */
+/**
+ * Woodland density 0..1: woods and clearings. Round 2: the woods reach into the valley as
+ * groves, thinner toward the middle (felled for the town) and gone around the keep; thinned on
+ * high ridges and in rocky patches.
+ */
 export function forestDensity(x: number, z: number): number {
   const d = edgeDistance(x, z);
   const wx = x + (valueNoise(x / 60, z / 60, 211) - 0.5) * 50;
   const wz = z + (valueNoise(x / 60, z / 60, 213) - 0.5) * 50;
   const n = fbm(wx, wz, 95, 3, 217);
-  const h = terrainHeight(x, z);
+  const h = terrainHeight(x, z) - valleyRelief(x, z);
   const woods = smooth(0.38, 0.56, n);
-  return woods * smooth(3, 26, d) * (1 - smooth(42, 60, h));
+  const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
+  const reach = smooth(18, 54, r) * (0.5 + 0.5 * smooth(0, 24, d));
+  return woods * reach * (1 - smooth(42, 60, h)) * (1 - 0.8 * rockiness(x, z));
+}
+
+/** Rocky patches 0..1 (round 2): bare stony ground and boulders, in the valley and on the hills. */
+export function rockiness(x: number, z: number): number {
+  const wx = x + (valueNoise(x / 40, z / 40, 233) - 0.5) * 30;
+  return smooth(0.6, 0.74, fbm(wx - 200, z + 150, 38, 3, 241));
 }
 
 /** Large meadow patches 0..1 (0 lush, 1 dry straw), shared by the valley floor and the hills so they meet without a seam. */
@@ -175,7 +205,7 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
   const wDry = meadowDry(x, z);
   const wForest = forestDensity(x, z);
   // Rock shows on steep faces and on the ridge crests.
-  const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7);
+  const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7 + rockiness(x, z) * 0.55);
   const k = 0.93 + valueNoise(x / 6, z / 6, 229) * 0.12;
   for (let i = 0; i < 3; i++) {
     let c = g[i]! + (dry[i]! - g[i]!) * wDry;
@@ -207,6 +237,7 @@ export interface Terrain {
 }
 
 /** One displaced grid around the valley (no quads over the valley itself, which the floor covers). */
+// The mesh sits FLAT_Y under the true height, so where it meets the valley floor the floor wins.
 export function createTerrain(): Terrain {
   const xs = axisLines();
   const n = xs.length;
@@ -219,7 +250,7 @@ export function createTerrain(): Terrain {
       const x = xs[i]!;
       const z = xs[j]!;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = terrainHeight(x, z);
+      pos[k * 3 + 1] = terrainHeight(x, z) + FLAT_Y;
       pos[k * 3 + 2] = z;
     }
   }
@@ -265,4 +296,32 @@ export function createTerrain(): Terrain {
       geo.getAttribute('color').needsUpdate = true;
     },
   };
+}
+
+// ---------- fast ground lookup for things that move ----------
+
+let heightTable: Float32Array | null = null;
+const HN = SPAN + 1;
+
+/**
+ * Ground height for units, arrows, ghosts and picking: the valley's heights at 1 m, read
+ * bilinearly (cheap enough for every unit every frame); terrainHeight outside the valley.
+ * The floor mesh uses the same 1 m points, so feet meet it to a few centimetres.
+ */
+export function groundAt(x: number, z: number): number {
+  if (x < 0 || z < 0 || x > SPAN || z > SPAN) return terrainHeight(x, z);
+  if (!heightTable) {
+    heightTable = new Float32Array(HN * HN);
+    for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heightTable[j * HN + i] = terrainHeight(i, j);
+  }
+  const ix = Math.min(SPAN - 1, Math.floor(x));
+  const iz = Math.min(SPAN - 1, Math.floor(z));
+  const fx = x - ix;
+  const fz = z - iz;
+  const k = iz * HN + ix;
+  const a = heightTable[k]!;
+  const b = heightTable[k + 1]!;
+  const c = heightTable[k + HN]!;
+  const d = heightTable[k + HN + 1]!;
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 }
