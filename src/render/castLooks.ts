@@ -28,7 +28,10 @@ export const BODIES: Record<Role, [string, number][]> = {
   ],
 };
 
-/** The torch-carrying body for a raider body at night (bodies not listed carry none). */
+/**
+ * The torch-carrying body for a raider body at night. 4c: bodies not listed (brute, chief) carry
+ * none and keep their own body; with `id % 3` that's about 23% of raiders (was 33%).
+ */
 export const TORCH_BODY: Record<string, string> = { raider: 'raider-torch', 'raider-scout': 'raider-scout-torch' };
 
 /** Render-only size per body (instance scale): the chieftain stands taller, women and the old a little shorter. */

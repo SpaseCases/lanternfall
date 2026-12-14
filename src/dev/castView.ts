@@ -1,7 +1,7 @@
 // Dev-only cast gallery (cast.html, not part of the build): one baked character drawn with the
 // game's own crowd renderer, every clip in a row, each row from several angles, frozen at one
 // phase of the clip. For model checks: grips, gaps, clipping.
-//   ?c=<name>  vox=1  phase=0..1  ang=yaw,yaw,..  clips=idle,run,..  zoom=1  cy=0.9 (look-at height)
+//   ?c=<name>  phase=0..1  ang=yaw,yaw,..  clips=idle,run,..  zoom=1  cy=0.9 (look-at height)
 //   cx=0 (look-at x offset within a cell)  pitch=0.15
 //   tint=N (4b part 2: the person's colours, as unit id N would wear them)  crest=22408c,dec460
 
@@ -12,7 +12,6 @@ import { setCrest } from '../render/crest.ts';
 
 const q = new URLSearchParams(location.search);
 const name = q.get('c') ?? 'raider';
-const vox = q.get('vox') === '1';
 const phase = Number(q.get('phase') ?? 0.35);
 const angs = (q.get('ang') ?? `0,${Math.PI / 4},${Math.PI / 2},${Math.PI}`).split(',').map(Number);
 const clips = (q.get('clips') ?? 'idle,walk,run,chop,death,interact').split(',') as ClipName[];
@@ -37,7 +36,7 @@ const sun = new THREE.DirectionalLight(0xfff2dd, 2.2 * bright);
 sun.position.set(3, 6, 5);
 scene.add(sun);
 
-const data = await loadCrowd(`./units/${name}${vox ? '-voxel' : ''}.bin`);
+const data = await loadCrowd(`./units/${name}.bin`);
 const crowd = createCrowd(scene, data, clips.length * angs.length, false);
 const CELL = 2.2; // metres per cell
 const m = new THREE.Matrix4();
@@ -67,5 +66,5 @@ const target = zoom === 1 ? new THREE.Vector3((w - CELL) / 2, (2.0 - (clips.leng
 cam.position.copy(target).add(new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(20));
 cam.lookAt(target);
 renderer.render(scene, cam);
-document.getElementById('l')!.textContent = `${name}${vox ? ' voxel' : ''}  ${data.triangles} tris  phase ${phase}\nrows: ${clips.join(' ')}   cols: ${angs.map((a) => a.toFixed(2)).join(' ')}`;
+document.getElementById('l')!.textContent = `${name}  ${data.triangles} tris  phase ${phase}\nrows: ${clips.join(' ')}   cols: ${angs.map((a) => a.toFixed(2)).join(' ')}`;
 (window as unknown as { castReady: boolean }).castReady = true;

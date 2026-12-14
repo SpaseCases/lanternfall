@@ -47,6 +47,8 @@ export function skinPositions(pos: ArrayLike<number>, bon: ArrayLike<number>, wg
   return out;
 }
 // ---------- voxelizing (bind pose; each cube corner blends the influences round it) ----------
+// 4c (owner: "too voxeled"): the character bake no longer calls this; the voxel look draws the
+// low-poly people. Kept for later use.
 
 export function voxelize(b: Baked): Baked {
   // Skin the bind pose with frame 0 of Idle to get a standing figure, voxelize that, then
@@ -171,14 +173,43 @@ export function voxelize(b: Baked): Baked {
 }
 
 /**
+ * 4c: the bone frames go in a file of their own, shared by every character whose frames are the
+ * same bytes (raw RGBA texels, no header): Float16 bits (`half`) or Float32. Each character's crowd
+ * file names its frames file in the header. Returns the bytes to write.
+ */
+export function framesBytes(frames: Float32Array, half: boolean): Uint8Array {
+  if (!half) return new Uint8Array(frames.buffer, frames.byteOffset, frames.byteLength);
+  const out = new Uint16Array(frames.length);
+  for (let i = 0; i < frames.length; i++) out[i] = THREE.DataUtils.toHalfFloat(frames[i]!);
+  return new Uint8Array(out.buffer);
+}
+
+/** The Float16 frames read back as numbers (for the bake's half check). */
+export function halfRoundTrip(frames: Float32Array): Float32Array {
+  const out = new Float32Array(frames.length);
+  for (let i = 0; i < frames.length; i++) out[i] = THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(frames[i]!));
+  return out;
+}
+
+/** Where a crowd file's bone frames live when they aren't inside it (4c). */
+export interface FramesRef {
+  /** File name next to the crowd file, e.g. frames-0123456789.bin. */
+  file: string;
+  /** 'half': Float16 bits; 'float': Float32. */
+  type: 'half' | 'float';
+}
+
+/**
  * Layout: u32 header length, header JSON (padded to 4 bytes), then the arrays back to back
  * at the byte offsets the header lists. Read by src/render/crowd.ts (readCrowdFile).
+ * With `frames` (4c), the bone frames aren't stored here: the header's `frames` names the shared
+ * frames file (see framesBytes) and the layout has no 'frames' entry.
  */
-export function writeCrowdFile(file: string, b: Baked): number {
+export function writeCrowdFile(file: string, b: Baked, frames?: FramesRef): number {
   const arrays: [string, ArrayBufferView][] = [
     ['positions', b.positions],
     ['normals', b.normals],
-    ['frames', b.frames],
+    ...(frames ? [] : ([['frames', b.frames]] as [string, ArrayBufferView][])),
     ['index', b.positions.length / 3 < 65536 ? new Uint16Array(b.index) : b.index],
     ['colors', b.colors],
     ['bones', b.bones],
@@ -192,7 +223,7 @@ export function writeCrowdFile(file: string, b: Baked): number {
     layout[k] = [off, a.byteLength, a.constructor.name];
     off += a.byteLength;
   }
-  const header = Buffer.from(JSON.stringify({ boneCount: b.boneCount, fps: FPS, clips: b.clips, vertices: b.positions.length / 3, triangles: b.index.length / 3, layout }));
+  const header = Buffer.from(JSON.stringify({ boneCount: b.boneCount, fps: FPS, clips: b.clips, vertices: b.positions.length / 3, triangles: b.index.length / 3, layout, ...(frames ? { frames } : {}) }));
   const hlen = (header.length + 3) & ~3;
   const out = Buffer.alloc(4 + hlen + off, 0x20);
   out.writeUInt32LE(hlen, 0);
