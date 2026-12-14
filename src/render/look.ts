@@ -44,7 +44,7 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       tDepth: { value: depth },
       texel: { value: new THREE.Vector2() },
       near: { value: 0.3 },
-      far: { value: 1200 },
+      far: { value: 1300 },
       steps: { value: 14 },
     },
     vertexShader: /* glsl */ `
@@ -64,7 +64,10 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
         return 2.0 * near * far / (far + near - z * (far - near));
       }
       void main() {
-        vec4 c = texture2D(tColor, vUv);
+        // The scene drew into a linear HDR target: tone map here, before the colour steps.
+        gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0);
+        #include <tonemapping_fragment>
+        vec3 c = gl_FragColor.rgb;
         // Outline only at depth breaks: a pixel clearly nearer than its neighbours' average.
         // (A slope changes depth steadily, so the average stays close and draws no line.)
         float d = lin(vUv);
@@ -72,7 +75,7 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
                           + lin(vUv + vec2(0.0, texel.y)) + lin(vUv - vec2(0.0, texel.y)));
         float edge = step(0.03 * d + 0.15, avg - d);
         // A few colour steps per channel (limited palette feel), in sRGB.
-        vec3 srgb = pow(max(c.rgb, 0.0), vec3(1.0 / 2.2));
+        vec3 srgb = pow(max(c, 0.0), vec3(1.0 / 2.2));
         srgb = floor(srgb * steps + 0.5) / steps;
         srgb *= mix(1.0, 0.62, edge);
         gl_FragColor = vec4(pow(srgb, vec3(2.2)), 1.0);
