@@ -73,7 +73,7 @@ export async function loadCrowd(url: string): Promise<CrowdData> {
 const PARS = /* glsl */ `
 attribute vec2 skinBone;
 attribute vec2 skinW;
-attribute vec4 anim; // x: first frame, y: frame count, z: start time (s), w: 1 loop, 0 hold the last frame
+attribute vec4 anim; // x: first frame, y: frame count, z: start time (s), w: playback rate (> 0 loop, < 0 hold the last frame)
 uniform sampler2D crowdBones;
 uniform float crowdTime;
 uniform float crowdFps;
@@ -86,8 +86,8 @@ mat4 crowdBone(float b, int f) {
   return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
 }
 mat4 crowdSkinMat() {
-  float f = floor(max(0.0, crowdTime - anim.z) * crowdFps);
-  f = anim.w > 0.5 ? mod(f, anim.y) : min(f, anim.y - 1.0);
+  float f = floor(max(0.0, crowdTime - anim.z) * crowdFps * abs(anim.w));
+  f = anim.w > 0.0 ? mod(f, anim.y) : min(f, anim.y - 1.0);
   int fr = int(anim.x + f + 0.5);
   mat4 m = crowdBone(skinBone.x, fr) * skinW.x;
   if (skinW.y > 0.0) m += crowdBone(skinBone.y, fr) * skinW.y;
@@ -119,8 +119,8 @@ function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean): void {
 export interface Crowd {
   mesh: THREE.InstancedMesh;
   data: CrowdData;
-  /** Set instance i: world matrix, clip, start time (s), loop. */
-  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean): void;
+  /** Set instance i: world matrix, clip, start time (s), loop, playback rate (round 5: matched to ground speed). */
+  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean, rate?: number): void;
   finish(count: number): void;
   setTime(t: number): void;
   dispose(): void;
@@ -150,13 +150,14 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   return {
     mesh,
     data,
-    set(i, m, clip, start, loop) {
+    set(i, m, clip, start, loop, rate = 1) {
       mesh.setMatrixAt(i, m);
       const c = data.clips[clip]!;
       a[i * 4] = c.start;
       a[i * 4 + 1] = c.count;
       a[i * 4 + 2] = start;
-      a[i * 4 + 3] = loop ? 1 : 0;
+      const r = Math.max(0.05, rate);
+      a[i * 4 + 3] = loop ? r : -r;
     },
     finish(count) {
       mesh.count = count;

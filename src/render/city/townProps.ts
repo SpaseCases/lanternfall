@@ -146,7 +146,16 @@ export interface TownProps {
   lights: THREE.Vector3[];
   /** How many props are standing (for the dev hook). */
   count(): number;
+  /** Round 5: circles units walk round, flat [x, z, r, ...]; `obstacleRev` changes with them. */
+  obstacles: Float32Array;
+  obstacleRev: number;
 }
+
+/** Round 5: how wide each prop is to walk round (metres, a circle on its centre). */
+const BLOCK: Record<PropName, number> = {
+  woodpile: 0.7, garden: 0.85, laundry: 0.35, well: 0.75, cart: 0.95, stall: 0.95, goods: 0.5,
+  logPile: 0.85, stoneBlocks: 0.7, hay: 0.55, post: 0.16,
+};
 
 export function createTownProps(scene: THREE.Scene): TownProps {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -161,6 +170,9 @@ export function createTownProps(scene: THREE.Scene): TownProps {
     meshes.set(k, mesh);
   }
   const lights: THREE.Vector3[] = [];
+  let block: number[] = [];
+  let obstacles = new Float32Array(0);
+  let obstacleRev = 0;
   let frac = 1;
   let lastKey = '';
   let lastState: SimState | null = null;
@@ -174,6 +186,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
   const layout = (state: SimState, bare: Uint8Array): void => {
     for (const mesh of meshes.values()) mesh.count = 0;
     lights.length = 0;
+    block = [];
     const road = roadMask(state);
     const used = new Uint8Array(GRID * GRID);
     /** A tile with room: no building, road, prop, or (unless it's the keep's market square) worn path. */
@@ -192,6 +205,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       q.setFromAxisAngle(up, ry);
       mesh.setMatrixAt(mesh.count++, m.compose(p.set(x, terrainHeight(x, z) - 0.03, z), q, one));
       used[ty * GRID + tx] = 1;
+      block.push(x, z, BLOCK[k]);
       if (k === 'post') lights.push(new THREE.Vector3(x, terrainHeight(x, z) + 1.95, z));
     };
     const buildings = [...state.buildings].sort((a, b) => a.id - b.id);
@@ -247,10 +261,18 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       // An empty instanced mesh would still cost a draw call (and one in the shadow pass).
       mesh.visible = mesh.count > 0;
     }
+    obstacles = new Float32Array(block);
+    obstacleRev++;
   };
 
   return {
     lights,
+    get obstacles() {
+      return obstacles;
+    },
+    get obstacleRev() {
+      return obstacleRev;
+    },
     count: () => [...meshes.values()].reduce((a, mesh) => a + mesh.count, 0),
     update(state, bare, bareRev) {
       const key = `${state.gridRev}|${state.roadRev}|${bareRev}`;

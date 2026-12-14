@@ -4,7 +4,8 @@
 import './style.css';
 import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
-import { isQuality, type Quality } from './render/quality.ts';
+import { isQuality, QUALITY, type Quality } from './render/quality.ts';
+import { createNightLights } from './render/nightLights.ts';
 import { BuildTool, TOOLS } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
@@ -20,7 +21,7 @@ import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { createState } from './sim/state.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, GeneralInput, SimState } from './sim/types.ts';
+import type { Command, GeneralInput, SimState, Unit } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
@@ -42,14 +43,18 @@ let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (para
 const town = createTownView(world.scene, LOOKS[look].kit);
 const units = createUnitView(world.scene);
 const glow = createGlow(world.scene);
+/** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
+const nightLights = createNightLights(world.scene, world.camera);
 const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
 world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
 let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
 world.setQuality(quality);
+nightLights.setCount(QUALITY[quality].lights);
 function setQuality(q: Quality): void {
   quality = q;
   world.setQuality(q);
+  nightLights.setCount(QUALITY[q].lights);
   settings.quality = q;
   saveSettings(settings);
 }
@@ -161,6 +166,24 @@ function simStep(): void {
   step(state, pending.splice(0));
 }
 
+/** Round 5: hands the woods', yards' and buildings' shapes to the unit bodies when they change. */
+let obstacleKey = '';
+let buildingKey = '';
+let buildingState: SimState | null = null;
+function syncObstacles(): void {
+  const o = world.obstacles();
+  if (o.key !== obstacleKey) {
+    obstacleKey = o.key;
+    units.motion.obstacles.setCircles(o.lists);
+  }
+  const k = `${state.gridRev}`;
+  if (k !== buildingKey || state !== buildingState) {
+    buildingKey = k;
+    buildingState = state;
+    units.motion.obstacles.setBuildings(state);
+  }
+}
+
 let lastFrame = performance.now();
 startLoop(
   { stepHz: TICK_HZ, maxFrameTime: 0.25, paused: () => paused || state.outcome !== 'playing', speed: () => speed },
@@ -183,6 +206,7 @@ startLoop(
     if (!paused) animTime += dt * speed;
     world.setClock(viewHour ?? hourOf(state.tick), viewSeason ?? seasonOf(state.tick));
     world.setTown(state);
+    syncObstacles();
     tool.update();
     town.update(state, world.daylight);
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
@@ -206,7 +230,9 @@ startLoop(
       viewModel.group.quaternion.copy(world.camera.quaternion);
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints], Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35)));
+    const night = Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35));
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints], ['lantern', 'lantern', 'torch'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
@@ -231,6 +257,47 @@ window.__lanternfall = {
   },
   step(n = 1) {
     for (let i = 0; i < n; i++) simStep();
+    return state.tick;
+  },
+  /** Round 5: where each unit is drawn (render only): [id, kind, x, z, push x, push z, clip, rate]. */
+  bodies: () =>
+    state.units.flatMap((u) => {
+      const b = units.motion.body(u.id);
+      return b ? [[u.id, u.kind, +b.x.toFixed(2), +b.z.toFixed(2), +b.ox.toFixed(2), +b.oz.toFixed(2), b.clip, +b.rate.toFixed(2)]] : [];
+    }),
+  /** Round 5: how many units overlap a tree, prop, building or each other, as drawn and at the sim's own spot (before the fix). */
+  clipCheck() {
+    const out: [number, number] = [0, 0];
+    const count = (pick: (u: Unit, b: { x: number; z: number; sx: number; sz: number; r: number }) => [number, number]) => {
+      let solid = 0;
+      let worst = 0;
+      const pts: [number, number, number][] = [];
+      for (const u of state.units) {
+        const b = units.motion.body(u.id);
+        if (!b || u.kind === 'ram' || u.hp <= 0) continue;
+        const [x, z] = pick(u, b);
+        units.motion.obstacles.resolve(x, z, b.r * 0.8, u.kind !== 'raider', out);
+        const d = Math.hypot(out[0] - x, out[1] - z);
+        if (d > 0.05) solid++;
+        worst = Math.max(worst, d);
+        pts.push([x, z, b.r]);
+      }
+      let touching = 0;
+      for (let i = 0; i < pts.length; i++)
+        for (let j = i + 1; j < pts.length; j++) {
+          const [ax, az, ar] = pts[i]!;
+          const [bx, bz, br] = pts[j]!;
+          if (Math.hypot(ax - bx, az - bz) < (ar + br) * 0.7) touching++;
+        }
+      return { inSolid: solid, worstDepth: +worst.toFixed(2), overlappingPairs: touching, units: pts.length };
+    };
+    return { drawn: count((_u, b) => [b.x, b.z]), sim: count((_u, b) => [b.sx, b.sz]) };
+  },
+  /** Round 5: while paused, move the sim and the animation clock on by `seconds` (frame strips). */
+  advance(seconds: number) {
+    const n = Math.round(seconds * TICK_HZ);
+    for (let i = 0; i < n; i++) simStep();
+    animTime += n / TICK_HZ;
     return state.tick;
   },
   spawnRaid(cfg: { size?: number; edge?: number; rams?: number } = {}) {
@@ -266,6 +333,8 @@ window.__lanternfall = {
   showGeneral: (on: boolean) => (showGen = on),
   /** Round 4: graphics quality, saved like the settings menu does. */
   setQuality: (q: Quality) => (setQuality(q), quality),
+  /** Round 5: point lights lit and ground pools drawn. */
+  nightLights: () => nightLights.stats(),
   propCount: () => world.propCount(),
   pause: (on: boolean) => (paused = on),
   newTown: (seed?: number) => {
