@@ -1,21 +1,21 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
-import { START, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS } from './config.ts';
+import { BUILDINGS } from './config.ts';
 import { build, buildWall, demolish } from './build.ts';
+import { stepEconomy, villagerBrain } from './economy.ts';
+import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { spawnRaid, stepSchedule } from './raids.ts';
-import { addVillager, emit } from './state.ts';
+import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { buildRoad } from './roads.ts';
-import { IDLE, applyInput, assignJobs, ramBrain, raiderBrain, villagerBrain } from './units.ts';
+import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 
-export function housingCap(s: SimState): number {
-  return START.villagers + VILLAGERS_PER_HOUSE * s.buildings.filter((b) => b.kind === 'house').length;
-}
+export { housingCap } from './economy.ts';
 
 /**
  * Applies the player's commands. `step` calls it at the start of a tick;
@@ -45,6 +45,12 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'unit': playerInputs.units.set(c.id, c.input); break;
       case 'general': commandGeneral(s, c.on); break;
       case 'gen': playerInputs.general = c.input; break;
+      case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
+      case 'staff': {
+        const b = findBuilding(s, c.id);
+        if (b) b.staff = Math.max(0, Math.min(BUILDINGS[b.kind].workers, Math.floor(c.n)));
+        break;
+      }
     }
   }
   return playerInputs;
@@ -57,16 +63,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepSchedule(s);
   tickGeneral(s);
 
-  // New villagers while there's housing.
-  const villagers = s.units.filter((u) => u.kind === 'villager').length;
-  if (villagers < housingCap(s)) {
-    if (++s.spawnTimer >= VILLAGER_SPAWN_TICKS) {
-      s.spawnTimer = 0;
-      addVillager(s);
-      emit(s, 'villagerBorn', 'A new villager has moved in.');
-    }
-  } else s.spawnTimer = 0;
-  assignJobs(s);
+  // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
+  stepEconomy(s);
 
   refreshPathCosts(s);
   const raidOn = s.raids.some((r) => !r.done);

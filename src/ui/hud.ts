@@ -2,27 +2,35 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, DAY_TICKS, TICK_HZ } from '../sim/config.ts';
+import { BUILDINGS, DAY_TICKS, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
+import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
-import { TOOLS, type Tool } from '../game/buildTool.ts';
+import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
-  house: 'House', woodcutter: 'Woodcutter', quarry: 'Quarry', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', road: 'Road', demolish: 'Demolish',
+  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
-  house: '+2 villagers',
-  woodcutter: '2 workers bring wood',
-  quarry: '2 workers bring stone',
+  house: 'Room for 2 villagers; they pay a little gold each morning they eat',
+  farm: '2 workers tend it in spring and summer and bring the harvest in autumn',
+  woodcutter: '2 workers fell nearby trees; stumps grow back in a year',
+  quarry: 'Must sit on or beside stone; 2 workers dig it until it runs out',
+  mine: 'Must sit on or beside an ore seam; 2 workers dig ore until it runs out',
+  storehouse: '+200 room for every good, and a nearer place to drop it',
+  smelter: '1 worker turns 4 ore and 2 wood into 2 iron',
+  smithy: '1 worker turns 2 iron and 1 wood into weapons',
   wall: 'Drag a line',
   gate: 'Place on a wall; villagers pass, raiders don\'t',
   tower: 'Shoots raiders in range',
   road: 'Drag a line; free; villagers walk faster on it',
-  demolish: 'Half the cost back (a road just goes)',
+  demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', food: 'Food', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -33,10 +41,12 @@ export interface HudHandlers {
   /** Round 4: the settings menu's graphics quality. */
   setQuality(q: Quality): void;
   quality(): Quality;
+  /** M5: how many villagers to keep free of jobs, for building and hauling. */
+  setReserve(n: number): void;
 }
 
 export interface Hud {
-  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null }): void;
+  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null }): void;
   root: HTMLElement;
 }
 
@@ -60,6 +70,26 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   );
   const top = div('hud-top', root);
   const res = div('panel res', top);
+  // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
+  const goodCells = new Map<Resource, HTMLDivElement>();
+  for (const r of RESOURCES) {
+    const c = div(`good ${r}`, res);
+    c.title = r === 'gold' ? 'Gold: taxes from fed houses' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
+    goodCells.set(r, c);
+  }
+  const people = div('good people', res);
+  people.title = 'Villagers / room in houses (and the keep), and how many have no job';
+  const reserveBox = div('good reserve', res);
+  reserveBox.title = 'Villagers kept free of jobs, to build and haul';
+  const resMinus = document.createElement('button');
+  resMinus.textContent = '−';
+  const reserveText = document.createElement('span');
+  const resPlus = document.createElement('button');
+  resPlus.textContent = '+';
+  reserveBox.append('Free hands ', resMinus, reserveText, resPlus);
+  let reserveNow = 0;
+  resMinus.addEventListener('click', () => h.setReserve(Math.max(0, reserveNow - 1)));
+  resPlus.addEventListener('click', () => h.setReserve(reserveNow + 1));
   const clock = div('panel clock', top);
   const raid = div('panel raid', top);
   raid.title = 'Click to look at the raiders';
@@ -115,19 +145,20 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   const bar = div('buildbar', root);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
-  TOOLS.forEach((t, i) => {
+  TOOLS.forEach((t) => {
     const b = document.createElement('button');
     const def = t === 'demolish' || t === 'road' ? null : BUILDINGS[t];
     const cost = def ? [def.wood ? `${def.wood} wood` : '', def.stone ? `${def.stone} stone` : ''].filter(Boolean).join(', ') : '';
-    b.innerHTML = `<span class="key">${i + 1}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || (t === 'road' ? 'free' : '&nbsp;')}</span>`;
+    b.innerHTML = `<span class="key">${TOOL_KEYS[t].label}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || (t === 'road' ? 'free' : '&nbsp;')}</span>`;
     b.title = TIPS[t];
     b.addEventListener('click', () => h.pickTool(t));
     bar.appendChild(b);
     toolBtns.set(t, b);
   });
 
+  const why = div('build-why', root);
   const toasts = div('toasts', root);
-  div('help', root, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–8 build · Esc put down · Space pause · - = speed');
+  div('help', root, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T R X build · Esc put down · Space pause · - = speed');
 
   const over = div('over', root);
   over.hidden = true;
@@ -156,8 +187,24 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         seenSeq = s.eventSeq;
         toasts.replaceChildren();
       }
-      const villagers = s.units.filter((u) => u.kind === 'villager').length;
-      set(res, `Wood ${s.wood}   Stone ${s.stone}   Villagers ${villagers}/${housingCap(s)}`);
+      let villagers = 0;
+      let free = 0;
+      for (const u of s.units) {
+        if (u.kind !== 'villager') continue;
+        villagers++;
+        if (u.job < 0) free++;
+      }
+      for (const r of RESOURCES) {
+        const cap = capacity(s, r);
+        const cell = goodCells.get(r)!;
+        set(cell, cap === Infinity ? `${GOOD_NAME[r]} ${s[r]}` : `${GOOD_NAME[r]} ${s[r]}/${cap}`);
+        cell.classList.toggle('full', s[r] >= cap);
+      }
+      set(people, `Villagers ${villagers}/${housingCap(s)} · ${free} free`);
+      reserveNow = s.reserve;
+      set(reserveText, ` ${s.reserve} `);
+      set(why, ui.problem ?? '');
+      why.hidden = !ui.problem;
       const hour = hourOf(s.tick);
       const hh = String(Math.floor(hour)).padStart(2, '0');
       const mm = String(Math.floor((hour % 1) * 60 / 10) * 10).padStart(2, '0');

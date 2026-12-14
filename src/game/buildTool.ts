@@ -1,4 +1,4 @@
-// Build mode: pick a tool (1-8 or the build bar), see a green or red ghost
+// Build mode: pick a tool (a key or the build bar; M5 keys in TOOL_KEYS), see a green or red ghost
 // on the grid, left-click to place. Walls: hold the left button and drag a
 // line. Gates go onto a wall segment. Esc puts the tool down. It only ever
 // queues commands; the sim decides what actually gets built.
@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { BUILDINGS, TILE, type BuildableKind } from '../sim/config.ts';
-import { buildProblem, wallPlan } from '../sim/build.ts';
+import { buildProblem, PROBLEM_SAY, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { groundAt } from '../render/city/terrain.ts';
@@ -15,7 +15,28 @@ import { footingSpan } from '../render/townView.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'woodcutter', 'quarry', 'wall', 'gate', 'tower', 'road', 'demolish'];
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'road', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then T, R, X. */
+export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
+  house: { code: 'Digit1', label: '1' },
+  farm: { code: 'Digit2', label: '2' },
+  woodcutter: { code: 'Digit3', label: '3' },
+  quarry: { code: 'Digit4', label: '4' },
+  mine: { code: 'Digit5', label: '5' },
+  storehouse: { code: 'Digit6', label: '6' },
+  smelter: { code: 'Digit7', label: '7' },
+  smithy: { code: 'Digit8', label: '8' },
+  wall: { code: 'Digit9', label: '9' },
+  gate: { code: 'Digit0', label: '0' },
+  tower: { code: 'KeyT', label: 'T' },
+  road: { code: 'KeyR', label: 'R' },
+  demolish: { code: 'KeyX', label: 'X' },
+};
+/** The tool a key picks, if any. */
+export function toolForKey(code: string): Tool | null {
+  for (const t of TOOLS) if (TOOL_KEYS[t].code === code) return t;
+  return null;
+}
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'road']);
 
@@ -24,6 +45,8 @@ const BAD = new THREE.Color(0xff4a3d);
 
 export class BuildTool {
   tool: Tool | null = null;
+  /** M5: why the hovered spot won't take the building (shown beside the build bar), or null. */
+  problem: string | null = null;
   private mouse = new THREE.Vector2();
   private mouseIn = false;
   private ray = new THREE.Raycaster();
@@ -118,6 +141,7 @@ export class BuildTool {
     this.pick();
     this.ghost.visible = false;
     this.wallGhost.count = 0;
+    this.problem = null;
     if (!this.tool || !this.hover) return;
     if (LINE_TOOLS.has(this.tool)) {
       const road = this.tool === 'road';
@@ -163,8 +187,9 @@ export class BuildTool {
     }
     const [x, y] = this.anchor(this.hover);
     const size = BUILDINGS[this.tool].size;
-    const ok = buildProblem(s, this.tool, x, y) === null;
-    this.placeGhost(x, y, size, this.tool === 'tower' ? 7.5 : 3, ok ? OK : BAD, 0.45);
+    const problem = buildProblem(s, this.tool, x, y);
+    this.problem = problem ? PROBLEM_SAY[problem] : null;
+    this.placeGhost(x, y, size, this.tool === 'tower' ? 7.5 : 3, problem === null ? OK : BAD, 0.45);
   }
 
   private placeGhost(x: number, y: number, size: number, h: number, color: THREE.Color, opacity: number): void {

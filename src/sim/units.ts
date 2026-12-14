@@ -1,10 +1,10 @@
-// Villager and raider brains, and the one step every unit takes from its
+// Raider and ram brains (villagers' are in economy.ts since M5), and the one step every unit takes from its
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, BUILDINGS, CROWD, DT, GENERAL, JOBS, RAIDER, RAM, ROAD, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
+import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, TILE, GRID, VILLAGER } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, ramField, raiderField, villagerField, type FlowField } from './field.ts';
-import { distToBuilding, findBuilding, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
+import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { isRoad } from './roads.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -134,72 +134,6 @@ export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
   return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
 }
 
-/** Villager jobs: walk to work, work, carry the load to the keep; shelter in the keep during raids. */
-export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput {
-  const keep = keepOf(s);
-  if (!keep) return IDLE;
-  if (raidOn && u.task !== 'sheltered') u.task = 'shelter';
-  if (!raidOn && (u.task === 'shelter' || u.task === 'sheltered')) u.task = 'idle';
-
-  if (u.task === 'shelter') {
-    if (onFootprint(u, keep)) {
-      deposit(s, u);
-      u.task = 'sheltered';
-      return IDLE;
-    }
-    return walkTo(s, u, keep);
-  }
-  if (u.task === 'sheltered') return IDLE;
-
-  const job = u.job >= 0 ? findBuilding(s, u.job) : null;
-  if (u.task === 'idle') {
-    if (u.carry > 0) u.task = 'toKeep';
-    else if (job) u.task = 'toWork';
-    else return IDLE;
-  }
-  if (u.task === 'toWork') {
-    if (!job) {
-      u.task = 'idle';
-      return IDLE;
-    }
-    if (onFootprint(u, job)) {
-      u.task = 'work';
-      u.timer = JOBS[job.kind]?.workTicks ?? TICK_HZ;
-      return IDLE;
-    }
-    return walkTo(s, u, job);
-  }
-  if (u.task === 'work') {
-    if (!job) {
-      u.task = 'idle';
-      return IDLE;
-    }
-    if (--u.timer <= 0) {
-      const j = JOBS[job.kind];
-      if (j) {
-        u.carryRes = j.res;
-        u.carry = j.amount;
-      }
-      u.task = 'toKeep';
-    }
-    return IDLE;
-  }
-  // toKeep
-  if (onFootprint(u, keep)) {
-    deposit(s, u);
-    u.task = job ? 'toWork' : 'idle';
-    return IDLE;
-  }
-  return walkTo(s, u, keep);
-}
-
-function deposit(s: SimState, u: Unit): void {
-  if (u.carryRes === 'wood') s.wood += u.carry;
-  else if (u.carryRes === 'stone') s.stone += u.carry;
-  u.carry = 0;
-  u.carryRes = null;
-}
-
 const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk };
 
 /**
@@ -245,20 +179,5 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   } else if (u.kind === 'ram' && b.kind === 'gate' && distToBuilding(b, u.x, u.z) <= RAM.reach + 0.05) {
     damageBuilding(s, b, RAM.damage);
     u.attackCd = RAM.attackTicks;
-  }
-}
-
-/** Assigns idle villagers without a job to the first workplace with room. */
-export function assignJobs(s: SimState): void {
-  for (const u of s.units) {
-    if (u.kind !== 'villager' || u.job >= 0) continue;
-    for (const b of s.buildings) {
-      const slots = BUILDINGS[b.kind].workers;
-      if (slots > 0 && b.workers.length < slots) {
-        b.workers.push(u.id);
-        u.job = b.id;
-        break;
-      }
-    }
   }
 }

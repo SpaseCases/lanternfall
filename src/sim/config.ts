@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 4;
+export const SIM_VERSION = 5;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,8 +25,13 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower';
-export type Resource = 'wood' | 'stone';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy';
+/**
+ * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
+ * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
+ */
+export type Resource = 'wood' | 'stone' | 'food' | 'ore' | 'iron' | 'weapons' | 'gold';
+export const RESOURCES: readonly Resource[] = ['wood', 'stone', 'food', 'ore', 'iron', 'weapons', 'gold'];
 
 export interface BuildingDef {
   /** Footprint in tiles (square). */
@@ -36,20 +41,27 @@ export interface BuildingDef {
   stone: number;
   /** Villagers that can work here. */
   workers: number;
+  /** M5: builder-seconds of work to put it up (one builder working alone). */
+  build: number;
 }
 
 export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
-  keep: { size: 3, hp: 1000, wood: 0, stone: 0, workers: 0 },
-  house: { size: 2, hp: 120, wood: 20, stone: 0, workers: 0 },
-  woodcutter: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2 },
-  quarry: { size: 2, hp: 150, wood: 20, stone: 0, workers: 2 },
-  wall: { size: 1, hp: 400, wood: 2, stone: 0, workers: 0 },
-  gate: { size: 1, hp: 600, wood: 8, stone: 0, workers: 0 },
-  tower: { size: 1, hp: 500, wood: 20, stone: 10, workers: 0 },
+  keep: { size: 3, hp: 1000, wood: 0, stone: 0, workers: 0, build: 0 },
+  house: { size: 2, hp: 120, wood: 20, stone: 0, workers: 0, build: 16 },
+  woodcutter: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
+  quarry: { size: 2, hp: 150, wood: 20, stone: 0, workers: 2, build: 16 },
+  wall: { size: 1, hp: 400, wood: 2, stone: 0, workers: 0, build: 3 },
+  gate: { size: 1, hp: 600, wood: 8, stone: 0, workers: 0, build: 8 },
+  tower: { size: 1, hp: 500, wood: 20, stone: 10, workers: 0, build: 20 },
+  farm: { size: 3, hp: 100, wood: 20, stone: 0, workers: 2, build: 14 },
+  storehouse: { size: 2, hp: 200, wood: 30, stone: 10, workers: 0, build: 24 },
+  mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
+  smelter: { size: 2, hp: 200, wood: 25, stone: 30, workers: 1, build: 30 },
+  smithy: { size: 2, hp: 180, wood: 30, stone: 20, workers: 1, build: 30 },
 };
 
 /** What the player can place (the keep is there from the start). */
-export const BUILDABLE = ['house', 'woodcutter', 'quarry', 'wall', 'gate', 'tower'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -61,19 +73,98 @@ export type BuildableKind = (typeof BUILDABLE)[number];
  *  ground (3 vs STEP_COST 10), so they go out of their way to use one and leave it near the end. */
 export const ROAD = { villagerSpeed: 1.4, stepCost: 3 };
 
-/** Share of the cost given back on demolish. */
+/** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
 
-export const START = { wood: 200, stone: 50, villagers: 4 };
+export const START = { wood: 200, stone: 50, food: 120, villagers: 4 };
 
-// ---- Economy ----
+// ---- Economy (M5) ----
 export const VILLAGERS_PER_HOUSE = 2;
-/** Ticks between new villagers while below the housing cap. */
+/** Ticks between new villagers while there's housing and food. */
 export const VILLAGER_SPAWN_TICKS = 10 * TICK_HZ;
-export const JOBS: Partial<Record<BuildingKind, { res: Resource; amount: number; workTicks: number }>> = {
-  woodcutter: { res: 'wood', amount: 6, workTicks: 5 * TICK_HZ },
+/** New villagers only move in while the stores hold at least this much food per villager. */
+export const SETTLE_FOOD = 2;
+
+/**
+ * Storage: the keep holds this much of each good, every finished storehouse adds STORE_ADD.
+ * Gold has no cap. Goods past the cap are lost at the door, and work that makes them waits.
+ */
+export const STORE_KEEP = 300;
+export const STORE_ADD = 200;
+
+/** Builders: up to this many at one site; each tick of work takes a tick off the site. */
+export const BUILDERS_PER_SITE = 3;
+/** Villagers the town keeps free of jobs, for building and hauling, unless the player changes it. */
+export const RESERVE = 2;
+
+/**
+ * Resource nodes. Trees stand where the land's woods are (the renderer's valley groves), each
+ * holding some wood; felled ones leave a stump that grows back after TREE_REGROW ticks. A tree
+ * under a building or a road is cleared for good and its wood goes to the stores. Stone lies in
+ * the rocky patches, ore in two seams per town; both run out.
+ */
+export const NODES = {
+  /** Valley trees, at most (the M3c renderer's count). */
+  trees: 520,
+  /** Wood per tree: base + per unit of size. */
+  treeWood: [5, 8] as const,
+  stoneTile: 60,
+  oreTile: 80,
+  /** Rockiness (src/sim/land.ts) at or over this makes a stone tile. */
+  stoneRock: 0.8,
+  /** Ore seams per town, their radius (tiles), and how far from the keep (tiles). */
+  oreSeams: 2,
+  oreRadius: 1.6,
+  oreDist: [11, 24] as const,
+} as const;
+/** A felled tree grows back after a year. */
+export const TREE_REGROW = DAYS_PER_SEASON * 4 * DAY_TICKS;
+
+/** Woodcutters fell trees within this many tiles of their yard. */
+export const WOOD_REACH = 12;
+/** From autumn, villagers with nothing to do cut firewood from trees this many tiles from a store. */
+export const FIREWOOD_REACH = 22;
+/** Quarries and mines dig the deposit tiles under them and in the ring of tiles around them. */
+export const DIG_RING = 1;
+
+/**
+ * Work, per cycle of one worker. `res`/`amount`: what a cycle makes, carried to the nearest store.
+ * Farms tend the crop in spring and summer (each cycle grows it) and harvest it in autumn.
+ * Smelters and smithies fetch their inputs from a store first.
+ */
+export const JOBS = {
+  woodcutter: { res: 'wood', amount: 5, workTicks: 5 * TICK_HZ },
   quarry: { res: 'stone', amount: 4, workTicks: 7 * TICK_HZ },
+  mine: { res: 'ore', amount: 3, workTicks: 8 * TICK_HZ },
+  farm: { res: 'food', amount: 8, workTicks: 4 * TICK_HZ },
+  smelter: { res: 'iron', amount: 2, workTicks: 10 * TICK_HZ },
+  smithy: { res: 'weapons', amount: 1, workTicks: 12 * TICK_HZ },
+} as const satisfies Partial<Record<BuildingKind, { res: Resource; amount: number; workTicks: number }>>;
+export type JobKind = keyof typeof JOBS;
+
+/** What one batch at a workshop takes from the stores. */
+export const RECIPES: Partial<Record<BuildingKind, Partial<Record<Resource, number>>>> = {
+  smelter: { ore: 4, wood: 2 },
+  smithy: { iron: 2, wood: 1 },
 };
+
+/** A farm's crop: each tending cycle adds `tend`, up to `max`; harvest in autumn, none in winter. */
+export const CROP = { tend: 1, tendTicks: 6 * TICK_HZ, max: 160 };
+
+/**
+ * Upkeep, once a day at dawn (DAWN_UPKEEP_HOUR): every villager eats FOOD_PER_DAY, and in winter
+ * burns FIREWOOD_PER_DAY of wood. Keep folk are fed straight from the stores; house folk from
+ * their house's pantry, which haulers fill from the stores. A villager who goes without on
+ * LEAVE_AFTER mornings in a row leaves the town. A fed villager pays TAX gold.
+ */
+export const FOOD_PER_DAY = 2;
+export const FIREWOOD_PER_DAY = 1;
+export const LEAVE_AFTER = 2;
+export const TAX = 1;
+export const DAWN_UPKEEP_HOUR = 6;
+/** Haulers top a pantry up to this many days of its folk's needs, a load at a time. */
+export const PANTRY_DAYS = 3;
+export const HAUL_LOAD = 8;
 
 // ---- Units ----
 export const VILLAGER = { hp: 20, speed: 2.2 };
@@ -134,7 +225,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5 } as const;
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

@@ -1,7 +1,8 @@
 // A fresh town: the keep in the middle of an empty valley, a few villagers.
 
-import { BUILDINGS, GENERAL, GRID, SIM_VERSION, START, TILE, type BuildingKind } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, RESERVE, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind } from './config.ts';
 import { tileIndex } from './grid.ts';
+import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
 import type { Building, EventType, General, SimState, Unit } from './types.ts';
@@ -22,6 +23,14 @@ export function createState(seed: number): SimState {
     roadRev: 0,
     wood: START.wood,
     stone: START.stone,
+    food: START.food,
+    ore: 0,
+    iron: 0,
+    weapons: 0,
+    gold: 0,
+    nodes: placeNodes(seed),
+    nodeRev: 0,
+    reserve: RESERVE,
     buildings: [],
     units: [],
     arrows: [],
@@ -33,10 +42,11 @@ export function createState(seed: number): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
-  addBuilding(s, 'keep', k, k);
+  const keep = addBuilding(s, 'keep', k, k, true);
+  clearUnder(s, keep); // the keep's own clearing: its wood was used long ago
   for (let i = 0; i < START.villagers; i++) addVillager(s);
   return s;
 }
@@ -50,9 +60,16 @@ export function freshGeneral(): General {
   };
 }
 
-/** Places a building with no checks (callers check). */
-export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number): Building {
-  const b: Building = { id: s.nextId++, kind, x, y, hp: BUILDINGS[kind].hp, workers: [], cooldown: 0, pathHp: BUILDINGS[kind].hp };
+/**
+ * Places a building with no checks (callers check). M5: it goes up as a site that builders
+ * finish, unless `finished` (the keep, scripted towns).
+ */
+export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number, finished = false): Building {
+  const def = BUILDINGS[kind];
+  const b: Building = {
+    id: s.nextId++, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
+    work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
+  };
   s.buildings.push(b);
   const size = BUILDINGS[kind].size;
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;
@@ -68,8 +85,14 @@ export function removeBuilding(s: SimState, b: Building): void {
   for (const u of s.units) {
     if (u.job === b.id) {
       u.job = -1;
+      u.node = -1;
       if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
     }
+    if (u.dest === b.id) {
+      u.dest = -1;
+      if (u.task === 'toSite' || u.task === 'build' || u.task === 'deliver' || u.task === 'fetch') u.task = 'idle';
+    }
+    if (u.home === b.id) u.home = -1;
   }
   s.gridRev++;
 }
@@ -78,7 +101,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, raid: -1,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1,
   };
 }
 

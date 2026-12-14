@@ -1,0 +1,626 @@
+// The town's economy (M5): villagers, jobs, builders and haulers, the daily upkeep, and new
+// villagers moving in. One brain per villager, called once a tick from step(); like every brain
+// it only returns a UnitInput (applyInput moves the villager).
+//
+// What a villager does, in order of need:
+//   - carrying goods: take them to the nearest store (the keep or a storehouse);
+//   - a job with work to do: fell a tree in reach, dig, tend or harvest a field, or fetch a
+//     workshop's inputs and work them;
+//   - otherwise (no job, or the job has nothing to do: a farm in winter, a smelter with no ore):
+//     build a site that needs hands, or carry food (and firewood in winter) to a house pantry;
+//   - nothing: stand and look again in a second.
+// Raids send everyone to shelter in the keep, as before.
+
+import {
+  BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
+  FIREWOOD_REACH, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
+} from './config.ts';
+import { hourOf, seasonOf } from './clock.ts';
+import { tileField } from './field.ts';
+import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
+import { dig, digTiles, fell, regrowTrees, treeDistance, treeSpot, treesOn } from './nodes.ts';
+import { addVillager, emit } from './state.ts';
+import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
+import type { Building, SimState, Unit, UnitInput } from './types.ts';
+import { IDLE, onFootprint, towards, walkTo } from './units.ts';
+
+const NAME: Record<BuildingKind, string> = {
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy',
+};
+
+/** Villagers the town can house: the keep's folk plus two per finished house. */
+export function housingCap(s: SimState): number {
+  let n = START.villagers;
+  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0) n += VILLAGERS_PER_HOUSE;
+  return n;
+}
+
+export function villagerCount(s: SimState): number {
+  let n = 0;
+  for (const u of s.units) if (u.kind === 'villager') n++;
+  return n;
+}
+
+/** The economy's once-a-tick work, before the units move. */
+export function stepEconomy(s: SimState): void {
+  regrowTrees(s);
+  settle(s);
+  if (isDawn(s.tick)) upkeep(s);
+  assignJobs(s);
+}
+
+// ---- New villagers ----
+
+function settle(s: SimState): void {
+  const villagers = villagerCount(s);
+  if (villagers < housingCap(s) && s.food >= SETTLE_FOOD * villagers) {
+    if (++s.spawnTimer >= VILLAGER_SPAWN_TICKS) {
+      s.spawnTimer = 0;
+      const u = addVillager(s);
+      u.home = homeFor(s, u);
+      emit(s, 'villagerBorn', 'A new villager has moved in.');
+    }
+  } else s.spawnTimer = 0;
+}
+
+/**
+ * A home for villager `u`: the keep for the first START.villagers, then a finished house with
+ * room (in the order built), else the keep (-1).
+ */
+export function homeFor(s: SimState, u: Unit): number {
+  const folk = new Map<number, number>();
+  let inKeep = 0;
+  for (const o of s.units) {
+    if (o.kind !== 'villager' || o === u) continue;
+    if (o.home >= 0) folk.set(o.home, (folk.get(o.home) ?? 0) + 1);
+    else inKeep++;
+  }
+  if (inKeep < START.villagers) return -1;
+  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0 && (folk.get(b.id) ?? 0) < VILLAGERS_PER_HOUSE) return b.id;
+  return -1;
+}
+
+// ---- Upkeep at dawn ----
+
+const DAWN = Math.round((((DAWN_UPKEEP_HOUR - 6 + 24) % 24) / 24) * DAY_TICKS);
+
+/** Dawn on any day but the first: the moment the daily upkeep comes due. */
+export function isDawn(tick: number): boolean {
+  return tick > 0 && tick % DAY_TICKS === DAWN && Math.abs(hourOf(tick) - DAWN_UPKEEP_HOUR) < 0.01;
+}
+
+/**
+ * Every villager eats, and in winter burns firewood. House folk use their pantry first and fetch
+ * the rest from the stores; keep folk eat from the stores. A villager fed from a full pantry, or
+ * living in the keep, pays the day's tax (one who had to queue at the stores doesn't). One who
+ * goes without LEAVE_AFTER mornings running leaves the town.
+ */
+export function upkeep(s: SimState): void {
+  const winter = seasonOf(s.tick) === 'winter';
+  const fuelNeed = winter ? FIREWOOD_PER_DAY : 0;
+  let hungry = 0;
+  const leaving: Unit[] = [];
+  for (const u of s.units) {
+    if (u.kind !== 'villager') continue;
+    const home = u.home >= 0 ? findBuilding(s, u.home) : null;
+    let food = FOOD_PER_DAY;
+    let fuel = fuelNeed;
+    if (home && home.work === 0) {
+      const f = Math.min(food, home.held);
+      home.held -= f;
+      food -= f;
+      const w = Math.min(fuel, home.fuel);
+      home.fuel -= w;
+      fuel -= w;
+    }
+    const fromStores = food > 0 || fuel > 0;
+    const ok = s.food >= food && s.wood >= fuel;
+    if (ok) {
+      s.food -= food;
+      s.wood -= fuel;
+      u.hunger = 0;
+      if (!fromStores || !home) s.gold += TAX;
+    } else {
+      u.hunger++;
+      hungry++;
+      if (u.hunger >= LEAVE_AFTER) leaving.push(u);
+    }
+  }
+  s.stats.hungryMornings += hungry;
+  if (hungry > leaving.length) emit(s, 'hunger', `${hungry} villager${hungry === 1 ? '' : 's'} went without ${winter ? 'food or firewood' : 'food'} this morning.`);
+  for (const u of leaving) {
+    removeVillager(s, u);
+    s.stats.villagersLeft++;
+  }
+  if (leaving.length) emit(s, 'villagerLeft', `${leaving.length === 1 ? 'A villager has' : `${leaving.length} villagers have`} left the town after two hungry mornings.`);
+}
+
+function removeVillager(s: SimState, u: Unit): void {
+  if (u.job >= 0) {
+    const b = findBuilding(s, u.job);
+    if (b) b.workers = b.workers.filter((id) => id !== u.id);
+  }
+  s.units = s.units.filter((o) => o !== u);
+}
+
+// ---- Jobs ----
+
+/** Jobs are filled in this order: food first, then wood, then the rest (each kind in the order built). */
+export const JOB_ORDER: readonly BuildingKind[] = ['farm', 'woodcutter', 'quarry', 'mine', 'smelter', 'smithy'];
+
+/**
+ * Keeps `reserve` villagers free for building and hauling and gives the rest jobs, by JOB_ORDER,
+ * up to each workplace's staff. When a farm opens and every hand is taken, the newest worker
+ * of the lowest kind moves over; lowering a staff or raising the reserve lets workers go.
+ */
+export function assignJobs(s: SimState): void {
+  let villagers = 0;
+  for (const u of s.units) if (u.kind === 'villager') villagers++;
+  let left = Math.max(0, villagers - Math.min(s.reserve, villagers));
+  const want = new Map<number, number>();
+  for (const kind of JOB_ORDER) {
+    for (const b of s.buildings) {
+      if (b.kind !== kind) continue;
+      const n = Math.min(slots(s, b), left);
+      want.set(b.id, n);
+      left -= n;
+    }
+  }
+  for (const b of s.buildings) {
+    const w = want.get(b.id) ?? 0;
+    while (b.workers.length > w) release(s, b, b.workers[b.workers.length - 1]!);
+  }
+  let i = 0;
+  const units = s.units;
+  for (const kind of JOB_ORDER) {
+    for (const b of s.buildings) {
+      if (b.kind !== kind) continue;
+      const w = want.get(b.id)!;
+      while (b.workers.length < w) {
+        while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
+        if (i >= units.length) return;
+        const u = units[i]!;
+        b.workers.push(u.id);
+        u.job = b.id;
+      }
+    }
+  }
+}
+
+/** Workers a building takes now: none while it's a site or once its stone or ore is dug out. */
+function slots(s: SimState, b: Building): number {
+  const def = BUILDINGS[b.kind];
+  if (def.workers === 0) return 0;
+  if (b.work > 0) return 0;
+  if (b.kind === 'quarry' && digTiles(s, 'stone', b.x, b.y, def.size).length === 0) return 0;
+  if (b.kind === 'mine' && digTiles(s, 'ore', b.x, b.y, def.size).length === 0) return 0;
+  return Math.min(b.staff, def.workers);
+}
+
+function release(s: SimState, b: Building, id: number): void {
+  b.workers = b.workers.filter((w) => w !== id);
+  const u = s.units.find((o) => o.id === id);
+  if (!u) return;
+  u.job = -1;
+  u.node = -1;
+  if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
+}
+
+/** Sets why a building stands idle. Running out of trees, stone or ore is said once, as an event. */
+function setNote(s: SimState, b: Building, note: string, say = false): void {
+  if (b.note === note) return;
+  b.note = note;
+  if (say && note) emit(s, 'idle', `${NAME[b.kind]}: ${note}`);
+}
+
+// ---- The villager's brain ----
+
+/** How many villagers are already on their way to, or working at, a site or a load for `dest`. */
+function headedTo(s: SimState, dest: number, tasks: readonly Unit['task'][]): number {
+  let n = 0;
+  for (const u of s.units) if (u.kind === 'villager' && u.dest === dest && tasks.includes(u.task)) n++;
+  return n;
+}
+
+export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput {
+  const keep = keepOf(s);
+  if (!keep) return IDLE;
+  if (raidOn && u.task !== 'sheltered') {
+    if (u.task !== 'shelter') {
+      u.node = -1;
+      if (u.task === 'build' || u.task === 'toSite') u.dest = -1;
+    }
+    u.task = 'shelter';
+  }
+  if (!raidOn && (u.task === 'shelter' || u.task === 'sheltered')) {
+    u.task = 'idle';
+    u.timer = 0;
+  }
+  switch (u.task) {
+    case 'shelter':
+      if (onFootprint(u, keep)) {
+        storeLoad(s, u);
+        u.task = 'sheltered';
+        return IDLE;
+      }
+      return walkTo(s, u, keep);
+    case 'sheltered':
+      return IDLE;
+    case 'idle':
+      if (u.timer > 0) {
+        u.timer--;
+        return IDLE;
+      }
+      decide(s, u);
+      if (u.task === 'idle') {
+        u.timer = TICK_HZ;
+        return IDLE;
+      }
+      return villagerBrain(s, u, raidOn);
+    case 'toWork':
+      return goToWork(s, u);
+    case 'work':
+      return doWork(s, u);
+    case 'toKeep': {
+      const store = nearestStore(s, u.x, u.z) ?? keep;
+      if (onFootprint(u, store)) {
+        storeLoad(s, u);
+        u.task = 'idle';
+        return IDLE;
+      }
+      return walkTo(s, u, store);
+    }
+    case 'fetch':
+      return doFetch(s, u);
+    case 'deliver':
+      return doDeliver(s, u);
+    case 'toSite': {
+      const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!site || site.work === 0) return idle(u);
+      if (onFootprint(u, site)) {
+        u.task = 'build';
+        return IDLE;
+      }
+      return walkTo(s, u, site);
+    }
+    case 'build': {
+      const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!site || site.work === 0) return idle(u);
+      if (--site.work === 0) finish(s, site);
+      return IDLE;
+    }
+  }
+  return IDLE;
+}
+
+function idle(u: Unit): UnitInput {
+  u.task = 'idle';
+  u.dest = -1;
+  u.node = -1;
+  u.timer = 0;
+  return IDLE;
+}
+
+/** Puts what a villager carries into the stores (a pantry or workshop load goes back too). */
+function storeLoad(s: SimState, u: Unit): void {
+  if (u.carry > 0 && u.carryRes) addToStores(s, u.carryRes, u.carry);
+  u.carry = 0;
+  u.carryRes = null;
+  u.dest = -1;
+}
+
+function finish(s: SimState, b: Building): void {
+  b.work = 0;
+  if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`);
+}
+
+/** Picks the next thing to do for an idle villager (sets its task; stays idle if there's nothing). */
+function decide(s: SimState, u: Unit): void {
+  u.dest = -1;
+  u.node = -1;
+  if (u.carry > 0) {
+    u.task = 'toKeep';
+    return;
+  }
+  u.carryRes = null;
+  const job = u.job >= 0 ? findBuilding(s, u.job) : null;
+  if (job && planJob(s, u, job)) return;
+  if (planBuild(s, u)) return;
+  if (planHaul(s, u)) return;
+  planFirewood(s, u);
+}
+
+/**
+ * Anyone with nothing else to do from autumn on (farmers, mostly) cuts firewood while the
+ * stores hold less than half their wood: the nearest free tree within FIREWOOD_REACH of a store.
+ */
+function planFirewood(s: SimState, u: Unit): boolean {
+  const season = seasonOf(s.tick);
+  if (season !== 'autumn' && season !== 'winter') return false;
+  if (s.wood >= capacity(s, 'wood') / 2) return false;
+  const store = nearestStore(s, u.x, u.z);
+  if (!store) return false;
+  const size = BUILDINGS[store.kind].size;
+  const k = pickTree(s, u, store.x + size / 2, store.y + size / 2, FIREWOOD_REACH);
+  if (k < 0) return false;
+  u.node = k;
+  u.task = 'toWork';
+  return true;
+}
+
+function planJob(s: SimState, u: Unit, b: Building): boolean {
+  const season = seasonOf(s.tick);
+  switch (b.kind) {
+    case 'woodcutter': {
+      if (full(s, 'wood')) return setNote(s, b, 'The stores are full of wood.'), false;
+      const size = BUILDINGS.woodcutter.size;
+      const k = pickTree(s, u, b.x + size / 2, b.y + size / 2, WOOD_REACH);
+      if (k < 0) return setNote(s, b, 'No trees left in reach.', true), false;
+      setNote(s, b, '');
+      u.node = k;
+      u.task = 'toWork';
+      return true;
+    }
+    case 'quarry':
+    case 'mine': {
+      const res = b.kind === 'quarry' ? 'stone' : 'ore';
+      if (digTiles(s, res, b.x, b.y, BUILDINGS[b.kind].size).length === 0) {
+        return setNote(s, b, res === 'stone' ? 'Its stone has run out.' : 'The ore seam is worked out.', true), false;
+      }
+      if (full(s, res)) return setNote(s, b, `The stores are full of ${res}.`), false;
+      setNote(s, b, '');
+      u.task = 'toWork';
+      return true;
+    }
+    case 'farm': {
+      if (season === 'winter') {
+        b.held = 0; // what wasn't brought in by winter rots in the field
+        return setNote(s, b, 'Fallow until spring.'), false;
+      }
+      if (season === 'autumn') {
+        if (b.held <= 0) return setNote(s, b, 'Harvest is in.'), false;
+        if (full(s, 'food')) return setNote(s, b, 'The stores are full of food.'), false;
+      } else if (b.held >= CROP.max) return setNote(s, b, 'The crop is growing.'), false;
+      setNote(s, b, '');
+      u.task = 'toWork';
+      return true;
+    }
+    case 'smelter':
+    case 'smithy': {
+      const out = JOBS[b.kind].res;
+      if (full(s, out)) return setNote(s, b, `The stores are full of ${out}.`), false;
+      if (b.held >= 1 && headedTo(s, b.id, ['toWork', 'work']) === 0) {
+        setNote(s, b, '');
+        u.task = 'toWork';
+        u.dest = b.id;
+        return true;
+      }
+      if (b.held >= 1) return false;
+      const recipe = RECIPES[b.kind]!;
+      for (const [r, n] of Object.entries(recipe) as [Resource, number][]) {
+        if (s[r] < n) return setNote(s, b, `Waiting for ${r}.`), false;
+      }
+      setNote(s, b, '');
+      u.task = 'fetch';
+      u.dest = b.id;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The live tree nearest (cx, cy) (tiles) within `reach` tiles of it that nobody else is felling,
+ * or -1. A woodcutter looks round its hut; a firewood cutter round the nearest store.
+ */
+function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): number {
+  const taken = new Set<number>();
+  for (const o of s.units) if (o.kind === 'villager' && o !== u && o.node >= 0) taken.add(o.node);
+  let best = -1;
+  let bestD = Infinity;
+  for (let ty = Math.floor(cy - R); ty <= Math.ceil(cy + R); ty++) {
+    for (let tx = Math.floor(cx - R); tx <= Math.ceil(cx + R); tx++) {
+      if (!inGrid(tx, ty)) continue;
+      const dx = tx + 0.5 - cx;
+      const dy = ty + 0.5 - cy;
+      if (dx * dx + dy * dy > R * R) continue;
+      const t = tileIndex(tx, ty);
+      if (s.grid[t]) continue;
+      for (const k of treesOn(s, t)) {
+        const n = s.nodes[k]!;
+        if (n.left <= 0 || taken.has(k)) continue;
+        const d = treeDistance(k, s, cx * TILE, cy * TILE);
+        if (d < bestD) {
+          bestD = d;
+          best = k;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** The oldest site that still needs hands (up to BUILDERS_PER_SITE each). */
+function planBuild(s: SimState, u: Unit): boolean {
+  for (const b of s.buildings) {
+    if (b.work === 0) continue;
+    if (headedTo(s, b.id, ['toSite', 'build']) >= BUILDERS_PER_SITE) continue;
+    u.task = 'toSite';
+    u.dest = b.id;
+    return true;
+  }
+  return false;
+}
+
+/** What a house's pantry still wants, counting loads already on their way. */
+function pantryWant(s: SimState, h: Building, res: 'food' | 'wood', folk: number): number {
+  const per = res === 'food' ? FOOD_PER_DAY : FIREWOOD_PER_DAY;
+  let incoming = 0;
+  for (const o of s.units) if (o.kind === 'villager' && o.dest === h.id && o.carryRes === res && (o.task === 'fetch' || o.task === 'deliver')) incoming += o.carry > 0 ? o.carry : HAUL_LOAD;
+  return per * PANTRY_DAYS * folk - (res === 'food' ? h.held : h.fuel) - incoming;
+}
+
+/** Carries a load of food (or, from autumn, firewood) to the house that needs it most. */
+function planHaul(s: SimState, u: Unit): boolean {
+  const season = seasonOf(s.tick);
+  const firewood = season === 'autumn' || season === 'winter';
+  const folk = new Map<number, number>();
+  for (const o of s.units) if (o.kind === 'villager' && o.home >= 0) folk.set(o.home, (folk.get(o.home) ?? 0) + 1);
+  let best: Building | null = null;
+  let bestRes: 'food' | 'wood' = 'food';
+  let bestWant = 0;
+  for (const b of s.buildings) {
+    if (b.kind !== 'house' || b.work > 0) continue;
+    const n = folk.get(b.id) ?? 0;
+    if (!n) continue;
+    const food = s.food > 0 ? pantryWant(s, b, 'food', n) : 0;
+    // Food first: a hungry house outranks a cold one.
+    if (food > bestWant) {
+      best = b;
+      bestRes = 'food';
+      bestWant = food;
+    }
+    if (firewood && s.wood > 0) {
+      const wood = pantryWant(s, b, 'wood', n) * 0.5;
+      if (wood > bestWant) {
+        best = b;
+        bestRes = 'wood';
+        bestWant = wood;
+      }
+    }
+  }
+  if (!best || bestWant < 1) return false;
+  u.task = 'fetch';
+  u.dest = best.id;
+  u.carryRes = bestRes;
+  return true;
+}
+
+// ---- Going and working ----
+
+function goToWork(s: SimState, u: Unit): UnitInput {
+  // u.node >= 0: off to fell that tree (a woodcutter, or anyone cutting firewood).
+  if (u.node >= 0) {
+    const n = s.nodes[u.node];
+    if (!n || n.left <= 0) return idle(u);
+    const p = treeSpot(n.i);
+    const dx = p.x - u.x;
+    const dz = p.z - u.z;
+    // Stand at arm's length from the trunk, on this side of it.
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 1.0) {
+      u.task = 'work';
+      u.timer = JOBS.woodcutter.workTicks;
+      return IDLE;
+    }
+    const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+    if (here === n.t || d < TILE * 1.2) return towards(u, p.x - (dx / d) * 0.8, p.z - (dz / d) * 0.8);
+    const next = tileField(s, n.t).next[here]!;
+    if (next < 0) return towards(u, p.x, p.z);
+    const nx = next % GRID;
+    const ny = (next - nx) / GRID;
+    return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
+  }
+  const job = u.job >= 0 ? findBuilding(s, u.job) : null;
+  if (!job) return idle(u);
+  if (onFootprint(u, job)) {
+    u.task = 'work';
+    const season = seasonOf(s.tick);
+    u.timer = job.kind === 'farm' && season !== 'autumn' ? CROP.tendTicks : JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? TICK_HZ;
+    return IDLE;
+  }
+  return walkTo(s, u, job);
+}
+
+function doWork(s: SimState, u: Unit): UnitInput {
+  if (u.node >= 0) {
+    if (--u.timer > 0) return IDLE;
+    const got = fell(s, u.node, JOBS.woodcutter.amount);
+    u.node = -1;
+    return carry(u, 'wood', got);
+  }
+  const job = u.job >= 0 ? findBuilding(s, u.job) : null;
+  if (!job) return idle(u);
+  if (--u.timer > 0) return IDLE;
+  switch (job.kind) {
+    case 'quarry':
+    case 'mine': {
+      const res = job.kind === 'quarry' ? 'stone' : 'ore';
+      return carry(u, res, dig(s, job, res, JOBS[job.kind].amount));
+    }
+    case 'farm': {
+      if (seasonOf(s.tick) === 'autumn') {
+        const got = Math.min(JOBS.farm.amount, job.held);
+        job.held -= got;
+        return carry(u, 'food', got);
+      }
+      if (seasonOf(s.tick) !== 'winter') job.held = Math.min(CROP.max, job.held + CROP.tend);
+      return idle(u);
+    }
+    case 'smelter':
+    case 'smithy': {
+      if (job.held < 1) return idle(u);
+      job.held -= 1;
+      return carry(u, JOBS[job.kind].res, JOBS[job.kind].amount);
+    }
+  }
+  return idle(u);
+}
+
+function carry(u: Unit, res: Resource, n: number): UnitInput {
+  u.dest = -1;
+  if (n <= 0) return idle(u);
+  u.carryRes = res;
+  u.carry = n;
+  u.task = 'toKeep';
+  return IDLE;
+}
+
+/** Walks to the nearest store and takes a workshop's batch or a pantry load. */
+function doFetch(s: SimState, u: Unit): UnitInput {
+  const dest = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+  if (!dest) return idle(u);
+  const store = nearestStore(s, u.x, u.z);
+  if (!store) return idle(u);
+  if (!onFootprint(u, store)) return walkTo(s, u, store);
+  if (dest.kind === 'house') {
+    const res = u.carryRes === 'wood' ? 'wood' : 'food';
+    const n = Math.min(HAUL_LOAD, s[res]);
+    if (n <= 0) return idle(u);
+    s[res] -= n;
+    u.carryRes = res;
+    u.carry = n;
+  } else {
+    const recipe = RECIPES[dest.kind];
+    if (!recipe || !takeRecipe(s, recipe)) return idle(u);
+    // The load shows as its main input (ore for the smelter, iron for the smithy).
+    u.carryRes = dest.kind === 'smelter' ? 'ore' : 'iron';
+    u.carry = recipe[u.carryRes] ?? 1;
+  }
+  u.task = 'deliver';
+  return IDLE;
+}
+
+function doDeliver(s: SimState, u: Unit): UnitInput {
+  const dest = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+  if (!dest) {
+    // Its house or workshop is gone: the load goes back to the stores.
+    u.task = u.carry > 0 ? 'toKeep' : 'idle';
+    u.dest = -1;
+    return IDLE;
+  }
+  if (!onFootprint(u, dest)) return walkTo(s, u, dest);
+  if (dest.kind === 'house') {
+    if (u.carryRes === 'wood') dest.fuel += u.carry;
+    else dest.held += u.carry;
+  } else dest.held += 1;
+  u.carry = 0;
+  u.carryRes = null;
+  return idle(u);
+}
+
+/** Scripted towns (tests, tools) and old saves: every site finished at once. */
+export function finishAll(s: SimState): void {
+  for (const b of s.buildings) b.work = 0;
+}

@@ -1,0 +1,175 @@
+// The bot mayor (M5): a scripted player for the headless year-runner and the economy tests.
+// Pure like the rest of the sim: it reads the state and returns the commands a player would
+// send (build, road, staff), at most one building at a time. It never writes the state.
+//
+// Its plan, checked in this order each time it's asked:
+//   a woodcutter by the nearest good woods; a farm; enough farms for the town (one per six
+//   villagers); a house when every bed is taken and food is in hand; a storehouse when a good
+//   nears its cap; a quarry on stone; a second woodcutter once the town grows or the first runs
+//   short of trees; a mine on ore, a smelter and a smithy once there are ten villagers.
+//   Each finished building gets a road to the keep's door.
+
+import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FOOD_PER_DAY, GRID, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
+import { buildProblem } from './build.ts';
+import { housingCap, villagerCount } from './economy.ts';
+import { inGrid, keepOf, tileIndex } from './grid.ts';
+import { digTiles } from './nodes.ts';
+import { roadMask, roadPlan } from './roads.ts';
+import { capacity } from './stores.ts';
+import type { Building, Command, SimState } from './types.ts';
+
+/** How often the year-runner asks the bot (ticks). */
+export const BOT_EVERY = 150;
+
+function count(s: SimState, kind: Building['kind']): number {
+  let n = 0;
+  for (const b of s.buildings) if (b.kind === kind) n++;
+  return n;
+}
+
+/** The free tiles around a footprint: the bot keeps a one-tile lane round every building. */
+function hasLane(s: SimState, x: number, y: number, size: number): boolean {
+  for (let ty = y - 1; ty <= y + size; ty++) {
+    for (let tx = x - 1; tx <= x + size; tx++) {
+      if (!inGrid(tx, ty)) return false;
+      if (s.grid[tileIndex(tx, ty)]) return false;
+    }
+  }
+  return true;
+}
+
+/** Live tree wood per tile (one pass over the nodes). */
+function woodMap(s: SimState): Float64Array {
+  const m = new Float64Array(GRID * GRID);
+  for (const n of s.nodes) if (n.kind === 'tree' && n.left > 0) m[n.t]! += n.left;
+  return m;
+}
+
+function woodInReach(m: Float64Array, cx: number, cy: number): number {
+  let w = 0;
+  const R = WOOD_REACH;
+  for (let ty = Math.max(0, Math.floor(cy - R)); ty <= Math.min(GRID - 1, Math.ceil(cy + R)); ty++) {
+    for (let tx = Math.max(0, Math.floor(cx - R)); tx <= Math.min(GRID - 1, Math.ceil(cx + R)); tx++) {
+      const dx = tx + 0.5 - cx;
+      const dy = ty + 0.5 - cy;
+      if (dx * dx + dy * dy <= R * R) w += m[tileIndex(tx, ty)]!;
+    }
+  }
+  return w;
+}
+
+/** The best spot for a building, by a score (higher is better), or null. Scans every other tile. */
+function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, cx: number, cy: number, d: number) => number): [number, number] | null {
+  const keep = keepOf(s);
+  if (!keep) return null;
+  const size = BUILDINGS[kind].size;
+  const kx = keep.x + 1.5;
+  const ky = keep.y + 1.5;
+  let best: [number, number] | null = null;
+  let bestScore = -Infinity;
+  for (let y = 1; y < GRID - size - 1; y++) {
+    for (let x = 1; x < GRID - size - 1; x++) {
+      if ((x + y) % 2) continue;
+      const cx = x + size / 2;
+      const cy = y + size / 2;
+      const d = Math.sqrt((cx - kx) ** 2 + (cy - ky) ** 2);
+      if (d > 26) continue;
+      if (!hasLane(s, x, y, size) || buildProblem(s, kind, x, y)) continue;
+      const v = score(x, y, cx, cy, d);
+      if (v > bestScore) {
+        bestScore = v;
+        best = [x, y];
+      }
+    }
+  }
+  return best;
+}
+
+function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof place>[2]): Command[] {
+  const at = place(s, kind, score);
+  return at ? [{ t: 'build', kind, x: at[0], y: at[1] }] : [];
+}
+
+const near = (_x: number, _y: number, _cx: number, _cy: number, d: number): number => -d;
+
+/** A road from the keep's south door to a building's nearest side, as two straight drags. */
+function roadTo(s: SimState, b: Building): Command[] {
+  const keep = keepOf(s);
+  if (!keep || b === keep) return [];
+  const size = BUILDINGS[b.kind].size;
+  const doorX = keep.x + 1;
+  const doorY = keep.y + 3;
+  const tx = Math.max(b.x - 1, Math.min(b.x + size, doorX));
+  const ty = Math.max(b.y - 1, Math.min(b.y + size, doorY));
+  const a = roadPlan(s, doorX, doorY, tx, doorY).length + roadPlan(s, tx, doorY, tx, ty).length;
+  if (!a) return [];
+  return [
+    { t: 'road', x0: doorX, y0: doorY, x1: tx, y1: doorY },
+    { t: 'road', x0: tx, y0: doorY, x1: tx, y1: ty },
+  ];
+}
+
+/** A finished building whose road isn't laid yet (one a call). */
+function nextRoad(s: SimState): Command[] {
+  const mask = roadMask(s);
+  for (const b of s.buildings) {
+    if (b.work > 0 || b.kind === 'keep' || b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower') continue;
+    const size = BUILDINGS[b.kind].size;
+    // Already reached by a road on any side?
+    let touched = false;
+    for (let ty = b.y - 1; ty <= b.y + size && !touched; ty++) {
+      for (let tx = b.x - 1; tx <= b.x + size && !touched; tx++) {
+        if (inGrid(tx, ty) && mask[tileIndex(tx, ty)]) touched = true;
+      }
+    }
+    if (!touched) {
+      const cmds = roadTo(s, b);
+      if (cmds.length) return cmds;
+    }
+  }
+  return [];
+}
+
+/** Days of food the town needs in hand: until the next harvest starts (from autumn, next year's), at least four. */
+function daysToHarvest(s: SimState): number {
+  const yearTicks = DAY_TICKS * DAYS_PER_SEASON * 4;
+  const autumn = DAY_TICKS * DAYS_PER_SEASON * 2;
+  const inYear = s.tick % yearTicks;
+  const ticks = inYear < autumn ? autumn - inYear : yearTicks - inYear + autumn;
+  return Math.max(4, ticks / DAY_TICKS + 1);
+}
+
+/** What the bot mayor does now. */
+export function botCommands(s: SimState): Command[] {
+  if (s.outcome !== 'playing') return [];
+  const villagers = villagerCount(s);
+  const sites = s.buildings.filter((b) => b.work > 0).length;
+  const road = nextRoad(s);
+  // One site at a time while the town is small, two once it has hands to spare.
+  if (sites >= (villagers >= 10 ? 2 : 1)) return road;
+  const wood = woodMap(s);
+  const woodcutters = s.buildings.filter((b) => b.kind === 'woodcutter');
+  const short = woodcutters.length > 0 && woodcutters.every((b) => b.note.startsWith('No trees'));
+  const farms = count(s, 'farm');
+  const working = (kind: 'quarry' | 'mine', res: 'stone' | 'ore'): boolean =>
+    s.buildings.some((b) => b.kind === kind && digTiles(s, res, b.x, b.y, BUILDINGS[kind].size).length > 0);
+  const nearCap = (['wood', 'stone', 'food', 'ore', 'iron', 'weapons'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
+  const plan: Array<[boolean, () => Command[]]> = [
+    [woodcutters.length === 0, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [farms === 0, () => buildAt(s, 'farm', near)],
+    [farms < Math.ceil((villagers + 1) / 6), () => buildAt(s, 'farm', near)],
+    [villagers >= housingCap(s) && s.food >= FOOD_PER_DAY * daysToHarvest(s) * (villagers + VILLAGERS_PER_HOUSE), () => buildAt(s, 'house', near)],
+    [nearCap && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', near)],
+    [!working('quarry', 'stone') && s.stone < 150, () => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d)],
+    [(villagers >= 12 && woodcutters.length < 2) || short, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
+    [villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', near)],
+    [villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', near)],
+  ];
+  for (const [want, make] of plan) {
+    if (!want) continue;
+    const cmds = make();
+    if (cmds.length) return [...cmds, ...road];
+  }
+  return road;
+}

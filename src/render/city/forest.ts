@@ -112,7 +112,7 @@ export interface Forest {
   setKit(kit: Kit): void;
   /** Round 4: ferns, forest floor and far woods by the quality setting. */
   setQuality(q: QualityDef): void;
-  /** Clears valley trees, bushes and boulders under buildings, roads and worn paths. */
+  /** Clears bushes and boulders under buildings, roads and worn paths; valley trees follow the sim's nodes (M5). */
   update(state: SimState, bare: Uint8Array, bareRev: number): void;
   /** Placed: near and far trees outside; bushes; and in the valley, what can be standing. */
   counts: { near: number; far: number; bushes: number; valley: number };
@@ -143,6 +143,8 @@ interface ValleyItem {
   matrix: THREE.Matrix4;
   /** Tiles the item stands on: cleared if any is built on, paved or worn. */
   tiles: number[];
+  /** M5: a valley tree's placement index; the sim's node of that index says tree, stump or gone. */
+  tree?: number;
 }
 
 export function createForest(scene: THREE.Scene): Forest {
@@ -366,7 +368,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const s = (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5);
     const sp = speciesAt(i, x, z, 705);
     pose(i, x, z, s, 708, shape(sp));
-    items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s) });
+    items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s), tree: i });
     valleyTrees++;
   }
   for (let i = 0, n = 0; n < VALLEY_BUSHES && i < VALLEY_BUSHES * 30; i++) {
@@ -468,12 +470,25 @@ export function createForest(scene: THREE.Scene): Forest {
   const cleared = new Uint8Array(GRID * GRID);
   let lastState: SimState | null = null;
   let lastKey = '';
+  /** M5: valley tree placement index -> the sim's node index (nodes are never removed). */
+  let treeNode = new Map<number, number>();
   const layoutValley = (): void => {
     meshes.forEach((mesh, k) => {
       mesh.count = base[k]!;
       (mesh.instanceMatrix.array as Float32Array).set(outside[k]!);
     });
+    const nodes = lastState?.nodes;
     for (const it of items) {
+      if (it.tree !== undefined && nodes) {
+        // The sim says: standing, a stump growing back, or cleared for good.
+        const k = treeNode.get(it.tree);
+        const n = k === undefined ? undefined : nodes[k];
+        if (n) {
+          const parts = n.left > 0 ? it.parts : n.grow > 0 ? [STUMP] : [];
+          for (const p of parts) meshes[p]!.setMatrixAt(meshes[p]!.count++, it.matrix);
+          continue;
+        }
+      }
       if (it.tiles.some((t) => cleared[t])) continue;
       for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
     }
@@ -492,10 +507,19 @@ export function createForest(scene: THREE.Scene): Forest {
         cleared.fill(0);
         lastState = state;
         lastKey = '';
+        treeNode = new Map();
+        state.nodes.forEach((n, k) => {
+          if (n.kind === 'tree') treeNode.set(n.i, k);
+        });
       }
-      const key = `${state.gridRev}|${state.roadRev}|${bareRev}`;
+      const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}`;
       if (key === lastKey) return;
+      const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));
       lastKey = key;
+      if (nodesOnly) {
+        layoutValley();
+        return;
+      }
       const road = roadMask(state);
       let changed = false;
       for (let t = 0; t < cleared.length; t++) {

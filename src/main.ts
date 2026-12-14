@@ -5,7 +5,7 @@ import './style.css';
 import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, type Quality } from './render/quality.ts';
-import { BuildTool, TOOLS } from './game/buildTool.ts';
+import { BuildTool, toolForKey } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
@@ -80,8 +80,8 @@ const keys = new Keys((code) => {
     else fp.onKey(code);
     return;
   }
-  const n = Number(code.replace('Digit', ''));
-  if (code.startsWith('Digit') && n >= 1 && n <= TOOLS.length) tool.select(TOOLS[n - 1]!);
+  const picked = toolForKey(code);
+  if (picked) tool.select(picked);
   else if (code === 'Escape') tool.select(null);
   else if (code === 'Space') paused = !paused;
   else if (code === 'Equal' || code === 'NumpadAdd') setSpeed(Math.min(3, speed + 1));
@@ -149,6 +149,7 @@ const hud = mountHud(hudEl, {
   focusRaid,
   setQuality,
   quality: () => quality,
+  setReserve: (n) => queue({ t: 'reserve', n }),
 });
 const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
 const fps = mountFpsMeter(hudEl);
@@ -210,7 +211,7 @@ startLoop(
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
-    hud.update(state, { paused, speed, tool: tool.tool });
+    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem });
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },

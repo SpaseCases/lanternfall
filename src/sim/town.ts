@@ -3,6 +3,8 @@
 // quarry and two houses. Built through the same commands the player uses.
 
 import { GRID } from './config.ts';
+import { finishAll } from './economy.ts';
+import { addDeposit, clearDeposits } from './nodes.ts';
 import { step } from './sim.ts';
 import { createState } from './state.ts';
 import type { Command, SimState } from './types.ts';
@@ -32,7 +34,12 @@ export function testTown(seed: number): SimState {
   const s = createState(seed);
   s.wood += 1000;
   s.stone += 200;
+  // M5: the layout is fixed, so no deposit may be in its way, and the quarry gets its stone.
+  clearDeposits(s, RING.min - 1, RING.min - 1, RING.max + 1, RING.max + 1);
+  addDeposit(s, 'stone', RING.max - 5, Math.floor(GRID / 2) - 4);
   step(s, testTownCommands());
+  // Built at once (no builders), as the M2 to M4 checks expect.
+  finishAll(s);
   return s;
 }
 
@@ -75,7 +82,10 @@ export function siegeTown(layout: SiegeLayout, seed: number): SimState {
   const s = createState(seed);
   s.wood += 2000;
   s.stone += 200;
+  const o = OUTER_RING[layout];
+  clearDeposits(s, o.min - 1, o.min - 1, o.max + 1, o.max + 1);
   step(s, siegeTownCommands(layout));
+  finishAll(s);
   // The checks run their own raids: the schedule's never start.
   s.nextRaid = 1e6;
   return s;

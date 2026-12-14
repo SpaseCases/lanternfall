@@ -14,11 +14,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1527; fon
 button { font: inherit; color: inherit; background: rgb(70 54 36 / 0.9); border: 1px solid rgb(255 220 160 / 0.25); border-radius: 5px; padding: 4px 8px; cursor: pointer; }
 button:hover { background: rgb(100 78 50 / 0.95); }
 button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
-.buildbar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
-.buildbar button { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; text-align: left; padding: 6px 10px; min-width: 96px; }
+.buildbar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: max-content; max-width: calc(100% - 20px); }
+.buildbar button { display: grid; grid-template-columns: auto 1fr; column-gap: 5px; text-align: left; padding: 4px 7px; min-width: 74px; font-size: 12px; }
+/* M5: the goods bar, and why the hovered spot won't take a building. */
+.res { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; max-width: 62%; }
+.res .good.full { color: #ffb067; }
+.res .reserve button { padding: 0 6px; margin: 0 2px; }
+.build-why { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); background: rgb(110 40 20 / 0.88); padding: 4px 12px; border-radius: 5px; font-size: 12px; }
+.build-why[hidden] { display: none; }
 .buildbar .key { grid-row: span 2; align-self: center; font-weight: 700; opacity: 0.7; }
 .buildbar .cost { font-size: 11px; opacity: 0.75; }
-.toasts { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.toasts { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .toast { background: rgb(28 22 16 / 0.85); padding: 5px 12px; border-radius: 5px; transition: opacity 1s; }
 .toast.fade { opacity: 0; }
 .toast.raidSpotted, .toast.keepFallen, .toast.destroyed { background: rgb(140 30 20 / 0.9); }
