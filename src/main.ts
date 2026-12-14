@@ -14,6 +14,7 @@ import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
+import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, TICK_HZ } from './sim/config.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
@@ -386,6 +387,8 @@ window.__lanternfall = {
   },
   extras: units.extras,
   crowdShadows: (on: boolean) => units.setShadows(on),
+  /** 4b part 2: the player's crest on the knights' tabards and shields, e.g. setCrest({ field: '#7a1020', charge: '#e0e0e0' }) (render-only; the picker UI comes later). */
+  setCrest: (c: Partial<Crest>) => setCrest(c),
   gpuName: () => {
     const gl = world.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
