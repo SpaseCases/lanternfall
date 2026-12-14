@@ -355,6 +355,8 @@ window.__lanternfall = {
   /** Round 5: point lights lit and ground pools drawn. */
   nightLights: () => nightLights.stats(),
   propCount: () => world.propCount(),
+  /** M6: live geometries and textures (leak checks across land rebuilds). */
+  memory: () => ({ ...world.renderer.info.memory, heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0 }),
   pause: (on: boolean) => (paused = on),
   /** M6: clears a region's bandit camp (the same command the bot mayor sends). */
   clearCamp: (region: number) => queue({ t: 'clearCamp', region }),

@@ -47,7 +47,10 @@ Built. All done-when checks pass except the owner playtest.
 - `headless-raid 20 12` day and night: same walls hit, wall damage and kills on every seed. Keep hp and time differ on 4 of 40 runs, because raiders can now step outside the old valley's edge. Day avg keep hp 858.8 (was 851.2).
 - `siege-check`: identical outcomes (12/12 as expected; rams 12/12). Field rebuild at 128×128: avg 1.83 ms, p95 1.96 ms, max 3.2 ms (budget 2 ms: the average fits, single rebuilds can go over). Sim tick with 400 raiders: avg 0.19 ms, worst 3.7 ms (a field rebuild in that tick).
 - `year-runner 20 5` with territory on: PASS, 20/20, nobody hungry. Avg 108 villagers at year 5 (118 before: outposts cost wood and stone, ore lies in ore regions further out); 1–6 outposts per town.
-- Browser (preview build, 1280×800 at pixel ratio 2, Chrome, 4× CPU slowdown, RX 6800 XT): avg 6.5 ms, p95 6.6 ms, JS 3.4 ms, 77 draw calls, about 3.5 M triangles (shadow pass included). A 40-day bot town (108 villagers, 7 regions): 126 draw calls, avg 6.5 ms (no slowdown). Land rebuild for a new seed works with no console errors. The 3.5 M triangles are high for the MacBook Neo target: measure there when it arrives.
+- Browser (preview build, 1280×800 at pixel ratio 2, Chrome, 4× CPU slowdown, RX 6800 XT): avg 6.5 ms, p95 6.6 ms, JS 3.4 ms, 77 draw calls, about 3.5 M triangles (shadow pass included). A 40-day bot town (108 villagers, 7 regions): 126 draw calls, avg 6.5 ms (no slowdown). Land rebuild for a new seed works with no console errors. Triangles by quality, empty town overhead at 13:00: **Low 2.30 M / 62 draws, Medium 3.53 M / 77, High 3.86 M / 77** (M3c's test view was Low 0.96 M, Medium 1.75 M, High 1.92 M: about 2× now, from 1800 valley trees and the undergrowth for 4× the area). 4× CPU slowdown doesn't load the GPU, and this PC has an RX 6800 XT: **measure on the MacBook Neo when it arrives**, and thin the valley woods by quality if it misses 60 fps.
+- Land rebuilds don't leak: six `newTown()` calls kept 82–83 geometries and 9–10 textures (`.memory()` hook); JS heap back to 84 MB after collection.
+- Camps follow the slope: ground under a camp falls up to 0.84 m (123 of 393 camps over 0.3 m, seeds 1–40), so each is tilted to the slope and set down to the lowest point of the ring under it (left over: median 0.08 m, worst 0.48 m). Close-ups of a held camp and a ruin checked: nothing floats.
+- `valleyChecks` now also asks for a camp-free region beside the keep's with room for an outpost (the first claim needs no fight): 40/40 seeds pass.
 
 ## Owner playtest
 1. Press F to take the general, walk to a bandit camp (the HUD's hovered-region line says which regions have one) and kill its bandits. Report: do they come for you and fight fairly, and does the camp turn into a ruin when they're down?
@@ -58,5 +61,6 @@ Built. All done-when checks pass except the owner playtest.
 ## Open questions for Milestone 7 (army and squads)
 - Bandits that chase the general to the edge of their leash turn back, then wake again a step later: they can dither at about 17 m from their fire. Fine for M6; M7's squads may want a proper "alert" state.
 - Single field rebuilds at 128×128 reach 3.2 ms (budget 2): with several raids on several frontier regions there are more per-goal fields. Spread rebuilds over ticks if M7's squads add more goals.
+- Towns migrated from v5 have their claimed regions with no outpost (`outpost = -1`): raids there go for the keep, and those regions can never be lost. Give them a free outpost on load, or accept it?
 - Should lost regions keep their buildings (now they stay, standing on land you no longer own), or should they burn or go to the bandits?
 

@@ -280,14 +280,34 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     let nr = 0;
     campFires.length = 0;
     const m = new THREE.Matrix4();
+    const up = new THREE.Vector3(0, 1, 0);
+    const normal = new THREE.Vector3();
+    const pos = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const tilt = new THREE.Quaternion();
+    const turn = new THREE.Quaternion();
     state.regions.forEach((r, i) => {
       const vr = v?.regions[i];
       if (!vr || r.camp === 'none') return;
       const x = (vr.hx + 0.5) * TILE;
       const z = (vr.hy + 0.5) * TILE;
-      let y = terrainHeight(x, z);
-      for (const [dx, dz] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]] as const) y = Math.min(y, terrainHeight(x + dx, z + dz));
-      m.makeRotationY((((i + 1) * 2654435761) >>> 0) / 4294967296 * Math.PI * 2).setPosition(x, y - 0.02, z);
+      // Tilted to the ground's slope (camps can stand on 0.8 m of fall), then set down so no
+      // edge floats: the lowest point of the ring under it, measured from that plane.
+      const h0 = terrainHeight(x, z);
+      const gx = (terrainHeight(x + 3, z) - terrainHeight(x - 3, z)) / 6;
+      const gz = (terrainHeight(x, z + 3) - terrainHeight(x, z - 3)) / 6;
+      let drop = 0;
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        for (const rad of [1.6, 3.3]) {
+          const dx = Math.cos(a) * rad;
+          const dz = Math.sin(a) * rad;
+          drop = Math.min(drop, terrainHeight(x + dx, z + dz) - (h0 + gx * dx + gz * dz));
+        }
+      }
+      tilt.setFromUnitVectors(up, normal.set(-gx, 1, -gz).normalize());
+      turn.setFromAxisAngle(up, (((i + 1) * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
+      m.compose(pos.set(x, h0 + drop - 0.02, z), tilt.multiply(turn), one);
       c.setRGB(1, 1, 1);
       if (r.camp === 'held') {
         camp.setColorAt(nc, c);

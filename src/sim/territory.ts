@@ -9,6 +9,7 @@
 
 import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER, TILE, type BuildableKind } from './config.ts';
 import { tileIndex } from './grid.ts';
+import { depositUnder } from './nodes.ts';
 import { addRaider, emit } from './state.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
@@ -245,5 +246,18 @@ export function valleyChecks(s: SimState): string[] {
   // The mountain back: some regions lie under the ridge, out of the wild.
   if (!v.regions.some((r) => r.ring === 2 && !r.wild)) out.push('no outer region lies safe under the ridge');
   if (!v.regions.some((r) => r.kind === 'ore' && r.ring === 1)) out.push('no ore region in the inner ring');
+  // The first claim needs no fight: a camp-free region beside the keep's, with room for an outpost.
+  if (s.territory) {
+    const spot = (r: number): boolean => {
+      for (let y = 0; y < GRID - 1; y++) {
+        for (let x = 0; x < GRID - 1; x++) {
+          if (v.regionOf[tileIndex(x, y)] !== r || s.grid[tileIndex(x, y)] || s.grid[tileIndex(x + 1, y)] || s.grid[tileIndex(x, y + 1)] || s.grid[tileIndex(x + 1, y + 1)]) continue;
+          if (landProblem(s, 'outpost', x, y) === null && !depositUnder(s, x, y, 2)) return true;
+        }
+      }
+      return false;
+    };
+    if (!v.regions.some((r) => !r.camp && r.neighbours.includes(0) && spot(r.id))) out.push('no camp-free region beside the keep\'s with room for an outpost');
+  }
   return out;
 }
