@@ -34,7 +34,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
-- Commit at the end of each milestone. **Ask the owner before any push or deploy.**
+- Commit at the end of each milestone. **Ask the owner before any push or deploy.** A push to `main` deploys to the public GitHub Pages site (https://spasecases.github.io/lanternfall/).
 - ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). Never build a milestone that `GAME_DESIGN.md` marks "☁ Duet". The PC session reviews and merges with `git merge --no-ff`.
 
 ## Code map

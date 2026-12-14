@@ -195,3 +195,8 @@ Everything here is render-only: raid hashes match main exactly (`headless-raid 6
 - First person: walk past trees and props and check the camera doesn't snag or jump.
 - A new raider model is being made (owner, 2026-12-14). When it lands, redo the gait numbers for it: measure its walk clip's foot speed (`CLIP_SPEED` in `src/render/motion.ts`) and its attack impact frame (`ATTACK`), then retake the walk and attack strips.
 - Raiders read very dark even in torchlight (dark clothes and the colour steps); say if they should catch more light.
+
+## Status check (2026-12-14, PC)
+- Torch bake: done in 4b (`raider-torch.bin`, `scout-torch` too). PC to-do 1 is closed.
+- Still open: PC to-do 4 and 5 (breeze, night brightness, shots, screenshot QA), the night-light frame time per quality level, the first-person camera near trees and props.
+- Still open: `CLIP_SPEED` and `ATTACK` in `src/render/motion.ts` date from before the code-built cast; round 5 asks for them to be re-measured on the new raider.

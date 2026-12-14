@@ -36,3 +36,9 @@ Case said "Start milestone 5" and gave no new answers, so the build uses the rec
 
 ## Keys (changed)
 1 house · 2 farm · 3 woodcutter · 4 quarry · 5 mine · 6 storehouse · 7 smelter · 8 smithy · 9 wall · 0 gate · T tower · R road · X demolish.
+
+## Status check (2026-12-14, PC)
+- PR 5 merged. On `main`: tests, typecheck, build pass; year runner 20/20; raid and siege checks as expected.
+- Smoke check of the deployed build: a `botTown(3, 40)` town and first person load with no console errors. Not a look or fps check.
+- Fixed: the controls help overlapped the goods bar; `botTown` showed a nonsense raid countdown (now "Raids off").
+- Still open: everything under "Left for the PC" except the dev-hook town loading.

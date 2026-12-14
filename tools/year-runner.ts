@@ -9,6 +9,7 @@ import { DAY_TICKS, DAYS_PER_SEASON, RESOURCES, type Resource } from '../src/sim
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { villagerCount } from '../src/sim/economy.ts';
 import { step } from '../src/sim/sim.ts';
+import { NO_RAIDS } from '../src/sim/raids.ts';
 import { createState } from '../src/sim/state.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { SimState } from '../src/sim/types.ts';
@@ -34,7 +35,7 @@ export interface YearRun {
 export function runYears(seed: number, nYears: number): YearRun {
   const t0 = performance.now();
   const s: SimState = createState(seed);
-  s.nextRaid = 1e12;
+  s.nextRaid = NO_RAIDS;
   const curve: number[][] = [];
   const end = nYears * YEAR;
   while (s.tick < end) {
