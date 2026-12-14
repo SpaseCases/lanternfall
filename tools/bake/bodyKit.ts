@@ -237,7 +237,7 @@ export class Body {
    * as three segments through its curled joints, so a closed fist wraps a held handle and an open
    * hand hangs relaxed. `plate`: gauntlet (bigger, squarer segments and a cuff plate).
    */
-  hand(side: Side, c: Col, opts: { plate?: Col; knuckle?: Col } = {}): void {
+  hand(side: Side, c: Col, opts: { plate?: Col; knuckle?: Col; clearPalm?: boolean } = {}): void {
     this.tag = 'hand';
     const f = this.f;
     const s = this.s;
@@ -279,6 +279,35 @@ export class Body {
           if (radial.length() < want) p.copy(fist.centre).addScaledVector(fist.axis, t).addScaledVector(radial.normalize(), want);
         }
     }
+    // `clearPalm` also keeps each plated finger box's corners out of the handle: a straight box
+    // between two points on the handle's surface cuts inside it (a chord), more on a thick bow grip.
+    if (plate && opts.clearPalm && fist && f.grip?.[side]) {
+      const hr = f.grip[side]! * s;
+      const corner = new THREE.Vector3();
+      const radialOf = (p: THREE.Vector3): THREE.Vector3 => {
+        const d = p.clone().sub(fist.centre);
+        return d.addScaledVector(fist.axis, -d.dot(fist.axis));
+      };
+      for (const sg of out) {
+        const [a, b, r] = sg;
+        for (let i = 0; i < 20; i++) {
+          const len = a.distanceTo(b);
+          if (len < 1e-6) break;
+          const m = this.along(a, b, this.up);
+          let hit = false;
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const yy of [-0.06, 1.06]) {
+            corner.set(sx * r * 1.05, yy * len, sz * r * 1.05).applyMatrix4(m);
+            const d = corner.sub(fist.centre);
+            if (Math.abs(d.dot(fist.axis)) < 0.06 * s && d.addScaledVector(fist.axis, -d.dot(fist.axis)).length() < hr) hit = true;
+          }
+          if (!hit) break;
+          for (const p of [a, b]) {
+            const rad = radialOf(p);
+            if (rad.lengthSq() > 1e-12) p.addScaledVector(rad.normalize(), 0.001 * s);
+          }
+        }
+      }
+    }
     for (const [a, b, r] of out) {
       const len = a.distanceTo(b);
       if (len < 1e-6) continue;
@@ -298,8 +327,27 @@ export class Body {
     const z = new THREE.Vector3().crossVectors(x, y);
     const w = across.length() + fr * 2.2;
     // Sit the palm a little back from a held handle (toward the back of the hand).
-    const back = fist && f.grip?.[side] ? (fist.centre.clone().sub(wr).dot(z) > 0 ? -1 : 1) * 0.006 * s : 0;
+    let back = fist && f.grip?.[side] ? (fist.centre.clone().sub(wr).dot(z) > 0 ? -1 : 1) * 0.006 * s : 0;
     const th = (plate ? 0.034 : 0.028) * s;
+    // `clearPalm` (the general's gauntlets): keep backing the palm and knuckle plates off the
+    // handle until no corner of either sits inside it (a thicker haft, like the axe's, met the palm).
+    if (opts.clearPalm && fist && f.grip?.[side]) {
+      const hr = f.grip[side]! * s;
+      const m = frameMatrix(x, y, z, wr);
+      const away = Math.sign(back) || 1;
+      const corner = new THREE.Vector3();
+      const inside = (): boolean => {
+        for (const [cy, hy, hw, hz, zk] of [[len * 0.47, len * 1.02, w, th, 1], [len * 0.5, len * 0.62, w * 1.04, th * 1.1, 1.6]] as const)
+          for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+            corner.set((sx * hw) / 2, cy + (sy * hy) / 2, back * zk + (sz * hz) / 2).applyMatrix4(m);
+            const d = corner.sub(fist.centre);
+            const t = d.dot(fist.axis);
+            if (d.addScaledVector(fist.axis, -t).length() < hr) return true;
+          }
+        return false;
+      };
+      for (let i = 0; i < 20 && inside(); i++) back += away * 0.001 * s;
+    }
     this.piece(`hand_${side}`, frameMatrix(x, y, z, wr), (k) => {
       k.box(0, len * 0.47, back, w, len * 1.02, th, plate ? opts.plate! : c);
       if (plate) k.box(0, len * 0.5, back * 1.6, w * 1.04, len * 0.62, th * 1.1, opts.knuckle ?? opts.plate!);

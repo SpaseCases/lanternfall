@@ -134,7 +134,8 @@ export function buildGeneralBody(f: BodyFrame, opts: { quiver?: boolean } = {}):
     k.add(new THREE.TorusGeometry(0.13 * s, 0.03 * s, 4, 10), CRIMSON, new THREE.Matrix4().makeTranslation(0, top + 0.02 * s, -0.02 * s).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeScale(1.15, 0.9, 1)));
     for (const x of [-1, 1]) k.box(x * 0.13 * s, top - 0.02 * s, 0.07 * s, 0.045 * s, 0.045 * s, 0.03 * s, GOLD);
     if (opts.quiver) {
-      // Quiver across the back, over the cloak, with fletchings showing at the right shoulder.
+      // Quiver across the back, over the cloak, with fletchings showing at the left shoulder (he
+      // holds the bow in his right fist and draws with the left; checked in the baked file).
       const q = new THREE.Matrix4().makeTranslation(0.06 * s, ty, -0.22 * s).multiply(new THREE.Matrix4().makeRotationZ(-0.45));
       k.add(new THREE.CylinderGeometry(0.05 * s, 0.045 * s, 0.55 * s, 6, 1), LEATHER, q);
       for (let i = 0; i < 5; i++) {
@@ -172,7 +173,7 @@ export function buildGeneralBody(f: BodyFrame, opts: { quiver?: boolean } = {}):
     // Gauntlet (4b part 2): a plated back of the hand and plated fingers through the kept finger
     // pose, closed round whatever the hand holds.
     void kn;
-    B.hand(side, PLATE_D, { plate: PLATE_D, knuckle: PLATE });
+    B.hand(side, PLATE_D, { plate: PLATE_D, knuckle: PLATE, clearPalm: true });
   }
 
   // ---- the great helm ----
