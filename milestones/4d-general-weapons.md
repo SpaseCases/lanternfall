@@ -142,3 +142,10 @@ with your left hand but pulling it back with your right. Also work on the arrow 
   sword and the axe, block with each, draw and loose the bow. Does it read right at Neo size?
 - 60 fps check with the general out (the fists add about 1,100 triangles per hand).
 - Overhead: the general with each weapon in third person.
+
+## Round 3d (2026-12-14): the bow right of centre
+
+Owner: "the bow body should be more on the right side of the face if anything because you pull back a bow towards you right sholder".
+- `BOW_AT` x −0.03 → 0.08 and `BOW_LOW` x −0.06 → 0.05; `aimBow` turns the bow again, so the arrow still points at the crosshair (probe: rest yaw −0.9°, half −2.7°, full −1.4°; the bow fist at screen x +0.06 at rest, +0.10 aimed).
+- `DRAW_REST` x 0.08 → 0.19, keeping it 0.14 right of the bow. The first try left it where it was, and the hand dropped through the string after each shot (test: "string-bottom through fist-draw"). The bow at 0.04, 0.08 and 0.12 all failed that way; 0.12 also turns the arrow past the 3° limit at half draw.
+- The tests now want the bow a little right of centre (bow x 0.02–0.12 m, screen x 0.02–0.16), not near the middle.

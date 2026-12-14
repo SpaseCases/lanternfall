@@ -212,10 +212,13 @@ const AXE_FORWARD = 1;
  * bow is all but upright (a slight cant, top to the left). Round 3c (owner: "holding his bow too
  * far to the left ... when aiming it is not pointing straight but to the left"): the bow sits near
  * the middle and is turned so the arrow points at the crosshair (`aimBow`), at rest and aimed.
+ * Round 3d (owner: "the bow body should be more on the right side of the face ... because you
+ * pull back a bow towards your right shoulder"): a little right of centre, the drawing hand
+ * toward the right shoulder; `DRAW_REST` moved right with it so the hand drops clear of the string.
  */
-const BOW_AT = new THREE.Vector3(-0.03, -0.27, -0.72);
-/** Between draws the bow rests lower, near the middle, canted top to the right. */
-export const BOW_LOW = new THREE.Vector3(-0.06, -0.36, -0.68);
+const BOW_AT = new THREE.Vector3(0.08, -0.27, -0.72);
+/** Between draws the bow rests lower, a little right of centre, canted top to the right. */
+export const BOW_LOW = new THREE.Vector3(0.05, -0.36, -0.68);
 const BOW_LOW_CANT = -0.15;
 /** The arrow points at the crosshair this far out (metres), so it runs straight into the middle of the view. */
 const AIM_DIST = 4;
@@ -223,7 +226,7 @@ const AIM_DIST = 4;
 const BOW_WRIST_OUT = 0.045;
 const BOW_CANT = 0.06;
 /** The drawing hand between shots, low and right of the bow. */
-const DRAW_REST = new THREE.Vector3(0.08, -0.4, -0.62);
+const DRAW_REST = new THREE.Vector3(0.19, -0.4, -0.62);
 /** How far the string comes back at full draw (bow space, toward the anchor). */
 const DRAW_LEN = 0.19;
 /** The drawing hand's fingers: index above the arrow, middle and ring below it. */

@@ -331,7 +331,7 @@ test('view model: the bow over two full draws and looses, every frame: no clippi
   assert.ok(grip.z - hand.z < -0.25, 'the string drawn back at least 25 cm');
 });
 
-test('view model: the arrow points at the crosshair, at rest and aimed, with the bow near the middle (round 3c)', () => {
+test('view model: the arrow points at the crosshair, at rest and aimed, with the bow a little right of centre (rounds 3c, 3d)', () => {
   // Owner: "when aiming it is not pointing straight but to the left" (it was 35° left and 15° up).
   for (const d of [0, Math.round(BOW.fullDraw / 2), BOW.fullDraw]) {
     const r = probe(d);
@@ -340,6 +340,6 @@ test('view model: the arrow points at the crosshair, at rest and aimed, with the
     // height, so it tips up about 3–5° by geometry alone.
     assert.ok(Math.abs(r.pitch) <= 6,`draw ${d}: arrow tipped ${r.pitch.toFixed(1)}° up/down`);
     assert.ok(r.miss <= 0.05, `draw ${d}: the arrow's line misses the crosshair by ${r.miss.toFixed(2)}`);
-    assert.ok(Math.abs(r.bow[0]) <= 0.1, `draw ${d}: bow fist ${r.bow[0].toFixed(2)} across the view`);
+    assert.ok(r.bow[0] > 0.02 && r.bow[0] <= 0.16, `draw ${d}: bow fist ${r.bow[0].toFixed(2)} across the view (want right of centre)`);
   }
 });
