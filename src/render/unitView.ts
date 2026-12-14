@@ -50,7 +50,7 @@ const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' 
  * --only=raider-torch` prints it: copy the printed value here after a bake.
  * (Estimate from the pinned-arm directions until the first bake.)
  */
-const TORCH_TIP = new THREE.Vector3(-0.32, 2.0, 0.33);
+const TORCH_TIP = new THREE.Vector3(0.204, 1.555, 0.244);
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);

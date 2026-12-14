@@ -25,6 +25,20 @@ export interface BodyFrame {
   height: number;
   /** pinArm 'torch': the bind-space direction that stands upright once the arm is pinned. */
   torchDir?: THREE.Vector3;
+  /** 4b: each hand's closed fist (bind space, fingers curled into the hand bone's pose). */
+  fist?: { l?: Fist; r?: Fist };
+}
+
+/** The hole a closed fist makes: a held handle runs through `centre` along `axis` (little finger → index). */
+export interface Fist {
+  centre: THREE.Vector3;
+  axis: THREE.Vector3;
+  /** Wrist joint → middle knuckle. */
+  knuckles: THREE.Vector3;
+  /** Middle knuckle's distance from the centre (the ring the finger makes). */
+  ringRadius: number;
+  /** The UAL clip the finger pose came from. */
+  clip: string;
 }
 
 export interface GearPart {
@@ -92,6 +106,12 @@ export function frameMatrix(x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3
 
 /** Grip frame for a hand: Y along the held handle (thumb side), X toward the knuckles, Z palm-out. */
 export function grip(f: BodyFrame, side: 'l' | 'r'): THREE.Matrix4 {
+  const fist = f.fist?.[side];
+  if (fist) {
+    // 4b: the handle through the closed fist; X toward the knuckles (an axe's edge, a bow's back).
+    const [y, x] = axes(fist.axis, fist.knuckles);
+    return frameMatrix(x, y, new THREE.Vector3().crossVectors(x, y), fist.centre);
+  }
   const h = f.joint(`hand_${side}`);
   const knuckles = f.joint(`middle_01_${side}`).sub(h);
   const thumb = f.joint(`thumb_01_${side}`).sub(h);
@@ -121,6 +141,11 @@ const TORCH = { foot: -0.15, head0: 0.32, head1: 0.42, tip: 0.62 };
 export function torchTip(f: BodyFrame): THREE.Vector3 {
   const s = f.height / 1.8;
   return new THREE.Vector3(0, (TORCH.head1 + 0.1) * s, 0).applyMatrix4(torchFrame(f));
+}
+
+/** Bind-space position of the torch's grip (the frame origin). */
+export function torchGrip(f: BodyFrame): THREE.Vector3 {
+  return new THREE.Vector3().setFromMatrixPosition(torchFrame(f));
 }
 
 export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {

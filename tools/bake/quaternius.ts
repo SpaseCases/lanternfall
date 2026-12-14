@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { FPS, HEIGHT, pushMatrix, type Baked } from './crowdFile.ts';
 import { accessor, clipSeconds, materialImage, parents, readGltf, restPose, sample, sampleChannel, worldMatrices, type Gltf } from './gltf.ts';
-import { buildGear, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
+import { buildGear, torchGrip, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
 import { buildGeneralBody } from './generalBody.ts';
 
 const Q = 'reference/packs/quaternius';
@@ -20,6 +20,9 @@ export const hair = (n: string): string => `${Q}/base/Universal Base Characters[
 
 /** UAL clips for the crowd's six slots: idle, walk, run, chop, death, interact. */
 export const Q_CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sword_Attack', 'Death01', 'Interact'] as const;
+/** The six slots in order (src/render/crowd.ts CLIP). */
+export const SLOTS = ['idle', 'walk', 'run', 'chop', 'death', 'interact'] as const;
+export type Slot = (typeof SLOTS)[number];
 
 type RGB = [number, number, number];
 type Ramp = [RGB, RGB];
@@ -51,6 +54,12 @@ export interface QuaterniusBake {
   body?: 'general';
   /** With body 'general': a quiver on the back (the bow variant). */
   quiver?: boolean;
+  /** 4b: the UAL clip whose finger pose each hand keeps (the fingers ride the hand bone, so one
+   *  pose for every clip). Default: a closed fist (Sword_Idle's right hand) for a hand holding gear,
+   *  Idle_Torch_Loop's left fist for a left hand holding something, Idle_Loop's relaxed hand otherwise. */
+  hands?: { l?: string; r?: string };
+  /** 4b: a UAL clip per slot where it differs from Q_CLIPS (e.g. idle → Sword_Idle for armed men). */
+  clips?: Partial<Record<Slot, string>>;
 }
 
 // ---------- bones: fingers and leaf bones fold into their hand / foot ----------
@@ -139,7 +148,10 @@ function bindByName(g: Gltf): Map<string, THREE.Matrix4> {
   return out;
 }
 
-function readPart(spec: PartSpec, skelBind: Map<string, THREE.Matrix4>): Part {
+/** 4b: bind-space matrices that curl each raw finger joint's vertices into the hand pose (hand bone fixed). */
+type Curl = Map<string, THREE.Matrix4>;
+
+function readPart(spec: PartSpec, skelBind: Map<string, THREE.Matrix4>, curl?: Curl): Part {
   const g = load(spec.file);
   const J = g.json;
   const ni = J.nodes.findIndex((n: any) => n.name === spec.node);
@@ -238,6 +250,25 @@ function readPart(spec: PartSpec, skelBind: Map<string, THREE.Matrix4>): Part {
         const m = convFor(rawDom);
         v.applyMatrix4(m);
         nv.transformDirection(m);
+        // 4b: fingers curl into the hand's pose (blended by the vertex's own finger weights).
+        if (curl) {
+          let any = false;
+          for (let c = 0; c < 4; c++) if (WT![k * 4 + c]! > 0 && curl.has(jointNames[JN![k * 4 + c]!]!)) any = true;
+          if (any) {
+            const acc3 = new THREE.Vector3();
+            let ws = 0;
+            for (let c = 0; c < 4; c++) {
+              const w = WT![k * 4 + c]!;
+              if (w <= 0) continue;
+              const r = curl.get(jointNames[JN![k * 4 + c]!]!);
+              acc3.addScaledVector(r ? v.clone().applyMatrix4(r) : v, w);
+              ws += w;
+            }
+            const r = curl.get(rawDom);
+            if (r) nv.transformDirection(r);
+            v.copy(acc3.divideScalar(ws));
+          }
+        }
       }
       out.pos.push(v.x, v.y, v.z);
       out.nor.push(nv.x, nv.y, nv.z);
@@ -323,6 +354,13 @@ export interface QuaterniusResult {
   /** pinArm 'torch': the torch tip in output model space (metres, +Y up, +Z forward), averaged over the run and chop clips. */
   torchTip?: [number, number, number];
   parts: { node: string; from: number; to: number }[];
+  /** Vertex and triangle ranges of every appended piece, in order (for tools/cast-check.ts). */
+  ranges: { node: string; joint?: string; v0: number; v1: number; t0: number; t1: number }[];
+  /** Bind → output model space (the bake's `fix`), and the bind-space torch grip and tip when pinned. */
+  fix: THREE.Matrix4;
+  torchBind?: { grip: THREE.Vector3; tip: THREE.Vector3 };
+  /** 4b: each hand's fist (bind space). */
+  fists: NonNullable<BodyFrame['fist']>;
   skinCheck: { maxCm: number; medianCm: number; worstClip: string };
 }
 
@@ -340,16 +378,68 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const inf: [string, number][][] = [];
   const idx: number[] = [];
   const report: QuaterniusResult['parts'] = [];
-  const append = (p: Part): void => {
+  const ranges: QuaterniusResult['ranges'] = [];
+  const append = (p: Part, node = report[report.length - 1]?.node ?? '?', joint?: string): void => {
     const base = pos.length / 3;
+    ranges.push({ node, joint, v0: base, v1: base + p.pos.length / 3, t0: idx.length / 3, t1: (idx.length + p.idx.length) / 3 });
     pos.push(...p.pos);
     nor.push(...p.nor);
     col.push(...p.col);
     inf.push(...p.inf);
     for (const i of p.idx) idx.push(base + i);
   };
+  // Skeleton and clip helpers (also used for the hands below and the clips at the end).
+  const skinOf = new Map<string, number>((skel.json.skins[0].joints as number[]).map((j) => [skel.json.nodes[j].name, j]));
+  const ibm = new Map<string, THREE.Matrix4>([...skelBind].map(([n, m]) => [n, m.clone().invert()]));
+  const rotOf = (m: THREE.Matrix4): THREE.Quaternion => {
+    const t = new THREE.Vector3();
+    const r = new THREE.Quaternion();
+    m.decompose(t, r, new THREE.Vector3());
+    return r;
+  };
+  const ual = load(UAL);
+  const ualPelvis = (ual.json.nodes as any[]).find((n) => n.name === 'pelvis');
+  const pelvisRatio = skelRest.t[skelIndex.get('pelvis')!]!.length() / new THREE.Vector3().fromArray(ualPelvis.translation).length();
+  const animOf = (name: string): any => {
+    const a = (ual.json.animations as any[]).find((x) => x.name === name);
+    if (!a) throw new Error(`UAL: no clip ${name}`);
+    return a;
+  };
+  /** The clip's local pose at `time` (rest where the clip has no channel). */
+  const localPose = (anim: any, time: number): { t: THREE.Vector3[]; r: THREE.Quaternion[]; s: THREE.Vector3[] } => {
+    const pose = { t: skelRest.t.map((v) => v.clone()), r: skelRest.r.map((q) => q.clone()), s: skelRest.s.map((v) => v.clone()) };
+    if (anim)
+      for (const ch of anim.channels) {
+        const name = ual.json.nodes[ch.target.node].name;
+        const ni = skinOf.get(name);
+        if (ni === undefined) continue;
+        if (ch.target.path === 'rotation') pose.r[ni]!.copy(sampleChannel(ual, anim, ch, time) as THREE.Quaternion);
+        else if (ch.target.path === 'translation' && name === 'pelvis') pose.t[ni]!.copy((sampleChannel(ual, anim, ch, time) as THREE.Vector3).multiplyScalar(pelvisRatio));
+      }
+    return pose;
+  };
+  const skinMats = (world: THREE.Matrix4[]): Map<string, THREE.Matrix4> => {
+    const out = new Map<string, THREE.Matrix4>();
+    for (const [n, j] of skinOf) out.set(n, world[j]!.clone().multiply(ibm.get(n)!));
+    return out;
+  };
+
+  // 4b: hands. The fingers fold into the hand bone, so each hand keeps one finger pose from a clip:
+  // a closed fist round anything it holds. Curl matrices: hand⁻¹ · finger in that pose (bind → bind).
+  const holds = (side: 'l' | 'r'): boolean => b.gear.some((g) => g.joint === `hand_${side}`);
+  const handClip = {
+    r: b.hands?.r ?? (holds('r') ? 'Sword_Idle' : 'Idle_Loop'),
+    l: b.hands?.l ?? (holds('l') || b.gear.some((g) => g.joint === 'lowerarm_l') ? 'Idle_Torch_Loop' : 'Idle_Loop'),
+  };
+  const curl: Curl = new Map();
+  for (const side of ['l', 'r'] as const) {
+    const mats = skinMats(worldMatrices(localPose(animOf(handClip[side]), 0), skelParent));
+    const handInv = mats.get(`hand_${side}`)!.clone().invert();
+    for (const n of skinOf.keys()) if (collapse(n) === `hand_${side}` && n !== `hand_${side}`) curl.set(n, handInv.clone().multiply(mats.get(n)!));
+  }
+
   for (const spec of b.parts) {
-    const raw = readPart(spec, skelBind);
+    const raw = readPart(spec, skelBind, curl);
     const s = weldAndSimplify(raw, spec.tris);
     report.push({ node: spec.node, from: raw.idx.length / 3, to: s.idx.length / 3 });
     append(s);
@@ -372,6 +462,52 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const headPts: THREE.Vector3[] = [];
   for (let i = 0; i < inf.length; i++) if (inf[i]![0]![0] === 'Head') headPts.push(new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
   const frame: BodyFrame = { up, fwd, right: new THREE.Vector3().crossVectors(up, fwd).normalize(), joint: jp, headPts, height: maxU - minU };
+  // 4b: each hand's fist, from the curled finger joints (bind space, hand fixed): the handle runs
+  // through the ring the middle finger makes, across the palm from the little finger to the index.
+  const curled = (n: string): THREE.Vector3 => jp(n).applyMatrix4(curl.get(n) ?? new THREE.Matrix4());
+  frame.fist = {};
+  for (const side of ['l', 'r'] as const) {
+    const a = curled(`middle_01_${side}`);
+    const c = curled(`middle_02_${side}`);
+    const d = curled(`middle_03_${side}`);
+    // Circumcentre of the three finger joints: the middle of the handle.
+    const ab = c.clone().sub(a);
+    const ac = d.clone().sub(a);
+    const n = new THREE.Vector3().crossVectors(ab, ac);
+    const cc = a.clone().add(new THREE.Vector3().crossVectors(n, ab).multiplyScalar(ac.lengthSq()).add(new THREE.Vector3().crossVectors(ac, n).multiplyScalar(ab.lengthSq())).divideScalar(2 * n.lengthSq()));
+    let axis = curled(`index_01_${side}`).sub(curled(`pinky_01_${side}`)).normalize();
+    // The ring's own normal, turned to point the same way as the knuckle line.
+    const ring = n.clone().normalize();
+    if (ring.dot(axis) < 0) ring.negate();
+    axis = ring.lengthSq() > 0.5 && ring.dot(axis) > 0.5 ? ring.add(axis).normalize() : axis;
+    // Centre the handle in the widest empty spot of the fist: the point near the circumcentre
+    // farthest from every hand vertex in a slab 4 cm either side (downloaded hands only).
+    const s1 = frame.height / 1.8;
+    const e1 = new THREE.Vector3().crossVectors(axis, a.clone().sub(cc)).normalize();
+    const e2 = new THREE.Vector3().crossVectors(axis, e1);
+    const flat: [number, number][] = [];
+    for (let i = 0; i < inf.length; i++) {
+      if (inf[i]![0]![0] !== `hand_${side}`) continue;
+      const d = new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).sub(cc);
+      if (Math.abs(d.dot(axis)) > 0.04 * s1) continue;
+      flat.push([d.dot(e1), d.dot(e2)]);
+    }
+    let best = { u: 0, v: 0, clear: 0 };
+    if (flat.length) {
+      best.clear = -1;
+      for (let u = -0.03; u <= 0.0301; u += 0.002)
+        for (let v = -0.03; v <= 0.0301; v += 0.002) {
+          let m = Infinity;
+          for (const [x, y] of flat) m = Math.min(m, Math.hypot(x - u * s1, y - v * s1));
+          // Prefer staying near the ring's centre: a small pull toward it.
+          const score = m - Math.hypot(u, v) * s1 * 0.15;
+          if (score > best.clear) best = { u, v, clear: score };
+        }
+    }
+    const centre = cc.clone().addScaledVector(e1, best.u * s1).addScaledVector(e2, best.v * s1);
+    frame.fist[side] = { centre, axis, knuckles: a.clone().sub(jp(`hand_${side}`)), ringRadius: centre.distanceTo(a), clip: handClip[side] };
+  }
+
   if (b.body === 'general') {
     // No downloaded parts: size from the skeleton (the Head joint sits ~86% of the way up from the toes),
     // build the body on it, then measure the real extent for the scale to HEIGHT below.
@@ -379,7 +515,7 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     frame.height = (jp('Head').dot(up) - toeU) / 0.86;
     for (const p of buildGeneralBody(frame, { quiver: b.quiver })) {
       report.push({ node: `body:${p.joint}`, from: p.part.idx.length / 3, to: p.part.idx.length / 3 });
-      append({ ...p.part, inf: p.part.pos.filter((_, i) => i % 3 === 0).map(() => [[p.joint, 1]] as [string, number][]) });
+      append({ ...p.part, inf: p.part.pos.filter((_, i) => i % 3 === 0).map(() => [[p.joint, 1]] as [string, number][]) }, `body:${p.joint}`, p.joint);
     }
     minU = Infinity;
     maxU = -Infinity;
@@ -390,50 +526,49 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     }
   }
 
-  // Torch arm (M3c): the left arm turned so the upper arm hangs down and a little forward and
-  // the forearm rises in front, fist up. Worked out in the rest pose's world frame; the chest's
-  // animated turn rides on top each frame, so the arm follows the body but not the clip's swing.
-  const skinOf = new Map<string, number>((skel.json.skins[0].joints as number[]).map((j) => [skel.json.nodes[j].name, j]));
-  const ibm = new Map<string, THREE.Matrix4>([...skelBind].map(([n, m]) => [n, m.clone().invert()]));
-  const restWorld = worldMatrices(skelRest, skelParent);
-  const rotOf = (m: THREE.Matrix4): THREE.Quaternion => {
-    const t = new THREE.Vector3();
-    const r = new THREE.Quaternion();
-    m.decompose(t, r, new THREE.Vector3());
-    return r;
-  };
-  const posOf = (m: THREE.Matrix4): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(m);
-  let pin: { bone: string; q: THREE.Quaternion; rest: THREE.Quaternion }[] = [];
-  let chestRestInv = new THREE.Quaternion();
+  // Torch arm (M3c, redone in 4b): the left arm takes Idle_Torch_Loop's pose (the animator's torch
+  // carry) relative to the chest in every clip, and the wrist turns the fist so the torch stands
+  // upright, turned with the body's heading. In the death clip the hand stays as the arm has it.
+  let pinTorch: ((pose: ReturnType<typeof localPose>, dying: boolean) => THREE.Matrix4[]) | null = null;
   if (b.pinArm === 'torch') {
-    const RW = (n: string): THREE.Matrix4 => restWorld[skinOf.get(n)!]!;
-    // Bind space → rest world (the armature root may carry a turn or a scale).
-    const bindToWorld = RW('spine_03').clone().multiply(ibm.get('spine_03')!);
-    const side = jp('upperarm_l').sub(jp('upperarm_r')).normalize();
-    const dirW = (d: THREE.Vector3): THREE.Vector3 => d.clone().normalize().transformDirection(bindToWorld);
-    const upperT = dirW(up.clone().multiplyScalar(-0.75).addScaledVector(fwd, 0.45).addScaledVector(side, 0.3));
-    const foreT = dirW(fwd.clone().multiplyScalar(0.55).addScaledVector(up, 0.75).addScaledVector(side, 0.15));
-    const boneDir = (a: string, c: string): THREE.Vector3 => posOf(RW(c)).sub(posOf(RW(a))).normalize();
-    const qUpper = new THREE.Quaternion().setFromUnitVectors(boneDir('upperarm_l', 'lowerarm_l'), upperT);
-    const qFore = new THREE.Quaternion().setFromUnitVectors(boneDir('lowerarm_l', 'hand_l'), foreT);
-    pin = [
-      { bone: 'upperarm_l', q: qUpper, rest: rotOf(RW('upperarm_l')) },
-      { bone: 'lowerarm_l', q: qFore, rest: rotOf(RW('lowerarm_l')) },
-      { bone: 'hand_l', q: qFore, rest: rotOf(RW('hand_l')) },
-    ];
-    chestRestInv = rotOf(RW('spine_03')).invert();
-    // The torch rides the hand, which turns by qFore from bind: built along inverse(qFore) · up,
-    // it stands upright once posed. Back from the rest world into bind space.
-    const upW = dirW(up);
-    const torchW = upW.applyQuaternion(qFore.clone().invert());
-    frame.torchDir = torchW.transformDirection(bindToWorld.clone().invert());
+    const src = localPose(animOf('Idle_Torch_Loop'), 0);
+    const srcWorld = worldMatrices(src, skelParent);
+    const J = (n: string): number => skinOf.get(n)!;
+    const heading = (world: THREE.Matrix4[]): THREE.Quaternion => {
+      // Twist of the chest about `up` (rest world = bind space for these files).
+      const q = rotOf(world[J('spine_03')]!);
+      const v = new THREE.Vector3(q.x, q.y, q.z);
+      const p = up.clone().multiplyScalar(v.dot(up));
+      return new THREE.Quaternion(p.x, p.y, p.z, q.w).normalize();
+    };
+    const fist = frame.fist.l!;
+    // In the source pose: the hand's world rotation, turned so the fist's axis points straight up.
+    const handSrc = rotOf(srcWorld[J('hand_l')]!);
+    // A bind-space direction rides the hand's skin matrix (world · inverse bind).
+    const axisSrc = fist.axis.clone().applyQuaternion(rotOf(srcWorld[J('hand_l')]!.clone().multiply(ibm.get('hand_l')!)));
+    const handUp = new THREE.Quaternion().setFromUnitVectors(axisSrc, up).multiply(handSrc);
+    const headSrcInv = heading(srcWorld).invert();
+    const ARM = ['clavicle_l', 'upperarm_l', 'lowerarm_l'];
+    pinTorch = (pose, dying) => {
+      for (const n of ARM) pose.r[J(n)]!.copy(src.r[J(n)]!);
+      if (dying) {
+        pose.r[J('hand_l')]!.copy(src.r[J('hand_l')]!);
+        return worldMatrices(pose, skelParent);
+      }
+      let w = worldMatrices(pose, skelParent);
+      const want = heading(w).multiply(headSrcInv).multiply(handUp);
+      pose.r[J('hand_l')]!.copy(rotOf(w[skelParent[J('hand_l')]!]!).invert().multiply(want));
+      w = worldMatrices(pose, skelParent);
+      return w;
+    };
+    frame.torchDir = fist.axis.clone();
   }
 
   // Code-built gear: rigid, one joint each.
   for (const gear of b.gear) {
     const gp = buildGear(gear, frame);
     report.push({ node: `gear:${gear.kind}`, from: gp.idx.length / 3, to: gp.idx.length / 3 });
-    append({ ...gp, inf: gp.pos.filter((_, i) => i % 3 === 0).map(() => [[gear.joint, 1]] as [string, number][]) });
+    append({ ...gp, inf: gp.pos.filter((_, i) => i % 3 === 0).map(() => [[gear.joint, 1]] as [string, number][]) }, `gear:${gear.kind}`, gear.joint);
   }
 
   // Bones actually used, in skeleton order.
@@ -458,33 +593,10 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const fix = new THREE.Matrix4().makeTranslation(0, -minU * scale, 0).multiply(new THREE.Matrix4().makeScale(scale, scale, scale)).multiply(basis);
 
   // Clips: UAL rotations by bone name; pelvis translation scaled to this body; rest elsewhere.
-  const ual = load(UAL);
-  const ualPelvis = (ual.json.nodes as any[]).find((n) => n.name === 'pelvis');
-  const pelvisRatio = skelRest.t[skelIndex.get('pelvis')!]!.length() / new THREE.Vector3().fromArray(ualPelvis.translation).length();
-  const poseAt = (anim: any, time: number): Map<string, THREE.Matrix4> => {
-    const pose = { t: skelRest.t.map((v) => v.clone()), r: skelRest.r.map((q) => q.clone()), s: skelRest.s.map((v) => v.clone()) };
-    if (anim)
-      for (const ch of anim.channels) {
-        const name = ual.json.nodes[ch.target.node].name;
-        const ni = skinOf.get(name);
-        if (ni === undefined) continue;
-        if (ch.target.path === 'rotation') pose.r[ni]!.copy(sampleChannel(ual, anim, ch, time) as THREE.Quaternion);
-        else if (ch.target.path === 'translation' && name === 'pelvis') pose.t[ni]!.copy((sampleChannel(ual, anim, ch, time) as THREE.Vector3).multiplyScalar(pelvisRatio));
-      }
-    let world = worldMatrices(pose, skelParent);
-    if (pin.length) {
-      // Desired world rotation = chestDelta · Q · rest world rotation; local = parent⁻¹ · desired.
-      const chestDelta = rotOf(world[skinOf.get('spine_03')!]!).multiply(chestRestInv);
-      for (const p of pin) {
-        const j = skinOf.get(p.bone)!;
-        const want = chestDelta.clone().multiply(p.q).multiply(p.rest);
-        pose.r[j]!.copy(rotOf(world[skelParent[j]!]!).invert().multiply(want));
-        world = worldMatrices(pose, skelParent);
-      }
-    }
-    const out = new Map<string, THREE.Matrix4>();
-    for (const [n, j] of skinOf) out.set(n, world[j]!.clone().multiply(ibm.get(n)!));
-    return out;
+  const poseAt = (anim: any, time: number, dying = false): Map<string, THREE.Matrix4> => {
+    const pose = localPose(anim, time);
+    const world = pinTorch ? pinTorch(pose, dying) : worldMatrices(pose, skelParent);
+    return skinMats(world);
   };
 
   const clips: Baked['clips'] = [];
@@ -497,15 +609,15 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const tipBind = b.pinArm === 'torch' ? torchTip(frame) : null;
   const tipSum = new THREE.Vector3();
   let tipN = 0;
-  for (const name of Q_CLIPS) {
-    const anim = (ual.json.animations as any[]).find((x) => x.name === name);
-    if (!anim) throw new Error(`UAL: no clip ${name}`);
+  for (const [si, slot] of SLOTS.entries()) {
+    const name = b.clips?.[slot] ?? Q_CLIPS[si]!;
+    const anim = animOf(name);
     const seconds = clipSeconds(ual, anim);
     const count = Math.max(1, Math.round(seconds * FPS));
     for (let f = 0; f < count; f++) {
-      const mats = poseAt(anim, f / FPS);
+      const mats = poseAt(anim, f / FPS, slot === 'death');
       for (const n of order) pushMatrix(frames, fix, mats.get(n)!);
-      if (tipBind && (name === 'Jog_Fwd_Loop' || name === 'Sword_Attack')) {
+      if (tipBind && (slot === 'run' || slot === 'chop')) {
         tipSum.add(tipBind.clone().applyMatrix4(mats.get('hand_l')!).applyMatrix4(fix));
         tipN++;
       }
@@ -544,6 +656,10 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
       clips,
     },
     parts: report,
+    ranges,
+    fix,
+    torchBind: tipBind ? { grip: torchGrip(frame), tip: tipBind } : undefined,
+    fists: frame.fist!,
     torchTip: tipN ? (tipSum.divideScalar(tipN).toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number]) : undefined,
     skinCheck: { maxCm: worst.err, medianCm: check[Math.floor(check.length / 2)]!.err, worstClip: worst.clip },
   };
