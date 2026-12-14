@@ -14,7 +14,8 @@ import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
-import { TICK_HZ } from './sim/config.ts';
+import { DAY_TICKS, TICK_HZ } from './sim/config.ts';
+import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
@@ -340,6 +341,15 @@ window.__lanternfall = {
   pause: (on: boolean) => (paused = on),
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
+  },
+  /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
+  botTown(seed = 1, days = 8) {
+    const s = createState(seed);
+    s.nextRaid = 1e12; // as tools/year-runner.ts: no raids
+    while (s.tick < days * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    state = s;
+    pending.length = 0;
+    return s.tick;
   },
   // ---- M3 look spike (render-only; none of these write the sim state) ----
   looks: LOOK_NAMES,

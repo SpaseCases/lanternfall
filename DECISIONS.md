@@ -116,3 +116,10 @@ Owner's answers: a look of his own, built with three.js; simple melee plus stami
 ## 2026-12-14: Unit motion and night light are render-only (M3c round 5)
 - Drawn units carry a small offset that keeps them out of trees, props, buildings and each other, eased back to the sim's spot; gait, rate and facing come from the drawn speed. The sim, its hashes and its balance stay as they are; the real crowding and tactics are M7/M8's.
 - Night light is a fixed pool of point lights by quality (0/6/12) on the sources nearest the camera, plus ground pools for the rest, kept in the scene at zero by day so shaders never recompile.
+
+## 2026-12-14: M5 economy (Duet): shared stores, sim trees from the land, render-only carts
+- **The land's pure functions moved into the sim** (`src/sim/land.ts`), so the sim places trees and stone where the renderer draws groves and rocky patches; tree node `i` is forest placement `i`, so the drawn tree and the sim's tree are the same one.
+- **One shared stock with caps** (keep 300, +200 per storehouse) rather than goods held per building: simple to read in the HUD, and storehouses still matter as room and as nearer drop-off points.
+- **Builders and a free-hands reserve:** sites are inert until built, and 2 villagers stay off jobs by default so a town never stalls with every hand at a farm.
+- **Carts are drawn, not simulated:** a villager carrying 8 or more pulls a cart. No new unit kind or save field; raiders can't target carts yet.
+- **Raid balance kept as it was:** the test and siege towns clear deposits in their rings and finish all buildings, and node placement draws no `s.rng`, so every raid seed plays out the same as before.
