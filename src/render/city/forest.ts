@@ -116,6 +116,12 @@ export interface Forest {
   update(state: SimState, bare: Uint8Array, bareRev: number): void;
   /** Placed: near and far trees outside; bushes; and in the valley, what can be standing. */
   counts: { near: number; far: number; bushes: number; valley: number };
+  /**
+   * Round 5: what a unit can't walk through in the valley (trunks, bushes, logs, boulders), as
+   * flat [x, z, radius, ...] for what's still standing; `obstacleRev` changes when it does.
+   */
+  obstacles: Float32Array;
+  obstacleRev: number;
 }
 
 /** Lowest ground under a footprint, so a trunk on a slope never floats on its downhill side. */
@@ -145,6 +151,26 @@ interface ValleyItem {
   tiles: number[];
   /** M5: a valley tree's placement index; the sim's node of that index says tree, stump or gone. */
   tree?: number;
+  /** Round 5: circles units walk round, [x, z, r, ...] (none for ferns, twigs, mushrooms). */
+  block: number[];
+}
+
+/**
+ * Round 5: what a forest-floor piece blocks. A fallen log (3.4 m along its local x) is three
+ * circles along its length; a mossy rock one; branches and mushrooms are stepped over.
+ */
+function floorBlock(k: 'log' | 'rock' | null, m: THREE.Matrix4): number[] {
+  const e = m.elements;
+  const x = e[12]!;
+  const z = e[14]!;
+  const sc = Math.hypot(e[0]!, e[1]!, e[2]!);
+  if (k === 'rock') return [x, z, 0.5 * sc];
+  if (k !== 'log') return [];
+  const ax = e[0]! / sc;
+  const az = e[2]! / sc;
+  const out: number[] = [];
+  for (const t of [-1.15, 0, 1.15]) out.push(x + ax * t * sc, z + az * t * sc, 0.32 * sc);
+  return out;
 }
 
 export function createForest(scene: THREE.Scene): Forest {
@@ -368,7 +394,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const s = (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5);
     const sp = speciesAt(i, x, z, 705);
     pose(i, x, z, s, 708, shape(sp));
-    items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s), tree: i });
+    items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i });
     valleyTrees++;
   }
   for (let i = 0, n = 0; n < VALLEY_BUSHES && i < VALLEY_BUSHES * 30; i++) {
@@ -379,7 +405,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const s = 0.45 + hash2(i, 804) * 0.65;
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 805) * Math.PI * 2);
     m.compose(p.set(x, seat(x, z, 0.5 * s), z), q, sv.set(s, s * (0.75 + hash2(i, 806) * 0.4), s));
-    items.push({ parts: [BUSH], matrix: m.clone(), tiles: tilesUnder(x, z, 0.6 * s) });
+    items.push({ parts: [BUSH], matrix: m.clone(), tiles: tilesUnder(x, z, 0.6 * s), block: [x, z, 0.42 * s] });
     n++;
   }
   for (let i = 0, n = 0; n < VALLEY_FERNS && i < VALLEY_FERNS * 30; i++) {
@@ -390,7 +416,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const s = 0.55 + hash2(i, 854) * 0.6;
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 855) * Math.PI * 2);
     m.compose(p.set(x, seat(x, z, 0.4 * s) - 0.03, z), q, sv.set(s, s * (0.8 + hash2(i, 856) * 0.4), s));
-    items.push({ parts: [FERN], matrix: m.clone(), tiles: tilesUnder(x, z, 0.5 * s) });
+    items.push({ parts: [FERN], matrix: m.clone(), tiles: tilesUnder(x, z, 0.5 * s), block: [] });
     n++;
   }
   const VALLEY_FLOOR: [number, number, number][] = [[LOG, VALLEY_LOGS, 1401], [TWIGS, VALLEY_BRANCHES, 1501], [SHROOM, VALLEY_SHROOMS, 1601], [MOSSY_ROCK, VALLEY_MOSSY, 1701]];
@@ -398,7 +424,7 @@ export function createForest(scene: THREE.Scene): Forest {
     for (let i = 0, n = 0; n < cap && i < cap * 30; i++) {
       const [x, z] = inValley(i, salt);
       if (!floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
-      items.push({ parts: [k], matrix: m.clone(), tiles: tilesUnder(x, z, k === LOG ? 1.7 : 0.5) });
+      items.push({ parts: [k], matrix: m.clone(), tiles: tilesUnder(x, z, k === LOG ? 1.7 : 0.5), block: floorBlock(k === LOG ? 'log' : k === MOSSY_ROCK ? 'rock' : null, m) });
       n++;
     }
   }
@@ -410,7 +436,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const s = (0.35 + hash2(i, 904) * 0.6) * (0.7 + rk * 0.9);
     q.setFromEuler(e.set((hash2(i, 906) - 0.5) * 0.4, hash2(i, 905) * Math.PI * 2, (hash2(i, 907) - 0.5) * 0.4));
     m.compose(p.set(x, seat(x, z, 0.5 * s) + 0.05, z), q, sv.set(s, s * (0.7 + hash2(i, 908) * 0.5), s));
-    items.push({ parts: [BOULDER], matrix: m.clone(), tiles: tilesUnder(x, z, 0.6 * s) });
+    items.push({ parts: [BOULDER], matrix: m.clone(), tiles: tilesUnder(x, z, 0.6 * s), block: [x, z, 0.62 * s] });
     n++;
   }
 
@@ -468,6 +494,8 @@ export function createForest(scene: THREE.Scene): Forest {
     for (const k of FLOOR) meshes[k]!.visible = quality.floor && (k !== SHROOM || season !== 'winter');
   };
   const cleared = new Uint8Array(GRID * GRID);
+  let obstacles = new Float32Array(0);
+  let obstacleRev = 0;
   let lastState: SimState | null = null;
   let lastKey = '';
   /** M5: valley tree placement index -> the sim's node index (nodes are never removed). */
@@ -478,6 +506,7 @@ export function createForest(scene: THREE.Scene): Forest {
       (mesh.instanceMatrix.array as Float32Array).set(outside[k]!);
     });
     const nodes = lastState?.nodes;
+    const block: number[] = [];
     for (const it of items) {
       if (it.tree !== undefined && nodes) {
         // The sim says: standing, a stump growing back, or cleared for good.
@@ -486,12 +515,16 @@ export function createForest(scene: THREE.Scene): Forest {
         if (n) {
           const parts = n.left > 0 ? it.parts : n.grow > 0 ? [STUMP] : [];
           for (const p of parts) meshes[p]!.setMatrixAt(meshes[p]!.count++, it.matrix);
+          if (n.left > 0) for (const v of it.block) block.push(v);
           continue;
         }
       }
       if (it.tiles.some((t) => cleared[t])) continue;
       for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
+      for (const v of it.block) block.push(v);
     }
+    obstacles = new Float32Array(block);
+    obstacleRev++;
     for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
     recolour();
     applyQuality();
@@ -501,6 +534,12 @@ export function createForest(scene: THREE.Scene): Forest {
 
   return {
     counts: { near: nearCount, far: farCount, bushes: base[BUSH]!, valley: items.length },
+    get obstacles() {
+      return obstacles;
+    },
+    get obstacleRev() {
+      return obstacleRev;
+    },
     update(state, bare, bareRev) {
       // A new town grows its woods back.
       if (state !== lastState) {

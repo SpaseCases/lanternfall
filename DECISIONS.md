@@ -112,3 +112,7 @@ Owner's answers: a look of his own, built with three.js; simple melee plus stami
 - **The first-person arms draw in the same pixel pass** as the world, after a depth reset on their own layer, so they match the look and never clip into walls.
 - **A swing needs its whole stamina cost.** Allowing any stamina above 0 made a tired general nearly as fast as a fresh one.
 - **Shaded faces get more fill** (hemisphere ground 0x968760, day 1.3): at eye level the inside of the walls read black under the filmic curve. Night is unchanged.
+
+## 2026-12-14: Unit motion and night light are render-only (M3c round 5)
+- Drawn units carry a small offset that keeps them out of trees, props, buildings and each other, eased back to the sim's spot; gait, rate and facing come from the drawn speed. The sim, its hashes and its balance stay as they are; the real crowding and tactics are M7/M8's.
+- Night light is a fixed pool of point lights by quality (0/6/12) on the sources nearest the camera, plus ground pools for the rest, kept in the scene at zero by day so shaders never recompile.

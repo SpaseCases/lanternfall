@@ -6,12 +6,15 @@
 
 import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
-import type { SimState } from '../sim/types.ts';
-import { RAIDER_MELEE } from '../sim/config.ts';
+import type { Building, SimState } from '../sim/types.ts';
+import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import type { Kit } from './props.ts';
+import { createCarts } from './carts.ts';
+import { treeSpot } from '../sim/nodes.ts';
+import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
 export interface Extra {
   kind: Char;
@@ -34,9 +37,11 @@ export interface UnitView {
   torchPoints: THREE.Vector3[];
   crowdTriangles(): number;
   /** A unit's position between its last two ticks (M4: the first-person camera rides it). */
-  lerpPosition(id: number, x: number, z: number, alpha: number): [number, number];
+  lerpPosition(id: number, x: number, z: number, alpha: number, simOnly?: boolean): [number, number];
   /** First person (M4): the general's own body isn't drawn (the camera is in his head). */
   hideGeneral: boolean;
+  /** Round 5: bodies, obstacles and gaits (render only). */
+  motion: Motion;
 }
 
 const CHARS = ['knight', 'raider', 'raider-torch', 'villager', 'general', 'general-axe', 'general-bow'] as const;
@@ -66,14 +71,13 @@ function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number,
 export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
   const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
+  const carts = createCarts(scene); // M5
   const crowds = new Map<Char, Crowd>();
   const cache = new Map<string, CrowdData>();
   const counts = Object.fromEntries(CHARS.map((c) => [c, 0])) as Record<Char, number>;
   let lastSwing = -1;
   /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
   let torchModel = false;
-  /** Per unit: current clip and when it started (anim seconds). */
-  const clips = new Map<number, [number, number]>();
   const torchPoints: THREE.Vector3[] = [];
   let shadows = true;
   const extras: Extra[] = [];
@@ -86,8 +90,6 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const arrows = boxMesh(scene, 0.07, 0.07, 1.0, 0, new THREE.MeshBasicMaterial({ color: 0x2a2018 }), CAP, false);
 
   let prev = new Map<number, number[]>();
-  /** Last facing per unit, so one that stops (to hit a wall) keeps facing it. */
-  const yaws = new Map<number, number>();
   let spare = new Map<number, number[]>();
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -97,30 +99,33 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const dir = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1);
 
-  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean): void => {
+  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, rate = 1): void => {
     const c = crowds.get(ch);
     if (!c || counts[ch] >= CAP) return;
-    c.set(counts[ch]++, m4, clip, start, loop);
+    c.set(counts[ch]++, m4, clip, start, loop, rate);
   };
-  const clipFor = (id: number, want: number, t: number, sync: boolean): number => {
-    const cur = clips.get(id);
-    if (cur && cur[0] === want) return cur[1];
-    const start = sync ? t : t - phase(id);
-    clips.set(id, [want, start]);
-    return start;
-  };
+  const motion = createMotion();
+  const byId = new Map<number, Building>();
+  let lastAnim = 0;
 
   return {
     extras,
     torchPoints,
     hideGeneral: false,
-    lerpPosition(id, x, z, alpha) {
+    motion,
+    lerpPosition(id, x, z, alpha, simOnly = false) {
       const p = prev.get(id);
-      return p ? [p[0]! + (x - p[0]!) * alpha, p[1]! + (z - p[1]!) * alpha] : [x, z];
+      const lx = p ? p[0]! + (x - p[0]!) * alpha : x;
+      const lz = p ? p[1]! + (z - p[1]!) * alpha : z;
+      if (simOnly) return [lx, lz];
+      // Round 5: plus the push that keeps the body out of trees, props and walls.
+      const b = motion.body(id);
+      return b ? [lx + b.ox, lz + b.oz] : [lx, lz];
     },
     setShadows(on) {
       shadows = on;
       for (const c of crowds.values()) c.mesh.castShadow = on;
+      carts.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -156,6 +161,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       });
     },
     beforeStep(state) {
+      motion.tick(state);
       const next = spare;
       next.clear();
       for (const u of state.units) {
@@ -177,48 +183,90 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const ch of CHARS) counts[ch] = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
+      const dt = Math.min(0.1, Math.max(0, animTime - lastAnim));
+      lastAnim = animTime;
+      byId.clear();
+      for (const b of state.buildings) byId.set(b.id, b);
+      const genUnit = state.units.find((o) => o.kind === 'general');
+      motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt);
+      const turn = ease(dt, 0.09);
       for (const u of state.units) {
         if (u.task === 'sheltered') continue;
-        const p = prev.get(u.id);
-        const px = p ? p[0]! : u.x;
-        const pz = p ? p[1]! : u.z;
-        const x = px + (u.x - px) * alpha;
-        const z = pz + (u.z - pz) * alpha;
-        const dx = u.x - px;
-        const dz = u.z - pz;
-        const moving = dx * dx + dz * dz > 1e-6;
-        // Round 2: feet on the land.
-        const bob = groundAt(x, z);
         const gen = u.kind === 'general' ? state.general : null;
         if (gen && this.hideGeneral) continue;
-        const yaw = gen ? Math.atan2(gen.fx, gen.fz) : moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
-        if (moving) yaws.set(u.id, yaw);
+        const b = motion.body(u.id);
+        if (!b) continue;
+        const x = b.x;
+        const z = b.z;
+        // Round 2: feet on the land.
+        const bob = groundAt(x, z);
+        const speed = Math.hypot(b.vx, b.vz);
+        const moving = b.clip === CLIP.walk || b.clip === CLIP.run;
+        /** Where it wants to face; NaN keeps the last facing. */
+        let face = NaN;
+        const step = gait(speed, moving, u.kind === 'raider' ? Infinity : 2.6);
+        const loopGait = (): void => {
+          if (step) motion.play(b, step.clip, step.rate, true, animTime, false, animTime - phase(u.id));
+          else motion.play(b, CLIP.idle, 1, true, animTime, false, animTime - phase(u.id));
+          if (step) face = Math.atan2(b.vx, b.vz);
+        };
+        if (gen) {
+          if (gen.swingTick !== lastSwing) {
+            lastSwing = gen.swingTick;
+            if (gen.swing >= 0) motion.play(b, CLIP.chop, 1, false, animTime, true);
+          }
+          if (gen.swing >= 0) motion.play(b, CLIP.chop, 1, false, animTime, false);
+          else loopGait();
+          face = Math.atan2(gen.fx, gen.fz);
+          b.yaw = face; // the player's facing, exactly
+        } else if (u.kind === 'villager') {
+          // M5: building a site and felling a tree use the same swing; face what they work on.
+          if (u.task === 'work' || u.task === 'build') {
+            motion.play(b, CLIP.chop, 1, true, animTime, false);
+            const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
+            const at = byId.get(u.task === 'build' ? u.dest : u.job);
+            if (node?.kind === 'tree') {
+              const t = treeSpot(node.i);
+              face = Math.atan2(t.x - x, t.z - z);
+            } else if (at) face = faceBuilding(at, x, z);
+          } else loopGait();
+        } else if (u.kind === 'ram') {
+          face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
+        } else if (u.timer > 0) {
+          // Against the general (M4): the wind-up's blow lands as the sim's does.
+          if (u.timer === RAIDER_WINDUP) motion.play(b, CLIP.chop, ATTACK.impact / (RAIDER_WINDUP / TICK_HZ), false, animTime, true);
+          else motion.play(b, CLIP.chop, b.rate, false, animTime, false);
+          if (genUnit) face = Math.atan2(genUnit.x - u.x, genUnit.z - u.z);
+        } else if (u.timer < 0) {
+          motion.play(b, CLIP.idle, 1, true, animTime, false); // staggered
+        } else if (u.attackCd > 0 && speed < 0.8) {
+          // Pushed back out of reach by the crowd: wait a step behind instead of swinging at air.
+          const t = nearestBuilding(state, u.x, u.z, byId);
+          if (t && reachOf(t, x, z) > 1.4) {
+            b.cd = u.attackCd;
+            motion.play(b, CLIP.idle, 1, true, animTime, false);
+          } else motion.wallAttack(b, u, animTime);
+          if (t) face = faceBuilding(t, x, z);
+        } else {
+          b.cd = u.attackCd;
+          loopGait();
+        }
+        if (!Number.isNaN(face)) b.yaw = Number.isNaN(b.yaw) ? face : b.yaw + wrap(face - b.yaw) * turn;
+        const yaw = Number.isNaN(b.yaw) ? 0 : b.yaw;
         q.setFromEuler(e.set(0, yaw, 0));
         pos.set(x, bob, z);
         m.compose(pos, q, one);
         if (gen) {
-          if (gen.swingTick !== lastSwing) {
-            lastSwing = gen.swingTick;
-            clips.delete(u.id); // a new swing restarts the clip
-          }
-          const swinging = gen.swing >= 0;
-          const want = swinging ? CLIP.chop : moving ? (dx * dx + dz * dz > 0.012 ? CLIP.run : CLIP.walk) : CLIP.idle;
-          put(GENERAL_CHAR[gen.weapon], m, want, clipFor(u.id, want, animTime, swinging), !swinging);
+          put(GENERAL_CHAR[gen.weapon], m, b.clip, b.start, b.loop, b.rate);
         } else if (u.kind === 'villager') {
-          const want = moving ? CLIP.walk : u.task === 'work' ? CLIP.chop : CLIP.idle;
-          put('villager', m, want, clipFor(u.id, want, animTime, want === CLIP.chop), true);
-          if (u.carry > 0) loads.setMatrixAt(nl++, m);
+          put('villager', m, b.clip, b.start, b.loop, b.rate);
+          if (u.carry > 0 && !carts.add(m, u.carry)) loads.setMatrixAt(nl++, m);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
-          pos.set(x, bob, z);
-          m.compose(pos, q, one);
           rams.setMatrixAt(nm++, m);
         } else {
-          // Against the general (M4): a wind-up restarts the swing so the blow reads.
-          if (u.timer === RAIDER_WINDUP) clips.delete(u.id);
-          const want = moving && u.timer === 0 ? CLIP.run : CLIP.chop;
           const bearer = torchesOn && u.id % 3 === 0;
-          put(bearer && torchModel ? 'raider-torch' : 'raider', m, want, clipFor(u.id, want, animTime, false), true);
+          put(bearer && torchModel ? 'raider-torch' : 'raider', m, b.clip, b.start, b.loop, b.rate);
           if (bearer && torchModel) {
             // The glow sits at the baked torch's flame tip.
             (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
@@ -260,14 +308,57 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         c.setTime(animTime);
       }
       loads.count = nl;
+      carts.finish();
       torches.count = torchModel ? 0 : nt;
       torchPoints.length = nt;
-      if (clips.size > 4 * state.units.length + 64) for (const id of [...clips.keys()]) if (!prev.has(id)) clips.delete(id);
       arrows.count = na;
       rams.count = nm;
-      if (yaws.size > 4 * state.units.length + 64) for (const id of [...yaws.keys()]) if (!prev.has(id)) yaws.delete(id);
       for (const mesh of [loads, torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
       torchMat.opacity = Math.min(1, (0.6 - daylight) / 0.3);
     },
   };
+}
+
+/** Round 5: the facing from (x, z) toward the nearest point of a building's footprint. */
+function faceBuilding(b: Building, x: number, z: number): number {
+  const size = BUILDINGS[b.kind].size;
+  const px = Math.min((b.x + size) * TILE, Math.max(b.x * TILE, x));
+  const pz = Math.min((b.y + size) * TILE, Math.max(b.y * TILE, z));
+  if (Math.abs(px - x) < 1e-3 && Math.abs(pz - z) < 1e-3) return Math.atan2((b.x + size / 2) * TILE - x, (b.y + size / 2) * TILE - z);
+  return Math.atan2(px - x, pz - z);
+}
+
+/** Round 5: how far (x, z) is from a building's footprint, in metres. */
+function reachOf(b: Building, x: number, z: number): number {
+  const size = BUILDINGS[b.kind].size;
+  const dx = Math.max(b.x * TILE - x, 0, x - (b.x + size) * TILE);
+  const dz = Math.max(b.y * TILE - z, 0, z - (b.y + size) * TILE);
+  return Math.hypot(dx, dz);
+}
+
+/** The building on the tiles round (x, z) whose footprint is nearest. */
+function nearestBuilding(state: SimState, x: number, z: number, byId: Map<number, Building>): Building | null {
+  const tx = Math.floor(x / TILE);
+  const ty = Math.floor(z / TILE);
+  let best: Building | null = null;
+  let bd = Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const gx = tx + dx;
+      const gy = ty + dy;
+      if (gx < 0 || gy < 0 || gx >= GRID || gy >= GRID) continue;
+      const id = state.grid[gy * GRID + gx];
+      if (!id) continue;
+      const b = byId.get(id);
+      if (!b) continue;
+      const cx = (gx + 0.5) * TILE;
+      const cz = (gy + 0.5) * TILE;
+      const d = (cx - x) ** 2 + (cz - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+  }
+  return best;
 }

@@ -40,6 +40,8 @@ export interface World {
   propLights: THREE.Vector3[];
   /** Yard props standing (dev hook). */
   propCount(): number;
+  /** Round 5: what units walk round (standing valley trees, bushes, logs, boulders, yard props), and a key that changes with it. */
+  obstacles(): { key: string; lists: Float32Array[] };
   /** First person (M4): the arms and weapons on layer 1, drawn over the world after it; null when overhead. */
   viewModel: THREE.Object3D | null;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
@@ -262,6 +264,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         terrain.setSeason(season);
       }
     },
+    obstacles: () => ({ key: `${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
       forest.setKit(kit);
       floor.setKit(kit);

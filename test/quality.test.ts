@@ -7,7 +7,7 @@ test('quality levels add detail from low to high', () => {
   const [low, medium, high] = QUALITIES.map((q) => QUALITY[q]!);
   for (const [a, b] of [[low!, medium!], [medium!, high!]] as const) {
     assert.ok(a.grass <= b.grass && a.flowers <= b.flowers && a.farTrees <= b.farTrees && a.townProps <= b.townProps && a.shadowMap <= b.shadowMap);
-    assert.ok(Number(a.ferns) <= Number(b.ferns) && Number(a.floor) <= Number(b.floor) && Number(a.wind) <= Number(b.wind) && Number(a.liteCrowns) >= Number(b.liteCrowns));
+    assert.ok(Number(a.ferns) <= Number(b.ferns) && Number(a.floor) <= Number(b.floor) && Number(a.wind) <= Number(b.wind) && Number(a.liteCrowns) >= Number(b.liteCrowns) && a.lights <= b.lights);
   }
   assert.equal(high!.grass, 1);
   assert.equal(low!.grass, 0);
