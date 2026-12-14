@@ -15,8 +15,10 @@ import { roadMask } from '../../sim/roads.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
-  birchCrown, birchTrunk, bush, farBirch, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineTrunk, rock, snag, spruceCrown, spruceTrunk, stump,
+  birchCrown, birchTrunk, bush, farBirch, fern, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceSnow, spruceTrunk,
+  stump,
 } from './nature.ts';
+import { sway } from './wind.ts';
 import { edgeDistance, forestDensity, rockiness, terrainHeight, valueNoise } from './terrain.ts';
 
 const SPAN = GRID * TILE;
@@ -30,15 +32,61 @@ const BUSHES = 700;
 const VALLEY_TREES = 520;
 const VALLEY_BUSHES = 260;
 const VALLEY_ROCKS = 180;
+/** Round 3: ferns (bracken) under the woods' edges, outside and in the valley. */
+const FERNS = 900;
+const VALLEY_FERNS = 300;
 
-const SEASON_PINES: Record<Season, number> = { spring: 0x3d5e3d, summer: 0x38573a, autumn: 0x3b503b, winter: 0x3f5546 };
-const SEASON_SPRUCE: Record<Season, number> = { spring: 0x2f4a3f, summer: 0x2c463b, autumn: 0x2e4539, winter: 0x354b44 };
-/** Oaks go gold in autumn and bare in winter (crowns hidden). */
-const SEASON_OAKS: Record<Season, number> = { spring: 0x6b8a42, summer: 0x5e7a3a, autumn: 0xa66c32, winter: 0x000000 };
-/** Birches are the lightest green, bright yellow in autumn, bare in winter. */
-const SEASON_BIRCH: Record<Season, number> = { spring: 0x8aa452, summer: 0x7a9547, autumn: 0xc9a23c, winter: 0x000000 };
-/** Bushes go russet in autumn and twiggy brown in winter. */
-const SEASON_BUSHES: Record<Season, number> = { spring: 0x627c3f, summer: 0x586f38, autumn: 0x8c6838, winter: 0x6a5c4c };
+// Round 3 (owner's ask: trees by season). Each crown and bush gets its own colour from its
+// kind's palette for the season, picked by a hash of where it stands: fresh light greens in
+// spring with white and pink blossom on some bushes, full greens in summer, oaks turning orange,
+// red, gold and brown and birches gold in autumn (a few still green, a few already bare), bare
+// broadleaves and snow on the conifers in winter. Dead snags never change.
+type Palette = readonly (readonly [number, number])[]; // [colour, weight]
+const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern', Record<Season, Palette>> = {
+  pine: { spring: [[0x44683f, 1]], summer: [[0x38573a, 1]], autumn: [[0x3b503b, 1]], winter: [[0x3c5243, 1]] },
+  spruce: { spring: [[0x33513f, 1]], summer: [[0x2c463b, 1]], autumn: [[0x2e4539, 1]], winter: [[0x33493f, 1]] },
+  oak: {
+    spring: [[0x7e9f45, 3], [0x93b354, 2], [0x6f8f3e, 2]],
+    summer: [[0x5e7a3a, 3], [0x557236, 2], [0x6a8440, 1]],
+    autumn: [[0xb8652a, 3], [0x9c3d24, 2], [0xc8973a, 2], [0x8c6a33, 2], [0x6c7a38, 1]],
+    winter: [[0x000000, 1]],
+  },
+  birch: {
+    spring: [[0x9cbc5a, 3], [0xacc866, 2]],
+    summer: [[0x7a9547, 3], [0x84a04e, 2]],
+    autumn: [[0xd9b03c, 4], [0xe6c75a, 2], [0xc28d2c, 2], [0x9fa040, 1]],
+    winter: [[0x000000, 1]],
+  },
+  bush: {
+    spring: [[0x6a8a42, 5], [0x7a9a48, 3], [0xe9e4e2, 2], [0xe2b6c6, 2]],
+    summer: [[0x586f38, 3], [0x60793c, 2]],
+    autumn: [[0x9a3a26, 2], [0xa8622c, 2], [0x8c6838, 2], [0x6f6a34, 1]],
+    winter: [[0x6a5c4c, 3], [0x5c5044, 2], [0xa9aeae, 1]],
+  },
+  farPine: { spring: [[0x44683f, 1]], summer: [[0x38573a, 1]], autumn: [[0x3b503b, 1]], winter: [[0x7d8f88, 1]] },
+  // Bracken: bright in spring, rust in autumn, dead brown and flattened-looking in winter.
+  fern: {
+    spring: [[0x7fa246, 3], [0x8eb050, 2]],
+    summer: [[0x5f8037, 3], [0x6b8a3c, 2]],
+    autumn: [[0xa2582a, 3], [0xb87434, 2], [0x8d6a36, 1]],
+    winter: [[0x6e5440, 3], [0x5e4a3a, 2]],
+  },
+};
+/** Autumn: this share of broadleaf crowns has already dropped its leaves (hidden like winter). */
+const AUTUMN_BARE = 0.12;
+
+function pick(pal: Palette, h: number): number {
+  let total = 0;
+  for (const [, w] of pal) total += w;
+  let t = h * total;
+  for (const [c, w] of pal) {
+    if (t < w) return c;
+    t -= w;
+  }
+  return pal[pal.length - 1]![0];
+}
+
+const WHITE = new THREE.Color(0xffffff);
 
 type Species = 'pine' | 'spruce' | 'oak' | 'birch' | 'snag';
 
@@ -79,11 +127,16 @@ interface ValleyItem {
 }
 
 export function createForest(scene: THREE.Scene): Forest {
-  const pineMat = new THREE.MeshLambertMaterial({ color: SEASON_PINES.spring, vertexColors: true, flatShading: true });
-  const spruceMat = new THREE.MeshLambertMaterial({ color: SEASON_SPRUCE.spring, vertexColors: true, flatShading: true });
-  const oakMat = new THREE.MeshLambertMaterial({ color: SEASON_OAKS.spring, vertexColors: true, flatShading: true });
-  const birchMat = new THREE.MeshLambertMaterial({ color: SEASON_BIRCH.spring, vertexColors: true, flatShading: true });
-  const bushMat = new THREE.MeshLambertMaterial({ color: SEASON_BUSHES.spring, vertexColors: true, flatShading: true });
+  const leafMat = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+  // Round 3: crowns, bushes and ferns sway a little in the wind (vertex shader, no CPU).
+  const pineMat = sway(leafMat(), 0.008);
+  const spruceMat = sway(leafMat(), 0.006);
+  const oakMat = sway(leafMat(), 0.012);
+  const birchMat = sway(leafMat(), 0.016);
+  const bushMat = sway(leafMat(), 0.03);
+  const fernMat = sway(leafMat(), 0.09);
+  const farPineMat = leafMat();
+  const snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f5f8, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const near = NEAR_TREES + VALLEY_TREES;
   // [parts, material, cap, casts shadow, voxel size]
@@ -98,17 +151,24 @@ export function createForest(scene: THREE.Scene): Forest {
     [birchTrunk, trunkMat, near, true, 0.25], // 7
     [snag, trunkMat, near, true, 0.3], // 8
     [stump, trunkMat, near, true, 0.3], // 9
-    [farPine, pineMat, FAR_TREES, false, 0.5], // 10
+    [farPine, farPineMat, FAR_TREES, false, 0.5], // 10
     [farOak, oakMat, FAR_TREES, false, 0.5], // 11
     [farBirch, birchMat, FAR_TREES, false, 0.5], // 12
     [bush, bushMat, BUSHES + VALLEY_BUSHES, false, 0.3], // 13
     [() => rock(11), trunkMat, VALLEY_ROCKS, true, 0.18], // 14
+    [pineSnow, snowMat, near, false, 0.3], // 15: winter only, follows the pine crowns
+    [spruceSnow, snowMat, near, false, 0.3], // 16: follows the spruce crowns
+    [fern, fernMat, FERNS + VALLEY_FERNS, false, 0.15], // 17
   ];
+  /** Which palette colours each mesh's instances (crowns, far trees, bushes). */
+  const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern' };
+  const SNOW: [number, number][] = [[15, 0], [16, 2]];
   const PARTS: Record<Species, number[]> = { pine: [0, 1], spruce: [2, 3], oak: [4, 5], birch: [6, 7], snag: [8] };
   const STUMP = 9;
   const FAR: Record<Species, number> = { pine: 10, spruce: 10, oak: 11, birch: 12, snag: 10 };
   const BUSH = 13;
   const BOULDER = 14;
+  const FERN = 17;
   const meshes = kinds.map(([parts, mat, cap, shadow]) => {
     const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, cap);
     mesh.castShadow = shadow;
@@ -118,6 +178,11 @@ export function createForest(scene: THREE.Scene): Forest {
     scene.add(mesh);
     return mesh;
   });
+  for (const k of Object.keys(TINT)) {
+    const mesh = meshes[Number(k)]!;
+    for (let i = 0; i < mesh.instanceMatrix.count; i++) mesh.setColorAt(i, WHITE);
+  }
+  for (const [k] of SNOW) meshes[k]!.visible = false;
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -191,8 +256,25 @@ export function createForest(scene: THREE.Scene): Forest {
     put(BUSH);
     n++;
   }
+  // Ferns: in drifts under the edges of the woods, none out in open meadow.
+  for (let i = 0, n = 0; n < FERNS && i < FERNS * 16; i++) {
+    const [x, z] = ringPoint(i, 651, 80);
+    const d = edgeDistance(x, z);
+    if (d < 1 || d > 80) continue;
+    const f = forestDensity(x, z);
+    const edge = f > 0.15 && f < 0.75 ? 1 - Math.abs(f - 0.42) / 0.33 : 0;
+    // Drifts: a slow noise gathers them in patches.
+    if (hash2(i, 653) > edge * valueNoise(x * 0.09, z * 0.09, 657) * 1.4) continue;
+    const s = 0.6 + hash2(i, 654) * 0.7;
+    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 655) * Math.PI * 2);
+    m.compose(p.set(x, seat(x, z, 0.4 * s) - 0.03, z), q, sv.set(s, s * (0.8 + hash2(i, 656) * 0.4), s));
+    put(FERN);
+    n++;
+  }
   /** Outside instances come first in every mesh; valley ones are written after them. */
   const base = meshes.map((mesh) => mesh.count);
+  /** The outside instances as placed, so autumn's shrunk crowns can be put back. */
+  const outside = meshes.map((mesh) => (mesh.instanceMatrix.array as Float32Array).slice(0, mesh.count * 16));
 
   // ---- Inside the valley (cleared by the town) ----
   const items: ValleyItem[] = [];
@@ -228,6 +310,17 @@ export function createForest(scene: THREE.Scene): Forest {
     items.push({ parts: [BUSH], matrix: m.clone(), tiles: tilesUnder(x, z, 0.6 * s) });
     n++;
   }
+  for (let i = 0, n = 0; n < VALLEY_FERNS && i < VALLEY_FERNS * 30; i++) {
+    const [x, z] = inValley(i, 851);
+    const f = forestDensity(x, z);
+    const edge = f > 0.12 && f < 0.7 ? 1 - Math.abs(f - 0.38) / 0.32 : 0;
+    if (hash2(i, 853) > edge * valueNoise(x * 0.09, z * 0.09, 657) * 1.2) continue;
+    const s = 0.55 + hash2(i, 854) * 0.6;
+    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 855) * Math.PI * 2);
+    m.compose(p.set(x, seat(x, z, 0.4 * s) - 0.03, z), q, sv.set(s, s * (0.8 + hash2(i, 856) * 0.4), s));
+    items.push({ parts: [FERN], matrix: m.clone(), tiles: tilesUnder(x, z, 0.5 * s) });
+    n++;
+  }
   for (let i = 0, n = 0; n < VALLEY_ROCKS && i < VALLEY_ROCKS * 40; i++) {
     const [x, z] = inValley(i, 901);
     const rk = rockiness(x, z);
@@ -240,16 +333,64 @@ export function createForest(scene: THREE.Scene): Forest {
     n++;
   }
 
+  let season: Season = 'spring';
+  const col = new THREE.Color();
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+  /** Season colours per instance, picked by where it stands; autumn's early-bare broadleaves shrink to nothing. */
+  const recolour = (): void => {
+    for (const [ks, kind] of Object.entries(TINT)) {
+      const k = Number(ks);
+      const mesh = meshes[k]!;
+      const arr = mesh.instanceMatrix.array;
+      const broadleaf = kind === 'oak' || kind === 'birch';
+      for (let i = 0; i < mesh.count; i++) {
+        const x = arr[i * 16 + 12]!;
+        const z = arr[i * 16 + 14]!;
+        const h = hash2(Math.round(x * 8) + 7919, Math.round(z * 8) - 104729);
+        col.setHex(pick(PAL[kind!][season], h));
+        // A little lightness variation within each colour.
+        col.multiplyScalar(0.9 + hash2(Math.round(z * 8), Math.round(x * 8)) * 0.2);
+        if (season === 'autumn' && broadleaf && h > 1 - AUTUMN_BARE) col.setRGB(0, 0, 0);
+        mesh.setColorAt(i, col);
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    // Early-bare autumn crowns: black would read as a dark blob, so shrink them away instead.
+    for (const k of [4, 6, 11, 12]) {
+      const mesh = meshes[k]!;
+      if (season !== 'autumn') continue;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getColorAt(i, col);
+        if (col.r === 0 && col.g === 0 && col.b === 0) mesh.setMatrixAt(i, hidden);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    // Snow follows the conifer crowns.
+    for (const [ks, kc] of SNOW) {
+      const snow = meshes[ks]!;
+      const crown = meshes[kc]!;
+      snow.visible = season === 'winter';
+      if (!snow.visible) continue;
+      snow.count = crown.count;
+      (snow.instanceMatrix.array as Float32Array).set((crown.instanceMatrix.array as Float32Array).subarray(0, crown.count * 16));
+      snow.instanceMatrix.needsUpdate = true;
+    }
+  };
+
   const cleared = new Uint8Array(GRID * GRID);
   let lastState: SimState | null = null;
   let lastKey = '';
   const layoutValley = (): void => {
-    meshes.forEach((mesh, k) => (mesh.count = base[k]!));
+    meshes.forEach((mesh, k) => {
+      mesh.count = base[k]!;
+      (mesh.instanceMatrix.array as Float32Array).set(outside[k]!);
+    });
     for (const it of items) {
       if (it.tiles.some((t) => cleared[t])) continue;
       for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
     }
     for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    recolour();
   };
   layoutValley();
   for (const mesh of meshes) mesh.computeBoundingSphere();
@@ -276,14 +417,14 @@ export function createForest(scene: THREE.Scene): Forest {
       }
       if (changed) layoutValley();
     },
-    setSeason(season) {
-      pineMat.color.setHex(SEASON_PINES[season]);
-      spruceMat.color.setHex(SEASON_SPRUCE[season]);
-      oakMat.color.setHex(SEASON_OAKS[season]);
-      birchMat.color.setHex(SEASON_BIRCH[season]);
-      bushMat.color.setHex(SEASON_BUSHES[season]);
+    setSeason(next) {
+      const wasAutumn = season === 'autumn';
+      season = next;
       // Oak and birch crowns are bare in winter.
       for (const k of [4, 6, 11, 12]) meshes[k]!.visible = season !== 'winter';
+      // Leaving autumn puts its shrunk crowns back.
+      if (wasAutumn) layoutValley();
+      else recolour();
     },
     setKit(kit) {
       meshes.forEach((mesh, i) => {

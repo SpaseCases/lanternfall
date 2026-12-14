@@ -15,7 +15,8 @@ import { BUILDINGS, GRID, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit } from '../props.ts';
-import { rock, tuft } from './nature.ts';
+import { flower, rock, tuft } from './nature.ts';
+import { sway } from './wind.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { edgeDistance, forestDensity, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, terrainHeight, valueNoise } from './terrain.ts';
 
@@ -26,9 +27,19 @@ const DIRT: Record<Season, number> = { spring: 0x7a6146, summer: 0x86694a, autum
 /** Packed gravel roads (round 2), paler and greyer than the worn dirt paths. */
 const ROAD_C: Record<Season, number> = { spring: 0x8d7c62, summer: 0x978466, autumn: 0x86745c, winter: 0xa8a29a };
 /** Leaf litter under the valley's groves, and grey stony ground in its rocky patches. */
-const LITTER: Record<Season, number> = { spring: 0x55603a, summer: 0x535c37, autumn: 0x6a5634, winter: 0xb3b8b6 };
+const LITTER: Record<Season, number> = { spring: 0x55603a, summer: 0x535c37, autumn: 0x80582c, winter: 0xb3b8b6 };
 const STONY: Record<Season, number> = { spring: 0x857f70, summer: 0x8a8371, autumn: 0x81786a, winter: 0xbfc2c2 };
-const TUFTS = 2200;
+// Round 3: more grass (five-blade tufts) and wildflowers among it.
+const TUFTS = 5000;
+const FLOWERS = 1400;
+/** Wildflower colours by season ([colour, weight]); autumn has a few late ones, winter none. */
+const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
+  spring: [[0xf2e8d8, 3], [0xe8c94a, 3], [0xb7a6e0, 2], [0xe7a3b8, 2]],
+  summer: [[0xf0ead8, 2], [0xd8b23a, 2], [0xc8433a, 2], [0x8f86d0, 2], [0xe39cc0, 1]],
+  autumn: [[0xc9a640, 2], [0x9a7fb8, 1]],
+  winter: [],
+};
+const FLOWER_SHARE: Record<Season, number> = { spring: 0.5, summer: 0.55, autumn: 0.12, winter: 0 };
 const ROCKS = 70;
 
 export interface Ground {
@@ -81,7 +92,8 @@ export function createGround(scene: THREE.Scene): Ground {
     g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
     return g;
   };
-  const tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // Round 3: grass and flowers bend a little in the wind (vertex shader).
+  const tuftMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07);
   const tufts = new THREE.InstancedMesh(tuftGeometry('smooth'), tuftMat, TUFTS);
   tufts.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TUFTS * 3), 3);
   tufts.receiveShadow = true;
@@ -90,12 +102,27 @@ export function createGround(scene: THREE.Scene): Ground {
   // outlined read as dark speckle from above. Drawn after the ground so it can't cover them.
   tuftMat.depthWrite = false;
   tufts.renderOrder = 1;
+  const flowerMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07);
+  flowerMat.depthWrite = false;
+  const flowerGeometry = (kit: Kit): THREE.BufferGeometry => {
+    const g = buildGeometry(flower(), kit, 0.12);
+    const n = g.getAttribute('position').count;
+    const up = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) up[i * 3 + 1] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+    return g;
+  };
+  const flowers = new THREE.InstancedMesh(flowerGeometry('smooth'), flowerMat, FLOWERS);
+  flowers.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLOWERS * 3), 3);
+  flowers.frustumCulled = false;
+  flowers.renderOrder = 2;
+  flowers.count = 0;
   const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const rocks = new THREE.InstancedMesh(buildGeometry(rock(5), 'smooth'), rockMat, ROCKS);
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   rocks.frustumCulled = false;
-  scene.add(tufts, rocks);
+  scene.add(tufts, flowers, rocks);
 
   /** Soft disc of wear at texel (u, v). */
   const stamp = (u: number, v: number, r: number, k: number): void => {
@@ -260,8 +287,13 @@ export function createGround(scene: THREE.Scene): Ground {
     }
     texture.needsUpdate = true;
 
-    // Tufts: on grass only, clumped a little (pairs of hashes per candidate).
+    // Tufts: on grass only, clumped a little (pairs of hashes per candidate). Some carry
+    // wildflowers, gathered in drifts on the lusher ground.
     let n = 0;
+    let nf = 0;
+    const fpal = FLOWER_C[season];
+    let fsum = 0;
+    for (const [, w] of fpal) fsum += w;
     for (let i = 0; n < TUFTS && i < TUFTS * 3; i++) {
       const x = hash2(i, 31) * SPAN;
       const z = hash2(i, 32) * SPAN;
@@ -279,7 +311,29 @@ export function createGround(scene: THREE.Scene): Ground {
       tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k);
       tufts.setColorAt(n, tuftC);
       tufts.setMatrixAt(n++, m.compose(pos.set(x, terrainHeight(x, z), z), q, scl.set(s, s * (0.8 + hash2(i, 35) * 0.5), s)));
+      if (nf < FLOWERS && fsum > 0) {
+        const drift = valueNoise(x * 0.06, z * 0.06, 77) * (1 - t0 * 0.6);
+        if (hash2(i, 38) < drift * FLOWER_SHARE[season] * 1.6) {
+          // One colour per drift, with a few strays.
+          let t = (hash2(i, 39) < 0.75 ? valueNoise(x * 0.11, z * 0.11, 79) : hash2(i, 40)) * fsum;
+          let c = fpal[0]![0];
+          for (const [fc, w] of fpal) {
+            if (t < w) {
+              c = fc;
+              break;
+            }
+            t -= w;
+          }
+          flowers.setColorAt(nf, tuftC.setHex(c));
+          q.setFromAxisAngle(up, hash2(i, 48) * Math.PI * 2);
+          const fs = 0.8 + hash2(i, 49) * 0.5;
+          flowers.setMatrixAt(nf++, m.compose(pos.set(x + 0.12, terrainHeight(x, z), z - 0.08), q, scl.set(fs, fs, fs)));
+        }
+      }
     }
+    flowers.count = nf;
+    flowers.instanceMatrix.needsUpdate = true;
+    flowers.instanceColor!.needsUpdate = true;
     tufts.count = n;
     tufts.instanceMatrix.needsUpdate = true;
     tufts.instanceColor!.needsUpdate = true;
@@ -327,6 +381,8 @@ export function createGround(scene: THREE.Scene): Ground {
       tufts.geometry.dispose();
       rocks.geometry.dispose();
       tufts.geometry = tuftGeometry(kit);
+      flowers.geometry.dispose();
+      flowers.geometry = flowerGeometry(kit);
       rocks.geometry = buildGeometry(rock(5), kit, 0.18);
     },
   };

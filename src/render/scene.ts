@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
+import { tickWind } from './city/wind.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
@@ -166,6 +167,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
     setClock(hour, season) {
+      tickWind(performance.now() / 1000);
       // Sun height: +1 at noon, -1 at midnight.
       const elev = Math.sin(((hour - 6) / 12) * Math.PI);
       const day = THREE.MathUtils.smoothstep(elev, -0.12, 0.22);

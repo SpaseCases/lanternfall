@@ -1,0 +1,37 @@
+// Round 3: a light breeze for leaves and grass, done in the vertex shader (no CPU cost). Each
+// instance sways on its own phase (from where it stands); the sway grows with height above
+// the part's base, so trunks and roots stay put. Render-only; shadows don't sway (the few
+// centimetres don't show).
+
+import type * as THREE from 'three';
+
+const uWind = { value: 0 };
+
+/** Call once a frame with seconds (render time, never the sim's clock). */
+export function tickWind(seconds: number): void {
+  uWind.value = seconds;
+}
+
+/** Make a material sway: `amp` metres of sideways drift per metre of height. */
+export function sway<M extends THREE.Material>(mat: M, amp: number): M {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = uWind;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 ip = instanceMatrix[3].xyz;
+        #else
+          vec3 ip = vec3(0.0);
+        #endif
+        float ph = uWind * 1.1 + ip.x * 0.23 + ip.z * 0.19;
+        float k = max(transformed.y, 0.0) * ${amp.toFixed(4)} * (0.75 + 0.25 * sin(uWind * 0.37 + ip.x * 0.05));
+        transformed.x += sin(ph) * k;
+        transformed.z += cos(ph * 0.83) * k * 0.6;`,
+      );
+  };
+  mat.customProgramCacheKey = () => `sway${amp}`;
+  return mat;
+}

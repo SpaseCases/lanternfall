@@ -14,6 +14,7 @@ import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
 import { TICK_HZ } from './sim/config.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
+import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { createState } from './sim/state.ts';
@@ -40,6 +41,8 @@ world.setKit(LOOKS[look].kit);
 void units.setKit(LOOKS[look].kit);
 /** Render-only overrides for look screenshots: the clock shown, without stepping the sim. */
 let viewHour: number | null = null;
+/** Render-only season override (screenshots and look checks). */
+let viewSeason: Season | null = null;
 let animTime = 0;
 let lastPixels = 0;
 
@@ -110,7 +113,7 @@ startLoop(
     lastFrame = now;
     const dt = Math.min(0.1, frameTime);
     if (!paused) animTime += dt * speed;
-    world.setClock(viewHour ?? hourOf(state.tick), seasonOf(state.tick));
+    world.setClock(viewHour ?? hourOf(state.tick), viewSeason ?? seasonOf(state.tick));
     world.setTown(state);
     tool.update();
     town.update(state, world.daylight);
@@ -178,6 +181,7 @@ window.__lanternfall = {
     return look;
   },
   viewClock: (hour: number | null) => (viewHour = hour),
+  viewSeason: (season: Season | null) => (viewSeason = season),
   camPose: (p: 'overhead' | 'street' | Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>) =>
     camera.setPose(p === 'overhead' ? { tx: SPAN / 2, tz: SPAN / 2 + 4, yaw: 0.55, pitch: 0.92, dist: 62 } : p === 'street' ? { tx: SPAN / 2 + 1, tz: SPAN / 2 + 14, yaw: 0.35, pitch: 0.12, dist: 15 } : p),
   /** Replaces the sim with a scripted town (test town or an M2 siege layout). */
