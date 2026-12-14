@@ -16,7 +16,7 @@ export const SPAN = GRID * TILE;
 /** Exposure for the ACES filmic curve: keeps mid-tones about where M3b had them, rolls highlights off. */
 const EXPOSURE = 0.9;
 /** Haze density (FogExp2): the town stays clear, hills a few hundred metres out fade blue-grey. */
-const HAZE = 0.0024;
+const HAZE = 0.0021;
 
 export interface World {
   renderer: THREE.WebGLRenderer;

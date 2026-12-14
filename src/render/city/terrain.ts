@@ -53,25 +53,52 @@ export function fbm(x: number, z: number, scale: number, oct: number, seed: numb
   return sum / norm;
 }
 
-/** Ridged noise in [0, 1]: sharp crests where the plain noise crosses its middle. */
-function ridged(x: number, z: number, scale: number, oct: number, seed: number): number {
+/** Value noise in [-1, 1] with its slope (d/dx, d/dz), for the eroded fractal below. */
+function noised(x: number, z: number, seed: number, out: [number, number, number]): [number, number, number] {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const dux = 6 * fx * (1 - fx);
+  const duz = 6 * fz * (1 - fz);
+  const a = lattice(ix, iz, seed) * 2 - 1;
+  const b = lattice(ix + 1, iz, seed) * 2 - 1;
+  const c = lattice(ix, iz + 1, seed) * 2 - 1;
+  const d = lattice(ix + 1, iz + 1, seed) * 2 - 1;
+  const k = a - b - c + d;
+  out[0] = a + (b - a) * ux + (c - a) * uz + k * ux * uz;
+  out[1] = dux * (b - a + k * uz);
+  out[2] = duz * (c - a + k * ux);
+  return out;
+}
+
+const nd: [number, number, number] = [0, 0, 0];
+/**
+ * Eroded fractal noise, about [-1, 1]: each octave counts for less where the octaves before
+ * it are steep, so slopes stay smooth and gullied, valleys broaden and crests sharpen, the way
+ * weathered hills look (Inigo Quilez's derivative-damped fBm).
+ */
+function eroded(x: number, z: number, scale: number, oct: number, seed: number): number {
+  let px = x / scale;
+  let pz = z / scale;
   let sum = 0;
-  let amp = 0.5;
-  let norm = 0;
-  let f = 1 / scale;
-  let w = 1;
+  let amp = 1;
+  let dx = 0;
+  let dz = 0;
   for (let o = 0; o < oct; o++) {
-    const c = Math.cos(o * 2.3 + 0.4);
-    const s = Math.sin(o * 2.3 + 0.4);
-    let n = 1 - Math.abs(valueNoise((x * c - z * s) * f, (x * s + z * c) * f, seed + o * 47) * 2 - 1);
-    n *= n * w; // later octaves sharpen the crests the earlier ones made
-    w = Math.min(1, n * 2);
-    sum += amp * n;
-    norm += amp;
+    noised(px, pz, seed + o * 53, nd);
+    dx += nd[1];
+    dz += nd[2];
+    sum += (amp * nd[0]) / (1 + dx * dx + dz * dz);
     amp *= 0.5;
-    f *= 2.1;
+    // Turn and double: (0.8, -0.6; 0.6, 0.8) × 2.
+    const nx = 1.6 * px - 1.2 * pz;
+    pz = 1.2 * px + 1.6 * pz;
+    px = nx;
   }
-  return sum / norm;
+  return sum;
 }
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -97,15 +124,15 @@ export function terrainHeight(x: number, z: number): number {
   const t = d - foot;
   if (t <= 0) return FLAT_Y;
   // Warp the domain a little so hills lean and wander instead of sitting on a grid.
-  const wx = x + (fbm(x, z, 140, 2, 103) - 0.5) * 60;
-  const wz = z + (fbm(x, z, 140, 2, 107) - 0.5) * 60;
-  // A slow climb away from the valley, rolling hills on it that grow with distance, and a
-  // ridged skyline far out.
-  const climb = 24 * (1 - Math.exp(-t / 200));
-  const roll = (fbm(wx, wz, 75, 4, 109) - 0.35) * (5 + Math.min(16, t * 0.05));
-  const ridge = ridged(wx, wz, 170, 4, 113) * 46 * smooth(120, 420, t);
-  const bumps = (fbm(x, z, 14, 2, 127) - 0.5) * 1.2 * smooth(0, 20, t);
-  const h = (climb + Math.max(-2, roll) + ridge) * smooth(0, 30, t) + bumps;
+  const wx = x + (fbm(x, z, 160, 2, 103) - 0.5) * 70;
+  const wz = z + (fbm(x, z, 160, 2, 107) - 0.5) * 70;
+  // A slow climb away from the valley; on it, weathered hills whose relief grows with distance,
+  // low and rolling near the town, steep-sided ridges on the skyline.
+  const climb = 20 * (1 - Math.exp(-t / 220));
+  const relief = 7 + 46 * smooth(40, 460, t);
+  const hills = (eroded(wx, wz, 230, 6, 109) * 0.5 + 0.55) * relief;
+  const bumps = (fbm(x, z, 14, 2, 127) - 0.5) * 1.0 * smooth(0, 20, t);
+  const h = (climb + Math.max(0, hills)) * smooth(0, 34, t) + bumps;
   return FLAT_Y + Math.max(0, h);
 }
 
