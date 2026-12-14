@@ -3,7 +3,7 @@
 // tints them by season; trunks keep their own colours. All parts-as-data (src/render/props.ts).
 
 import type { Part } from '../props.ts';
-import { blob, box, C, cone, cyl, rng, shade } from './kit.ts';
+import { blob, box, C, cone, cyl, log, rng, shade } from './kit.ts';
 
 /** Crown greys: the season tint multiplies these. */
 const LEAF = 0xe8e8e8;
@@ -29,19 +29,21 @@ export function pineTrunk(): Part[] {
   return [cyl(0, 0, 0, 0.17, 1.3, 0x4e3524, 6, 0.7), cyl(0, 0, 0, 0.24, 0.12, 0x3f2b1d, 6)];
 }
 
-export function oakCrown(): Part[] {
+/** `lite` (round 4, the Low quality setting): seven plain lumps instead of eleven, none faceted. */
+export function oakCrown(lite = false): Part[] {
   // Round 3: a broad, lumpy crown in layers: darker inner masses, lighter outer lumps that
   // break the outline, a few faceted ones (more triangles) where the eye lands.
   const r = rng(17);
   const out: Part[] = [];
   const inner: [number, number, number, number][] = [[0, 2.6, 0, 2.4], [0.1, 3.2, 0.05, 1.8]];
   for (const [x, y, z, s] of inner) out.push(blob(x, y - s * 0.4, z, s, s * 0.78, s, shade(LEAF, 0.66 + r() * 0.08), 1));
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + r() * 0.4;
+  const outer = lite ? 5 : 9;
+  for (let i = 0; i < outer; i++) {
+    const a = (i / outer) * Math.PI * 2 + r() * 0.4;
     const rad = 0.75 + r() * 0.35;
     const y = 2.15 + r() * 1.1;
     const s = 0.9 + r() * 0.6;
-    out.push(blob(Math.cos(a) * rad, y - s * 0.4, Math.sin(a) * rad, s, s * 0.75, s, shade(LEAF, 0.8 + r() * 0.2), i % 3 === 0 ? 1 : 0));
+    out.push(blob(Math.cos(a) * rad, y - s * 0.4, Math.sin(a) * rad, s, s * 0.75, s, shade(LEAF, 0.8 + r() * 0.2), !lite && i % 3 === 0 ? 1 : 0));
   }
   out.push(blob(0.05, 3.55, 0, 1.25, 0.9, 1.2, shade(LEAF, 0.95), 0));
   return out;
@@ -157,7 +159,7 @@ export function birchTrunk(): Part[] {
 }
 
 /** A birch crown: loose, upright, airy lumps (tinted light green, gold in autumn). */
-export function birchCrown(): Part[] {
+export function birchCrown(lite = false): Part[] {
   // Round 3: airy and upright, with small hanging lumps on the outside (birches weep a little).
   const r = rng(29);
   const out: Part[] = [];
@@ -168,7 +170,7 @@ export function birchCrown(): Part[] {
     [0.05, 3.5, 0, 0.85, 1.25],
   ];
   for (const [x, y, z, w, h] of lumps) out.push(blob(x, y, z, w, h, w, shade(LEAF, 0.78 + r() * 0.2), 0));
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < (lite ? 2 : 6); i++) {
     const a = (i / 6) * Math.PI * 2 + r() * 0.5;
     const rad = 0.6 + r() * 0.25;
     out.push(blob(Math.cos(a) * rad, 1.9 + r() * 1.3, Math.sin(a) * rad, 0.45 + r() * 0.2, 0.7 + r() * 0.3, 0.45 + r() * 0.2, shade(LEAF, 0.84 + r() * 0.16), 0));
@@ -218,4 +220,57 @@ export function spruceSnow(): Part[] {
     out.push(cone(0, y + h * 0.37, 0, r * 0.63 + 0.04, h * 0.65, shade(0xffffff, 0.92 + (i % 2) * 0.08), 7, i * 0.5));
   }
   return out;
+}
+
+// ---- Round 4: the forest floor (owner's ask: "stuff like dead logs in the forest") ----
+
+/** A fallen trunk: bark log with a broken end, a root plate at the other, stubs and moss. */
+export function fallenLog(): Part[] {
+  const bark = 0x5c4632;
+  const out: Part[] = [
+    log(0, 0, 0, 0.22, 3.4, bark, 0, 8),
+    // Root plate: a flattened disc of earth and roots stood on its edge at the butt end.
+    { s: 'cyl', x: -1.75, y: -0.3, z: 0, w: 1.1, h: 0.16, d: 1.1, c: 0x4e3d2c, n: 8, rz: Math.PI / 2 } as Part,
+    // Broken top: a pale splintered end.
+    cyl(1.72, 0.06, 0, 0.17, 0.08, C.LOG_END, 6),
+    // Branch stubs.
+    { s: 'cyl', x: 0.5, y: 0.3, z: 0.12, w: 0.08, h: 0.5, d: 0.08, c: bark, n: 4, rx: 0.6 } as Part,
+    { s: 'cyl', x: -0.4, y: 0.3, z: -0.1, w: 0.07, h: 0.42, d: 0.07, c: bark, n: 4, rx: -0.7 } as Part,
+    // Moss along the top, and a little shelf fungus.
+    blob(-0.3, 0.33, 0, 1.4, 0.14, 0.32, 0x5a6b37, 0),
+    blob(0.9, 0.36, 0.03, 0.6, 0.1, 0.22, 0x667a3e, 0),
+    blob(0.2, 0.18, 0.21, 0.22, 0.05, 0.14, 0xc7a46a, 0),
+  ];
+  return out;
+}
+
+/** A few fallen branches crossing on the ground. */
+export function branches(): Part[] {
+  const c = 0x5e4a36;
+  return [
+    log(0, 0, 0, 0.04, 1.4, c, 0.3, 4),
+    log(0.1, 0.02, 0.15, 0.035, 1.1, shade(c, 0.85), -0.7, 4),
+    log(-0.2, 0, -0.2, 0.03, 0.8, shade(c, 1.1), 1.4, 4),
+    log(0.45, 0.04, 0.05, 0.025, 0.5, c, 2.1, 4),
+  ];
+}
+
+/** A cluster of mushrooms (caps white-based; the season tints them, none in winter). */
+export function mushrooms(): Part[] {
+  const out: Part[] = [];
+  const at: [number, number, number][] = [[0, 0, 1], [0.12, 0.06, 0.7], [-0.08, 0.1, 0.8]];
+  for (const [x, z, s] of at) {
+    out.push(cyl(x, 0, z, 0.025 * s, 0.13 * s, 0xe8e0cc, 4), blob(x, 0.1 * s, z, 0.16 * s, 0.08 * s, 0.16 * s, 0xffffff, 0));
+  }
+  return out;
+}
+
+/** A boulder with a moss cap on its shaded top, and a fern-green tuft at its foot. */
+export function mossyRock(seed: number): Part[] {
+  const r = rng(seed);
+  return [
+    ...rock(seed),
+    blob(-0.1 + r() * 0.2, 0.15 + r() * 0.08, -0.1, 0.8, 0.2, 0.62, 0x58693a, 0),
+    blob(0.3, 0.2, 0.15, 0.32, 0.1, 0.28, 0x6a7c42, 0),
+  ];
 }

@@ -17,6 +17,7 @@ import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit } from '../props.ts';
 import { flower, rock, tuft } from './nature.ts';
 import { sway } from './wind.ts';
+import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { edgeDistance, forestDensity, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, terrainHeight, valueNoise } from './terrain.ts';
 
@@ -51,6 +52,8 @@ export interface Ground {
   /** Repaints when the state, its grid or the season changed. */
   update(state: SimState, season: Season): void;
   setKit(kit: Kit): void;
+  /** Round 4: thins grass and flowers by the quality setting. */
+  setQuality(q: QualityDef): void;
 }
 
 export function createGround(scene: THREE.Scene): Ground {
@@ -117,6 +120,17 @@ export function createGround(scene: THREE.Scene): Ground {
   flowers.frustumCulled = false;
   flowers.renderOrder = 2;
   flowers.count = 0;
+  // Round 4: tufts and flowers are placed in hash order, so drawing the first share of them
+  // thins the meadow evenly.
+  let quality: QualityDef = QUALITY.high;
+  let fullTufts = 0;
+  let fullFlowers = 0;
+  const applyQuality = (): void => {
+    tufts.count = Math.floor(fullTufts * quality.grass);
+    flowers.count = Math.floor(fullFlowers * quality.flowers);
+    tufts.visible = tufts.count > 0;
+    flowers.visible = flowers.count > 0;
+  };
   const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const rocks = new THREE.InstancedMesh(buildGeometry(rock(5), 'smooth'), rockMat, ROCKS);
   rocks.castShadow = true;
@@ -331,10 +345,11 @@ export function createGround(scene: THREE.Scene): Ground {
         }
       }
     }
-    flowers.count = nf;
+    fullFlowers = nf;
     flowers.instanceMatrix.needsUpdate = true;
     flowers.instanceColor!.needsUpdate = true;
-    tufts.count = n;
+    fullTufts = n;
+    applyQuality();
     tufts.instanceMatrix.needsUpdate = true;
     tufts.instanceColor!.needsUpdate = true;
 
@@ -376,6 +391,10 @@ export function createGround(scene: THREE.Scene): Ground {
       if (key === lastKey) return;
       lastKey = key;
       paint(state, season);
+    },
+    setQuality(q) {
+      quality = q;
+      applyQuality();
     },
     setKit(kit) {
       tufts.geometry.dispose();

@@ -3,7 +3,8 @@
 
 import './style.css';
 import { startLoop, loopTiming } from './core/loop.ts';
-import { loadSettings } from './core/settings.ts';
+import { loadSettings, saveSettings } from './core/settings.ts';
+import { isQuality, type Quality } from './render/quality.ts';
 import { BuildTool, TOOLS } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
@@ -38,6 +39,15 @@ const units = createUnitView(world.scene);
 const glow = createGlow(world.scene);
 const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
 world.setKit(LOOKS[look].kit);
+/** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
+let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
+world.setQuality(quality);
+function setQuality(q: Quality): void {
+  quality = q;
+  world.setQuality(q);
+  settings.quality = q;
+  saveSettings(settings);
+}
 void units.setKit(LOOKS[look].kit);
 /** Render-only overrides for look screenshots: the clock shown, without stepping the sim. */
 let viewHour: number | null = null;
@@ -91,6 +101,8 @@ const hud = mountHud(hudEl, {
     pending.length = 0;
   },
   focusRaid,
+  setQuality,
+  quality: () => quality,
 });
 const fps = mountFpsMeter(hudEl);
 fps.setVisible(settings.showFps || params.has('perf'));
@@ -118,7 +130,7 @@ startLoop(
     tool.update();
     town.update(state, world.daylight);
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
-    glow.update([town.lanternPoints, units.torchPoints], Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35)));
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints], Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35)));
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
@@ -167,6 +179,9 @@ window.__lanternfall = {
     size: [canvas.clientWidth, canvas.clientHeight],
   }),
   setSpeed,
+  /** Round 4: graphics quality, saved like the settings menu does. */
+  setQuality: (q: Quality) => (setQuality(q), quality),
+  propCount: () => world.propCount(),
   pause: (on: boolean) => (paused = on),
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());

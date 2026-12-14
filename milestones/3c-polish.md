@@ -158,3 +158,17 @@ Rounds 1 to 3 were built and checked in the cloud only. On the PC, after `git pu
 4. **Breeze check:** does the sway read as wind or as wobble in the pixel look? If wobble, lower the `sway` amounts in `forest.ts` and `ground.ts`.
 5. **Night brightness** under the filmic curve; the 4 shots into `milestones/3c-shots/`, screenshot QA, `make-picker`.
 6. **Owner playtests** for rounds 1 to 3: pixel size and torches; the valley, roads (key 7) and picking on slopes; houses, walls, seasons and nature.
+
+
+## Round 4 (owner's asks, 2026-12-14, branch `m3c-quality-details`)
+Owner: "Add quality setting. Also add a few more details in the town area itself and stuff like dead logs in the forest".
+- **Graphics quality** (`src/render/quality.ts`): Low, Medium, High in a settings menu (the ⚙ button beside the speed buttons), saved in local settings. `?quality=low|medium|high` overrides it for a run; dev hook `__lanternfall.setQuality(name)`.
+  - **High:** everything (the round 3 look).
+  - **Medium (default):** about half the grass and flowers, everything else on. Default until the Neo bench shows High holds 60 fps.
+  - **Low:** no grass, flowers, ferns or forest floor; no breeze; simpler oak and birch crowns; a third of the far trees; half the yard props; 1024 shadow map.
+- **Town detail** (`src/render/city/townProps.ts`, render only): yards around buildings, placed by a stable hash on free tiles near each one (not on roads, buildings or worn paths), so they move aside when you build or lay a road. Houses get woodpiles, vegetable gardens, laundry lines, barrels and crates, and one house in four a well; the woodcutter gets log piles and a cart; the quarry stone blocks; the keep a small market (stalls, goods, hay, a well). Lantern posts stand beside about a quarter of the road tiles and glow at night. Dev hook `propCount()`.
+- **Forest floor** (`forest.ts`, `nature.ts`): fallen logs (tilted to the slope, with moss and fungus), branch litter, mushroom clusters (hidden in winter) and mossy rocks, in the woods outside and in the valley groves; cleared under buildings and roads like bushes.
+- **Triangles in the test view** (summer, nature view, `stats()`): High 1.92M / 88 draws, Medium 1.75M / 88, Low 0.96M / 79. Cloud fps (software WebGL) is not a measure.
+- **Checks:** `npm test`, typecheck and build pass; `headless-raid 6` hashes unchanged (9837464d 37bf344e 4fbc76ff bb7d996b b23236f3 9c397e2b), night run fine, `siege-check 4 40 --quick` all as expected. Shots in the project folder `lanternfall/m3c-screens/round4/`.
+
+**Left for the PC:** the Neo bench at each level (preview build, 4× CPU, 1280×800, pixel ratio 2); if High holds 60 fps make it the default in `quality.ts`, and if Medium doesn't, cut it toward Low (grass first, then the forest floor counts in `forest.ts`). A look at the menu and the yards in first person.

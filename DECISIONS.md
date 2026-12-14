@@ -95,3 +95,9 @@ Owner's asks: better houses and walls, trees that change with the seasons, and m
 - **Season colours are per instance**, not per material: each crown, bush and fern picks a colour from a weighted season palette by a hash of where it stands, so a wood turns patchily in autumn instead of all at once. Autumn's early-bare crowns are shrunk to nothing rather than coloured, and snow is a second mesh that copies the conifer crowns' matrices in winter, so no geometry is rebuilt on a season change.
 - **Wind is a vertex shader patch** (`wind.ts`): a shared time uniform, a phase from each instance's position, sway growing with height. No CPU per frame, no change to instancing. Shadows don't sway.
 - **Detail went where the camera is:** layered crowns, grass clumps, flowers and ferns in drifts, wall piers at corners, more house parts. The far woods stay one-mesh trees. The new triangles are listed in `milestones/3c-polish.md` with the order to cut them if the Neo bench is over budget.
+
+## 2026-12-14 · M3c round 4 (Duet): one quality setting, yard props from a hash
+Owner's asks: a quality setting, more detail in the town, dead logs in the forest.
+- **One Low/Medium/High setting, not many sliders.** Each level is a small table (`quality.ts`) of counts and switches that the renderer applies by changing instance counts and visibility, so switching costs no rebuild except the oak and birch crowns at Low. Medium is the default until the Neo bench says High is safe.
+- **Yard props are render-only and come from a hash of each building's tile**, placed on free tiles nearest the building. They never touch the sim, so rules, saves and raid hashes are unchanged, and they move aside when a building or road takes their tile.
+- **Forest floor uses the same stands and clearing as bushes**, so it costs four instanced meshes and nothing per frame.

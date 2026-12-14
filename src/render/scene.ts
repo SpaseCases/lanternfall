@@ -4,7 +4,9 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
-import { tickWind } from './city/wind.ts';
+import { setWindStrength, tickWind } from './city/wind.ts';
+import { createTownProps } from './city/townProps.ts';
+import { QUALITY, type Quality } from './quality.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
@@ -32,6 +34,12 @@ export interface World {
   setKit(kit: Kit): void;
   /** The valley floor follows the town: worn paths, tufts and rocks (repaints on a grid change). */
   setTown(state: SimState): void;
+  /** Round 4: graphics quality (grass, flowers, ferns, forest floor, far woods, yard clutter, wind, shadows). */
+  setQuality(q: Quality): void;
+  /** Night glow points of the town's lantern posts (round 4 yard props). */
+  propLights: THREE.Vector3[];
+  /** Yard props standing (dev hook). */
+  propCount(): number;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
   draw(look: LookName): number;
 }
@@ -131,6 +139,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const terrain = createTerrain();
   scene.add(terrain.mesh);
   const forest = createForest(scene);
+  const props = createTownProps(scene);
 
   // Build grid lines, shown only while a build tool is picked, draped over the land.
   const pts: number[] = [];
@@ -166,6 +175,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
+    propLights: props.lights,
+    propCount: () => props.count(),
+    setQuality(name) {
+      const q = QUALITY[name];
+      floor.setQuality(q);
+      forest.setQuality(q);
+      props.setQuality(q);
+      setWindStrength(q.wind ? 1 : 0);
+      if (sun.shadow.mapSize.x !== q.shadowMap) {
+        sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
+    },
     setClock(hour, season) {
       tickWind(performance.now() / 1000);
       // Sun height: +1 at noon, -1 at midnight.
@@ -207,10 +230,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     setKit(kit) {
       forest.setKit(kit);
       floor.setKit(kit);
+      props.setKit(kit);
     },
     setTown(state) {
       floor.update(state, season_);
       forest.update(state, floor.bare, floor.bareRev);
+      props.update(state, floor.bare, floor.bareRev);
     },
     draw(look) {
       renderer.info.reset();

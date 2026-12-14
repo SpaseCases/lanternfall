@@ -27,7 +27,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
 - `node tools/bake-characters.ts [--only=raider]`: bakes the Quaternius cast (needs `reference/packs/quaternius/`, gitignored) into `public/units/*.bin`, low-poly and voxel; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
-- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`, `.setQuality(name)`, `.propCount()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look, `?quality=low|medium|high` the graphics level.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
@@ -69,7 +69,9 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `tools/terrain-preview.ts` | M3c: software height-field views of the land (no browser), before/after, into `milestones/3c-terrain-preview/` |
 | `tools/inspect-gltf.ts`, `tools/make-picker.ts` | Print a glTF's meshes, joints, clips; inline a shot folder's images into a self-contained `picker.html` |
 | `src/game/camera.ts`, `buildTool.ts`, `keys.ts` | Overhead camera; build tools and ghosts; held keys |
-| `src/core/` | Fixed-tick loop, settings, storage, right-drag orbit (copied from Park Laps) |
+| `src/core/` | Fixed-tick loop, settings (incl. `quality`), storage, right-drag orbit (copied from Park Laps) |
+| `src/render/quality.ts` | Round 4: Low/Medium/High graphics levels (grass, flowers, ferns, forest floor, far trees, yard props, wind, lite crowns, shadow map); `DEFAULT_QUALITY` |
+| `src/render/city/townProps.ts` | Round 4: render-only yard props (woodpiles, gardens, laundry, wells, carts, stalls, log piles, stone blocks, hay, lantern posts) placed by hash on free tiles near buildings and roads |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |
 | `test/sim.test.ts` | All sim tests, including the purity scan |
 | `test/terrain.test.ts` | M3c terrain: gentle valley relief, edge band, far heights, purity, groves clear of the keep |
