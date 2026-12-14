@@ -143,3 +143,11 @@ The plan marked M6 ☁ for Duet; the owner chose "Build M6 Regions here". Answer
 - **No trees or rocks on a camp's ground** (4 tiles round its heart), in the sim and the renderer alike.
 - **Knolls lowered 3.0 → 2.0** (`valleyRelief`): the bigger valley met steeper ground (0.51 slope, 1.9 m footings) at 3.0.
 
+
+## 2026-12-14 · M7 (Duet): squads from villagers, slots round a banner, tactics in the squad brain
+- **Soldiers are villagers who take kit from the stores** (spear: 1 weapons; sword: 1 weapons + 1 iron; archer: 1 weapons + 2 wood). No armour good; iron stands for mail. Recruiting never takes the free-hands reserve, and disbanding gives the men and the kit back.
+- **A squad is a banner plus slots.** The banner walks the soldiers' flow field and waits for stragglers; each man walks to his slot (rank and file round the banner, facing the squad's front). Formations stand at least six abreast. This keeps the per-man brain small: go to the slot, or fight what's in reach.
+- **Tactics live in the squad, not the men:** front rank fights, rear ranks fill gaps; archers screen 6 m behind the nearest melee squad and step back from raiders within 5 m; a charge at a band another squad already holds goes round the end of that line to the band's side; a squad that loses half the men it started the fight with breaks to the keep and rallies after 10 s.
+- **Every soldier walks at 2.1 m/s**, so a mixed army keeps together; types differ in hp, damage, reach, ranks and spacing.
+- **Raiders fight soldiers within 4 m** and otherwise keep at the walls; towers never shoot soldiers. Spears and swords on wall duty reach 1 m over the wall, so manning a wall isn't just standing behind it.
+- **Raid and economy balance unchanged:** no soldiers in the test, siege or bot towns, so `headless-raid`, `siege-check` and `year-runner` play out the same; only the hashes moved, from v7's new keys.

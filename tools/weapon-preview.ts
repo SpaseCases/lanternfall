@@ -5,7 +5,8 @@
 // public/units/general*.bin files skinned like the GPU does. It shows shapes, grips and overlaps;
 // it is not the game's look (no pixel pass, sky, shadows or tone mapping).
 //
-//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|grips|arrow|third]
+//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|grips|arrow|third|army]
+//   (army, M7: the spearman's, archer's and swordsman's crowd bodies)
 //
 // Writes one sheet per weapon (first person: rest, block or draw, then the swing's frames) and
 // third-person sheets (idle and the swing, front and side). Contact sheets read left to right.
@@ -404,7 +405,8 @@ export function thirdPersonFrames(file: string): { w: number; h: number; px: Uin
   const c = readCrowd(file);
   const clip = (n: string): { start: number; count: number } => c.clips.find((k) => k.name === n) ?? c.clips[0]!;
   const idle = clip('Idle_Loop').start;
-  const atk = clip('Sword_Attack');
+  // The chop slot (the fourth clip): Sword_Attack for most, M7's spear jab and archer's loose.
+  const atk = c.clips[3] ?? clip('Sword_Attack');
   const cam = (yaw: number): View => {
     const eye = new THREE.Vector3(Math.sin(yaw) * 3.2, 1.35, Math.cos(yaw) * 3.2);
     const look = new THREE.Matrix4().lookAt(eye, new THREE.Vector3(0, 0.95, 0), new THREE.Vector3(0, 1, 0)).setPosition(eye);
@@ -449,8 +451,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writePng(path.join(out, 'fp-arrow.png'), s.w, s.h, s.px);
     console.log('fp-arrow.png');
   }
-  if (!only || only === 'third')
-    for (const n of ['general', 'general-axe', 'general-bow']) {
+  const third = only === 'army' ? ['knight-spear', 'knight-archer', 'knight'] : ['general', 'general-axe', 'general-bow'];
+  if (!only || only === 'third' || only === 'army')
+    for (const n of third) {
       const s = sheet(thirdPersonFrames(path.join(units, `${n}.bin`)), 3);
       writePng(path.join(out, `tp-${n}.png`), s.w, s.h, s.px);
       console.log(`tp-${n}.png`);

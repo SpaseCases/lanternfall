@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 6;
+export const SIM_VERSION = 7;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -60,10 +60,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   smithy: { size: 2, hp: 180, wood: 30, stone: 20, workers: 1, build: 30 },
   /** M6: claims its region when finished. */
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
+  /** M7: trains squads from villagers and houses them. */
+  barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
 };
 
 /** What the player can place (the keep is there from the start). */
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -257,7 +259,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
@@ -295,3 +297,60 @@ export const PATH_REFRESH_TICKS = Math.round(0.5 * TICK_HZ);
 export const BREACH_SPREAD = 60;
 /** Crowding: attackers closer than this (metres) push apart; rams count as wider. */
 export const CROWD = { radius: 0.9, ramRadius: 1.6, generalRadius: 1.05, push: 0.9, pushWhileAttacking: 0.3 };
+
+// ---- The army (M7) ----
+export type SquadType = 'spear' | 'sword' | 'archer';
+export const SQUAD_TYPES: readonly SquadType[] = ['spear', 'sword', 'archer'];
+/** Every soldier walks at this (m/s), so mixed squads keep together. */
+export const SOLDIER_SPEED = 2.1;
+/**
+ * Soldiers by type. hp, speed (m/s; all SOLDIER_SPEED); melee: damage, cooldown (ticks), reach (m); archers also
+ * shoot: range (m), reload (ticks), arrow damage. kit: what recruiting one takes from the stores.
+ * ranks: how deep the formation stands; gap/depth: spacing across and between ranks (m).
+ */
+export const SOLDIER = {
+  spear: { hp: 45, speed: 2.1, damage: 9, cooldown: Math.round(1.0 * TICK_HZ), reach: 3.0, range: 0, reload: 0, arrow: 0, kit: { weapons: 1 }, ranks: 3, gap: 1.25, depth: 1.3 },
+  sword: { hp: 60, speed: 2.1, damage: 12, cooldown: Math.round(0.9 * TICK_HZ), reach: 1.5, range: 0, reload: 0, arrow: 0, kit: { weapons: 1, iron: 1 }, ranks: 2, gap: 1.3, depth: 1.4 },
+  archer: { hp: 30, speed: 2.1, damage: 3, cooldown: Math.round(1.0 * TICK_HZ), reach: 1.2, range: 22, reload: Math.round(1.6 * TICK_HZ), arrow: 7, kit: { weapons: 1, wood: 2 }, ranks: 2, gap: 1.7, depth: 1.7 },
+} as const satisfies Record<SquadType, { hp: number; speed: number; damage: number; cooldown: number; reach: number; range: number; reload: number; arrow: number; kit: Partial<Record<Resource, number>>; ranks: number; gap: number; depth: number; }>;
+
+/**
+ * Squads. size: allowed and default size; perBarracks: squads one barracks trains; trainTicks:
+ * a barracks turns out one soldier this often. Tactics (metres unless noted): a soldier fights a
+ * raider within `engage` of himself (the front rank) or within his reach (the ranks behind), and
+ * strays at most `leash` from his slot while holding; charging, he goes for any raider within
+ * `chargeR`. A squad is in a fight while a raider is within `fightR` of any of its men; it breaks
+ * when it's down to `breakShare` of the men it had when the fight began, runs to the keep, and
+ * rallies `rallyTicks` after it gets there. Archers step back from a raider within `shy` and stand
+ * `screen` behind a friendly melee squad whose banner is within `screenR`. A charge on a band
+ * another squad is already fighting swings out `flank` to its side first.
+ */
+export const SQUAD = {
+  size: [6, 20] as const,
+  defaultSize: 10,
+  perBarracks: 2,
+  trainTicks: Math.round(4 * TICK_HZ),
+  engage: 3.5,
+  leash: 2.5,
+  chargeR: 24,
+  fightR: 8,
+  breakShare: 0.5,
+  rallyTicks: 10 * TICK_HZ,
+  shy: 5,
+  screen: 6,
+  screenR: 16,
+  flank: 7,
+  /** Melee men manning a wall strike down over it this much further (m). */
+  overWall: 1,
+  /** Guarding a gate: everyone fights within this of the gate. */
+  gateR: 6,
+  /** Man the walls: wall tiles within this of the click (m). */
+  wallR: 12,
+  /** Clear a camp: charge once the banner is this close to the fire (m). */
+  campR: 16,
+  /** The banner waits while the men are on average further than this from their slots (m). */
+  cohesion: 2.2,
+};
+
+/** Raiders fight a soldier within this (m) when nothing blocks the line (the general keeps RAIDER_MELEE.aggro). */
+export const RAIDER_VS_SOLDIER = { aggro: 4 };

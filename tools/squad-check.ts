@@ -1,0 +1,417 @@
+// M7's check: squads in set pieces over seeds, each with what should happen and what did.
+// Usage: node tools/squad-check.ts [seeds=6] [--only=A|B|...] [--verbose]
+//
+//   A  Hold the line: 12 spears across a band's road to the keep, vs the same band with no squad.
+//   B  Archers screen: 12 spears with 10 archers behind them on hold.
+//   C  Too few: 6 swords against 20 raiders break, fall back to the keep and rally.
+//   D  Flank: spears hold a band's front; a sword squad's charge swings round to its side.
+//   E  Man the walls: spears on the walls of the closed ring vs the bare ring.
+//   F  Guard the gate: swords inside the gate against a band with a ram.
+//   G  Clear a camp: a sword squad clears the nearest bandit camp; the region can then be claimed.
+//   H  Recruit: a barracks turns villagers into a squad, paying its kit, never below the reserve.
+//   Determinism: scenario A twice gives the same hash.
+
+import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/config.ts';
+import { keepOf } from '../src/sim/grid.ts';
+import { hashState } from '../src/sim/hash.ts';
+import { step } from '../src/sim/sim.ts';
+import { addBuilding, addRaider, addVillager, createState } from '../src/sim/state.ts';
+import { claimProblem } from '../src/sim/territory.ts';
+import { siegeTown, OUTER_RING } from '../src/sim/town.ts';
+import type { Command, Raid, SimState, Squad, Unit } from '../src/sim/types.ts';
+import { valleyFor } from '../src/sim/valley.ts';
+
+/** An open field round the keep, no raids on the schedule. */
+export function field(seed: number): SimState {
+  const s = createState(seed, { territory: false });
+  s.nextRaid = 1e6;
+  return s;
+}
+
+export function keepCentre(s: SimState): [number, number] {
+  const k = keepOf(s)!;
+  return [(k.x + 1.5) * TILE, (k.y + 1.5) * TILE];
+}
+
+/** A raid band of n raiders (and rams) bunched round (x, z). */
+export function band(s: SimState, n: number, x: number, z: number, rams = 0): Raid {
+  const raid: Raid = { id: s.nextId++, size: n + rams, night: false, edge: 0, tick: s.tick, alive: n + rams, done: false, region: -1, target: -1, leaving: false };
+  s.raids.push(raid);
+  const cols = Math.ceil(Math.sqrt(n * 2));
+  for (let k = 0; k < n; k++) addRaider(s, x + ((k % cols) - (cols - 1) / 2) * 1.6, z + Math.floor(k / cols) * 1.6, RAIDER.hp, raid.id);
+  for (let k = 0; k < rams; k++) addRaider(s, x + (k - (rams - 1) / 2) * 4, z + Math.ceil(n / cols) * 1.6 + 2, RAM.hp, raid.id, 'ram');
+  return raid;
+}
+
+export function squadOut(s: SimState, type: SquadType, size: number, x: number, z: number, fx = 0, fz = -1): Squad {
+  step(s, [{ t: 'squad', type, size, x, z, fx, fz }]);
+  return s.squads[s.squads.length - 1]!;
+}
+
+export const menOf = (s: SimState, q: Squad): Unit[] => s.units.filter((u) => u.kind === 'soldier' && u.squad === q.id);
+const raidersLeft = (s: SimState): number => s.units.filter((u) => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0).length;
+const keepHp = (s: SimState): number => keepOf(s)?.hp ?? 0;
+
+/** Runs until no raider is left or `seconds` pass; `each` sees every tick. */
+export function runFor(s: SimState, seconds: number, each?: (s: SimState) => void): void {
+  const end = s.tick + seconds * TICK_HZ;
+  while (s.tick < end && s.outcome === 'playing') {
+    step(s);
+    each?.(s);
+    if (s.raids.length > 0 && raidersLeft(s) === 0 && s.raids.every((r) => r.done)) break;
+  }
+}
+
+interface Row {
+  name: string;
+  expect: string;
+  pass: boolean;
+  got: string;
+}
+
+// ---- The scenarios ----
+
+/** A: a band walks at the keep from the north; 12 spears stand 18 m out across its road. */
+export function holdLine(seed: number, squad: boolean): { killed: number; lost: number; keepDmg: number; hash: string } {
+  const s = field(seed);
+  const [kx, kz] = keepCentre(s);
+  const q = squad ? squadOut(s, 'spear', 12, kx, kz - 18, 0, -1) : null;
+  const hp0 = keepHp(s);
+  band(s, 12, kx + ((seed % 5) - 2), kz - 50);
+  runFor(s, 120);
+  const killed = 12 - raidersLeft(s);
+  return { killed, lost: q ? q.lost : 0, keepDmg: hp0 - keepHp(s), hash: hashState(s) };
+}
+
+function scenarioA(seeds: number): Row[] {
+  let killedQ = 0;
+  let lostQ = 0;
+  let dmgQ = 0;
+  let dmgNo = 0;
+  let bad = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const w = holdLine(seed, true);
+    const wo = holdLine(seed, false);
+    killedQ += w.killed;
+    lostQ += w.lost;
+    dmgQ += w.keepDmg;
+    dmgNo += wo.keepDmg;
+    if (w.killed < 12 || w.lost >= 6 || w.keepDmg > 0) bad++;
+  }
+  return [{
+    name: 'A hold the line',
+    expect: '12 spears stop 12 raiders before the keep, losing under half',
+    pass: bad === 0 && dmgNo > 0,
+    got: `killed ${(killedQ / seeds).toFixed(1)}/12, spears lost ${(lostQ / seeds).toFixed(1)}, keep damage ${(dmgQ / seeds).toFixed(0)} (no squad: ${(dmgNo / seeds).toFixed(0)}), bad seeds ${bad}`,
+  }];
+}
+
+/** B: as A with 10 archers holding near the spears; they should stand behind the line and lose few. */
+function scenarioB(seeds: number): Row[] {
+  let behind = 0;
+  let samples = 0;
+  let archersLost = 0;
+  let spearsLost = 0;
+  let secsB = 0;
+  let secsA = 0;
+  let bad = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = field(seed);
+    const [kx, kz] = keepCentre(s);
+    const sp = squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+    const ar = squadOut(s, 'archer', 10, kx + 6, kz - 10, 0, -1);
+    // Let them form up first.
+    runFor(s, 6);
+    band(s, 12, kx + ((seed % 5) - 2), kz - 60);
+    const t0 = s.tick;
+    runFor(s, 120, (st) => {
+      if (st.tick % 15) return;
+      const spear = menOf(st, sp);
+      if (!spear.length) return;
+      const frontZ = Math.min(...spear.map((u) => u.z));
+      for (const a of menOf(st, ar)) {
+        samples++;
+        if (a.z > frontZ + 1.5) behind++;
+      }
+    });
+    secsB += (s.tick - t0) / TICK_HZ;
+    archersLost += ar.lost;
+    spearsLost += sp.lost;
+    if (raidersLeft(s) > 0) bad++;
+    const a = field(seed);
+    squadOut(a, 'spear', 12, kx, kz - 18, 0, -1);
+    runFor(a, 6);
+    band(a, 12, kx + ((seed % 5) - 2), kz - 60);
+    const a0 = a.tick;
+    runFor(a, 120);
+    secsA += (a.tick - a0) / TICK_HZ;
+  }
+  const share = samples ? behind / samples : 0;
+  return [{
+    name: 'B archers screen',
+    expect: 'archers stand behind the spears (90%+ of the time), lose 1 or fewer, and the fight ends sooner',
+    pass: share >= 0.9 && archersLost / seeds <= 1 && bad === 0 && secsB < secsA,
+    got: `behind the line ${(share * 100).toFixed(0)}%, archers lost ${(archersLost / seeds).toFixed(1)}, spears lost ${(spearsLost / seeds).toFixed(1)}, fight ${(secsB / seeds).toFixed(0)} s (spears alone ${(secsA / seeds).toFixed(0)} s)`,
+  }];
+}
+
+/** C: 6 swords charge 20 raiders: they should break, run, reach the keep and rally. */
+function scenarioC(seeds: number): Row[] {
+  let broke = 0;
+  let rallied = 0;
+  let wiped = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = field(seed);
+    const [kx, kz] = keepCentre(s);
+    const q = squadOut(s, 'sword', 6, kx, kz - 26, 0, -1);
+    band(s, 20, kx, kz - 44);
+    step(s, [{ t: 'order', squad: q.id, order: 'charge', x: kx, z: kz - 44 }]);
+    let didBreak = false;
+    let didRally = false;
+    for (let i = 0; i < 90 * TICK_HZ && s.outcome === 'playing'; i++) {
+      step(s);
+      for (const e of s.events) {
+        if (e.type === 'squadBroken') didBreak = true;
+        if (e.type === 'squadRallied') didRally = true;
+      }
+      if (didRally) break;
+    }
+    if (didBreak) broke++;
+    if (didRally) rallied++;
+    if (!menOf(s, q).length) wiped++;
+  }
+  return [{
+    name: 'C break and rally',
+    expect: 'outnumbered swords break at half strength and rally at the keep',
+    pass: broke === seeds && rallied >= Math.ceil(seeds * 0.5),
+    got: `broke ${broke}/${seeds}, rallied ${rallied}/${seeds}, wiped out ${wiped}/${seeds}`,
+  }];
+}
+
+/** D: spears hold; a sword squad charging the same band from behind the spears goes round its side. */
+function scenarioD(seeds: number): Row[] {
+  let flanked = 0;
+  let side = 0;
+  let killedAll = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = field(seed);
+    const [kx, kz] = keepCentre(s);
+    squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+    const sw = squadOut(s, 'sword', 8, kx, kz - 9, 0, -1);
+    band(s, 24, kx, kz - 46);
+    // Wait until the spears are holding the band, then charge.
+    const close = (): boolean => menOf(s, s.squads[0]!).some((m) => s.units.some((e) => e.kind === 'raider' && (e.x - m.x) ** 2 + (e.z - m.z) ** 2 < 9));
+    for (let i = 0; i < 40 * TICK_HZ && !close(); i++) step(s);
+    const raiders = s.units.filter((u) => u.kind === 'raider');
+    const cx = raiders.reduce((a, u) => a + u.x, 0) / raiders.length;
+    const cz = raiders.reduce((a, u) => a + u.z, 0) / raiders.length;
+    step(s, [{ t: 'order', squad: sw.id, order: 'charge', x: cx, z: cz }]);
+    let planned = false;
+    let maxSide = 0;
+    runFor(s, 90, (st) => {
+      if (sw.flanking) planned = true;
+      const r = st.units.filter((u) => u.kind === 'raider' && u.hp > 0);
+      if (!r.length) return;
+      const bx = r.reduce((a, u) => a + u.x, 0) / r.length;
+      // How far the sword banner swung out across the line of the fight.
+      if (sw.flanking) maxSide = Math.max(maxSide, Math.abs(sw.ax - bx));
+      void st;
+    });
+    if (planned) flanked++;
+    if (maxSide >= 5) side++;
+    if (raidersLeft(s) === 0) killedAll++;
+  }
+  return [{
+    name: 'D flank',
+    expect: 'the charge swings at least 5 m out to the band\'s side before going in',
+    pass: flanked === seeds && side === seeds && killedAll === seeds,
+    got: `flank planned ${flanked}/${seeds}, swung 5 m+ out ${side}/${seeds}, band destroyed ${killedAll}/${seeds}`,
+  }];
+}
+
+/** E: the closed ring (no towers): a band vs bare walls, and vs 12 spears manning the north wall. */
+function scenarioE(seeds: number): Row[] {
+  let dmgBare = 0;
+  let dmgMan = 0;
+  let killedMan = 0;
+  let killedBare = 0;
+  let onPost = 0;
+  let samples = 0;
+  let lost = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    for (const manned of [false, true]) {
+      const s = siegeTown('closed', seed);
+      const o = OUTER_RING.closed;
+      const [kx] = keepCentre(s);
+      const wall0 = new Map(s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate').map((b) => [b.id, b.hp]));
+      let q: Squad | null = null;
+      if (manned) {
+        q = squadOut(s, 'spear', 12, kx, (o.min + 4) * TILE, 0, -1);
+        step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
+        runFor(s, 12);
+      }
+      band(s, 12, kx, (o.min - 14) * TILE);
+      runFor(s, 90, (st) => {
+        if (!q || st.tick % 15) return;
+        for (const m of menOf(st, q)) {
+          samples++;
+          if (m.z < (o.min + 2) * TILE) onPost++;
+        }
+      });
+      let dmg = 0;
+      for (const [id, hp0] of wall0) dmg += hp0 - (s.buildings.find((b) => b.id === id)?.hp ?? 0);
+      const killed = 12 - s.units.filter((u) => u.kind === 'raider').length;
+      if (manned) {
+        dmgMan += dmg;
+        killedMan += killed;
+        lost += q!.lost;
+      } else {
+        dmgBare += dmg;
+        killedBare += killed;
+      }
+    }
+  }
+  return [{
+    name: 'E man the walls',
+    expect: 'spears on the wall kill the band over it with far less wall damage, and lose nobody',
+    pass: dmgMan < dmgBare * 0.5 && killedMan >= killedBare && lost === 0 && onPost / Math.max(1, samples) > 0.8,
+    got: `wall damage ${(dmgMan / seeds).toFixed(0)} manned vs ${(dmgBare / seeds).toFixed(0)} bare, killed ${(killedMan / seeds).toFixed(1)} vs ${(killedBare / seeds).toFixed(1)} in 90 s, men at the wall ${((onPost / Math.max(1, samples)) * 100).toFixed(0)}%, lost ${lost}`,
+  }];
+}
+
+/** F: the closed ring; 10 swords guard the south gate against 8 raiders and a ram. */
+function scenarioF(seeds: number): Row[] {
+  let held = 0;
+  let ramDead = 0;
+  let dmgG = 0;
+  let dmgB = 0;
+  let keepLostB = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    for (const guarded of [false, true]) {
+      const s = siegeTown('closed', seed);
+      const o = OUTER_RING.closed;
+      const [kx] = keepCentre(s);
+      const gate = s.buildings.find((b) => b.kind === 'gate')!;
+      if (guarded) {
+        const q = squadOut(s, 'sword', 10, kx, (o.max - 4) * TILE, 0, 1);
+        step(s, [{ t: 'order', squad: q.id, order: 'gate', x: (gate.x + 0.5) * TILE, z: (gate.y + 0.5) * TILE }]);
+        runFor(s, 10);
+      }
+      // The ring and the keep: every hit point they lose.
+      const hp0 = new Map(s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate' || b.kind === 'keep').map((b) => [b.id, b.hp]));
+      band(s, 8, (gate.x + 0.5) * TILE, (o.max + 14) * TILE, 1);
+      runFor(s, 120);
+      let dmg = 0;
+      for (const [id, hp] of hp0) dmg += hp - (s.buildings.find((b) => b.id === id)?.hp ?? 0);
+      if (guarded) {
+        dmgG += dmg;
+        if (s.buildings.some((b) => b.id === gate.id) && keepOf(s)) held++;
+        if (!s.units.some((u) => u.kind === 'ram')) ramDead++;
+      } else {
+        dmgB += dmg;
+        if (s.outcome === 'lost') keepLostB++;
+      }
+    }
+  }
+  return [{
+    name: 'F guard the gate',
+    expect: 'the gate and keep stand and the ram dies; far less damage than unguarded',
+    pass: held === seeds && ramDead === seeds && dmgG < dmgB * 0.5,
+    got: `gate and keep stood ${held}/${seeds}, ram killed ${ramDead}/${seeds}, ring and keep damage ${(dmgG / seeds).toFixed(0)} guarded vs ${(dmgB / seeds).toFixed(0)} unguarded (keep fell ${keepLostB}/${seeds} unguarded)`,
+  }];
+}
+
+/** G: a fresh valley; a sword squad sent at the nearest camp next to your land clears it. */
+function scenarioG(seeds: number): Row[] {
+  let cleared = 0;
+  let claimable = 0;
+  let secs = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = createState(seed);
+    s.nextRaid = 1e6;
+    const v = valleyFor(seed);
+    const [kx, kz] = keepCentre(s);
+    // The nearest held camp in a region next to the home region.
+    const home = v.regionOf[Math.floor(kz / TILE) * 128 + Math.floor(kx / TILE)]!;
+    const cands = v.regions.filter((r) => s.regions[r.id]!.camp === 'held' && v.regions[home]!.neighbours.includes(r.id));
+    cands.sort((a, b) => ((a.hx - kx / TILE) ** 2 + (a.hy - kz / TILE) ** 2) - ((b.hx - kx / TILE) ** 2 + (b.hy - kz / TILE) ** 2));
+    const r = cands[0]!;
+    const q = squadOut(s, 'sword', 12, kx, kz + 10, 0, 1);
+    step(s, [{ t: 'order', squad: q.id, order: 'camp', target: r.id, x: (r.hx + 0.5) * TILE, z: (r.hy + 0.5) * TILE }]);
+    const t0 = s.tick;
+    for (let i = 0; i < 300 * TICK_HZ && s.regions[r.id]!.camp === 'held'; i++) step(s);
+    if (s.regions[r.id]!.camp === 'cleared') {
+      cleared++;
+      secs += (s.tick - t0) / TICK_HZ;
+    }
+    if (claimProblem(s, r.id) === null) claimable++;
+  }
+  return [{
+    name: 'G clear a camp',
+    expect: 'the squad marches out and clears the camp; the region can then take an outpost',
+    pass: cleared === seeds && claimable === seeds,
+    got: `cleared ${cleared}/${seeds} (avg ${(secs / Math.max(1, cleared)).toFixed(0)} s), claimable ${claimable}/${seeds}`,
+  }];
+}
+
+/** H: a barracks raises 10 spears from villagers, paying a weapon each, and stops at the reserve. */
+function scenarioH(seeds: number): Row[] {
+  let full = 0;
+  let paid = 0;
+  let reserveKept = 0;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const s = field(seed);
+    s.weapons = 30;
+    s.food = 400;
+    const b = addBuilding(s, 'barracks', 60, 70, true);
+    // More villagers than the squad needs.
+    while (s.units.filter((u) => u.kind === 'villager').length < 16) addVillager(s);
+    step(s, [{ t: 'recruit', barracks: b.id, type: 'spear', size: 10 }]);
+    runFor(s, 60);
+    const q = s.squads[0]!;
+    const n = menOf(s, q).length;
+    if (n === 10) full++;
+    if (s.weapons === 20) paid++;
+    // A second squad would eat into the reserve: it must stop there.
+    step(s, [{ t: 'recruit', barracks: b.id, type: 'spear', size: 20 }]);
+    runFor(s, 120);
+    if (s.units.filter((u) => u.kind === 'villager').length >= s.reserve) reserveKept++;
+  }
+  return [{
+    name: 'H recruit',
+    expect: '10 spears raised, 10 weapons paid, villagers never below the reserve',
+    pass: full === seeds && paid === seeds && reserveKept === seeds,
+    got: `full squad ${full}/${seeds}, kit paid ${paid}/${seeds}, reserve kept ${reserveKept}/${seeds}`,
+  }];
+}
+
+function determinism(): Row[] {
+  const a = holdLine(3, true).hash;
+  const b = holdLine(3, true).hash;
+  return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
+}
+
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH };
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const seeds = Number(args.find((a) => !a.startsWith('--')) ?? 6);
+  const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+  console.log(`M7 squad check, ${seeds} seeds (soldiers: spear ${SOLDIER.spear.hp} hp, sword ${SOLDIER.sword.hp}, archer ${SOLDIER.archer.hp})`);
+  const rows: Row[] = [];
+  for (const [k, f] of Object.entries(SCENARIOS)) {
+    if (only && !only.includes(k)) continue;
+    const r = f(seeds);
+    for (const row of r) console.log(`${row.pass ? 'PASS' : 'FAIL'}  ${row.name}: ${row.expect}\n      ${row.got}`);
+    rows.push(...r);
+  }
+  if (!only) for (const row of determinism()) {
+    console.log(`${row.pass ? 'PASS' : 'FAIL'}  ${row.name}: ${row.expect}\n      ${row.got}`);
+    rows.push(row);
+  }
+  const bad = rows.filter((r) => !r.pass).length;
+  console.log(bad ? `${bad} of ${rows.length} failed` : `All ${rows.length} as expected`);
+  process.exitCode = bad ? 1 : 0;
+}
+
+export type { Command };

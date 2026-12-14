@@ -7,11 +7,11 @@ import { CROWD, GRID, TILE } from './config.ts';
 import { hash2 } from './rng.ts';
 import type { SimState, Unit } from './types.ts';
 
-/** Units that push raiders: raiders, rams, and the general (M4: they stand off round him). */
-const isAttacker = (u: Unit): boolean => (u.kind === 'raider' || u.kind === 'ram' || u.kind === 'general') && u.hp > 0;
+/** Units that push raiders: raiders, rams, the general (M4: they stand off round him) and soldiers (M7). */
+const isAttacker = (u: Unit): boolean => (u.kind === 'raider' || u.kind === 'ram' || u.kind === 'general' || u.kind === 'soldier') && u.hp > 0;
 
 /**
- * Push vectors for raiders, as a flat array [x0, z0, x1, z1, ...] by index
+ * Push vectors for raiders and soldiers (M7), as a flat array [x0, z0, x1, z1, ...] by index
  * in `s.units` (zeros for everyone else). Raiders push raiders; rams push
  * raiders and aren't pushed themselves. Each neighbour within reach adds
  * (1 - d / radius) along the line between them.
@@ -33,7 +33,7 @@ export function crowdPushes(s: SimState): Float64Array {
   if (!any) return out;
   for (let i = 0; i < units.length; i++) {
     const u = units[i]!;
-    if (u.kind !== 'raider' || u.hp <= 0 || u.ctrl !== 'ai') continue;
+    if ((u.kind !== 'raider' && u.kind !== 'soldier') || u.hp <= 0 || u.ctrl !== 'ai') continue;
     const cx = Math.floor(u.x / TILE);
     const cz = Math.floor(u.z / TILE);
     let px = 0;

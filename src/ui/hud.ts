@@ -14,7 +14,7 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', road: 'Road', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -29,6 +29,7 @@ const TIPS: Record<Tool, string> = {
   gate: 'Place on a wall; villagers pass, raiders don\'t',
   tower: 'Shoots raiders in range',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
+  barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
   road: 'Drag a line; free; villagers walk faster on it',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
@@ -76,7 +77,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const res = div('panel res', left);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
-  div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T R X build · Esc put down · Space pause · - = speed');
+  div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T O B R X build · Esc put down · click a soldier to pick his squad · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
   for (const r of RESOURCES) {

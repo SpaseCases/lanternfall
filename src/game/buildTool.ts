@@ -15,8 +15,8 @@ import { footingSpan } from '../render/townView.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'road', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then T, R, X. */
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then T, O, B (M7), R, X. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
   farm: { code: 'Digit2', label: '2' },
@@ -30,6 +30,7 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   gate: { code: 'Digit0', label: '0' },
   tower: { code: 'KeyT', label: 'T' },
   outpost: { code: 'KeyO', label: 'O' },
+  barracks: { code: 'KeyB', label: 'B' },
   road: { code: 'KeyR', label: 'R' },
   demolish: { code: 'KeyX', label: 'X' },
 };
@@ -57,6 +58,10 @@ export class BuildTool {
   /** M6: the tile under the mouse (the HUD names its region), or null. */
   get hovered(): [number, number] | null {
     return this.hover;
+  }
+  /** M7: the ground point under the mouse (metres), or null; army orders aim with it. */
+  get point(): [number, number] | null {
+    return this.hover ? [this.hit.x, this.hit.z] : null;
   }
   private dragStart: [number, number] | null = null;
   private ghost: THREE.Mesh;

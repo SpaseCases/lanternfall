@@ -27,7 +27,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -135,9 +135,22 @@ export function upkeep(s: SimState): void {
     s.stats.villagersLeft++;
   }
   if (leaving.length) emit(s, 'villagerLeft', `${leaving.length === 1 ? 'A villager has' : `${leaving.length} villagers have`} left the town after two hungry mornings.`);
+  // M7: soldiers eat from the stores after the villagers (no tax); two hungry mornings and one deserts.
+  const deserting: Unit[] = [];
+  for (const u of s.units) {
+    if (u.kind !== 'soldier') continue;
+    if (s.food >= FOOD_PER_DAY) {
+      s.food -= FOOD_PER_DAY;
+      u.hunger = 0;
+    } else if (++u.hunger >= LEAVE_AFTER) deserting.push(u);
+  }
+  if (deserting.length) {
+    s.units = s.units.filter((u) => !deserting.includes(u));
+    emit(s, 'deserted', `${deserting.length === 1 ? 'A soldier has' : `${deserting.length} soldiers have`} deserted after two hungry mornings.`);
+  }
 }
 
-function removeVillager(s: SimState, u: Unit): void {
+export function removeVillager(s: SimState, u: Unit): void {
   if (u.job >= 0) {
     const b = findBuilding(s, u.job);
     if (b) b.workers = b.workers.filter((id) => id !== u.id);

@@ -51,6 +51,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     bolts: [],
     general: freshGeneral(),
     raids: [],
+    squads: [],
     nextRaid: 0,
     spawnTimer: 0,
     events: [],
@@ -110,6 +111,7 @@ export function removeBuilding(s: SimState, b: Building): void {
     }
     if (u.home === b.id) u.home = -1;
   }
+  for (const q of s.squads) if (q.barracks === b.id) q.barracks = -1; // M7: no more refills
   s.gridRev++;
 }
 
@@ -117,7 +119,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1,
   };
 }
 
@@ -134,6 +136,14 @@ export function addVillager(s: SimState): Unit {
 export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider'): Unit {
   const u = blankUnit(s, kind, x, z, hp);
   u.raid = raid;
+  s.units.push(u);
+  return u;
+}
+
+/** M7: a soldier of squad `squad` at (x, z). */
+export function addSoldier(s: SimState, x: number, z: number, hp: number, squad: number): Unit {
+  const u = blankUnit(s, 'soldier', x, z, hp);
+  u.squad = squad;
   s.units.push(u);
   return u;
 }

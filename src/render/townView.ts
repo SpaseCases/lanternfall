@@ -170,6 +170,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'mine':
         case 'smelter':
         case 'smithy':
+        case 'barracks':
         case 'outpost':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;

@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, Resource, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, Resource, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -44,7 +44,7 @@ export interface ResourceNode {
   grow: number;
 }
 
-export type UnitKind = 'villager' | 'raider' | 'ram' | 'general';
+export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
 /**
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
@@ -85,6 +85,12 @@ export interface Unit {
   /** M6: the region whose bandit camp this raider guards, or -1. */
   camp: number;
   // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered.)
+  // Soldier (M7)
+  /** The squad this soldier serves in, or -1. */
+  squad: number;
+  /** His place in the squad's formation (0 = front rank, left), or -1. */
+  slot: number;
+  // (Soldiers use `attackCd` for melee and `timer` for an archer's reload.)
 }
 
 /** One tick's intent for a unit. Brains and the player produce the same shape. */
@@ -172,6 +178,8 @@ export interface Arrow {
   z: number;
   target: number;
   ttl: number;
+  /** M7: damage when it hits (towers TOWER.damage, archers their arrow). */
+  dmg: number;
 }
 
 export interface Raid {
@@ -200,7 +208,56 @@ export interface RegionState {
   camp: 'none' | 'held' | 'cleared';
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared';
+/** M7: a squad's standing order. */
+export type SquadOrder = 'hold' | 'move' | 'charge' | 'walls' | 'gate' | 'camp';
+
+/**
+ * M7: a squad of soldiers. Its banner (ax, az) is where the formation stands; it walks toward the
+ * goal (gx, gz) along the soldiers' path field, waiting for stragglers, and the men take their
+ * slots round it, facing (fx, fz). Orders set the goal and what the squad fights.
+ */
+export interface Squad {
+  id: number;
+  type: SquadType;
+  /** "1st Spears". */
+  name: string;
+  /** The barracks that trains and refills it, or -1 if it's gone. */
+  barracks: number;
+  /** Men wanted; the barracks refills up to this between fights. */
+  want: number;
+  order: SquadOrder;
+  /** The banner and where it heads (metres). */
+  ax: number;
+  az: number;
+  gx: number;
+  gz: number;
+  /** Facing (normalized), front of the formation. */
+  fx: number;
+  fz: number;
+  /** The facing the order wants once the banner is at the goal (0, 0: keep the marching facing). */
+  ofx: number;
+  ofz: number;
+  /** The gate it guards (order 'gate'), the region it clears (order 'camp'), or -1. */
+  target: number;
+  /** Man the walls: where its men stand, as metres [x0, z0, x1, z1, ...], nearest the click first.
+   *  Charging round a flank: the waypoints left (past the friendly line's end, then the band's side). */
+  posts: number[];
+  /** ready; fighting; broken (running to the keep); rallying (back at the keep). */
+  state: 'ready' | 'fighting' | 'broken' | 'rally';
+  /** Ticks left rallying, or ticks since the last raider was near (while fighting). */
+  timer: number;
+  /** Men it had when the current fight began. */
+  peak: number;
+  /** A charge on a band another squad is fighting swings round to its side first: the point it
+   *  aims for (the band's side). flankX -1: not decided yet; -2: decided, no flank. */
+  flankX: number;
+  flankZ: number;
+  flanking: boolean;
+  /** Men lost in all its fights. */
+  lost: number;
+}
+
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -253,6 +310,8 @@ export interface SimState {
   bolts: Bolt[];
   general: General;
   raids: Raid[];
+  /** M7: the army's squads. */
+  squads: Squad[];
   /** Index of the next scheduled raid (config raidPlan). */
   nextRaid: number;
   spawnTimer: number;
@@ -279,4 +338,14 @@ export type Command =
   /** M6: clear a region's bandit camp at once (bot, tests, dev hook; M7's squads later). */
   | { t: 'clearCamp'; region: number }
   /** The general's input for this tick (only while driven). */
-  | { t: 'gen'; input: GeneralInput };
+  | { t: 'gen'; input: GeneralInput }
+  /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
+  | { t: 'recruit'; barracks: number; type: SquadType; size: number }
+  /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */
+  | { t: 'order'; squad: number; order: SquadOrder; x?: number; z?: number; fx?: number; fz?: number; target?: number }
+  /** M7: a squad's wanted size. */
+  | { t: 'resize'; squad: number; size: number }
+  /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */
+  | { t: 'disband'; squad: number }
+  /** M7 dev and tests: a full squad standing at (x, z) at once, no barracks or kit. */
+  | { t: 'squad'; type: SquadType; size: number; x: number; z: number; fx?: number; fz?: number };

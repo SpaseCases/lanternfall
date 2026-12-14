@@ -15,6 +15,7 @@ import { refreshPathCosts } from './field.ts';
 import { buildRoad } from './roads.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp } from './territory.ts';
+import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -48,6 +49,11 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'clearCamp': clearCamp(s, c.region); break;
       case 'gen': playerInputs.general = c.input; break;
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
+      case 'recruit': recruit(s, c.barracks, c.type, c.size); break;
+      case 'order': orderSquad(s, c); break;
+      case 'resize': resizeSquad(s, c.squad, c.size); break;
+      case 'disband': disband(s, c.squad); break;
+      case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz); break;
       case 'staff': {
         const b = findBuilding(s, c.id);
         if (b) b.staff = Math.max(0, Math.min(BUILDINGS[b.kind].workers, Math.floor(c.n)));
@@ -69,6 +75,9 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepEconomy(s);
 
   refreshPathCosts(s);
+  // M7: training, the squads' states and banners (before anyone moves).
+  stepArmy(s);
+  const army = armyOut();
   const raidOn = s.raids.some((r) => !r.done);
   const push = crowdPushes(s);
   const units = s.units;
@@ -87,12 +96,18 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       const woke = gen !== null && u.camp >= 0 && banditsWake(s, u, gen);
       if (gen && (u.camp < 0 || u.timer !== 0 || woke)) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
       else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
+      // M7: a raider turns on a soldier in arm's reach with a clear line; bandits on soldiers near their camp.
+      if (!input && army) {
+        const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u);
+        if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
+      }
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=
       u.ctrl === 'player' ? (playerInputs.units.get(u.id) ?? IDLE)
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'ram' ? ramBrain(s, u)
+      : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : villagerBrain(s, u, raidOn);
     applyInput(s, u, input);
     if (s.outcome !== 'playing') break;
@@ -108,6 +123,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (u.hp > 0 || u.kind === 'villager') continue;
       if (u.kind === 'general') {
         generalGone(s, u);
+        continue;
+      }
+      if (u.kind === 'soldier') {
+        const q = s.squads.find((o) => o.id === u.squad);
+        if (q) q.lost++;
         continue;
       }
       if (u.raid === -2) continue; // M6: walked off home into the wild, not killed

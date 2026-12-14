@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 
 export interface GearSpec {
-  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow' | 'seax' | 'greataxe' | 'roundshield';
-  /** Joint the piece rides (collapsed name). */
-  joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head';
+  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow' | 'seax' | 'greataxe' | 'roundshield' | 'spear' | 'quiver';
+  /** Joint the piece rides (collapsed name). M7: the quiver rides spine_03. */
+  joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head' | 'spine_03';
   /** Shield face and its cross, when not the knight's blue and gold (M4: the general's crimson; part 2: crest tints). */
   colours?: { field: Col; cross: Col };
 }
@@ -34,7 +34,7 @@ export interface BodyFrame {
 }
 
 /** Handle radius per held gear kind, metres of a 1.8 m figure (the sizes built below). */
-export const HANDLE_R: Record<string, number> = { sword: 0.016, seax: 0.016, axe: 0.018, greataxe: 0.02, hatchet: 0.018, torch: 0.016, bow: 0.022 };
+export const HANDLE_R: Record<string, number> = { sword: 0.016, seax: 0.016, axe: 0.018, greataxe: 0.02, hatchet: 0.018, torch: 0.016, bow: 0.022, spear: 0.017 };
 
 /** The hole a closed fist makes: a held handle runs through `centre` along `axis` (little finger → index). */
 export interface Fist {
@@ -223,6 +223,31 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
       b.box(0.05 * s * k, top - 0.02 * s, 0, 0.1 * s * k, 0.08 * s * k, 0.022 * s, iron);
       b.box(0.11 * s * k, top - 0.03 * s * k, 0, 0.05 * s * k, 0.17 * s * k, 0.014 * s, iron); // bearded edge
       b.box(-0.04 * s * k, top - 0.01 * s, 0, 0.06 * s * k, 0.035 * s, 0.03 * s, iron);
+    }
+    return b.out;
+  }
+  if (spec.kind === 'spear') {
+    // M7: a spearman's spear (~2.2 m): an ash shaft held a third of the way up, a socketed leaf
+    // blade, an iron butt cap. Grip frame: Y up the shaft toward the point.
+    const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
+    b.cyl(-0.78 * s, 1.18 * s, 0.017 * s, WOOD, 6);
+    for (const y of [-0.05, 0.05]) b.cyl(y * s, (y + 0.025) * s, 0.02 * s, LEATHER, 6); // grip wraps
+    b.cyl(-0.84 * s, -0.78 * s, 0.02 * s, IRON, 6); // butt cap
+    b.cyl(1.16 * s, 1.24 * s, 0.022 * s, IRON, 6); // socket
+    b.add(new THREE.OctahedronGeometry(1, 0), STEEL, new THREE.Matrix4().makeTranslation(0, 1.37 * s, 0).multiply(new THREE.Matrix4().makeScale(0.045 * s, 0.15 * s, 0.012 * s))); // leaf blade
+    return b.out;
+  }
+  if (spec.kind === 'quiver') {
+    // M7: an archer's quiver across the upper back, fletchings over the right shoulder (he holds
+    // the bow in his left fist and draws with the right).
+    const c = f.joint('spine_03').addScaledVector(f.fwd, -0.15 * s).addScaledVector(f.up, 0.02 * s);
+    const b = new Builder(frameMatrix(f.right, f.up, f.fwd, c));
+    const q = new THREE.Matrix4().makeRotationZ(0.45);
+    b.add(new THREE.CylinderGeometry(0.05 * s, 0.045 * s, 0.52 * s, 6, 1), LEATHER, q);
+    b.add(new THREE.CylinderGeometry(0.053 * s, 0.053 * s, 0.04 * s, 6, 1), WOOD_D, q.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.24 * s, 0)));
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      b.add(new THREE.BoxGeometry(0.012 * s, 0.08 * s, 0.03 * s), [214, 206, 190], q.clone().multiply(new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.025 * s, 0.3 * s, Math.sin(a) * 0.025 * s)));
     }
     return b.out;
   }
