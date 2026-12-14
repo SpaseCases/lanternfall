@@ -36,6 +36,10 @@ export const CAST: QuaterniusBake[] = [
   cast('knight', 'knight', [SWORD, CREST_SHIELD]),
   cast('knight-sergeant', 'sergeant', [SWORD, CREST_SHIELD]),
   cast('knight-captain', 'captain', [SWORD, CREST_SHIELD]),
+  // M7: the army's spearmen and archers, on the sergeant's body. The spearman levels his spear
+  // (carried low and forward) and thrusts with a jab; the archer holds the bow in his left fist.
+  cast('knight-spear', 'sergeant', [{ kind: 'spear', joint: 'hand_r' }, CREST_SHIELD], { carryAim: -30, clips: { chop: 'Punch_Jab' } }),
+  cast('knight-archer', 'sergeant', [{ kind: 'bow', joint: 'hand_l' }, { kind: 'quiver', joint: 'spine_03' }], { clips: { chop: 'Spell_Simple_Shoot' } }),
   cast('villager', 'man', [HATCHET], { carryAim: 40 }),
   cast('villager-woman', 'woman', [HATCHET], { carryAim: 40 }),
   cast('villager-old', 'old', [HATCHET], { carryAim: 40, stoop: 14 }),

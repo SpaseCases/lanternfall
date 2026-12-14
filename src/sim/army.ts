@@ -1,0 +1,990 @@
+// M7: the army. Barracks turn villagers into soldiers, soldiers stand in squads, squads take
+// orders (move, hold, charge, man the walls, guard a gate, clear a camp) and fight with simple
+// tactics (the owner's ask): ranks with spacing, a front line whose gaps close from behind,
+// archers that keep out of melee and stand behind a friendly line, charges that swing round to
+// a band's side when another squad already holds its front, and squads that break and fall back
+// to the keep when they've lost half their men, then rally.
+//
+// A squad is a banner (ax, az) walking toward a goal; each man has a slot round the banner.
+// stepArmy runs once a tick before the units act (squad state, training, banners); soldierBrain
+// is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
+// loose homing arrows like the towers'. No trig: facings are directions.
+
+import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, type SquadType } from './config.ts';
+import { removeVillager } from './economy.ts';
+import { tileField } from './field.ts';
+import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
+import { addSoldier, emit } from './state.ts';
+import { addToStores, takeRecipe } from './stores.ts';
+import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
+import { valleyFor } from './valley.ts';
+
+const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
+const TYPE_NAME: Record<SquadType, string> = { spear: 'Spears', sword: 'Swords', archer: 'Archers' };
+const ORDINAL = ['1st', '2nd', '3rd'];
+
+/** Who soldiers fight: raiders (bandits too) and rams. */
+export const isFoe = (u: Unit): boolean => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0;
+
+// ---- This tick's army, built by stepArmy (derived data, never saved) ----
+
+interface Ctx {
+  squads: Map<number, Squad>;
+  men: Map<number, Unit[]>;
+  foes: Unit[];
+  soldiers: Unit[];
+  keepX: number;
+  keepZ: number;
+}
+const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], soldiers: [], keepX: 0, keepZ: 0 };
+let ctx: Ctx = EMPTY;
+
+/** Any soldiers on the field this tick? (sim.ts skips the army's work for raiders when not.) */
+export const armyOut = (): boolean => ctx.soldiers.length > 0;
+
+// ---- Formation ----
+
+/** Ranks and files for n men of a type: at most the type's ranks, and at least six abreast (a line wide enough to bar a road). */
+export function formation(type: SquadType, n: number): { ranks: number; cols: number } {
+  const ranks = Math.max(1, Math.min(SOLDIER[type].ranks, Math.ceil(n / 6)));
+  return { ranks, cols: Math.max(1, Math.ceil(n / ranks)) };
+}
+
+/** A slot's offset from the banner: side (to the right, m) and back (behind the front rank, m). */
+export function slotOffset(type: SquadType, n: number, slot: number): [number, number] {
+  const { ranks, cols } = formation(type, n);
+  const rank = Math.floor(slot / cols);
+  const inRank = rank < ranks - 1 ? cols : Math.max(1, n - cols * (ranks - 1));
+  const col = slot - rank * cols;
+  return [(col - (inRank - 1) / 2) * SOLDIER[type].gap, rank * SOLDIER[type].depth];
+}
+
+/** Rank of a slot (0 = the front). */
+export function rankOf(q: Squad, n: number, slot: number): number {
+  if (q.order === 'walls' && q.posts.length) return 0;
+  return Math.floor(slot / formation(q.type, n).cols);
+}
+
+/** Where a slot stands now, in metres. */
+export function slotPos(q: Squad, n: number, slot: number, keepX = ctx.keepX, keepZ = ctx.keepZ): [number, number] {
+  if (q.order === 'walls' && q.posts.length && q.state !== 'broken') {
+    const len = q.posts.length / 2;
+    const i = slot % len;
+    const layer = Math.floor(slot / len);
+    let x = q.posts[i * 2]!;
+    let z = q.posts[i * 2 + 1]!;
+    if (layer > 0) {
+      // More men than posts: the rest stand a step further in.
+      const dx = keepX - x;
+      const dz = keepZ - z;
+      const d = Math.sqrt(dx * dx + dz * dz) || 1;
+      x += (dx / d) * 1.6 * layer;
+      z += (dz / d) * 1.6 * layer;
+    }
+    return [x, z];
+  }
+  const [side, back] = slotOffset(q.type, n, slot);
+  // Right of the facing (fx, fz) is (-fz, fx).
+  return [q.ax - q.fz * side - q.fx * back, q.az + q.fx * side - q.fz * back];
+}
+
+/**
+ * Gives every man a slot 0..n-1. A gap is filled by the man behind it (so the front line closes
+ * up from the rank behind), else by a man without a slot, else by the rearmost man.
+ */
+export function fillSlots(q: Squad, men: Unit[]): void {
+  const n = men.length;
+  const taken: (Unit | null)[] = new Array<Unit | null>(n).fill(null);
+  const free: Unit[] = [];
+  for (const m of men) {
+    if (m.slot >= 0 && m.slot < n && !taken[m.slot]) taken[m.slot] = m;
+    else free.push(m);
+  }
+  const cols = q.order === 'walls' && q.posts.length ? n : formation(q.type, n).cols;
+  for (let k = 0; k < n; k++) {
+    if (taken[k]) continue;
+    let src: Unit | null = null;
+    const behind = k + cols;
+    if (behind < n && taken[behind]) {
+      src = taken[behind]!;
+      taken[behind] = null;
+    } else if (free.length) src = free.shift()!;
+    else {
+      for (let j = n - 1; j > k; j--) {
+        if (taken[j]) {
+          src = taken[j]!;
+          taken[j] = null;
+          break;
+        }
+      }
+    }
+    if (!src) continue;
+    taken[k] = src;
+    src.slot = k;
+  }
+}
+
+// ---- Squads: raising, orders, sending home ----
+
+/** A new, empty squad with its banner at (x, z). */
+export function newSquad(s: SimState, type: SquadType, x: number, z: number, want: number, barracks: number): Squad {
+  const used = new Set(s.squads.filter((q) => q.type === type).map((q) => q.name));
+  let k = 1;
+  while (used.has(`${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`)) k++;
+  const q: Squad = {
+    id: s.nextId++, type, name: `${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`, barracks,
+    want: clampSize(want), order: 'hold', ax: x, az: z, gx: x, gz: z, fx: 0, fz: 1, ofx: 0, ofz: 0,
+    target: -1, posts: [], state: 'ready', timer: 0, peak: 0, flankX: -1, flankZ: 0, flanking: false, lost: 0,
+  };
+  s.squads.push(q);
+  return q;
+}
+
+const clampSize = (n: number): number => Math.max(SQUAD.size[0], Math.min(SQUAD.size[1], Math.floor(n) || SQUAD.defaultSize));
+
+/** Where a barracks' men muster: just outside its south side. */
+function musterOf(b: Building): [number, number] {
+  return [(b.x + 1.5) * TILE, (b.y + BUILDINGS.barracks.size) * TILE + 2.5];
+}
+
+/** The 'recruit' command: a new squad at a barracks (the first finished one with room when id is -1). */
+export function recruit(s: SimState, barracks: number, type: SquadType, size: number): Squad | null {
+  if (!SOLDIER[type]) return null;
+  const room = (b: Building): boolean => b.kind === 'barracks' && b.work === 0 && s.squads.filter((q) => q.barracks === b.id).length < SQUAD.perBarracks;
+  const b = barracks >= 0 ? s.buildings.find((o) => o.id === barracks && room(o)) : s.buildings.find(room);
+  if (!b) {
+    const any = s.buildings.some((o) => o.kind === 'barracks' && o.work === 0);
+    emit(s, 'denied', any ? `Each barracks trains ${SQUAD.perBarracks} squads: build another to raise more.` : 'Build a barracks first: squads are trained there.');
+    return null;
+  }
+  const [x, z] = musterOf(b);
+  const q = newSquad(s, type, x, z, size, b.id);
+  emit(s, 'recruited', `${q.name} is being raised at the barracks (${q.want} men).`);
+  return q;
+}
+
+/** The dev 'squad' command: a full squad standing in formation at (x, z), no barracks or kit. */
+export function spawnSquad(s: SimState, type: SquadType, size: number, x: number, z: number, fx = 0, fz = 1): Squad | null {
+  if (!SOLDIER[type]) return null;
+  const q = newSquad(s, type, clampMetres(x), clampMetres(z), size, -1);
+  const d = Math.sqrt(fx * fx + fz * fz);
+  if (d > 1e-6) {
+    q.fx = r4(fx / d);
+    q.fz = r4(fz / d);
+  }
+  for (let k = 0; k < q.want; k++) {
+    const [px, pz] = slotPos(q, q.want, k, 0, 0);
+    const u = addSoldier(s, clampMetres(px), clampMetres(pz), SOLDIER[type].hp, q.id);
+    u.slot = k;
+  }
+  return q;
+}
+
+/** The 'resize' command. */
+export function resizeSquad(s: SimState, id: number, size: number): void {
+  const q = s.squads.find((o) => o.id === id);
+  if (!q) return;
+  q.want = clampSize(size);
+  // Men past the new size go home, the back of the formation (highest slots) first.
+  const men = s.units.filter((u) => u.kind === 'soldier' && u.squad === id && u.hp > 0).sort((a, b) => a.slot - b.slot || a.id - b.id);
+  for (const u of men.slice(q.want)) sendHome(s, u, q.type);
+}
+
+/** A soldier back to being a villager, his kit back to the stores. */
+function sendHome(s: SimState, u: Unit, type: SquadType): void {
+  u.kind = 'villager';
+  u.hp = VILLAGER.hp;
+  u.squad = -1;
+  u.slot = -1;
+  u.attackCd = 0;
+  u.timer = 0;
+  u.task = 'idle';
+  u.job = -1;
+  u.home = -1;
+  u.hunger = 0;
+  for (const [r, n] of Object.entries(SOLDIER[type].kit) as [keyof typeof SOLDIER.spear.kit, number][]) addToStores(s, r, n);
+}
+
+/** The 'disband' command: the men go back to being villagers, their kit back to the stores. */
+export function disband(s: SimState, id: number): void {
+  const q = s.squads.find((o) => o.id === id);
+  if (!q) return;
+  for (const u of s.units) if (u.kind === 'soldier' && u.squad === id) sendHome(s, u, q.type);
+  s.squads = s.squads.filter((o) => o !== q);
+  emit(s, 'recruited', `${q.name} is sent home.`);
+}
+
+/** The 'order' command. Broken squads don't listen until they've rallied. */
+export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): void {
+  const q = s.squads.find((o) => o.id === c.squad);
+  if (!q || q.state === 'broken') return;
+  const x = clampMetres(c.x ?? q.ax);
+  const z = clampMetres(c.z ?? q.az);
+  const order: SquadOrder = c.order;
+  let gx = x;
+  let gz = z;
+  let ofx = 0;
+  let ofz = 0;
+  let target = -1;
+  let posts: number[] = [];
+  switch (order) {
+    case 'hold':
+      gx = q.ax;
+      gz = q.az;
+      break;
+    case 'move':
+    case 'charge':
+      break;
+    case 'walls': {
+      const w = wallPosts(s, q, x, z);
+      if (!w) {
+        emit(s, 'denied', 'No wall near there to man.');
+        return;
+      }
+      posts = w.posts;
+      [gx, gz, ofx, ofz] = [w.cx, w.cz, w.fx, w.fz];
+      break;
+    }
+    case 'gate': {
+      const g = gatePost(s, c.target ?? -1, x, z);
+      if (!g) {
+        emit(s, 'denied', 'No gate near there to guard.');
+        return;
+      }
+      target = g.gate;
+      [gx, gz, ofx, ofz] = [g.x, g.z, g.fx, g.fz];
+      break;
+    }
+    case 'camp': {
+      if (!s.territory) return;
+      const v = valleyFor(s.seed);
+      const r = c.target ?? v.regionOf[tileIndex(tileOfMetres(x), tileOfMetres(z))]!;
+      if (s.regions[r]?.camp !== 'held') {
+        emit(s, 'denied', 'There is no bandit camp there.');
+        return;
+      }
+      target = r;
+      gx = (v.regions[r]!.hx + 0.5) * TILE;
+      gz = (v.regions[r]!.hy + 0.5) * TILE;
+      break;
+    }
+    default:
+      return;
+  }
+  if (c.fx !== undefined && c.fz !== undefined) {
+    const d = Math.sqrt(c.fx * c.fx + c.fz * c.fz);
+    if (d > 1e-6) {
+      ofx = r4(c.fx / d);
+      ofz = r4(c.fz / d);
+    }
+  }
+  q.order = order;
+  q.gx = r4(gx);
+  q.gz = r4(gz);
+  q.ofx = ofx;
+  q.ofz = ofz;
+  q.target = target;
+  q.posts = posts;
+  q.flanking = false;
+  q.flankX = -1;
+  if (q.state === 'rally') {
+    q.state = 'ready';
+    q.timer = 0;
+  }
+}
+
+const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
+const clampMetres = (m: number): number => Math.min(GRID * TILE - 0.5, Math.max(0.5, m));
+
+/** Man the walls: open tiles just inside the walls within reach of the click; archers a tile further in. */
+function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number[]; cx: number; cz: number; fx: number; fz: number } | null {
+  const keep = keepOf(s);
+  if (!keep) return null;
+  const kx = keep.x + 1.5;
+  const ky = keep.y + 1.5;
+  const R = SQUAD.wallR / TILE;
+  const tx = x / TILE;
+  const ty = z / TILE;
+  const out: [number, number, number][] = [];
+  const seen = new Set<number>();
+  let fx = 0;
+  let fz = 0;
+  for (let y = Math.floor(ty - R); y <= Math.ceil(ty + R); y++) {
+    for (let x2 = Math.floor(tx - R); x2 <= Math.ceil(tx + R); x2++) {
+      if (x2 < 1 || y < 1 || x2 >= GRID - 1 || y >= GRID - 1) continue;
+      if ((x2 + 0.5 - tx) ** 2 + (y + 0.5 - ty) ** 2 > R * R) continue;
+      const b = findBuilding(s, s.grid[tileIndex(x2, y)]!);
+      if (!b || (b.kind !== 'wall' && b.kind !== 'gate' && b.kind !== 'tower')) continue;
+      const dw = (x2 + 0.5 - kx) ** 2 + (y + 0.5 - ky) ** 2;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x2 + dx;
+        const ny = y + dy;
+        if (s.grid[tileIndex(nx, ny)]) continue;
+        if ((nx + 0.5 - kx) ** 2 + (ny + 0.5 - ky) ** 2 >= dw) continue; // the keep's side only
+        let px = nx;
+        let py = ny;
+        if (q.type === 'archer') {
+          // Archers a tile further in, if it's open.
+          if (s.grid[tileIndex(nx - dx, ny - dy)]) continue;
+          px = nx - dx;
+          py = ny - dy;
+        }
+        const t = tileIndex(px, py);
+        if (seen.has(t)) continue;
+        seen.add(t);
+        // Melee hug the wall (0.35 m from its face); archers stand in the middle of their tile.
+        const hug = q.type === 'archer' ? 0 : 0.65;
+        const mx = (px + 0.5) * TILE - dx * hug;
+        const mz = (py + 0.5) * TILE - dy * hug;
+        out.push([(mx - x) ** 2 + (mz - z) ** 2, mx, mz]);
+        fx += dx;
+        fz += dy;
+      }
+    }
+  }
+  if (!out.length) return null;
+  out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const keepN = out.slice(0, Math.max(q.want, 1));
+  const posts: number[] = [];
+  let cx = 0;
+  let cz = 0;
+  for (const [, mx, mz] of keepN) {
+    posts.push(r4(mx), r4(mz));
+    cx += mx;
+    cz += mz;
+  }
+  const d = Math.sqrt(fx * fx + fz * fz) || 1;
+  return { posts, cx: cx / keepN.length, cz: cz / keepN.length, fx: r4(fx / d), fz: r4(fz / d) };
+}
+
+/** Guard a gate: the open tile just inside it (on the keep's side), facing out through it. */
+function gatePost(s: SimState, gateId: number, x: number, z: number): { gate: number; x: number; z: number; fx: number; fz: number } | null {
+  const keep = keepOf(s);
+  if (!keep) return null;
+  let gate: Building | null = gateId >= 0 ? findBuilding(s, gateId) : null;
+  if (gate && gate.kind !== 'gate') gate = null;
+  if (!gate) {
+    let best = (SQUAD.wallR + 2) ** 2;
+    for (const b of s.buildings) {
+      if (b.kind !== 'gate') continue;
+      const d = ((b.x + 0.5) * TILE - x) ** 2 + ((b.y + 0.5) * TILE - z) ** 2;
+      if (d < best) {
+        best = d;
+        gate = b;
+      }
+    }
+  }
+  if (!gate) return null;
+  const kx = keep.x + 1.5;
+  const ky = keep.y + 1.5;
+  let pick: [number, number] | null = null;
+  let pd = Infinity;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const nx = gate.x + dx;
+    const ny = gate.y + dy;
+    if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID || s.grid[tileIndex(nx, ny)]) continue;
+    const d = (nx + 0.5 - kx) ** 2 + (ny + 0.5 - ky) ** 2;
+    if (d < pd) {
+      pd = d;
+      pick = [dx, dy];
+    }
+  }
+  if (!pick) return null;
+  // The banner (the front rank's middle) a step inside the gate.
+  const [dx, dy] = pick;
+  return { gate: gate.id, x: (gate.x + 0.5 + dx * 1.2) * TILE, z: (gate.y + 0.5 + dy * 1.2) * TILE, fx: -dx, fz: -dy };
+}
+
+// ---- Each tick ----
+
+/** Once a tick before the units act: training, the squads' state and banners. */
+export function stepArmy(s: SimState): void {
+  if (s.squads.length === 0) {
+    ctx = EMPTY;
+    return;
+  }
+  const keep = keepOf(s);
+  const c: Ctx = {
+    squads: new Map(s.squads.map((q) => [q.id, q])),
+    men: new Map(s.squads.map((q) => [q.id, [] as Unit[]])),
+    foes: [],
+    soldiers: [],
+    keepX: keep ? (keep.x + 1.5) * TILE : (GRID * TILE) / 2,
+    keepZ: keep ? (keep.y + 1.5) * TILE : (GRID * TILE) / 2,
+  };
+  for (const u of s.units) {
+    if (u.hp <= 0) continue;
+    if (u.kind === 'soldier') {
+      c.soldiers.push(u);
+      c.men.get(u.squad)?.push(u);
+    } else if (isFoe(u)) c.foes.push(u);
+  }
+  ctx = c;
+  train(s, c);
+  for (const q of s.squads) stepSquad(s, q, c.men.get(q.id)!, c);
+  // A squad with no men and no barracks to refill it is gone.
+  s.squads = s.squads.filter((q) => c.men.get(q.id)!.length > 0 || q.barracks >= 0);
+}
+
+/** Every trainTicks, each barracks turns a free villager into a soldier for its first squad short of men. */
+function train(s: SimState, c: Ctx): void {
+  if (s.tick % SQUAD.trainTicks !== 0) return;
+  for (const b of s.buildings) {
+    if (b.kind !== 'barracks' || b.work > 0) continue;
+    const q = s.squads.find((o) => o.barracks === b.id && o.state === 'ready' && c.men.get(o.id)!.length < o.want);
+    if (!q) continue;
+    // Never below the builders' reserve.
+    let villagers = 0;
+    for (const u of s.units) if (u.kind === 'villager') villagers++;
+    if (villagers <= s.reserve) continue;
+    const kit = SOLDIER[q.type].kit;
+    for (const [r, n] of Object.entries(kit) as [keyof typeof kit, number][]) if (s[r] < n) {
+      if (s.tick % (SQUAD.trainTicks * 8) === 0) emit(s, 'idle', `${q.name} waits for ${r} to arm its next man.`);
+      return;
+    }
+    const [mx, mz] = musterOf(b);
+    let pick: Unit | null = null;
+    let pd = Infinity;
+    for (const u of s.units) {
+      if (u.kind !== 'villager' || u.task === 'sheltered') continue;
+      const d = (u.x - mx) ** 2 + (u.z - mz) ** 2;
+      if (d < pd) {
+        pd = d;
+        pick = u;
+      }
+    }
+    if (!pick) continue;
+    takeRecipe(s, kit);
+    removeVillager(s, pick);
+    const men = c.men.get(q.id)!;
+    const u = addSoldier(s, clampMetres(mx), clampMetres(mz - 1.5), SOLDIER[q.type].hp, q.id);
+    men.push(u);
+    c.soldiers.push(u);
+    if (men.length === q.want) emit(s, 'recruited', `${q.name} is ready: ${q.want} men.`);
+  }
+}
+
+/** The closest any of the men is to any foe (m), with the foe. */
+function contactOf(q: Squad, men: Unit[], foes: Unit[]): number {
+  let best = Infinity;
+  for (const e of foes) {
+    if (Math.abs(e.x - q.ax) > 60 || Math.abs(e.z - q.az) > 60) continue;
+    for (const m of men) {
+      const d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2;
+      if (d < best) best = d;
+    }
+  }
+  return Math.sqrt(best);
+}
+
+function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
+  const n = men.length;
+  if (n === 0) {
+    q.state = 'ready';
+    q.peak = 0;
+    q.timer = 0;
+    // Waiting for men: the banner stands at the barracks.
+    const b = q.barracks >= 0 ? findBuilding(s, q.barracks) : null;
+    if (b) [q.ax, q.az] = musterOf(b).map(r4) as [number, number];
+    return;
+  }
+  fillSlots(q, men);
+  const contact = contactOf(q, men, c.foes);
+
+  if (q.state === 'broken') {
+    // Running to the keep's door; the banner goes with the men.
+    const [rx, rz] = rallyPoint(s, c);
+    let mx = 0;
+    let mz = 0;
+    for (const m of men) {
+      mx += m.x;
+      mz += m.z;
+    }
+    q.ax = r4(mx / n);
+    q.az = r4(mz / n);
+    q.gx = rx;
+    q.gz = rz;
+    if ((q.ax - rx) ** 2 + (q.az - rz) ** 2 < 8 * 8) {
+      q.state = 'rally';
+      q.timer = SQUAD.rallyTicks;
+      q.order = 'hold';
+      q.posts = [];
+      q.target = -1;
+      q.ofx = 0;
+      q.ofz = 0;
+    }
+    return;
+  }
+  if (q.state === 'rally') {
+    if (--q.timer <= 0) {
+      q.state = 'ready';
+      q.timer = 0;
+      q.peak = 0;
+      emit(s, 'squadRallied', `${q.name} has rallied at the keep.`);
+    }
+  } else {
+    if (contact <= SQUAD.fightR) {
+      if (q.state === 'ready') {
+        q.state = 'fighting';
+        q.peak = n;
+      }
+      q.timer = 0;
+    } else if (q.state === 'fighting' && ++q.timer > 5 * TICK_HZ) {
+      q.state = 'ready';
+      q.timer = 0;
+      q.peak = 0;
+    }
+    if (q.state === 'fighting' && q.peak >= 4 && n <= q.peak * SQUAD.breakShare) {
+      q.state = 'broken';
+      q.flanking = false;
+      emit(s, 'squadBroken', `${q.name} broke and is falling back to the keep.`);
+      return;
+    }
+  }
+
+  // Orders.
+  let straight = false; // the banner walks straight (charges move with the band) instead of along the path field
+  if (q.order === 'camp') {
+    const st = s.regions[q.target];
+    if (!st || st.camp !== 'held') {
+      setHold(q);
+    } else {
+      const v = valleyFor(s.seed);
+      const hx = (v.regions[q.target]!.hx + 0.5) * TILE;
+      const hz = (v.regions[q.target]!.hy + 0.5) * TILE;
+      const near = (q.ax - hx) ** 2 + (q.az - hz) ** 2 <= SQUAD.campR ** 2 || contact <= SQUAD.fightR;
+      if (near) {
+        const band = bandOf(c.foes, hx, hz, CAMP.leash * TILE * 2, (e) => e.camp === q.target);
+        if (band) {
+          q.gx = r4(band.x);
+          q.gz = r4(band.z);
+          straight = true;
+        }
+      }
+    }
+  } else if (q.order === 'charge') {
+    let band = bandOf(c.foes, q.gx, q.gz, 14);
+    if (!band) {
+      // Nobody left where it was sent: the nearest band within reach of the banner, or stand.
+      let near: Unit | null = null;
+      let nd = SQUAD.chargeR ** 2;
+      for (const e of c.foes) {
+        const d = (e.x - q.ax) ** 2 + (e.z - q.az) ** 2;
+        if (d < nd) {
+          nd = d;
+          near = e;
+        }
+      }
+      band = near ? bandOf(c.foes, near.x, near.z, 14) : null;
+    }
+    if (!band) setHold(q);
+    else {
+      q.gx = r4(band.x);
+      q.gz = r4(band.z);
+      straight = true;
+      planFlank(q, band, c);
+    }
+  } else if (q.order === 'hold' && q.type === 'archer' && q.state !== 'rally') {
+    // Archers stand behind the nearest friendly line.
+    const ally = screenAlly(q, c);
+    if (ally) {
+      q.gx = r4(ally.ax - ally.fx * SQUAD.screen);
+      q.gz = r4(ally.az - ally.fz * SQUAD.screen);
+      q.ofx = ally.fx;
+      q.ofz = ally.fz;
+      straight = true;
+    }
+  }
+  if (q.order === 'walls') {
+    q.ax = q.gx;
+    q.az = q.gz;
+    q.fx = q.ofx;
+    q.fz = q.ofz;
+    return;
+  }
+  // Flanking: out past the end of the friendly line first (posts[0..1]), then to the band's side.
+  if (q.flanking && q.posts.length < 2) q.flanking = false;
+  const hx = q.flanking ? q.posts[0]! : q.gx;
+  const hz = q.flanking ? q.posts[1]! : q.gz;
+  const arrived = marchBanner(s, q, men, hx, hz, straight || q.flanking);
+  if (q.flanking) {
+    if (arrived) q.posts = q.posts.slice(2);
+    // On the last leg, a raider at the banner means it's in among them: go in.
+    if (!q.posts.length || (q.posts.length === 2 && nearestFoe(q.ax, q.az, 3, c.foes))) {
+      q.flanking = false;
+      q.posts = [];
+    }
+  }
+  if (arrived && q.order === 'move') q.order = 'hold';
+}
+
+function setHold(q: Squad): void {
+  q.order = 'hold';
+  q.gx = q.ax;
+  q.gz = q.az;
+  q.target = -1;
+  q.flanking = false;
+}
+
+/** The middle of the foes within r of (x, z) (that pass `keep`), or null. */
+function bandOf(foes: Unit[], x: number, z: number, r: number, keep?: (e: Unit) => boolean): { x: number; z: number; n: number } | null {
+  let sx = 0;
+  let sz = 0;
+  let n = 0;
+  for (const e of foes) {
+    if (keep && !keep(e)) continue;
+    if ((e.x - x) ** 2 + (e.z - z) ** 2 > r * r) continue;
+    sx += e.x;
+    sz += e.z;
+    n++;
+  }
+  return n ? { x: sx / n, z: sz / n, n } : null;
+}
+
+/**
+ * Flanking: when a charging squad comes within 30 m of its band and another squad's men are
+ * already fighting the band (within 5 m of one of them), it goes out past the end of that line and
+ * then to a point off the band's side (the side it's on; `flank` m or clear of both, whichever is
+ * wider), and goes in from there. Decided once, by 8 m out at the latest.
+ */
+function planFlank(q: Squad, band: { x: number; z: number }, c: Ctx): void {
+  if (q.flankX !== -1) return;
+  const d2 = (q.ax - band.x) ** 2 + (q.az - band.z) ** 2;
+  if (d2 > 30 * 30) return;
+  const near = c.foes.filter((e) => (e.x - band.x) ** 2 + (e.z - band.z) ** 2 <= 14 * 14);
+  let ally: Squad | null = null;
+  for (const o of c.squads.values()) {
+    if (o === q || o.type === 'archer' || o.state === 'broken') continue;
+    if ((c.men.get(o.id) ?? []).some((m) => near.some((e) => (m.x - e.x) ** 2 + (m.z - e.z) ** 2 <= 25))) {
+      ally = o;
+      break;
+    }
+  }
+  if (!ally) {
+    if (d2 <= 8 * 8) q.flankX = -2;
+    return;
+  }
+  // Ally → band is the band's front; its side is across that line.
+  let dx = band.x - ally.ax;
+  let dz = band.z - ally.az;
+  const d = Math.sqrt(dx * dx + dz * dz) || 1;
+  dx /= d;
+  dz /= d;
+  let px = -dz;
+  let pz = dx;
+  if ((q.ax - band.x) * px + (q.az - band.z) * pz < 0) {
+    px = -px;
+    pz = -pz;
+  }
+  // Wide enough to clear both the friendly line and the band.
+  const am = c.men.get(ally.id)!;
+  let wide = (formation(ally.type, am.length).cols * SOLDIER[ally.type].gap) / 2;
+  for (const e of near) wide = Math.max(wide, Math.abs((e.x - band.x) * px + (e.z - band.z) * pz));
+  const out = Math.max(SQUAD.flank, wide + 3);
+  q.flankX = r4(clampMetres(band.x + px * out));
+  q.flankZ = r4(clampMetres(band.z + pz * out));
+  // First out past the end of the friendly line, level with it (unless already out there).
+  const lat = (q.ax - ally.ax) * px + (q.az - ally.az) * pz;
+  q.posts = lat < out - 1 ? [r4(clampMetres(ally.ax + px * out)), r4(clampMetres(ally.az + pz * out))] : [];
+  q.posts.push(q.flankX, q.flankZ);
+  q.flanking = true;
+}
+
+/** An archer squad's screen: the nearest steady friendly melee squad with its banner within screenR. */
+function screenAlly(q: Squad, c: Ctx): Squad | null {
+  let best: Squad | null = null;
+  let bd = SQUAD.screenR ** 2;
+  for (const o of c.squads.values()) {
+    if (o.type === 'archer' || o.state === 'broken' || o.order === 'walls' || !(c.men.get(o.id)?.length)) continue;
+    const d = (o.ax - q.gx) ** 2 + (o.az - q.gz) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+
+/** The keep's door, where broken squads run and rally. */
+function rallyPoint(s: SimState, c: Ctx): [number, number] {
+  const keep = keepOf(s);
+  if (!keep) return [c.keepX, c.keepZ];
+  return [r4((keep.x + 1.5) * TILE), r4((keep.y + 3) * TILE + 4)];
+}
+
+/** An open tile at or near (tx, ty). */
+function openNear(s: SimState, tx: number, ty: number): number {
+  for (let r = 0; r <= 6; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = tx + dx;
+        const y = ty + dy;
+        if (x < 0 || y < 0 || x >= GRID || y >= GRID) continue;
+        if (!s.grid[tileIndex(x, y)]) return tileIndex(x, y);
+      }
+    }
+  }
+  return tileIndex(tx, ty);
+}
+
+/** The squad's path goal tile (an open tile at its goal). */
+function goalTile(s: SimState, q: Squad): number {
+  return openNear(s, tileOfMetres(q.gx), tileOfMetres(q.gz));
+}
+
+/**
+ * Walks the banner toward (hx, hz): along the soldiers' path field (or straight), slower while
+ * the men are behind their slots, never stopping. Turns the facing toward the march, and to the
+ * order's facing once there. True when it has arrived.
+ */
+function marchBanner(s: SimState, q: Squad, men: Unit[], hx: number, hz: number, straight: boolean): boolean {
+  const n = men.length;
+  let lag = 0;
+  for (const m of men) {
+    const [px, pz] = slotPos(q, n, m.slot);
+    lag += Math.sqrt((m.x - px) ** 2 + (m.z - pz) ** 2);
+  }
+  lag /= n;
+  const dx = hx - q.ax;
+  const dz = hz - q.az;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (d < 0.05) {
+    q.ax = hx;
+    q.az = hz;
+    if (q.ofx !== 0 || q.ofz !== 0) turnTo(q, q.ofx, q.ofz, 0.12);
+    return true;
+  }
+  const k = Math.max(0.2, Math.min(1, 1.6 - lag / SQUAD.cohesion));
+  const stepLen = SOLDIER[q.type].speed * 0.85 * DT * k;
+  let tx = hx;
+  let tz = hz;
+  if (!straight && d > 3) {
+    const from = tileIndex(tileOfMetres(q.ax), tileOfMetres(q.az));
+    const goal = goalTile(s, q);
+    if (from !== goal) {
+      const nx = tileField(s, goal).next[from]!;
+      if (nx >= 0) {
+        tx = ((nx % GRID) + 0.5) * TILE;
+        tz = (Math.floor(nx / GRID) + 0.5) * TILE;
+      }
+    }
+  }
+  const ex = tx - q.ax;
+  const ez = tz - q.az;
+  const e = Math.sqrt(ex * ex + ez * ez);
+  if (e > 1e-6) {
+    const mv = Math.min(stepLen, e);
+    q.ax = r4(q.ax + (ex / e) * mv);
+    q.az = r4(q.az + (ez / e) * mv);
+    if (e > 0.3) turnTo(q, ex / e, ez / e, 0.08);
+  }
+  return false;
+}
+
+/** Eases the facing toward (dx, dz) (a unit direction); no trig. */
+function turnTo(q: Squad, dx: number, dz: number, k: number): void {
+  let fx = q.fx + (dx - q.fx) * k;
+  let fz = q.fz + (dz - q.fz) * k;
+  let d = Math.sqrt(fx * fx + fz * fz);
+  if (d < 1e-3) {
+    // Turning right round: go via the right-hand side.
+    fx = q.fx - q.fz * 0.2;
+    fz = q.fz + q.fx * 0.2;
+    d = Math.sqrt(fx * fx + fz * fz);
+  }
+  q.fx = r4(fx / d);
+  q.fz = r4(fz / d);
+}
+
+// ---- The soldier's brain ----
+
+/** Can a soldier walk straight from a to b (open tiles and gates only)? */
+function soldierLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const n = Math.ceil(Math.sqrt(dx * dx + dz * dz));
+  for (let i = 1; i <= n; i++) {
+    const t = tileIndex(tileOfMetres(ax + (dx * i) / n), tileOfMetres(az + (dz * i) / n));
+    const id = s.grid[t]!;
+    if (id && findBuilding(s, id)?.kind !== 'gate') return false;
+  }
+  return true;
+}
+
+/** Toward (x, z): straight when the way is clear, else along the squad's path field. */
+function goTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
+  const dx = x - u.x;
+  const dz = z - u.z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (d < 0.12) return IDLE;
+  if (d < 16 && soldierLine(s, u.x, u.z, x, z)) {
+    const k = d < 0.6 ? d / 0.6 : 1;
+    return { mx: (dx / d) * k, mz: (dz / d) * k, attack: -1 };
+  }
+  const goal = q.state === 'broken' ? openNear(s, tileOfMetres(q.gx), tileOfMetres(q.gz)) : goalTile(s, q);
+  const from = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+  const nx = from === goal ? -1 : tileField(s, goal).next[from]!;
+  if (nx < 0) return { mx: dx / d, mz: dz / d, attack: -1 };
+  const tx = ((nx % GRID) + 0.5 + u.ox * 0.5) * TILE;
+  const tz = (Math.floor(nx / GRID) + 0.5 + u.oz * 0.5) * TILE;
+  const ex = tx - u.x;
+  const ez = tz - u.z;
+  const e = Math.sqrt(ex * ex + ez * ez) || 1;
+  return { mx: ex / e, mz: ez / e, attack: -1 };
+}
+
+function nearestFoe(x: number, z: number, r: number, foes: Unit[]): Unit | null {
+  let best: Unit | null = null;
+  let bd = r * r;
+  for (const e of foes) {
+    if (e.hp <= 0) continue;
+    const d = (e.x - x) ** 2 + (e.z - z) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function strike(u: Unit, e: Unit, dmg: number, cooldown: number): void {
+  e.hp -= dmg;
+  u.attackCd = cooldown;
+}
+
+/** A soldier's input for this tick. Melee blows land here; archers loose their arrows here. */
+export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): UnitInput {
+  const q = ctx.squads.get(u.squad);
+  if (!q) return IDLE;
+  const def = SOLDIER[q.type];
+  const men = ctx.men.get(q.id)!;
+  const n = men.length;
+  if (u.timer > 0) u.timer--; // an archer's reload
+  const pw = CROWD.push * 0.6;
+  const out = (i: UnitInput): UnitInput => ({ mx: i.mx + px * pw, mz: i.mz + pz * pw, attack: -1 });
+
+  if (q.state === 'broken') return out(goTo(s, u, q, q.gx + u.ox * 4, q.gz + u.oz * 4));
+
+  const [sx, sz] = slotPos(q, n, u.slot);
+  const free = (q.order === 'charge' && !q.flanking) || (q.order === 'camp' && (q.ax - q.gx) ** 2 + (q.az - q.gz) ** 2 < (SQUAD.campR + 4) ** 2 && s.regions[q.target]?.camp === 'held' && ctx.foes.some((e) => e.camp === q.target && (e.x - q.ax) ** 2 + (e.z - q.az) ** 2 < (SQUAD.campR + 6) ** 2));
+
+  if (q.type === 'archer') {
+    // Keep out of melee: step away from a foe that comes too close (a dagger if cornered).
+    const threat = nearestFoe(u.x, u.z, SQUAD.shy, ctx.foes);
+    if (threat) {
+      const dx = u.x - threat.x;
+      const dz = u.z - threat.z;
+      const d = Math.sqrt(dx * dx + dz * dz) || 1;
+      if (d <= def.reach && u.attackCd === 0) strike(u, threat, def.damage, def.cooldown);
+      return out({ mx: dx / d, mz: dz / d, attack: -1 });
+    }
+    if (u.timer === 0) {
+      const t = nearestFoe(u.x, u.z, def.range, ctx.foes);
+      if (t) {
+        s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5, z: u.z, target: t.id, ttl: Math.ceil((def.range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
+        u.timer = def.reload;
+      }
+    }
+    return out(goTo(s, u, q, sx, sz));
+  }
+
+  // Melee: who to fight. On the wall they strike down over the parapet, a little further.
+  const reach = def.reach + (q.order === 'walls' && q.posts.length ? SQUAD.overWall : 0);
+  let foe: Unit | null = null;
+  let chase = false;
+  if (free) {
+    foe = nearestFoe(u.x, u.z, SQUAD.chargeR, ctx.foes);
+    chase = true;
+  } else if (q.order === 'gate' && q.state !== 'rally') {
+    const g = nearestFoe(q.gx, q.gz, SQUAD.gateR, ctx.foes);
+    if (g) {
+      foe = nearestFoe(u.x, u.z, SQUAD.gateR * 2, ctx.foes.filter((e) => (e.x - q.gx) ** 2 + (e.z - q.gz) ** 2 <= SQUAD.gateR ** 2));
+      chase = true;
+    }
+  } else {
+    const front = rankOf(q, n, u.slot) === 0;
+    const e = nearestFoe(u.x, u.z, front ? Math.max(SQUAD.engage, reach) : reach + 0.2, ctx.foes);
+    // Front-rankers meet a foe near their slot; they don't chase it off.
+    if (e && (!front || (e.x - sx) ** 2 + (e.z - sz) ** 2 <= (SQUAD.leash + def.reach) ** 2)) foe = e;
+  }
+  if (foe) {
+    const dx = foe.x - u.x;
+    const dz = foe.z - u.z;
+    const d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+    if (d <= reach) {
+      if (u.attackCd === 0) strike(u, foe, def.damage, def.cooldown);
+      return out(IDLE);
+    }
+    if (chase) return out(goTo(s, u, q, foe.x, foe.z));
+    // Holding: step in, but no further than the leash from the slot.
+    const nx = u.x + (dx / d) * 0.5;
+    const nz = u.z + (dz / d) * 0.5;
+    if ((nx - sx) ** 2 + (nz - sz) ** 2 <= SQUAD.leash ** 2) return out({ mx: dx / d, mz: dz / d, attack: -1 });
+    return out(IDLE);
+  }
+  return out(goTo(s, u, q, sx, sz));
+}
+
+// ---- Raiders against soldiers ----
+
+/** Does anything stand between two points (any building)? */
+function clearLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const n = Math.ceil(Math.sqrt(dx * dx + dz * dz));
+  for (let i = 1; i < n; i++) if (s.grid[tileIndex(tileOfMetres(ax + (dx * i) / n), tileOfMetres(az + (dz * i) / n))]) return false;
+  return true;
+}
+
+/** The soldier a raider turns on: the nearest within RAIDER_VS_SOLDIER.aggro with nothing in between. */
+export function raiderFoe(s: SimState, r: Unit): Unit | null {
+  let best: Unit | null = null;
+  let bd = RAIDER_VS_SOLDIER.aggro ** 2;
+  for (const m of ctx.soldiers) {
+    if (m.hp <= 0) continue;
+    const d = (m.x - r.x) ** 2 + (m.z - r.z) ** 2;
+    if (d < bd && clearLine(s, r.x, r.z, m.x, m.z)) {
+      bd = d;
+      best = m;
+    }
+  }
+  return best;
+}
+
+/** A raider fights a soldier: closes in and hits on its cooldown (no wind-up, unlike the general's fight). */
+export function raiderVsSoldier(r: Unit, m: Unit, px: number, pz: number): UnitInput {
+  const dx = m.x - r.x;
+  const dz = m.z - r.z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  const w = CROWD.push;
+  if (d <= RAIDER_MELEE.reach) {
+    if (r.attackCd === 0) {
+      m.hp -= RAIDER_MELEE.damage;
+      r.attackCd = RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
+    }
+    return { mx: px * w, mz: pz * w, attack: -1 };
+  }
+  return { mx: dx / d + px * w, mz: dz / d + pz * w, attack: -1 };
+}
+
+/** A bandit whose camp a soldier has come near: that soldier (to chase), or null. */
+export function campSoldier(s: SimState, b: Unit): Unit | null {
+  const reg = valleyFor(s.seed).regions[b.camp]!;
+  const cx = (reg.hx + 0.5) * TILE;
+  const cz = (reg.hy + 0.5) * TILE;
+  const aggro = CAMP.aggro * TILE;
+  const leash = CAMP.leash * TILE;
+  if ((b.x - cx) ** 2 + (b.z - cz) ** 2 > leash * leash * 1.5) return null;
+  let best: Unit | null = null;
+  let bd = Infinity;
+  for (const m of ctx.soldiers) {
+    if (m.hp <= 0 || (m.x - cx) ** 2 + (m.z - cz) ** 2 > aggro * aggro) continue;
+    const d = (m.x - b.x) ** 2 + (m.z - b.z) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = m;
+    }
+  }
+  return best;
+}

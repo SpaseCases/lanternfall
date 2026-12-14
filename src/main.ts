@@ -15,7 +15,7 @@ import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
-import { DAY_TICKS, TICK_HZ } from './sim/config.ts';
+import { DAY_TICKS, TICK_HZ, TILE } from './sim/config.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
@@ -28,10 +28,12 @@ import { valleyFor } from './sim/valley.ts';
 import { frontierRegions } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, GeneralInput, SimState, Unit } from './sim/types.ts';
+import type { Command, GeneralInput, SimState, SquadOrder, Unit } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
+import { mountArmyPanel } from './ui/armyPanel.ts';
+import { createSquadMarks } from './render/squadMarks.ts';
 import { FirstPerson } from './game/firstPerson.ts';
 import { createViewModel } from './render/general/viewModel.ts';
 import { createBlood } from './render/general/blood.ts';
@@ -97,15 +99,68 @@ const keys = new Keys((code) => {
     return;
   }
   const picked = toolForKey(code);
-  if (picked) tool.select(picked);
-  else if (code === 'Escape') tool.select(null);
+  if (picked) {
+    pendingOrder = null;
+    tool.select(picked);
+  } else if (code === 'Escape') {
+    if (pendingOrder) pendingOrder = null;
+    else if (tool.tool) tool.select(null);
+    else selectedSquad = null;
+  }
   else if (code === 'Space') paused = !paused;
   else if (code === 'Equal' || code === 'NumpadAdd') setSpeed(Math.min(3, speed + 1));
   else if (code === 'Minus' || code === 'NumpadSubtract') setSpeed(Math.max(1, speed - 1));
 });
 const camera = new OverheadCamera(world.camera, canvas, keys, settings);
 const tool = new BuildTool(world.scene, world.camera, canvas, () => state, queue);
-tool.onChange = () => (world.grid.visible = tool.tool !== null);
+tool.onChange = () => {
+  world.grid.visible = tool.tool !== null;
+  if (tool.tool) pendingOrder = null;
+};
+
+// ---- The army (M7): the chosen squad, an order waiting for a ground click ----
+let selectedSquad: number | null = null;
+let pendingOrder: SquadOrder | null = null;
+const marks = createSquadMarks(world.scene);
+/** Where a ground click for an order began (a drag from there sets which way they face). */
+let orderStart: [number, number] | null = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || tool.tool || fp.active) return;
+  const p = tool.point;
+  if (!p) return;
+  if (pendingOrder !== null) {
+    orderStart = p;
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  // A click on a soldier picks his squad; a click elsewhere leaves the choice as it is.
+  let best = 1.6;
+  let pick: number | null = null;
+  for (const u of state.units) {
+    if (u.kind !== 'soldier' || u.hp <= 0) continue;
+    const d = Math.hypot(u.x - p[0], u.z - p[1]);
+    if (d < best) {
+      best = d;
+      pick = u.squad;
+    }
+  }
+  if (pick !== null) selectedSquad = pick;
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.button !== 0 || !orderStart || pendingOrder === null || selectedSquad === null) return;
+  const end = tool.point ?? orderStart;
+  const [x, z] = orderStart;
+  const dx = end[0] - x;
+  const dz = end[1] - z;
+  const c: Command = { t: 'order', squad: selectedSquad, order: pendingOrder, x, z };
+  if (Math.hypot(dx, dz) > 1.5) {
+    c.fx = dx;
+    c.fz = dz;
+  }
+  queue(c);
+  orderStart = null;
+  pendingOrder = null;
+});
 
 function setSpeed(n: number): void {
   speed = fp.active ? 1 : n; // first person runs at 1×
@@ -166,6 +221,22 @@ const hud = mountHud(hudEl, {
   setQuality,
   quality: () => quality,
   setReserve: (n) => queue({ t: 'reserve', n }),
+});
+const army = mountArmyPanel(hudEl, {
+  recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
+  order: (squad, order) => {
+    tool.select(null);
+    if (order === 'hold') {
+      pendingOrder = null;
+      queue({ t: 'order', squad, order });
+    } else pendingOrder = pendingOrder === order ? null : order;
+  },
+  resize: (squad, size) => queue({ t: 'resize', squad, size }),
+  disband: (squad) => queue({ t: 'disband', squad }),
+  select: (squad) => {
+    selectedSquad = squad;
+    pendingOrder = null;
+  },
 });
 const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
 const fps = mountFpsMeter(hudEl);
@@ -228,6 +299,10 @@ startLoop(
     town.update(state, world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
+    if (selectedSquad !== null && !state.squads.some((q) => q.id === selectedSquad)) selectedSquad = null;
+    if (selectedSquad === null) pendingOrder = null;
+    marks.group.visible = !fp.active;
+    marks.update(state, { selected: selectedSquad, cursor: pendingOrder !== null && !fp.active ? (orderStart ?? tool.point) : null }, dt);
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
@@ -256,6 +331,7 @@ startLoop(
     lastPixels = world.draw(look);
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
+    army.update(state, { selected: selectedSquad, pending: pendingOrder });
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
@@ -366,6 +442,22 @@ window.__lanternfall = {
     const front = new Set(frontierRegions(state));
     return state.regions.map((r, i) => ({ id: i, name: v.regions[i]!.name, kind: v.regions[i]!.kind, ring: v.regions[i]!.ring, claimed: r.claimed, camp: r.camp, frontier: front.has(i), heart: [v.regions[i]!.hx, v.regions[i]!.hy] }));
   },
+  /** M7: the squads: id, name, type, state, order, men/want, banner and goal. */
+  squads: () =>
+    state.squads.map((q) => ({ id: q.id, name: q.name, type: q.type, state: q.state, order: q.order, men: state.units.filter((u) => u.kind === 'soldier' && u.squad === q.id && u.hp > 0).length, want: q.want, banner: [+q.ax.toFixed(1), +q.az.toFixed(1)], goal: [+q.gx.toFixed(1), +q.gz.toFixed(1)] })),
+  /** M7: raise a squad at the first barracks with room (the panel's Raise buttons). */
+  recruit: (type: 'spear' | 'sword' | 'archer' = 'spear', size = 10) => queue({ t: 'recruit', barracks: -1, type, size }),
+  /** M7: give a squad an order at a point (metres), as a ground click would. */
+  order: (squad: number, order: SquadOrder, x?: number, z?: number) => queue({ t: 'order', squad, order, x, z }),
+  /** M7 dev: a full squad standing at (x, z) at once (no barracks, no kit); defaults beside the keep. */
+  spawnSquad(type: 'spear' | 'sword' | 'archer' = 'spear', size = 10, x?: number, z?: number) {
+    const k = state.buildings.find((b) => b.kind === 'keep');
+    const kx = k ? (k.x + 1.5) * TILE : SPAN / 2;
+    const kz = k ? (k.y + 1.5) * TILE + 12 : SPAN / 2;
+    queue({ t: 'squad', type, size, x: x ?? kx, z: z ?? kz });
+  },
+  /** M7: the squad the panel has chosen (render and UI only). */
+  selectSquad: (id: number | null) => (selectedSquad = id),
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
   },

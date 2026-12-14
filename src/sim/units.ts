@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, TILE, GRID, VILLAGER } from './config.ts';
+import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SOLDIER_SPEED, TILE, GRID, VILLAGER } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -137,17 +137,17 @@ export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
   return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
 }
 
-const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk };
+const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk, soldier: SOLDIER_SPEED };
 
 /**
  * Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates).
- * The general (M4) walks through gates but not into anything else.
+ * The general (M4) and soldiers (M7) walk through gates but not into anything else.
  */
 function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boolean {
   if (u.kind === 'villager') return false;
   const t = tileIndex(tileOfMetres(x), tileOfMetres(z));
   if (t === from || s.grid[t]! === 0) return false;
-  return u.kind !== 'general' || buildingById(s, s.grid[t]!)?.kind !== 'gate';
+  return (u.kind !== 'general' && u.kind !== 'soldier') || buildingById(s, s.grid[t]!)?.kind !== 'gate';
 }
 
 /** Moves a unit by (dx, dz) metres, one axis at a time so it slides along a wall instead of entering it. */

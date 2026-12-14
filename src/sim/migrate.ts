@@ -1,7 +1,7 @@
 // Loading a saved state: bring an older version up to SIM_VERSION, one step
 // at a time. Every change to the state's shape adds a step here and a test.
 
-import { BUILDINGS, GRID, RESERVE, SIM_VERSION, START, TILE } from './config.ts';
+import { BUILDINGS, GRID, RESERVE, SIM_VERSION, START, TILE, TOWER } from './config.ts';
 import { clearTrees, placeNodes } from './nodes.ts';
 import { freshGeneral } from './state.ts';
 import type { Building, ResourceNode, SimState } from './types.ts';
@@ -147,6 +147,13 @@ const STEPS: Record<number, Step> = {
     st.nodeRev = 0;
     spawnCamps(st);
     return o2;
+  },
+  // v6 → v7 (M7): the army. No squads yet; units gain their squad and slot; arrows carry their damage.
+  6: (s) => {
+    const out = insertAfter(s, 'raids', 'squads', []);
+    out.units = (s.units as Obj[]).map((u) => insertAfter(insertAfter(u, 'camp', 'squad', -1), 'squad', 'slot', -1));
+    out.arrows = (s.arrows as Obj[]).map((a) => insertAfter(a, 'ttl', 'dmg', TOWER.damage));
+    return out;
   },
 };
 

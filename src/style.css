@@ -70,3 +70,19 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }
 .gen-take { position: absolute; bottom: 130px; right: 12px; pointer-events: auto; }
 #hud.fp .buildbar, #hud.fp .help, #hud.fp .speed, #hud.fp .settings { display: none; }
+
+/* M7: the army panel */
+.army { position: absolute; left: 10px; bottom: 120px; width: 250px; max-height: 50vh; overflow-y: auto; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.army[hidden] { display: none; }
+.army-title { font-weight: 600; font-size: 13px; }
+.army-row, .army-orders { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.army-raise { display: flex; flex-direction: column; gap: 4px; }
+.army-raise[hidden], .army-orders[hidden], .army-row[hidden], .army-note[hidden] { display: none; }
+.army-row button, .army-orders button { padding: 2px 7px; }
+.army-orders button.on, .army-card.on { border-color: #d6aa46; color: #ffe6a8; }
+.army-list { display: flex; flex-direction: column; gap: 3px; }
+.army-card { text-align: left; white-space: pre; }
+.army-card.bad { background: rgb(120 40 20 / 0.9); }
+.army-note { font-size: 11px; opacity: 0.8; }
+button:disabled { opacity: 0.4; cursor: default; }
+#hud.fp .army { display: none; }

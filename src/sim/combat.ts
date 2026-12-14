@@ -8,7 +8,7 @@ import type { Building, SimState, Unit } from './types.ts';
 const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks',
 };
 
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {
@@ -26,7 +26,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
 }
 
-/** Towers pick the nearest attacker (never the general) (raider or ram) in range (ties go to the lower id) and loose an arrow. */
+/** Towers pick the nearest attacker (raider or ram; never the general or a soldier) in range (ties go to the lower id) and loose an arrow. */
 export function stepTowers(s: SimState): void {
   const r2 = TOWER.range * TOWER.range;
   for (const b of s.buildings) {
@@ -39,7 +39,7 @@ export function stepTowers(s: SimState): void {
     let best: Unit | null = null;
     let bestD = r2;
     for (const u of s.units) {
-      if (u.kind === 'villager' || u.kind === 'general' || u.hp <= 0) continue;
+      if (u.kind === 'villager' || u.kind === 'general' || u.kind === 'soldier' || u.hp <= 0) continue;
       const dx = u.x - c.x;
       const dz = u.z - c.z;
       const d = dx * dx + dz * dz;
@@ -49,7 +49,7 @@ export function stepTowers(s: SimState): void {
       }
     }
     if (!best) continue;
-    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((TOWER.range * 2) / TOWER.arrowSpeed / DT) });
+    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((TOWER.range * 2) / TOWER.arrowSpeed / DT), dmg: TOWER.damage });
     b.cooldown = TOWER.reloadTicks;
   }
 }
@@ -66,7 +66,7 @@ export function stepArrows(s: SimState): void {
     const dz = t.z - a.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d <= step) {
-      t.hp -= TOWER.damage;
+      t.hp -= a.dmg;
       continue;
     }
     a.x += (dx / d) * step;

@@ -16,7 +16,7 @@ export const CLIP_SPEED = { walk: 0.97, run: 3.55 } as const;
 /** The baked Sword_Attack: 1.53 s long, the blow lands at frame 14 (0.47 s). */
 export const ATTACK = { seconds: 46 / 30, impact: 14 / 30 } as const;
 
-const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25 } as const;
+const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25, soldier: 0.36 } as const;
 /** Building models sit inside their tiles by this much per side (walls, gates, towers fill theirs). */
 const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, quarry: 0.35 };
 

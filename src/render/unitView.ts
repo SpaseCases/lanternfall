@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
-import type { Building, SimState } from '../sim/types.ts';
+import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
@@ -51,7 +51,7 @@ export interface UnitView {
 // 4b part 2: the code-built cast, several bodies per role (src/render/castLooks.ts picks one per unit).
 const CHARS = [
   'raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-torch', 'raider-scout-torch',
-  'knight', 'knight-sergeant', 'knight-captain',
+  'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
   'villager', 'villager-woman', 'villager-old', 'villager-girl',
   'general', 'general-axe', 'general-bow',
 ] as const;
@@ -104,6 +104,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     m.compose(pos, q, size.set(k, k, k));
   };
   const torchPoints: THREE.Vector3[] = [];
+  const squadById = new Map<number, Squad>();
+  const soldiers: Unit[] = [];
+  const foes: Unit[] = [];
   let shadows = true;
   const extras: Extra[] = [];
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
@@ -224,6 +227,16 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       byId.clear();
       for (const b of state.buildings) byId.set(b.id, b);
       const genUnit = state.units.find((o) => o.kind === 'general');
+      // M7: the squads by id, and the soldiers and their foes (for facing who they fight).
+      squadById.clear();
+      for (const sq of state.squads) squadById.set(sq.id, sq);
+      soldiers.length = 0;
+      foes.length = 0;
+      for (const o of state.units) {
+        if (o.hp <= 0) continue;
+        if (o.kind === 'soldier') soldiers.push(o);
+        else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
+      }
       motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt);
       const turn = ease(dt, 0.09);
       for (const u of state.units) {
@@ -268,6 +281,24 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           } else loopGait();
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
+        } else if (u.kind === 'soldier') {
+          // M7: a blow (or an archer's shot) plays the strike once; otherwise the gait. He faces
+          // the foe he's fighting, else where he walks, else his squad's front.
+          const sq = squadById.get(u.squad);
+          const archer = sq?.type === 'archer';
+          const cd = archer && u.attackCd === 0 ? u.timer : u.attackCd;
+          if (cd > b.cd) motion.play(b, CLIP.chop, 1, false, animTime, true);
+          b.cd = cd;
+          const striking = b.clip === CLIP.chop && animTime - b.start < STRIKE_SECONDS;
+          if (!striking) loopGait();
+          const foe = nearestOf(foes, u.x, u.z, archer ? 24 : 4.5);
+          if (foe && (striking || !step)) face = Math.atan2(foe.x - u.x, foe.z - u.z);
+          else if (!step && sq) face = Math.atan2(sq.fx, sq.fz);
+        } else if (u.attackCd > 0 && soldiers.length && nearestOf(soldiers, u.x, u.z, RAIDER_MELEE.reach + 0.6)) {
+          // M7: a raider fighting a soldier swings on the sim's blows and faces him.
+          const foe = nearestOf(soldiers, u.x, u.z, RAIDER_MELEE.reach + 0.6)!;
+          motion.wallAttack(b, u, animTime);
+          face = Math.atan2(foe.x - u.x, foe.z - u.z);
         } else if (u.timer > 0) {
           // Against the general (M4): the wind-up's blow lands as the sim's does.
           if (u.timer === RAIDER_WINDUP) motion.play(b, CLIP.chop, ATTACK.impact / (RAIDER_WINDUP / TICK_HZ), false, animTime, true);
@@ -303,6 +334,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           rams.setMatrixAt(nm++, m);
+        } else if (u.kind === 'soldier') {
+          // M7: swordsmen wear the knights' bodies; spearmen and archers their own (until baked, a knight's).
+          const type = squadById.get(u.squad)?.type ?? 'sword';
+          const body = type === 'sword' ? have(bodyFor('knight', u.id)) : have(type === 'spear' ? 'knight-spear' : 'knight-archer');
+          place(body);
+          put(body, m, b.clip, b.start, b.loop, b.rate, tintFor(body, u.id, tint));
         } else {
           // 4c: only bodies baked with a torch version (reaver, scout) carry one at night; a brute
           // or chief keeps his own body and goes without (before, he switched to the reaver's).
@@ -366,6 +403,23 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       torchMat.opacity = Math.min(1, (0.6 - daylight) / 0.3);
     },
   };
+}
+
+/** M7: how long a soldier's strike or shot plays before he goes back to his gait (s). */
+const STRIKE_SECONDS = 0.9;
+
+/** M7: the nearest of `list` within r of (x, z), or null. */
+function nearestOf(list: Unit[], x: number, z: number, r: number): Unit | null {
+  let best: Unit | null = null;
+  let bd = r * r;
+  for (const o of list) {
+    const d = (o.x - x) ** 2 + (o.z - z) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
 }
 
 /** Round 5: the facing from (x, z) toward the nearest point of a building's footprint. */
