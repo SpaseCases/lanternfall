@@ -139,6 +139,8 @@ export const LAND = {
   bank: 7,
   tributary: 0.5,
   fords: [3, 5] as const,
+  /** Every border the river makes gets its own ford, past `fords[1]` if need be (the owner's choice, 6b round 2). */
+  fordEveryBorder: false,
   yard: 10,
   vale: 28,
   regions: [15, 17] as const,

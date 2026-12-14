@@ -504,7 +504,8 @@ function placeFords(inp: CutInput, river: River, regionOf: Uint8Array): void {
   const hi = p.length - 4;
   const ok = (i: number): boolean => i >= lo && i < hi && !(inp.flags[p[i]!]! & FORD) && !nearOtherRiver(inp, river, p[i]!);
   const chosen: number[] = [];
-  const most = river.id === 1 ? LAND.fords[1] : 2;
+  const every = LAND.fordEveryBorder as boolean;
+  const most = every ? Infinity : river.id === 1 ? LAND.fords[1] : 2;
   const least = river.id === 1 ? LAND.fords[0] : 1;
   const gap = river.id === 1 ? FORD_GAP : 16;
   // One ford in the middle of each border the river makes, longest borders first, up to `most`
@@ -519,14 +520,20 @@ function placeFords(inp: CutInput, river: River, regionOf: Uint8Array): void {
     const pair = { a, b, ford: -1 };
     river.pairs.push(pair);
     if (chosen.length >= most) continue;
-    for (let off = 0; off < run.len; off++) {
-      const i = run.from + Math.floor(run.len / 2) + (off % 2 ? -1 : 1) * Math.ceil(off / 2);
-      if (i < run.from || i >= run.from + run.len || !ok(i) || chosen.some((c) => Math.abs(c - i) < gap)) continue;
-      if (addFord(inp, river, i)) {
-        chosen.push(i);
-        pair.ford = river.fords.length - 1;
-        break;
+    // Middle outward; with a ford on every border, a second try lets fords sit closer.
+    // The last try (a border that meets the river only by a spring, the mouth or a confluence)
+    // allows fords nearer those.
+    for (const g of every ? [gap / 3, 4, 0] : [gap]) {
+      const fits = g > 0 ? ok : (i: number): boolean => i >= 14 && i < p.length - 2 && !(inp.flags[p[i]!]! & FORD) && !nearOtherRiver(inp, river, p[i]!, 5);
+      for (let off = 0; off < run.len && pair.ford < 0; off++) {
+        const i = run.from + Math.floor(run.len / 2) + (off % 2 ? -1 : 1) * Math.ceil(off / 2);
+        if (i < run.from || i >= run.from + run.len || !fits(i) || chosen.some((c) => Math.abs(c - i) < Math.max(3, g))) continue;
+        if (addFord(inp, river, i)) {
+          chosen.push(i);
+          pair.ford = river.fords.length - 1;
+        }
       }
+      if (pair.ford >= 0) break;
     }
   }
   // At least `least`, spread along the river.
@@ -546,12 +553,12 @@ function placeFords(inp: CutInput, river: River, regionOf: Uint8Array): void {
 }
 
 /** Is tile t within a few tiles of another river's water (a confluence)? */
-function nearOtherRiver(inp: CutInput, river: River, t: number): boolean {
+function nearOtherRiver(inp: CutInput, river: River, t: number, r = 10): boolean {
   const { w, riverOf } = inp;
   const x = t % w;
   const y = Math.floor(t / w);
-  for (let dy = -10; dy <= 10; dy++) {
-    for (let dx = -10; dx <= 10; dx++) {
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;

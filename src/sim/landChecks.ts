@@ -134,8 +134,9 @@ export function landChecks(land: Land): string[] {
         }
       }
       if (!mtn) out.push('the main river does not rise by a mountain');
-      if (river.fords.length < LAND.fords[0] || river.fords.length > LAND.fords[1]) out.push(`main river has ${river.fords.length} fords (want ${LAND.fords[0]}–${LAND.fords[1]})`);
+      if (river.fords.length < LAND.fords[0] || (!LAND.fordEveryBorder && river.fords.length > LAND.fords[1])) out.push(`main river has ${river.fords.length} fords (want ${LAND.fords[0]}–${LAND.fords[1]})`);
     }
+    if (LAND.fordEveryBorder) for (const pair of river.pairs) if (pair.ford < 0) out.push(`river ${river.id}: no ford between regions ${pair.a} and ${pair.b}`);
     river.fords.forEach((f, i) => {
       const sides = new Set<number>();
       for (const t of f) {
