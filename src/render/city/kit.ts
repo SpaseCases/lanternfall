@@ -6,9 +6,11 @@ import type { Part } from '../props.ts';
 
 export const C = {
   // grim
-  STONE: 0x7c7f81,
-  STONE_D: 0x5c6063,
-  STONE_L: 0x989a9b,
+  // Round 3: a touch lighter and warmer (weathered limestone, not concrete), so wall faces
+  // show their courses instead of going black in shade.
+  STONE: 0x88857e,
+  STONE_D: 0x66635d,
+  STONE_L: 0xa6a298,
   MOSS: 0x56603f,
   SLATE: 0x414856,
   SLATE_D: 0x30353f,

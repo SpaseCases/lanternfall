@@ -13,18 +13,21 @@ export interface LookDef {
   kit: Kit;
   /** CSS pixels per game pixel; 0 = draw at full resolution. */
   pixel: number;
+  /** Pixel looks: colour steps per channel (fewer = a more limited palette). */
+  steps: number;
 }
 
 export const LOOKS: Record<LookName, LookDef> = {
-  lowpoly: { kit: 'smooth', pixel: 0 },
-  pixel: { kit: 'smooth', pixel: 4 },
-  'pixel-fine': { kit: 'smooth', pixel: 2.5 },
-  voxel: { kit: 'voxel', pixel: 0 },
+  lowpoly: { kit: 'smooth', pixel: 0, steps: 0 },
+  pixel: { kit: 'smooth', pixel: 4, steps: 14 },
+  // M3c: finer (2.5 → 2) and a softer palette (14 → 20 steps), on the owner's ask.
+  'pixel-fine': { kit: 'smooth', pixel: 2, steps: 20 },
+  voxel: { kit: 'voxel', pixel: 0, steps: 0 },
 };
 
 export interface PixelPass {
   /** Renders scene through the low-res target; returns the target's pixel count. */
-  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number): number;
+  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number, steps: number): number;
 }
 
 export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
@@ -41,7 +44,8 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       tDepth: { value: depth },
       texel: { value: new THREE.Vector2() },
       near: { value: 0.3 },
-      far: { value: 1200 },
+      far: { value: 1300 },
+      steps: { value: 14 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -53,13 +57,17 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       uniform vec2 texel;
       uniform float near;
       uniform float far;
+      uniform float steps;
       varying vec2 vUv;
       float lin(vec2 uv) {
         float z = texture2D(tDepth, uv).x * 2.0 - 1.0;
         return 2.0 * near * far / (far + near - z * (far - near));
       }
       void main() {
-        vec4 c = texture2D(tColor, vUv);
+        // The scene drew into a linear HDR target: tone map here, before the colour steps.
+        gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0);
+        #include <tonemapping_fragment>
+        vec3 c = gl_FragColor.rgb;
         // Outline only at depth breaks: a pixel clearly nearer than its neighbours' average.
         // (A slope changes depth steadily, so the average stays close and draws no line.)
         float d = lin(vUv);
@@ -67,8 +75,8 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
                           + lin(vUv + vec2(0.0, texel.y)) + lin(vUv - vec2(0.0, texel.y)));
         float edge = step(0.03 * d + 0.15, avg - d);
         // A few colour steps per channel (limited palette feel), in sRGB.
-        vec3 srgb = pow(max(c.rgb, 0.0), vec3(1.0 / 2.2));
-        srgb = floor(srgb * 14.0 + 0.5) / 14.0;
+        vec3 srgb = pow(max(c, 0.0), vec3(1.0 / 2.2));
+        srgb = floor(srgb * steps + 0.5) / steps;
         srgb *= mix(1.0, 0.62, edge);
         gl_FragColor = vec4(pow(srgb, vec3(2.2)), 1.0);
         #include <colorspace_fragment>
@@ -85,7 +93,7 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
   const size = new THREE.Vector2();
 
   return {
-    render(scene, camera, cssPerPixel) {
+    render(scene, camera, cssPerPixel, steps) {
       renderer.getSize(size); // CSS pixels
       const w = Math.max(1, Math.round(size.x / cssPerPixel));
       const h = Math.max(1, Math.round(size.y / cssPerPixel));
@@ -94,6 +102,7 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       const cam = camera as THREE.PerspectiveCamera;
       mat.uniforms.near!.value = cam.near;
       mat.uniforms.far!.value = cam.far;
+      mat.uniforms.steps!.value = steps;
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);

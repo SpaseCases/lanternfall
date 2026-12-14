@@ -3,12 +3,30 @@
 // three variants and a quarter turn from their id; walls are a post plus an arm toward every
 // wall, gate or tower neighbour; a gate turns to its wall run. Damage darkens a building
 // toward charred red. Lanterns and lit windows glow at night.
+// Round 2: the valley has knolls and dips, so each building stands level at the highest ground
+// under its footprint, on a stone footing that reaches down to the lowest (walls step with the
+// land, the way real curtain walls do).
 
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
+import { terrainHeight } from './city/terrain.ts';
+
+/** Highest and lowest ground (m) under a footprint, sampled at its corners, edges and middle. */
+export function footingSpan(x0: number, z0: number, size: number): [number, number] {
+  let hi = -Infinity;
+  let lo = Infinity;
+  for (let j = 0; j <= 2; j++) {
+    for (let i = 0; i <= 2; i++) {
+      const h = terrainHeight(x0 + (size * i) / 2, z0 + (size * j) / 2);
+      if (h > hi) hi = h;
+      if (h < lo) lo = h;
+    }
+  }
+  return [hi, lo];
+}
 
 const NAMES = Object.keys(MODELS) as ModelName[];
 const CHARRED = new THREE.Color(0x3a140c);
@@ -66,7 +84,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     capacity.set(name, cap);
     return mesh;
   };
-  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : 64);
+  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : k === 'wallPier' ? 128 : 64);
+
+  // Stone footings: one unit box, scaled per building.
+  const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), 1024);
+  footings.castShadow = true;
+  footings.receiveShadow = true;
+  footings.frustumCulled = false;
+  footings.count = 0;
+  scene.add(footings);
 
   const lanternGeo = new THREE.BoxGeometry(0.22, 0.28, 0.22);
   const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 1 });
@@ -90,8 +116,11 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
+    let y = 0;
+    let nf = 0;
+    const fm = new THREE.Matrix4();
     const put = (model: ModelName, b: Building, cx: number, cz: number, ry: number): void => {
-      const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, 0, cz);
+      const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, y, cz);
       placed.push({ model, matrix: m, building: b });
       for (const l of MODELS[model].lights ?? []) lights.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
     };
@@ -100,6 +129,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const cx = b.x * TILE + size / 2;
       const cz = b.y * TILE + size / 2;
       const turn = ((b.id * 2654435761) >>> 0) % 4;
+      const [hi, lo] = footingSpan(b.x * TILE, b.y * TILE, size);
+      y = hi;
+      // A footing under every building that stands on a slope (and always under the big ones).
+      if (nf < 1024 && (hi - lo > 0.06 || size > TILE)) {
+        const w = DEFENCE.has(b.kind) ? size * 0.82 : size * 0.94;
+        fm.makeScale(w, hi - lo + 0.4, w).setPosition(cx, lo - 0.35, cz);
+        footings.setMatrixAt(nf++, fm);
+      }
       switch (b.kind) {
         case 'house':
           put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
@@ -120,6 +157,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'wall':
         case 'tower': {
           put(b.kind === 'wall' ? 'wallCore' : 'tower', b, cx, cz, 0);
+          // A wall that turns, ends or meets another gets a pier over its post (round 3).
+          if (b.kind === 'wall') {
+            const e = !!at(b.x + 1, b.y), w = !!at(b.x - 1, b.y), n = !!at(b.x, b.y - 1), so = !!at(b.x, b.y + 1);
+            const straight = (e && w && !n && !so) || (n && so && !e && !w);
+            if (!straight) put('wallPier', b, cx, cz, 0);
+          }
           for (const [dx, dy, ry] of DIRS) {
             const n = at(b.x + dx, b.y + dy);
             if (!n) continue;
@@ -147,6 +190,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       mesh.count = idx.get(k) ?? 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
+    footings.count = nf;
+    footings.instanceMatrix.needsUpdate = true;
     const lm = new THREE.Matrix4();
     lanterns.count = Math.min(lights.length, 1024);
     for (let i = 0; i < lanterns.count; i++) lanterns.setMatrixAt(i, lm.makeTranslation(lights[i]!.x, lights[i]!.y, lights[i]!.z));

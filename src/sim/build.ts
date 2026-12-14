@@ -2,6 +2,7 @@
 
 import { BUILDINGS, REFUND, type BuildableKind } from './config.ts';
 import { buildingAt, inGrid, lineTiles, tileIndex } from './grid.ts';
+import { removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 
@@ -69,7 +70,9 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
 
 export function demolish(s: SimState, x: number, y: number): boolean {
   const b = buildingAt(s, x, y);
-  if (!b || b.kind === 'keep') return false;
+  // No building here: take up a road tile, if there is one.
+  if (!b) return inGrid(x, y) && removeRoad(s, tileIndex(x, y));
+  if (b.kind === 'keep') return false;
   const def = BUILDINGS[b.kind];
   s.wood += Math.floor(def.wood * REFUND);
   s.stone += Math.floor(def.stone * REFUND);

@@ -27,7 +27,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
 - `node tools/bake-characters.ts [--only=raider]`: bakes the Quaternius cast (needs `reference/packs/quaternius/`, gitignored) into `public/units/*.bin`, low-poly and voxel; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
-- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
@@ -47,26 +47,32 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/units.ts` | Villager, raider and ram brains (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings), job assignment |
 | `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s) |
 | `src/sim/crowd.ts` | Spatial-hash crowding: raiders push apart, rams push raiders |
-| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`) |
+| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`) |
+| `src/sim/roads.ts` | Roads: `roadMask`, `isRoad`, `roadPlan` (drag line minus buildings), `buildRoad` (free), `removeRoad`, `clearRoads` (a building replaces road) |
 | `src/sim/combat.ts` | Building damage, towers, arrows |
 | `src/sim/raids.ts` | The raid schedule and spawning a band at an edge |
 | `src/sim/clock.ts`, `grid.ts`, `rng.ts`, `hash.ts` | Time of day and season; tile helpers; seeded random; state hash |
 | `src/sim/town.ts` | The scripted test town, and M2's siege layouts (closed, gap, double ring), for tests and tools |
 | `src/main.ts` | Wires sim, loop, renderer, camera, build tool, HUD; the dev hook |
-| `src/render/scene.ts` | Renderer, sun and moon by the clock, ground by season, forest, build grid lines |
-| `src/render/townView.ts`, `unitView.ts` | Buildings (one InstancedMesh per city model: house variants and turns, wall arms toward neighbours, gate turned to its run, night lanterns) and units as InstancedMeshes; villagers and raiders as animated crowds, render-only `extras` (knights); units interpolated between ticks |
+| `src/render/scene.ts` | Renderer (ACES), sun and moon, sky dome and haze by the clock, valley floor, terrain and forest by season, build grid lines |
+| `src/render/townView.ts`, `unitView.ts` | Buildings (one InstancedMesh per city model, standing on stone footings over the land: house variants and turns, wall arms toward neighbours, gate turned to its run, night lanterns) and units as InstancedMeshes; villagers and raiders as animated crowds, render-only `extras` (knights); units interpolated between ticks |
 | `src/render/crowd.ts` | Reads baked character files; GPU skinning from a bone texture per instance (clip + start time in one vec4) |
 | `src/render/props.ts` | Parts-as-data geometry (box, cyl with taper, cone, roof, ico blob), built low-poly or as voxels |
-| `src/render/city/kit.ts`, `buildings.ts` | The city kit: palette, part helpers, small props (barrels, crates, fences, lantern posts); every building model (keep, wall core and arm, gate, tower, 3 houses, woodcutter, quarry) |
-| `src/render/city/nature.ts`, `ground.ts` | Pines, oaks, stumps, rocks, grass tufts; the ground texture (season grass, worn paths) and tuft and rock placement, repainted on a grid or season change |
-| `src/render/look.ts`, `gpuTimer.ts` | The four looks, the pixel pass (low-res target, colour steps, depth outlines), night glow sprites; GPU timer query |
+| `src/render/city/kit.ts`, `buildings.ts` | The city kit: palette, part helpers, small props (barrels, crates, fences, lantern posts); every building model (keep, wall core, arm and pier, gate, tower, 4 houses, woodcutter, quarry) |
+| `src/render/city/nature.ts`, `ground.ts` | Pines, oaks, stumps, rocks, grass tufts, wildflowers, ferns, bushes, far trees, snow caps; the ground texture (season grass, meadow patches, worn paths) and tuft and rock placement, repainted when a path end or the season changes |
+| `src/render/city/terrain.ts` | M3c: the land as pure functions of x, z (`valleyRelief`, `terrainHeight`, `forestDensity`, `rockiness`, `meadowDry`, value and eroded noise from `hash2`), `groundAt` (1 m height table), season grass palette, the terrain mesh |
+| `src/render/city/forest.ts` | M3c: five tree kinds (pine, spruce, oak, birch, snag) in stands, near and far woods, valley groves, bushes, ferns and boulders; `update` clears what's under buildings, roads and worn paths (render-only); round 3: season palettes per instance (`PAL`), autumn leaf drop, winter snow meshes |
+| `src/render/city/wind.ts` | Round 3: `sway(material, amp)` vertex-shader wind for leaves and grass; `tickWind(seconds)` once a frame |
+| `src/render/look.ts`, `gpuTimer.ts` | The four looks (pixel size and colour steps each), the pixel pass (low-res linear target, filmic tone map, colour steps, depth outlines), night glow sprites; GPU timer query |
 | `tools/bake-characters.ts` | The cast (parts, colour ramps, gear) and bake runner; `--only=name`, `--kaykit` |
 | `tools/bake/` | `gltf.ts` (glTF/GLB, PNG, poses, clips), `crowdFile.ts` (format, voxelizer), `quaternius.ts` (parts → bind space, weld and simplify, retarget, skin check), `gear.ts` (code-built axe, hatchet, sword, shield, helm), `kaykit.ts` (M3 route) |
+| `tools/terrain-preview.ts` | M3c: software height-field views of the land (no browser), before/after, into `milestones/3c-terrain-preview/` |
 | `tools/inspect-gltf.ts`, `tools/make-picker.ts` | Print a glTF's meshes, joints, clips; inline a shot folder's images into a self-contained `picker.html` |
 | `src/game/camera.ts`, `buildTool.ts`, `keys.ts` | Overhead camera; build tools and ghosts; held keys |
 | `src/core/` | Fixed-tick loop, settings, storage, right-drag orbit (copied from Park Laps) |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |
 | `test/sim.test.ts` | All sim tests, including the purity scan |
+| `test/terrain.test.ts` | M3c terrain: gentle valley relief, edge band, far heights, purity, groves clear of the keep |
 | `tools/headless-raid.ts` | Headless raid runner over seeds |
 | `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing |
 

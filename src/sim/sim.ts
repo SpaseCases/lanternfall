@@ -9,6 +9,7 @@ import { addVillager, emit } from './state.ts';
 import type { Command, SimState, UnitInput } from './types.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
+import { buildRoad } from './roads.ts';
 import { IDLE, applyInput, assignJobs, ramBrain, raiderBrain, villagerBrain } from './units.ts';
 
 export function housingCap(s: SimState): number {
@@ -27,6 +28,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Map<nu
     switch (c.t) {
       case 'build': build(s, c.kind, c.x, c.y); break;
       case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1); break;
+      case 'road': buildRoad(s, c.x0, c.y0, c.x1, c.y1); break;
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));

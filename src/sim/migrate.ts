@@ -30,6 +30,8 @@ const STEPS: Record<number, Step> = {
     out.buildings = (s.buildings as Obj[]).map((b) => insertAfter(b, 'cooldown', 'pathHp', b.hp));
     return out;
   },
+  // v2 → v3 (M3c round 2): roads, a sorted list of tile indices, and their revision counter.
+  2: (s) => insertAfter(insertAfter(s, 'pathRev', 'roads', []), 'roads', 'roadRev', 0),
 };
 
 /** Migrates a parsed save and returns it as the current state shape (the input may be changed too). */

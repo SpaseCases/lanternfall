@@ -2,10 +2,11 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, BUILDINGS, CROWD, DT, JOBS, RAIDER, RAM, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
+import { BREACH_SPREAD, BUILDINGS, CROWD, DT, JOBS, RAIDER, RAM, ROAD, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
+import { isRoad } from './roads.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
@@ -210,7 +211,8 @@ function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boole
 
 /** The one place a unit moves and attacks, whoever drives it. */
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
-  const speed = SPEED[u.kind];
+  // Villagers walk faster on a road (raiders and rams don't care).
+  const speed = u.kind === 'villager' && isRoad(s, tileOf(u)) ? SPEED.villager * ROAD.villagerSpeed : SPEED[u.kind];
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);

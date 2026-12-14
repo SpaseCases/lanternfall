@@ -1,16 +1,23 @@
-// Build mode: pick a tool (1-7 or the build bar), see a green or red ghost
+// Build mode: pick a tool (1-8 or the build bar), see a green or red ghost
 // on the grid, left-click to place. Walls: hold the left button and drag a
 // line. Gates go onto a wall segment. Esc puts the tool down. It only ever
 // queues commands; the sim decides what actually gets built.
+// Round 2: roads (drag a line, like a wall), and the land: the mouse picks the ground under it
+// and ghosts sit on it.
 
 import * as THREE from 'three';
 import { BUILDINGS, TILE, type BuildableKind } from '../sim/config.ts';
 import { buildProblem, wallPlan } from '../sim/build.ts';
-import { buildingAt, inGrid, tileOfMetres } from '../sim/grid.ts';
+import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
+import { isRoad, roadPlan } from '../sim/roads.ts';
+import { groundAt } from '../render/city/terrain.ts';
+import { footingSpan } from '../render/townView.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
-export type Tool = BuildableKind | 'demolish';
-export const TOOLS: Tool[] = ['house', 'woodcutter', 'quarry', 'wall', 'gate', 'tower', 'demolish'];
+export type Tool = BuildableKind | 'road' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'woodcutter', 'quarry', 'wall', 'gate', 'tower', 'road', 'demolish'];
+/** Tools you drag out as a line. */
+const LINE_TOOLS = new Set<Tool>(['wall', 'road']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -56,19 +63,20 @@ export class BuildTool {
       if (e.button !== 0 || !this.tool) return;
       this.pick();
       if (!this.hover) return;
-      if (this.tool === 'wall') {
+      if (LINE_TOOLS.has(this.tool)) {
         this.dragStart = this.hover;
         el.setPointerCapture(e.pointerId);
         return;
       }
       const [x, y] = this.anchor(this.hover);
-      this.queue(this.tool === 'demolish' ? { t: 'demolish', x: this.hover[0], y: this.hover[1] } : { t: 'build', kind: this.tool, x, y });
+      if (this.tool === 'demolish') this.queue({ t: 'demolish', x: this.hover[0], y: this.hover[1] });
+      else if (this.tool !== 'road') this.queue({ t: 'build', kind: this.tool, x, y });
     });
     el.addEventListener('pointerup', (e) => {
       if (e.button !== 0 || !this.dragStart) return;
       this.pick();
       const end = this.hover ?? this.dragStart;
-      this.queue({ t: 'wall', x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] });
+      this.queue({ t: this.tool === 'road' ? 'road' : 'wall', x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] });
       this.dragStart = null;
     });
   }
@@ -81,7 +89,7 @@ export class BuildTool {
 
   /** A footprint's corner tile, centred on the hovered tile. */
   private anchor([x, y]: [number, number]): [number, number] {
-    if (!this.tool || this.tool === 'demolish') return [x, y];
+    if (!this.tool || this.tool === 'demolish' || this.tool === 'road') return [x, y];
     const s = BUILDINGS[this.tool].size;
     const off = Math.floor((s - 1) / 2);
     return [x - off, y - off];
@@ -91,7 +99,14 @@ export class BuildTool {
     this.hover = null;
     if (!this.mouseIn) return;
     this.ray.setFromCamera(this.mouse, this.camera);
-    if (!this.ray.ray.intersectPlane(this.plane, this.hit)) return;
+    // Meet the land: intersect a level plane, move it to the ground found there, repeat.
+    this.plane.constant = 0;
+    for (let i = 0; i < 6; i++) {
+      if (!this.ray.ray.intersectPlane(this.plane, this.hit)) return;
+      const h = groundAt(this.hit.x, this.hit.z);
+      if (Math.abs(h + this.plane.constant) < 0.01) break;
+      this.plane.constant = -h;
+    }
     const tx = Math.floor(this.hit.x / TILE);
     const ty = Math.floor(this.hit.z / TILE);
     if (inGrid(tx, ty)) this.hover = [tileOfMetres(this.hit.x), tileOfMetres(this.hit.z)];
@@ -104,22 +119,25 @@ export class BuildTool {
     this.ghost.visible = false;
     this.wallGhost.count = 0;
     if (!this.tool || !this.hover) return;
-    if (this.tool === 'wall') {
+    if (LINE_TOOLS.has(this.tool)) {
+      const road = this.tool === 'road';
       const from = this.dragStart ?? this.hover;
-      const plan = wallPlan(s, from[0], from[1], this.hover[0], this.hover[1]);
+      const plan = road ? roadPlan(s, from[0], from[1], this.hover[0], this.hover[1]) : wallPlan(s, from[0], from[1], this.hover[0], this.hover[1]);
       let wood = s.wood;
       const m = new THREE.Matrix4();
       let n = 0;
+      // A road ghost is a flat slab on the ground; a wall's a block.
+      const sy = road ? 0.06 : 1;
       for (const [x, y] of plan) {
         if (n >= 256) break;
-        m.makeTranslation((x + 0.5) * TILE, 0, (y + 0.5) * TILE);
+        m.makeScale(1, sy, 1).setPosition((x + 0.5) * TILE, footingSpan(x * TILE, y * TILE, TILE)[0], (y + 0.5) * TILE);
         this.wallGhost.setMatrixAt(n, m);
-        const ok = wood >= BUILDINGS.wall.wood;
-        wood -= BUILDINGS.wall.wood;
+        const ok = road || wood >= BUILDINGS.wall.wood;
+        if (!road) wood -= BUILDINGS.wall.wood;
         this.wallGhost.setColorAt(n++, ok ? OK : BAD);
       }
       if (n === 0) {
-        m.makeTranslation((this.hover[0] + 0.5) * TILE, 0, (this.hover[1] + 0.5) * TILE);
+        m.makeScale(1, sy, 1).setPosition((this.hover[0] + 0.5) * TILE, footingSpan(this.hover[0] * TILE, this.hover[1] * TILE, TILE)[0], (this.hover[1] + 0.5) * TILE);
         this.wallGhost.setMatrixAt(0, m);
         this.wallGhost.setColorAt(0, BAD);
         n = 1;
@@ -131,8 +149,16 @@ export class BuildTool {
     }
     if (this.tool === 'demolish') {
       const b = buildingAt(s, this.hover[0], this.hover[1]);
+      if (!b && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
+        this.placeGhost(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
+        return;
+      }
       if (!b || b.kind === 'keep') return;
       this.placeGhost(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
+      return;
+    }
+    if (this.tool === 'road') {
+      this.placeGhost(this.hover[0], this.hover[1], 1, 0.08, OK, 0.45);
       return;
     }
     const [x, y] = this.anchor(this.hover);
@@ -144,7 +170,7 @@ export class BuildTool {
   private placeGhost(x: number, y: number, size: number, h: number, color: THREE.Color, opacity: number): void {
     const w = size * TILE;
     this.ghost.scale.set(w * 0.98, h, w * 0.98);
-    this.ghost.position.set(x * TILE + w / 2, 0.02, y * TILE + w / 2);
+    this.ghost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);
     this.ghostMat.color.copy(color);
     this.ghostMat.opacity = opacity;
     this.ghost.visible = true;

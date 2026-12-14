@@ -5,6 +5,7 @@
 import type * as THREE from 'three';
 import { PointerOrbit } from '../core/pointerOrbit.ts';
 import type { Settings } from '../core/settings.ts';
+import { terrainHeight } from '../render/city/terrain.ts';
 import { SPAN } from '../render/scene.ts';
 import type { Keys } from './keys.ts';
 
@@ -99,7 +100,9 @@ export class OverheadCamera {
     const lookY = Math.max(0, 1.6 - this.dist * 0.04);
     const c = this.camera;
     c.position.set(this.tx + this.dist * cp * Math.sin(this.yaw), lookY + this.dist * Math.sin(this.pitch), this.tz + this.dist * cp * Math.cos(this.yaw));
-    if (c.position.y < 1.2) c.position.y = 1.2;
+    // Never inside the hills beyond the valley (M3c terrain).
+    const floorY = Math.max(1.2, terrainHeight(c.position.x, c.position.z) + 2.5);
+    if (c.position.y < floorY) c.position.y = floorY;
     c.lookAt(this.tx, lookY, this.tz);
   }
 }

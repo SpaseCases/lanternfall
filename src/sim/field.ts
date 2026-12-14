@@ -7,7 +7,8 @@
 // fields are re-costed when `gridRev` (a building appeared or went: a breach
 // rebuilds at once) or `pathRev` (hp re-read, at most every 0.5 s) changes.
 
-import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
+import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, ROAD, STEP_COST, TICK_HZ, TILE } from './config.ts';
+import { roadMask } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
 
@@ -142,6 +143,8 @@ interface Cache {
   raider: FlowField | null;
   ram: FlowField | null;
   villager: Map<number, FlowField>;
+  /** Villager fields read roads too; they're dropped when roadRev moves. */
+  roadRev: number;
 }
 const caches = new WeakMap<SimState, Cache>();
 /** Field builds since load, for tools that time them. */
@@ -152,12 +155,16 @@ function cacheOf(s: SimState): Cache {
   if (!c || c.gridRev !== s.gridRev) {
     const solid = new Uint8Array(GRID * GRID);
     for (let t = 0; t < solid.length; t++) solid[t] = s.grid[t]! !== 0 ? 1 : 0;
-    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, villager: new Map() };
+    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, villager: new Map(), roadRev: s.roadRev };
     caches.set(s, c);
   } else if (c.pathRev !== s.pathRev) {
     c.pathRev = s.pathRev;
     c.raider = null;
     c.ram = null;
+  }
+  if (c.roadRev !== s.roadRev) {
+    c.roadRev = s.roadRev;
+    c.villager = new Map();
   }
   return c;
 }
@@ -215,17 +222,18 @@ export function ramField(s: SimState): FlowField | null {
   return c.ram;
 }
 
-/** Villagers walk on open tiles and through gates to a target building. */
+/** Villagers walk on open tiles and through gates to a target building, preferring roads. */
 export function villagerField(s: SimState, target: Building): FlowField {
   const c = cacheOf(s);
   const hit = c.villager.get(target.id);
   if (hit) return hit;
   const cost = new Float64Array(GRID * GRID);
   const solid = new Uint8Array(GRID * GRID);
+  const road = roadMask(s);
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
     const pass = id === 0 || id === target.id || c.byId.get(id)?.kind === 'gate';
-    cost[t] = pass ? STEP_COST : -1;
+    cost[t] = pass ? (road[t] ? ROAD.stepCost : STEP_COST) : -1;
     solid[t] = pass ? 0 : 1;
   }
   const f = buildFlow(GRID, footprint(target), cost, solid);

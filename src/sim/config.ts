@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -51,6 +51,15 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
 /** What the player can place (the keep is there from the start). */
 export const BUILDABLE = ['house', 'woodcutter', 'quarry', 'wall', 'gate', 'tower'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
+
+/**
+ * Roads (M3c round 2, owner's ask): free, dragged like a wall, never block anyone. Villagers
+ * walk faster on them and their paths prefer them; raiders and rams ignore them. A building
+ * placed over a road replaces those road tiles.
+ */
+/** Roads: villagers walk faster on them, and a road step costs their pathing far less than open
+ *  ground (3 vs STEP_COST 10), so they go out of their way to use one and leave it near the end. */
+export const ROAD = { villagerSpeed: 1.4, stepCost: 3 };
 
 /** Share of the cost given back on demolish. */
 export const REFUND = 0.5;

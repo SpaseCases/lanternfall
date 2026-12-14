@@ -96,6 +96,10 @@ export interface SimState {
   gridRev: number;
   /** Bumped when building hp is re-read into `pathHp`, so path fields re-cost. */
   pathRev: number;
+  /** Road tiles (M3c round 2): tile indices, sorted ascending, no repeats. */
+  roads: number[];
+  /** Bumped whenever a road tile appears or goes. */
+  roadRev: number;
   wood: number;
   stone: number;
   buildings: Building[];
@@ -115,6 +119,7 @@ export interface SimState {
 export type Command =
   | { t: 'build'; kind: BuildableKind; x: number; y: number }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'road'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'demolish'; x: number; y: number }
   | { t: 'raid'; size: number; edge?: number; rams?: number }
   | { t: 'unit'; id: number; input: UnitInput };

@@ -73,3 +73,25 @@ Owner's instruction: "Download the necissary stuff yourself. Build the city itse
 - **City:** every building is parts-as-data in `src/render/city/` (no downloaded models), one InstancedMesh per model. Houses pick one of three variants and a quarter turn from their id, walls are a post plus an arm toward each wall, gate or tower neighbour, and a gate turns to its wall run. Palette: warm plaster, timber, thatch and red tile for homes; cold grey stone and slate for the keep, walls and towers.
 - **Ground and forest:** the ground texture (4 texels a tile) carries the season's grass and dirt paths worn from every home, work site and gate to the keep's door, plus a road out of each gate. Pines, oaks (bare in winter) and stumps outside the valley; tufts and rocks kept off buildings and paths. Tufts have up-facing normals and write no depth, so the pixel looks don't outline them into speckle. Everything is render-only and hash-placed, so the sim and its hashes are untouched.
 - **Night lift:** the night ambient light went from 0.85 to 1.05, cooler and a little brighter (from QA: dark walls and dark cloaks went fully black).
+
+## 2026-12-14 · M3c (Duet): filmic light, eroded hills, woods by density, a baked torch-bearer
+Owner's asks: "slightly less pixilated", "fix the torches in hand thing", "enviroment to be more realistic like manner lords", and on the build: "Make the new terrain much more realisitc".
+- **Pixels:** pixel-fine 2 CSS px and 20 colour steps (per-look `steps`). Chunky pixel unchanged.
+- **Light:** ACES filmic at exposure 0.9, fitted so mid-tones (0.1–0.4 linear) come out about as before and highlights roll off. The curve darkens the deepest tones, so night hemisphere and moon went up rather than touching silhouettes.
+- **Terrain:** derivative-damped ("eroded") fractal noise instead of plain fBm plus ridged noise: the first try (plain fBm and ridged noise) looked crinkled from above; the eroded noise gives smooth slopes, broad valleys and sharper crests. Relief grows with distance so the town's surroundings are gentle and the skyline has ridges. All pure functions of x, z on `hash2`, shared by the mesh, tree placement, ground colour and the camera clamp.
+- **Woods:** two tiers: near full models with shadows, far one-mesh trees without, so 2,000 trees cost about the same shadow pass as M3b's 760.
+- **Torch:** a baked `raider-torch` variant with the left arm pinned, as planned on the PC. The bake needs the Quaternius packs, which the cloud can't fetch, so the renderer falls back to M3b's loose torch box until `raider-torch.bin` exists.
+
+
+## 2026-12-14 · M3c round 2 (Duet): relief without a sim height map, roads in the sim, clearing in the renderer
+Owner's asks: no flat build plate, trees cleared as the town grows, roads, hills and valleys, groves, plains, rock areas, several tree kinds; villagers prefer roads. Workers, resource nodes, storehouses and carts went to M5 (and node placement to M6).
+- **Relief is render-only.** The valley rolls by a few metres but the sim grid stays flat, so flow fields, raid results and saves don't change. Slopes are kept gentle (max 0.32 per m) so anything can be built anywhere; buildings stand at the highest ground under them on a stone footing. A sim height map (slope costs, height advantage for archers) can come later if the design wants it.
+- **Roads are sim state** (save v3), because pathing and speed depend on them. They're free and block nobody; villagers cost a road step at 3 against 10, so they detour onto roads. Raiders ignore them, so raid balance is untouched.
+- **Clearing is render-only for now**: trees aren't sim objects until M5's resource nodes, so the cleared set lives in the renderer and resets on reload. M5 moves trees into the sim and clearing with them.
+
+
+## 2026-12-14 · M3c round 3 (Duet): seasons by instance colour, wind in the vertex shader
+Owner's asks: better houses and walls, trees that change with the seasons, and more detailed trees and grass ("think Manor Lords").
+- **Season colours are per instance**, not per material: each crown, bush and fern picks a colour from a weighted season palette by a hash of where it stands, so a wood turns patchily in autumn instead of all at once. Autumn's early-bare crowns are shrunk to nothing rather than coloured, and snow is a second mesh that copies the conifer crowns' matrices in winter, so no geometry is rebuilt on a season change.
+- **Wind is a vertex shader patch** (`wind.ts`): a shared time uniform, a phase from each instance's position, sway growing with height. No CPU per frame, no change to instancing. Shadows don't sway.
+- **Detail went where the camera is:** layered crowns, grass clumps, flowers and ferns in drifts, wall piers at corners, more house parts. The far woods stay one-mesh trees. The new triangles are listed in `milestones/3c-polish.md` with the order to cut them if the Neo bench is over budget.

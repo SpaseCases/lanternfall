@@ -52,6 +52,18 @@ export const CAST: QuaterniusBake[] = [
     gear: [{ kind: 'axe', joint: 'hand_r' }],
   },
   {
+    // M3c: a raider carrying a torch in the left fist (arm pinned raised); drawn at night for
+    // every third raider. Same parts as the raider.
+    name: 'raider-torch',
+    skeleton: RANGER,
+    parts: [],
+    gear: [
+      { kind: 'axe', joint: 'hand_r' },
+      { kind: 'torch', joint: 'hand_l' },
+    ],
+    pinArm: 'torch',
+  },
+  {
     name: 'knight',
     skeleton: RANGER,
     parts: [
@@ -88,6 +100,9 @@ export const CAST: QuaterniusBake[] = [
   },
 ];
 
+// The torch-bearer wears the raider's parts.
+CAST.find((b) => b.name === 'raider-torch')!.parts = CAST.find((b) => b.name === 'raider')!.parts;
+
 // ---------- run ----------
 
 await MeshoptSimplifier.ready;
@@ -99,7 +114,7 @@ function write(name: string, baked: Baked): string {
   const size = writeCrowdFile(path.join(OUT, `${name}.bin`), baked);
   const vox = voxelize(baked);
   const vs = writeCrowdFile(path.join(OUT, `${name}-voxel.bin`), vox);
-  return `${name.padEnd(9)} ${baked.positions.length / 3} verts, ${baked.index.length / 3} tris, ${baked.boneCount} bones, ${baked.frames.length / 12 / baked.boneCount} frames, ${(size / 1024).toFixed(0)} KB | voxel ${vox.index.length / 3} tris, ${(vs / 1024).toFixed(0)} KB`;
+  return `${name.padEnd(12)} ${baked.positions.length / 3} verts, ${baked.index.length / 3} tris, ${baked.boneCount} bones, ${baked.frames.length / 12 / baked.boneCount} frames, ${(size / 1024).toFixed(0)} KB | voxel ${vox.index.length / 3} tris, ${(vs / 1024).toFixed(0)} KB`;
 }
 
 if (kaykit) {
@@ -111,6 +126,7 @@ if (kaykit) {
     const r = bakeQuaternius(b);
     console.log(write(b.name, r.baked));
     console.log(`  parts: ${r.parts.map((p) => `${p.node.replace(/^Male_(Ranger|Peasant)_/, '')} ${p.from}→${p.to}`).join(', ')}`);
+    if (r.torchTip) console.log(`  torch tip (model space, run + chop average): [${r.torchTip.join(', ')}]  → TORCH_TIP in src/render/unitView.ts`);
     console.log(`  skin check (2 vs 4 influences, 3 frames per clip): median ${r.skinCheck.medianCm.toFixed(2)} cm, max ${r.skinCheck.maxCm.toFixed(2)} cm (${r.skinCheck.worstClip})`);
   }
 }
