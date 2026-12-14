@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
-import { createViewModel, TWIST, UPPER, WRIST } from '../src/render/general/viewModel.ts';
+import { createViewModel, SWORD_WRIST, TWIST, UPPER, WRIST } from '../src/render/general/viewModel.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -232,8 +232,10 @@ function checkFrame(vm: VM, w: 'sword' | 'axe' | 'bow', label: string): void {
   const eps = 1e-3;
   for (const [side, fist] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
     const { flex, tilt } = wrist(vm, side, fist);
-    assert.ok(Math.abs(flex) <= WRIST.flex + eps, `${label}: ${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
-    assert.ok(tilt <= WRIST.down + eps && -tilt <= WRIST.up + eps, `${label}: ${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
+    // Round 3: the sword hand keeps a few degrees inside the wrist's limit.
+    const lim = w === 'sword' && side === 'r' ? SWORD_WRIST : WRIST;
+    assert.ok(Math.abs(flex) <= lim.flex + eps, `${label}: ${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
+    assert.ok(tilt <= lim.down + eps && -tilt <= lim.up + eps, `${label}: ${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
     // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
     assert.ok(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08, `${label}: ${side} upper arm stretched`);
     // Round 3: the forearm can only turn so far palm down or palm up.

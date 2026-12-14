@@ -106,6 +106,14 @@ with your left hand but pulling it back with your right. Also work on the arrow 
   blade's middle inside 85% of the view; the bow in the left hand, drawn with the right. With
   round 2's code the turn and near-plane checks fail on exactly what Case flagged.
 
+### Round 3b (Dec 14, Case: "It's so close. In the first bow photo it is pointing to the left not center, and the wrist on the sword is just a little too far")
+- **Sword wrist:** the sword hand now bends at most 37° toward the back or palm and 43° toward the
+  little finger (`SWORD_WRIST`, was the full `WRIST` 49° / 60°), measured from the wrist point
+  behind the palm, the same place the test measures. Stroke keys retuned to the new limit: still
+  no clipping, edge leading, strike in view, nothing cut by the near plane.
+- **Bow at rest:** `BOW_LOW_TURN` turns the low-ready bow so the nocked arrow points straight at
+  the middle of the view (it pointed left), bow still upright.
+
 ## Left for the PC
 - In the browser (preview build): take the general (F), try 1 2 3, swing both combos with the
   sword and the axe, block with each, draw and loose the bow. Does it read right at Neo size?

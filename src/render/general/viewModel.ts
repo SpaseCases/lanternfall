@@ -149,6 +149,11 @@ function wristOf(r: number, out: THREE.Vector3): THREE.Vector3 {
  * finger). A hammer grip sits with the forearm a little below the hand.
  */
 export const WRIST = { flex: 0.85, up: 0.25, down: 1.05 } as const;
+/**
+ * Round 3 (owner: "the wrist on the sword is just a little too far"): the sword hand bends less
+ * than the wrist can at its very limit: 37° toward the back or palm, 43° toward the little finger.
+ */
+export const SWORD_WRIST = { flex: 0.65, up: 0.22, down: 0.75 } as const;
 
 /** A pose by Euler angles (the shield hand): position in camera space and rotation (XYZ, radians). */
 type Pose = [number, number, number, number, number, number];
@@ -172,8 +177,8 @@ const AXE_REST: Key = { p: [0.24, -0.3, -0.6], b: [0.05, 1, 0.45] };
  */
 export const SWINGS: Record<'sword' | 'axe', [Key, Key, Key][]> = {
   sword: [
-    [{ p: [0.43, -0.27, -0.55], b: [0.15, 0.47, 0.15] }, { p: [-0.26, -0.31, -0.6], b: [-0.54, 0.49, -0.46] }, { p: [0.0, -0.4, -0.8], b: [-1, 0.06, -1] }],
-    [{ p: [-0.05, -0.19, -0.56], b: [-0.71, 0.45, 0.33] }, { p: [0.31, -0.37, -0.73], b: [-0.08, 0.29, -0.81] }, { p: [0.54, -0.38, -0.76], b: [-0.09, -0.36, -0.89] }],
+    [{ p: [0.28, -0.23, -0.49], b: [0.15, 0.26, 0.2] }, { p: [-0.28, -0.23, -0.67], b: [-0.38, 0.46, -0.44] }, { p: [-0.04, -0.45, -0.8], b: [-1, 0.35, -0.98] }],
+    [{ p: [-0.06, -0.12, -0.58], b: [-0.3, 0.82, 0.41] }, { p: [0.32, -0.39, -0.77], b: [-0.51, 0.35, -0.62] }, { p: [0.53, -0.39, -0.78], b: [-0.33, -0.28, -0.56] }],
   ],
   axe: [
     [{ p: [0.3, -0.05, -0.44], b: [0.58, 0.68, 0.45] }, { p: [0.1, -0.25, -0.73], b: [0.14, 0.89, -0.44] }, { p: [-0.03, -0.52, -0.67], b: [0.13, 0.64, -0.76] }],
@@ -185,13 +190,13 @@ export const SWINGS: Record<'sword' | 'axe', [Key, Key, Key][]> = {
  * each stroke's keys. Each is set so the back of the fist faces square off the cut (the blade
  * sweeps flat in its edge's plane) and stays well inside `TWIST`; the arm turns smoothly between.
  */
-export const SWORD_TWIST = { rest: -0.61, strokes: [[-1.4, -1.4, -1.23], [1.25, 1.4, 1.18]] as [number, number, number][] };
+export const SWORD_TWIST = { rest: -0.69, strokes: [[-1.01, -1.02, -1.22], [0.73, 1.02, 1.05]] as [number, number, number][] };
 /** Where the sword arm's elbow points (round the shoulder-to-fist line) at rest and at each key. */
 export const SWORD_POLE: { rest: [number, number, number]; strokes: [number, number, number][][] } = {
-  rest: [0.6, -0.79, -0.53],
+  rest: [0.6, -0.75, -0.27],
   strokes: [
-    [[1, -0.37, -0.56], [1, -0.04, 0.27], [0.42, 0.59, -0.93]],
-    [[-0.06, -1, 0.27], [-0.53, -0.69, 0.35], [0.52, -0.98, 1]],
+    [[0.68, -0.78, -0.22], [1, 0.08, -0.09], [0.3, 1, -0.27]],
+    [[-0.12, -0.5, 0.14], [-0.39, -1, 0.08], [0.4, -1, 0.37]],
   ],
 };
 /** The axe's guard: the haft across the body, head to the right, both hands on it. */
@@ -207,9 +212,13 @@ const AXE_FORWARD = 1;
  * bow is all but upright (a slight cant, top to the left), aimed from the anchor through the fist.
  */
 const BOW_AT = new THREE.Vector3(-0.1, -0.2, -0.74);
-/** Between draws the bow rests lower and to the left, its top tipped ahead, so the bow fist shows beside the drawing hand. */
+/**
+ * Between draws the bow rests lower and to the left, the bow fist beside the drawing hand, turned so
+ * the nocked arrow points straight ahead at the middle of the view (owner: "pointing to the left
+ * not center").
+ */
 export const BOW_LOW = new THREE.Vector3(-0.16, -0.36, -0.7);
-export const BOW_LOW_TURN = new THREE.Euler(0, 1, 0.1);
+export const BOW_LOW_TURN = new THREE.Euler(0.06, -0.15, -0.15);
 /** How far outside the grip the bow arm's wrist sits (toward the back of the hand). */
 const BOW_WRIST_OUT = 0.045;
 const BOW_CANT = 0.06;
@@ -301,9 +310,20 @@ const _fm = new THREE.Matrix4();
 /**
  * The right fist's turn from its arm: forearm from `hand` toward `elbow`, turned `tw` from the
  * elbow's plane (as `forearmTwist` measures it), then bent at the wrist toward blade `b` only as
- * far as `WRIST` allows. The forearm's turn and the wrist's bend can't go past a real arm's.
+ * far as `SWORD_WRIST` allows. The forearm's turn and the wrist's bend can't go past a real arm's.
  */
 export function swordFist(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vector3, tw: number, b: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  // The forearm runs from the wrist (behind the palm), not the fist's middle: found from the fist's
+  // middle first, then again from the wrist where that turn puts it.
+  _wo.copy(hand);
+  for (let it = 0; it < 3; it++) {
+    swordFistFrom(_wo, elbow, s, tw, b, out);
+    wristOf(GRIP.sword, _wo).applyQuaternion(out).add(hand);
+  }
+  return out;
+}
+const _wo = new THREE.Vector3();
+function swordFistFrom(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vector3, tw: number, b: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   _tf.copy(elbow).sub(hand).normalize();
   _tn.copy(s).sub(elbow).normalize().cross(_tf);
   _tn.addScaledVector(_tf, -_tn.dot(_tf)).normalize();
@@ -316,7 +336,7 @@ export function swordFist(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Ve
   let bf = 0;
   let bt = 0.3;
   let best = -Infinity;
-  const fLo = -WRIST.flex + 0.05, fHi = WRIST.flex - 0.05, tLo = -WRIST.up + 0.03, tHi = WRIST.down - 0.05;
+  const fLo = -SWORD_WRIST.flex + 0.02, fHi = SWORD_WRIST.flex - 0.02, tLo = -SWORD_WRIST.up + 0.02, tHi = SWORD_WRIST.down - 0.02;
   for (let pass = 0, span = 1; pass < 3; pass++, span /= 4) {
     const cf = bf, ct = bt;
     for (let i = -4; i <= 4; i++)
