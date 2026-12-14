@@ -302,7 +302,18 @@ export function readCrowd(file: string): Crowd {
     const ab = s.buffer.slice(s.byteOffset, s.byteOffset + s.byteLength);
     return new T[type](ab);
   };
-  return { pos: at('positions'), col: at('colors'), bones: at('bones'), weights: at('weights'), index: at('index'), frames: at('frames'), boneCount: header.boneCount, clips: header.clips };
+  // 4c: frames may live in a shared frames file beside this one (Float16 or Float32).
+  let frames: Float32Array;
+  if (header.frames) {
+    const b = fs.readFileSync(path.join(path.dirname(file), header.frames.file));
+    const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+    if (header.frames.type === 'half') {
+      const h = new Uint16Array(ab);
+      frames = new Float32Array(h.length);
+      for (let i = 0; i < h.length; i++) frames[i] = THREE.DataUtils.fromHalfFloat(h[i]!);
+    } else frames = new Float32Array(ab);
+  } else frames = at('frames');
+  return { pos: at('positions'), col: at('colors'), bones: at('bones'), weights: at('weights'), index: at('index'), frames, boneCount: header.boneCount, clips: header.clips };
 }
 
 /** The crowd file skinned at one frame into a plain mesh (vertex colours, linear). */
