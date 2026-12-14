@@ -100,6 +100,15 @@ export const CAST: QuaterniusBake[] = [
   },
 ];
 
+// M4: the general, built in code on the knight's skeleton (owner: "a look of his own",
+// "make the model with 3 js"). One bake per weapon in his hands.
+const GENERAL_SHIELD = { field: [128, 20, 26] as RGB, cross: [214, 170, 70] as RGB };
+CAST.push(
+  { name: 'general', skeleton: RANGER, parts: [], body: 'general', gear: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l', colours: GENERAL_SHIELD }] },
+  { name: 'general-axe', skeleton: RANGER, parts: [], body: 'general', gear: [{ kind: 'axe', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l', colours: GENERAL_SHIELD }] },
+  { name: 'general-bow', skeleton: RANGER, parts: [], body: 'general', quiver: true, gear: [{ kind: 'bow', joint: 'hand_l' }] },
+);
+
 // The torch-bearer wears the raider's parts.
 CAST.find((b) => b.name === 'raider-torch')!.parts = CAST.find((b) => b.name === 'raider')!.parts;
 
@@ -125,7 +134,7 @@ if (kaykit) {
     if (only && b.name !== only) continue;
     const r = bakeQuaternius(b);
     console.log(write(b.name, r.baked));
-    console.log(`  parts: ${r.parts.map((p) => `${p.node.replace(/^Male_(Ranger|Peasant)_/, '')} ${p.from}→${p.to}`).join(', ')}`);
+    console.log(`  parts: ${r.parts.length > 12 ? `${r.parts.length} pieces, ${r.parts.reduce((n, p) => n + p.to, 0)} tris` : r.parts.map((p) => `${p.node.replace(/^Male_(Ranger|Peasant)_/, '')} ${p.from}→${p.to}`).join(', ')}`);
     if (r.torchTip) console.log(`  torch tip (model space, run + chop average): [${r.torchTip.join(', ')}]  → TORCH_TIP in src/render/unitView.ts`);
     console.log(`  skin check (2 vs 4 influences, 3 frames per clip): median ${r.skinCheck.medianCm.toFixed(2)} cm, max ${r.skinCheck.maxCm.toFixed(2)} cm (${r.skinCheck.worstClip})`);
   }

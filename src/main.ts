@@ -20,10 +20,15 @@ import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { createState } from './sim/state.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, SimState } from './sim/types.ts';
+import type { Command, GeneralInput, SimState } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
+import { FirstPerson } from './game/firstPerson.ts';
+import { createViewModel } from './render/general/viewModel.ts';
+import { createBlood } from './render/general/blood.ts';
+import { mountGeneralHud } from './ui/generalHud.ts';
+import { generalUnit } from './sim/general.ts';
 
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
@@ -64,6 +69,17 @@ const queue = (c: Command): void => {
 };
 
 const keys = new Keys((code) => {
+  // First person (M4): weapons, F out; Space still pauses.
+  if (code === 'KeyF') {
+    if (fp.active) leaveFirstPerson(true);
+    else enterFirstPerson();
+    return;
+  }
+  if (fp.active) {
+    if (code === 'Space') paused = !paused;
+    else fp.onKey(code);
+    return;
+  }
   const n = Number(code.replace('Digit', ''));
   if (code.startsWith('Digit') && n >= 1 && n <= TOOLS.length) tool.select(TOOLS[n - 1]!);
   else if (code === 'Escape') tool.select(null);
@@ -76,8 +92,38 @@ const tool = new BuildTool(world.scene, world.camera, canvas, () => state, queue
 tool.onChange = () => (world.grid.visible = tool.tool !== null);
 
 function setSpeed(n: number): void {
-  speed = n;
+  speed = fp.active ? 1 : n; // first person runs at 1×
   paused = false;
+}
+
+// ---- The general (M4) ----
+const fp = new FirstPerson(canvas, keys, queue);
+const viewModel = createViewModel();
+world.scene.add(viewModel.group);
+viewModel.group.visible = false;
+world.viewModel = viewModel.group;
+const blood = createBlood(world.scene);
+/** Hit-stop: seconds left of the arms' freeze after a blow lands. */
+let hitStop = 0;
+let lastHit = -1;
+let lastHurt = -1;
+/** Dev: draw his body even in first person. */
+let showGen = false;
+
+function enterFirstPerson(): void {
+  if (!FirstPerson.ready(state)) return;
+  tool.select(null);
+  speed = 1;
+  fp.enter(state, world.camera);
+  hudEl.classList.add('fp');
+}
+
+function leaveFirstPerson(release: boolean): void {
+  fp.exit(world.camera, release);
+  hudEl.classList.remove('fp');
+  camera.discardInput();
+  const g = generalUnit(state);
+  camera.setPose({ tx: g ? g.x : world.camera.position.x, tz: g ? g.z : world.camera.position.z, dist: 30, pitch: 0.75 });
 }
 
 function focusRaid(): void {
@@ -104,12 +150,14 @@ const hud = mountHud(hudEl, {
   setQuality,
   quality: () => quality,
 });
+const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
 const fps = mountFpsMeter(hudEl);
 fps.setVisible(settings.showFps || params.has('perf'));
 fps.setInfo(world.renderer.info);
 
 function simStep(): void {
   units.beforeStep(state);
+  if (fp.active) pending.push(fp.command(state));
   step(state, pending.splice(0));
 }
 
@@ -121,20 +169,49 @@ startLoop(
     // Building while paused: commands still apply, without moving time.
     if ((paused || state.outcome !== 'playing') && pending.length) applyCommands(state, pending.splice(0));
     const now = performance.now();
-    camera.update(Math.min(0.1, (now - lastFrame) / 1000));
-    lastFrame = now;
     const dt = Math.min(0.1, frameTime);
+    // The general fell (or the town did) while we were in his eyes: back overhead.
+    const gu = generalUnit(state);
+    if (fp.active && (!gu || state.outcome !== 'playing')) leaveFirstPerson(false);
+    let move = 0;
+    if (fp.active && gu) {
+      const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
+      move = fp.updateCamera(world.camera, p[0], p[1], dt);
+    } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
+    lastFrame = now;
+    units.hideGeneral = fp.active && !showGen;
     if (!paused) animTime += dt * speed;
     world.setClock(viewHour ?? hourOf(state.tick), viewSeason ?? seasonOf(state.tick));
     world.setTown(state);
     tool.update();
     town.update(state, world.daylight);
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
+    blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
+    const g = state.general;
+    if (g.hitTick !== lastHit) {
+      if (lastHit >= 0 || g.hitTick > 0) {
+        hitStop = 0.06;
+        if (fp.active) fp.shake = Math.max(fp.shake, 0.12);
+      }
+      lastHit = g.hitTick;
+    }
+    if (g.hurtTick !== lastHurt) {
+      if (fp.active && (lastHurt >= 0 || g.hurtTick > 0)) fp.shake = Math.max(fp.shake, 0.25);
+      lastHurt = g.hurtTick;
+    }
+    hitStop = Math.max(0, hitStop - dt);
+    viewModel.group.visible = fp.active;
+    if (fp.active) {
+      viewModel.group.position.copy(world.camera.position);
+      viewModel.group.quaternion.copy(world.camera.quaternion);
+      viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
+    }
     glow.update([town.lanternPoints, world.propLights, units.torchPoints], Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35)));
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool });
+    genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
 );
@@ -179,6 +256,14 @@ window.__lanternfall = {
     size: [canvas.clientWidth, canvas.clientHeight],
   }),
   setSpeed,
+  /** M4: drop into the general (true) or back overhead (false). Needs a click in the page for mouse look. */
+  firstPerson: (on: boolean) => (on ? enterFirstPerson() : leaveFirstPerson(true), fp.active),
+  /** M4: the first-person look (radians) without the mouse, for checks and shots. */
+  look: (yaw: number, pitch = 0) => ((fp.yaw = yaw), (fp.pitch = pitch)),
+  /** M4: override the general's input fields each tick (click, hold, block, mx...), or null. */
+  fpInput: (i: Partial<GeneralInput> | null) => (fp.dev = i),
+  /** Render-only: draw the general from outside even in first person (model checks). */
+  showGeneral: (on: boolean) => (showGen = on),
   /** Round 4: graphics quality, saved like the settings menu does. */
   setQuality: (q: Quality) => (setQuality(q), quality),
   propCount: () => world.propCount(),

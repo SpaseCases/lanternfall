@@ -1,10 +1,10 @@
 // A fresh town: the keep in the middle of an empty valley, a few villagers.
 
-import { BUILDINGS, GRID, SIM_VERSION, START, TILE, type BuildingKind } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, SIM_VERSION, START, TILE, type BuildingKind } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
-import type { Building, EventType, SimState, Unit } from './types.ts';
+import type { Building, EventType, General, SimState, Unit } from './types.ts';
 
 export const EVENT_KEEP = 30;
 
@@ -25,6 +25,8 @@ export function createState(seed: number): SimState {
     buildings: [],
     units: [],
     arrows: [],
+    bolts: [],
+    general: freshGeneral(),
     raids: [],
     nextRaid: 0,
     spawnTimer: 0,
@@ -37,6 +39,15 @@ export function createState(seed: number): SimState {
   addBuilding(s, 'keep', k, k);
   for (let i = 0; i < START.villagers; i++) addVillager(s);
   return s;
+}
+
+/** The general as a new town has him: in the keep, sword in hand, nobody driving. */
+export function freshGeneral(): General {
+  return {
+    unit: -1, driven: false, respawn: 0, weapon: 'sword', fx: 0, fy: 0, fz: 1,
+    stamina: GENERAL.stamina, rest: 0, swing: -1, combo: 0, queued: false, blocking: false,
+    stagger: 0, draw: 0, calm: 0, swingTick: -1, hitTick: -1, blockTick: -1, hurtTick: -1, kills: 0,
+  };
 }
 
 /** Places a building with no checks (callers check). */

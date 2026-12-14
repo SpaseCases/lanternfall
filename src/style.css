@@ -36,3 +36,27 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .settings-row { display: flex; gap: 4px; }
 .settings-row button { flex: 1; }
 .settings-note { font-size: 11px; opacity: 0.75; margin-top: 6px; }
+/* M4: the general's HUD */
+.gen { position: absolute; inset: 0; }
+.gen-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 140px 40px rgb(150 0 0 / 0.9); }
+.gen-block { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 42% 62%, rgb(255 240 200 / 0.6), transparent 45%); }
+.gen-cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); }
+.gen-cross i { position: absolute; background: rgb(255 245 225 / 0.85); box-shadow: 0 0 2px #000; }
+.gen-cross i:first-child { left: 6px; top: 0; width: 2px; height: 14px; }
+.gen-cross i:last-child { top: 6px; left: 0; height: 2px; width: 14px; }
+.gen-draw { position: absolute; left: 50%; top: calc(50% + 18px); width: 60px; height: 4px; transform: translateX(-50%); background: rgb(0 0 0 / 0.45); }
+.gen-draw b { display: block; height: 100%; background: #e8d6a0; }
+.gen-draw.full b { background: #fff3c8; box-shadow: 0 0 4px #fff3c8; }
+.gen-bars { position: absolute; left: 12px; bottom: 12px; width: 220px; display: flex; flex-direction: column; gap: 5px; }
+.gen-bar { height: 9px; background: rgb(0 0 0 / 0.5); border-radius: 3px; overflow: hidden; }
+.gen-bar b { display: block; height: 100%; }
+.gen-bar.hp b { background: #b8262a; }
+.gen-bar.st b { background: #d6aa46; }
+.gen-bar.st.out { outline: 1px solid #ff6a40; }
+.gen-slots { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+.gen-slots span { background: rgb(28 22 16 / 0.7); border: 1px solid rgb(255 220 160 / 0.18); border-radius: 5px; padding: 4px 10px; opacity: 0.65; }
+.gen-slots span.on { opacity: 1; border-color: #d6aa46; color: #ffe6a8; }
+.gen-help { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.7; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }
+.gen-take { position: absolute; bottom: 80px; right: 12px; pointer-events: auto; }
+#hud.fp .buildbar, #hud.fp .help, #hud.fp .speed, #hud.fp .settings { display: none; }

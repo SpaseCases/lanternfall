@@ -40,6 +40,8 @@ export interface World {
   propLights: THREE.Vector3[];
   /** Yard props standing (dev hook). */
   propCount(): number;
+  /** First person (M4): the arms and weapons on layer 1, drawn over the world after it; null when overhead. */
+  viewModel: THREE.Object3D | null;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
   draw(look: LookName): number;
 }
@@ -65,8 +67,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 1300);
 
   // Sky light from a blue-grey sky, bounce from brown-green ground; a warm, lowish sun.
-  const hemi = new THREE.HemisphereLight(0xb8c4d2, 0x5c5436, 1.15);
+  const hemi = new THREE.HemisphereLight(0xb8c4d2, 0x968760, 1.15); // M4: brighter warm bounce so shaded walls read at eye level
   scene.add(hemi);
+  hemi.layers.enable(1); // the first-person arms (M4) are lit too
   const sun = new THREE.DirectionalLight(0xffe3bd, 2.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -81,6 +84,37 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   sun.shadow.normalBias = 0.04;
   sun.target.position.set(SPAN / 2, 0, SPAN / 2);
   scene.add(sun, sun.target);
+  sun.layers.enable(1);
+  // First-person arms (M4): pass 1 pushes the depth under them back to the far plane (no colour),
+  // pass 2 draws them normally, so they sort among themselves, sit over any wall the general
+  // stands against, and leave their real depth for the pixel look's outlines.
+  const depthReset = new THREE.ShaderMaterial({
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'void main() { gl_FragDepth = 1.0; gl_FragColor = vec4(0.0); }',
+    colorWrite: false,
+    depthFunc: THREE.AlwaysDepth,
+  });
+  const viewPass = (): void => {
+    if (!world.viewModel?.visible) return;
+    const auto = renderer.autoClear;
+    const shadows = renderer.shadowMap.autoUpdate;
+    const bg = scene.background;
+    const fog = scene.fog;
+    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = false;
+    scene.background = null;
+    scene.fog = null;
+    camera.layers.set(1);
+    scene.overrideMaterial = depthReset;
+    renderer.render(scene, camera);
+    scene.overrideMaterial = null;
+    renderer.render(scene, camera);
+    camera.layers.set(0);
+    scene.background = bg;
+    scene.fog = fog;
+    renderer.shadowMap.autoUpdate = shadows;
+    renderer.autoClear = auto;
+  };
 
   // The sky: a gradient dome around the camera (zenith to a paler, hazier horizon, a soft glow
   // toward the sun). Its horizon colour is the haze colour, so far hills melt into it.
@@ -175,6 +209,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
+    viewModel: null,
     propLights: props.lights,
     propCount: () => props.count(),
     setQuality(name) {
@@ -210,7 +245,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       // Night keeps a cool ambient lift so dark stone and dark cloaks still read (M3b QA);
       // M3c lifts it again for the filmic curve, keeping the silhouettes as the owner likes them.
-      hemi.intensity = 1.1 + (1 - day) * 0.45;
+      hemi.intensity = 1.3 + (1 - day) * 0.25; // M4: day fill 1.1 → 1.3 for shaded walls at eye level; night unchanged (1.55)
       hemi.color.copy(SKY_NIGHT).lerp(SKY_DAY, day);
       zen.copy(ZENITH.night).lerp(ZENITH.day, day).lerp(ZENITH.dusk, dusk * 0.6);
       hor.copy(HORIZON.night).lerp(HORIZON.day, day).lerp(HORIZON.dusk, dusk * 0.55);
@@ -241,8 +276,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       renderer.info.reset();
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
-      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps);
+      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass);
       renderer.render(scene, camera);
+      viewPass();
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
       return s.x * s.y;
     },

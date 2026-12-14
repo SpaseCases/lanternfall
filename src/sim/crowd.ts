@@ -7,7 +7,8 @@ import { CROWD, GRID, TILE } from './config.ts';
 import { hash2 } from './rng.ts';
 import type { SimState, Unit } from './types.ts';
 
-const isAttacker = (u: Unit): boolean => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0;
+/** Units that push raiders: raiders, rams, and the general (M4: they stand off round him). */
+const isAttacker = (u: Unit): boolean => (u.kind === 'raider' || u.kind === 'ram' || u.kind === 'general') && u.hp > 0;
 
 /**
  * Push vectors for raiders, as a flat array [x0, z0, x1, z1, ...] by index
@@ -44,7 +45,7 @@ export function crowdPushes(s: SimState): Float64Array {
         for (const j of list) {
           if (j === i) continue;
           const o = units[j]!;
-          const r = o.kind === 'ram' ? CROWD.ramRadius : CROWD.radius;
+          const r = o.kind === 'ram' ? CROWD.ramRadius : o.kind === 'general' ? CROWD.generalRadius : CROWD.radius;
           let ex = u.x - o.x;
           let ez = u.z - o.z;
           const d2 = ex * ex + ez * ez;

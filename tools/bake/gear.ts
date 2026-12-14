@@ -6,9 +6,11 @@
 import * as THREE from 'three';
 
 export interface GearSpec {
-  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch';
+  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow';
   /** Joint the piece rides (collapsed name). */
   joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head';
+  /** Shield face and its cross, when not the knight's blue and gold (M4: the general's crimson). */
+  colours?: { field: RGB; cross: RGB };
 }
 
 export interface BodyFrame {
@@ -32,7 +34,7 @@ export interface GearPart {
   idx: number[];
 }
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const STEEL: RGB = [196, 202, 212];
 const STEEL_D: RGB = [120, 126, 136];
 const IRON: RGB = [92, 92, 98];
@@ -48,13 +50,13 @@ const FLAME: RGB = [255, 176, 64];
 const FLAME_HOT: RGB = [255, 232, 150];
 
 /** Orthonormal axes: `a` kept, `b` made perpendicular to it, third = a × b. */
-function axes(a: THREE.Vector3, b: THREE.Vector3): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
+export function axes(a: THREE.Vector3, b: THREE.Vector3): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
   const x = a.clone().normalize();
   const y = b.clone().addScaledVector(x, -b.dot(x)).normalize();
   return [x, y, new THREE.Vector3().crossVectors(x, y)];
 }
 
-class Builder {
+export class Builder {
   out: GearPart = { pos: [], nor: [], col: [], idx: [] };
   /** Local frame: X, Y, Z axes and origin in bind space. */
   private m: THREE.Matrix4;
@@ -84,12 +86,12 @@ class Builder {
   }
 }
 
-function frameMatrix(x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3, o: THREE.Vector3): THREE.Matrix4 {
+export function frameMatrix(x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3, o: THREE.Vector3): THREE.Matrix4 {
   return new THREE.Matrix4().makeBasis(x, y, z).setPosition(o);
 }
 
 /** Grip frame for a hand: Y along the held handle (thumb side), X toward the knuckles, Z palm-out. */
-function grip(f: BodyFrame, side: 'l' | 'r'): THREE.Matrix4 {
+export function grip(f: BodyFrame, side: 'l' | 'r'): THREE.Matrix4 {
   const h = f.joint(`hand_${side}`);
   const knuckles = f.joint(`middle_01_${side}`).sub(h);
   const thumb = f.joint(`thumb_01_${side}`).sub(h);
@@ -152,6 +154,29 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     }
     return b.out;
   }
+  if (spec.kind === 'bow') {
+    // A longbow (~1.35 m) held upright in the fist. Grip frame: X toward the knuckles (the
+    // target), Y up the handle. The limb tips sit back toward the archer, the string between them.
+    const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
+    b.cyl(-0.06 * s, 0.06 * s, 0.022 * s, LEATHER);
+    const limb = [0.06, 0.24, 0.42, 0.58, 0.68];
+    const back = [0, 0.02, 0.05, 0.09, 0.13];
+    for (const sign of [1, -1]) {
+      for (let i = 0; i < limb.length - 1; i++) {
+        const y0 = limb[i]! * s * sign;
+        const y1 = limb[i + 1]! * s * sign;
+        const x0 = -back[i]! * s;
+        const x1 = -back[i + 1]! * s;
+        const len = Math.hypot(y1 - y0, x1 - x0);
+        const geo = new THREE.BoxGeometry(0.024 * s * (1 - i * 0.12), len * 1.08, 0.03 * s * (1 - i * 0.15));
+        const m = new THREE.Matrix4().makeTranslation((x0 + x1) / 2, (y0 + y1) / 2, 0).multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(-(x1 - x0), y1 - y0)));
+        b.add(geo, i === limb.length - 2 ? WOOD_D : WOOD, m);
+      }
+    }
+    const tip = limb[limb.length - 1]! * s;
+    b.box(-back[back.length - 1]! * s, 0, 0, 0.005 * s, tip * 2, 0.005 * s, [216, 206, 180]); // string
+    return b.out;
+  }
   if (spec.kind === 'shield') {
     const elbow = f.joint('lowerarm_l');
     const wrist = f.joint('hand_l');
@@ -181,9 +206,11 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     // Shape X runs along the forearm, shape Y toward the thumb (the shield's top in guard).
     const turn = new THREE.Matrix4();
     b.add(ext(heater(0.5 * s, 0.64 * s), 0.03 * s), STEEL_D, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.015 * s)));
-    b.add(ext(heater(0.44 * s, 0.57 * s), 0.006 * s), BLUE, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.015 * s)));
-    b.add(new THREE.BoxGeometry(0.06 * s, 0.4 * s, 0.004 * s), CROSS, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.023 * s)));
-    b.add(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.004 * s), CROSS, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.08 * s, 0.023 * s)));
+    const field = spec.colours?.field ?? BLUE;
+    const cross = spec.colours?.cross ?? CROSS;
+    b.add(ext(heater(0.44 * s, 0.57 * s), 0.006 * s), field, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.015 * s)));
+    b.add(new THREE.BoxGeometry(0.06 * s, 0.4 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.023 * s)));
+    b.add(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.08 * s, 0.023 * s)));
     return b.out;
   }
   // Great helm fitted to the head's vertices.

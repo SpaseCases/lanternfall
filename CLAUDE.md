@@ -27,7 +27,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
 - `node tools/bake-characters.ts [--only=raider]`: bakes the Quaternius cast (needs `reference/packs/quaternius/`, gitignored) into `public/units/*.bin`, low-poly and voxel; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
-- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`, `.setQuality(name)`, `.propCount()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look, `?quality=low|medium|high` the graphics level.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`, `.setQuality(name)`, `.propCount()`; M4 hooks `.firstPerson(bool)`, `.look(yaw, pitch)`, `.fpInput(partial GeneralInput|null)` (overrides the general's input), `.showGeneral(bool)` (draw his body in first person); `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look, `?quality=low|medium|high` the graphics level.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
@@ -47,7 +47,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/units.ts` | Villager, raider and ram brains (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings), job assignment |
 | `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s) |
 | `src/sim/crowd.ts` | Spatial-hash crowding: raiders push apart, rams push raiders |
-| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`) |
+| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`; v3 → v4 adds `bolts`/`general`) |
 | `src/sim/roads.ts` | Roads: `roadMask`, `isRoad`, `roadPlan` (drag line minus buildings), `buildRoad` (free), `removeRoad`, `clearRoads` (a building replaces road) |
 | `src/sim/combat.ts` | Building damage, towers, arrows |
 | `src/sim/raids.ts` | The raid schedule and spawning a band at an edge |
@@ -73,7 +73,13 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/render/quality.ts` | Round 4: Low/Medium/High graphics levels (grass, flowers, ferns, forest floor, far trees, yard props, wind, lite crowns, shadow map); `DEFAULT_QUALITY` |
 | `src/render/city/townProps.ts` | Round 4: render-only yard props (woodpiles, gardens, laundry, wells, carts, stalls, log piles, stone blocks, hay, lantern posts) placed by hash on free tiles near buildings and roads |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter |
-| `test/sim.test.ts` | All sim tests, including the purity scan |
+| `src/sim/general.ts` | M4: the general (unit 0): take/let go, `generalAct` (move, facing, sword/axe swings and combos, block, stamina, bow draw), `stepBolts` (his arrows), `raiderVsGeneral` (raiders leave the wall, wind up, hit), death, respawn, walk home |
+| `src/game/firstPerson.ts` | M4: pointer lock, mouse look, keys 1 2 3 Q, the per-tick `GeneralInput`, the first-person camera (eye height, shake) |
+| `src/render/general/viewModel.ts` | M4: first-person arms, sword, axe, shield, bow and arrow built at runtime; poses as keyframes (`*_REST`, swings, `SHIELD_BLOCK`, `BOW_HAND`); layer 1, drawn after a depth reset in the pixel pass |
+| `src/render/general/blood.ts` | M4: render-only blood drops and ground splats, found from raider hp drops while the general is out |
+| `src/ui/generalHud.ts` | M4: crosshair, draw bar, health and stamina, weapon slots, hurt edge, block flash; the overhead "F · Take the general" button |
+| `tools/bake/generalBody.ts` | M4: the general's code-built armour, tabard, cloak and great helm, one rigid piece per UE bone |
+| `test/sim.test.ts` | All sim tests, including the purity scan (~640 lines: read by range; M4 tests from `// ---- M4`) |
 | `test/terrain.test.ts` | M3c terrain: gentle valley relief, edge band, far heights, purity, groves clear of the keep |
 | `tools/headless-raid.ts` | Headless raid runner over seeds |
 | `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing |

@@ -10,6 +10,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { FPS, HEIGHT, pushMatrix, type Baked } from './crowdFile.ts';
 import { accessor, clipSeconds, materialImage, parents, readGltf, restPose, sample, sampleChannel, worldMatrices, type Gltf } from './gltf.ts';
 import { buildGear, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
+import { buildGeneralBody } from './generalBody.ts';
 
 const Q = 'reference/packs/quaternius';
 const UAL = `${Q}/ual1/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb`;
@@ -46,6 +47,10 @@ export interface QuaterniusBake {
   gear: GearSpec[];
   /** 'torch': the left arm is pinned in a raised torch-carrying pose over every clip (M3c). */
   pinArm?: 'torch';
+  /** M4: a body built in code on the skeleton instead of downloaded parts (tools/bake/generalBody.ts). */
+  body?: 'general';
+  /** With body 'general': a quiver on the back (the bow variant). */
+  quiver?: boolean;
 }
 
 // ---------- bones: fingers and leaf bones fold into their hand / foot ----------
@@ -367,6 +372,23 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const headPts: THREE.Vector3[] = [];
   for (let i = 0; i < inf.length; i++) if (inf[i]![0]![0] === 'Head') headPts.push(new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
   const frame: BodyFrame = { up, fwd, right: new THREE.Vector3().crossVectors(up, fwd).normalize(), joint: jp, headPts, height: maxU - minU };
+  if (b.body === 'general') {
+    // No downloaded parts: size from the skeleton (the Head joint sits ~86% of the way up from the toes),
+    // build the body on it, then measure the real extent for the scale to HEIGHT below.
+    const toeU = Math.min(jp('ball_l').dot(up), jp('ball_r').dot(up));
+    frame.height = (jp('Head').dot(up) - toeU) / 0.86;
+    for (const p of buildGeneralBody(frame, { quiver: b.quiver })) {
+      report.push({ node: `body:${p.joint}`, from: p.part.idx.length / 3, to: p.part.idx.length / 3 });
+      append({ ...p.part, inf: p.part.pos.filter((_, i) => i % 3 === 0).map(() => [[p.joint, 1]] as [string, number][]) });
+    }
+    minU = Infinity;
+    maxU = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      const u = pos[i]! * up.x + pos[i + 1]! * up.y + pos[i + 2]! * up.z;
+      minU = Math.min(minU, u);
+      maxU = Math.max(maxU, u);
+    }
+  }
 
   // Torch arm (M3c): the left arm turned so the upper arm hangs down and a little forward and
   // the forearm rises in front, fist up. Worked out in the rest pose's world frame; the chest's

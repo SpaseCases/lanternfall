@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BUILDINGS, GRID, PATH_REFRESH_TICKS, SIM_VERSION, TICK_HZ, raidPlan } from '../src/sim/config.ts';
+import { BOW, BUILDINGS, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER_MELEE, SIM_VERSION, TICK_HZ, raidPlan } from '../src/sim/config.ts';
+import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { raiderField, ramField } from '../src/sim/field.ts';
@@ -10,9 +11,9 @@ import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
 import { isRoad, roadPlan } from '../src/sim/roads.ts';
 import { villagerField } from '../src/sim/field.ts';
-import { addRaider, createState } from '../src/sim/state.ts';
+import { addRaider, createState, freshGeneral } from '../src/sim/state.ts';
 import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
-import type { Building, SimState } from '../src/sim/types.ts';
+import type { Building, Command, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s);
@@ -412,5 +413,225 @@ test('saves: a version-2 save (no roads) migrates to version 3 and plays on the 
   step(b, [{ t: 'raid', size: 8, edge: 2 }]);
   run(a, 20 * TICK_HZ);
   run(b, 20 * TICK_HZ);
+  assert.equal(hashState(a), hashState(b));
+});
+
+// ---- M4: the general ----
+
+const gin = (p: Partial<GeneralInput> = {}): Command => ({ t: 'gen', input: { ...GEN_IDLE, fx: 0, fz: 1, ...p } });
+
+/** A town with the general out and driven, standing at (x, z) facing south (+z). */
+function withGeneral(seed: number, x = 40, z = 40): { s: SimState; g: Unit } {
+  const s = createState(seed);
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  g.x = x;
+  g.z = z;
+  return { s, g };
+}
+
+test('general: taking him steps him out of the keep; letting go walks him back in', () => {
+  const s = createState(4);
+  const ids = s.nextId;
+  const rng = s.rng;
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  assert.equal(g.kind, 'general');
+  assert.equal(s.general.driven, true);
+  assert.equal(s.nextId, ids, 'uses no id');
+  assert.equal(s.rng, rng, 'and no random draw');
+  for (let i = 0; i < TICK_HZ; i++) step(s, [gin({ mz: 1 })]);
+  assert.ok(g.z > (keepOf(s)!.y + 3.3) * 2 + 2.5, `walked south: z ${g.z}`);
+  step(s, [{ t: 'general', on: false }]);
+  run(s, 15 * TICK_HZ);
+  assert.equal(generalUnit(s), null);
+  assert.equal(s.general.unit, -1);
+  assert.equal(s.general.respawn, 0, 'walking in is not a fall');
+  assert.ok(!s.units.some((u) => u.kind === 'general'));
+});
+
+test('general: dropping in and out away from the raid changes nothing else in the town (the switch rule)', () => {
+  const play = (withGen: boolean): SimState => {
+    const s = testTown(3);
+    step(s, [{ t: 'raid', size: 10, edge: 0 }]);
+    if (withGen) {
+      step(s, [{ t: 'general', on: true }]);
+      for (let i = 0; i < 200; i++) step(s, [gin({ fx: Math.sin(i / 20), fz: Math.cos(i / 20), block: i % 50 < 20 })]);
+      step(s, [{ t: 'general', on: false }]);
+    } else run(s, 202);
+    run(s, 40 * TICK_HZ);
+    s.general = freshGeneral();
+    return s;
+  };
+  const a = play(false);
+  const b = play(true);
+  assert.equal(hashState(b), hashState(a));
+});
+
+test('general: replaying the same commands gives the same fight, also from a saved copy', () => {
+  const log: Command[][] = [];
+  for (let i = 0; i < 6 * TICK_HZ; i++) {
+    const c: Command[] = [gin({ mx: i % 90 < 45 ? 0.3 : -0.3, fx: Math.sin(i / 15), fz: Math.cos(i / 15), click: i % 7 === 0, hold: i % 40 > 30, block: i % 60 > 50, weapon: i === 90 ? 'axe' : i === 120 ? 'bow' : null })];
+    log.push(c);
+  }
+  const fight = (): SimState => {
+    const { s } = withGeneral(12);
+    for (let k = 0; k < 8; k++) addRaider(s, 36 + k, 44 + (k % 3), 30, -1);
+    return s;
+  };
+  const a = fight();
+  const b = fight();
+  for (let i = 0; i < log.length; i++) {
+    step(a, log[i]);
+    if (i === 60) {
+      const copy = JSON.parse(JSON.stringify(b)) as SimState;
+      Object.assign(b, copy);
+    }
+    step(b, log[i]);
+  }
+  assert.equal(hashState(a), hashState(b));
+  assert.ok(a.general.hitTick > 0, 'he hit something');
+});
+
+test('general: a sword swing hits raiders in front within reach, staggers them, and misses the one behind', () => {
+  const { s, g } = withGeneral(5);
+  const front = addRaider(s, 40, 41.5, 30, -1);
+  const behind = addRaider(s, 40, 38.5, 30, -1);
+  step(s, [gin({ click: true })]);
+  for (let i = 0; i < MELEE.sword.windup[0] + 1; i++) step(s, [gin()]);
+  assert.equal(front.hp, 30 - MELEE.sword.damage);
+  assert.ok(front.timer < 0, 'staggered');
+  assert.equal(behind.hp, 30);
+  assert.ok(s.general.stamina < GENERAL.stamina);
+  step(s, [gin()]);
+  assert.ok(front.z > 41.5, `knocked back: ${front.z}`);
+  assert.ok(g.hp === GENERAL.hp);
+});
+
+test('general: holding the swing tires him out; a tired general waits until he has the stamina for a whole swing', () => {
+  const { s } = withGeneral(5);
+  let swings = 0;
+  let last = -1;
+  let tiredAt = -1;
+  for (let i = 0; i < 12 * TICK_HZ; i++) {
+    step(s, [gin({ hold: true })]);
+    if (s.general.swingTick !== last) {
+      last = s.general.swingTick;
+      swings++;
+      // Every swing starts with at least its cost in hand (it was spent on this tick).
+      assert.ok(s.general.stamina >= 0, 'never below zero');
+    }
+    if (tiredAt < 0 && s.general.stamina < MELEE.sword.stamina) tiredAt = s.tick;
+  }
+  assert.ok(tiredAt > 0, 'he got tired');
+  // Fresh he swings every `total` ticks; tired he must wait out the rest pause and regain a full swing.
+  const fresh = (12 * TICK_HZ) / MELEE.sword.total[0]!;
+  assert.ok(swings < fresh * 0.8, `${swings} swings in 12 s is well under the ${fresh.toFixed(0)} a fresh arm would make`);
+});
+
+test('general: the axe is slower but kills a raider in one blow', () => {
+  const { s } = withGeneral(5);
+  const r = addRaider(s, 40, 41.8, 30, -1);
+  step(s, [gin({ weapon: 'axe' })]);
+  step(s, [gin({ click: true })]);
+  for (let i = 0; i < MELEE.axe.windup[0] - 1; i++) step(s, [gin()]);
+  assert.equal(r.hp, 30, 'not yet');
+  step(s, [gin()]);
+  step(s, [gin()]);
+  assert.ok(!s.units.includes(r), 'down');
+  assert.equal(s.general.kills, 1);
+});
+
+test('general: raiders nearby come for him, wind up and hit; a block from the front stops it for stamina', () => {
+  const { s, g } = withGeneral(6);
+  const r = addRaider(s, 40, 45, 30, -1);
+  let wound = false;
+  for (let i = 0; i < 4 * TICK_HZ && g.hp === GENERAL.hp; i++) {
+    step(s, [gin()]);
+    if (r.timer > 0) wound = true;
+  }
+  assert.ok(wound, 'a visible wind-up before the blow');
+  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage);
+  // Now block, facing it.
+  const st = s.general.stamina;
+  for (let i = 0; i < 3 * TICK_HZ; i++) step(s, [gin({ block: true })]);
+  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage, 'no more damage while blocking');
+  assert.ok(s.general.blockTick > 0);
+  assert.ok(s.general.stamina < st + 60, 'blocks cost stamina');
+});
+
+test('general: a block with no stamina left breaks: he staggers and takes half', () => {
+  const { s, g } = withGeneral(6);
+  const r = addRaider(s, 40, 41.2, 30, -1);
+  s.general.stamina = 3;
+  s.general.rest = -9999;
+  for (let i = 0; i < 3 * TICK_HZ && g.hp === GENERAL.hp; i++) step(s, [gin({ block: true })]);
+  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage / 2);
+  assert.ok(s.general.stagger > 0);
+  assert.ok(r.hp > 0);
+});
+
+test('general: raiders behind a wall keep to the wall; towers never shoot him', () => {
+  const s = testTown(2);
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  const tower = s.buildings.find((b) => b.kind === 'tower')!;
+  g.x = (tower.x + 0.5) * 2;
+  g.z = (tower.y + 2.5) * 2;
+  for (let i = 0; i < 3 * TICK_HZ; i++) step(s, [gin()]);
+  assert.equal(s.arrows.length, 0);
+  assert.equal(g.hp, GENERAL.hp);
+});
+
+test('general: the bow draws, looses an arrow that drops with distance, and hits or misses', () => {
+  const shoot = (fy: number): { s: SimState; r: Unit } => {
+    const { s } = withGeneral(7, 40, 30);
+    const r = addRaider(s, 40, 46, 30, -1);
+    r.ctrl = 'player'; // stands still for the test
+    step(s, [gin({ weapon: 'bow' })]);
+    for (let i = 0; i < BOW.fullDraw + 2; i++) step(s, [gin({ hold: true, fy })]);
+    step(s, [gin({ fy })]);
+    assert.equal(s.bolts.length, 1, 'one arrow in the air');
+    run(s, BOW.ttlTicks + 2);
+    return { s, r };
+  };
+  const hit = shoot(0.02);
+  assert.equal(hit.r.hp, 30 - BOW.damage1);
+  const miss = shoot(0.5);
+  assert.equal(miss.r.hp, 30);
+  assert.equal(miss.s.bolts.length, 0, 'gone (down or out of time)');
+});
+
+test('general: when he falls he waits in the keep, then can ride out again; it is not a raider kill', () => {
+  const { s, g } = withGeneral(8);
+  g.hp = 1;
+  const r = addRaider(s, 40, 41.2, 30, -1);
+  for (let i = 0; i < 3 * TICK_HZ && generalUnit(s); i++) step(s, [gin()]);
+  assert.equal(generalUnit(s), null);
+  assert.equal(s.stats.raidersKilled, 0);
+  assert.ok(s.events.some((e) => e.type === 'generalFell'));
+  assert.equal(s.general.respawn > GENERAL.respawnTicks - TICK_HZ, true);
+  step(s, [{ t: 'general', on: true }]);
+  assert.equal(generalUnit(s), null, 'not yet');
+  run(s, GENERAL.respawnTicks);
+  step(s, [{ t: 'general', on: true }]);
+  assert.ok(generalUnit(s));
+  assert.equal(r.timer, 0, 'the raider forgot its swing when he fell');
+});
+
+test('saves: a version-3 save (no general) migrates to version 4 and plays on the same', () => {
+  const a = testTown(11);
+  run(a, 15);
+  const v3 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  v3.version = 3;
+  delete v3.bolts;
+  delete v3.general;
+  const b = migrate(v3);
+  assert.deepEqual(b, a);
+  assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept');
+  step(a, [{ t: 'general', on: true }]);
+  step(b, [{ t: 'general', on: true }]);
+  run(a, 5 * TICK_HZ);
+  run(b, 5 * TICK_HZ);
   assert.equal(hashState(a), hashState(b));
 });

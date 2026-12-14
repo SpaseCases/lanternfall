@@ -101,3 +101,14 @@ Owner's asks: a quality setting, more detail in the town, dead logs in the fores
 - **One Low/Medium/High setting, not many sliders.** Each level is a small table (`quality.ts`) of counts and switches that the renderer applies by changing instance counts and visibility, so switching costs no rebuild except the oak and birch crowns at Low. Medium is the default until the Neo bench says High is safe.
 - **Yard props are render-only and come from a hash of each building's tile**, placed on free tiles nearest the building. They never touch the sim, so rules, saves and raid hashes are unchanged, and they move aside when a building or road takes their tile.
 - **Forest floor uses the same stands and clearing as bushes**, so it costs four instanced meshes and nothing per frame.
+
+## 2026-12-13 · M4: the general is a sim unit; feel lives in the renderer
+Owner's answers: a look of his own, built with three.js; simple melee plus stamina, with blood; letting go walks him back to the keep; M3c's speed test and a first-person look as part of M4.
+- **He is unit 0 of kind `'general'`, and taking or letting go of him is a command.** Dropping in changes the sim (he walks out; letting go walks him home), so it belongs in the command log. Switching the camera sends nothing, so a replay with and without view switches gives the same hash (tested).
+- **No trig in the sim:** facing arrives as a direction rounded to 1e-4, and arcs and the block cone are cosines, so replays match across browsers.
+- **Raiders reuse their spare `timer` field** (above 0 winding up, below 0 staggered), so the unit shape and every old save stay the same apart from the new `bolts` and `general` keys (save v4).
+- **Feel is render-only:** blood, hit-stop, camera kick and the hurt edge are found from hp drops and tick stamps on `state.general`, never written back.
+- **The body is built in code and baked like the cast:** each primitive rides one bone of the UE skeleton, so the UAL clips animate him with the same GPU skinning as the crowd. No new download.
+- **The first-person arms draw in the same pixel pass** as the world, after a depth reset on their own layer, so they match the look and never clip into walls.
+- **A swing needs its whole stamina cost.** Allowing any stamina above 0 made a tired general nearly as fast as a fresh one.
+- **Shaded faces get more fill** (hemisphere ground 0x968760, day 1.3): at eye level the inside of the walls read black under the filmic curve. Night is unchanged.

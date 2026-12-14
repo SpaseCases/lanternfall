@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, BUILDINGS, CROWD, DT, JOBS, RAIDER, RAM, ROAD, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
+import { BREACH_SPREAD, BUILDINGS, CROWD, DT, GENERAL, JOBS, RAIDER, RAM, ROAD, TICK_HZ, TILE, GRID, VILLAGER } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -11,7 +11,7 @@ import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
 
-function towards(u: Unit, x: number, z: number): UnitInput {
+export function towards(u: Unit, x: number, z: number): UnitInput {
   const dx = x - u.x;
   const dz = z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -121,12 +121,12 @@ export function ramBrain(s: SimState, u: Unit): UnitInput {
   return towards(u, tileCentre(nx), tileCentre(ny));
 }
 
-function onFootprint(u: Unit, b: Building): boolean {
+export function onFootprint(u: Unit, b: Building): boolean {
   return distToBuilding(b, u.x, u.z) === 0;
 }
 
 /** Walks a villager toward a building through open ground and gates. */
-function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
+export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
   const n = villagerField(s, b).next[tileOf(u)]!;
   if (n < 0) return IDLE;
   const nx = n % GRID;
@@ -200,13 +200,27 @@ function deposit(s: SimState, u: Unit): void {
   u.carryRes = null;
 }
 
-const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed };
+const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk };
 
-/** Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates). */
+/**
+ * Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates).
+ * The general (M4) walks through gates but not into anything else.
+ */
 function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boolean {
   if (u.kind === 'villager') return false;
   const t = tileIndex(tileOfMetres(x), tileOfMetres(z));
-  return t !== from && s.grid[t]! !== 0;
+  if (t === from || s.grid[t]! === 0) return false;
+  return u.kind !== 'general' || buildingById(s, s.grid[t]!)?.kind !== 'gate';
+}
+
+/** Moves a unit by (dx, dz) metres, one axis at a time so it slides along a wall instead of entering it. */
+export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
+  const max = GRID * TILE - 0.01;
+  const from = tileOf(u);
+  const x = Math.min(max, Math.max(0, u.x + dx));
+  if (!blocks(s, u, x, u.z, from)) u.x = x;
+  const z = Math.min(max, Math.max(0, u.z + dz));
+  if (!blocks(s, u, u.x, z, from)) u.z = z;
 }
 
 /** The one place a unit moves and attacks, whoever drives it. */
@@ -220,13 +234,7 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
     mx /= len;
     mz /= len;
   }
-  const max = GRID * TILE - 0.01;
-  const from = tileOf(u);
-  // Move one axis at a time so an attacker slides along a wall instead of entering it.
-  const x = Math.min(max, Math.max(0, u.x + mx * speed * DT));
-  if (!blocks(s, u, x, u.z, from)) u.x = x;
-  const z = Math.min(max, Math.max(0, u.z + mz * speed * DT));
-  if (!blocks(s, u, u.x, z, from)) u.z = z;
+  moveBy(s, u, mx * speed * DT, mz * speed * DT);
   if (u.attackCd > 0) u.attackCd--;
   if (input.attack < 0 || u.attackCd > 0 || u.kind === 'villager') return;
   const b = findBuilding(s, input.attack);

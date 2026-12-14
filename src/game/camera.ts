@@ -51,6 +51,11 @@ export class OverheadCamera {
     this.dist = this.goal.dist;
   }
 
+  /** Drops any right-drag that built up while the overhead camera wasn't in use (M4: first person). */
+  discardInput(): void {
+    this.orbit.take(this.drag);
+  }
+
   /** Looks at a point on the ground (used to jump to a raid). */
   focus(x: number, z: number): void {
     this.goal.tx = x;

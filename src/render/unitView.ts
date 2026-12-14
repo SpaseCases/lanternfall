@@ -7,11 +7,14 @@
 import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
 import type { SimState } from '../sim/types.ts';
+import { RAIDER_MELEE } from '../sim/config.ts';
+
+const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import type { Kit } from './props.ts';
 
 export interface Extra {
-  kind: 'knight' | 'raider' | 'raider-torch' | 'villager';
+  kind: Char;
   x: number;
   z: number;
   yaw: number;
@@ -30,10 +33,16 @@ export interface UnitView {
   /** Night glow points (torches), world positions. */
   torchPoints: THREE.Vector3[];
   crowdTriangles(): number;
+  /** A unit's position between its last two ticks (M4: the first-person camera rides it). */
+  lerpPosition(id: number, x: number, z: number, alpha: number): [number, number];
+  /** First person (M4): the general's own body isn't drawn (the camera is in his head). */
+  hideGeneral: boolean;
 }
 
-const CHARS = ['knight', 'raider', 'raider-torch', 'villager'] as const;
-type Char = (typeof CHARS)[number];
+const CHARS = ['knight', 'raider', 'raider-torch', 'villager', 'general', 'general-axe', 'general-bow'] as const;
+export type Char = (typeof CHARS)[number];
+/** The general's model for the weapon in his hands (M4). */
+const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 
 /**
  * The torch's flame tip in the torch-bearer's model space (metres; +Y up, +Z forward, +X the
@@ -59,7 +68,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
   const crowds = new Map<Char, Crowd>();
   const cache = new Map<string, CrowdData>();
-  const counts: Record<Char, number> = { knight: 0, raider: 0, 'raider-torch': 0, villager: 0 };
+  const counts = Object.fromEntries(CHARS.map((c) => [c, 0])) as Record<Char, number>;
+  let lastSwing = -1;
   /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
   let torchModel = false;
   /** Per unit: current clip and when it started (anim seconds). */
@@ -103,6 +113,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   return {
     extras,
     torchPoints,
+    hideGeneral: false,
+    lerpPosition(id, x, z, alpha) {
+      const p = prev.get(id);
+      return p ? [p[0]! + (x - p[0]!) * alpha, p[1]! + (z - p[1]!) * alpha] : [x, z];
+    },
     setShadows(on) {
       shadows = on;
       for (const c of crowds.values()) c.mesh.castShadow = on;
@@ -152,16 +167,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         } else next.set(u.id, [u.x, u.z]);
       }
       for (const a of state.arrows) next.set(a.id, [a.x, a.z, a.y]);
+      for (const a of state.bolts) next.set(a.id, [a.x, a.z, a.y]);
       spare = prev;
       prev = next;
     },
     update(state, alpha, daylight, animTime) {
       let nl = 0;
       let nt = 0;
-      counts.knight = 0;
-      counts.raider = 0;
-      counts['raider-torch'] = 0;
-      counts.villager = 0;
+      for (const ch of CHARS) counts[ch] = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
       for (const u of state.units) {
@@ -176,12 +189,22 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const moving = dx * dx + dz * dz > 1e-6;
         // Round 2: feet on the land.
         const bob = groundAt(x, z);
-        const yaw = moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
+        const gen = u.kind === 'general' ? state.general : null;
+        if (gen && this.hideGeneral) continue;
+        const yaw = gen ? Math.atan2(gen.fx, gen.fz) : moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
         if (moving) yaws.set(u.id, yaw);
         q.setFromEuler(e.set(0, yaw, 0));
         pos.set(x, bob, z);
         m.compose(pos, q, one);
-        if (u.kind === 'villager') {
+        if (gen) {
+          if (gen.swingTick !== lastSwing) {
+            lastSwing = gen.swingTick;
+            clips.delete(u.id); // a new swing restarts the clip
+          }
+          const swinging = gen.swing >= 0;
+          const want = swinging ? CLIP.chop : moving ? (dx * dx + dz * dz > 0.012 ? CLIP.run : CLIP.walk) : CLIP.idle;
+          put(GENERAL_CHAR[gen.weapon], m, want, clipFor(u.id, want, animTime, swinging), !swinging);
+        } else if (u.kind === 'villager') {
           const want = moving ? CLIP.walk : u.task === 'work' ? CLIP.chop : CLIP.idle;
           put('villager', m, want, clipFor(u.id, want, animTime, want === CLIP.chop), true);
           if (u.carry > 0) loads.setMatrixAt(nl++, m);
@@ -191,7 +214,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           m.compose(pos, q, one);
           rams.setMatrixAt(nm++, m);
         } else {
-          const want = moving ? CLIP.run : CLIP.chop;
+          // Against the general (M4): a wind-up restarts the swing so the blow reads.
+          if (u.timer === RAIDER_WINDUP) clips.delete(u.id);
+          const want = moving && u.timer === 0 ? CLIP.run : CLIP.chop;
           const bearer = torchesOn && u.id % 3 === 0;
           put(bearer && torchModel ? 'raider-torch' : 'raider', m, want, clipFor(u.id, want, animTime, false), true);
           if (bearer && torchModel) {
@@ -206,7 +231,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         }
       }
       let na = 0;
-      for (const a of state.arrows) {
+      for (const a of [...state.arrows, ...state.bolts]) {
         if (na >= CAP) break;
         const p = prev.get(a.id);
         const px = p ? p[0]! : a.x;

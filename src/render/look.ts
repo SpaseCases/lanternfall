@@ -27,7 +27,7 @@ export const LOOKS: Record<LookName, LookDef> = {
 
 export interface PixelPass {
   /** Renders scene through the low-res target; returns the target's pixel count. */
-  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number, steps: number): number;
+  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number, steps: number, after?: () => void): number;
 }
 
 export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
@@ -93,7 +93,7 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
   const size = new THREE.Vector2();
 
   return {
-    render(scene, camera, cssPerPixel, steps) {
+    render(scene, camera, cssPerPixel, steps, after) {
       renderer.getSize(size); // CSS pixels
       const w = Math.max(1, Math.round(size.x / cssPerPixel));
       const h = Math.max(1, Math.round(size.y / cssPerPixel));
@@ -105,6 +105,8 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       mat.uniforms.steps!.value = steps;
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      // Extra passes into the same low-res target (M4: the first-person arms), before the blit.
+      after?.();
       renderer.setRenderTarget(null);
       renderer.render(blitScene, blitCam);
       return w * h;

@@ -2,6 +2,7 @@
 // at a time. Every change to the state's shape adds a step here and a test.
 
 import { SIM_VERSION } from './config.ts';
+import { freshGeneral } from './state.ts';
 import type { SimState } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -32,6 +33,8 @@ const STEPS: Record<number, Step> = {
   },
   // v2 → v3 (M3c round 2): roads, a sorted list of tile indices, and their revision counter.
   2: (s) => insertAfter(insertAfter(s, 'pathRev', 'roads', []), 'roads', 'roadRev', 0),
+  // v3 → v4 (M4): the general (in the keep) and his arrows.
+  3: (s) => insertAfter(insertAfter(s, 'arrows', 'bolts', []), 'bolts', 'general', freshGeneral()),
 };
 
 /** Migrates a parsed save and returns it as the current state shape (the input may be changed too). */

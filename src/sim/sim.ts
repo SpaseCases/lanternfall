@@ -6,7 +6,8 @@ import { build, buildWall, demolish } from './build.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { spawnRaid, stepSchedule } from './raids.ts';
 import { addVillager, emit } from './state.ts';
-import type { Command, SimState, UnitInput } from './types.ts';
+import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
+import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { buildRoad } from './roads.ts';
@@ -21,8 +22,14 @@ export function housingCap(s: SimState): number {
  * the game also calls it on its own while paused, so you can build with time
  * stopped. Returns the player-driven units' inputs for this tick.
  */
-export function applyCommands(s: SimState, commands: readonly Command[]): Map<number, UnitInput> {
-  const playerInputs = new Map<number, UnitInput>();
+export interface PlayerInputs {
+  units: Map<number, UnitInput>;
+  /** The general's input this tick (the last one sent wins). */
+  general: GeneralInput | null;
+}
+
+export function applyCommands(s: SimState, commands: readonly Command[]): PlayerInputs {
+  const playerInputs: PlayerInputs = { units: new Map<number, UnitInput>(), general: null };
   if (s.outcome !== 'playing') return playerInputs;
   for (const c of commands) {
     switch (c.t) {
@@ -35,7 +42,9 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Map<nu
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
         break;
       }
-      case 'unit': playerInputs.set(c.id, c.input); break;
+      case 'unit': playerInputs.units.set(c.id, c.input); break;
+      case 'general': commandGeneral(s, c.on); break;
+      case 'gen': playerInputs.general = c.input; break;
     }
   }
   return playerInputs;
@@ -46,6 +55,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   const playerInputs = applyCommands(s, commands);
 
   stepSchedule(s);
+  tickGeneral(s);
 
   // New villagers while there's housing.
   const villagers = s.units.filter((u) => u.kind === 'villager').length;
@@ -62,11 +72,22 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   const raidOn = s.raids.some((r) => !r.done);
   const push = crowdPushes(s);
   const units = s.units;
+  // The general (M4): raiders near him fight him instead of the wall.
+  const gen = generalUnit(s);
   for (let i = 0; i < units.length; i++) {
     const u = units[i]!;
     if (u.hp <= 0) continue;
-    const input =
-      u.ctrl === 'player' ? (playerInputs.get(u.id) ?? IDLE)
+    if (u.kind === 'general') {
+      generalAct(s, u, playerInputs.general);
+      continue;
+    }
+    let input: UnitInput | null = null;
+    if (u.kind === 'raider' && u.ctrl === 'ai') {
+      if (gen) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
+      else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
+    }
+    input ??=
+      u.ctrl === 'player' ? (playerInputs.units.get(u.id) ?? IDLE)
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'ram' ? ramBrain(s, u)
       : villagerBrain(s, u, raidOn);
@@ -76,11 +97,16 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
 
   stepTowers(s);
   stepArrows(s);
+  stepBolts(s);
 
   // The fallen leave; a band with no one left is a raid survived.
   if (s.units.some((u) => u.hp <= 0)) {
     for (const u of s.units) {
       if (u.hp > 0 || u.kind === 'villager') continue;
+      if (u.kind === 'general') {
+        generalGone(s, u);
+        continue;
+      }
       s.stats.raidersKilled++;
       const r = s.raids.find((q) => q.id === u.raid);
       if (r && --r.alive <= 0 && !r.done) {

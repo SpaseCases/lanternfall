@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 3;
+export const SIM_VERSION = 4;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -79,6 +79,63 @@ export const JOBS: Partial<Record<BuildingKind, { res: Resource; amount: number;
 export const VILLAGER = { hp: 20, speed: 2.2 };
 export const RAIDER = { hp: 30, speed: 1.7, damage: 4, attackTicks: TICK_HZ, reach: 0.9 };
 
+// ---- The general (M4) ----
+/**
+ * The general: a sim unit driven by the player's commands. Speeds in m/s, stamina in points,
+ * times in ticks. Arcs are cosines of the half-angle (no trig in the sim).
+ */
+export const GENERAL = {
+  hp: 150,
+  /** Raiders can't stand closer than this to him (body). */
+  radius: 0.5,
+  walk: 3.4,
+  sprint: 5.2,
+  /** While blocking, drawing the bow, or swinging. */
+  blockSpeed: 1.7,
+  busySpeed: 2.2,
+  stamina: 100,
+  /** Stamina back per second, once he hasn't spent any for restTicks. */
+  staminaRegen: 34,
+  restTicks: Math.round(0.5 * TICK_HZ),
+  sprintCost: 14,
+  /** Blocks stop hits from within this cone in front (cos 70°). */
+  blockCos: 0.342,
+  blockCost: 14,
+  /** A hit that the stamina can't pay for breaks the guard: he staggers and takes half. */
+  guardBreakTicks: Math.round(0.65 * TICK_HZ),
+  /** hp back per second after regenDelay ticks without being hurt. */
+  regen: 2,
+  regenDelay: 6 * TICK_HZ,
+  /** After he falls: waiting in the keep before he can come out again. */
+  respawnTicks: 20 * TICK_HZ,
+  /** Eye and bow height above the ground (m). */
+  eye: 1.62,
+};
+
+export type WeaponName = 'sword' | 'axe' | 'bow';
+export const WEAPON_ORDER: readonly WeaponName[] = ['sword', 'axe', 'bow'];
+
+/**
+ * Melee swings: [first, second] of the two-swing combo. A swing winds up for `windup` ticks,
+ * strikes on that tick (every raider within reach and inside the arc), and is over at `total`.
+ * A click after the strike chains the next swing of the combo.
+ */
+export const MELEE = {
+  sword: { windup: [5, 4], total: [13, 11], damage: 16, reach: 2.1, cos: 0.643, stamina: 10, stagger: 8 },
+  axe: { windup: [9, 8], total: [22, 20], damage: 32, reach: 2.3, cos: 0.423, stamina: 18, stagger: 16 },
+} as const;
+/** Staggered raiders slide back from the hit at this speed (m/s): sword 0.8 m, axe 1.6 m. */
+export const STAGGER_SPEED = 3;
+
+/** The bow: hold to draw, release to loose. Speed and damage grow with the draw. */
+export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18, speed1: 46, damage0: 8, damage1: 30, stamina: 6, gravity: 9.8, ttlTicks: 3 * TICK_HZ, stagger: 4 };
+
+/** Raiders that go for the general instead of the wall. Their hit is telegraphed by a wind-up. */
+export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
+
+/** Building heights the general's arrows stop at (m). */
+export const ARROW_STOP_HEIGHT = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5 } as const;
+
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
 
@@ -114,4 +171,4 @@ export const PATH_REFRESH_TICKS = Math.round(0.5 * TICK_HZ);
  */
 export const BREACH_SPREAD = 60;
 /** Crowding: attackers closer than this (metres) push apart; rams count as wider. */
-export const CROWD = { radius: 0.9, ramRadius: 1.6, push: 0.9, pushWhileAttacking: 0.3 };
+export const CROWD = { radius: 0.9, ramRadius: 1.6, generalRadius: 1.05, push: 0.9, pushWhileAttacking: 0.3 };
