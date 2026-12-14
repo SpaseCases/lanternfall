@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { createViewModel } from '../src/render/general/viewModel.ts';
@@ -429,7 +430,7 @@ export function thirdPersonFrames(file: string): { w: number; h: number; px: Uin
 
 // ---------- run ----------
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const out = args[0] ?? 'weapon-preview';

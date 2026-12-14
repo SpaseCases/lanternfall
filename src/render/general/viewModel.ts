@@ -209,25 +209,23 @@ const SHIELD_BLOCK: Pose = [-0.15, -0.31, -0.58, 0.0, 0.08, 0.0];
 const AXE_FORWARD = 1;
 /**
  * Round 3 (owner): the left fist holds the bow out front and the right hand draws the string. The
- * bow is all but upright (a slight cant, top to the left), aimed from the anchor through the fist.
+ * bow is all but upright (a slight cant, top to the left). Round 3c (owner: "holding his bow too
+ * far to the left ... when aiming it is not pointing straight but to the left"): the bow sits near
+ * the middle and is turned so the arrow points at the crosshair (`aimBow`), at rest and aimed.
  */
-const BOW_AT = new THREE.Vector3(-0.1, -0.2, -0.74);
-/**
- * Between draws the bow rests lower and to the left, the bow fist beside the drawing hand, turned so
- * the nocked arrow points straight ahead at the middle of the view (owner: "pointing to the left
- * not center").
- */
-export const BOW_LOW = new THREE.Vector3(-0.16, -0.36, -0.7);
-export const BOW_LOW_TURN = new THREE.Euler(0.06, -0.15, -0.15);
+const BOW_AT = new THREE.Vector3(-0.03, -0.27, -0.72);
+/** Between draws the bow rests lower, near the middle, canted top to the right. */
+export const BOW_LOW = new THREE.Vector3(-0.06, -0.36, -0.68);
+const BOW_LOW_CANT = -0.15;
+/** The arrow points at the crosshair this far out (metres), so it runs straight into the middle of the view. */
+const AIM_DIST = 4;
 /** How far outside the grip the bow arm's wrist sits (toward the back of the hand). */
 const BOW_WRIST_OUT = 0.045;
 const BOW_CANT = 0.06;
 /** The drawing hand between shots, low and right of the bow. */
 const DRAW_REST = new THREE.Vector3(0.08, -0.4, -0.62);
-/** Where the drawing hand anchors at full draw: low and right of the chin, in front of the near plane so the hand shows whole. */
-const ANCHOR = new THREE.Vector3(0.13, -0.27, -0.36);
 /** How far the string comes back at full draw (bow space, toward the anchor). */
-const DRAW_LEN = 0.37;
+const DRAW_LEN = 0.19;
 /** The drawing hand's fingers: index above the arrow, middle and ring below it. */
 const DRAW_FINGERS = [0.034, -0.006, -0.0255];
 /** The arrow's height in the drawing hand: the middle of the gap under the index finger. */
@@ -639,13 +637,22 @@ export function createViewModel(): ViewModel {
   group.traverse((o) => o.layers.set(VIEW_LAYER));
 
   const shieldPose: Pose = [...SHIELD_REST];
-  // Aimed, the bow faces along the line from the anchor at the chin through the bow fist, so the
-  // string comes straight back to the face; canted a little, top to the left.
-  const aimDir = new THREE.Vector3().subVectors(BOW_AT, ANCHOR).normalize();
-  const cantQ = new THREE.Quaternion()
-    .setFromUnitVectors(new THREE.Vector3(0, 0, -1), aimDir)
-    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, BOW_CANT)));
-  const lowQ = new THREE.Quaternion().setFromEuler(BOW_LOW_TURN);
+  // The bow is posed first and the hands follow it: turned so the arrow on the string (at full
+  // draw aimed, nocked at rest) points from the bow at the crosshair, the bow's up kept near
+  // straight up, then canted round the arrow.
+  const aimBow = (at: THREE.Vector3, drawn: number, cant: number): THREE.Quaternion => {
+    const nockB = new THREE.Vector3(0, NOCK_Y - drawn * DRAW_DROP, tip.z + drawn * DRAW_LEN);
+    const frame = (fwd: THREE.Vector3): THREE.Quaternion => {
+      const z = fwd.clone().negate();
+      const y = new THREE.Vector3(0, 1, 0).addScaledVector(z, -z.y).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+    };
+    const inBow = frame(ARROW_REST.clone().sub(nockB).normalize());
+    const want = frame(new THREE.Vector3(0, 0, -AIM_DIST).sub(at).sub(new THREE.Vector3(0, NOCK_Y, 0)).normalize());
+    return want.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), cant)).multiply(inBow.invert());
+  };
+  const cantQ = aimBow(BOW_AT, 1, BOW_CANT);
+  const lowQ = aimBow(BOW_LOW, 0, BOW_LOW_CANT);
   const bowQ = new THREE.Quaternion();
   const bowUp = new THREE.Vector3();
   const p = new THREE.Vector3();
@@ -910,7 +917,7 @@ export function createViewModel(): ViewModel {
         // turned a little toward its elbow.
         bk.copy(DRAW_SIDE).sub(arrowDir);
         handTurn(drawUp, bk.normalize(), rHand.quaternion);
-        elbowBehind('r', rHand, BOW_POLE.draw);
+        elbowBehind('r', rHand, BOW_POLE.draw, undefined, true);
         // Each drawing finger sits on the string at its own height (the hand's space).
         rHand.updateMatrix();
         bow.updateMatrixWorld(true);

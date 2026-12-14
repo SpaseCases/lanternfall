@@ -114,6 +114,29 @@ with your left hand but pulling it back with your right. Also work on the arrow 
 - **Bow at rest:** `BOW_LOW_TURN` turns the low-ready bow so the nocked arrow points straight at
   the middle of the view (it pointed left), bow still upright.
 
+### Round 3c (Dec 14, Case: "he is holding his bow too far to the left. Hold it near the center ... when aiming it is not pointing straight but to the left")
+- **Cause:** aimed, the bow faced along the line from a chin anchor at x +0.13 to the bow at
+  x −0.10, so the arrow pointed 35° left and 15° up (measured, `tools/bow-probe.ts`).
+- **Bow posed first, hands follow** (`aimBow` in `viewModel.ts`, replaces `ANCHOR`,
+  `BOW_LOW_TURN`): the bow is turned so the arrow on the string points from the bow at the
+  crosshair 4 m out (`AIM_DIST`), bow up kept near straight up, then canted round the arrow (aimed
+  3° top left, rest 9° top right as before). Aimed bow fist at (−0.03, −0.27, −0.72), was
+  (−0.10, −0.20, −0.74): 7 cm right, 7 cm lower. Rest at (−0.06, −0.36, −0.68), was −0.16 across.
+- **Arrow now:** yaw +0.5° aimed (was −35°), −0.8° half drawn, +1.0° at rest; tipped up 3° aimed
+  (was 15°), 5° at rest; its screen line passes within 0.01 of the crosshair.
+- **Near plane:** with the arrow straight the full-draw hand came back to 19 cm (near plane 30).
+  Swept bow height, distance and draw: the visible draw is now 19 cm (`DRAW_LEN`, was 37), the
+  hand ends 34 cm behind the grip at z −0.38. Bow arm 97% of its reach, elbow bent 16°.
+- **Drawing forearm** went to −88° turn after the loose; the drawing elbow now uses
+  `elbowBehind`'s forearm-turn limit (as the sword does): −78° to −45°, the same as before.
+- **Test:** the old "bow left of centre" check is now "bow near the middle"; new test: at rest,
+  half and full draw the arrow is within 3° left/right and 6° up/down, its line within 0.05 of the
+  crosshair, the bow fist within 0.1 of the middle. All 75 tests pass.
+- **Trade-off to look at:** aimed straight, the drawing hand sits at the bottom middle and the
+  arrow is seen almost end-on, along the bow.
+- `tools/weapon-preview.ts` ran nothing on Windows (its "run as script" check compared a
+  `file://` URL with a backslash path); fixed with `pathToFileURL`.
+
 ## Left for the PC
 - In the browser (preview build): take the general (F), try 1 2 3, swing both combos with the
   sword and the axe, block with each, draw and loose the bow. Does it read right at Neo size?

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
 import { createViewModel, SWORD_WRIST, TWIST, UPPER, WRIST } from '../src/render/general/viewModel.ts';
+import { probe } from '../tools/bow-probe.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -88,7 +89,8 @@ test('view model: the shield is out with the sword only; the axe takes both hand
   assert.ok(!shown(byName(bow, 'shield')));
   const bowAt = new THREE.Vector3().setFromMatrixPosition(byName(bow, 'bow').matrixWorld);
   const fistAt = new THREE.Vector3().setFromMatrixPosition(byName(bow, 'fist-bow').matrixWorld);
-  assert.ok(bowAt.x < -0.05, 'bow left of centre');
+  // Round 3c (owner: "holding his bow too far to the left"): the bow fist near the middle.
+  assert.ok(Math.abs(bowAt.x) < 0.08, `bow near the middle (x ${bowAt.x.toFixed(2)})`);
   assert.ok(fistAt.distanceTo(bowAt) < 1e-6, 'bow in the left fist');
   assert.ok(byName(bow, 'fist-bow').parent === byName(bow, 'fist-shield').parent, 'the bow fist is the left hand');
   assert.ok(byName(bow, 'fist-draw').parent === byName(bow, 'fist-sword').parent, 'the drawing fist is the right hand');
@@ -327,4 +329,15 @@ test('view model: the bow over two full draws and looses, every frame: no clippi
   const hand = new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-draw').matrixWorld);
   const grip = new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-bow').matrixWorld);
   assert.ok(grip.z - hand.z < -0.25, 'the string drawn back at least 25 cm');
+});
+
+test('view model: the arrow points at the crosshair, at rest and aimed, with the bow near the middle (round 3c)', () => {
+  // Owner: "when aiming it is not pointing straight but to the left" (it was 35° left and 15° up).
+  for (const d of [0, Math.round(BOW.fullDraw / 2), BOW.fullDraw]) {
+    const r = probe(d);
+    assert.ok(Math.abs(r.yaw) <= 3, `draw ${d}: arrow turned ${r.yaw.toFixed(1)}° left/right`);
+    assert.ok(Math.abs(r.pitch) <= 6, `draw ${d}: arrow tipped ${r.pitch.toFixed(1)}° up/down`);
+    assert.ok(r.miss <= 0.05, `draw ${d}: the arrow's line misses the crosshair by ${r.miss.toFixed(2)}`);
+    assert.ok(Math.abs(r.bow[0]) <= 0.1, `draw ${d}: bow fist ${r.bow[0].toFixed(2)} across the view`);
+  }
 });
