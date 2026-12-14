@@ -4,18 +4,14 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
-import { hash2 } from '../sim/rng.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
-import { oakCrown, oakTrunk, pineCrown, pineTrunk, stump } from './city/nature.ts';
-import { buildGeometry, type Kit, type Part } from './props.ts';
+import { createForest } from './city/forest.ts';
+import { createTerrain } from './city/terrain.ts';
+import type { Kit } from './props.ts';
 
 export const SPAN = GRID * TILE;
-
-const SEASON_PINES: Record<Season, number> = { spring: 0x2f6a35, summer: 0x2c5f2e, autumn: 0x31543a, winter: 0x3d5546 };
-/** Oaks go gold in autumn and bare in winter (crowns hidden). */
-const SEASON_OAKS: Record<Season, number> = { spring: 0x5d8f3a, summer: 0x4f7f33, autumn: 0xb5672a, winter: 0x000000 };
 
 /** Exposure for the ACES filmic curve: keeps mid-tones about where M3b had them, rolls highlights off. */
 const EXPOSURE = 0.9;
@@ -121,8 +117,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   skyDome.renderOrder = -1;
   scene.add(skyDome);
 
-  // The valley floor (the build area) and the wild around it. The ground texture carries the
-  // season's grass and the worn paths (src/render/city/ground.ts).
+  // The valley floor (the build area). The ground texture carries the season's grass, meadow
+  // patches and the worn paths (src/render/city/ground.ts).
   const floor = createGround(scene);
   const groundMat = new THREE.MeshLambertMaterial({ map: floor.texture });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN), groundMat);
@@ -130,66 +126,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   ground.position.set(SPAN / 2, 0, SPAN / 2);
   ground.receiveShadow = true;
   scene.add(ground);
-  const wildMat = new THREE.MeshLambertMaterial({ color: 0x4d6b3a });
-  const wild = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), wildMat);
-  wild.rotation.x = -Math.PI / 2;
-  wild.position.set(SPAN / 2, -0.03, SPAN / 2);
-  wild.receiveShadow = true;
-  scene.add(wild);
-
-  // Decorative forest outside the valley (a stateless hash, so the sim's random isn't touched):
-  // pines, oaks and the odd stump. Crowns are tinted by season; trunks keep their colours.
-  const crownMat = new THREE.MeshLambertMaterial({ color: SEASON_PINES.spring, vertexColors: true, flatShading: true });
-  const oakMat = new THREE.MeshLambertMaterial({ color: SEASON_OAKS.spring, vertexColors: true, flatShading: true });
-  const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const forestParts: [() => Part[], THREE.Material][] = [
-    [pineCrown, crownMat],
-    [pineTrunk, trunkMat],
-    [oakCrown, oakMat],
-    [oakTrunk, trunkMat],
-    [stump, trunkMat],
-  ];
-  const TREES = 760;
-  const forest = forestParts.map(([parts, mat]) => {
-    const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, TREES);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.count = 0;
-    scene.add(mesh);
-    return mesh;
-  });
-  const [pines, pineTrunks, oaks, oakTrunks, stumps] = forest as [THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh, THREE.InstancedMesh];
-  {
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const p = new THREE.Vector3();
-    const sv = new THREE.Vector3();
-    const put = (mesh: THREE.InstancedMesh): void => {
-      mesh.setMatrixAt(mesh.count++, m);
-    };
-    let n = 0;
-    for (let i = 0; n < TREES && i < TREES * 4; i++) {
-      const x = -90 + hash2(i, 1) * (SPAN + 180);
-      const z = -90 + hash2(i, 2) * (SPAN + 180);
-      if (x > -5 && x < SPAN + 5 && z > -5 && z < SPAN + 5) continue;
-      n++;
-      const s = 0.75 + hash2(i, 3) * 0.7;
-      q.setFromAxisAngle(up, hash2(i, 5) * Math.PI * 2);
-      m.compose(p.set(x, 0, z), q, sv.set(s, s * (0.85 + hash2(i, 4) * 0.4), s));
-      // Oaks in loose groves (a coarse hash), pines elsewhere; stumps near the valley edge.
-      const edge = Math.min(Math.abs(x), Math.abs(z), Math.abs(SPAN - x), Math.abs(SPAN - z));
-      const kind = hash2(i, 6);
-      if (edge < 14 && kind < 0.12) put(stumps);
-      else if (hash2(Math.floor(x / 24) * 97 + Math.floor(z / 24), 7) < 0.35 ? kind < 0.75 : kind < 0.15) {
-        put(oaks);
-        put(oakTrunks);
-      } else {
-        put(pines);
-        put(pineTrunks);
-      }
-    }
-  }
+  // The land beyond: rolling hills to a ridged skyline (src/render/city/terrain.ts) and the
+  // woods on them (src/render/city/forest.ts).
+  const terrain = createTerrain();
+  scene.add(terrain.mesh);
+  const forest = createForest(scene);
 
   // Build grid lines, shown while a build tool is picked.
   const pts: number[] = [];
@@ -253,17 +194,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (season !== lastSeason) {
         lastSeason = season;
         season_ = season;
-        crownMat.color.setHex(SEASON_PINES[season]);
-        oakMat.color.setHex(SEASON_OAKS[season]);
-        oaks.visible = season !== 'winter';
-        wildMat.color.setHex(season === 'winter' ? 0xc2c9cc : 0x4d6b3a);
+        forest.setSeason(season);
+        terrain.setSeason(season);
       }
     },
     setKit(kit) {
-      forest.forEach((mesh, i) => {
-        mesh.geometry.dispose();
-        mesh.geometry = buildGeometry(forestParts[i]![0](), kit, 0.3);
-      });
+      forest.setKit(kit);
       floor.setKit(kit);
     },
     setTown(state) {

@@ -66,3 +66,27 @@ export function tuft(): Part[] {
   // Three blades leaning out, near-white for the grass tint.
   return [cone(0, 0, 0, 0.09, 0.42, LEAF, 3), cone(0.08, 0, 0.04, 0.07, 0.32, shade(LEAF, 0.85), 3, 1), cone(-0.06, 0, 0.06, 0.07, 0.36, shade(LEAF, 0.92), 3, 2)];
 }
+
+/** A low bush (M3c, forest edges and meadows): three leafy lumps, near-white for the season tint. */
+export function bush(): Part[] {
+  return [
+    blob(0, -0.15, 0, 1.3, 0.95, 1.2, shade(LEAF, 0.82), 0),
+    blob(0.45, -0.12, 0.2, 0.85, 0.7, 0.8, shade(LEAF, 0.92), 0),
+    blob(-0.35, -0.1, -0.3, 0.8, 0.65, 0.85, shade(LEAF, 0.74), 0),
+  ];
+}
+
+/** A far pine (M3c, past the near woods): three tiers and a stub, crown and trunk in one mesh. */
+export function farPine(): Part[] {
+  return [
+    cyl(0, 0, 0, 0.17, 1.0, 0x6a5a48, 5, 0.7),
+    cone(0, 0.8, 0, 1.25, 1.8, shade(LEAF, 0.8), 6),
+    cone(0, 1.85, 0, 0.92, 1.5, shade(LEAF, 0.9), 6, 0.5),
+    cone(0, 2.75, 0, 0.58, 1.3, shade(LEAF, 0.82), 6, 1),
+  ];
+}
+
+/** A far oak: one lumpy crown on a short trunk. */
+export function farOak(): Part[] {
+  return [cyl(0, 0, 0, 0.26, 1.9, 0x6a5a48, 5, 0.7), blob(0, 1.55, 0, 3.6, 2.9, 3.4, shade(LEAF, 0.86), 0), blob(0.5, 2.6, 0.2, 2.2, 1.8, 2.1, shade(LEAF, 0.95), 0)];
+}

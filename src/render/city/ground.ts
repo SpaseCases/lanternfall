@@ -2,6 +2,9 @@
 // brightness so the grid still reads, and dirt paths worn from every home, work site and gate
 // to the keep's door; plus grass tufts and rocks, kept off buildings and paths. Repainted when
 // the town's grid or the season changes. Render-only: a stateless hash, never the sim's random.
+// M3c: muted olive and straw grass, large dry and lush meadow patches shared with the hills
+// (src/render/city/terrain.ts) so the valley's edge has no seam, more tufts with their own
+// colours, and the rocks outside the valley sit on the hills.
 
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, type Season } from '../../sim/config.ts';
@@ -9,13 +12,13 @@ import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit } from '../props.ts';
 import { rock, tuft } from './nature.ts';
+import { meadowDry, SEASON_DRY, SEASON_GRASS, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
 const N = GRID * TEX;
 const SPAN = GRID * TILE;
-export const SEASON_GRASS: Record<Season, number> = { spring: 0x6f9f4a, summer: 0x7d9f45, autumn: 0x9c8a45, winter: 0xd5dadc };
 const DIRT: Record<Season, number> = { spring: 0x7a6146, summer: 0x86694a, autumn: 0x735a40, winter: 0x9a9088 };
-const TUFTS = 1000;
+const TUFTS = 2200;
 const ROCKS = 70;
 
 export interface Ground {
@@ -34,11 +37,17 @@ export function createGround(scene: THREE.Scene): Ground {
   // Per-texel noise never changes: worked out once.
   const bright = new Float32Array(N * N);
   const grit = new Float32Array(N * N);
+  /** Meadow patches: 0 lush, 1 dry straw (large scale, the same field as the hills). */
+  const dryness = new Float32Array(N * N);
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const i = y * N + x;
-      bright[i] = 0.9 + hash2((y >> 2) * GRID + (x >> 2), 9) * 0.1 + (hash2(i, 13) - 0.5) * 0.05;
+      const wx = ((x + 0.5) / TEX) * TILE;
+      const wz = ((y + 0.5) / TEX) * TILE;
+      // Per tile (so the grid still reads), per texel, and a soft lush/dark swell over ~10 m.
+      bright[i] = 0.9 + hash2((y >> 2) * GRID + (x >> 2), 9) * 0.08 + (hash2(i, 13) - 0.5) * 0.05 + (valueNoise(wx / 9, wz / 9, 19) - 0.5) * 0.12;
       grit[i] = 0.85 + hash2(i, 17) * 0.15;
+      dryness[i] = meadowDry(wx, wz);
     }
   }
 
@@ -53,6 +62,7 @@ export function createGround(scene: THREE.Scene): Ground {
   };
   const tuftMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const tufts = new THREE.InstancedMesh(tuftGeometry('smooth'), tuftMat, TUFTS);
+  tufts.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TUFTS * 3), 3);
   tufts.receiveShadow = true;
   tufts.frustumCulled = false;
   // No depth writes: the pixel looks outline depth breaks, and a thousand tiny tufts
@@ -103,6 +113,8 @@ export function createGround(scene: THREE.Scene): Ground {
   const up = new THREE.Vector3(0, 1, 0);
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
+  const tuftC = new THREE.Color();
+  const dryC = new THREE.Color();
 
   const paint = (state: SimState, season: Season): void => {
     // Footprints, for keeping tufts and rocks off buildings.
@@ -136,8 +148,10 @@ export function createGround(scene: THREE.Scene): Ground {
     }
     // Mixed straight in sRGB bytes (no colour conversions per texel: this runs on a build).
     const g = SEASON_GRASS[season];
+    const dy = SEASON_DRY[season];
     const d = DIRT[season];
-    const gr = (g >> 16) & 255, gg = (g >> 8) & 255, gb = g & 255;
+    const g0r = (g >> 16) & 255, g0g = (g >> 8) & 255, g0b = g & 255;
+    const yr = (dy >> 16) & 255, yg = (dy >> 8) & 255, yb = dy & 255;
     const dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
     for (let y = 0; y < N; y++) {
       // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
@@ -146,6 +160,10 @@ export function createGround(scene: THREE.Scene): Ground {
         const i = y * N + x;
         const w = wear[i]!;
         const k = bright[i]!;
+        const t0 = dryness[i]!;
+        const gr = g0r + (yr - g0r) * t0;
+        const gg = g0g + (yg - g0g) * t0;
+        const gb = g0b + (yb - g0b) * t0;
         if (w <= 0) {
           data[o] = gr * k;
           data[o + 1] = gg * k;
@@ -172,11 +190,16 @@ export function createGround(scene: THREE.Scene): Ground {
       if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
       const s = 0.7 + hash2(i, 33) * 0.8;
       q.setFromAxisAngle(up, hash2(i, 34) * Math.PI * 2);
+      // Each tuft takes its patch's colour (lush or straw), a little lighter or darker.
+      const t0 = meadowDry(x, z);
+      const k = (season === 'winter' ? 0.8 : 0.88) * (0.85 + hash2(i, 36) * 0.3);
+      tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k);
+      tufts.setColorAt(n, tuftC);
       tufts.setMatrixAt(n++, m.compose(pos.set(x, 0, z), q, scl.set(s, s * (0.8 + hash2(i, 35) * 0.5), s)));
     }
     tufts.count = n;
     tufts.instanceMatrix.needsUpdate = true;
-    tuftMat.color.setHex(SEASON_GRASS[season]).multiplyScalar(season === 'winter' ? 0.8 : 0.88);
+    tufts.instanceColor!.needsUpdate = true;
 
     n = 0;
     for (let i = 0; n < ROCKS && i < ROCKS * 4; i++) {
@@ -199,7 +222,8 @@ export function createGround(scene: THREE.Scene): Ground {
       }
       const s = (inside ? 0.35 : 0.6) + hash2(i, 45) * (inside ? 0.45 : 1.1);
       q.setFromAxisAngle(up, hash2(i, 46) * Math.PI * 2);
-      rocks.setMatrixAt(n++, m.compose(pos.set(x, 0, z), q, scl.set(s, s, s)));
+      // Outside the valley a rock sits on the hills.
+      rocks.setMatrixAt(n++, m.compose(pos.set(x, inside ? 0 : terrainHeight(x, z), z), q, scl.set(s, s, s)));
     }
     rocks.count = n;
     rocks.instanceMatrix.needsUpdate = true;
