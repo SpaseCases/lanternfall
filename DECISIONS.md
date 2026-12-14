@@ -88,3 +88,10 @@ Owner's asks: no flat build plate, trees cleared as the town grows, roads, hills
 - **Relief is render-only.** The valley rolls by a few metres but the sim grid stays flat, so flow fields, raid results and saves don't change. Slopes are kept gentle (max 0.32 per m) so anything can be built anywhere; buildings stand at the highest ground under them on a stone footing. A sim height map (slope costs, height advantage for archers) can come later if the design wants it.
 - **Roads are sim state** (save v3), because pathing and speed depend on them. They're free and block nobody; villagers cost a road step at 3 against 10, so they detour onto roads. Raiders ignore them, so raid balance is untouched.
 - **Clearing is render-only for now**: trees aren't sim objects until M5's resource nodes, so the cleared set lives in the renderer and resets on reload. M5 moves trees into the sim and clearing with them.
+
+
+## 2026-12-14 · M3c round 3 (Duet): seasons by instance colour, wind in the vertex shader
+Owner's asks: better houses and walls, trees that change with the seasons, and more detailed trees and grass ("think Manor Lords").
+- **Season colours are per instance**, not per material: each crown, bush and fern picks a colour from a weighted season palette by a hash of where it stands, so a wood turns patchily in autumn instead of all at once. Autumn's early-bare crowns are shrunk to nothing rather than coloured, and snow is a second mesh that copies the conifer crowns' matrices in winter, so no geometry is rebuilt on a season change.
+- **Wind is a vertex shader patch** (`wind.ts`): a shared time uniform, a phase from each instance's position, sway growing with height. No CPU per frame, no change to instancing. Shadows don't sway.
+- **Detail went where the camera is:** layered crowns, grass clumps, flowers and ferns in drifts, wall piers at corners, more house parts. The far woods stay one-mesh trees. The new triangles are listed in `milestones/3c-polish.md` with the order to cut them if the Neo bench is over budget.
