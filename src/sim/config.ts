@@ -107,6 +107,50 @@ export const VALLEY = {
   outcropR: 7,
   innerCampShare: 0.5,
 };
+/**
+ * 6b: the land generator (src/sim/landgen.ts), not used by the game until 6c. Distances in tiles
+ * (2 m), heights in metres. Ranges are [from, to], picked by the seed.
+ * rimDepth: how far the rim mountains reach in; wrap: how far down each flank they run (share of
+ * the side); passWidth: the gap through the back rim; massifs/massifR: inland mountains and their
+ * radius; core/foot: mountain mask at which ground is impassable / foothill; peak: mountain height;
+ * steep: slope (m per m) above which nothing can be built; riverDist: keep to the river on the side
+ * it guards; bendShare: share of seeds whose river comes down a flank from the back rim and turns
+ * across the front; riverHalf: half the river's width (source, mouth); bank: tiles the banks
+ * slope over; tributary: chance of one; fords: per river; vale: radius of the flat, dry ground
+ * round the keep; regions: how many (keep's included); minRegion: smallest region (tiles);
+ * defend: least share of the wild edge the main river must cut off from the keep.
+ */
+export const LAND = {
+  size: 384,
+  rimDepth: [36, 58] as const,
+  wrap: [0.15, 0.7] as const,
+  passWidth: [8, 13] as const,
+  massifs: [1, 3] as const,
+  massifR: [30, 48] as const,
+  core: 0.6,
+  foot: 0.15,
+  peak: 58,
+  steep: 0.6,
+  riverDist: [62, 100] as const,
+  riverTilt: 26,
+  riverBow: 36,
+  bendShare: 0.4,
+  riverHalf: [1.6, 3.0] as const,
+  bank: 7,
+  tributary: 0.5,
+  fords: [3, 5] as const,
+  yard: 10,
+  vale: 28,
+  regions: [15, 17] as const,
+  minRegion: 2600,
+  blur: 4,
+  outcropR: 10,
+  defend: 0.35,
+  /** The start land (keep's region and the pair) must hold at least this much wood (sum of woods) and this many stone tiles. */
+  startWood: 900,
+  startStone: 40,
+};
+
 /** Bandit camps: bandits per camp (inner ring, outer ring); they guard within `leash` tiles and go for the general within `aggro`; nothing is built within `keepOut` of a held camp; no trees or rocks within `clearing` of a camp's heart. */
 export const CAMP = { bandits: [4, 6] as const, leash: 7, aggro: 9, keepOut: 3, clearing: 4 };
 

@@ -4,8 +4,12 @@
 // valley checks.
 //
 //   node tools/map-render.ts [seeds=1,2,3] [outDir=milestones/6-regions] [--bot=days]
+//   node tools/map-render.ts [seeds=1-6] [outDir=milestones/6b-land] --land [--no-png] [--verbose] [--cost]
 //
 // --bot=days grows a bot town for that many days first (raids off) and draws it.
+// --land (6b): the new 768 m land generator instead of the game's valley (tools/land-render.ts);
+// seeds may be ranges (1-40); --no-png only checks; --cost also times a 384² raider flow field
+// and estimates the tree count at today's density.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,8 +26,12 @@ import { writePng } from './png.ts';
 
 const args = process.argv.slice(2);
 const plain = args.filter((a) => !a.startsWith('--'));
-const seeds = (plain[0] ?? '1,2,3').split(',').map(Number);
-const outDir = plain[1] ?? 'milestones/6-regions';
+const seeds = (plain[0] ?? '1,2,3').split(',').flatMap((p) => {
+  const [a, b] = p.split('-').map(Number);
+  return b === undefined ? [a!] : Array.from({ length: b - a! + 1 }, (_, i) => a! + i);
+});
+const landMode = args.includes('--land');
+const outDir = plain[1] ?? (landMode ? 'milestones/6b-land' : 'milestones/6-regions');
 const botDays = Number(args.find((a) => a.startsWith('--bot='))?.slice(6) ?? 0);
 
 const PX = 5; // pixels per tile
@@ -131,7 +139,10 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
   writePng(file, W, H, img);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]).endsWith('map-render.ts')) {
+if (process.argv[1] && path.resolve(process.argv[1]).endsWith('map-render.ts') && landMode) {
+  const { runLand } = await import('./land-render.ts');
+  process.exitCode = runLand(seeds, outDir, { png: !args.includes('--no-png'), verbose: args.includes('--verbose'), cost: args.includes('--cost') });
+} else if (process.argv[1] && path.resolve(process.argv[1]).endsWith('map-render.ts')) {
   let bad = 0;
   for (const seed of seeds) {
     const s = createState(seed);

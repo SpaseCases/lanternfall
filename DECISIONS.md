@@ -159,3 +159,12 @@ Owner, after M6: "the regions themselves are far too small and you start out wit
 - **The keep stays at `GRID/2`** in a guaranteed flat, dry vale; the river is a seeded path with explicit fords, not a water simulation; regions are cut by a weighted flood so borders sit on ridges and rivers.
 - **Starting neighbours get free outposts** (answers M6's open question for them: a claimed region with no outpost could never be lost).
 - **No optimizing** (owner: "I will do a pass for that at the end"), but each milestone writes down field-rebuild, tick and tree-count costs for M13.
+
+## 2026-12-14 · 6b: the land generator (random layouts, a river you can defend)
+Question round: the owner turned down the three fixed sketches: "random and procedural. Where there is a river you can defend." The rest were the recommended answers: one river, sometimes a tributary; mountain cores blocked, foothills walkable but unbuildable when steep; 3–5 fords a river; any shared border counts as neighbours.
+- **Random layout, one rule:** every seed plans in a canonical frame (back mountains north, the river guarding the south) and is turned and mirrored 8 ways; it picks rim depth, how far the mountains wrap down each flank, the pass, 1–3 inland massifs, and one of two river families: "across" (rising in a massif on one flank, crossing in front of the keep) or "bend" (down a flank from the back mountains, then across the front). A tributary on about half the seeds.
+- **"A river you can defend" is a check:** with fords blocked, the main river must cut at least 35% of the wild edge off from the keep (40 seeds: 56–98%), and touch the start land or a region beside it. The spring sits inside a mountain core so it can't be walked round.
+- **Fords: 3–5 kept, "one per border" dropped:** a long river borders 5–9 region pairs; the longest borders get a ford each, 30+ tiles apart, up to 5. Open question for the owner in 6c.
+- **Mountain cores belong to no region** (255); foothills belong to regions. The wild edge is every walkable map-edge tile.
+- **Pure arithmetic only** in the three land modules (no trig, exp, hypot, pow, sqrt or `**`, enforced by a test), so every browser builds the same land. Each feature draws its own salts.
+- **Built beside the old valley:** the game still runs on `valley.ts` at 128 tiles; raid hashes and the siege check are unchanged. 6c switches.

@@ -81,7 +81,7 @@ const nd: [number, number, number] = [0, 0, 0];
  * it are steep, so slopes stay smooth and gullied, valleys broaden and crests sharpen, the way
  * weathered hills look (Inigo Quilez's derivative-damped fBm).
  */
-function eroded(x: number, z: number, scale: number, oct: number, seed: number): number {
+export function eroded(x: number, z: number, scale: number, oct: number, seed: number): number {
   let px = x / scale;
   let pz = z / scale;
   let sum = 0;

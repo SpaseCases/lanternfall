@@ -303,7 +303,7 @@ export function tileField(s: SimState, goal: number): FlowField {
  * are kept between builds (a rebuild allocates only the field it returns).
  * Each relaxation pushes once, so 8 per tile plus the goals is enough.
  */
-class MinHeap {
+export class MinHeap {
   private idx: Int32Array;
   private key: Float64Array;
   size = 0;
