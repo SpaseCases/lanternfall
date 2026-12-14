@@ -2,6 +2,7 @@
 
 import { BUILDINGS, GRID, SIM_VERSION, START, TILE, type BuildingKind } from './config.ts';
 import { tileIndex } from './grid.ts';
+import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
 import type { Building, EventType, SimState, Unit } from './types.ts';
 
@@ -17,6 +18,8 @@ export function createState(seed: number): SimState {
     grid: new Array<number>(GRID * GRID).fill(0),
     gridRev: 0,
     pathRev: 0,
+    roads: [],
+    roadRev: 0,
     wood: START.wood,
     stone: START.stone,
     buildings: [],
@@ -43,6 +46,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
   const size = BUILDINGS[kind].size;
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;
   s.gridRev++;
+  clearRoads(s, x, y, size);
   return b;
 }
 

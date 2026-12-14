@@ -8,6 +8,8 @@ import { raiderField, ramField } from '../src/sim/field.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
+import { isRoad, roadPlan } from '../src/sim/roads.ts';
+import { villagerField } from '../src/sim/field.ts';
 import { addRaider, createState } from '../src/sim/state.ts';
 import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
@@ -311,6 +313,8 @@ test('saves: a version-1 save migrates to version 2 and plays on the same as a f
   const v1 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
   v1.version = 1;
   delete v1.pathRev;
+  delete v1.roads;
+  delete v1.roadRev;
   for (const b of v1.buildings as Array<Record<string, unknown>>) delete b.pathHp;
   const b = migrate(v1);
   assert.equal(b.version, SIM_VERSION);
@@ -324,4 +328,80 @@ test('saves: a version-1 save migrates to version 2 and plays on the same as a f
   assert.equal(hashState(a), hashState(b));
   assert.throws(() => migrate({ version: SIM_VERSION + 1 }));
   assert.throws(() => migrate({}));
+});
+
+// ---- Roads (M3c round 2) ----
+
+test('roads: drag lays free tiles round buildings; demolish and building over them take them up', () => {
+  const s = createState(3);
+  const keep = keepOf(s)!;
+  const wood = s.wood;
+  // A road straight through the keep skips the keep's tiles.
+  step(s, [{ t: 'road', x0: keep.x - 5, y0: keep.y + 1, x1: keep.x + 8, y1: keep.y + 1 }]);
+  assert.equal(s.wood, wood, 'roads are free');
+  assert.equal(s.roads.length, 14 - 3);
+  assert.deepEqual([...s.roads].sort((a, b) => a - b), s.roads, 'kept sorted');
+  assert.ok(!s.roads.includes(tileIndex(keep.x + 1, keep.y + 1)));
+  assert.equal(roadPlan(s, keep.x - 5, keep.y + 1, keep.x - 3, keep.y + 1).length, 0, 'no double tiles');
+  // Demolish on a bare road tile takes it up.
+  step(s, [{ t: 'demolish', x: keep.x - 5, y: keep.y + 1 }]);
+  assert.ok(!isRoad(s, tileIndex(keep.x - 5, keep.y + 1)));
+  // A house over the road replaces the two road tiles under it.
+  const before = s.roads.length;
+  step(s, [{ t: 'build', kind: 'house', x: keep.x - 3, y: keep.y + 1 }]);
+  assert.equal(s.roads.length, before - 2);
+  assert.ok(!isRoad(s, tileIndex(keep.x - 3, keep.y + 1)));
+  assert.equal(JSON.parse(JSON.stringify(s)).roads.length, s.roads.length, 'plain JSON');
+});
+
+test('roads: villagers walk 1.4x faster on them and their paths prefer them; raiders ignore them', () => {
+  // Paths: a road makes the walk to the keep cheaper from far along it.
+  const s = createState(4);
+  const keep = keepOf(s)!;
+  const plain = villagerField(s, keep).dist.slice();
+  const ty = keep.y + 6;
+  step(s, [{ t: 'road', x0: 2, y0: ty, x1: GRID - 3, y1: ty }]);
+  const far = tileIndex(4, ty);
+  assert.ok(villagerField(s, keep).dist[far]! < plain[far]!, 'the road made the walk cheaper');
+  // Speed: the same input, off and on a road.
+  const a = createState(5);
+  const b = createState(5);
+  const ua = a.units.find((u) => u.kind === 'villager')!;
+  const ub = b.units.find((u) => u.kind === 'villager')!;
+  const tile = (m: number): number => Math.floor(m / 2);
+  step(b, [{ t: 'road', x0: tile(ub.x) - 3, y0: tile(ub.z), x1: tile(ub.x) + 3, y1: tile(ub.z) }]);
+  ua.ctrl = ub.ctrl = 'player';
+  const xa = ua.x;
+  const xb = ub.x;
+  step(a, [{ t: 'unit', id: ua.id, input: { mx: 1, mz: 0, attack: -1 } }]);
+  step(b, [{ t: 'unit', id: ub.id, input: { mx: 1, mz: 0, attack: -1 } }]);
+  assert.ok(Math.abs((ub.x - xb) / (ua.x - xa) - 1.4) < 1e-9, `on-road step ${ub.x - xb} vs ${ua.x - xa}`);
+  // A raid on a town with roads goes exactly as it does without them.
+  const plainTown = testTown(6);
+  const roadTown = testTown(6);
+  step(roadTown, [{ t: 'road', x0: 2, y0: 2, x1: 2, y1: GRID - 3 }]);
+  step(plainTown, [{ t: 'raid', size: 10, edge: 3 }]);
+  step(roadTown, [{ t: 'raid', size: 10, edge: 3 }]);
+  run(plainTown, 60 * TICK_HZ);
+  run(roadTown, 60 * TICK_HZ);
+  assert.deepEqual(roadTown.buildings.map((q) => q.hp), plainTown.buildings.map((q) => q.hp));
+  assert.deepEqual(roadTown.stats, plainTown.stats);
+});
+
+test('saves: a version-2 save (no roads) migrates to version 3 and plays on the same', () => {
+  const a = testTown(10);
+  run(a, 15);
+  const v2 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  v2.version = 2;
+  delete v2.roads;
+  delete v2.roadRev;
+  const b = migrate(v2);
+  assert.equal(b.version, SIM_VERSION);
+  assert.deepEqual(b, a);
+  assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept (the hash is over the JSON text)');
+  step(a, [{ t: 'raid', size: 8, edge: 2 }]);
+  step(b, [{ t: 'raid', size: 8, edge: 2 }]);
+  run(a, 20 * TICK_HZ);
+  run(b, 20 * TICK_HZ);
+  assert.equal(hashState(a), hashState(b));
 });
