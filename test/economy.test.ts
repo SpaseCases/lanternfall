@@ -16,6 +16,12 @@ import { addBuilding, createState } from '../src/sim/state.ts';
 import { addToStores, capacity } from '../src/sim/stores.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
+import { addV6, stripV6 } from './v6.ts';
+
+// M6: these tests check the economy's rules, so they run with territory off (build anywhere)
+// round the keep in the middle of the 128-tile valley.
+const MID = GRID / 2;
+const town = (seed: number): SimState => createState(seed, { territory: false });
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s);
@@ -30,7 +36,7 @@ function depositTile(s: SimState, kind: 'stone' | 'ore', away = 6): [number, num
     if (n.kind !== kind || n.left <= 0 || s.grid[n.t]) continue;
     const x = n.t % GRID;
     const y = (n.t - x) / GRID;
-    if (Math.abs(x - 32) + Math.abs(y - 32) >= away) return [x, y];
+    if (Math.abs(x - MID) + Math.abs(y - MID) >= away) return [x, y];
   }
   throw new Error(`no ${kind}`);
 }
@@ -39,7 +45,7 @@ function depositTile(s: SimState, kind: 'stone' | 'ore', away = 6): [number, num
 function treeSpot2(s: SimState): [number, number] {
   for (let y = 10; y < GRID - 10; y++) {
     for (let x = 10; x < GRID - 10; x++) {
-      if (Math.abs(x - 32) + Math.abs(y - 32) < 8) continue;
+      if (Math.abs(x - MID) + Math.abs(y - MID) < 8) continue;
       let trees = 0;
       let bad = false;
       for (let dy = 0; dy < 2; dy++) {
@@ -66,13 +72,13 @@ test('M5: trees, stone and ore are placed from the seed, without drawing the sim
   assert.ok(oreA.length >= 9, `ore tiles ${oreA.length}`);
   assert.notDeepEqual(oreA, oreB, 'ore seams should move with the seed');
   // The keep's ground is cleared and the rng is where M4 left it (raid edges unchanged).
-  const s = createState(3);
-  for (let y = 31; y <= 33; y++) for (let x = 31; x <= 33; x++) assert.ok(treesOn(s, tileIndex(x, y)).every((k) => s.nodes[k]!.left === 0));
+  const s = town(3);
+  for (let y = MID - 1; y <= MID + 1; y++) for (let x = MID - 1; x <= MID + 1; x++) assert.ok(treesOn(s, tileIndex(x, y)).every((k) => s.nodes[k]!.left === 0));
   assert.equal(s.units.length, START.villagers);
 });
 
 test('M5: a quarry must touch stone and a mine ore; houses and farms stay off deposits', () => {
-  const s = createState(2);
+  const s = town(2);
   s.wood = s.stone = 1000;
   const [sx, sy] = depositTile(s, 'stone');
   step(s, [{ t: 'build', kind: 'house', x: sx, y: sy }]);
@@ -94,7 +100,7 @@ test('M5: a quarry must touch stone and a mine ore; houses and farms stay off de
 });
 
 test('M5: a building clears the trees under it for their wood, and they stay gone after a save', () => {
-  const s = createState(4);
+  const s = town(4);
   const [x, y] = treeSpot2(s);
   const under: number[] = [];
   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) under.push(...treesOn(s, tileIndex(x + dx, y + dy)).filter((k) => s.nodes[k]!.left > 0));
@@ -109,9 +115,9 @@ test('M5: a building clears the trees under it for their wood, and they stay gon
 });
 
 test('M5: a site does nothing until free villagers build it; then it takes workers', () => {
-  const s = createState(2);
+  const s = town(2);
   s.nextRaid = 1e9;
-  step(s, [{ t: 'build', kind: 'woodcutter', x: 47, y: 30 }, { t: 'reserve', n: 0 }]);
+  step(s, [{ t: 'build', kind: 'woodcutter', x: MID + 15, y: MID - 2 }, { t: 'reserve', n: 0 }]);
   const site = s.buildings.at(-1)!;
   assert.ok(site.work > 0);
   run(s, 3 * TICK_HZ);
@@ -125,13 +131,13 @@ test('M5: a site does nothing until free villagers build it; then it takes worke
   assert.equal(site.workers.length, BUILDINGS.woodcutter.workers);
   // Demolishing a site gives its whole cost back.
   const wood = s.wood;
-  step(s, [{ t: 'build', kind: 'house', x: 26, y: 26 }]);
-  step(s, [{ t: 'demolish', x: 26, y: 26 }]);
+  step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }]);
+  step(s, [{ t: 'demolish', x: MID - 6, y: MID - 6 }]);
   assert.equal(s.wood, wood);
 });
 
 test('M5: woodcutters fell trees in reach; a felled tree is a stump that regrows after a year', () => {
-  const s = createState(2);
+  const s = town(2);
   s.nextRaid = 1e9;
   const b = addBuilding(s, 'woodcutter', 47, 30, true);
   step(s, [{ t: 'reserve', n: 0 }]);
@@ -149,7 +155,7 @@ test('M5: woodcutters fell trees in reach; a felled tree is a stump that regrows
 });
 
 test('M5: quarries run out; their workers go to other work', () => {
-  const s = createState(2);
+  const s = town(2);
   s.nextRaid = 1e9;
   const [sx, sy] = depositTile(s, 'stone');
   const q = addBuilding(s, 'quarry', sx, sy, true);
@@ -162,7 +168,7 @@ test('M5: quarries run out; their workers go to other work', () => {
 });
 
 test('M5: farms grow in spring and summer, harvest in autumn, lie fallow in winter', () => {
-  const s = createState(5);
+  const s = town(5);
   s.nextRaid = 1e9;
   const f = addBuilding(s, 'farm', 26, 36, true);
   step(s, [{ t: 'reserve', n: 0 }]);
@@ -176,7 +182,7 @@ test('M5: farms grow in spring and summer, harvest in autumn, lie fallow in wint
 });
 
 test('M5: storage: goods past the cap are lost; a storehouse adds room once built', () => {
-  const s = createState(1);
+  const s = town(1);
   assert.equal(capacity(s, 'stone'), STORE_KEEP);
   s.stone = STORE_KEEP - 5;
   assert.equal(addToStores(s, 'stone', 20), 5);
@@ -189,10 +195,10 @@ test('M5: storage: goods past the cap are lost; a storehouse adds room once buil
 });
 
 test('M5: the smelter turns ore and wood into iron, the smithy iron into weapons', () => {
-  const s = createState(6);
+  const s = town(6);
   s.nextRaid = 1e9;
-  addBuilding(s, 'smelter', 28, 36, true);
-  addBuilding(s, 'smithy', 35, 36, true);
+  addBuilding(s, 'smelter', MID - 4, MID + 4, true);
+  addBuilding(s, 'smithy', MID + 3, MID + 4, true);
   s.ore = 40;
   s.wood = 200;
   step(s, [{ t: 'reserve', n: 0 }]);
@@ -203,7 +209,7 @@ test('M5: the smelter turns ore and wood into iron, the smithy iron into weapons
 });
 
 test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
-  const s = createState(1);
+  const s = town(1);
   s.food = START.villagers * 2;
   upkeep(s);
   assert.equal(s.food, 0);
@@ -214,7 +220,7 @@ test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
   assert.equal(villagerCount(s), 0);
   assert.equal(s.stats.villagersLeft, START.villagers);
   // In the sim the upkeep comes at dawn of every day after the first.
-  const t = createState(1);
+  const t = town(1);
   t.nextRaid = 1e9;
   t.food = 0;
   run(t, tickAt(1, 6) + 1);
@@ -222,7 +228,7 @@ test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
 });
 
 test('M5: the reserve keeps builders free; staff limits a workplace', () => {
-  const s = createState(2);
+  const s = town(2);
   s.nextRaid = 1e9;
   const b = addBuilding(s, 'woodcutter', 47, 30, true);
   step(s, [{ t: 'reserve', n: 3 }]);
@@ -235,7 +241,7 @@ test('M5: the reserve keeps builders free; staff limits a workplace', () => {
 });
 
 test('M5: the bot mayor grows a fed town through a year', () => {
-  const s = createState(3);
+  const s = town(3);
   s.nextRaid = 1e12;
   while (s.tick < YEAR) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
   assert.equal(s.stats.villagersLeft, 0);
@@ -246,7 +252,7 @@ test('M5: the bot mayor grows a fed town through a year', () => {
 test('saves: a version-4 save migrates to version 5 with the town as built, and plays on', () => {
   const a = testTown(12);
   run(a, 15);
-  const v4 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  const v4 = stripV6(JSON.parse(JSON.stringify(a)) as Record<string, unknown>);
   v4.version = 4;
   for (const k of ['food', 'ore', 'iron', 'weapons', 'gold', 'nodes', 'nodeRev', 'reserve']) delete v4[k];
   for (const b of v4.buildings as Array<Record<string, unknown>>) for (const k of ['work', 'staff', 'held', 'fuel', 'note']) delete b[k];
@@ -255,7 +261,7 @@ test('saves: a version-4 save migrates to version 5 with the town as built, and 
   delete stats.villagersLeft;
   delete stats.hungryMornings;
   const text = JSON.stringify(v4);
-  const b = migrate(JSON.parse(text));
+  const b = addV6(migrate(JSON.parse(text), 5), a);
   assert.equal(b.version, SIM_VERSION);
   assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept');
   assert.deepEqual(Object.keys(b.buildings[0]!), Object.keys(a.buildings[0]!));
@@ -272,7 +278,7 @@ test('saves: a version-4 save migrates to version 5 with the town as built, and 
     }
   }
   // It plays on, the same every time.
-  const c = migrate(JSON.parse(text));
+  const c = addV6(migrate(JSON.parse(text), 5), a);
   run(b, 30 * TICK_HZ);
   run(c, 30 * TICK_HZ);
   assert.equal(hashState(b), hashState(c));

@@ -6,8 +6,9 @@
 // the state. (Math.exp, hypot, cos and sin may differ in the last bit between browsers; the
 // sim only reads the land at founding, and a save keeps the nodes it placed.)
 
-import { GRID, TILE } from './config.ts';
+import { GRID, TILE, VALLEY } from './config.ts';
 import { hash2 } from './rng.ts';
+import type { Valley } from './valley.ts';
 
 const SPAN = GRID * TILE;
 /** The terrain mesh sits this far under the true ground so it never fights the valley floor. */
@@ -106,6 +107,65 @@ export const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+// ---------- the valley's regions (M6) ----------
+
+/**
+ * The valley whose regions lean the land (woods in forest regions, rocks in the hills), or null
+ * for the plain M5 land. Set when a town is founded or loaded (`useValley`), and read by every
+ * land function below, so the sim's nodes and the renderer's woods agree.
+ */
+let valley: Valley | null = null;
+export function useValley(v: Valley | null): void {
+  valley = v;
+}
+export function currentValley(): Valley | null {
+  return valley;
+}
+
+const NEUTRAL = [1, 0, 1, 0] as const;
+const lean: [number, number, number, number] = [1, 0, 1, 0];
+/** The land's lean at world x, z (bilinear over tile centres), fading to none past the valley's edge. */
+function leanAt(x: number, z: number): typeof lean {
+  if (!valley) {
+    lean[0] = 1; lean[1] = 0; lean[2] = 1; lean[3] = 0;
+    return lean;
+  }
+  const fx = Math.min(GRID - 1, Math.max(0, x / TILE - 0.5));
+  const fz = Math.min(GRID - 1, Math.max(0, z / TILE - 0.5));
+  const ix = Math.min(GRID - 2, Math.floor(fx));
+  const iz = Math.min(GRID - 2, Math.floor(fz));
+  const ax = fx - ix;
+  const az = fz - iz;
+  const b = valley.bias;
+  const fade = 1 - smooth(0, 60, edgeDistance(x, z));
+  for (let c = 0; c < 4; c++) {
+    const p = (iz * GRID + ix) * 4 + c;
+    const q = p + GRID * 4;
+    const v = (b[p]! * (1 - ax) + b[p + 4]! * ax) * (1 - az) + (b[q]! * (1 - ax) + b[q + 4]! * ax) * az;
+    lean[c] = NEUTRAL[c]! + (v - NEUTRAL[c]!) * fade;
+  }
+  return lean;
+}
+
+/**
+ * The ridge (M6, "mountain back"): 0..1 how much of the high wall stands at x, z outside the
+ * valley: all along the north edge and down the west and east edges as far as the ridge wraps,
+ * with a notch for the pass. 0 inside the valley and beside its open (wild) edges.
+ */
+export function ridgeAt(x: number, z: number): number {
+  if (!valley) return 0;
+  const wrapZ = VALLEY.ridgeWrap * TILE;
+  const side = 1 - smooth(wrapZ - 24, wrapZ + 24, z);
+  const north = -z;
+  const d = Math.max(north, -x * side, (x - SPAN) * side);
+  if (d <= 0) return 0;
+  const passMid = ((valley.passX0 + valley.passX1 + 1) / 2) * TILE;
+  const passHalf = ((valley.passX1 - valley.passX0 + 1) / 2) * TILE;
+  // The pass: a notch through the north wall that widens as it climbs out of the valley.
+  const notch = (1 - smooth(passHalf * 0.6, passHalf + 14 + Math.max(0, north) * 0.15, Math.abs(x - passMid))) * smooth(-6, 2, north);
+  return smooth(2, 40, d) * (1 - notch);
+}
+
 // ---------- the land ----------
 
 /** Metres outside the valley square (0 inside it), round at the corners. */
@@ -121,7 +181,8 @@ export function edgeDistance(x: number, z: number): number {
  * keep. Slopes stay gentle (well under 1 in 4) so anything can be built anywhere on a footing.
  */
 export function valleyRelief(x: number, z: number): number {
-  const knolls = eroded(x + 311, z - 173, 58, 4, 131) * 3.0;
+  // M6: 3.0 → 2.0: the 256 m valley met steeper knolls (0.51 per m, footings 1.9 m) at 3.0.
+  const knolls = eroded(x + 311, z - 173, 58, 4, 131) * 2.0;
   const tilt = (fbm(x, z, 150, 2, 137) - 0.5) * 4.5;
   const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
   // The keep's rise: the relief settles toward a low, broad knoll in the middle.
@@ -148,7 +209,9 @@ export function terrainHeight(x: number, z: number): number {
   const hills = (eroded(wx, wz, 230, 6, 109) * 0.5 + 0.55) * relief;
   const bumps = (fbm(x, z, 14, 2, 127) - 0.5) * 1.0 * smooth(0, 20, t);
   const h = (climb + Math.max(0, hills)) * smooth(0, 34, t) + bumps;
-  return base + Math.max(0, h);
+  // M6: the north ridge rises steeply behind the valley.
+  const ridge = ridgeAt(x, z) * (34 + 30 * smooth(30, 200, d));
+  return base + Math.max(0, h) + ridge;
 }
 
 /**
@@ -162,7 +225,8 @@ export function forestDensity(x: number, z: number): number {
   const wz = z + (valueNoise(x / 60, z / 60, 213) - 0.5) * 50;
   const n = fbm(wx, wz, 95, 3, 217);
   const h = terrainHeight(x, z) - valleyRelief(x, z);
-  const woods = smooth(0.38, 0.56, n);
+  const l = leanAt(x, z);
+  const woods = Math.min(1, smooth(0.38 - l[1], 0.56 - l[1], n) * l[0]);
   const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
   const reach = smooth(18, 54, r) * (0.5 + 0.5 * smooth(0, 24, d));
   return woods * reach * (1 - smooth(42, 60, h)) * (1 - 0.8 * rockiness(x, z));
@@ -171,7 +235,8 @@ export function forestDensity(x: number, z: number): number {
 /** Rocky patches 0..1 (round 2): bare stony ground and boulders, in the valley and on the hills. */
 export function rockiness(x: number, z: number): number {
   const wx = x + (valueNoise(x / 40, z / 40, 233) - 0.5) * 30;
-  return smooth(0.6, 0.74, fbm(wx - 200, z + 150, 38, 3, 241));
+  const l = leanAt(x, z);
+  return Math.min(1, smooth(0.6 - l[3], 0.74 - l[3], fbm(wx - 200, z + 150, 38, 3, 241)) * l[2]);
 }
 
 /** Large meadow patches 0..1 (0 lush, 1 dry straw), shared by the valley floor and the hills so they meet without a seam. */

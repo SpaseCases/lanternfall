@@ -1,15 +1,28 @@
-// Raider bands: the schedule, and spawning a band at a map edge.
+// Raider bands: the schedule, and spawning a band.
+// M6, the frontier rule: with territory on, a band comes out of the wild beside a frontier
+// region and marches on that region's outpost (the keep, for the keep's region). If it falls,
+// the band walks back out to the wild. With territory off (the scripted test towns), bands
+// come in at an edge of the old 64-tile valley, now in the middle of the bigger one, and march
+// on the keep as before, so the M2 checks stay comparable.
 
 import { GRID, RAIDER, RAM, TILE, raidPlan } from './config.ts';
 import { isNight, tickAt } from './clock.ts';
+import { buildingById } from './field.ts';
+import { keepOf } from './grid.ts';
 import { randInt, randRange } from './rng.ts';
 import { addRaider, emit } from './state.ts';
-import type { SimState } from './types.ts';
+import { frontierRegions, valleyOf } from './territory.ts';
+import type { Raid, SimState } from './types.ts';
+import { isWildEdge } from './valley.ts';
 
 const EDGES = ['north', 'east', 'south', 'west'];
 
 /** A `nextRaid` this high never comes: raids are off (year runner, `botTown`). */
 export const NO_RAIDS = 1e12;
+
+/** The old valley (M1–M5): 64 tiles a side, now centred in the grid; test-town raids start at its edge. */
+export const OLD_GRID = 64;
+export const OLD_OFFSET = (GRID - OLD_GRID) / 2;
 
 /** Spawns the scheduled raid when its time comes. */
 export function stepSchedule(s: SimState): void {
@@ -18,6 +31,7 @@ export function stepSchedule(s: SimState): void {
     s.nextRaid++;
     spawnRaid(s, p.size);
   }
+  stepRaids(s);
 }
 
 /** Ticks until the next scheduled raid. */
@@ -26,20 +40,25 @@ export function ticksToNextRaid(s: SimState): number {
   return Math.max(0, tickAt(p.day, p.hour) - s.tick);
 }
 
-/** A band of `size` raiders at an edge (random if not given), plus `rams` test rams behind it. */
+/** A band of `size` raiders (plus `rams` test rams behind it): at an edge (random if not given) with territory off, or at a frontier region. */
 export function spawnRaid(s: SimState, size: number, edge?: number, rams = 0): void {
+  if (s.territory) {
+    spawnFrontierRaid(s, size, rams);
+    return;
+  }
   const e = edge ?? randInt(s, 4);
   const night = isNight(s.tick);
-  const raid = { id: s.nextId++, size: size + rams, night, edge: e, tick: s.tick, alive: size + rams, done: false };
+  const raid: Raid = { id: s.nextId++, size: size + rams, night, edge: e, tick: s.tick, alive: size + rams, done: false, region: -1, target: -1, leaving: false };
   s.raids.push(raid);
-  const span = GRID * TILE;
-  const centre = (6 + randInt(s, GRID - 12)) * TILE;
+  const span = OLD_GRID * TILE;
+  const base = OLD_OFFSET * TILE;
+  const centre = (6 + randInt(s, OLD_GRID - 12)) * TILE;
   for (let k = 0; k < size; k++) {
     const along = Math.min(span - 1, Math.max(1, centre + (k - size / 2) * 1.6 + randRange(s, -0.6, 0.6)));
     const depth = randRange(s, 0.5, 3.5);
     const x = e === 0 || e === 2 ? along : e === 1 ? span - depth : depth;
     const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
-    addRaider(s, x, z, RAIDER.hp, raid.id);
+    addRaider(s, base + x, base + z, RAIDER.hp, raid.id);
   }
   // Rams roll in behind the middle of the band, right at the edge.
   for (let k = 0; k < rams; k++) {
@@ -47,8 +66,88 @@ export function spawnRaid(s: SimState, size: number, edge?: number, rams = 0): v
     const depth = 1;
     const x = e === 0 || e === 2 ? along : e === 1 ? span - depth : depth;
     const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
+    addRaider(s, base + x, base + z, RAM.hp, raid.id, 'ram');
+  }
+  say(s, size, rams, EDGES[e]!, night, '');
+}
+
+function say(s: SimState, size: number, rams: number, where: string, night: boolean, at: string): void {
+  const ramsSay = rams > 0 ? ` with ${rams === 1 ? 'a battering ram' : `${rams} battering rams`}` : '';
+  emit(s, 'raidSpotted', `${size} raiders${ramsSay} spotted to the ${where}${at}${night ? ', carrying torches in the dark' : ' in broad daylight'}!`);
+}
+
+/** M6: a band out of the wild beside a frontier region, marching on its outpost (or the keep). */
+function spawnFrontierRaid(s: SimState, size: number, rams: number): void {
+  const v = valleyOf(s);
+  const front = frontierRegions(s);
+  const r = front.length > 0 ? front[randInt(s, front.length)]! : 0;
+  const reg = v.regions[r]!;
+  const out = s.regions[r]!.outpost;
+  const keep = keepOf(s);
+  const target = out >= 0 && buildingById(s, out) ? out : (keep?.id ?? -1);
+  // Where it comes from: the region's own wild edge, or the wild edge tile nearest its heart.
+  let from = -1;
+  if (reg.edge.length > 0) from = reg.edge[randInt(s, reg.edge.length)]!;
+  else {
+    let best = Infinity;
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!(x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) || !isWildEdge(v, x, y)) continue;
+        const d = (x - reg.hx) ** 2 + (y - reg.hy) ** 2;
+        if (d < best) (best = d), (from = y * GRID + x);
+      }
+    }
+  }
+  const fx = from % GRID;
+  const fy = (from - fx) / GRID;
+  // 0 north (the pass), 1 east, 2 south, 3 west.
+  const e = fy === 0 ? 0 : fx === GRID - 1 ? 1 : fy === GRID - 1 ? 2 : 3;
+  const night = isNight(s.tick);
+  const raid: Raid = { id: s.nextId++, size: size + rams, night, edge: e, tick: s.tick, alive: size + rams, done: false, region: r, target, leaving: false };
+  s.raids.push(raid);
+  const span = GRID * TILE;
+  const centre = (e === 0 || e === 2 ? fx + 0.5 : fy + 0.5) * TILE;
+  const lo = e === 0 ? v.passX0 * TILE + 1 : 1;
+  const hi = e === 0 ? (v.passX1 + 1) * TILE - 1 : span - 1;
+  const place = (k: number, n: number, gap: number, depth: number): [number, number] => {
+    const along = Math.min(hi, Math.max(lo, centre + (k - n / 2) * gap + randRange(s, -0.6, 0.6)));
+    const x = e === 0 || e === 2 ? along : e === 1 ? span - depth : depth;
+    const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
+    return [x, z];
+  };
+  for (let k = 0; k < size; k++) {
+    const [x, z] = place(k, size, 1.6, randRange(s, 0.5, 3.5));
+    addRaider(s, x, z, RAIDER.hp, raid.id);
+  }
+  for (let k = 0; k < rams; k++) {
+    const [x, z] = place(k, rams - 1, 4, 1);
     addRaider(s, x, z, RAM.hp, raid.id, 'ram');
   }
-  const ramsSay = rams > 0 ? ` with ${rams === 1 ? 'a battering ram' : `${rams} battering rams`}` : '';
-  emit(s, 'raidSpotted', `${size} raiders${ramsSay} spotted to the ${EDGES[e]}${night ? ', carrying torches in the dark' : ' in broad daylight'}!`);
+  say(s, size, rams, e === 0 ? 'north, through the pass' : EDGES[e]!, night, `, making for ${reg.name}`);
+}
+
+/** M6: a band whose target fell turns for home; raiders who reach the wild leave the map. */
+export function stepRaids(s: SimState): void {
+  for (const raid of s.raids) {
+    if (raid.done || raid.target < 0) continue;
+    if (!raid.leaving && !buildingById(s, raid.target)) {
+      raid.leaving = true;
+      emit(s, 'raidSpotted', 'The raiders turn back for the wild with their plunder.');
+    }
+    if (!raid.leaving) continue;
+    for (const u of s.units) {
+      if (u.raid !== raid.id || u.hp <= 0) continue;
+      const tx = Math.floor(u.x / TILE);
+      const ty = Math.floor(u.z / TILE);
+      if (tx <= 0 || ty <= 0 || tx >= GRID - 1 || ty >= GRID - 1) {
+        u.hp = 0;
+        u.raid = -2; // gone home, not killed (the step's death count skips it)
+        if (--raid.alive <= 0) {
+          raid.done = true;
+          s.stats.raidsSurvived++;
+          emit(s, 'raidSurvived', 'The raiders are gone back into the wild.');
+        }
+      }
+    }
+  }
 }

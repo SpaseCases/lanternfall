@@ -16,6 +16,19 @@ import { clearTrees } from '../src/sim/nodes.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
 import type { Building, Command, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
+import { addV6, stripV6 } from './v6.ts';
+import { OLD_OFFSET } from '../src/sim/raids.ts';
+import { addDeposit, clearDeposits } from '../src/sim/nodes.ts';
+
+// M6: tests of the old rules run with territory off (build anywhere, no camps); O moves an
+// old 64-tile layout into the middle of the 128-tile valley.
+const O = OLD_OFFSET;
+const MID = GRID / 2;
+const plain = (seed: number): SimState => {
+  const s = createState(seed, { territory: false });
+  clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
+  return s;
+};
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s);
@@ -70,7 +83,7 @@ test('save round-trip: a JSON copy steps to the same hash (mid-raid)', () => {
 });
 
 test('building: no overlaps, costs paid, not enough wood refused', () => {
-  const s = createState(1);
+  const s = plain(1);
   clearTrees(s, 0, 0, GRID, GRID); // no tree wood coming back from the clearing (M5)
   const wood = s.wood;
   step(s, [{ t: 'build', kind: 'house', x: 10, y: 10 }]);
@@ -88,7 +101,7 @@ test('building: no overlaps, costs paid, not enough wood refused', () => {
 });
 
 test('a dragged wall fills the line, skips taken tiles and stops when wood runs out', () => {
-  const s = createState(1);
+  const s = plain(1);
   step(s, [{ t: 'build', kind: 'house', x: 14, y: 4 }]);
   s.wood = 1000;
   step(s, [{ t: 'wall', x0: 10, y0: 5, x1: 20, y1: 5 }]);
@@ -104,7 +117,7 @@ test('a dragged wall fills the line, skips taken tiles and stops when wood runs 
 });
 
 test('a gate replaces a wall segment; demolish refunds half', () => {
-  const s = createState(1);
+  const s = plain(1);
   step(s, [{ t: 'wall', x0: 5, y0: 5, x1: 9, y1: 5 }]);
   step(s, [{ t: 'build', kind: 'gate', x: 7, y: 5 }]);
   assert.equal(buildingAt(s, 7, 5)?.kind, 'gate');
@@ -119,9 +132,17 @@ test('a gate replaces a wall segment; demolish refunds half', () => {
 
 test('villagers build, then carry wood and stone to the keep', () => {
   // Seed 2 has woods east of the keep and a stone patch to the south (see the M5 tests).
-  const s = createState(2);
+  const s = plain(2);
   s.nextRaid = 1e9;
-  step(s, [{ t: 'build', kind: 'woodcutter', x: 47, y: 30 }, { t: 'build', kind: 'quarry', x: 35, y: 40 }, { t: 'reserve', n: 0 }]);
+  // M6: stone laid beside the keep; the woodcutter where the most trees are in its reach.
+  addDeposit(s, 'stone', MID + 4, MID + 7);
+  let best = [0, 0, -1];
+  for (let y = MID - 14; y <= MID + 14; y++) for (let x = MID - 14; x <= MID + 14; x++) {
+    if (Math.abs(x - MID) < 4 && Math.abs(y - MID) < 4) continue;
+    const n = s.nodes.filter((k) => k.kind === 'tree' && k.left > 0 && Math.abs((k.t % GRID) - x) + Math.abs(Math.floor(k.t / GRID) - y) <= 8).length;
+    if (n > best[2]!) best = [x, y, n];
+  }
+  step(s, [{ t: 'build', kind: 'woodcutter', x: best[0]!, y: best[1]! }, { t: 'build', kind: 'quarry', x: MID + 3, y: MID + 5 }, { t: 'reserve', n: 0 }]);
   assert.equal(s.buildings.length, 3);
   const wood = s.wood;
   const stone = s.stone;
@@ -133,7 +154,7 @@ test('villagers build, then carry wood and stone to the keep', () => {
 
 test('houses add villagers (once built)', () => {
   const s = createState(2);
-  step(s, [{ t: 'build', kind: 'house', x: 24, y: 24 }]);
+  step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }]);
   run(s, 12 * TICK_HZ);
   assert.equal(s.units.filter((u) => u.kind === 'villager').length, 4, 'a site houses nobody');
   run(s, 40 * TICK_HZ);
@@ -270,10 +291,10 @@ test('double ring: the band breaks the outer ring, then the inner one', () => {
 
 test('a damaged segment draws the band (weak spot), even round the side', () => {
   const s = siegeTown('closed', 5);
-  const weak = s.buildings.find((b) => b.x === 39 && b.y === 32)!;
+  const weak = s.buildings.find((b) => b.x === 39 + O && b.y === 32 + O)!;
   weak.hp = 40;
   const r = siege(s, 20, 0);
-  assert.deepEqual(r.lost[0], { kind: 'wall', x: 39, y: 32 });
+  assert.deepEqual(r.lost[0], { kind: 'wall', x: 39 + O, y: 32 + O });
 });
 
 test('crowding: a band spreads along the wall instead of stacking on one segment', () => {
@@ -306,7 +327,7 @@ test('the test ram only ever hits gates, and goes round to find one', () => {
 test('path costs: damage shows up at the next 0.5 s refresh; a breach rebuilds at once', () => {
   const s = siegeTown('closed', 8);
   while (s.tick % PATH_REFRESH_TICKS !== 1) step(s);
-  const wall = s.buildings.find((b) => b.kind === 'wall' && b.x === 30 && b.y === 23)!;
+  const wall = s.buildings.find((b) => b.kind === 'wall' && b.x === 30 + O && b.y === 23 + O)!;
   const t = tileIndex(wall.x, wall.y);
   const full = raiderField(s)!.cost[t]!;
   wall.hp = 100;
@@ -357,7 +378,7 @@ test('saves: a version-1 save migrates to version 2 and plays on the same as a f
   delete v1.roads;
   delete v1.roadRev;
   for (const b of v1.buildings as Array<Record<string, unknown>>) delete b.pathHp;
-  const b = migrate(v1);
+  const b = addV6(migrate(stripV6(v1), 5), a);
   assert.equal(b.version, SIM_VERSION);
   // The fresh town has pathRev from building it; a v1 save starts at 0, so compare play, not the counter.
   b.pathRev = a.pathRev;
@@ -446,7 +467,7 @@ test('saves: a version-2 save (no roads) migrates to version 3 and plays on the 
   v2.version = 2;
   delete v2.roads;
   delete v2.roadRev;
-  const b = migrate(v2);
+  const b = addV6(migrate(stripV6(v2), 5), a);
   assert.equal(b.version, SIM_VERSION);
   sameV5(b, a);
   assert.deepEqual(b, a);
@@ -464,7 +485,7 @@ const gin = (p: Partial<GeneralInput> = {}): Command => ({ t: 'gen', input: { ..
 
 /** A town with the general out and driven, standing at (x, z) facing south (+z). */
 function withGeneral(seed: number, x = 40, z = 40): { s: SimState; g: Unit } {
-  const s = createState(seed);
+  const s = createState(seed, { territory: false });
   step(s, [{ t: 'general', on: true }]);
   const g = generalUnit(s)!;
   g.x = x;
@@ -668,7 +689,7 @@ test('saves: a version-3 save (no general) migrates to version 4 and plays on th
   v3.version = 3;
   delete v3.bolts;
   delete v3.general;
-  const b = migrate(v3);
+  const b = addV6(migrate(stripV6(v3), 5), a);
   sameV5(b, a);
   assert.deepEqual(b, a);
   assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept');

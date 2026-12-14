@@ -8,6 +8,9 @@
 //   nears its cap; a quarry on stone; a second woodcutter once the town grows or the first runs
 //   short of trees; a mine on ore, a smelter and a smithy once there are ten villagers.
 //   Each finished building gets a road to the keep's door.
+// M6: when something it wants has no room on claimed land, or the town needs ore or stone it
+// has no claim on, it claims the next region: clears its camp with the clearCamp command (the
+// squads' job from M7), then builds an outpost there. One claim at a time.
 
 import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FOOD_PER_DAY, GRID, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
 import { buildProblem } from './build.ts';
@@ -17,9 +20,13 @@ import { digTiles } from './nodes.ts';
 import { roadMask, roadPlan } from './roads.ts';
 import { capacity } from './stores.ts';
 import type { Building, Command, SimState } from './types.ts';
+import { claimProblem, regionAt, valleyOf } from './territory.ts';
+import type { RegionKind } from './config.ts';
 
 /** How often the year-runner asks the bot (ticks). */
 export const BOT_EVERY = 150;
+/** How far from the keep (tiles) the bot builds: 26 in the 64-tile valley, 36 since M6. */
+const BOT_REACH = 36;
 
 function count(s: SimState, kind: Building['kind']): number {
   let n = 0;
@@ -73,7 +80,7 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       const cx = x + size / 2;
       const cy = y + size / 2;
       const d = Math.sqrt((cx - kx) ** 2 + (cy - ky) ** 2);
-      if (d > 26) continue;
+      if (d > BOT_REACH) continue;
       if (!hasLane(s, x, y, size) || buildProblem(s, kind, x, y)) continue;
       const v = score(x, y, cx, cy, d);
       if (v > bestScore) {
@@ -139,6 +146,38 @@ function daysToHarvest(s: SimState): number {
   return Math.max(4, ticks / DAY_TICKS + 1);
 }
 
+/** Is there a live deposit of `res` on claimed land? */
+function claimedDeposit(s: SimState, res: 'stone' | 'ore'): boolean {
+  if (!s.territory) return true;
+  for (const n of s.nodes) {
+    if (n.kind !== res || n.left <= 0) continue;
+    const x = n.t % GRID;
+    if (s.regions[regionAt(s, x, (n.t - x) / GRID)]!.claimed) return true;
+  }
+  return false;
+}
+
+/** M6: the next step of claiming a region (a kind it needs first, else the nearest to the keep). */
+function claimNext(s: SimState, want: RegionKind | null): Command[] {
+  if (!s.territory || s.regions.some((r) => r.outpost >= 0 && !r.claimed)) return [];
+  const v = valleyOf(s);
+  const keep = keepOf(s);
+  if (!keep) return [];
+  let pick = -1;
+  let best = Infinity;
+  for (const reg of v.regions) {
+    const p = claimProblem(s, reg.id);
+    if (p !== null && p !== 'camp') continue;
+    const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && reg.kind === want ? 1e6 : 0);
+    if (d < best) (best = d), (pick = reg.id);
+  }
+  if (pick < 0) return [];
+  if (s.regions[pick]!.camp === 'held') return [{ t: 'clearCamp', region: pick }];
+  const reg = v.regions[pick]!;
+  // The outpost: inside the region, as near the keep as the region allows.
+  return buildAt(s, 'outpost', (x, y, _cx, _cy, d) => (regionAt(s, x, y) === pick ? -d - Math.abs(x - reg.hx) * 0.01 : -Infinity));
+}
+
 /** What the bot mayor does now. */
 export function botCommands(s: SimState): Command[] {
   if (s.outcome !== 'playing') return [];
@@ -155,6 +194,9 @@ export function botCommands(s: SimState): Command[] {
     s.buildings.some((b) => b.kind === kind && digTiles(s, res, b.x, b.y, BUILDINGS[kind].size).length > 0);
   const nearCap = (['wood', 'stone', 'food', 'ore', 'iron', 'weapons'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
   const plan: Array<[boolean, () => Command[]]> = [
+    // M6: claim land for ore and stone the town has no claim on.
+    [villagers >= 8 && !claimedDeposit(s, 'ore'), () => claimNext(s, 'ore')],
+    [!claimedDeposit(s, 'stone') && s.stone < 150, () => claimNext(s, 'hills')],
     [woodcutters.length === 0, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
     [farms === 0, () => buildAt(s, 'farm', near)],
     [farms < Math.ceil((villagers + 1) / 6), () => buildAt(s, 'farm', near)],
@@ -170,6 +212,9 @@ export function botCommands(s: SimState): Command[] {
     if (!want) continue;
     const cmds = make();
     if (cmds.length) return [...cmds, ...road];
+    // M6: it wanted something and found no room for it: claim more land.
+    const more = claimNext(s, null);
+    if (more.length) return [...more, ...road];
   }
   return road;
 }

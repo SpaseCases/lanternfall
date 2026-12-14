@@ -17,6 +17,7 @@ import type { Building, SimState } from '../sim/types.ts';
 import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
+import { valleyFor } from '../sim/valley.ts';
 
 /** Highest and lowest ground (m) under a footprint, sampled at its corners, edges and middle. */
 export function footingSpan(x0: number, z0: number, size: number): [number, number] {
@@ -35,7 +36,7 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>(['farmCrop', 'stoneRocks', 'oreRocks']);
+const OWN_LAYOUT = new Set<ModelName>(['farmCrop', 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 const CROP_GREEN = new THREE.Color(0x6f9a3e);
 const CROP_GOLD = new THREE.Color(0xd2ae4e);
@@ -54,6 +55,8 @@ export interface TownView {
   setKit(kit: Kit): void;
   /** Night glow points (lanterns, lit windows), world positions, read by the glow layer. */
   lanternPoints: THREE.Vector3[];
+  /** M6: the fires of camps still held (torch-like flicker), world positions. */
+  campFires: THREE.Vector3[];
 }
 
 interface Placed {
@@ -118,6 +121,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   let lastRev = -1;
   let lastState: SimState | null = null;
   const lanternPoints: THREE.Vector3[] = [];
+  const campFires: THREE.Vector3[] = [];
+  let campKey = '';
   const c = new THREE.Color();
   const v = new THREE.Vector3();
 
@@ -165,6 +170,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'mine':
         case 'smelter':
         case 'smithy':
+        case 'outpost':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'farm':
@@ -265,8 +271,44 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     ore.instanceMatrix.needsUpdate = true;
   };
 
+  /** M6: a camp (or its ruin once cleared) at each camp region's heart, set on the lowest ground under it. */
+  const layoutCamps = (state: SimState): void => {
+    const v = state.territory ? valleyFor(state.seed) : null;
+    const camp = meshes.get('camp')!;
+    const ruin = meshes.get('campRuin')!;
+    let nc = 0;
+    let nr = 0;
+    campFires.length = 0;
+    const m = new THREE.Matrix4();
+    state.regions.forEach((r, i) => {
+      const vr = v?.regions[i];
+      if (!vr || r.camp === 'none') return;
+      const x = (vr.hx + 0.5) * TILE;
+      const z = (vr.hy + 0.5) * TILE;
+      let y = terrainHeight(x, z);
+      for (const [dx, dz] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]] as const) y = Math.min(y, terrainHeight(x + dx, z + dz));
+      m.makeRotationY((((i + 1) * 2654435761) >>> 0) / 4294967296 * Math.PI * 2).setPosition(x, y - 0.02, z);
+      c.setRGB(1, 1, 1);
+      if (r.camp === 'held') {
+        camp.setColorAt(nc, c);
+        camp.setMatrixAt(nc++, m);
+        campFires.push(new THREE.Vector3(0, 0.6, 0).applyMatrix4(m));
+      } else {
+        ruin.setColorAt(nr, c);
+        ruin.setMatrixAt(nr++, m);
+      }
+    });
+    camp.count = nc;
+    ruin.count = nr;
+    camp.instanceMatrix.needsUpdate = true;
+    ruin.instanceMatrix.needsUpdate = true;
+    if (camp.instanceColor) camp.instanceColor.needsUpdate = true;
+    if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
+  };
+
   return {
     lanternPoints,
+    campFires,
     setKit(next) {
       if (next === kit) return;
       kit = next;
@@ -281,6 +323,11 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const rev = state.gridRev * 4096 + finished;
       if (state !== lastState || rev !== lastRev) layout(state);
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev) layoutDeposits(state);
+      const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}`;
+      if (state !== lastState || ck !== campKey) {
+        campKey = ck;
+        layoutCamps(state);
+      }
       lastState = state;
       lastRev = rev;
       depositRev = state.nodeRev;

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 5;
+export const SIM_VERSION = 6;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -9,8 +9,8 @@ export const DT = 1 / TICK_HZ;
 
 /** Metres per grid tile. */
 export const TILE = 2;
-/** Tiles per side of the valley. */
-export const GRID = 64;
+/** Tiles per side of the valley (M6: 128, a 256 m valley; was 64). */
+export const GRID = 128;
 
 // ---- Time: a short test year ----
 /** One day at 1× speed: 150 s. */
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -58,10 +58,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
   smelter: { size: 2, hp: 200, wood: 25, stone: 30, workers: 1, build: 30 },
   smithy: { size: 2, hp: 180, wood: 30, stone: 20, workers: 1, build: 30 },
+  /** M6: claims its region when finished. */
+  outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
 };
 
 /** What the player can place (the keep is there from the start). */
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -75,6 +77,36 @@ export const ROAD = { villagerSpeed: 1.4, stepCost: 3 };
 
 /** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
+
+// ---- Regions and territory (M6) ----
+export type RegionKind = 'home' | 'forest' | 'hills' | 'ore' | 'meadow' | 'fields';
+/**
+ * The valley generator (src/sim/valley.ts), "mountain back" layout. Distances in tiles.
+ * inner/outer: how many regions in each ring (from..to, by seed); innerR/outerR: ring radius
+ * from the keep; jitter: how far a site wanders; warp: how much borders bend; yard: the square
+ * round the keep that is always the keep's region (holds the scripted test ring); passX: where
+ * the pass through the north ridge may start; blur: how far woods and rocks fade over a border.
+ */
+export const VALLEY = {
+  inner: [4, 5] as const,
+  outer: [7, 8] as const,
+  innerR: [29, 33] as const,
+  outerR: [50, 55] as const,
+  jitter: 3,
+  warp: 9,
+  yard: 10,
+  passX: [94, 106] as const,
+  passWidth: 10,
+  /** The ridge wraps down the west and east edges this far from the north (tiles). */
+  ridgeWrap: 36,
+  blur: 3,
+  /** Extra rock round the heart of a hills or ore region (a shift on the rockiness threshold). */
+  outcrop: 0.4,
+  outcropR: 7,
+  innerCampShare: 0.5,
+};
+/** Bandit camps: bandits per camp (inner ring, outer ring); they guard within `leash` tiles and go for the general within `aggro`; nothing is built within `keepOut` of a held camp; no trees or rocks within `clearing` of a camp's heart. */
+export const CAMP = { bandits: [4, 6] as const, leash: 7, aggro: 9, keepOut: 3, clearing: 4 };
 
 export const START = { wood: 200, stone: 50, food: 120, villagers: 4 };
 
@@ -104,8 +136,8 @@ export const RESERVE = 2;
  * the rocky patches, ore in two seams per town; both run out.
  */
 export const NODES = {
-  /** Valley trees, at most (the M3c renderer's count). */
-  trees: 520,
+  /** Valley trees, at most (M5: 520 in the 128 m valley; M6: 1800 in 256 m). */
+  trees: 1800,
   /** Wood per tree: base + per unit of size. */
   treeWood: [5, 8] as const,
   stoneTile: 60,
@@ -225,7 +257,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

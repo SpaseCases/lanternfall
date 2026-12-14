@@ -135,6 +135,10 @@ export function createTerrain(): Terrain {
 // ---------- fast ground lookup for things that move ----------
 
 let heightTable: Float32Array | null = null;
+/** M6: the land depends on the town's seed (its valley); call after `useValley` changes it. */
+export function resetGroundTable(): void {
+  heightTable = null;
+}
 const HN = SPAN + 1;
 
 /**

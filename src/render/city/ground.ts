@@ -31,8 +31,9 @@ const ROAD_C: Record<Season, number> = { spring: 0x8d7c62, summer: 0x978466, aut
 const LITTER: Record<Season, number> = { spring: 0x55603a, summer: 0x535c37, autumn: 0x80582c, winter: 0xb3b8b6 };
 const STONY: Record<Season, number> = { spring: 0x857f70, summer: 0x8a8371, autumn: 0x81786a, winter: 0xbfc2c2 };
 // Round 3: more grass (five-blade tufts) and wildflowers among it.
-const TUFTS = 5000;
-const FLOWERS = 1400;
+// M6: the valley is 4× the area (256 m); grass and flowers ×2, rocks ×3.
+const TUFTS = 10000;
+const FLOWERS = 2800;
 /** Wildflower colours by season ([colour, weight]); autumn has a few late ones, winter none. */
 const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
   spring: [[0xf2e8d8, 3], [0xe8c94a, 3], [0xb7a6e0, 2], [0xe7a3b8, 2]],
@@ -41,7 +42,7 @@ const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
   winter: [],
 };
 const FLOWER_SHARE: Record<Season, number> = { spring: 0.5, summer: 0.55, autumn: 0.12, winter: 0 };
-const ROCKS = 70;
+const ROCKS = 210;
 
 export interface Ground {
   texture: THREE.DataTexture;

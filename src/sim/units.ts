@@ -3,7 +3,7 @@
 // general, M4) produce the same shape and go through the same applyInput.
 
 import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, TILE, GRID, VILLAGER } from './config.ts';
-import { NEIGHBOURS, UNREACHABLE, buildingById, ramField, raiderField, villagerField, type FlowField } from './field.ts';
+import { NEIGHBOURS, UNREACHABLE, buildingById, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { isRoad } from './roads.ts';
@@ -38,7 +38,10 @@ function pushed(input: UnitInput, px: number, pz: number): UnitInput {
  * band's best way in, so a band works a stretch of wall, not one segment.
  */
 export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0): UnitInput {
-  const f = raiderField(s);
+  // M6: a frontier raid marches on its region's outpost, and leaves when it has fallen.
+  let raid = null;
+  for (const r of s.raids) if (r.id === u.raid) raid = r;
+  const f = !raid || raid.target < 0 ? raiderField(s) : raid.leaving ? leaveField(s) : raiderField(s, raid.target);
   if (!f) return IDLE;
   const t = tileOf(u);
   let n = f.next[t]!;

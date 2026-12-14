@@ -7,6 +7,7 @@ import { finishAll } from './economy.ts';
 import { addDeposit, clearDeposits } from './nodes.ts';
 import { step } from './sim.ts';
 import { createState } from './state.ts';
+import { OLD_OFFSET } from './raids.ts';
 import type { Command, SimState } from './types.ts';
 
 export const RING = { min: Math.floor(GRID / 2) - 9, max: Math.floor(GRID / 2) + 7 };
@@ -31,7 +32,7 @@ export function testTownCommands(): Command[] {
 
 /** A fresh state with the test town built (resources topped up first so every piece fits). */
 export function testTown(seed: number): SimState {
-  const s = createState(seed);
+  const s = createState(seed, { territory: false });
   s.wood += 1000;
   s.stone += 200;
   // M5: the layout is fixed, so no deposit may be in its way, and the quarry gets its stone.
@@ -59,10 +60,12 @@ function ring(a: number, b: number): Command[] {
 }
 
 /** Outer ring tiles of each layout (the inner ring is INNER_RING, double only). */
-export const OUTER_RING = { closed: { min: 23, max: 39 }, gap: { min: 23, max: 39 }, double: { min: 19, max: 43 } } as const;
-export const INNER_RING = { min: 26, max: 38 };
+// M6: the layouts sit in the middle of the bigger valley, OLD_OFFSET tiles in from where they were.
+const O = OLD_OFFSET;
+export const OUTER_RING = { closed: { min: 23 + O, max: 39 + O }, gap: { min: 23 + O, max: 39 + O }, double: { min: 19 + O, max: 43 + O } } as const;
+export const INNER_RING = { min: 26 + O, max: 38 + O };
 /** The gap layout's opening: two tiles in the east wall. */
-export const GAP_TILES: ReadonlyArray<readonly [number, number]> = [[39, 31], [39, 32]];
+export const GAP_TILES: ReadonlyArray<readonly [number, number]> = [[39 + O, 31 + O], [39 + O, 32 + O]];
 
 /**
  * closed: one ring with a south gate. gap: the same ring with a two-tile
@@ -79,7 +82,7 @@ export function siegeTownCommands(layout: SiegeLayout): Command[] {
 }
 
 export function siegeTown(layout: SiegeLayout, seed: number): SimState {
-  const s = createState(seed);
+  const s = createState(seed, { territory: false });
   s.wood += 2000;
   s.stone += 200;
   const o = OUTER_RING[layout];

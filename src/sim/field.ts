@@ -11,6 +11,7 @@ import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, ROAD, STEP_COST, TICK
 import { roadMask } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
+import { valleyFor, isWildEdge } from './valley.ts';
 
 export const UNREACHABLE = 1e9;
 
@@ -142,6 +143,10 @@ interface Cache {
   solid: Uint8Array;
   raider: FlowField | null;
   ram: FlowField | null;
+  /** M6: raider fields to other goals (a frontier region's outpost), by building id. */
+  raiderTo: Map<number, FlowField>;
+  /** M6: the way back out to the wild, for a band whose target fell. */
+  leave: FlowField | null;
   villager: Map<number, FlowField>;
   /** Villager fields read roads too; they're dropped when roadRev moves. */
   roadRev: number;
@@ -155,12 +160,14 @@ function cacheOf(s: SimState): Cache {
   if (!c || c.gridRev !== s.gridRev) {
     const solid = new Uint8Array(GRID * GRID);
     for (let t = 0; t < solid.length; t++) solid[t] = s.grid[t]! !== 0 ? 1 : 0;
-    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, villager: new Map(), roadRev: s.roadRev };
+    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), roadRev: s.roadRev };
     caches.set(s, c);
   } else if (c.pathRev !== s.pathRev) {
     c.pathRev = s.pathRev;
     c.raider = null;
     c.ram = null;
+    c.raiderTo = new Map();
+    c.leave = null;
   }
   if (c.roadRev !== s.roadRev) {
     c.roadRev = s.roadRev;
@@ -185,11 +192,26 @@ function keepGoal(s: SimState): Building | null {
  * detour through a gap beats hacking through, a long one doesn't, and a
  * damaged segment draws the band.
  */
-export function raiderField(s: SimState): FlowField | null {
+export function raiderField(s: SimState, goal = -1): FlowField | null {
   const c = cacheOf(s);
-  if (c.raider) return c.raider;
-  const keep = keepGoal(s);
-  if (!keep) return null;
+  if (goal < 0) {
+    if (c.raider) return c.raider;
+    const keep = keepGoal(s);
+    if (!keep) return null;
+    c.raider = buildFlow(GRID, footprint(keep), raiderCosts(s, c), c.solid);
+    return c.raider;
+  }
+  // M6: a frontier raid marches on its region's outpost.
+  const hit = c.raiderTo.get(goal);
+  if (hit) return hit;
+  const b = c.byId.get(goal);
+  if (!b) return null;
+  const f = buildFlow(GRID, footprint(b), raiderCosts(s, c), c.solid);
+  c.raiderTo.set(goal, f);
+  return f;
+}
+
+function raiderCosts(s: SimState, c: Cache): Float64Array {
   const cost = new Float64Array(GRID * GRID);
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
@@ -197,8 +219,18 @@ export function raiderField(s: SimState): FlowField | null {
     cost[t] = b ? STEP_COST + breakCost(b.pathHp, RAIDER) : STEP_COST;
   }
   fieldBuilds.count++;
-  c.raider = buildFlow(GRID, footprint(keep), cost, c.solid);
-  return c.raider;
+  return cost;
+}
+
+/** M6: raiders whose target fell head back out: the goal is every wild edge tile (south, east, west, the pass). */
+export function leaveField(s: SimState): FlowField {
+  const c = cacheOf(s);
+  if (c.leave) return c.leave;
+  const v = valleyFor(s.seed);
+  const goals: number[] = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if ((x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) && isWildEdge(v, x, y)) goals.push(tileIndex(x, y));
+  c.leave = buildFlow(GRID, goals, raiderCosts(s, c), c.solid);
+  return c.leave;
 }
 
 /**

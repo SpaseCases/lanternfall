@@ -14,6 +14,7 @@ import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { buildRoad } from './roads.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
+import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp } from './territory.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -44,6 +45,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       }
       case 'unit': playerInputs.units.set(c.id, c.input); break;
       case 'general': commandGeneral(s, c.on); break;
+      case 'clearCamp': clearCamp(s, c.region); break;
       case 'gen': playerInputs.general = c.input; break;
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
       case 'staff': {
@@ -81,8 +83,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     }
     let input: UnitInput | null = null;
     if (u.kind === 'raider' && u.ctrl === 'ai') {
-      if (gen) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
+      // M6: bandits only leave their fire for the general when he comes near the camp.
+      const woke = gen !== null && u.camp >= 0 && banditsWake(s, u, gen);
+      if (gen && (u.camp < 0 || u.timer !== 0 || woke)) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
       else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
+      if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=
       u.ctrl === 'player' ? (playerInputs.units.get(u.id) ?? IDLE)
@@ -105,6 +110,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         generalGone(s, u);
         continue;
       }
+      if (u.raid === -2) continue; // M6: walked off home into the wild, not killed
       s.stats.raidersKilled++;
       const r = s.raids.find((q) => q.id === u.raid);
       if (r && --r.alive <= 0 && !r.done) {
@@ -114,6 +120,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       }
     }
     s.units = s.units.filter((u) => u.hp > 0);
+    checkCamps(s);
   }
   s.tick++;
 }

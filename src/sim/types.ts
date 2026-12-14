@@ -82,6 +82,8 @@ export interface Unit {
   hunger: number;
   // Raider and ram
   raid: number;
+  /** M6: the region whose bandit camp this raider guards, or -1. */
+  camp: number;
   // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered.)
 }
 
@@ -181,9 +183,24 @@ export interface Raid {
   tick: number;
   alive: number;
   done: boolean;
+  /** M6: the frontier region it attacks (-1: the old edge raid on the keep). */
+  region: number;
+  /** M6: the building it marches on (the region's outpost, or the keep); -1 the keep. */
+  target: number;
+  /** M6: its target fell: the band walks back out to the wild. */
+  leaving: boolean;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft';
+/** M6: a region as the town holds it (the valley itself comes from the seed, src/sim/valley.ts). */
+export interface RegionState {
+  claimed: boolean;
+  /** The outpost claiming it (a site until finished), or -1. */
+  outpost: number;
+  /** Its bandit camp: none, held, or cleared. */
+  camp: 'none' | 'held' | 'cleared';
+}
+
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -223,6 +240,12 @@ export interface SimState {
   nodeRev: number;
   /** M5: villagers kept free of jobs for building and hauling. */
   reserve: number;
+  /** M6: regions, claims and the frontier rule apply (off for scripted test towns). */
+  territory: boolean;
+  /** M6: per valley region (src/sim/valley.ts), by region id; empty when territory is off. */
+  regions: RegionState[];
+  /** M6: bumped when a region is claimed or lost or a camp cleared, so drawings know. */
+  territoryRev: number;
   buildings: Building[];
   units: Unit[];
   arrows: Arrow[];
@@ -253,5 +276,7 @@ export type Command =
   | { t: 'unit'; id: number; input: UnitInput }
   /** Take (on) or let go of (off) the general. Let go, he walks back into the keep. */
   | { t: 'general'; on: boolean }
+  /** M6: clear a region's bandit camp at once (bot, tests, dev hook; M7's squads later). */
+  | { t: 'clearCamp'; region: number }
   /** The general's input for this tick (only while driven). */
   | { t: 'gen'; input: GeneralInput };

@@ -131,3 +131,15 @@ The owner's answers to 4b's open questions.
 - **Bone frames in shared files:** every crowd file repeated 286 KB of frames, but most characters share them (same skeleton, clips and carry). Each unique block is written once as `frames-<hash>.bin`, and the header names it. 5 unique blocks for 16 characters.
 - **Frames stored as Float16:** halves each frames file. Worst vertex movement against Float32 is 1.6 mm over every frame of every character, below a pixel at any zoom the game uses. WebGL2 samples RGBA16F with `texelFetch`, so the shader is unchanged. `--float` bakes Float32 if a device ever needs it.
 - **Only reavers and scouts carry torches** (the bodies baked with one); a brute or chief keeps his own body at night and carries none, instead of turning into a reaver. Torch-bearers drop from about 33% to about 23% of raiders.
+
+## 2026-12-14 · M6: regions and territory (built on the PC, the owner's call)
+The plan marked M6 ☁ for Duet; the owner chose "Build M6 Regions here". Answers to the question round, all the recommended ones: a mountain back (ridge on the north with one pass), a 256 m valley (128×128), camps cleared by the general or a command, frontier raids with the old checks kept.
+- **The valley is a pure function of the seed, not saved.** `src/sim/valley.ts` builds it (warped Voronoi with only +, −, ×, / and floor, so every browser agrees) and caches it; the save holds only each region's small record (claimed, outpost, camp). The land's lean (woods, rocks) per region is a blurred bias the sim's land functions and the renderer both read, so the renderer rebuilds its land when the town's seed changes.
+- **The ridge wraps down the west and east edges** and one outer site is pinned north-north-west, or the north corners touched the wild and no region was ever safe; 40/40 seeds now have a back region.
+- **Outposts claim** (a building, finished like any other); losing one loses its region. Other buildings and walls only on claimed land.
+- **Bandits are raiders with `camp` set:** no new unit kind. They wake when the general comes within 18 m of their fire and chase him to their leash; otherwise they stand by the fire. `clearCamp` serves the bot, tests and the dev hook until M7's squads.
+- **Frontier raids target a region's outpost (the keep in the keep's region)** on a per-goal raider field; when it falls the band walks back out. Scripted test and siege towns keep the old edge raids behind `territory: false`, offset 32 tiles into the middle of the bigger grid, so `headless-raid` and `siege-check` stay comparable.
+- **v5 → v6 moves an old town 32 tiles in** and claims every region it has a building in; trees come from the new land, its stone and ore move with it.
+- **No trees or rocks on a camp's ground** (4 tiles round its heart), in the sim and the renderer alike.
+- **Knolls lowered 3.0 → 2.0** (`valleyRelief`): the bigger valley met steeper ground (0.51 slope, 1.9 m footings) at 3.0.
+

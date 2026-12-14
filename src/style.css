@@ -23,6 +23,9 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .res .reserve button { padding: 0 6px; margin: 0 2px; }
 .build-why { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); background: rgb(110 40 20 / 0.88); padding: 4px 12px; border-radius: 5px; font-size: 12px; }
 .build-why[hidden] { display: none; }
+.land { font-size: 12px; text-shadow: 0 1px 2px #000; padding-left: 2px; white-space: pre; }
+.land[hidden] { display: none; }
+#hud.fp .land { display: none; }
 .buildbar .key { grid-row: span 2; align-self: center; font-weight: 700; opacity: 0.7; }
 .buildbar .cost { font-size: 11px; opacity: 0.75; }
 .toasts { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -65,5 +68,5 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .gen-slots span.on { opacity: 1; border-color: #d6aa46; color: #ffe6a8; }
 .gen-help { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.7; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }
-.gen-take { position: absolute; bottom: 80px; right: 12px; pointer-events: auto; }
+.gen-take { position: absolute; bottom: 130px; right: 12px; pointer-events: auto; }
 #hud.fp .buildbar, #hud.fp .help, #hud.fp .speed, #hud.fp .settings { display: none; }

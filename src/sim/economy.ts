@@ -22,11 +22,12 @@ import { dig, digTiles, fell, regrowTrees, treeDistance, treeSpot, treesOn } fro
 import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
+import { onFinished } from './territory.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -313,6 +314,7 @@ function storeLoad(s: SimState, u: Unit): void {
 function finish(s: SimState, b: Building): void {
   b.work = 0;
   if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`);
+  onFinished(s, b);
 }
 
 /** Picks the next thing to do for an idle villager (sets its task; stays idle if there's nothing). */
@@ -622,5 +624,8 @@ function doDeliver(s: SimState, u: Unit): UnitInput {
 
 /** Scripted towns (tests, tools) and old saves: every site finished at once. */
 export function finishAll(s: SimState): void {
-  for (const b of s.buildings) b.work = 0;
+  for (const b of s.buildings) {
+    b.work = 0;
+    onFinished(s, b);
+  }
 }

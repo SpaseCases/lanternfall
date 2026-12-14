@@ -6,10 +6,21 @@ import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
 import type { Building, EventType, General, SimState, Unit } from './types.ts';
+import { useValley } from './land.ts';
+import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
+import { valleyFor } from './valley.ts';
+
+export interface FoundOptions {
+  /** Regions, claims, camps and frontier raids (default on; off for the scripted test towns). */
+  territory?: boolean;
+}
 
 export const EVENT_KEEP = 30;
 
-export function createState(seed: number): SimState {
+export function createState(seed: number, opts: FoundOptions = {}): SimState {
+  const territory = opts.territory ?? true;
+  const valley = valleyFor(seed);
+  useValley(valley);
   const s: SimState = {
     version: SIM_VERSION,
     seed,
@@ -28,9 +39,12 @@ export function createState(seed: number): SimState {
     iron: 0,
     weapons: 0,
     gold: 0,
-    nodes: placeNodes(seed),
+    nodes: placeNodes(seed, valley),
     nodeRev: 0,
     reserve: RESERVE,
+    territory,
+    regions: territory ? freshRegions(valley) : [],
+    territoryRev: 0,
     buildings: [],
     units: [],
     arrows: [],
@@ -48,6 +62,7 @@ export function createState(seed: number): SimState {
   const keep = addBuilding(s, 'keep', k, k, true);
   clearUnder(s, keep); // the keep's own clearing: its wood was used long ago
   for (let i = 0; i < START.villagers; i++) addVillager(s);
+  if (territory) spawnCamps(s);
   return s;
 }
 
@@ -82,6 +97,7 @@ export function removeBuilding(s: SimState, b: Building): void {
   const size = BUILDINGS[b.kind].size;
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(b.x + dx, b.y + dy)] = 0;
   s.buildings = s.buildings.filter((o) => o.id !== b.id);
+  onRemoved(s, b);
   for (const u of s.units) {
     if (u.job === b.id) {
       u.job = -1;
@@ -101,7 +117,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1,
   };
 }
 

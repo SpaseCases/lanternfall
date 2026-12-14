@@ -11,7 +11,7 @@ import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
 import { createForest } from './city/forest.ts';
-import { createTerrain, terrainHeight } from './city/terrain.ts';
+import { createTerrain, resetGroundTable, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
 
 export const SPAN = GRID * TILE;
@@ -46,6 +46,30 @@ export interface World {
   viewModel: THREE.Object3D | null;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
   draw(look: LookName): number;
+  /** M6: rebuilds the land (terrain, valley floor, grid lines, woods, grass) after `useValley` changed it for a new town's seed. */
+  setLand(): void;
+}
+
+/** Everything a builder added to the scene, so it can be taken out and freed again (M6 land rebuild). */
+function added(scene: THREE.Scene, make: () => void): THREE.Object3D[] {
+  const before = new Set(scene.children);
+  make();
+  return scene.children.filter((c) => !before.has(c));
+}
+function freeAll(scene: THREE.Scene, objs: THREE.Object3D[]): void {
+  for (const o of objs) {
+    scene.remove(o);
+    o.traverse((c) => {
+      const m = c as THREE.Mesh;
+      m.geometry?.dispose();
+      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+      for (const mat of mats) {
+        (mat as THREE.MeshLambertMaterial).map?.dispose();
+        mat.dispose();
+      }
+      if (c instanceof THREE.InstancedMesh) c.dispose();
+    });
+  }
 }
 
 export function createWorld(canvas: HTMLCanvasElement): World {
@@ -164,7 +188,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   // The valley floor (the build area). The ground texture carries the season's grass, meadow
   // patches and the worn paths (src/render/city/ground.ts).
-  const floor = createGround(scene);
+  let floor!: ReturnType<typeof createGround>;
+  let floorObjs = added(scene, () => (floor = createGround(scene)));
   const groundMat = new THREE.MeshLambertMaterial({ map: floor.texture });
   // Round 2: the floor follows the land (1 m quads), so the build area has its knolls and dips.
   const ground = new THREE.Mesh(valleyFloorGeometry(), groundMat);
@@ -172,26 +197,18 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   scene.add(ground);
   // The land beyond: rolling hills to a ridged skyline (src/render/city/terrain.ts) and the
   // woods on them (src/render/city/forest.ts).
-  const terrain = createTerrain();
+  let terrain = createTerrain();
   scene.add(terrain.mesh);
-  const forest = createForest(scene);
+  let forest!: ReturnType<typeof createForest>;
+  let forestObjs = added(scene, () => (forest = createForest(scene)));
+  /** Bumped by each land rebuild (the forest's obstacle count starts again). */
+  let landRev = 0;
+  let kit_: Kit = 'smooth';
+  let quality_: Quality = 'high';
   const props = createTownProps(scene);
 
   // Build grid lines, shown only while a build tool is picked, draped over the land.
-  const pts: number[] = [];
-  const lift = 0.06;
-  for (let i = 0; i <= GRID; i++) {
-    for (let j = 0; j < GRID; j++) {
-      const a = i * TILE;
-      const b0 = j * TILE;
-      const b1 = (j + 1) * TILE;
-      pts.push(a, terrainHeight(a, b0) + lift, b0, a, terrainHeight(a, b1) + lift, b1);
-      pts.push(b0, terrainHeight(b0, a) + lift, a, b1, terrainHeight(b1, a) + lift, a);
-    }
-  }
-  const gridGeo = new THREE.BufferGeometry();
-  gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const grid = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
+  const grid = new THREE.LineSegments(gridGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
   grid.visible = false;
   scene.add(grid);
 
@@ -215,6 +232,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     propLights: props.lights,
     propCount: () => props.count(),
     setQuality(name) {
+      quality_ = name;
       const q = QUALITY[name];
       floor.setQuality(q);
       forest.setQuality(q);
@@ -264,8 +282,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         terrain.setSeason(season);
       }
     },
-    obstacles: () => ({ key: `${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
+    obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
+      kit_ = kit;
       forest.setKit(kit);
       floor.setKit(kit);
       props.setKit(kit);
@@ -274,6 +293,31 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       floor.update(state, season_);
       forest.update(state, floor.bare, floor.bareRev);
       props.update(state, floor.bare, floor.bareRev);
+    },
+    setLand() {
+      resetGroundTable();
+      ground.geometry.dispose();
+      ground.geometry = valleyFloorGeometry();
+      grid.geometry.dispose();
+      grid.geometry = gridGeometry();
+      freeAll(scene, [terrain.mesh]);
+      terrain = createTerrain();
+      scene.add(terrain.mesh);
+      freeAll(scene, forestObjs);
+      forestObjs = added(scene, () => (forest = createForest(scene)));
+      freeAll(scene, floorObjs);
+      floorObjs = added(scene, () => (floor = createGround(scene)));
+      groundMat.map?.dispose();
+      groundMat.map = floor.texture;
+      groundMat.needsUpdate = true;
+      landRev++;
+      // The new pieces take the current look, quality and season.
+      if (kit_ !== 'smooth') {
+        forest.setKit(kit_);
+        floor.setKit(kit_);
+      }
+      world.setQuality(quality_);
+      lastSeason = null;
     },
     draw(look) {
       renderer.info.reset();
@@ -294,6 +338,24 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
   };
   return world;
+}
+
+/** Build grid lines over the land (2 m tiles, lifted a little). */
+function gridGeometry(): THREE.BufferGeometry {
+  const pts: number[] = [];
+  const lift = 0.06;
+  for (let i = 0; i <= GRID; i++) {
+    for (let j = 0; j < GRID; j++) {
+      const a = i * TILE;
+      const b0 = j * TILE;
+      const b1 = (j + 1) * TILE;
+      pts.push(a, terrainHeight(a, b0) + lift, b0, a, terrainHeight(a, b1) + lift, b1);
+      pts.push(b0, terrainHeight(b0, a) + lift, a, b1, terrainHeight(b1, a) + lift, a);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return geo;
 }
 
 /** The valley floor: 1 m quads on the land, UVs matching the ground texture (v = 1 at z = 0). */

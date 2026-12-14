@@ -9,9 +9,12 @@
 // Render-only: placement is a stateless hash, never the sim's random; the sim knows no trees.
 
 import * as THREE from 'three';
-import { GRID, TILE, type Season } from '../../sim/config.ts';
+import { GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { roadMask } from '../../sim/roads.ts';
+import { onCampGround } from '../../sim/nodes.ts';
+import { currentValley } from '../../sim/land.ts';
+import { tileOfMetres } from '../../sim/grid.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
@@ -30,21 +33,23 @@ const NEAR_TREES = 700;
 const FAR_TREES = 1300;
 const BUSHES = 700;
 /** Inside the valley (round 2): at most this many trees, bushes and boulders. */
-const VALLEY_TREES = 520;
-const VALLEY_BUSHES = 260;
-const VALLEY_ROCKS = 180;
+/** The sim's tree nodes are these placements (src/sim/nodes.ts, same hashes): draw every one. */
+const VALLEY_TREES = NODES.trees;
+// M6: the valley is 256 m (4× the area): its undergrowth ×3.
+const VALLEY_BUSHES = 780;
+const VALLEY_ROCKS = 540;
 /** Round 3: ferns (bracken) under the woods' edges, outside and in the valley. */
 const FERNS = 900;
-const VALLEY_FERNS = 300;
+const VALLEY_FERNS = 900;
 /** Round 4: the forest floor, outside and in the valley's groves (cleared like bushes). */
 const LOGS = 320;
-const VALLEY_LOGS = 90;
+const VALLEY_LOGS = 270;
 const BRANCHES = 420;
-const VALLEY_BRANCHES = 140;
+const VALLEY_BRANCHES = 420;
 const SHROOMS = 260;
-const VALLEY_SHROOMS = 80;
+const VALLEY_SHROOMS = 240;
 const MOSSY = 160;
-const VALLEY_MOSSY = 60;
+const VALLEY_MOSSY = 180;
 
 // Round 3 (owner's ask: trees by season). Each crown and bush gets its own colour from its
 // kind's palette for the season, picked by a hash of where it stands: fresh light greens in
@@ -386,11 +391,15 @@ export function createForest(scene: THREE.Scene): Forest {
     return out;
   };
   const inValley = (i: number, salt: number): [number, number] => [hash2(i, salt) * SPAN, hash2(i, salt + 1) * SPAN];
+  // M6: a camp's ground stays clear (the sim skips the same trees, src/sim/nodes.ts).
+  const valley = currentValley();
+  const onCamp = (x: number, z: number): boolean => onCampGround(valley, tileOfMetres(x), tileOfMetres(z));
   let valleyTrees = 0;
   for (let i = 0; valleyTrees < VALLEY_TREES && i < VALLEY_TREES * 30; i++) {
     const [x, z] = inValley(i, 701);
     const f = forestDensity(x, z);
     if (hash2(i, 703) > f * f * 0.75 + 0.004) continue;
+    if (onCamp(x, z)) continue;
     const s = (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5);
     const sp = speciesAt(i, x, z, 705);
     pose(i, x, z, s, 708, shape(sp));
@@ -401,7 +410,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const [x, z] = inValley(i, 801);
     const f = forestDensity(x, z);
     const edge = f > 0.05 && f < 0.55 ? 1 - Math.abs(f - 0.28) / 0.28 : 0;
-    if (hash2(i, 803) > edge * 0.6 + rockiness(x, z) * 0.08 + 0.006) continue;
+    if (hash2(i, 803) > edge * 0.6 + rockiness(x, z) * 0.08 + 0.006 || onCamp(x, z)) continue;
     const s = 0.45 + hash2(i, 804) * 0.65;
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 805) * Math.PI * 2);
     m.compose(p.set(x, seat(x, z, 0.5 * s), z), q, sv.set(s, s * (0.75 + hash2(i, 806) * 0.4), s));
@@ -412,7 +421,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const [x, z] = inValley(i, 851);
     const f = forestDensity(x, z);
     const edge = f > 0.12 && f < 0.7 ? 1 - Math.abs(f - 0.38) / 0.32 : 0;
-    if (hash2(i, 853) > edge * valueNoise(x * 0.09, z * 0.09, 657) * 1.2) continue;
+    if (hash2(i, 853) > edge * valueNoise(x * 0.09, z * 0.09, 657) * 1.2 || onCamp(x, z)) continue;
     const s = 0.55 + hash2(i, 854) * 0.6;
     q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, 855) * Math.PI * 2);
     m.compose(p.set(x, seat(x, z, 0.4 * s) - 0.03, z), q, sv.set(s, s * (0.8 + hash2(i, 856) * 0.4), s));
@@ -423,7 +432,7 @@ export function createForest(scene: THREE.Scene): Forest {
   for (const [k, cap, salt] of VALLEY_FLOOR) {
     for (let i = 0, n = 0; n < cap && i < cap * 30; i++) {
       const [x, z] = inValley(i, salt);
-      if (!floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
+      if (onCamp(x, z) || !floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
       items.push({ parts: [k], matrix: m.clone(), tiles: tilesUnder(x, z, k === LOG ? 1.7 : 0.5), block: floorBlock(k === LOG ? 'log' : k === MOSSY_ROCK ? 'rock' : null, m) });
       n++;
     }
@@ -431,7 +440,7 @@ export function createForest(scene: THREE.Scene): Forest {
   for (let i = 0, n = 0; n < VALLEY_ROCKS && i < VALLEY_ROCKS * 40; i++) {
     const [x, z] = inValley(i, 901);
     const rk = rockiness(x, z);
-    if (hash2(i, 903) > rk * 0.55 + 0.004) continue;
+    if (hash2(i, 903) > rk * 0.55 + 0.004 || onCamp(x, z)) continue;
     // Boulders cluster big in the middle of a rocky patch, small at its edge.
     const s = (0.35 + hash2(i, 904) * 0.6) * (0.7 + rk * 0.9);
     q.setFromEuler(e.set((hash2(i, 906) - 0.5) * 0.4, hash2(i, 905) * Math.PI * 2, (hash2(i, 907) - 0.5) * 0.4));

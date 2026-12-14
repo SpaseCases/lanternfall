@@ -10,8 +10,9 @@ import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
+import { LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | null;
+export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -23,6 +24,8 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (id && !(kind === 'gate' && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
     }
   }
+  const land = landProblem(s, kind, x, y);
+  if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && depositUnder(s, x, y, def.size)) return 'deposit';
@@ -39,6 +42,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
   noStone: 'A quarry has to be on or beside a stone deposit.',
   noOre: 'A mine has to be on or beside an ore seam.',
+  ...LAND_SAY,
 };
 
 export function build(s: SimState, kind: BuildableKind, x: number, y: number): boolean {
@@ -55,12 +59,13 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number): b
   s.stone -= BUILDINGS[kind].stone;
   const b = addBuilding(s, kind, x, y);
   addToStores(s, 'wood', clearUnder(s, b));
+  onPlaced(s, b);
   return true;
 }
 
 /** The tiles a wall drag would fill: the line, minus tiles already taken (walls may cross deposits). */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number): Array<[number, number]> {
-  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0);
+  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && !landProblem(s, 'wall', x, y));
 }
 
 /** Fills a dragged line with wall segments, as far as the wood goes. Returns how many were placed. */

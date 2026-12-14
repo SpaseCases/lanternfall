@@ -565,6 +565,74 @@ function depositRocks(ore: boolean): Model {
   return { parts: p };
 }
 
+// ---------- M6: outposts and bandit camps ----------
+
+/** An outpost (2x2): a timber watchtower on a stone plinth, a short palisade and the town's banner. */
+function outpost(): Model {
+  const r = rng(71);
+  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.95))];
+  // Plinth and four corner posts rising to a lookout platform with a rail and a roof.
+  p.push(box(0, 0, 0, 2.2, 0.7, 2.2, C.STONE_D), box(0, 0.7, 0, 2.0, 0.12, 2.0, C.STONE));
+  for (const [x, z] of [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]] as const) p.push(box(x, 0.8, z, 0.2, 4.0, 0.2, C.TIMBER));
+  p.push(box(0, 2.6, 0, 1.9, 0.08, 0.12, C.TIMBER_L), box(0, 2.6, 0, 0.12, 0.08, 1.9, C.TIMBER_L));
+  p.push(box(0, 4.6, 0, 2.3, 0.16, 2.3, C.TIMBER_L));
+  for (const [x, z, w, d] of [[0, 1.1, 2.3, 0.1], [0, -1.1, 2.3, 0.1], [1.1, 0, 0.1, 2.3], [-1.1, 0, 0.1, 2.3]] as const) p.push(box(x, 4.76, z, w, 0.55, d, C.TIMBER));
+  for (const [x, z] of [[-1.05, -1.05], [1.05, -1.05], [-1.05, 1.05], [1.05, 1.05]] as const) p.push(box(x, 4.76, z, 0.12, 1.4, 0.12, C.TIMBER));
+  p.push(cone(0, 6.1, 0, 1.75, 1.1, C.THATCH_D, 4, Math.PI / 4));
+  // A ladder up the front, the banner on a pole, a palisade arc with a gap for the path.
+  for (let i = 0; i < 7; i++) p.push(box(0, 1.0 + i * 0.52, 1.02, 0.5, 0.05, 0.05, C.TIMBER_L));
+  p.push(box(-0.25, 0.8, 1.02, 0.05, 3.8, 0.05, C.TIMBER), box(0.25, 0.8, 1.02, 0.05, 3.8, 0.05, C.TIMBER));
+  p.push(cyl(0.9, 6.0, -0.9, 0.04, 1.6, C.TIMBER, 5), box(1.25, 7.1, -0.9, 0.7, 0.45, 0.04, C.BANNER), box(1.25, 7.28, -0.9, 0.7, 0.07, 0.05, C.GOLD));
+  for (let i = 0; i < 9; i++) {
+    const x = -1.75 + i * 0.44;
+    if (Math.abs(x) < 0.5) continue;
+    p.push(cone(x, 0, -1.75, 0.11, 1.3 + r() * 0.25, C.LOG, 5), cone(-1.75, 0, x, 0.11, 1.2 + r() * 0.25, C.LOG, 5), cone(1.75, 0, x, 0.11, 1.2 + r() * 0.25, C.LOG, 5));
+  }
+  p.push(...crate(-1.2, 1.3, 0.45, 0.3), ...barrel(1.25, 1.25, 0.55));
+  return { parts: p, lights: [[0, 5.3, 0]] };
+}
+
+/** A bandit camp (about 7 m across): three hide tents round a fire, a stake fence, loot and a skull pole. */
+function camp(): Model {
+  const r = rng(81);
+  const p: Part[] = [];
+  const HIDE = 0x6b5a44;
+  const HIDE_D = 0x4a3c2c;
+  // Trodden ground, the fire ring, logs to sit on.
+  p.push(cyl(0, 0, 0, 3.2, 0.03, shade(C.SOIL, 0.8), 12));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    p.push(box(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55, 0.22, 0.16, 0.2, C.STONE_D, a));
+  }
+  p.push(cone(0, 0.05, 0, 0.32, 0.5, 0xff8a2a, 5), cone(0.1, 0.05, -0.05, 0.18, 0.35, 0xffd060, 5));
+  p.push(log(1.25, 0.12, 0.2, 0.12, 1.1, C.LOG, 0.4), log(-1.1, 0.12, 0.5, 0.12, 1.0, C.LOG, -0.5));
+  // Tents: hide cones on a pole, each turned toward the fire.
+  for (const [x, z, h] of [[-1.9, -1.4, 1.9], [1.8, -1.6, 1.7], [-0.2, 2.2, 2.0]] as const) {
+    p.push(cone(x, 0, z, 1.05, h, (r() < 0.5 ? HIDE : HIDE_D), 6), cyl(x, h - 0.15, z, 0.04, 0.45, C.TIMBER, 4));
+  }
+  // A ring of sharpened stakes with gaps, a skull pole, a loot pile.
+  for (let i = 0; i < 18; i++) {
+    if (i % 6 === 2) continue;
+    const a = (i / 18) * Math.PI * 2 + 0.1;
+    p.push(cone(Math.cos(a) * 3.3, 0, Math.sin(a) * 3.3, 0.08, 0.9 + r() * 0.4, C.LOG, 4));
+  }
+  p.push(cyl(2.4, 0, 1.4, 0.04, 2.1, C.TIMBER, 4), blob(2.4, 2.15, 1.4, 0.2, 0.22, 0.2, 0xe8e0cc));
+  p.push(...crate(1.6, 2.0, 0.45, 0.5), ...barrel(-2.3, 1.4, 0.5), box(1.1, 0, 2.6, 0.5, 0.3, 0.35, C.GOLD, 0.3));
+  return { parts: p, lights: [[0, 0.6, 0]] };
+}
+
+/** A cleared camp: fallen tent poles, a cold black hearth, a few stakes left standing. */
+function campRuin(): Model {
+  const r = rng(82);
+  const p: Part[] = [cyl(0, 0, 0, 2.6, 0.03, shade(C.SOIL, 0.7), 12), cyl(0, 0, 0, 0.6, 0.05, 0x2a2420, 8)];
+  for (const [x, z, a] of [[-1.9, -1.4, 0.5], [1.8, -1.6, -0.7], [-0.2, 2.2, 1.9]] as const) p.push(log(x, 0.06, z, 0.05, 1.8, 0x2e2620, a), log(x + 0.2, 0.06, z - 0.1, 0.05, 1.4, 0x2e2620, a + 1.2));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + r();
+    p.push(cone(Math.cos(a) * 3.3, 0, Math.sin(a) * 3.3, 0.08, 0.5 + r() * 0.5, 0x3d3228, 4));
+  }
+  return { parts: p };
+}
+
 export const MODELS = {
   keep: keep(),
   wallCore: wallCore(),
@@ -589,6 +657,9 @@ export const MODELS = {
   site3: site(3),
   stoneRocks: depositRocks(false),
   oreRocks: depositRocks(true),
+  outpost: outpost(),
+  camp: camp(),
+  campRuin: campRuin(),
 } satisfies Record<string, Model>;
 
 export type ModelName = keyof typeof MODELS;

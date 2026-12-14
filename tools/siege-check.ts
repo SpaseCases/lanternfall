@@ -1,6 +1,6 @@
 // M2 siege check: attackers vs three wall layouts, headless, over seeds.
 // Each run says where the band broke in and whether that's where it should
-// have, and the field rebuild time is measured at 64×64 and 128×128.
+// have, and the field rebuild time is measured at the real grid (128×128 since M6) and a scaled 64×64.
 // Usage: node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]
 //   --quick skips the timing section (used by nothing; handy while tuning)
 
@@ -11,6 +11,7 @@ import { keepOf } from '../src/sim/grid.ts';
 import { step } from '../src/sim/sim.ts';
 import { GAP_TILES, INNER_RING, OUTER_RING, SIEGE_LAYOUTS, siegeTown, type SiegeLayout } from '../src/sim/town.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
+import { OLD_OFFSET } from '../src/sim/raids.ts';
 
 const args = process.argv.slice(2);
 const nums = args.filter((a) => !a.startsWith('--')).map(Number);
@@ -104,7 +105,7 @@ function judge(layout: SiegeLayout | 'weak', edge: number, r: { lost: Loss[]; ke
 }
 
 /** The weak-spot case: a closed ring with one east segment down to 10% hp; the band comes from the north. */
-export const WEAK: readonly [number, number] = [39, 32];
+export const WEAK: readonly [number, number] = [39 + OLD_OFFSET, 32 + OLD_OFFSET];
 export function weakTown(seed: number): SimState {
   const s = siegeTown('closed', seed);
   const b = s.buildings.find((o) => o.x === WEAK[0] && o.y === WEAK[1])!;
@@ -251,11 +252,11 @@ if (import.meta.main) {
     console.log('\nField rebuild time (ms; raider field incl. directions):');
     for (const layout of SIEGE_LAYOUTS) {
       const t = timeState(siegeTown(layout, 1), 300);
-      console.log(`  64x64  ${layout.padEnd(7)} re-cost avg ${ms(mean(t.recost))} p95 ${ms(pct(t.recost, 0.95))} max ${ms(Math.max(...t.recost))} | breach avg ${ms(mean(t.breach))} p95 ${ms(pct(t.breach, 0.95))} max ${ms(Math.max(...t.breach))}`);
+      console.log(`  ${GRID}x${GRID} ${layout.padEnd(7)} re-cost avg ${ms(mean(t.recost))} p95 ${ms(pct(t.recost, 0.95))} max ${ms(Math.max(...t.recost))} | breach avg ${ms(mean(t.breach))} p95 ${ms(pct(t.breach, 0.95))} max ${ms(Math.max(...t.breach))}`);
     }
     for (const layout of SIEGE_LAYOUTS) {
-      const t = scaledTimes(128, layout, 200);
-      console.log(`  128x128 ${layout.padEnd(7)} avg ${ms(mean(t))} p95 ${ms(pct(t, 0.95))} max ${ms(Math.max(...t))}`);
+      const t = scaledTimes(64, layout, 200);
+      console.log(`  64x64 (scaled) ${layout.padEnd(7)} avg ${ms(mean(t))} p95 ${ms(pct(t, 0.95))} max ${ms(Math.max(...t))}`);
     }
     for (const size of [100, 200, 400]) {
       const t = tickTimes(size, 150);

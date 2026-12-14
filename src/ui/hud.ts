@@ -8,12 +8,13 @@ import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
+import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', road: 'Road', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -27,6 +28,7 @@ const TIPS: Record<Tool, string> = {
   wall: 'Drag a line',
   gate: 'Place on a wall; villagers pass, raiders don\'t',
   tower: 'Shoots raiders in range',
+  outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   road: 'Drag a line; free; villagers walk faster on it',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
@@ -46,7 +48,7 @@ export interface HudHandlers {
 }
 
 export interface Hud {
-  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null }): void;
+  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null; hover?: [number, number] | null }): void;
   root: HTMLElement;
 }
 
@@ -72,6 +74,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   // The controls help sits under the goods bar, however many rows that wraps to.
   const left = div('hud-left', top);
   const res = div('panel res', left);
+  // M6: your land, and the region under the mouse.
+  const land = div('land', left);
   div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T R X build · Esc put down · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
@@ -205,6 +209,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       set(people, `Villagers ${villagers}/${housingCap(s)} · ${free} free`);
       reserveNow = s.reserve;
       set(reserveText, ` ${s.reserve} `);
+      set(land, s.territory ? landLine(s, ui.hover ?? null) : '');
+      land.hidden = !s.territory;
       set(why, ui.problem ?? '');
       why.hidden = !ui.problem;
       const hour = hourOf(s.tick);
@@ -247,4 +253,25 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       } else if (s.outcome === 'playing') over.hidden = true;
     },
   };
+}
+
+const KIND_NAME: Record<string, string> = { home: 'home', forest: 'forest', hills: 'stone hills', ore: 'ore hills', meadow: 'meadow', fields: 'open fields' };
+
+/** M6: "Land 3/12 regions · 2 frontier", then the hovered region and what it needs. */
+function landLine(s: SimState, hover: [number, number] | null): string {
+  const claimed = s.regions.filter((r) => r.claimed).length;
+  let out = `Land ${claimed}/${s.regions.length} regions · ${frontierRegions(s).length} frontier`;
+  if (!hover) return out;
+  const r = regionAt(s, hover[0], hover[1]);
+  const vr = valleyOf(s).regions[r];
+  const st = s.regions[r];
+  if (!vr || !st) return out;
+  let what: string;
+  if (st.claimed) what = frontierRegions(s).includes(r) ? 'yours, frontier: raids come here' : 'yours, safe behind your land';
+  else {
+    const why = claimProblem(s, r);
+    what = why === 'pending' ? 'outpost going up' : why === 'camp' ? 'bandit camp: clear it first' : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
+  }
+  out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}`;
+  return out;
 }

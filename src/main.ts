@@ -23,6 +23,10 @@ import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
 import { createState } from './sim/state.ts';
+import { useValley } from './sim/land.ts';
+import { valleyFor } from './sim/valley.ts';
+import { frontierRegions } from './sim/territory.ts';
+import { createTerritoryView } from './render/territoryView.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
 import type { Command, GeneralInput, SimState, Unit } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
@@ -44,6 +48,10 @@ const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
 let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'pixel-fine';
 const town = createTownView(world.scene, LOOKS[look].kit);
+/** M6: region borders on the land (hidden in first person). */
+const territory = createTerritoryView(world.scene);
+/** M6: the land is built for this seed's valley; a town with another seed rebuilds it. */
+let landSeed = state.seed;
 const units = createUnitView(world.scene);
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
@@ -209,10 +217,17 @@ startLoop(
     units.hideGeneral = fp.active && !showGen;
     if (!paused) animTime += dt * speed;
     world.setClock(viewHour ?? hourOf(state.tick), viewSeason ?? seasonOf(state.tick));
+    if (state.seed !== landSeed) {
+      landSeed = state.seed;
+      useValley(valleyFor(state.seed));
+      world.setLand();
+    }
     world.setTown(state);
     syncObstacles();
     tool.update();
     town.update(state, world.daylight);
+    territory.update(state);
+    territory.group.visible = !fp.active;
     units.update(state, paused ? 1 : alpha, world.daylight, animTime);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
@@ -235,12 +250,12 @@ startLoop(
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
     const night = Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35));
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints], ['lantern', 'lantern', 'torch'], night, animTime);
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], ['lantern', 'lantern', 'torch', 'torch'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
-    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem });
+    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
@@ -341,6 +356,14 @@ window.__lanternfall = {
   nightLights: () => nightLights.stats(),
   propCount: () => world.propCount(),
   pause: (on: boolean) => (paused = on),
+  /** M6: clears a region's bandit camp (the same command the bot mayor sends). */
+  clearCamp: (region: number) => queue({ t: 'clearCamp', region }),
+  /** M6: the regions: id, name, kind, ring, claimed, camp, frontier, heart tile. */
+  regions: () => {
+    const v = valleyFor(state.seed);
+    const front = new Set(frontierRegions(state));
+    return state.regions.map((r, i) => ({ id: i, name: v.regions[i]!.name, kind: v.regions[i]!.kind, ring: v.regions[i]!.ring, claimed: r.claimed, camp: r.camp, frontier: front.has(i), heart: [v.regions[i]!.hx, v.regions[i]!.hy] }));
+  },
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
   },
