@@ -76,7 +76,7 @@ both flanks                         mountains north are the safe back    and the
 - A tributary from an inland mountain can be walked round, so its ford is a shortcut; the "ford joins two banks" check accepts that for tributaries when the ford spans the water.
 
 ## Result
-Built 2026-12-14, all checks pass; **waiting on the owner's PNG approval** (seeds 1–6 and 27 in `milestones/6b-land/`).
+Built 2026-12-14, all checks pass. **Owner approved the PNGs** (seeds 1–6 and 27 in `milestones/6b-land/`), "Approve as they are".
 
 - **Layouts (40 seeds):** across 14, across + tributary 13, bend 10, bend + tributary 3; all 4 turns and both mirrors. "Across": the river rises in a massif on one flank and crosses in front of the keep to the far flank. "Bend": it comes down a flank from the back mountains and turns across the front (an L that guards two sides). Each seed also picks rim depth, how far the mountains wrap down each flank, the pass, 1–3 inland massifs, the river's distance (62–100 tiles), tilt, bow and meanders.
 - **Checks over 40 seeds (`node tools/map-render.ts 1-40 --land --no-png`):** all pass. Regions 15–17 (smallest 2,895, largest about 20,000 tiles = the keep's); main-river fords 5 on every seed (3–5 allowed); the river cuts off 56–98% of the wild edge (want ≥ 35%); mountains 9–20% of the map.
@@ -86,8 +86,7 @@ Built 2026-12-14, all checks pass; **waiting on the owner's PNG approval** (seed
 - **Owner check:** look at the 7 PNGs (legend at the top of `tools/land-render.ts`): blue borders = start pair, cyan = next claim, green number = a safe back region, red cross = camp, red rim = wild edge, tan bars = fords.
 
 ## Open questions for 6c
-- Fords: the owner chose "3–5 per river, at least one on every border the river cuts", but the main river borders 5–11 pairs (median 7), so 6b keeps 5 and lets far borders share. `LAND.fordEveryBorder = true` gives one per border instead (5–11 fords; `milestones/6b-land/every-border/land-seed1.png`, 8 fords). Asked at the end of 6b.
-- Trees: about 17,800 at today's density. Keep, or thin to about 10,000 for the save size and tick cost?
+- **Answered at the end of 6b (2026-12-14):** fords: **max 5, far borders share** (`LAND.fordEveryBorder` stays false); trees: **thin to about 10,000** (6c sets the count); layouts approved as they are.
 - Migrated v6 towns sit on land the new generator didn't plan for: shift them 128 tiles in (the keep stays at `GRID/2`). Their buildings can cover the whole old 256 m valley, so some may land on the river or a mountain: recommended, refund those buildings at load (a note in the HUD), rather than bending the generator round old towns.
 - Scripted test and siege towns (`territory: false`) should ignore water and mountains, like they ignore regions, so `headless-raid` and `siege-check` stay comparable.
 - M6's open question (claimed regions with no outpost can never be lost): the 2 starting neighbours get free finished outposts; give migrated regions the same.
