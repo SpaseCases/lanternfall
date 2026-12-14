@@ -656,10 +656,14 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
       return worldMatrices(pose, skelParent);
     };
   }
+  const armOut = aim ? localTurn('upperarm_r', frame.right, -4) : null;
   const stoop = b.stoop ? localTurn('spine_02', frame.right, (up.clone().applyAxisAngle(frame.right, 0.1).dot(fwd) > 0 ? 1 : -1) * b.stoop) : null;
   const poseAt = (anim: any, time: number, dying = false, slot: Slot = 'idle'): Map<string, THREE.Matrix4> => {
     const pose = localPose(anim, time);
     if (stoop && !dying) pose.r[skinOf.get('spine_02')!]!.multiply(stoop);
+    // 4c: with the weapon raised to 30°/40°, the turned fist's knuckles dipped ~1.2 cm into the
+    // thigh in idle (cast-check clearance); the upper arm turns 4° so the fist hangs ~1.3 cm further out.
+    if (armOut && slot === 'idle' && !dying) pose.r[skinOf.get('upperarm_r')!]!.multiply(armOut);
     let world = pinTorch ? pinTorch(pose, dying) : worldMatrices(pose, skelParent);
     if (aim && (slot === 'idle' || slot === 'walk' || slot === 'run')) world = aim(pose, world);
     return skinMats(world);

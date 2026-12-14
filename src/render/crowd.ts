@@ -29,12 +29,41 @@ const TYPES: Record<string, new (b: ArrayBuffer, o: number, n: number) => ArrayB
   Float32Array, Uint32Array, Uint16Array, Uint8Array,
 };
 
-/** Reads the layout written by writeCrowdFile in tools/bake-characters.ts. */
-export function readCrowdFile(buf: ArrayBuffer): CrowdData {
+/** The bone texture: RGBA, 3 texels (rows of a 3×4 matrix) per bone, one row of texels per frame. */
+function boneTexture(frames: Float32Array | Uint16Array, boneCount: number, half: boolean): THREE.DataTexture {
+  const total = frames.length / 12 / boneCount;
+  const tex = new THREE.DataTexture(frames, boneCount * 3, total, THREE.RGBAFormat, half ? THREE.HalfFloatType : THREE.FloatType);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** A crowd file's header (see writeCrowdFile in tools/bake/crowdFile.ts). */
+interface Header {
+  boneCount: number;
+  fps: number;
+  clips: ClipInfo[];
+  triangles: number;
+  layout: Record<string, [number, number, string]>;
+  /** 4c: the shared frames file next to this one, when the frames aren't inside. */
+  frames?: { file: string; type: 'half' | 'float' };
+}
+
+export function crowdHeader(buf: ArrayBuffer): Header {
   const hlen = new DataView(buf).getUint32(0, true);
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen)));
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen))) as Header;
+}
+
+/**
+ * Reads the layout written by writeCrowdFile in tools/bake/crowdFile.ts. 4c: a file whose
+ * frames live in a shared frames file takes that file's bone texture as `bones`.
+ */
+export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture): CrowdData {
+  const hlen = new DataView(buf).getUint32(0, true);
+  const header = crowdHeader(buf);
   const at = (k: string): ArrayBufferView => {
-    const [off, bytes, type] = header.layout[k] as [number, number, string];
+    const [off, bytes, type] = header.layout[k]!;
     const T = TYPES[type]!;
     const per = (T as unknown as { BYTES_PER_ELEMENT: number }).BYTES_PER_ELEMENT;
     // Copy out so each array starts aligned for its type.
@@ -58,20 +87,36 @@ export function readCrowdFile(buf: ArrayBuffer): CrowdData {
   geo.setAttribute('tintSlot', new THREE.BufferAttribute(header.layout.slots ? (at('slots') as Uint8Array) : new Uint8Array(vcount), 1, false));
   geo.setIndex(new THREE.BufferAttribute(at('index') as Uint16Array, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
-  const frames = at('frames') as Float32Array;
-  const total = frames.length / 12 / header.boneCount;
-  // RGBA float, 3 texels (rows of a 3×4 matrix) per bone, one row of texels per frame.
-  const tex = new THREE.DataTexture(frames, header.boneCount * 3, total, THREE.RGBAFormat, THREE.FloatType);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
+  let tex = bones;
+  if (!tex) {
+    if (!header.layout.frames) throw new Error(`crowd file: frames are in ${header.frames?.file ?? '(none)'}; pass its bone texture`);
+    tex = boneTexture(at('frames') as Float32Array, header.boneCount, false);
+  }
   return { boneCount: header.boneCount, fps: header.fps, clips: header.clips, triangles: header.triangles, geometry: geo, boneTex: tex };
 }
 
-export async function loadCrowd(url: string): Promise<CrowdData> {
+/** 4c: each shared frames file is fetched once; every crowd that names it shares its texture. */
+const framesCache = new Map<string, Promise<THREE.DataTexture>>();
+
+async function fetchBuffer(url: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return readCrowdFile(await res.arrayBuffer());
+  return res.arrayBuffer();
+}
+
+export async function loadCrowd(url: string): Promise<CrowdData> {
+  const buf = await fetchBuffer(url);
+  const header = crowdHeader(buf);
+  if (!header.frames) return readCrowdFile(buf);
+  const { file, type } = header.frames;
+  const furl = new URL(file, new URL(url, location.href)).href;
+  let tex = framesCache.get(furl);
+  if (!tex) {
+    tex = fetchBuffer(furl).then((b) => boneTexture(type === 'half' ? new Uint16Array(b) : new Float32Array(b), header.boneCount, type === 'half'));
+    framesCache.set(furl, tex);
+    tex.catch(() => framesCache.delete(furl));
+  }
+  return readCrowdFile(buf, await tex);
 }
 
 const PARS = /* glsl */ `

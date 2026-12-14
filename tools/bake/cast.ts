@@ -18,8 +18,12 @@ const SWORD: GearSpec = { kind: 'sword', joint: 'hand_r' };
 /** The knights' shields wear the player's crest (src/render/crest.ts). */
 const CREST_SHIELD: GearSpec = { kind: 'shield', joint: 'lowerarm_l', colours: { field: T(SLOT.field), cross: T(SLOT.charge) } };
 
-/** One code-built character. `carryAim`: the held weapon points 45° below level in idle, walk and run. */
-const cast = (name: string, body: QuaterniusBake['body'], gear: GearSpec[], extra: Partial<QuaterniusBake> = {}): QuaterniusBake => ({ name, skeleton: RANGER, parts: [], body, gear, carryAim: 45, ...extra });
+/**
+ * One code-built character. `carryAim`: the held weapon points this many degrees below level in
+ * idle, walk and run. 4c (owner): 45° read as dangling, so raiders and knights carry at 30° and
+ * villagers at 40° (the general has none: his clips aim his weapons).
+ */
+const cast = (name: string, body: QuaterniusBake['body'], gear: GearSpec[], extra: Partial<QuaterniusBake> = {}): QuaterniusBake => ({ name, skeleton: RANGER, parts: [], body, gear, carryAim: 30, ...extra });
 
 export const CAST: QuaterniusBake[] = [
   cast('raider', 'reaver', [AXE]),
@@ -32,10 +36,10 @@ export const CAST: QuaterniusBake[] = [
   cast('knight', 'knight', [SWORD, CREST_SHIELD]),
   cast('knight-sergeant', 'sergeant', [SWORD, CREST_SHIELD]),
   cast('knight-captain', 'captain', [SWORD, CREST_SHIELD]),
-  cast('villager', 'man', [HATCHET], { carryAim: 50 }),
-  cast('villager-woman', 'woman', [HATCHET], { carryAim: 50 }),
-  cast('villager-old', 'old', [HATCHET], { carryAim: 50, stoop: 14 }),
-  cast('villager-girl', 'girl', [HATCHET], { carryAim: 50 }),
+  cast('villager', 'man', [HATCHET], { carryAim: 40 }),
+  cast('villager-woman', 'woman', [HATCHET], { carryAim: 40 }),
+  cast('villager-old', 'old', [HATCHET], { carryAim: 40, stoop: 14 }),
+  cast('villager-girl', 'girl', [HATCHET], { carryAim: 40 }),
 ];
 
 // M4: the general, built in code on the knight's skeleton (owner: "a look of his own",

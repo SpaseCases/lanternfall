@@ -29,6 +29,7 @@ export interface UnitView {
   beforeStep(state: SimState): void;
   /** animTime: seconds of animation (render clock times game speed). */
   update(state: SimState, alpha: number, daylight: number, animTime: number): void;
+  /** 4c: every look draws the low-poly people (the voxel look keeps only the world as voxels). */
   setKit(kit: Kit): Promise<void>;
   extras: Extra[];
   /** Whether crowds cast shadows (M3 measurement). */
@@ -134,6 +135,37 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     return start;
   };
 
+  let loading: Promise<void> | null = null;
+  /** Loads every character file (4c: the same files in every look) and makes its crowd. */
+  const loadCast = async (): Promise<void> => {
+    const base = import.meta.env.BASE_URL;
+    const datas = await Promise.all(
+      CHARS.map(async (ch) => {
+        const url = `${base}units/${ch}.bin`;
+        let d = cache.get(url);
+        if (!d) {
+          try {
+            d = await loadCrowd(url);
+          } catch (err) {
+            if (REQUIRED.has(ch)) throw err;
+            return null; // not baked yet
+          }
+          cache.set(url, d);
+        }
+        return d;
+      }),
+    );
+    torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
+    CHARS.forEach((ch, i) => {
+      crowds.get(ch)?.dispose();
+      crowds.delete(ch);
+      const d = datas[i];
+      if (!d) return;
+      crowds.set(ch, createCrowd(scene, d, CAP, true));
+      crowds.get(ch)!.mesh.castShadow = shadows;
+    });
+  };
+
   return {
     extras,
     torchPoints,
@@ -151,33 +183,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const ch of CHARS) n += (crowds.get(ch)?.data.triangles ?? 0) * counts[ch];
       return n;
     },
-    async setKit(kit) {
-      const base = import.meta.env.BASE_URL;
-      const datas = await Promise.all(
-        CHARS.map(async (ch) => {
-          const url = `${base}units/${ch}${kit === 'voxel' ? '-voxel' : ''}.bin`;
-          let d = cache.get(url);
-          if (!d) {
-            try {
-              d = await loadCrowd(url);
-            } catch (err) {
-              if (REQUIRED.has(ch)) throw err;
-              return null; // not baked yet
-            }
-            cache.set(url, d);
-          }
-          return d;
-        }),
-      );
-      torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
-      CHARS.forEach((ch, i) => {
-        crowds.get(ch)?.dispose();
-        crowds.delete(ch);
-        const d = datas[i];
-        if (!d) return;
-        crowds.set(ch, createCrowd(scene, d, CAP, true));
-        crowds.get(ch)!.mesh.castShadow = shadows;
+    setKit(_kit) {
+      // 4c (owner: the voxel people were "too voxeled"): one set of character files for every
+      // look, so they load once and a look change keeps the crowds as they are.
+      loading ??= loadCast().catch((err: unknown) => {
+        loading = null;
+        throw err;
       });
+      return loading;
     },
     beforeStep(state) {
       const next = spare;
@@ -243,16 +256,18 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           // Against the general (M4): a wind-up restarts the swing so the blow reads.
           if (u.timer === RAIDER_WINDUP) clips.delete(u.id);
           const want = moving && u.timer === 0 ? CLIP.run : CLIP.chop;
-          const bearer = torchesOn && u.id % 3 === 0;
-          // Torch-bearers wear their body's torch version, or the reaver's when it has none.
+          // 4c: only bodies baked with a torch version (reaver, scout) carry one at night; a brute
+          // or chief keeps his own body and goes without (before, he switched to the reaver's).
           let body = have(bodyFor('raider', u.id));
-          if (bearer && torchModel) body = have(TORCH_BODY[body] ?? 'raider-torch');
+          const torchBody = TORCH_BODY[body];
+          const bearer = torchesOn && u.id % 3 === 0 && torchBody !== undefined && (!torchModel || crowds.has(torchBody as Char));
+          if (bearer && torchModel) body = torchBody as Char;
           place(body);
           put(body, m, want, clipFor(u.id, want, animTime, false), true, tintFor(body.replace(/-torch$/, ''), u.id, tint));
           if (bearer && torchModel) {
             // The glow sits at the baked torch's flame tip (times the body's size).
             const k = BODY_SCALE[body] ?? 1;
-            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP[body] ?? TORCH_TIP['raider-torch']!).multiplyScalar(k).applyQuaternion(q)).add(pos);
+            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP[body]!).multiplyScalar(k).applyQuaternion(q)).add(pos);
           } else if (bearer) {
             pos.set(x - Math.cos(yaw) * 0.38, bob + 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);

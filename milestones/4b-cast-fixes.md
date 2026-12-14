@@ -107,3 +107,5 @@ Screenshot-only QA (Sonnet, 13 shots, no code), what it raised and what happened
 5. The way weapons are carried (45° down) and the voxel look (`?look=voxel`): keep or change?
 6. Fps in a big raid on the MacBook.
 7. Known: at night a third of the raiders (`id % 3 === 0`) carry torches, and a torch-bearing brute or chief switches to the reaver's torch body (only the reaver and scout have torch bodies), so a chief loses his horns at dusk. Say if brutes and chiefs should get torch bodies of their own.
+
+**Follow-up:** open questions 2 to 4 and playtest item 7 were answered and built in 4c (`milestones/4c-cast-polish.md`).
