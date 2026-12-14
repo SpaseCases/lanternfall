@@ -363,6 +363,15 @@ test('roads: villagers walk 1.4x faster on them and their paths prefer them; rai
   step(s, [{ t: 'road', x0: 2, y0: ty, x1: GRID - 3, y1: ty }]);
   const far = tileIndex(4, ty);
   assert.ok(villagerField(s, keep).dist[far]! < plain[far]!, 'the road made the walk cheaper');
+  // From off to one side, the path steps onto the road, follows it, and leaves it near the keep.
+  const field = villagerField(s, keep);
+  let t = tileIndex(4, ty - 2), onRoad = 0, steps = 0;
+  while (field.next[t]! >= 0 && steps < 500) {
+    if (isRoad(s, t)) onRoad++;
+    t = field.next[t]!;
+    steps++;
+  }
+  assert.ok(onRoad > steps / 2, `most of the walk is on the road (${onRoad} of ${steps})`);
   // Speed: the same input, off and on a road.
   const a = createState(5);
   const b = createState(5);

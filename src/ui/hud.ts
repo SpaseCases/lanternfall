@@ -10,7 +10,7 @@ import type { SimState } from '../sim/types.ts';
 import { TOOLS, type Tool } from '../game/buildTool.ts';
 
 const NAMES: Record<Tool, string> = {
-  house: 'House', woodcutter: 'Woodcutter', quarry: 'Quarry', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', demolish: 'Demolish',
+  house: 'House', woodcutter: 'Woodcutter', quarry: 'Quarry', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: '+2 villagers',
@@ -19,7 +19,8 @@ const TIPS: Record<Tool, string> = {
   wall: 'Drag a line',
   gate: 'Place on a wall; villagers pass, raiders don\'t',
   tower: 'Shoots raiders in range',
-  demolish: 'Half the cost back',
+  road: 'Drag a line; free; villagers walk faster on it',
+  demolish: 'Half the cost back (a road just goes)',
 };
 
 export interface HudHandlers {
@@ -74,9 +75,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   TOOLS.forEach((t, i) => {
     const b = document.createElement('button');
-    const def = t === 'demolish' ? null : BUILDINGS[t];
+    const def = t === 'demolish' || t === 'road' ? null : BUILDINGS[t];
     const cost = def ? [def.wood ? `${def.wood} wood` : '', def.stone ? `${def.stone} stone` : ''].filter(Boolean).join(', ') : '';
-    b.innerHTML = `<span class="key">${i + 1}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || '&nbsp;'}</span>`;
+    b.innerHTML = `<span class="key">${i + 1}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || (t === 'road' ? 'free' : '&nbsp;')}</span>`;
     b.title = TIPS[t];
     b.addEventListener('click', () => h.pickTool(t));
     bar.appendChild(b);
@@ -84,7 +85,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   });
 
   const toasts = div('toasts', root);
-  div('help', root, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–7 build · Esc put down · Space pause · - = speed');
+  div('help', root, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–8 build · Esc put down · Space pause · - = speed');
 
   const over = div('over', root);
   over.hidden = true;

@@ -57,7 +57,9 @@ export type BuildableKind = (typeof BUILDABLE)[number];
  * walk faster on them and their paths prefer them; raiders and rams ignore them. A building
  * placed over a road replaces those road tiles.
  */
-export const ROAD = { villagerSpeed: 1.4, stepCost: 7 };
+/** Roads: villagers walk faster on them, and a road step costs their pathing far less than open
+ *  ground (3 vs STEP_COST 10), so they go out of their way to use one and leave it near the end. */
+export const ROAD = { villagerSpeed: 1.4, stepCost: 3 };
 
 /** Share of the cost given back on demolish. */
 export const REFUND = 0.5;
