@@ -336,7 +336,9 @@ test('view model: the arrow points at the crosshair, at rest and aimed, with the
   for (const d of [0, Math.round(BOW.fullDraw / 2), BOW.fullDraw]) {
     const r = probe(d);
     assert.ok(Math.abs(r.yaw) <= 3, `draw ${d}: arrow turned ${r.yaw.toFixed(1)}° left/right`);
-    assert.ok(Math.abs(r.pitch) <= 6, `draw ${d}: arrow tipped ${r.pitch.toFixed(1)}° up/down`);
+    // Up/down is looser: the bow sits below the eye and the arrow aims at a point 4 m out at eye
+    // height, so it tips up about 3–5° by geometry alone.
+    assert.ok(Math.abs(r.pitch) <= 6,`draw ${d}: arrow tipped ${r.pitch.toFixed(1)}° up/down`);
     assert.ok(r.miss <= 0.05, `draw ${d}: the arrow's line misses the crosshair by ${r.miss.toFixed(2)}`);
     assert.ok(Math.abs(r.bow[0]) <= 0.1, `draw ${d}: bow fist ${r.bow[0].toFixed(2)} across the view`);
   }
