@@ -193,4 +193,5 @@ Everything here is render-only: raid hashes match main exactly (`headless-raid 6
 - Frame time with the lights at night on each quality level (`__lanternfall.nightLights()` shows lights and pools in use); if Medium misses 60, drop it to 4.
 - Does the brisk walk feel right, and is the axe swing on the hit?
 - First person: walk past trees and props and check the camera doesn't snag or jump.
+- A new raider model is being made (owner, 2026-12-14). When it lands, redo the gait numbers for it: measure its walk clip's foot speed (`CLIP_SPEED` in `src/render/motion.ts`) and its attack impact frame (`ATTACK`), then retake the walk and attack strips.
 - Raiders read very dark even in torchlight (dark clothes and the colour steps); say if they should catch more light.
