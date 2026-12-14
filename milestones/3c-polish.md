@@ -158,6 +158,7 @@ Rounds 1 to 3 were built and checked in the cloud only. On the PC, after `git pu
 4. **Breeze check:** does the sway read as wind or as wobble in the pixel look? If wobble, lower the `sway` amounts in `forest.ts` and `ground.ts`.
 5. **Night brightness** under the filmic curve; the 4 shots into `milestones/3c-shots/`, screenshot QA, `make-picker`.
 6. **Owner playtests** for rounds 1 to 3: pixel size and torches; the valley, roads (key 7) and picking on slopes; houses, walls, seasons and nature.
+7. **Round 4 quality levels:** the same speed test at Low, Medium and High (`?quality=` or the ⚙ menu). If High holds 60 fps, set `DEFAULT_QUALITY = 'high'` in `src/render/quality.ts`; if Medium doesn't, cut it toward Low (grass first, then the forest floor counts in `forest.ts`). Look at the yards and forest floor in first person.
 
 
 ## Round 4 (owner's asks, 2026-12-14, branch `m3c-quality-details`)
