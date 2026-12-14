@@ -43,6 +43,37 @@ across the body). Built by Duet on branch `general-weapons`, PR into `cast-model
   6/8. Clearance unchanged from 4c except the bow general's Sword_Attack (bow through his torso,
   401 vertex-frames); he never plays that clip with the bow.
 
+## Round 2 (Dec 14, after Case's review)
+Case on the first renders: "major issues with the writsts on the sword, clipping on the bow, you
+are litterly holding the axe sidewase, and idek what is happening in the 4th photo" (the grips).
+- **Arms rebuilt** (`viewModel.ts`): upper arms and elbow cops; two-bone IK from each shoulder
+  (`elbowFor`); the elbow swivels round the shoulder–hand line (`elbowToward`) to aim the back of
+  the hand, with the wrist held to `WRIST` (bend 49°, toward the thumb 14°, toward the little
+  finger 60°). The hand turns from the blade and the elbow, so blade, grip and forearm stay in
+  one plane (a hammer grip: the edge faces away from the elbow).
+- **Edge leads the cut:** through each strike the back of the fist turns away from the sweep, so
+  the sword's edge (either one) and the axe's bit go in first. Stroke keys retuned frame by frame.
+- **Axe:** edge forward at rest and in the swing (not across the view); combo 1 is now an
+  overhead chop so the arms never cross; the haft clears both forearms.
+- **Sword vs shield:** the shield stays tucked until late in the recovery.
+- **Bow:** arrow on the rest beside the bow, not through the limb; the bow fist's back turned out
+  so the string passes inside the forearm; three drawing fingers on the string (index above the
+  arrow, two below); after a loose the hand stays back, drops for a new arrow and comes onto the
+  string from behind it; bow held lower right, string drawn 27 cm (the camera's near plane is
+  30 cm); the drawing elbow swings out left, clear of the bow arm.
+- **Fists:** each finger is three plates with a raised knuckle and dark joints, a gap between
+  fingers, so a fist reads as four fingers round the grip. Close-ups from outside, whole hand
+  and weapon.
+- **Tests** (`test/viewModel.test.ts`): every 0.1 tick of both strokes of the sword and axe,
+  standing and walking, the guard, and two full draws and looses of the bow: no piece through
+  another (blade, haft, bow, string, arrow, fists, fingers, forearms, elbows, upper arms, shield),
+  both wrists inside `WRIST`, upper arms stretched under 8 cm, and through each strike the edge
+  within 45° of the cut (sword 41° worst, axe 32°).
+- `tools/weapon-preview.ts`: the sword and axe sheets are now first person (rest, guard, each
+  strike) plus each stroke from outside at the wind-up and after the strike; the bow adds an
+  outside view at full draw.
+- Third person unchanged this round (no re-bake).
+
 ## Left for the PC
 - In the browser (preview build): take the general (F), try 1 2 3, swing both combos with the
   sword and the axe, block with each, draw and loose the bow. Does it read right at Neo size?

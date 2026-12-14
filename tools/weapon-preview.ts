@@ -230,15 +230,13 @@ export function firstPersonFrames(create: typeof createViewModel, weapon: 'sword
   if (weapon === 'bow') {
     shots.push({ g: { draw: Math.round(BOW.fullDraw * 0.5) } }, { g: { draw: BOW.fullDraw } });
   } else {
-    shots.push({ g: { blocking: true } });
-    const def = MELEE[weapon];
+    if (weapon === 'sword') shots.push({ g: { blocking: true } });
     for (const combo of [0, 1]) {
-      const wu = def.windup[combo]!;
-      const tot = def.total[combo]!;
-      for (const t of [wu * 0.5, wu, wu + 1, wu + 2, Math.min(tot - 0.5, wu + 2 + (tot - wu - 2) * 0.5)]) shots.push({ g: { swing: Math.floor(t), combo }, t });
+      const t = MELEE[weapon].windup[combo]! + 1;
+      shots.push({ g: { swing: Math.floor(t), combo }, t });
     }
   }
-  return shots.map((s) => {
+  const frames = shots.map((s) => {
     const vm = create();
     const settle = fakeGeneral({ weapon });
     for (let i = 0; i < 60; i++) vm.update(settle, 0, 0.05, 0, false);
@@ -248,34 +246,60 @@ export function firstPersonFrames(create: typeof createViewModel, weapon: 'sword
     drawObject(cv, FP_VIEW, vm.group);
     return toBytes(cv, SS);
   });
+  // The bow also from outside, at full draw: the eye looks straight down the arrow, so the
+  // first-person frames hide how the hands, string and arrow meet.
+  if (weapon === 'bow') frames.push(outsideShot(create, { weapon: 'bow', draw: BOW.fullDraw }, ['fist-bow', 'fist-draw'], [0.9, 0.3, -0.35], 0.95, 40));
+  else {
+    // Each stroke from outside, front right, at the top of the wind-up and just after the
+    // strike, so the wrists, the edge and the arms show (the first-person frames crop them).
+    const fists = weapon === 'sword' ? ['fist-sword', 'fist-shield'] : ['fist-axe', 'fist-axe-left'];
+    for (const combo of [0, 1]) {
+      const wu = MELEE[weapon].windup[combo]!;
+      for (const t of [wu, wu + 1.5]) frames.push(outsideShot(create, { weapon, swing: Math.floor(t), combo }, fists, [0.75, 0.35, -0.75], 1.25, 45, t));
+    }
+  }
+  return frames;
+}
+
+/** One view of the view model from outside, aimed at the mean of the named fists. */
+function outsideShot(create: typeof createViewModel, over: Partial<General>, fists: string[], from: [number, number, number], dist: number, fov: number, t?: number): { w: number; h: number; px: Uint8Array } {
+  const vm = create();
+  if (t !== undefined) {
+    // A frozen moment of a stroke: settled at rest, then posed at tick t.
+    const rest = fakeGeneral({ weapon: over.weapon });
+    for (let i = 0; i < 60; i++) vm.update(rest, 0, 0.05, 0, false);
+    vm.update(fakeGeneral(over), t, 0, 0, false);
+  } else {
+    const g = fakeGeneral(over);
+    for (let i = 0; i < 60; i++) vm.update(g, 0, 0.05, 0, false);
+    for (let i = 0; i < 40; i++) vm.update(g, 0, 1 / 60, 0, false);
+  }
+  vm.group.updateMatrixWorld(true);
+  const at = new THREE.Vector3();
+  for (const n of fists) at.add(new THREE.Vector3().setFromMatrixPosition(vm.group.getObjectByName(n)!.matrixWorld));
+  at.divideScalar(fists.length);
+  const eye = new THREE.Vector3(...from).normalize().multiplyScalar(dist).add(at);
+  const look = new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye);
+  const cv = new Canvas(W * SS, H * SS);
+  drawObject(cv, { view: look.invert(), fov, near: 0.02 }, vm.group);
+  return toBytes(cv, SS);
 }
 
 /**
- * Close-ups of the fists, seen from the eye as in the game but zoomed in (a 16° view aimed at
- * the hand): sword hand, shield hand at guard, axe upper and lower hands at guard, bow hand,
- * drawing hand at full draw.
+ * Close-ups of the hands from outside, each aimed at a fist from a side that shows how it holds
+ * its grip (a 30° view 0.42 m away): sword hand, shield hand from behind, both axe hands, the
+ * bow hand, and the drawing hand at full draw from the side and from above.
  */
 export function gripFrames(create: typeof createViewModel): { w: number; h: number; px: Uint8Array }[] {
-  const shots: { g: Partial<General>; hand: 0 | 2 }[] = [
-    { g: { weapon: 'sword' }, hand: 0 },
-    { g: { weapon: 'sword', blocking: true }, hand: 2 },
-    { g: { weapon: 'axe', blocking: true }, hand: 0 },
-    { g: { weapon: 'axe', blocking: true }, hand: 2 },
-    { g: { weapon: 'bow' }, hand: 0 },
-    { g: { weapon: 'bow', draw: BOW.fullDraw }, hand: 2 },
+  const shots: { g: Partial<General>; fists: string[]; from: [number, number, number] }[] = [
+    { g: { weapon: 'sword' }, fists: ['fist-sword'], from: [0.55, 0.25, -0.8] },
+    { g: { weapon: 'sword' }, fists: ['fist-shield'], from: [-0.8, 0.2, 0.55] },
+    { g: { weapon: 'axe' }, fists: ['fist-axe', 'fist-axe-left'], from: [0.85, 0.2, -0.5] },
+    { g: { weapon: 'bow' }, fists: ['fist-bow'], from: [0.6, 0.2, -0.78] },
+    { g: { weapon: 'bow', draw: BOW.fullDraw }, fists: ['fist-draw'], from: [-0.75, 0.25, -0.6] },
+    { g: { weapon: 'sword' }, fists: ['fist-sword'], from: [-0.35, 0.3, -0.9] },
   ];
-  return shots.map((s) => {
-    const vm = create();
-    const g = fakeGeneral(s.g);
-    for (let i = 0; i < 60; i++) vm.update(g, 0, 0.05, 0, false);
-    vm.group.updateMatrixWorld(true);
-    // The group's children: right hand, right forearm, left hand, left forearm.
-    const at = new THREE.Vector3().setFromMatrixPosition(vm.group.children[s.hand]!.matrixWorld);
-    const look = new THREE.Matrix4().lookAt(new THREE.Vector3(), at, new THREE.Vector3(0, 1, 0));
-    const cv = new Canvas(W * SS, H * SS);
-    drawObject(cv, { view: look.invert(), fov: 16, near: 0.1 }, vm.group);
-    return toBytes(cv, SS);
-  });
+  return shots.map((s) => outsideShot(create, s.g, s.fists, s.from, s.fists.length > 1 ? 0.55 : 0.42, 30));
 }
 
 // ---------- third person ----------
@@ -384,7 +408,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   fs.mkdirSync(out, { recursive: true });
   for (const w of ['sword', 'axe', 'bow'] as const) {
     if (only && only !== w) continue;
-    const s = sheet(firstPersonFrames(createViewModel, w), w === 'bow' ? 3 : 4);
+    const s = sheet(firstPersonFrames(createViewModel, w), w === 'bow' ? 2 : 4);
     writePng(path.join(out, `fp-${w}.png`), s.w, s.h, s.px);
     console.log(`fp-${w}.png`);
   }

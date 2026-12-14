@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MELEE } from '../src/sim/config.ts';
+import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
-import { createViewModel } from '../src/render/general/viewModel.ts';
+import { createViewModel, UPPER, WRIST } from '../src/render/general/viewModel.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -67,6 +67,7 @@ function edgesThrough(E: THREE.Triangle[], T: THREE.Triangle[]): boolean {
   return false;
 }
 function crosses(a: THREE.Mesh, b: THREE.Mesh): boolean {
+  if (!shown(a) || !shown(b)) return false;
   const A = tris(a);
   const B = tris(b);
   if (!boxOf(A).intersectsBox(boxOf(B))) return false;
@@ -115,7 +116,7 @@ test('view model: no sword stroke goes through the shield, either combo, any fra
 test('view model: every fist closes round its handle without passing into it', () => {
   const vm = createViewModel();
   // Radii as built: sword grip 0.016, axe haft 0.019 at most, bow grip 0.022, shield bar and string thin.
-  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-left', 0.006]];
+  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-shield', 0.006]];
   for (const [name, r] of grips) {
     const pos = byName(vm, name).geometry.getAttribute('position');
     const p = new THREE.Vector3();
@@ -141,4 +142,106 @@ test('view model: every fist closes round its handle without passing into it', (
     // Snug: something within 2 cm of the grip in at least 13 of 16 directions round it.
     assert.ok(angles.size >= 13, `${name}: wraps ${angles.size}/16 directions`);
   }
+});
+
+// ---- Round 2 (the owner's review): every frame of every clip, not just the key poses.
+
+type VM = ReturnType<typeof createViewModel>;
+/** Pieces that must never pass through each other, per weapon. */
+const PAIRS: Record<'sword' | 'axe' | 'bow', [string, string][]> = {
+  sword: [['sword', 'arm-r'], ['sword', 'arm-l'], ['sword', 'upper-r'], ['sword', 'upper-l'], ['sword', 'elbow-r'], ['sword', 'elbow-l'], ['sword', 'fist-shield'], ['fist-sword', 'shield'], ['arm-r', 'shield'], ['arm-r', 'arm-l'], ['shield', 'elbow-r']],
+  axe: [['axe', 'arm-r'], ['axe', 'arm-l'], ['axe', 'upper-r'], ['axe', 'upper-l'], ['axe', 'elbow-r'], ['axe', 'elbow-l'], ['arm-r', 'arm-l'], ['arm-r', 'upper-l'], ['arm-l', 'upper-r'], ['fist-axe', 'fist-axe-left'], ['fist-axe', 'arm-l'], ['fist-axe-left', 'arm-r'], ['elbow-r', 'elbow-l']],
+  bow: [
+    ['bow', 'arm-r'], ['bow', 'arm-l'], ['bow', 'upper-l'], ['bow', 'elbow-r'], ['bow', 'elbow-l'], ['bow', 'fist-draw'], ['bow-grip', 'fist-draw'],
+    ['arrow', 'bow'], ['arrow', 'fist-bow'], ['arrow', 'fist-draw'], ['arrow', 'arm-r'], ['arrow', 'arm-l'], ['arrow', 'elbow-l'],
+    ['string-top', 'arm-r'], ['string-bottom', 'arm-r'], ['string-top', 'arm-l'], ['string-bottom', 'arm-l'], ['string-bottom', 'elbow-r'],
+    ['string-top', 'fist-bow'], ['string-bottom', 'fist-bow'], ['string-top', 'fist-draw'], ['string-bottom', 'fist-draw'],
+    ['arm-r', 'arm-l'], ['fist-draw', 'arm-r'],
+    ...[0, 1, 2].flatMap((k) => [['string-top', `draw-finger-${k}`], ['string-bottom', `draw-finger-${k}`], ['arrow', `draw-finger-${k}`]] as [string, string][]),
+  ],
+};
+const HANDS = { sword: ['fist-sword', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-bow', 'fist-draw'] } as const;
+
+/** The wrist: the forearm's direction in the hand's space, as bend toward the back or palm (flex)
+ * and toward the little finger (tilt, + down) or the thumb (-). */
+function wrist(vm: VM, side: 'r' | 'l', fist: string): { flex: number; tilt: number } {
+  const arm = byName(vm, `arm-${side}`);
+  const hand = byName(vm, fist).parent!;
+  const d = new THREE.Vector3(0, 0, 1).transformDirection(arm.matrixWorld);
+  d.applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
+  const sx = side === 'l' ? -d.x : d.x;
+  return { flex: Math.atan2(sx, d.z), tilt: Math.atan2(-d.y, Math.hypot(d.x, d.z)) };
+}
+
+/** Checks one frame: no listed pair crossing, both wrists inside their limits, the upper arms whole. */
+function checkFrame(vm: VM, w: 'sword' | 'axe' | 'bow', label: string): void {
+  vm.group.updateMatrixWorld(true);
+  for (const [a, b] of PAIRS[w]) assert.ok(!crosses(byName(vm, a), byName(vm, b)), `${label}: ${a} through ${b}`);
+  const eps = 1e-3;
+  for (const [side, fist] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
+    const { flex, tilt } = wrist(vm, side, fist);
+    assert.ok(Math.abs(flex) <= WRIST.flex + eps, `${label}: ${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
+    assert.ok(tilt <= WRIST.down + eps && -tilt <= WRIST.up + eps, `${label}: ${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
+    // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
+    assert.ok(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08, `${label}: ${side} upper arm stretched`);
+  }
+}
+
+for (const w of ['sword', 'axe'] as const) {
+  test(`view model: ${w} strokes, every 0.1 tick standing and walking: no clipping, wrists in their limits, the edge leading the cut`, () => {
+    for (const combo of [0, 1]) {
+      const total = MELEE[w].total[combo]!;
+      const wu = MELEE[w].windup[combo]!;
+      const vm = settled(w);
+      const weapon = byName(vm, w);
+      // The blade's tip, in the weapon's space; the edge faces the weapon's -Z (the sword's either way).
+      const tipAt = new THREE.Vector3(0, w === 'sword' ? 0.8 : 0.4, w === 'sword' ? 0 : -0.15);
+      let prev: THREE.Vector3 | null = null;
+      for (const move of [0, 0.07])
+        for (let t = 0; t <= total; t += 0.1) {
+          vm.update(general({ weapon: w, swing: Math.floor(t), combo }), t, 1 / 60, move, false);
+          const label = `${w} combo ${combo} t ${t.toFixed(1)} move ${move}`;
+          checkFrame(vm, w, label);
+          const tip = tipAt.clone().applyMatrix4(weapon.matrixWorld);
+          // Through the strike, the way the tip moves (across the blade) runs along the edge.
+          if (prev && move === 0 && t > wu + 0.15 && t < wu + 1.9) {
+            const v = tip.clone().sub(prev);
+            const along = new THREE.Vector3(0, 1, 0).transformDirection(weapon.matrixWorld);
+            v.addScaledVector(along, -v.dot(along)).normalize();
+            const edge = new THREE.Vector3(0, 0, -1).transformDirection(weapon.matrixWorld);
+            const lead = w === 'sword' ? Math.abs(v.dot(edge)) : v.dot(edge);
+            assert.ok(lead > 0.7, `${label}: the edge is ${Math.round((Math.acos(Math.min(1, lead)) * 180) / Math.PI)}° off the cut`);
+          }
+          prev = move === 0 ? tip : null;
+        }
+    }
+    // Raising the guard (the shield, or the axe's haft across the body).
+    const vm = settled(w);
+    for (let i = 0; i < 30; i++) {
+      vm.update(general({ weapon: w, blocking: true }), 0, 1 / 60, 0, false);
+      checkFrame(vm, w, `${w} guard frame ${i}`);
+    }
+  });
+}
+
+test('view model: the bow over two full draws and looses, every frame: no clipping, wrists in their limits', () => {
+  const vm = settled('bow');
+  for (let shot = 0; shot < 2; shot++) {
+    for (let d = 1; d <= BOW.fullDraw + 10; d++)
+      for (let f = 0; f < 2; f++) {
+        vm.update(general({ weapon: 'bow', draw: d, swingTick: shot }), 0, 1 / 60, 0, false);
+        checkFrame(vm, 'bow', `shot ${shot} draw ${d}`);
+      }
+    for (let f = 0; f < 60; f++) {
+      vm.update(general({ weapon: 'bow', draw: 0, swingTick: shot + 1 }), 0, 1 / 60, 0, false);
+      checkFrame(vm, 'bow', `shot ${shot} loose frame ${f}`);
+    }
+  }
+  // At full draw the arrow is on the string and the drawing hand is back toward the eye.
+  for (let i = 0; i < 60; i++) vm.update(general({ weapon: 'bow', draw: BOW.fullDraw, swingTick: 2 }), 0, 1 / 60, 0, false);
+  vm.group.updateMatrixWorld(true);
+  assert.ok(shown(byName(vm, 'arrow')), 'an arrow on the string');
+  const hand = new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-draw').matrixWorld);
+  const grip = new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-bow').matrixWorld);
+  assert.ok(grip.z - hand.z < -0.25, 'the string drawn back at least 25 cm');
 });
