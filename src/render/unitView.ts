@@ -1,5 +1,6 @@
-// Villagers and raiders as animated crowds (src/render/crowd.ts, KayKit characters baked
-// by tools/bake-characters.ts), raiders' torches at night, test rams and arrows as
+// Villagers and raiders as animated crowds (src/render/crowd.ts, characters baked by
+// tools/bake-characters.ts), torch-bearing raiders at night (M3c: a baked variant with the
+// torch in the fist), test rams and arrows as
 // instanced boxes, all drawn between the last two sim ticks so motion is smooth.
 // Render-only "extras" (a knight squad for the M3 look shots) never touch the sim.
 
@@ -9,7 +10,7 @@ import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData
 import type { Kit } from './props.ts';
 
 export interface Extra {
-  kind: 'knight' | 'raider' | 'villager';
+  kind: 'knight' | 'raider' | 'raider-torch' | 'villager';
   x: number;
   z: number;
   yaw: number;
@@ -30,8 +31,16 @@ export interface UnitView {
   crowdTriangles(): number;
 }
 
-const CHARS = ['knight', 'raider', 'villager'] as const;
+const CHARS = ['knight', 'raider', 'raider-torch', 'villager'] as const;
 type Char = (typeof CHARS)[number];
+
+/**
+ * The torch's flame tip in the torch-bearer's model space (metres; +Y up, +Z forward, +X the
+ * figure's right), averaged over the run and chop clips. `node tools/bake-characters.ts
+ * --only=raider-torch` prints it: copy the printed value here after a bake.
+ * (Estimate from the pinned-arm directions until the first bake.)
+ */
+const TORCH_TIP = new THREE.Vector3(-0.32, 2.0, 0.33);
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -49,15 +58,19 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
   const crowds = new Map<Char, Crowd>();
   const cache = new Map<string, CrowdData>();
-  const counts: Record<Char, number> = { knight: 0, raider: 0, villager: 0 };
+  const counts: Record<Char, number> = { knight: 0, raider: 0, 'raider-torch': 0, villager: 0 };
+  /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
+  let torchModel = false;
   /** Per unit: current clip and when it started (anim seconds). */
   const clips = new Map<number, [number, number]>();
   const torchPoints: THREE.Vector3[] = [];
   let shadows = true;
   const extras: Extra[] = [];
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
+  // Fallback only (no raider-torch.bin yet): M3b's loose torch box beside the body.
   const torchMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1e, transparent: true });
   const torches = boxMesh(scene, 0.12, 0.5, 0.12, 0, torchMat, CAP, false);
+  const tip = new THREE.Vector3();
   const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
   const arrows = boxMesh(scene, 0.07, 0.07, 1.0, 0, new THREE.MeshBasicMaterial({ color: 0x2a2018 }), CAP, false);
 
@@ -105,15 +118,24 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const url = `${base}units/${ch}${kit === 'voxel' ? '-voxel' : ''}.bin`;
           let d = cache.get(url);
           if (!d) {
-            d = await loadCrowd(url);
+            try {
+              d = await loadCrowd(url);
+            } catch (err) {
+              if (ch !== 'raider-torch') throw err;
+              return null; // not baked yet
+            }
             cache.set(url, d);
           }
           return d;
         }),
       );
+      torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
       CHARS.forEach((ch, i) => {
         crowds.get(ch)?.dispose();
-        crowds.set(ch, createCrowd(scene, datas[i]!, CAP, true));
+        crowds.delete(ch);
+        const d = datas[i];
+        if (!d) return;
+        crowds.set(ch, createCrowd(scene, d, CAP, true));
         crowds.get(ch)!.mesh.castShadow = shadows;
       });
     },
@@ -137,6 +159,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       let nt = 0;
       counts.knight = 0;
       counts.raider = 0;
+      counts['raider-torch'] = 0;
       counts.villager = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
@@ -167,8 +190,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           rams.setMatrixAt(nm++, m);
         } else {
           const want = moving ? CLIP.run : CLIP.chop;
-          put('raider', m, want, clipFor(u.id, want, animTime, false), true);
-          if (torchesOn && u.id % 3 === 0) {
+          const bearer = torchesOn && u.id % 3 === 0;
+          put(bearer && torchModel ? 'raider-torch' : 'raider', m, want, clipFor(u.id, want, animTime, false), true);
+          if (bearer && torchModel) {
+            // The glow sits at the baked torch's flame tip.
+            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
+          } else if (bearer) {
             pos.set(x - Math.cos(yaw) * 0.38, 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);
             (torchPoints[nt] ??= new THREE.Vector3()).set(pos.x, pos.y + 0.32, pos.z);
@@ -194,6 +221,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         pos.set(ex.x, 0, ex.z);
         m.compose(pos, q, one);
         put(ex.kind, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(i + 7919), ex.clip !== 'death');
+        // Line-up checks: a torch-bearer extra glows at its tip at night, like a raid's.
+        if (ex.kind === 'raider-torch' && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
       });
       for (const ch of CHARS) {
         const c = crowds.get(ch);
@@ -202,7 +231,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         c.setTime(animTime);
       }
       loads.count = nl;
-      torches.count = nt;
+      torches.count = torchModel ? 0 : nt;
       torchPoints.length = nt;
       if (clips.size > 4 * state.units.length + 64) for (const id of [...clips.keys()]) if (!prev.has(id)) clips.delete(id);
       arrows.count = na;

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 export interface GearSpec {
-  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm';
+  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch';
   /** Joint the piece rides (collapsed name). */
   joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head';
 }
@@ -21,6 +21,8 @@ export interface BodyFrame {
   headPts: THREE.Vector3[];
   /** Body height in file units. */
   height: number;
+  /** pinArm 'torch': the bind-space direction that stands upright once the arm is pinned. */
+  torchDir?: THREE.Vector3;
 }
 
 export interface GearPart {
@@ -41,6 +43,9 @@ const BLUE: RGB = [34, 60, 140];
 const CROSS: RGB = [222, 196, 96];
 const PLUME: RGB = [168, 28, 30];
 const SLIT: RGB = [18, 18, 22];
+const CLOTH: RGB = [44, 34, 26];
+const FLAME: RGB = [255, 176, 64];
+const FLAME_HOT: RGB = [255, 232, 150];
 
 /** Orthonormal axes: `a` kept, `b` made perpendicular to it, third = a × b. */
 function axes(a: THREE.Vector3, b: THREE.Vector3): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
@@ -97,8 +102,36 @@ function grip(f: BodyFrame, side: 'l' | 'r'): THREE.Matrix4 {
   return frameMatrix(x, y, z, o);
 }
 
+/** The torch's frame: Y up the shaft (f.torchDir), origin at the left grip. */
+function torchFrame(f: BodyFrame): THREE.Matrix4 {
+  const y = (f.torchDir ?? f.up).clone().normalize();
+  const g = grip(f, 'l');
+  const o = new THREE.Vector3().setFromMatrixPosition(g);
+  const ref = Math.abs(f.fwd.dot(y)) < 0.99 ? f.fwd : f.right;
+  const [shaft, across, c] = axes(y, ref); // c = shaft × across, so X × Y = -c
+  return frameMatrix(across, shaft, c.negate(), o);
+}
+
+/** Torch dimensions (metres of a 1.8 m figure, along the shaft from the grip). */
+const TORCH = { foot: -0.15, head0: 0.32, head1: 0.42, tip: 0.62 };
+
+/** Bind-space position of the torch's flame tip (for the night glow, printed by the bake). */
+export function torchTip(f: BodyFrame): THREE.Vector3 {
+  const s = f.height / 1.8;
+  return new THREE.Vector3(0, (TORCH.head1 + 0.1) * s, 0).applyMatrix4(torchFrame(f));
+}
+
 export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
   const s = f.height / 1.8; // file units per metre of a 1.8 m figure
+  if (spec.kind === 'torch') {
+    // A ~0.55 m handle from 0.15 m below the grip, a cloth-wrapped head and a small flame.
+    const b = new Builder(torchFrame(f));
+    b.cyl(TORCH.foot * s, TORCH.head0 * s, 0.016 * s, WOOD);
+    b.cyl(TORCH.head0 * s, TORCH.head1 * s, 0.03 * s, CLOTH, 6);
+    b.add(new THREE.ConeGeometry(0.032 * s, 0.14 * s, 5), FLAME, new THREE.Matrix4().makeTranslation(0, (TORCH.head1 + 0.07) * s, 0));
+    b.add(new THREE.ConeGeometry(0.016 * s, 0.1 * s, 4), FLAME_HOT, new THREE.Matrix4().makeTranslation(0, (TORCH.head1 + 0.05) * s, 0));
+    return b.out;
+  }
   if (spec.kind === 'axe' || spec.kind === 'hatchet' || spec.kind === 'sword') {
     const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
     if (spec.kind === 'sword') {
