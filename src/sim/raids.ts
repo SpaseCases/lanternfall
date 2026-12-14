@@ -8,6 +8,9 @@ import type { SimState } from './types.ts';
 
 const EDGES = ['north', 'east', 'south', 'west'];
 
+/** A `nextRaid` this high never comes: raids are off (year runner, `botTown`). */
+export const NO_RAIDS = 1e12;
+
 /** Spawns the scheduled raid when its time comes. */
 export function stepSchedule(s: SimState): void {
   const p = raidPlan(s.nextRaid);

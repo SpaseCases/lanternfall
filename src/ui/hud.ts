@@ -5,7 +5,7 @@
 import { BUILDINGS, DAY_TICKS, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
-import { ticksToNextRaid } from '../sim/raids.ts';
+import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
@@ -69,7 +69,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     true,
   );
   const top = div('hud-top', root);
-  const res = div('panel res', top);
+  // The controls help sits under the goods bar, however many rows that wraps to.
+  const left = div('hud-left', top);
+  const res = div('panel res', left);
+  div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T R X build · Esc put down · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
   for (const r of RESOURCES) {
@@ -158,7 +161,6 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   const why = div('build-why', root);
   const toasts = div('toasts', root);
-  div('help', root, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T R X build · Esc put down · Space pause · - = speed');
 
   const over = div('over', root);
   over.hidden = true;
@@ -215,6 +217,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         const left = live.reduce((a, r) => a + r.alive, 0);
         set(raid, `RAID! ${left} raider${left === 1 ? '' : 's'} left`);
         raid.classList.add('on');
+      } else if (s.nextRaid >= NO_RAIDS) {
+        set(raid, 'Raids off');
+        raid.classList.remove('on');
       } else {
         const t = ticksToNextRaid(s);
         const secs = Math.ceil(t / TICK_HZ);

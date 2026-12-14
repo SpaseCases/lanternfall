@@ -21,6 +21,7 @@ import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
+import { NO_RAIDS } from './sim/raids.ts';
 import { createState } from './sim/state.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
 import type { Command, GeneralInput, SimState, Unit } from './sim/types.ts';
@@ -346,7 +347,7 @@ window.__lanternfall = {
   /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
   botTown(seed = 1, days = 8) {
     const s = createState(seed);
-    s.nextRaid = 1e12; // as tools/year-runner.ts: no raids
+    s.nextRaid = NO_RAIDS;
     while (s.tick < days * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     state = s;
     pending.length = 0;
