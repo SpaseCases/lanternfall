@@ -151,3 +151,11 @@ The plan marked M6 ☁ for Duet; the owner chose "Build M6 Regions here". Answer
 - **Every soldier walks at 2.1 m/s**, so a mixed army keeps together; types differ in hp, damage, reach, ranks and spacing.
 - **Raiders fight soldiers within 4 m** and otherwise keep at the walls; towers never shoot soldiers. Spears and swords on wall duty reach 1 m over the wall, so manning a wall isn't just standing behind it.
 - **Raid and economy balance unchanged:** no soldiers in the test, siege or bot towns, so `headless-raid`, `siege-check` and `year-runner` play out the same; only the hashes moved, from v7's new keys.
+
+## 2026-12-14 · Re-plan after M6: a bigger valley, land first, fog of war (6b–6d)
+Owner, after M6: "the regions themselves are far too small and you start out with a too small starting area and the map itself is too small." Answers to the question round: **768 m valley, about 16 regions** (384×384 tiles; regions about 180 m across; days stay 150 s); **start with the keep's region plus 2 neighbours claimed**; **fog of war hides what you haven't explored** (revealed when it borders your land or the general walks in; stays revealed); generation: "land first, region follows it. Include rivers and mountains. Split this into multiple sessions if this is going to be too big."
+- **Split in three:** 6b the generator and map tool (sim only, the game untouched), 6c the rules and saves on the new land, 6d its look. Too much for one session: a 9× grid, rivers, mountains, fog, a save bump and a renderer change.
+- **The sim owns the height** from 6b on (reverses M3c round 2's "relief without a sim height map"): rivers and mountains change paths and building, so the drawn land must be the sim's.
+- **The keep stays at `GRID/2`** in a guaranteed flat, dry vale; the river is a seeded path with explicit fords, not a water simulation; regions are cut by a weighted flood so borders sit on ridges and rivers.
+- **Starting neighbours get free outposts** (answers M6's open question for them: a claimed region with no outpost could never be lost).
+- **No optimizing** (owner: "I will do a pass for that at the end"), but each milestone writes down field-rebuild, tick and tree-count costs for M13.

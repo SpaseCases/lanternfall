@@ -52,6 +52,9 @@ Built. All done-when checks pass except the owner playtest.
 - Camps follow the slope: ground under a camp falls up to 0.84 m (123 of 393 camps over 0.3 m, seeds 1–40), so each is tilted to the slope and set down to the lowest point of the ring under it (left over: median 0.08 m, worst 0.48 m). Close-ups of a held camp and a ruin checked: nothing floats.
 - `valleyChecks` now also asks for a camp-free region beside the keep's with room for an outpost (the first claim needs no fight): 40/40 seeds pass.
 
+## Follow-up (2026-12-14)
+The owner found the regions, the start and the map too small. Re-planned as 6b (land-first generator, `milestones/6b-land.md`), 6c (rules, `6c-land-rules.md`) and 6d (look, `6d-land-look.md`). The open question on outpost-less claimed regions is answered there: free outposts.
+
 ## Owner playtest
 1. Press F to take the general, walk to a bandit camp (the HUD's hovered-region line says which regions have one) and kill its bandits. Report: do they come for you and fight fairly, and does the camp turn into a ruin when they're down?
 2. Build an outpost (O) in the cleared region next to your land. Report: is it clear where you may build it, and does the border turn from red to gold when it's finished?
