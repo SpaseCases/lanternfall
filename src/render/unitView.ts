@@ -11,10 +11,13 @@ import { RAIDER_MELEE } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
+import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import type { Kit } from './props.ts';
 
 export interface Extra {
+  /** A body, or a role ('raider', 'knight', 'villager': a mix of its bodies picked by index) unless `exact`. */
   kind: Char;
+  exact?: boolean;
   x: number;
   z: number;
   yaw: number;
@@ -39,7 +42,16 @@ export interface UnitView {
   hideGeneral: boolean;
 }
 
-const CHARS = ['knight', 'raider', 'raider-torch', 'villager', 'general', 'general-axe', 'general-bow'] as const;
+// 4b part 2: the code-built cast, several bodies per role (src/render/castLooks.ts picks one per unit).
+const CHARS = [
+  'raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-torch', 'raider-scout-torch',
+  'knight', 'knight-sergeant', 'knight-captain',
+  'villager', 'villager-woman', 'villager-old', 'villager-girl',
+  'general', 'general-axe', 'general-bow',
+] as const;
+/** Bodies every kit must have; the others fall back to their role's first body until baked. */
+const REQUIRED = new Set<string>(['raider', 'knight', 'villager', 'general', 'general-axe', 'general-bow']);
+const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 export type Char = (typeof CHARS)[number];
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
@@ -50,7 +62,10 @@ const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' 
  * --only=raider-torch` prints it: copy the printed value here after a bake.
  * (Estimate from the pinned-arm directions until the first bake.)
  */
-const TORCH_TIP = new THREE.Vector3(0.204, 1.555, 0.244);
+const TORCH_TIP: Partial<Record<string, THREE.Vector3>> = {
+  'raider-torch': new THREE.Vector3(0.211, 1.553, 0.234),
+  'raider-scout-torch': new THREE.Vector3(0.211, 1.553, 0.234),
+};
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -72,6 +87,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   let lastSwing = -1;
   /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
   let torchModel = false;
+  const tint: number[] = [0, 0, 0, 0];
+  const size = new THREE.Vector3();
+  /** The body to draw: the wanted one if its file loaded, else the role's first body. */
+  const have = (ch: string): Char => (crowds.has(ch as Char) ? (ch as Char) : ((ch.startsWith('raider') ? 'raider' : ch.startsWith('knight') ? 'knight' : ch.startsWith('villager') ? 'villager' : ch) as Char));
+  /** Compose a unit's matrix with its body's render-only size. */
+  const place = (ch: string): void => {
+    const k = BODY_SCALE[ch] ?? 1;
+    m.compose(pos, q, size.set(k, k, k));
+  };
   /** Per unit: current clip and when it started (anim seconds). */
   const clips = new Map<number, [number, number]>();
   const torchPoints: THREE.Vector3[] = [];
@@ -97,10 +121,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const dir = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1);
 
-  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean): void => {
+  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, tints?: number[]): void => {
     const c = crowds.get(ch);
     if (!c || counts[ch] >= CAP) return;
-    c.set(counts[ch]++, m4, clip, start, loop);
+    c.set(counts[ch]++, m4, clip, start, loop, tints);
   };
   const clipFor = (id: number, want: number, t: number, sync: boolean): number => {
     const cur = clips.get(id);
@@ -137,7 +161,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             try {
               d = await loadCrowd(url);
             } catch (err) {
-              if (ch !== 'raider-torch') throw err;
+              if (REQUIRED.has(ch)) throw err;
               return null; // not baked yet
             }
             cache.set(url, d);
@@ -206,8 +230,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           put(GENERAL_CHAR[gen.weapon], m, want, clipFor(u.id, want, animTime, swinging), !swinging);
         } else if (u.kind === 'villager') {
           const want = moving ? CLIP.walk : u.task === 'work' ? CLIP.chop : CLIP.idle;
-          put('villager', m, want, clipFor(u.id, want, animTime, want === CLIP.chop), true);
+          const body = have(bodyFor('villager', u.id));
           if (u.carry > 0) loads.setMatrixAt(nl++, m);
+          place(body);
+          put(body, m, want, clipFor(u.id, want, animTime, want === CLIP.chop), true, tintFor(body, u.id, tint));
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           pos.set(x, bob, z);
@@ -218,10 +244,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (u.timer === RAIDER_WINDUP) clips.delete(u.id);
           const want = moving && u.timer === 0 ? CLIP.run : CLIP.chop;
           const bearer = torchesOn && u.id % 3 === 0;
-          put(bearer && torchModel ? 'raider-torch' : 'raider', m, want, clipFor(u.id, want, animTime, false), true);
+          // Torch-bearers wear their body's torch version, or the reaver's when it has none.
+          let body = have(bodyFor('raider', u.id));
+          if (bearer && torchModel) body = have(TORCH_BODY[body] ?? 'raider-torch');
+          place(body);
+          put(body, m, want, clipFor(u.id, want, animTime, false), true, tintFor(body.replace(/-torch$/, ''), u.id, tint));
           if (bearer && torchModel) {
-            // The glow sits at the baked torch's flame tip.
-            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
+            // The glow sits at the baked torch's flame tip (times the body's size).
+            const k = BODY_SCALE[body] ?? 1;
+            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP[body] ?? TORCH_TIP['raider-torch']!).multiplyScalar(k).applyQuaternion(q)).add(pos);
           } else if (bearer) {
             pos.set(x - Math.cos(yaw) * 0.38, bob + 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);
@@ -248,10 +279,13 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       extras.forEach((ex, i) => {
         q.setFromEuler(e.set(0, ex.yaw, 0));
         pos.set(ex.x, groundAt(ex.x, ex.z), ex.z);
-        m.compose(pos, q, one);
-        put(ex.kind, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(i + 7919), ex.clip !== 'death');
+        const id = i + 7919;
+        const body = have(!ex.exact && ROLES.has(ex.kind) ? bodyFor(ex.kind as Role, id) : ex.kind);
+        place(body);
+        put(body, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(id), ex.clip !== 'death', tintFor(body.replace(/-torch$/, ''), id, tint));
         // Line-up checks: a torch-bearer extra glows at its tip at night, like a raid's.
-        if (ex.kind === 'raider-torch' && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
+        const tipAt = TORCH_TIP[body];
+        if (tipAt && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(tipAt).multiplyScalar(BODY_SCALE[body] ?? 1).applyQuaternion(q)).add(pos);
       });
       for (const ch of CHARS) {
         const c = crowds.get(ch);

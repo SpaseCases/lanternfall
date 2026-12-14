@@ -9,8 +9,9 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { FPS, HEIGHT, pushMatrix, type Baked } from './crowdFile.ts';
 import { accessor, clipSeconds, materialImage, parents, readGltf, restPose, sample, sampleChannel, worldMatrices, type Gltf } from './gltf.ts';
-import { buildGear, torchGrip, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
+import { buildGear, HANDLE_R, torchGrip, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
 import { buildGeneralBody } from './generalBody.ts';
+import { buildCastBody, type CastBody } from './castBodies.ts';
 
 const Q = 'reference/packs/quaternius';
 const UAL = `${Q}/ual1/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb`;
@@ -50,8 +51,13 @@ export interface QuaterniusBake {
   gear: GearSpec[];
   /** 'torch': the left arm is pinned in a raised torch-carrying pose over every clip (M3c). */
   pinArm?: 'torch';
-  /** M4: a body built in code on the skeleton instead of downloaded parts (tools/bake/generalBody.ts). */
-  body?: 'general';
+  /** M4: a body built in code on the skeleton instead of downloaded parts (tools/bake/generalBody.ts);
+   *  4b part 2: the crowd cast's code-built bodies (tools/bake/castBodies.ts). */
+  body?: 'general' | CastBody;
+  /** 4b part 2: in idle, walk and run the right wrist turns the held weapon to point this many degrees below level, forward (and a little out) from the chest's heading. */
+  carryAim?: number;
+  /** 4b part 2: degrees the back bends forward at spine_02 in every clip but death (the old man). */
+  stoop?: number;
   /** With body 'general': a quiver on the back (the bow variant). */
   quiver?: boolean;
   /** 4b: the UAL clip whose finger pose each hand keeps (the fingers ride the hand bone, so one
@@ -127,6 +133,8 @@ interface Part {
   /** Up to 4 influences, collapsed joint names, for the skin check. */
   inf: [string, number][][];
   idx: number[];
+  /** 4b part 2: tint slot per vertex (code-built pieces); none = 0. */
+  slot?: number[];
 }
 
 const files = new Map<string, Gltf>();
@@ -361,6 +369,9 @@ export interface QuaterniusResult {
   torchBind?: { grip: THREE.Vector3; tip: THREE.Vector3 };
   /** 4b: each hand's fist (bind space). */
   fists: NonNullable<BodyFrame['fist']>;
+  /** Bone names in baked order (index = the baked bone number), and the body frame (bind space). */
+  boneNames: string[];
+  frame: BodyFrame;
   skinCheck: { maxCm: number; medianCm: number; worstClip: string };
 }
 
@@ -377,6 +388,7 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const col: number[] = [];
   const inf: [string, number][][] = [];
   const idx: number[] = [];
+  const slots: number[] = [];
   const report: QuaterniusResult['parts'] = [];
   const ranges: QuaterniusResult['ranges'] = [];
   const append = (p: Part, node = report[report.length - 1]?.node ?? '?', joint?: string): void => {
@@ -386,6 +398,7 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     nor.push(...p.nor);
     col.push(...p.col);
     inf.push(...p.inf);
+    for (let i = 0; i < p.pos.length / 3; i++) slots.push(p.slot?.[i] ?? 0);
     for (const i of p.idx) idx.push(base + i);
   };
   // Skeleton and clip helpers (also used for the hands below and the clips at the end).
@@ -462,10 +475,14 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const headPts: THREE.Vector3[] = [];
   for (let i = 0; i < inf.length; i++) if (inf[i]![0]![0] === 'Head') headPts.push(new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
   const frame: BodyFrame = { up, fwd, right: new THREE.Vector3().crossVectors(up, fwd).normalize(), joint: jp, headPts, height: maxU - minU };
+  // Code-built bodies have no vertices yet: size from the skeleton (the Head joint sits ~86% of
+  // the way up from the toes). 4b part 2: before this, the fists below came out NaN for them.
+  if (b.body) frame.height = (jp('Head').dot(up) - Math.min(jp('ball_l').dot(up), jp('ball_r').dot(up))) / 0.86;
   // 4b: each hand's fist, from the curled finger joints (bind space, hand fixed): the handle runs
   // through the ring the middle finger makes, across the palm from the little finger to the index.
   const curled = (n: string): THREE.Vector3 => jp(n).applyMatrix4(curl.get(n) ?? new THREE.Matrix4());
   frame.fist = {};
+  frame.curled = curled;
   for (const side of ['l', 'r'] as const) {
     const a = curled(`middle_01_${side}`);
     const c = curled(`middle_02_${side}`);
@@ -508,11 +525,11 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     frame.fist[side] = { centre, axis, knuckles: a.clone().sub(jp(`hand_${side}`)), ringRadius: centre.distanceTo(a), clip: handClip[side] };
   }
 
+  frame.grip = {};
+  for (const g of b.gear) if (g.joint === 'hand_l' || g.joint === 'hand_r') frame.grip[g.joint === 'hand_l' ? 'l' : 'r'] = HANDLE_R[g.kind] ?? 0.018;
   if (b.body === 'general') {
     // No downloaded parts: size from the skeleton (the Head joint sits ~86% of the way up from the toes),
     // build the body on it, then measure the real extent for the scale to HEIGHT below.
-    const toeU = Math.min(jp('ball_l').dot(up), jp('ball_r').dot(up));
-    frame.height = (jp('Head').dot(up) - toeU) / 0.86;
     for (const p of buildGeneralBody(frame, { quiver: b.quiver })) {
       report.push({ node: `body:${p.joint}`, from: p.part.idx.length / 3, to: p.part.idx.length / 3 });
       append({ ...p.part, inf: p.part.pos.filter((_, i) => i % 3 === 0).map(() => [[p.joint, 1]] as [string, number][]) }, `body:${p.joint}`, p.joint);
@@ -524,6 +541,16 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
       minU = Math.min(minU, u);
       maxU = Math.max(maxU, u);
     }
+  } else if (b.body) {
+    // 4b part 2: scaled from the skeleton, not the outline, so hats, horns and plumes don't
+    // shrink the figure: soles at y = 0, the Head joint at 0.86 × HEIGHT above the toes.
+    for (const p of buildCastBody(b.body, frame)) {
+      report.push({ node: `body:${p.name}`, from: p.part.idx.length / 3, to: p.part.idx.length / 3 });
+      append({ ...p.part, inf: p.inf ?? p.part.pos.filter((_, i) => i % 3 === 0).map(() => [[p.joint, 1]] as [string, number][]) }, `${p.name}@${p.joint}`, p.joint);
+    }
+    minU = Infinity;
+    for (let i = 0; i < pos.length; i += 3) minU = Math.min(minU, pos[i]! * up.x + pos[i + 1]! * up.y + pos[i + 2]! * up.z);
+    maxU = minU + frame.height;
   }
 
   // Torch arm (M3c, redone in 4b): the left arm takes Idle_Torch_Loop's pose (the animator's torch
@@ -593,9 +620,43 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   const fix = new THREE.Matrix4().makeTranslation(0, -minU * scale, 0).multiply(new THREE.Matrix4().makeScale(scale, scale, scale)).multiply(basis);
 
   // Clips: UAL rotations by bone name; pelvis translation scaled to this body; rest elsewhere.
-  const poseAt = (anim: any, time: number, dying = false): Map<string, THREE.Matrix4> => {
+  // 4b part 2: fixed bends on top of the clips. A bind-space rotation about axis `ax` for a bone
+  // becomes a post-multiplied local rotation about the axis in the bone's own bind frame.
+  const localTurn = (bone: string, ax: THREE.Vector3, deg: number): THREE.Quaternion => {
+    const inv = rotOf(skelBind.get(bone)!).invert();
+    return new THREE.Quaternion().setFromAxisAngle(ax.clone().applyQuaternion(inv).normalize(), (deg * Math.PI) / 180);
+  };
+  // The carry aim: the smallest wrist turn that points the fist's axis at the target direction,
+  // which turns with the chest (twist about up only).
+  const chestHeading = (world: THREE.Matrix4[]): THREE.Quaternion => {
+    const q = rotOf(world[skinOf.get('spine_03')!]!);
+    const v = new THREE.Vector3(q.x, q.y, q.z);
+    const p = up.clone().multiplyScalar(v.dot(up));
+    return new THREE.Quaternion(p.x, p.y, p.z, q.w).normalize();
+  };
+  let aim: ((pose: ReturnType<typeof localPose>, world: THREE.Matrix4[]) => THREE.Matrix4[]) | null = null;
+  if (b.carryAim && frame.fist.r) {
+    const a = (b.carryAim * Math.PI) / 180;
+    const outR = jp('upperarm_r').sub(jp('upperarm_l')).normalize();
+    const target0 = fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, -Math.sin(a)).addScaledVector(outR, 0.18).normalize();
+    const H = skinOf.get('hand_r')!;
+    const ibmH = rotOf(ibm.get('hand_r')!);
+    const rest0 = chestHeading(worldMatrices(localPose(null, 0), skelParent)).invert();
+    aim = (pose, world) => {
+      const handW = rotOf(world[H]!);
+      const axisW = frame.fist!.r!.axis.clone().applyQuaternion(handW.clone().multiply(ibmH));
+      const target = target0.clone().applyQuaternion(chestHeading(world).multiply(rest0));
+      const want = new THREE.Quaternion().setFromUnitVectors(axisW, target).multiply(handW);
+      pose.r[H]!.copy(rotOf(world[skelParent[H]!]!).invert().multiply(want));
+      return worldMatrices(pose, skelParent);
+    };
+  }
+  const stoop = b.stoop ? localTurn('spine_02', frame.right, (up.clone().applyAxisAngle(frame.right, 0.1).dot(fwd) > 0 ? 1 : -1) * b.stoop) : null;
+  const poseAt = (anim: any, time: number, dying = false, slot: Slot = 'idle'): Map<string, THREE.Matrix4> => {
     const pose = localPose(anim, time);
-    const world = pinTorch ? pinTorch(pose, dying) : worldMatrices(pose, skelParent);
+    if (stoop && !dying) pose.r[skinOf.get('spine_02')!]!.multiply(stoop);
+    let world = pinTorch ? pinTorch(pose, dying) : worldMatrices(pose, skelParent);
+    if (aim && (slot === 'idle' || slot === 'walk' || slot === 'run')) world = aim(pose, world);
     return skinMats(world);
   };
 
@@ -615,7 +676,7 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     const seconds = clipSeconds(ual, anim);
     const count = Math.max(1, Math.round(seconds * FPS));
     for (let f = 0; f < count; f++) {
-      const mats = poseAt(anim, f / FPS, slot === 'death');
+      const mats = poseAt(anim, f / FPS, slot === 'death', slot);
       for (const n of order) pushMatrix(frames, fix, mats.get(n)!);
       if (tipBind && (slot === 'run' || slot === 'chop')) {
         tipSum.add(tipBind.clone().applyMatrix4(mats.get('hand_l')!).applyMatrix4(fix));
@@ -651,6 +712,7 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
       bones: new Uint8Array(bones),
       weights: new Uint8Array(wgt),
       index: new Uint32Array(idx),
+      slots: slots.some((x) => x) ? new Uint8Array(slots) : undefined,
       frames: new Float32Array(frames),
       boneCount: order.length,
       clips,
@@ -660,6 +722,8 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
     fix,
     torchBind: tipBind ? { grip: torchGrip(frame), tip: tipBind } : undefined,
     fists: frame.fist!,
+    boneNames: order,
+    frame,
     torchTip: tipN ? (tipSum.divideScalar(tipN).toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number]) : undefined,
     skinCheck: { maxCm: worst.err, medianCm: check[Math.floor(check.length / 2)]!.err, worstClip: worst.clip },
   };

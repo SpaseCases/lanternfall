@@ -6,11 +6,11 @@
 import * as THREE from 'three';
 
 export interface GearSpec {
-  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow';
+  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow' | 'seax' | 'greataxe' | 'roundshield';
   /** Joint the piece rides (collapsed name). */
   joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head';
-  /** Shield face and its cross, when not the knight's blue and gold (M4: the general's crimson). */
-  colours?: { field: RGB; cross: RGB };
+  /** Shield face and its cross, when not the knight's blue and gold (M4: the general's crimson; part 2: crest tints). */
+  colours?: { field: Col; cross: Col };
 }
 
 export interface BodyFrame {
@@ -27,7 +27,14 @@ export interface BodyFrame {
   torchDir?: THREE.Vector3;
   /** 4b: each hand's closed fist (bind space, fingers curled into the hand bone's pose). */
   fist?: { l?: Fist; r?: Fist };
+  /** 4b part 2: a finger joint's bind-space position in the hand's kept finger pose (curled). */
+  curled?: (name: string) => THREE.Vector3;
+  /** 4b part 2: the radius (metres) of the handle each hand holds, so code-built fingers close round it. */
+  grip?: { l?: number; r?: number };
 }
+
+/** Handle radius per held gear kind, metres of a 1.8 m figure (the sizes built below). */
+export const HANDLE_R: Record<string, number> = { sword: 0.016, seax: 0.016, axe: 0.018, greataxe: 0.02, hatchet: 0.018, torch: 0.016, bow: 0.022 };
 
 /** The hole a closed fist makes: a held handle runs through `centre` along `axis` (little finger → index). */
 export interface Fist {
@@ -46,9 +53,24 @@ export interface GearPart {
   nor: number[];
   col: number[];
   idx: number[];
+  /** 4b part 2: tint slot per vertex (0 = the vertex colour as is; see Tint). */
+  slot: number[];
 }
 
 export type RGB = [number, number, number];
+/**
+ * 4b part 2: a colour picked at draw time. The vertex keeps a grey `shade` (sRGB, 0–1) and the
+ * shader multiplies it by the slot's colour: 1 cloth A, 2 cloth B, 3 hair, 4 skin (per person),
+ * 5 crest field, 6 crest charge (the player's crest, src/render/crest.ts).
+ */
+export interface Tint {
+  slot: number;
+  shade: number;
+}
+export type Col = RGB | Tint;
+export const SLOT = { clothA: 1, clothB: 2, hair: 3, skin: 4, field: 5, charge: 6 } as const;
+/** A tint slot at a shade (1 = the slot's colour itself). */
+export const T = (slot: number, shade = 1): Tint => ({ slot, shade });
 const STEEL: RGB = [196, 202, 212];
 const STEEL_D: RGB = [120, 126, 136];
 const IRON: RGB = [92, 92, 98];
@@ -71,14 +93,16 @@ export function axes(a: THREE.Vector3, b: THREE.Vector3): [THREE.Vector3, THREE.
 }
 
 export class Builder {
-  out: GearPart = { pos: [], nor: [], col: [], idx: [] };
+  out: GearPart = { pos: [], nor: [], col: [], idx: [], slot: [] };
   /** Local frame: X, Y, Z axes and origin in bind space. */
   private m: THREE.Matrix4;
   constructor(m: THREE.Matrix4) {
     this.m = m;
   }
-  add(geo: THREE.BufferGeometry, c: RGB, local = new THREE.Matrix4()): void {
-    const g = (geo.index ? geo.toNonIndexed() : geo).applyMatrix4(local).applyMatrix4(this.m);
+  add(geo: THREE.BufferGeometry, c: Col, local = new THREE.Matrix4()): void {
+    const rgb: RGB = Array.isArray(c) ? c : [Math.round(c.shade * 255), Math.round(c.shade * 255), Math.round(c.shade * 255)];
+    const slot = Array.isArray(c) ? 0 : c.slot;
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(local).applyMatrix4(this.m);
     g.computeVertexNormals();
     const p = g.getAttribute('position');
     const n = g.getAttribute('normal');
@@ -86,16 +110,17 @@ export class Builder {
     for (let i = 0; i < p.count; i++) {
       this.out.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.out.nor.push(n.getX(i), n.getY(i), n.getZ(i));
-      this.out.col.push(...c);
+      this.out.col.push(...rgb);
+      this.out.slot.push(slot);
       this.out.idx.push(base + i);
     }
   }
   /** Box centred at (x, y, z) in the local frame. */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, c: RGB): void {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, c: Col): void {
     this.add(new THREE.BoxGeometry(w, h, d), c, new THREE.Matrix4().makeTranslation(x, y, z));
   }
   /** Cylinder along local Y from y0 to y1. */
-  cyl(y0: number, y1: number, r: number, c: RGB, sides = 6, x = 0, z = 0): void {
+  cyl(y0: number, y1: number, r: number, c: Col, sides = 6, x = 0, z = 0): void {
     this.add(new THREE.CylinderGeometry(r, r, y1 - y0, sides, 1), c, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z));
   }
 }
@@ -159,6 +184,28 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     b.add(new THREE.ConeGeometry(0.016 * s, 0.1 * s, 4), FLAME_HOT, new THREE.Matrix4().makeTranslation(0, (TORCH.head1 + 0.05) * s, 0));
     return b.out;
   }
+  if (spec.kind === 'seax') {
+    // 4b part 2: the scout's long knife: a single-edged blade with a clipped point.
+    const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
+    b.cyl(-0.065 * s, 0.055 * s, 0.016 * s, LEATHER);
+    b.box(0, -0.075 * s, 0, 0.035 * s, 0.025 * s, 0.035 * s, IRON);
+    b.box(0, 0.065 * s, 0, 0.08 * s, 0.02 * s, 0.03 * s, IRON);
+    b.box(0.006 * s, 0.25 * s, 0, 0.046 * s, 0.36 * s, 0.01 * s, STEEL);
+    b.add(new THREE.BoxGeometry(0.03 * s, 0.07 * s, 0.009 * s), STEEL, new THREE.Matrix4().makeTranslation(0.014 * s, 0.45 * s, 0).multiply(new THREE.Matrix4().makeRotationZ(0.45)));
+    return b.out;
+  }
+  if (spec.kind === 'greataxe') {
+    // 4b part 2: the brute's long-hafted axe, a broad bearded head.
+    const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
+    const top = 0.62 * s;
+    b.cyl(-0.2 * s, top + 0.04 * s, 0.02 * s, WOOD_D, 6);
+    for (const y of [-0.04, 0.04]) b.cyl(y * s, (y + 0.02) * s, 0.023 * s, LEATHER, 6); // grip wraps
+    b.box(0.06 * s, top - 0.02 * s, 0, 0.12 * s, 0.1 * s, 0.026 * s, IRON);
+    b.box(0.15 * s, top - 0.05 * s, 0, 0.07 * s, 0.24 * s, 0.016 * s, IRON); // bearded edge
+    b.box(0.19 * s, top - 0.05 * s, 0, 0.012 * s, 0.25 * s, 0.012 * s, STEEL); // bright edge
+    b.box(-0.05 * s, top, 0, 0.07 * s, 0.04 * s, 0.032 * s, IRON);
+    return b.out;
+  }
   if (spec.kind === 'axe' || spec.kind === 'hatchet' || spec.kind === 'sword') {
     const b = new Builder(grip(f, spec.joint === 'hand_l' ? 'l' : 'r'));
     if (spec.kind === 'sword') {
@@ -202,7 +249,7 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     b.box(-back[back.length - 1]! * s, 0, 0, 0.005 * s, tip * 2, 0.005 * s, [216, 206, 180]); // string
     return b.out;
   }
-  if (spec.kind === 'shield') {
+  if (spec.kind === 'shield' || spec.kind === 'roundshield') {
     const elbow = f.joint('lowerarm_l');
     const wrist = f.joint('hand_l');
     const along = wrist.clone().sub(elbow);
@@ -216,6 +263,16 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     const o = elbow.clone().addScaledVector(x, along.length() * 0.55).addScaledVector(z.dot(zUp) > 0 ? z : z.clone().negate(), 0.07 * s);
     const zOut = z.dot(zUp) > 0 ? z : z.clone().negate();
     const b = new Builder(frameMatrix(x, y, zOut, o));
+    if (spec.kind === 'roundshield') {
+      // 4b part 2: a raider's round board shield: painted face, iron rim and boss.
+      const R = 0.3 * s;
+      const face = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+      b.add(new THREE.CylinderGeometry(R, R, 0.024 * s, 12, 1), WOOD, face);
+      b.add(new THREE.CylinderGeometry(R * 0.96, R * 0.96, 0.004 * s, 12, 1), spec.colours?.field ?? WOOD_D, new THREE.Matrix4().makeTranslation(0, 0, 0.013 * s).multiply(face));
+      b.add(new THREE.TorusGeometry(R, 0.012 * s, 4, 12), spec.colours?.cross ?? IRON, new THREE.Matrix4().makeTranslation(0, 0, 0.004 * s));
+      b.add(new THREE.SphereGeometry(0.07 * s, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), spec.colours?.cross ?? IRON, new THREE.Matrix4().makeTranslation(0, 0, 0.012 * s).multiply(face));
+      return b.out;
+    }
     // Heater outline in (width along the forearm, height toward the thumb).
     const heater = (w: number, h: number): THREE.Shape => {
       const sh = new THREE.Shape();

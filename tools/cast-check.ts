@@ -11,6 +11,26 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { CAST } from './bake/cast.ts';
 import { bakeQuaternius, type QuaterniusResult } from './bake/quaternius.ts';
+import { capsuleDepth, coreCapsules } from './bake/bodyKit.ts';
+import { HANDLE_R } from './bake/gear.ts';
+
+/**
+ * Overlaps allowed by design (code-built bodies, piece name → core bones): the torso is nested
+ * shells (hips, belly, chest, belt) that slide over each other as the back bends.
+ */
+const ALLOW: Record<string, string[]> = {
+  torso: ['pelvis', 'spine_01', 'spine_02', 'spine_03'],
+  belt: ['pelvis', 'spine_01', 'spine_02', 'spine_03'],
+};
+
+/** Parent of each (collapsed) bone in the Quaternius skeleton. */
+const PARENT: Record<string, string> = {
+  spine_01: 'pelvis', spine_02: 'spine_01', spine_03: 'spine_02', neck_01: 'spine_03', Head: 'neck_01',
+  clavicle_l: 'spine_03', upperarm_l: 'clavicle_l', lowerarm_l: 'upperarm_l', hand_l: 'lowerarm_l',
+  clavicle_r: 'spine_03', upperarm_r: 'clavicle_r', lowerarm_r: 'upperarm_r', hand_r: 'lowerarm_r',
+  thigh_l: 'pelvis', calf_l: 'thigh_l', foot_l: 'calf_l', ball_l: 'foot_l',
+  thigh_r: 'pelvis', calf_r: 'thigh_r', foot_r: 'calf_r', ball_r: 'foot_r',
+};
 
 await MeshoptSimplifier.ready;
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
@@ -114,7 +134,7 @@ for (const b of CAST) {
     };
     const kind0 = g.node.slice(5);
     // Handle radii in tools/bake/gear.ts (metres of the 1.8 m figure).
-    const handleR = ({ sword: 0.016, axe: 0.018, hatchet: 0.018, torch: 0.016, bow: 0.022 } as Record<string, number>)[kind0] ?? 0.018;
+    const handleR = HANDLE_R[kind0] ?? 0.018;
     const handBone = r.baked.bones[g.v0 * 2]!;
     let minR = Infinity;
     let inside = 0;
@@ -128,7 +148,10 @@ for (const b of CAST) {
         const [t, rr, d] = radial(i);
         if (Math.abs(t) > 0.05) continue;
         minR = Math.min(minR, rr);
-        if (rr < handleR - 0.003) inside++;
+        if (rr < handleR - 0.003) {
+          inside++;
+          if (verbose) console.log(`       inside: ${h.node} v${i} r ${(rr * 100).toFixed(1)} cm, t ${(t * 100).toFixed(1)} cm`);
+        }
         if (rr < handleR + 0.03) sectors.add(Math.floor(((Math.atan2(d.dot(ref2), d.dot(ref)) + Math.PI) / (2 * Math.PI)) * 8) % 8);
       }
     }
@@ -152,6 +175,76 @@ for (const b of CAST) {
     console.log(`       points: ${line.join(', ')}`);
   }
 
+  clearance(r, b.name);
   if (verbose) for (const g of r.ranges) console.log(`  ${g.node.padEnd(28)} ${g.joint ?? ''} v ${g.v0}-${g.v1} t ${g.t0}-${g.t1}`);
-  void skin;
+}
+
+/**
+ * Clearance (4b part 2): every vertex, skinned in every other frame of every clip, against the
+ * core capsule of every bone more than two steps away in the skeleton (a bone, its parent,
+ * grandparent and siblings overlap at the joints by design). Prints per clip how many vertex-
+ * frames sit more than 0.5 cm inside, the deepest, and the worst piece → bone pairs.
+ */
+function clearance(r: QuaterniusResult, name: string): void {
+  const names = r.boneNames;
+  const unit = r.fix.getMaxScaleOnAxis();
+  const caps = coreCapsules(r.frame).filter((c) => names.includes(c.bone));
+  // Skeleton distance between baked bones (parent chain from the bake's skeleton order).
+  const parent = (n: string): string | null => PARENT[n] ?? null;
+  const chain = (n: string): string[] => {
+    const out = [n];
+    for (let p = parent(n); p; p = parent(p)) out.push(p);
+    return out;
+  };
+  const steps = (x: string, y: string): number => {
+    const cx = chain(x);
+    const cy = chain(y);
+    for (let i = 0; i < cx.length; i++) {
+      const j = cy.indexOf(cx[i]!);
+      if (j >= 0) return i + j;
+    }
+    return 99;
+  };
+  const nv = r.baked.positions.length / 3;
+  // Each vertex's dominant bone and piece.
+  const dom = new Int32Array(nv);
+  const piece: string[] = new Array(nv);
+  for (const g of r.ranges) for (let i = g.v0; i < g.v1; i++) piece[i] = g.node.replace(/^Male_(Ranger|Peasant)_/, '');
+  for (let i = 0; i < nv; i++) dom[i] = r.baked.weights[i * 2]! >= r.baked.weights[i * 2 + 1]! ? r.baked.bones[i * 2]! : r.baked.bones[i * 2 + 1]!;
+  const tests = caps.map((c) => ({ c, bone: names.indexOf(c.bone), skip: names.map((n) => steps(n, c.bone) <= 2) }));
+  const world = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  const lines: string[] = [];
+  const pairs = new Map<string, number>();
+  for (const clip of r.baked.clips) {
+    let n = 0;
+    let deepest = 0;
+    let deepAt = '';
+    for (let f = clip.start; f < clip.start + clip.count; f += 2) {
+      const inv = tests.map((t) => boneMat(r, t.bone, f).invert());
+      for (let i = 0; i < nv; i++) {
+        skin(r, i, f, world);
+        for (let k = 0; k < tests.length; k++) {
+          const t = tests[k]!;
+          if (t.skip[dom[i]!] || ALLOW[piece[i]!.split('@')[0]!]?.includes(t.c.bone)) continue;
+          local.copy(world).applyMatrix4(inv[k]!);
+          const d = capsuleDepth(t.c, local, tmp) * unit;
+          if (d <= 0.005) continue;
+          n++;
+          const key = `${piece[i]} → ${t.c.bone}`;
+          pairs.set(key, Math.max(pairs.get(key) ?? 0, d));
+          if (d > deepest) {
+            deepest = d;
+            deepAt = key;
+          }
+        }
+      }
+    }
+    lines.push(`${clip.name.replace(/_Loop|_Fwd/g, '')} ${n}${n ? ` (deepest ${(deepest * 100).toFixed(1)} cm, ${deepAt})` : ''}`);
+  }
+  console.log(`  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): ${lines.join(', ')}`);
+  const worst = [...pairs].sort((a, b) => b[1] - a[1]).slice(0, verbose ? 40 : 8);
+  if (worst.length) console.log(`       worst pairs: ${worst.map(([k, d]) => `${k} ${(d * 100).toFixed(1)}`).join(', ')}`);
+  void name;
 }

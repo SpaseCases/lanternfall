@@ -16,6 +16,8 @@ export interface Baked {
   bones: Uint8Array;
   weights: Uint8Array;
   index: Uint32Array;
+  /** 4b part 2: tint slot per vertex (0 = keep the vertex colour), when any piece is tinted. */
+  slots?: Uint8Array;
   /** Bone matrices, 12 floats (3 rows of a 3×4) per bone per frame, frames of all clips in order. */
   frames: Float32Array;
   boneCount: number;
@@ -69,7 +71,7 @@ export function voxelize(b: Baked): Baked {
     acc.toArray(world, i * 3);
   }
   // Surface-sample every triangle densely; each voxel keeps the colour and bone of its first sample.
-  const cells = new Map<string, { c: [number, number, number]; bone: number }>();
+  const cells = new Map<string, { c: [number, number, number]; bone: number; slot: number }>();
   const A = new THREE.Vector3();
   const B = new THREE.Vector3();
   const C = new THREE.Vector3();
@@ -90,7 +92,7 @@ export function voxelize(b: Baked): Baked {
         if (cells.has(key)) continue;
         const vi = a > 0.5 ? i1 : bb > 0.5 ? i2 : i0;
         const bone = b.weights[vi * 2]! >= b.weights[vi * 2 + 1]! ? b.bones[vi * 2]! : b.bones[vi * 2 + 1]!;
-        cells.set(key, { c: [b.colors[vi * 3]!, b.colors[vi * 3 + 1]!, b.colors[vi * 3 + 2]!], bone });
+        cells.set(key, { c: [b.colors[vi * 3]!, b.colors[vi * 3 + 1]!, b.colors[vi * 3 + 2]!], bone, slot: b.slots?.[vi] ?? 0 });
       }
     }
   }
@@ -101,6 +103,7 @@ export function voxelize(b: Baked): Baked {
   const bon: number[] = [];
   const wgt: number[] = [];
   const idx: number[] = [];
+  const slt: number[] = [];
   const FACES: [number[], number[][]][] = [
     [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
     [[-1, 0, 0], [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]]],
@@ -121,13 +124,14 @@ export function voxelize(b: Baked): Baked {
         const nn = new THREE.Vector3(n[0], n[1], n[2]).transformDirection(inv[cell.bone]!);
         nor.push(nn.x, nn.y, nn.z);
         col.push(...cell.c);
+        slt.push(cell.slot);
         bon.push(cell.bone, cell.bone);
         wgt.push(255, 0);
       }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
-  return { ...b, positions: new Float32Array(pos), normals: new Float32Array(nor), colors: new Uint8Array(col), bones: new Uint8Array(bon), weights: new Uint8Array(wgt), index: new Uint32Array(idx) };
+  return { ...b, positions: new Float32Array(pos), normals: new Float32Array(nor), colors: new Uint8Array(col), bones: new Uint8Array(bon), weights: new Uint8Array(wgt), index: new Uint32Array(idx), slots: b.slots ? new Uint8Array(slt) : undefined };
 }
 
 /**
@@ -143,6 +147,7 @@ export function writeCrowdFile(file: string, b: Baked): number {
     ['colors', b.colors],
     ['bones', b.bones],
     ['weights', b.weights],
+    ...(b.slots ? ([['slots', b.slots]] as [string, ArrayBufferView][]) : []),
   ];
   const layout: Record<string, [number, number, string]> = {};
   let off = 0;

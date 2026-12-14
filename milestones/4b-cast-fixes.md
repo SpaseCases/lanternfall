@@ -34,3 +34,24 @@ Then: build the whole cast in three.js like the general ("this is good because i
 ## Owner playtest (part 1)
 - At night, every third raider carries a torch: is it in his left fist and upright while he runs and swings? Report any frame where it floats or tilts.
 - Do the axes, swords and hatchets look held (fingers round the handle) up close in first person?
+
+# Part 2: the cast built in code (session 2026-12-13)
+
+## Owner's answers (question round)
+- Variants: **"Add leaders too"**: raiders reaver (hooded), brute (fur cloak), scout (leather cap), chieftain (rarer, bigger, horned helm); knights great-helm plate, open-helm mail sergeant, captain (plume, cloak); villagers man, woman, old man, young woman in a headscarf.
+- Variety: **both**, distinct baked bodies plus per-person cloth, hair and skin colours picked in the shader.
+- Faces: **simple faces** (eyes, brows, nose, ears as small blocks; hair, beards, hats).
+- Knight colours: **"lets make it so you can customize your crest, so it takes from that. Ill do the crest elsewhere but have that in the code"**: knights' tabards, cloaks and shields take the player's crest colours at runtime (no rebake); the crest picker UI is the owner's, later.
+
+## Plan / decisions
+- Body kit `tools/bake/bodyKit.ts` (from `generalBody.ts`); roles in `tools/bake/castBodies.ts`. Every piece rides one bone rigidly except skirts and long coats, which blend pelvis → thigh (2 influences) so legs don't poke through.
+- Tint slots: each vertex carries a slot byte (0 fixed colour, 1 cloth A, 2 cloth B, 3 hair, 4 skin: per instance; 5 crest field, 6 crest charge: uniforms). Slotted vertices bake a grey shade; the shader multiplies it by the slot's colour. New optional `slots` array in the crowd file; the voxelizer carries it.
+
+## Clearance check (new, `tools/cast-check.ts` `clearance()`; capsules `CORE` in `tools/bake/bodyKit.ts`)
+Every vertex, skinned every other frame of every baked clip, against an elliptic core capsule per bone (`CORE`: torso 13–14 × 9–9.5 cm half-widths, upper arm 4.2, forearm 3.5, thigh 6.2, calf 4.5 cm). Pairs two or fewer skeleton steps apart (a bone, its parent, grandparent, siblings) are skipped: they overlap at the joints by design. Counts vertex-frames more than 0.5 cm inside.
+Baseline on the part-1 cast (before part 2): raider idle/walk 0, jog 15 (axe → head 1.0 cm), death 24 (arm → thigh 4.3); knight death 25 (4.9 cm); villager idle 114, walk 131 (body → spine_02 1.5 cm); **general: cloak (rides spine_03) into the pelvis core in every clip, 1.2–5.2 cm** (jog and the swing lean the chest forward and the rigid cloak swings into the hips), left gauntlet → thigh 3.2 cm. Death-clip hits are the body lying on its own limbs: expected.
+
+## Progress (part 2)
+- **Found and fixed (part-1 bug):** for code-built bodies the fist was computed before the body's height existed (height from zero vertices = −∞), so `fist.centre` was NaN and **the general's held sword, axe and bow had NaN vertices** (not drawn). The height now comes from the skeleton first (`tools/bake/quaternius.ts`, after `const frame`).
+- **General's gauntlets (gate 2):** `generalBody.ts` now builds on `Body` (bodyKit); gauntlets are `Body.hand(side, …, { plate })`: plated palm plus three plated segments per finger through the kept finger pose (`BodyFrame.curled`), pushed out to the held handle's surface (`BodyFrame.grip`, radii `HANDLE_R` in gear.ts). Grip check: sword wraps **7/8** (was 0/8), bow 6/8, 0 points inside. General 2146 → 2506 tris (fingers).
+- **Tint pipeline (gate 3):** `Tint`/`T()`/`SLOT` in gear.ts, `slot` per vertex through `Builder` → `quaternius.ts` → `Baked.slots` → crowd file `slots` (optional) → voxelizer → `readCrowdFile` (`tintSlot`, zeros when absent) → `crowd.ts` `TINT_PARS` (`vColor.rgb *= crowdTint()`), instanced `tints` vec4 (packed 0xRRGGBB sRGB), crest uniforms. `src/render/crest.ts` (`Crest`, `DEFAULT_CREST` blue/gold, `setCrest`), `src/render/castLooks.ts` (bodies per role with weights, `TORCH_BODY`, `BODY_SCALE`, palettes, `bodyFor`, `tintFor`). `crowd.ts finish()` hides empty crowds. `cast.html` takes `tint=N` and `crest=rrggbb,rrggbb`.

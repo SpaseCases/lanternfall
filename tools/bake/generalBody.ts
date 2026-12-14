@@ -6,7 +6,10 @@
 // (riding the lower bone) cover the gaps when a joint bends.
 
 import * as THREE from 'three';
-import { Builder, frameMatrix, type BodyFrame, type GearPart, type RGB } from './gear.ts';
+import { frameMatrix, type BodyFrame, type RGB } from './gear.ts';
+import { Body, type BodyPiece } from './bodyKit.ts';
+
+export type { BodyPiece };
 
 const PLATE: RGB = [178, 182, 190];
 const PLATE_D: RGB = [104, 108, 118];
@@ -18,45 +21,22 @@ const CRIMSON_D: RGB = [84, 14, 18];
 const LEATHER: RGB = [72, 46, 28];
 const FLETCH: RGB = [230, 226, 214];
 
-export interface BodyPiece {
-  joint: string;
-  part: GearPart;
-}
-
 /** Pieces of the general's body, each with the (collapsed) joint it rides. `quiver` adds the bow variant's quiver. */
 export function buildGeneralBody(f: BodyFrame, opts: { quiver?: boolean } = {}): BodyPiece[] {
-  const s = f.height / 1.8;
-  const J = f.joint;
+  // 4b part 2: built with the shared body kit (tools/bake/bodyKit.ts); same pieces as M4 but the gauntlets.
+  const B = new Body(f);
+  const s = B.s;
+  const J = (n: string): THREE.Vector3 => B.J(n);
   const up = f.up;
   const fwd = f.fwd;
   const right = f.right;
-  const out: BodyPiece[] = [];
-  const piece = (joint: string, m: THREE.Matrix4, build: (b: Builder) => void): void => {
-    const b = new Builder(m);
-    build(b);
-    out.push({ joint, part: b.out });
-  };
-  /** A frame with Y along a → b (origin at a), Z as close to `face` as it can be. */
-  const along = (a: THREE.Vector3, b: THREE.Vector3, face: THREE.Vector3 = fwd): THREE.Matrix4 => {
-    const y = b.clone().sub(a).normalize();
-    let z = face.clone().addScaledVector(y, -face.dot(y));
-    if (z.lengthSq() < 1e-6) z = up.clone().addScaledVector(y, -up.dot(y));
-    z.normalize();
-    const x = new THREE.Vector3().crossVectors(y, z);
-    return frameMatrix(x, y, z, a);
-  };
-  const body = (o: THREE.Vector3): THREE.Matrix4 => frameMatrix(right, up, fwd, o);
-  /** A tapered, slightly flattened tube from a to b (overlapping both ends a little). */
-  const limb = (joint: string, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, c: RGB, flat = 1, face = fwd): void => {
-    const len = a.distanceTo(b);
-    piece(joint, along(a, b, face), (k) => {
-      const g = new THREE.CylinderGeometry(r1 * s, r0 * s, len * 1.06, 8, 1);
-      k.add(g, c, new THREE.Matrix4().makeTranslation(0, len / 2, 0).multiply(new THREE.Matrix4().makeScale(1, 1, flat)));
-    });
-  };
-  const ball = (joint: string, at: THREE.Vector3, r: number, c: RGB): void => {
-    piece(joint, body(at), (k) => k.add(new THREE.IcosahedronGeometry(r * s, 1), c));
-  };
+
+  const piece = B.piece.bind(B);
+  const along = B.along.bind(B);
+  const body = B.at.bind(B);
+  const limb = B.limb.bind(B);
+  const ball = B.ball.bind(B);
+
 
   // ---- legs: cuisses, poleyns, greaves, sabatons ----
   for (const side of ['l', 'r'] as const) {
@@ -189,12 +169,10 @@ export function buildGeneralBody(f: BodyFrame, opts: { quiver?: boolean } = {}):
       k.cyl(l * 0.12, l * 0.2, 0.06 * s, GOLD_D, 8);
       k.cyl(l * 0.82, l * 1.02, 0.058 * s, PLATE_D, 8); // gauntlet cuff
     });
-    // Gauntlet: the back of the hand and a fist of plate to the knuckles.
-    const len = wr.distanceTo(kn);
-    piece(`hand_${side}`, along(wr, kn, up), (k) => {
-      k.box(0, len * 0.5, 0, 0.085 * s, len * 1.25, 0.05 * s, PLATE_D);
-      k.box(0, len * 1.05, -0.012 * s, 0.08 * s, 0.05 * s, 0.06 * s, BLACK); // curled fingers
-    });
+    // Gauntlet (4b part 2): a plated back of the hand and plated fingers through the kept finger
+    // pose, closed round whatever the hand holds.
+    void kn;
+    B.hand(side, PLATE_D, { plate: PLATE_D, knuckle: PLATE });
   }
 
   // ---- the great helm ----
@@ -224,5 +202,5 @@ export function buildGeneralBody(f: BodyFrame, opts: { quiver?: boolean } = {}):
       k.box(0, y1 + 0.03 * s + ry, rz - 0.01 * s, 0.03 * s, 0.07 * s, 0.06 * s, i % 2 ? CRIMSON : CRIMSON_D);
     }
   });
-  return out;
+  return B.out;
 }

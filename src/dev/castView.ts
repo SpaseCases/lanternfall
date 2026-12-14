@@ -3,9 +3,12 @@
 // phase of the clip. For model checks: grips, gaps, clipping.
 //   ?c=<name>  vox=1  phase=0..1  ang=yaw,yaw,..  clips=idle,run,..  zoom=1  cy=0.9 (look-at height)
 //   cx=0 (look-at x offset within a cell)  pitch=0.15
+//   tint=N (4b part 2: the person's colours, as unit id N would wear them)  crest=22408c,dec460
 
 import * as THREE from 'three';
 import { CLIP, createCrowd, loadCrowd, type ClipName } from '../render/crowd.ts';
+import { tintFor } from '../render/castLooks.ts';
+import { setCrest } from '../render/crest.ts';
 
 const q = new URLSearchParams(location.search);
 const name = q.get('c') ?? 'raider';
@@ -18,6 +21,9 @@ const cy = Number(q.get('cy') ?? 0.95);
 const cx = Number(q.get('cx') ?? 0);
 const pitch = Number(q.get('pitch') ?? 0.12);
 const bright = Number(q.get('bright') ?? 1);
+const tint = tintFor(name.replace(/-torch$/, ''), Number(q.get('tint') ?? 1));
+const crest = q.get('crest')?.split(',');
+if (crest) setCrest({ field: `#${crest[0]}`, charge: `#${crest[1] ?? crest[0]}` });
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
@@ -41,7 +47,7 @@ clips.forEach((clip, r) => {
   angs.forEach((yaw, c) => {
     m.makeRotationY(yaw).setPosition(c * CELL, -r * CELL, 0);
     // crowdTime stays 0; a start of -t shows time t into the clip.
-    crowd.set(i++, m, CLIP[clip], -phase * info.seconds, true);
+    crowd.set(i++, m, CLIP[clip], -phase * info.seconds, true, tint);
   });
 });
 crowd.finish(i);

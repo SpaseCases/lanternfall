@@ -4,6 +4,7 @@
 // and no CPU skinning. Shadows use a depth material with the same patch.
 
 import * as THREE from 'three';
+import { crestUniforms } from './crest.ts';
 
 export const CLIP = { idle: 0, walk: 1, run: 2, chop: 3, death: 4, interact: 5 } as const;
 export type ClipName = keyof typeof CLIP;
@@ -52,6 +53,9 @@ export function readCrowdFile(buf: ArrayBuffer): CrowdData {
   geo.setAttribute('color', new THREE.BufferAttribute(lin, 3));
   geo.setAttribute('skinBone', new THREE.BufferAttribute(at('bones') as Uint8Array, 2, false));
   geo.setAttribute('skinW', new THREE.BufferAttribute(at('weights') as Uint8Array, 2, true));
+  // 4b part 2: tint slot per vertex (code-built bodies); files without one keep their colours.
+  const vcount = (at('positions') as Float32Array).length / 3;
+  geo.setAttribute('tintSlot', new THREE.BufferAttribute(header.layout.slots ? (at('slots') as Uint8Array) : new Uint8Array(vcount), 1, false));
   geo.setIndex(new THREE.BufferAttribute(at('index') as Uint16Array, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
   const frames = at('frames') as Float32Array;
@@ -95,6 +99,35 @@ mat4 crowdSkinMat() {
 }
 `;
 
+// 4b part 2: per-person colours. A slotted vertex holds a grey shade; it is multiplied by the
+// slot's colour: 1 cloth A, 2 cloth B, 3 hair, 4 skin from the instance's `tints` (each a packed
+// 0xRRGGBB sRGB number), 5 and 6 the crest's field and charge (src/render/crest.ts).
+const TINT_PARS = /* glsl */ `
+attribute float tintSlot;
+attribute vec4 tints;
+uniform vec3 crestField;
+uniform vec3 crestCharge;
+vec3 crowdUnpack(float v) {
+  vec3 c = vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0;
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+vec3 crowdTint() {
+  int s = int(tintSlot + 0.5);
+  if (s == 0) return vec3(1.0);
+  if (s == 1) return crowdUnpack(tints.x);
+  if (s == 2) return crowdUnpack(tints.y);
+  if (s == 3) return crowdUnpack(tints.z);
+  if (s == 4) return crowdUnpack(tints.w);
+  if (s == 5) return crestField;
+  return crestCharge;
+}
+`;
+
+/** Pack an sRGB '#rrggbb' or 0xrrggbb colour for the `tints` attribute. */
+export function packTint(c: string | number): number {
+  return typeof c === 'number' ? c : parseInt(c.replace('#', ''), 16);
+}
+
 interface Uniforms {
   crowdBones: { value: THREE.Texture };
   crowdTime: { value: number };
@@ -106,6 +139,10 @@ function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean): void {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`);
     if (withNormals) {
+      Object.assign(s.uniforms, crestUniforms);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\n${TINT_PARS}`)
+        .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= crowdTint();');
       s.vertexShader = s.vertexShader
         .replace('#include <beginnormal_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 objectNormal = normalize(mat3(crowdSkin) * normal);')
         .replace('#include <begin_vertex>', 'vec3 transformed = (crowdSkin * vec4(position, 1.0)).xyz;');
@@ -119,8 +156,8 @@ function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean): void {
 export interface Crowd {
   mesh: THREE.InstancedMesh;
   data: CrowdData;
-  /** Set instance i: world matrix, clip, start time (s), loop. */
-  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean): void;
+  /** Set instance i: world matrix, clip, start time (s), loop, and (4b part 2) its four packed tint colours. */
+  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean, tints?: ArrayLike<number>): void;
   finish(count: number): void;
   setTime(t: number): void;
   dispose(): void;
@@ -132,6 +169,10 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   anim.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('anim', anim);
+  const tints = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+  tints.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('tints', tints);
+  const ta = tints.array as Float32Array;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   patch(mat, u, true);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
@@ -150,7 +191,8 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   return {
     mesh,
     data,
-    set(i, m, clip, start, loop) {
+    set(i, m, clip, start, loop, tint) {
+      if (tint) for (let k = 0; k < 4; k++) ta[i * 4 + k] = tint[k]!;
       mesh.setMatrixAt(i, m);
       const c = data.clips[clip]!;
       a[i * 4] = c.start;
@@ -160,14 +202,19 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
     },
     finish(count) {
       mesh.count = count;
+      // An empty crowd draws nothing (no state changes or shadow pass for it).
+      mesh.visible = count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       anim.needsUpdate = true;
+      tints.needsUpdate = true;
       // Upload only the live part of the buffers.
       mesh.instanceMatrix.clearUpdateRanges();
       anim.clearUpdateRanges();
+      tints.clearUpdateRanges();
       if (count) {
         mesh.instanceMatrix.addUpdateRange(0, count * 16);
         anim.addUpdateRange(0, count * 4);
+        tints.addUpdateRange(0, count * 4);
       }
     },
     setTime(t) {
