@@ -24,10 +24,11 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `npm test`: Node's test runner with the dot reporter, so it prints only failures. Node 24 runs the `.ts` files directly (type stripping: import with `.ts` extensions, no enums).
 - `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed.
+- `node tools/year-runner.ts [seeds=20] [years=5]`: M5's check. The bot mayor grows a town per seed with raids off; PASS if nobody leaves hungry on any seed; writes the resource curves.
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
 - `node tools/bake-characters.ts [--only=raider]`: bakes the Quaternius cast (needs `reference/packs/quaternius/`, gitignored) into `public/units/*.bin`, low-poly and voxel; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
-- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`; M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`, `.setQuality(name)`, `.propCount()`; M4 hooks `.firstPerson(bool)`, `.look(yaw, pitch)`, `.fpInput(partial GeneralInput|null)` (overrides the general's input), `.showGeneral(bool)` (draw his body in first person); round 5 `.advance(seconds)` (paused: step the sim and the animation clock, for frame strips), `.bodies()`, `.clipCheck()` (units inside obstacles, drawn vs sim), `.nightLights()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look, `?quality=low|medium|high` the graphics level.
+- Dev hook in the browser: `__lanternfall.state`, `.step(n)`, `.spawnRaid({size, edge, rams})`, `.cmd(command)`, `.hash()`, `.stats()` (fps, avg/p95/worst ms, JS ms, draw calls), `.setSpeed(n)`, `.pause(bool)`, `.newTown(seed)`, M5 `.botTown(seed, days)` (a bot-grown town, raids off); M3 render-only hooks `.setLook(name)`, `.viewClock(hour|null)`, `.viewSeason(season|null)`, `.camPose('overhead'|'street'|pose)`, `.loadTown('test'|layout)`, `.crowdTest(n, opts)`, `.crowdShadows(bool)`, `.gpuName()`, `.setQuality(name)`, `.propCount()`; M4 hooks `.firstPerson(bool)`, `.look(yaw, pitch)`, `.fpInput(partial GeneralInput|null)` (overrides the general's input), `.showGeneral(bool)` (draw his body in first person); round 5 `.advance(seconds)` (paused: step the sim and the animation clock, for frame strips), `.bodies()`, `.clipCheck()` (units inside obstacles, drawn vs sim), `.nightLights()`; `stats().gpuMs` is GPU time per frame. `?seed=N` fixes the town's seed, `?look=lowpoly|pixel|pixel-fine|voxel` the look, `?quality=low|medium|high` the graphics level.
 - Performance check: chrome-devtools MCP `emulate` with `cpuThrottlingRate: 4` and `viewport: "1280x800x2"`, reload, then read `stats()`. The built-in browser pane can't throttle the CPU and caps its own frame rate.
 
 ## Git, pushing and deploys
@@ -44,12 +45,20 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/state.ts` | `createState(seed)`, add/remove buildings and units, `emit` events |
 | `src/sim/sim.ts` | `step(state, commands)`: one tick; `applyCommands` (also used while paused) |
 | `src/sim/build.ts` | Place, drag-wall, gate, demolish; `buildProblem`, `wallPlan` (the ghost reads these) |
-| `src/sim/units.ts` | Villager, raider and ram brains (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings), job assignment |
+| `src/sim/units.ts` | Raider and ram brains (the villager brain moved to `economy.ts` in M5) (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings) |
 | `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s) |
 | `src/sim/crowd.ts` | Spatial-hash crowding: raiders push apart, rams push raiders |
-| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`; v3 → v4 adds `bolts`/`general`) |
+| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`; v3 → v4 adds `bolts`/`general`; v4 → v5 adds goods, `nodes`/`nodeRev`, `reserve`, building `work`/`staff`/`held`/`fuel`/`note`, unit `node`/`dest`/`home`/`hunger`) |
 | `src/sim/roads.ts` | Roads: `roadMask`, `isRoad`, `roadPlan` (drag line minus buildings), `buildRoad` (free), `removeRoad`, `clearRoads` (a building replaces road) |
 | `src/sim/combat.ts` | Building damage, towers, arrows |
+| `src/sim/land.ts` | M5: the land's pure functions (relief, forest density, rockiness), shared by sim node placement and the renderer |
+| `src/sim/nodes.ts` | M5: resource nodes (trees, stone, ore) placed from the seed; felling, digging, clearing under buildings and roads, regrowth |
+| `src/sim/stores.ts` | M5: storage caps (keep + storehouses), adding to and taking from the shared stock, nearest store |
+| `src/sim/economy.ts` | M5: settling, dawn upkeep (food, firewood, tax, hunger, leaving), job assignment, the villager brain (work, build, haul, firewood); `finishAll` for scripted towns (read by range) |
+| `src/sim/bot.ts` | M5: the bot mayor (`botCommands`, every `BOT_EVERY` ticks) for the year runner and `botTown` |
+| `src/render/carts.ts` | M5: render-only handcarts behind villagers carrying 8 or more |
+| `tools/year-runner.ts` | M5: bot towns over seeds and years, raids off; writes `milestones/5-economy/curves.json` and `.svg` |
+| `test/economy.test.ts` | M5 economy tests |
 | `src/sim/raids.ts` | The raid schedule and spawning a band at an edge |
 | `src/sim/clock.ts`, `grid.ts`, `rng.ts`, `hash.ts` | Time of day and season; tile helpers; seeded random; state hash |
 | `src/sim/town.ts` | The scripted test town, and M2's siege layouts (closed, gap, double ring), for tests and tools |

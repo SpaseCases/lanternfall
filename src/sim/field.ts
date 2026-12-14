@@ -242,6 +242,31 @@ export function villagerField(s: SimState, target: Building): FlowField {
 }
 
 /**
+ * M5: villagers walking to a tile that isn't a building (a tree to fell). Same costs as
+ * villagerField, cached beside those fields under the key -1 - tile.
+ */
+export function tileField(s: SimState, goal: number): FlowField {
+  const c = cacheOf(s);
+  const key = -1 - goal;
+  const hit = c.villager.get(key);
+  if (hit) return hit;
+  // Trees come and go: keep at most a few dozen tile fields.
+  if (c.villager.size > 96) for (const k of [...c.villager.keys()]) if (k < 0) c.villager.delete(k);
+  const cost = new Float64Array(GRID * GRID);
+  const solid = new Uint8Array(GRID * GRID);
+  const road = roadMask(s);
+  for (let t = 0; t < cost.length; t++) {
+    const id = s.grid[t]!;
+    const pass = id === 0 || t === goal || c.byId.get(id)?.kind === 'gate';
+    cost[t] = pass ? (road[t] ? ROAD.stepCost : STEP_COST) : -1;
+    solid[t] = pass ? 0 : 1;
+  }
+  const f = buildFlow(GRID, [goal], cost, solid);
+  c.villager.set(key, f);
+  return f;
+}
+
+/**
  * Binary min-heap of tile indices keyed by distance, on typed arrays that
  * are kept between builds (a rebuild allocates only the field it returns).
  * Each relaxation pushes once, so 8 per tile plus the goals is enough.

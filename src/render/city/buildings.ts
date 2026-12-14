@@ -432,6 +432,139 @@ function quarry(): Model {
   return { parts: p };
 }
 
+
+// ---------- M5: the economy's buildings and building sites ----------
+
+/** A storehouse (2x2): stone ground floor, timber loft with a hoist beam, crates and sacks at the door. */
+function storehouse(): Model {
+  const r = rng(21);
+  const p: Part[] = [];
+  const w = 3.2;
+  const d = 2.8;
+  p.push(box(0, 0, -0.1, w, 1.5, d, C.STONE_L), ...stones(r, -w / 2, w / 2, 0.1, 1.3, -0.1 + d / 2, C.STONE_L, 6));
+  p.push(box(0, 1.5, -0.1, w + 0.1, 1.15, d + 0.1, C.PLASTER));
+  for (const x of [-w / 2, -w / 6, w / 6, w / 2]) p.push(box(x, 1.5, -0.1 + d / 2 + 0.06, 0.12, 1.15, 0.05, C.TIMBER));
+  p.push(box(0, 2.0, -0.1 + d / 2 + 0.07, w, 0.1, 0.05, C.TIMBER));
+  p.push(roof(0, 2.65, -0.1, w + 0.5, 1.2, d + 0.6, C.TILE), roof(0, 3.8, -0.1, w + 0.52, 0.08, 0.3, C.TILE_D));
+  // Big double doors, a loft door and a hoist beam with a rope.
+  p.push(box(0, 0, -0.1 + d / 2 + 0.03, 1.3, 1.35, 0.06, C.DOOR), box(0, 0.65, -0.1 + d / 2 + 0.07, 0.05, 1.3, 0.03, C.TIMBER));
+  p.push(box(0, 1.75, -0.1 + d / 2 + 0.08, 0.7, 0.75, 0.04, C.DOOR), box(0, 2.85, 1.0 + d / 2 - 0.9, 0.12, 0.12, 1.0, C.TIMBER), box(0, 2.0, 1.4, 0.03, 0.85, 0.03, C.ROPE));
+  p.push(...crate(-1.25, 1.55, 0.5, 0.2), ...crate(-1.3, 1.55, 0.42, -0.3, 0.5), ...barrel(1.3, 1.55), ...barrel(1.0, 1.75, 0.55));
+  for (let i = 0; i < 3; i++) p.push(blob(0.6 + i * 0.28, 0, 1.75 + (i % 2) * 0.1, 0.32, 0.36, 0.26, shade(0xc7b48a, 0.9 + r() * 0.15)));
+  return { parts: p };
+}
+
+/** A farm (3x3): fenced, furrowed soil and a small shed. The crop on it is its own model (farmCrop). */
+function farm(): Model {
+  const p: Part[] = [box(0, 0, 0, 5.6, 0.05, 5.6, C.SOIL)];
+  for (let i = 0; i < 9; i++) p.push(box(-2.4 + i * 0.6, 0.05, 0.2, 0.22, 0.06, 4.6, shade(C.SOIL, 0.82)));
+  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, 2.8, 2.8));
+  p.push(...at(fence(-2.8, 2.8, 0), -2.8, 0, Math.PI / 2), ...at(fence(-2.8, 1.2, 0), 2.8, 0, Math.PI / 2));
+  // Shed in the back corner, a hay pile, a scarecrow.
+  p.push(box(2.05, 0, -2.0, 1.1, 1.1, 1.1, C.TIMBER_L), roof(2.05, 1.1, -2.0, 1.4, 0.55, 1.4, C.THATCH), box(2.05, 0, -1.43, 0.45, 0.85, 0.04, C.DOOR));
+  p.push(blob(2.2, 0, 2.15, 0.9, 0.6, 0.7, C.HAY));
+  p.push(box(-1.2, 0, -1.6, 0.07, 1.7, 0.07, C.TIMBER), box(-1.2, 1.25, -1.6, 0.9, 0.06, 0.06, C.TIMBER), blob(-1.2, 1.55, -1.6, 0.26, 0.28, 0.26, C.HAY), cone(-1.2, 1.75, -1.6, 0.25, 0.25, 0x5b4a2c, 6));
+  return { parts: p };
+}
+
+/** The crop on a farm, full grown at scale 1 (townView scales it by growth and tints it by season). */
+function farmCrop(): Model {
+  const p: Part[] = [];
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) p.push(box(-2.4 + i * 0.6, 0.06, -1.6 + j * 0.62 + (i % 2) * 0.15, 0.32, 0.7, 0.3, 0xffffff));
+  return { parts: p };
+}
+
+/** A mine (2x2): a timber-framed adit into a rocky mound, rails and an ore tub. */
+function mine(): Model {
+  const r = rng(31);
+  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.9))];
+  p.push(blob(0, 0, -1.0, 3.6, 2.2, 2.0, C.ROCK_D), blob(-1.2, 0, -0.6, 1.4, 1.3, 1.5, C.ROCK), blob(1.25, 0, -0.5, 1.3, 1.1, 1.4, C.ROCK));
+  // The adit: dark mouth, two posts and a lintel.
+  p.push(box(0, 0, -0.15, 1.1, 1.35, 0.2, 0x151416), box(-0.62, 0, 0.0, 0.18, 1.55, 0.18, C.TIMBER), box(0.62, 0, 0.0, 0.18, 1.55, 0.18, C.TIMBER), box(0, 1.5, 0.0, 1.5, 0.2, 0.24, C.TIMBER));
+  // Rails out of the mouth, an ore tub and spoil.
+  for (const x of [-0.25, 0.25]) p.push(box(x, 0.04, 0.9, 0.05, 0.05, 1.9, C.IRON));
+  for (let i = 0; i < 5; i++) p.push(box(0, 0.03, 0.2 + i * 0.4, 0.75, 0.04, 0.1, C.TIMBER_L));
+  p.push(box(0, 0.12, 1.2, 0.7, 0.45, 0.55, C.TIMBER), box(0, 0.12, 1.2, 0.74, 0.06, 0.59, C.IRON));
+  for (let i = 0; i < 4; i++) p.push(blob(-0.15 + r() * 0.3, 0.5, 1.05 + r() * 0.3, 0.2, 0.15, 0.2, shade(0x8a4b2e, 0.85 + r() * 0.3)));
+  for (let i = 0; i < 6; i++) p.push(blob(1.0 + r() * 0.7, 0, 0.6 + r() * 1.1, 0.3 + r() * 0.2, 0.18 + r() * 0.12, 0.3 + r() * 0.2, shade(0x7d5a44, 0.85 + r() * 0.3)));
+  p.push(...lanternPost(-1.3, 1.1, 1.8));
+  return { parts: p, lights: [[-1.3, 1.55, 1.1]] };
+}
+
+/** A smelter (2x2): a stone bloomery with a tall stack, bellows, a charcoal heap and iron bars. */
+function smelter(): Model {
+  const r = rng(41);
+  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.85))];
+  // Lean-to roof over the work floor.
+  for (const x of [-1.5, 1.5]) p.push(box(x, 0, 0.9, 0.15, 1.9, 0.15, C.TIMBER));
+  p.push(roof(0, 1.9, 0.2, 3.4, 0.5, 2.0, 0x5d4a3a));
+  // The furnace: a stone drum, the stack, a glowing mouth.
+  p.push(cyl(-0.3, 0, -0.7, 0.85, 1.4, C.STONE_D, 10, 0.8), ...stones(r, -1.0, 0.4, 0.2, 1.1, -0.7 + 0.82, C.STONE_D, 4));
+  p.push(cyl(-0.3, 1.4, -0.7, 0.42, 2.3, C.STONE, 8, 0.85), cyl(-0.3, 3.7, -0.7, 0.4, 0.15, C.STONE_D, 8));
+  p.push(box(-0.3, 0.15, 0.08, 0.45, 0.4, 0.1, 0xff8a2a));
+  // Bellows, charcoal and a stack of bars.
+  p.push(box(0.75, 0.3, -0.6, 0.7, 0.28, 0.5, 0x5a3a22), box(0.4, 0.4, -0.6, 0.3, 0.08, 0.08, C.IRON));
+  p.push(cone(1.2, 0, 0.9, 0.6, 0.55, 0x26221f, 9), blob(1.3, 0, 1.35, 0.45, 0.25, 0.4, 0x302a26));
+  for (let i = 0; i < 6; i++) p.push(box(-1.2 + (i % 3) * 0.24, Math.floor(i / 3) * 0.08, 1.35, 0.18, 0.08, 0.6, shade(0x6d6f73, 0.9 + r() * 0.2)));
+  for (let i = 0; i < 4; i++) p.push(blob(0.2 + r() * 0.9, 0, 1.1 + r() * 0.6, 0.2, 0.14, 0.2, shade(0x8a4b2e, 0.85 + r() * 0.3)));
+  return { parts: p, lights: [[-0.3, 0.4, 0.3]] };
+}
+
+/** A smithy (2x2): a timber forge house with an open front, hearth, anvil and a rack of blades. */
+function smithy(): Model {
+  const r = rng(51);
+  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.95))];
+  p.push(box(0, 0, -1.3, 3.2, 2.0, 0.18, C.STONE_L), box(-1.55, 0, -0.4, 0.16, 2.0, 1.9, C.TIMBER_L), box(1.55, 0, -0.4, 0.16, 2.0, 1.9, C.TIMBER_L));
+  for (const x of [-1.5, 1.5]) p.push(box(x, 0, 0.55, 0.18, 2.0, 0.18, C.TIMBER));
+  p.push(roof(0, 2.0, -0.4, 3.6, 0.9, 2.4, C.TILE_D));
+  // Hearth and chimney against the back, anvil on a stump, quench tub, grindstone, a weapon rack.
+  p.push(box(-0.6, 0, -0.95, 1.1, 0.7, 0.6, C.STONE_D), box(-0.6, 0.7, -0.95, 0.8, 0.06, 0.4, 0xff7a24), box(-0.6, 0.7, -1.2, 0.6, 2.5, 0.35, C.STONE));
+  p.push(cyl(0.35, 0, -0.1, 0.22, 0.45, C.LOG, 8), box(0.35, 0.45, -0.1, 0.55, 0.22, 0.22, C.IRON), box(0.7, 0.55, -0.1, 0.2, 0.1, 0.12, C.IRON));
+  p.push(...barrel(1.05, -0.8, 0.5));
+  p.push(cyl(-1.1, 0.25, 0.9, 0.3, 0.1, 0x9a948a, 10), box(-1.1, 0, 0.9, 0.06, 0.6, 0.06, C.TIMBER));
+  p.push(box(1.1, 0, 1.2, 0.08, 1.2, 0.08, C.TIMBER), box(0.4, 0, 1.2, 0.08, 1.2, 0.08, C.TIMBER), box(0.75, 0.95, 1.2, 0.8, 0.06, 0.08, C.TIMBER));
+  for (let i = 0; i < 4; i++) p.push(box(0.5 + i * 0.18, 0.15, 1.24, 0.05, 0.85 + r() * 0.1, 0.02, 0xb7bcc2), box(0.5 + i * 0.18, 0.85, 1.24, 0.16, 0.04, 0.04, C.IRON));
+  return { parts: p, lights: [[-0.6, 0.85, -0.7]] };
+}
+
+/** A building site the size of n tiles: a pegged-out footing, scaffold poles and timber stacks. */
+function site(n: number): Model {
+  const r = rng(60 + n);
+  const s = n * 2 - 0.3;
+  const h = s / 2;
+  const p: Part[] = [box(0, 0, 0, s, 0.05, s, shade(C.SOIL, 1.1))];
+  // Footing stones round the edge.
+  for (const [x, z, w, d] of [[0, -h + 0.15, s, 0.3], [0, h - 0.15, s, 0.3], [-h + 0.15, 0, 0.3, s - 0.6], [h - 0.15, 0, 0.3, s - 0.6]] as const) {
+    p.push(box(x, 0, z, w, 0.32, d, shade(C.STONE_L, 0.95 + r() * 0.1)));
+  }
+  if (n >= 2) {
+    // Corner poles with ledgers and a ladder.
+    for (const x of [-h + 0.3, h - 0.3]) for (const z of [-h + 0.3, h - 0.3]) p.push(box(x, 0, z, 0.1, 2.4, 0.1, C.TIMBER_L));
+    for (const y of [1.1, 2.2]) {
+      p.push(box(0, y, -h + 0.3, s - 0.5, 0.07, 0.07, C.TIMBER_L), box(0, y, h - 0.3, s - 0.5, 0.07, 0.07, C.TIMBER_L));
+      p.push(box(-h + 0.3, y, 0, 0.07, 0.07, s - 0.5, C.TIMBER_L), box(h - 0.3, y, 0, 0.07, 0.07, s - 0.5, C.TIMBER_L));
+    }
+    p.push(box(-h + 0.3, 1.15, 0, 0.5, 0.05, s - 0.6, C.TIMBER), box(0.1, 0, 0.2, 0.45, 2.0, 0.06, C.TIMBER, 0.25));
+  }
+  // Timber and stone waiting to go up.
+  for (let i = 0; i < 4; i++) p.push(log(0.3, 0.06 + Math.floor(i / 2) * 0.16, h * 0.2 + (i % 2) * 0.18, 0.08, Math.min(1.6, s * 0.55), shade(C.LOG, 0.9 + r() * 0.2), 0.1, 6));
+  p.push(box(-h * 0.35, 0.05, -h * 0.35, 0.5, 0.3, 0.4, C.CUT), box(-h * 0.35 + 0.1, 0.35, -h * 0.35, 0.4, 0.25, 0.35, shade(C.CUT, 0.9)));
+  return { parts: p };
+}
+
+/** The ground marks of a stone or ore deposit tile (townView scales the rocks by what's left). */
+function depositRocks(ore: boolean): Model {
+  const r = rng(ore ? 71 : 72);
+  const p: Part[] = [];
+  const base = ore ? 0x7b5d4e : C.ROCK;
+  for (let i = 0; i < 4; i++) {
+    const w = 0.5 + r() * 0.55;
+    p.push(blob(-0.6 + r() * 1.2, -0.05, -0.6 + r() * 1.2, w, 0.3 + r() * 0.45, w * (0.7 + r() * 0.4), shade(base, 0.85 + r() * 0.3), 1));
+  }
+  if (ore) for (let i = 0; i < 5; i++) p.push(blob(-0.6 + r() * 1.2, 0.05 + r() * 0.2, -0.6 + r() * 1.2, 0.16, 0.12, 0.16, shade(0xa4542e, 0.85 + r() * 0.3)));
+  return { parts: p };
+}
+
 export const MODELS = {
   keep: keep(),
   wallCore: wallCore(),
@@ -445,6 +578,17 @@ export const MODELS = {
   houseD: house({ seed: 4, roof: 'tile', jetty: false, chimney: 0.95, yard: 'barrels', plaster: 0xe3cbbb, timber: 0x5b4636, extra: 'outshot', flowers: true }),
   woodcutter: woodcutter(),
   quarry: quarry(),
+  storehouse: storehouse(),
+  farm: farm(),
+  farmCrop: farmCrop(),
+  mine: mine(),
+  smelter: smelter(),
+  smithy: smithy(),
+  site1: site(1),
+  site2: site(2),
+  site3: site(3),
+  stoneRocks: depositRocks(false),
+  oreRocks: depositRocks(true),
 } satisfies Record<string, Model>;
 
 export type ModelName = keyof typeof MODELS;

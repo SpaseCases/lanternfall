@@ -8,6 +8,7 @@ import type { Building, SimState, Unit } from './types.ts';
 const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy',
 };
 
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {
@@ -29,7 +30,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
 export function stepTowers(s: SimState): void {
   const r2 = TOWER.range * TOWER.range;
   for (const b of s.buildings) {
-    if (b.kind !== 'tower') continue;
+    if (b.kind !== 'tower' || b.work > 0) continue; // M5: a tower site shoots once it's built
     if (b.cooldown > 0) {
       b.cooldown--;
       continue;

@@ -1,12 +1,17 @@
 // The player's building commands: place, drag a wall line, demolish.
+// M5: a placed building is a site until builders finish it (src/sim/economy.ts). Its cost is
+// paid when it's placed; the trees under it are cleared and their wood goes to the stores.
+// Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
 import { BUILDINGS, REFUND, type BuildableKind } from './config.ts';
+import { addToStores } from './stores.ts';
 import { buildingAt, inGrid, lineTiles, tileIndex } from './grid.ts';
+import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | null;
+export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -18,22 +23,28 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (id && !(kind === 'gate' && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
     }
   }
+  if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
+  if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
+  if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && depositUnder(s, x, y, def.size)) return 'deposit';
   if (s.wood < def.wood) return 'wood';
   if (s.stone < def.stone) return 'stone';
   return null;
 }
 
-const SAY: Record<Exclude<BuildProblem, null>, string> = {
+export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   outside: 'That is outside the valley.',
   blocked: 'Something is already there.',
   wood: 'Not enough wood.',
   stone: 'Not enough stone.',
+  deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
+  noStone: 'A quarry has to be on or beside a stone deposit.',
+  noOre: 'A mine has to be on or beside an ore seam.',
 };
 
 export function build(s: SimState, kind: BuildableKind, x: number, y: number): boolean {
   const problem = buildProblem(s, kind, x, y);
   if (problem) {
-    emit(s, 'denied', SAY[problem]);
+    emit(s, 'denied', PROBLEM_SAY[problem]);
     return false;
   }
   if (kind === 'gate') {
@@ -42,11 +53,12 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number): b
   }
   s.wood -= BUILDINGS[kind].wood;
   s.stone -= BUILDINGS[kind].stone;
-  addBuilding(s, kind, x, y);
+  const b = addBuilding(s, kind, x, y);
+  addToStores(s, 'wood', clearUnder(s, b));
   return true;
 }
 
-/** The tiles a wall drag would fill: the line, minus tiles already taken. */
+/** The tiles a wall drag would fill: the line, minus tiles already taken (walls may cross deposits). */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number): Array<[number, number]> {
   return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0);
 }
@@ -62,20 +74,23 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
       break;
     }
     s.wood -= cost;
-    addBuilding(s, 'wall', x, y);
+    const b = addBuilding(s, 'wall', x, y);
+    addToStores(s, 'wood', clearUnder(s, b));
     placed++;
   }
   return placed;
 }
 
+/** Demolish: a finished building gives half its cost back; a site that isn't finished gives it all. */
 export function demolish(s: SimState, x: number, y: number): boolean {
   const b = buildingAt(s, x, y);
   // No building here: take up a road tile, if there is one.
   if (!b) return inGrid(x, y) && removeRoad(s, tileIndex(x, y));
   if (b.kind === 'keep') return false;
   const def = BUILDINGS[b.kind];
-  s.wood += Math.floor(def.wood * REFUND);
-  s.stone += Math.floor(def.stone * REFUND);
+  const back = b.work > 0 ? 1 : REFUND;
+  s.wood += Math.floor(def.wood * back);
+  s.stone += Math.floor(def.stone * back);
   removeBuilding(s, b);
   return true;
 }

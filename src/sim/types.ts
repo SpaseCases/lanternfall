@@ -16,10 +16,41 @@ export interface Building {
   cooldown: number;
   /** hp as the path fields last saw it (refreshed every PATH_REFRESH_TICKS). */
   pathHp: number;
+  /** M5: builder ticks still to go before it stands; 0 = finished. A site does nothing yet. */
+  work: number;
+  /** M5: workers wanted here (0 up to its slots), set by the player or the bot. */
+  staff: number;
+  /** M5: a farm's growing crop; a house's pantry food; a workshop's batches of inputs waiting. */
+  held: number;
+  /** M5: a house's firewood. */
+  fuel: number;
+  /** M5: why it's idle, if it is ('' when working): shown on hover, said once as an event. */
+  note: string;
+}
+
+/**
+ * A resource node (M5). Trees: `i` is the placement index the land was sampled with (the
+ * renderer draws the tree from it), `left` its wood (0 = a stump), `grow` ticks until a stump is
+ * a tree again (-1 = cleared for good, under a building or road). Stone and ore deposits: one per
+ * tile, `left` until it runs out, `i` and `grow` unused (0). Nodes never move or leave the list,
+ * so a node's index is its id.
+ */
+export interface ResourceNode {
+  kind: 'tree' | 'stone' | 'ore';
+  /** Tile index of the trunk or the deposit. */
+  t: number;
+  i: number;
+  left: number;
+  grow: number;
 }
 
 export type UnitKind = 'villager' | 'raider' | 'ram' | 'general';
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered';
+/**
+ * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
+ * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
+ * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`.
+ */
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build';
 
 export interface Unit {
   id: number;
@@ -41,6 +72,14 @@ export interface Unit {
   timer: number;
   carryRes: Resource | null;
   carry: number;
+  /** M5: the tree a woodcutter is felling (a node index), or -1. */
+  node: number;
+  /** M5: the site being built, or the house or workshop a load goes to, or -1. */
+  dest: number;
+  /** M5: the house a villager lives in, or -1 for the keep. */
+  home: number;
+  /** M5: mornings in a row without food (or firewood in winter). */
+  hunger: number;
   // Raider and ram
   raid: number;
   // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered.)
@@ -144,7 +183,7 @@ export interface Raid {
   done: boolean;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -172,6 +211,18 @@ export interface SimState {
   roadRev: number;
   wood: number;
   stone: number;
+  /** M5: the other goods, in the stores (gold in the keep's treasury). */
+  food: number;
+  ore: number;
+  iron: number;
+  weapons: number;
+  gold: number;
+  /** M5: resource nodes (trees, stone and ore deposits), placed when the town is founded. */
+  nodes: ResourceNode[];
+  /** Bumped whenever a node changes (felled, regrown, cleared, dug out), so drawings know. */
+  nodeRev: number;
+  /** M5: villagers kept free of jobs for building and hauling. */
+  reserve: number;
   buildings: Building[];
   units: Unit[];
   arrows: Arrow[];
@@ -186,7 +237,7 @@ export interface SimState {
   events: SimEvent[];
   eventSeq: number;
   outcome: 'playing' | 'lost';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number };
 }
 
 export type Command =
@@ -194,6 +245,10 @@ export type Command =
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'demolish'; x: number; y: number }
+  /** M5: villagers to keep free for building and hauling. */
+  | { t: 'reserve'; n: number }
+  /** M5: workers wanted at a building. */
+  | { t: 'staff'; id: number; n: number }
   | { t: 'raid'; size: number; edge?: number; rams?: number }
   | { t: 'unit'; id: number; input: UnitInput }
   /** Take (on) or let go of (off) the general. Let go, he walks back into the keep. */

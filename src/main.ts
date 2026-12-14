@@ -6,7 +6,7 @@ import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
-import { BuildTool, TOOLS } from './game/buildTool.ts';
+import { BuildTool, toolForKey } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
@@ -14,7 +14,8 @@ import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
-import { TICK_HZ } from './sim/config.ts';
+import { DAY_TICKS, TICK_HZ } from './sim/config.ts';
+import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
@@ -85,8 +86,8 @@ const keys = new Keys((code) => {
     else fp.onKey(code);
     return;
   }
-  const n = Number(code.replace('Digit', ''));
-  if (code.startsWith('Digit') && n >= 1 && n <= TOOLS.length) tool.select(TOOLS[n - 1]!);
+  const picked = toolForKey(code);
+  if (picked) tool.select(picked);
   else if (code === 'Escape') tool.select(null);
   else if (code === 'Space') paused = !paused;
   else if (code === 'Equal' || code === 'NumpadAdd') setSpeed(Math.min(3, speed + 1));
@@ -154,6 +155,7 @@ const hud = mountHud(hudEl, {
   focusRaid,
   setQuality,
   quality: () => quality,
+  setReserve: (n) => queue({ t: 'reserve', n }),
 });
 const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
 const fps = mountFpsMeter(hudEl);
@@ -236,7 +238,7 @@ startLoop(
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
-    hud.update(state, { paused, speed, tool: tool.tool });
+    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem });
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
@@ -339,6 +341,15 @@ window.__lanternfall = {
   pause: (on: boolean) => (paused = on),
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
+  },
+  /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
+  botTown(seed = 1, days = 8) {
+    const s = createState(seed);
+    s.nextRaid = 1e12; // as tools/year-runner.ts: no raids
+    while (s.tick < days * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    state = s;
+    pending.length = 0;
+    return s.tick;
   },
   // ---- M3 look spike (render-only; none of these write the sim state) ----
   looks: LOOK_NAMES,

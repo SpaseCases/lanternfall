@@ -12,6 +12,8 @@ import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import type { Kit } from './props.ts';
+import { createCarts } from './carts.ts';
+import { treeSpot } from '../sim/nodes.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
 export interface Extra {
@@ -69,6 +71,7 @@ function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number,
 export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
   const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
+  const carts = createCarts(scene); // M5
   const crowds = new Map<Char, Crowd>();
   const cache = new Map<string, CrowdData>();
   const counts = Object.fromEntries(CHARS.map((c) => [c, 0])) as Record<Char, number>;
@@ -122,6 +125,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     setShadows(on) {
       shadows = on;
       for (const c of crowds.values()) c.mesh.castShadow = on;
+      carts.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -216,10 +220,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           face = Math.atan2(gen.fx, gen.fz);
           b.yaw = face; // the player's facing, exactly
         } else if (u.kind === 'villager') {
-          if (u.task === 'work') {
+          // M5: building a site and felling a tree use the same swing; face what they work on.
+          if (u.task === 'work' || u.task === 'build') {
             motion.play(b, CLIP.chop, 1, true, animTime, false);
-            const job = byId.get(u.job);
-            if (job) face = faceBuilding(job, x, z);
+            const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
+            const at = byId.get(u.task === 'build' ? u.dest : u.job);
+            if (node?.kind === 'tree') {
+              const t = treeSpot(node.i);
+              face = Math.atan2(t.x - x, t.z - z);
+            } else if (at) face = faceBuilding(at, x, z);
           } else loopGait();
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
@@ -251,7 +260,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           put(GENERAL_CHAR[gen.weapon], m, b.clip, b.start, b.loop, b.rate);
         } else if (u.kind === 'villager') {
           put('villager', m, b.clip, b.start, b.loop, b.rate);
-          if (u.carry > 0) loads.setMatrixAt(nl++, m);
+          if (u.carry > 0 && !carts.add(m, u.carry)) loads.setMatrixAt(nl++, m);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           rams.setMatrixAt(nm++, m);
@@ -299,6 +308,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         c.setTime(animTime);
       }
       loads.count = nl;
+      carts.finish();
       torches.count = torchModel ? 0 : nt;
       torchPoints.length = nt;
       arrows.count = na;

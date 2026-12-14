@@ -12,6 +12,8 @@ import { step } from '../src/sim/sim.ts';
 import { isRoad, roadPlan } from '../src/sim/roads.ts';
 import { villagerField } from '../src/sim/field.ts';
 import { addRaider, createState, freshGeneral } from '../src/sim/state.ts';
+import { clearTrees } from '../src/sim/nodes.ts';
+import { finishAll } from '../src/sim/economy.ts';
 import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
 import type { Building, Command, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
 
@@ -69,6 +71,7 @@ test('save round-trip: a JSON copy steps to the same hash (mid-raid)', () => {
 
 test('building: no overlaps, costs paid, not enough wood refused', () => {
   const s = createState(1);
+  clearTrees(s, 0, 0, GRID, GRID); // no tree wood coming back from the clearing (M5)
   const wood = s.wood;
   step(s, [{ t: 'build', kind: 'house', x: 10, y: 10 }]);
   assert.equal(buildingAt(s, 11, 11)?.kind, 'house');
@@ -105,6 +108,7 @@ test('a gate replaces a wall segment; demolish refunds half', () => {
   step(s, [{ t: 'wall', x0: 5, y0: 5, x1: 9, y1: 5 }]);
   step(s, [{ t: 'build', kind: 'gate', x: 7, y: 5 }]);
   assert.equal(buildingAt(s, 7, 5)?.kind, 'gate');
+  finishAll(s); // M5: an unfinished site comes back in full
   const wood = s.wood;
   step(s, [{ t: 'demolish', x: 7, y: 5 }]);
   assert.equal(buildingAt(s, 7, 5), null);
@@ -113,21 +117,28 @@ test('a gate replaces a wall segment; demolish refunds half', () => {
   assert.ok(keepOf(s), 'the keep was demolished');
 });
 
-test('villagers carry wood and stone to the keep', () => {
+test('villagers build, then carry wood and stone to the keep', () => {
+  // Seed 2 has woods east of the keep and a stone patch to the south (see the M5 tests).
   const s = createState(2);
-  step(s, [{ t: 'build', kind: 'woodcutter', x: 24, y: 30 }, { t: 'build', kind: 'quarry', x: 38, y: 30 }]);
+  s.nextRaid = 1e9;
+  step(s, [{ t: 'build', kind: 'woodcutter', x: 47, y: 30 }, { t: 'build', kind: 'quarry', x: 35, y: 40 }, { t: 'reserve', n: 0 }]);
+  assert.equal(s.buildings.length, 3);
   const wood = s.wood;
   const stone = s.stone;
-  run(s, 60 * TICK_HZ);
-  assert.ok(s.wood > wood + 20, `wood ${wood} -> ${s.wood}`);
-  assert.ok(s.stone > stone + 10, `stone ${stone} -> ${s.stone}`);
+  run(s, 90 * TICK_HZ);
+  assert.ok(s.buildings.every((b) => b.work === 0), 'sites not built');
+  assert.ok(s.wood >= wood + 10, `wood ${wood} -> ${s.wood}`);
+  assert.ok(s.stone >= stone + 8, `stone ${stone} -> ${s.stone}`);
 });
 
-test('houses add villagers', () => {
+test('houses add villagers (once built)', () => {
   const s = createState(2);
   step(s, [{ t: 'build', kind: 'house', x: 24, y: 24 }]);
-  run(s, 25 * TICK_HZ);
+  run(s, 12 * TICK_HZ);
+  assert.equal(s.units.filter((u) => u.kind === 'villager').length, 4, 'a site houses nobody');
+  run(s, 40 * TICK_HZ);
   assert.equal(s.units.filter((u) => u.kind === 'villager').length, 6);
+  assert.ok(s.units.some((u) => u.home === s.buildings[1]!.id), 'nobody lives in the new house');
 });
 
 test('villagers walk out through a gate, not through walls', () => {
@@ -308,10 +319,39 @@ test('path costs: damage shows up at the next 0.5 s refresh; a breach rebuilds a
   assert.equal(raiderField(s)!.cost[t], 10, 'breach not rebuilt at once');
 });
 
+
+// M5 (v5) added goods, nodes, sites, staff, pantries and villagers' errands. The older-save
+// tests below compare everything else; the v4 -> v5 test checks those parts.
+const V5_STATE = ['food', 'ore', 'iron', 'weapons', 'gold', 'nodes', 'nodeRev', 'reserve'];
+const V5_BUILDING = ['work', 'staff', 'held', 'fuel', 'note'];
+const V5_UNIT = ['node', 'dest', 'home', 'hunger'];
+function stripV5(o: Record<string, unknown>): Record<string, unknown> {
+  for (const k of V5_STATE) delete o[k];
+  for (const b of o.buildings as Array<Record<string, unknown>>) for (const k of V5_BUILDING) delete b[k];
+  for (const u of o.units as Array<Record<string, unknown>>) for (const k of V5_UNIT) delete u[k];
+  const stats = o.stats as Record<string, unknown>;
+  delete stats.villagersLeft;
+  delete stats.hungryMornings;
+  return o;
+}
+function sameV5(b: SimState, a: SimState): void {
+  const bb = b as unknown as Record<string, unknown>;
+  const aa = a as unknown as Record<string, unknown>;
+  for (const k of V5_STATE) bb[k] = structuredClone(aa[k]);
+  b.buildings.forEach((x, i) => {
+    for (const k of V5_BUILDING) (x as unknown as Record<string, unknown>)[k] = (a.buildings[i] as unknown as Record<string, unknown>)[k];
+  });
+  b.units.forEach((x, i) => {
+    for (const k of V5_UNIT) (x as unknown as Record<string, unknown>)[k] = (a.units[i] as unknown as Record<string, unknown>)[k];
+    x.task = a.units[i]!.task;
+  });
+  b.stats = { ...a.stats };
+}
+
 test('saves: a version-1 save migrates to version 2 and plays on the same as a fresh one', () => {
   const a = testTown(9);
   run(a, 15);
-  const v1 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  const v1 = stripV5(JSON.parse(JSON.stringify(a)) as Record<string, unknown>);
   v1.version = 1;
   delete v1.pathRev;
   delete v1.roads;
@@ -321,6 +361,7 @@ test('saves: a version-1 save migrates to version 2 and plays on the same as a f
   assert.equal(b.version, SIM_VERSION);
   // The fresh town has pathRev from building it; a v1 save starts at 0, so compare play, not the counter.
   b.pathRev = a.pathRev;
+  sameV5(b, a);
   assert.deepEqual(b, a);
   step(a, [{ t: 'raid', size: 8, edge: 1 }]);
   step(b, [{ t: 'raid', size: 8, edge: 1 }]);
@@ -401,12 +442,13 @@ test('roads: villagers walk 1.4x faster on them and their paths prefer them; rai
 test('saves: a version-2 save (no roads) migrates to version 3 and plays on the same', () => {
   const a = testTown(10);
   run(a, 15);
-  const v2 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  const v2 = stripV5(JSON.parse(JSON.stringify(a)) as Record<string, unknown>);
   v2.version = 2;
   delete v2.roads;
   delete v2.roadRev;
   const b = migrate(v2);
   assert.equal(b.version, SIM_VERSION);
+  sameV5(b, a);
   assert.deepEqual(b, a);
   assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept (the hash is over the JSON text)');
   step(a, [{ t: 'raid', size: 8, edge: 2 }]);
@@ -622,11 +664,12 @@ test('general: when he falls he waits in the keep, then can ride out again; it i
 test('saves: a version-3 save (no general) migrates to version 4 and plays on the same', () => {
   const a = testTown(11);
   run(a, 15);
-  const v3 = JSON.parse(JSON.stringify(a)) as Record<string, unknown>;
+  const v3 = stripV5(JSON.parse(JSON.stringify(a)) as Record<string, unknown>);
   v3.version = 3;
   delete v3.bolts;
   delete v3.general;
   const b = migrate(v3);
+  sameV5(b, a);
   assert.deepEqual(b, a);
   assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept');
   step(a, [{ t: 'general', on: true }]);

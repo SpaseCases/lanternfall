@@ -6,9 +6,13 @@
 // Round 2: the valley has knolls and dips, so each building stands level at the highest ground
 // under its footprint, on a stone footing that reaches down to the lowest (walls step with the
 // land, the way real curtain walls do).
+// M5: sites show as a pegged-out footing with scaffold (walls, gates and towers as pale new
+// timber), farms carry a crop that grows and ripens with the season, and stone and ore
+// deposits are rock clusters that shrink as they're dug.
 
 import * as THREE from 'three';
-import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
+import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
+import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
@@ -29,6 +33,12 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 }
 
 const NAMES = Object.keys(MODELS) as ModelName[];
+/** Models placed per building (the crop and deposit rocks are drawn on their own). */
+const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
+const OWN_LAYOUT = new Set<ModelName>(['farmCrop', 'stoneRocks', 'oreRocks']);
+const UNBUILT = new THREE.Color(0xd9c79b);
+const CROP_GREEN = new THREE.Color(0x6f9a3e);
+const CROP_GOLD = new THREE.Color(0xd2ae4e);
 const CHARRED = new THREE.Color(0x3a140c);
 const DEFENCE = new Set(['wall', 'gate', 'tower']);
 /** Neighbour offsets (grid x, grid y → world z) and the arm turn that points +x at them. */
@@ -84,7 +94,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     capacity.set(name, cap);
     return mesh;
   };
-  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : k === 'wallPier' ? 128 : 64);
+  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : k === 'wallPier' ? 128 : k === 'stoneRocks' || k === 'oreRocks' ? 320 : 64);
 
   // Stone footings: one unit box, scaled per building.
   const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), 1024);
@@ -102,6 +112,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   scene.add(lanterns);
 
   let placed: Placed[] = [];
+  const crops: { b: Building; x: number; y: number; z: number; ry: number }[] = [];
+  let depositRev = -1;
   let lights: THREE.Vector3[] = [];
   let lastRev = -1;
   let lastState: SimState | null = null;
@@ -116,6 +128,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
+    crops.length = 0;
     let y = 0;
     let nf = 0;
     const fm = new THREE.Matrix4();
@@ -137,13 +150,26 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         fm.makeScale(w, hi - lo + 0.4, w).setPosition(cx, lo - 0.35, cz);
         footings.setMatrixAt(nf++, fm);
       }
+      // A site (not a wall, gate or tower: those show as pale new timber) is a footing and scaffold.
+      if (b.work > 0 && !DEFENCE.has(b.kind)) {
+        put(SITE_MODEL[BUILDINGS[b.kind].size]!, b, cx, cz, (turn * Math.PI) / 2);
+        continue;
+      }
       switch (b.kind) {
         case 'house':
           put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'woodcutter':
         case 'quarry':
+        case 'storehouse':
+        case 'mine':
+        case 'smelter':
+        case 'smithy':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          break;
+        case 'farm':
+          put('farm', b, cx, cz, (turn * Math.PI) / 2);
+          crops.push({ b, x: cx, y, z: cz, ry: (turn * Math.PI) / 2 });
           break;
         case 'keep':
           put('keep', b, cx, cz, 0);
@@ -186,6 +212,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       meshes.get(p.model)!.setMatrixAt(i, p.matrix);
     }
     for (const k of NAMES) {
+      if (OWN_LAYOUT.has(k)) continue;
       const mesh = meshes.get(k)!;
       mesh.count = idx.get(k) ?? 0;
       mesh.instanceMatrix.needsUpdate = true;
@@ -198,6 +225,46 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     lanterns.instanceMatrix.needsUpdate = true;
   };
 
+  /** Rocks on every live stone and ore tile, smaller as they're dug (on a node change only). */
+  const layoutDeposits = (state: SimState): void => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3();
+    const pos = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    let ns = 0;
+    let no = 0;
+    const need = { stone: 0, ore: 0 };
+    for (const n of state.nodes) if (n.kind !== 'tree' && n.left > 0 && !state.grid[n.t]) need[n.kind]++;
+    if (need.stone > capacity.get('stoneRocks')!) makeMesh('stoneRocks', need.stone);
+    if (need.ore > capacity.get('oreRocks')!) makeMesh('oreRocks', need.ore);
+    const stone = meshes.get('stoneRocks')!;
+    const ore = meshes.get('oreRocks')!;
+    for (const n of state.nodes) {
+      if (n.kind === 'tree' || n.left <= 0 || state.grid[n.t]) continue;
+      const tx = n.t % GRID;
+      const ty = (n.t - tx) / GRID;
+      const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
+      const k = 0.45 + 0.55 * Math.min(1, n.left / full);
+      const x = (tx + 0.5) * TILE;
+      const z = (ty + 0.5) * TILE;
+      q.setFromAxisAngle(up, ((n.t * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
+      m.compose(pos.set(x, terrainHeight(x, z), z), q, sc.set(k, k, k));
+      c.setRGB(1, 1, 1);
+      if (n.kind === 'stone') {
+        stone.setColorAt(ns, c);
+        stone.setMatrixAt(ns++, m);
+      } else {
+        ore.setColorAt(no, c);
+        ore.setMatrixAt(no++, m);
+      }
+    }
+    stone.count = ns;
+    ore.count = no;
+    stone.instanceMatrix.needsUpdate = true;
+    ore.instanceMatrix.needsUpdate = true;
+  };
+
   return {
     lanternPoints,
     setKit(next) {
@@ -208,17 +275,41 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       for (const k of NAMES) meshes.get(k)!.geometry = geoFor(k);
     },
     update(state, daylight) {
-      if (state !== lastState || state.gridRev !== lastRev) layout(state);
+      // M5: a site finishing changes the model, not the grid, so the key counts finished buildings too.
+      let finished = 0;
+      for (const b of state.buildings) if (b.work === 0) finished++;
+      const rev = state.gridRev * 4096 + finished;
+      if (state !== lastState || rev !== lastRev) layout(state);
+      if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev) layoutDeposits(state);
       lastState = state;
-      lastRev = state.gridRev;
+      lastRev = rev;
+      depositRev = state.nodeRev;
       const idx = new Map<ModelName, number>();
       for (const p of placed) {
         const i = idx.get(p.model) ?? 0;
         idx.set(p.model, i + 1);
         const hpFrac = p.building.hp / BUILDINGS[p.building.kind].hp;
-        c.setRGB(1, 1, 1).lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
+        c.setRGB(1, 1, 1);
+        if (p.building.work > 0) c.lerp(UNBUILT, 0.75);
+        c.lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
         meshes.get(p.model)!.setColorAt(i, c);
       }
+      // The crop: grows through spring and summer, gold by late summer, cut in autumn, bare in winter.
+      const season = seasonOf(state.tick);
+      const crop = meshes.get('farmCrop')!;
+      let nc = 0;
+      const m = new THREE.Matrix4();
+      for (const f of crops) {
+        const g = f.b.work > 0 || season === 'winter' ? 0 : Math.min(1, f.b.held / CROP.max);
+        if (g <= 0.02) continue;
+        m.makeRotationY(f.ry).scale(v.set(1, g, 1)).setPosition(f.x, f.y, f.z);
+        crop.setMatrixAt(nc, m);
+        const ripe = season === 'autumn' ? 1 : season === 'summer' ? Math.min(1, g * 0.9) : 0;
+        crop.setColorAt(nc, c.copy(CROP_GREEN).lerp(CROP_GOLD, ripe));
+        nc++;
+      }
+      crop.count = nc;
+      crop.instanceMatrix.needsUpdate = true;
       for (const k of NAMES) {
         const mesh = meshes.get(k)!;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

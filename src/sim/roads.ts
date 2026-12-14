@@ -5,6 +5,8 @@
 
 import { GRID } from './config.ts';
 import { inGrid, lineTiles, tileIndex } from './grid.ts';
+import { clearTrees } from './nodes.ts';
+import { addToStores } from './stores.ts';
 import type { SimState } from './types.ts';
 
 const masks = new WeakMap<SimState, { rev: number; mask: Uint8Array }>();
@@ -29,12 +31,17 @@ export function roadPlan(s: SimState, x0: number, y0: number, x1: number, y1: nu
   return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && !mask[tileIndex(x, y)]);
 }
 
-/** Lays a dragged road (free). Returns how many tiles were added. */
+/** Lays a dragged road (free). Returns how many tiles were added. M5: trees on it are cleared for their wood. */
 export function buildRoad(s: SimState, x0: number, y0: number, x1: number, y1: number): number {
   const plan = roadPlan(s, x0, y0, x1, y1);
   if (!plan.length) return 0;
   const set = new Set(s.roads);
-  for (const [x, y] of plan) set.add(tileIndex(x, y));
+  let wood = 0;
+  for (const [x, y] of plan) {
+    set.add(tileIndex(x, y));
+    wood += clearTrees(s, x, y, 1, 1);
+  }
+  addToStores(s, 'wood', wood);
   s.roads = [...set].sort((a, b) => a - b);
   s.roadRev++;
   return plan.length;
