@@ -47,9 +47,10 @@ export const CAST: QuaterniusBake[] = [
 const GENERAL_SHIELD = { field: [128, 20, 26] as RGB, cross: [214, 170, 70] as RGB };
 CAST.push(
   { name: 'general', skeleton: RANGER, parts: [], body: 'general', gear: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l', colours: GENERAL_SHIELD }] },
-  // Weapons rework (owner: "only carry the shield with the sword not the axe", "hold the bow in his
-  // right hand"): the axe goes without the shield, and the bow rides the right fist (he draws
-  // with the left, so the quiver's arrows show at his left shoulder).
+  // Weapons rework (owner: "only carry the shield with the sword not the axe"; round 3: "you should
+  // be holding the bow with your left hand but pulling it back with your right"): the axe goes
+  // without the shield, and the bow rides the left fist (he draws with the right, so the quiver's
+  // arrows show at his right shoulder).
   { name: 'general-axe', skeleton: RANGER, parts: [], body: 'general', gear: [{ kind: 'axe', joint: 'hand_r' }], carryAim: 10 },
-  { name: 'general-bow', skeleton: RANGER, parts: [], body: 'general', quiver: true, gear: [{ kind: 'bow', joint: 'hand_r' }], carryAim: 70 },
+  { name: 'general-bow', skeleton: RANGER, parts: [], body: 'general', quiver: true, gear: [{ kind: 'bow', joint: 'hand_l' }] },
 );

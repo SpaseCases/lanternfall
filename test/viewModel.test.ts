@@ -1,5 +1,5 @@
 // General weapons rework: the first-person arms (src/render/general/viewModel.ts), posed through
-// their own update() in Node. The owner asked for the bow in the right hand, the shield only with
+// their own update() in Node. The owner asked for the bow in the left hand (drawn with the right), the shield only with
 // the sword, a sword stroke that never goes through the shield, and better grips on all three.
 
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
-import { createViewModel, UPPER, WRIST } from '../src/render/general/viewModel.ts';
+import { createViewModel, TWIST, UPPER, WRIST } from '../src/render/general/viewModel.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -74,7 +74,7 @@ function crosses(a: THREE.Mesh, b: THREE.Mesh): boolean {
   return edgesThrough(A, B) || edgesThrough(B, A);
 }
 
-test('view model: the shield is out with the sword only; the axe takes both hands; the bow is in the right hand', () => {
+test('view model: the shield is out with the sword only; the axe takes both hands; the bow is in the left hand, drawn with the right', () => {
   const sword = settled('sword');
   assert.ok(shown(byName(sword, 'shield')));
   const axe = settled('axe');
@@ -88,8 +88,10 @@ test('view model: the shield is out with the sword only; the axe takes both hand
   assert.ok(!shown(byName(bow, 'shield')));
   const bowAt = new THREE.Vector3().setFromMatrixPosition(byName(bow, 'bow').matrixWorld);
   const fistAt = new THREE.Vector3().setFromMatrixPosition(byName(bow, 'fist-bow').matrixWorld);
-  assert.ok(bowAt.x > 0.05, 'bow right of centre');
-  assert.ok(fistAt.distanceTo(bowAt) < 1e-6, 'bow in the right fist');
+  assert.ok(bowAt.x < -0.05, 'bow left of centre');
+  assert.ok(fistAt.distanceTo(bowAt) < 1e-6, 'bow in the left fist');
+  assert.ok(byName(bow, 'fist-bow').parent === byName(bow, 'fist-shield').parent, 'the bow fist is the left hand');
+  assert.ok(byName(bow, 'fist-draw').parent === byName(bow, 'fist-sword').parent, 'the drawing fist is the right hand');
 });
 
 test('view model: no sword stroke goes through the shield, either combo, any frame; nor at guard', () => {
@@ -152,15 +154,15 @@ const PAIRS: Record<'sword' | 'axe' | 'bow', [string, string][]> = {
   sword: [['sword', 'arm-r'], ['sword', 'arm-l'], ['sword', 'upper-r'], ['sword', 'upper-l'], ['sword', 'elbow-r'], ['sword', 'elbow-l'], ['sword', 'fist-shield'], ['fist-sword', 'shield'], ['arm-r', 'shield'], ['arm-r', 'arm-l'], ['shield', 'elbow-r']],
   axe: [['axe', 'arm-r'], ['axe', 'arm-l'], ['axe', 'upper-r'], ['axe', 'upper-l'], ['axe', 'elbow-r'], ['axe', 'elbow-l'], ['arm-r', 'arm-l'], ['arm-r', 'upper-l'], ['arm-l', 'upper-r'], ['fist-axe', 'fist-axe-left'], ['fist-axe', 'arm-l'], ['fist-axe-left', 'arm-r'], ['elbow-r', 'elbow-l']],
   bow: [
-    ['bow', 'arm-r'], ['bow', 'arm-l'], ['bow', 'upper-l'], ['bow', 'elbow-r'], ['bow', 'elbow-l'], ['bow', 'fist-draw'], ['bow-grip', 'fist-draw'],
-    ['arrow', 'bow'], ['arrow', 'fist-bow'], ['arrow', 'fist-draw'], ['arrow', 'arm-r'], ['arrow', 'arm-l'], ['arrow', 'elbow-l'],
-    ['string-top', 'arm-r'], ['string-bottom', 'arm-r'], ['string-top', 'arm-l'], ['string-bottom', 'arm-l'], ['string-bottom', 'elbow-r'],
+    ['bow', 'arm-r'], ['bow', 'arm-l'], ['bow', 'upper-r'], ['bow', 'elbow-r'], ['bow', 'elbow-l'], ['bow', 'fist-draw'], ['bow-grip', 'fist-draw'],
+    ['arrow', 'bow'], ['arrow', 'fist-bow'], ['arrow', 'fist-draw'], ['arrow', 'arm-r'], ['arrow', 'arm-l'], ['arrow', 'elbow-r'],
+    ['string-top', 'arm-r'], ['string-bottom', 'arm-r'], ['string-top', 'arm-l'], ['string-bottom', 'arm-l'], ['string-bottom', 'elbow-l'],
     ['string-top', 'fist-bow'], ['string-bottom', 'fist-bow'], ['string-top', 'fist-draw'], ['string-bottom', 'fist-draw'],
-    ['arm-r', 'arm-l'], ['fist-draw', 'arm-r'],
+    ['arm-r', 'arm-l'], ['fist-draw', 'arm-l'],
     ...[0, 1, 2].flatMap((k) => [['string-top', `draw-finger-${k}`], ['string-bottom', `draw-finger-${k}`], ['arrow', `draw-finger-${k}`]] as [string, string][]),
   ],
 };
-const HANDS = { sword: ['fist-sword', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-bow', 'fist-draw'] } as const;
+const HANDS = { sword: ['fist-sword', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-draw', 'fist-bow'] } as const;
 
 /** The wrist: the forearm's direction in the hand's space, as bend toward the back or palm (flex)
  * and toward the little finger (tilt, + down) or the thumb (-). */
@@ -171,6 +173,56 @@ function wrist(vm: VM, side: 'r' | 'l', fist: string): { flex: number; tilt: num
   d.applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
   const sx = side === 'l' ? -d.x : d.x;
   return { flex: Math.atan2(sx, d.z), tilt: Math.atan2(-d.y, Math.hypot(d.x, d.z)) };
+}
+
+/**
+ * Round 3: the forearm's turn (pronation +, supination -) from the elbow's plane, as the angle of
+ * the back of the hand round the forearm, and how much it counts (a straight arm has no plane).
+ */
+function forearmTurn(vm: VM, side: 'r' | 'l', fist: string): { tw: number; k: number } {
+  const sg = side === 'l' ? -1 : 1;
+  const f = new THREE.Vector3(0, 0, 1).transformDirection(byName(vm, `arm-${side}`).matrixWorld);
+  const s = new THREE.Vector3(0, 0, 1).transformDirection(byName(vm, `upper-${side}`).matrixWorld);
+  const n = new THREE.Vector3().crossVectors(s, f).multiplyScalar(sg);
+  n.addScaledVector(f, -n.dot(f));
+  const k = Math.min(1, n.length() / 0.5);
+  n.normalize();
+  const back = new THREE.Vector3(sg, 0, 0).applyQuaternion(byName(vm, fist).parent!.getWorldQuaternion(new THREE.Quaternion()));
+  back.addScaledVector(f, -back.dot(f)).normalize();
+  let tw = Math.acos(THREE.MathUtils.clamp(back.dot(n), -1, 1));
+  if (new THREE.Vector3().crossVectors(n, back).dot(f) * sg < 0) tw = -tw;
+  return { tw, k };
+}
+/** Which arms the forearm-turn check covers (the axe's chop was approved as it is, so it is left out). */
+const TURN_CHECKED = { sword: ['r', 'l'], axe: [], bow: ['r', 'l'] } as const;
+
+/** The camera's near plane and view (16:10, 72° tall): a piece cut by the near plane in view shows as a squashed stump. */
+const NEAR = 0.3;
+const TAN_Y = Math.tan((36 * Math.PI) / 180);
+const TAN_X = TAN_Y * 1.6;
+/** The first piece that the near plane cuts well inside the view (not at its very edge), if any. */
+function cutByNear(vm: VM): string | null {
+  let hit: string | null = null;
+  vm.group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (hit || !m.isMesh || !shown(m)) return;
+    for (const t of tris(m)) {
+      const pts = [t.a, t.b, t.c];
+      for (let i = 0; i < 3; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % 3]!;
+        if ((a.z + NEAR) * (b.z + NEAR) >= 0) continue;
+        const u = (-NEAR - a.z) / (b.z - a.z);
+        const x = a.x + (b.x - a.x) * u;
+        const y = a.y + (b.y - a.y) * u;
+        if (Math.abs(x) < 0.9 * TAN_X * NEAR && Math.abs(y) < 0.9 * TAN_Y * NEAR) {
+          hit = `${m.name || m.parent?.name || 'a piece'} (${Math.round((100 * x) / (TAN_X * NEAR))}% of the way right, ${Math.round((100 * y) / (TAN_Y * NEAR))}% up from the middle)`;
+          return;
+        }
+      }
+    }
+  });
+  return hit;
 }
 
 /** Checks one frame: no listed pair crossing, both wrists inside their limits, the upper arms whole. */
@@ -184,11 +236,22 @@ function checkFrame(vm: VM, w: 'sword' | 'axe' | 'bow', label: string): void {
     assert.ok(tilt <= WRIST.down + eps && -tilt <= WRIST.up + eps, `${label}: ${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
     // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
     assert.ok(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08, `${label}: ${side} upper arm stretched`);
+    // Round 3: the forearm can only turn so far palm down or palm up.
+    if ((TURN_CHECKED[w] as readonly string[]).includes(side)) {
+      const { tw, k } = forearmTurn(vm, side, fist);
+      const over = k * Math.max(0, tw - TWIST.pro, -TWIST.sup - tw);
+      assert.ok(over < 0.03, `${label}: ${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
+    }
+  }
+  // Round 3: nothing sliced by the near plane where it shows.
+  if (w !== 'axe') {
+    const cut = cutByNear(vm);
+    assert.ok(!cut, `${label}: ${cut} cut by the near plane in view`);
   }
 }
 
 for (const w of ['sword', 'axe'] as const) {
-  test(`view model: ${w} strokes, every 0.1 tick standing and walking: no clipping, wrists in their limits, the edge leading the cut`, () => {
+  test(`view model: ${w} strokes, every 0.1 tick standing and walking: no clipping, wrists in their limits, the edge leading the cut${w === 'sword' ? ', no snaps, the strike in view' : ''}`, () => {
     for (const combo of [0, 1]) {
       const total = MELEE[w].total[combo]!;
       const wu = MELEE[w].windup[combo]!;
@@ -197,6 +260,7 @@ for (const w of ['sword', 'axe'] as const) {
       // The blade's tip, in the weapon's space; the edge faces the weapon's -Z (the sword's either way).
       const tipAt = new THREE.Vector3(0, w === 'sword' ? 0.8 : 0.4, w === 'sword' ? 0 : -0.15);
       let prev: THREE.Vector3 | null = null;
+      let prevQ: THREE.Quaternion | null = null;
       for (const move of [0, 0.07])
         for (let t = 0; t <= total; t += 0.1) {
           vm.update(general({ weapon: w, swing: Math.floor(t), combo }), t, 1 / 60, move, false);
@@ -213,6 +277,23 @@ for (const w of ['sword', 'axe'] as const) {
             assert.ok(lead > 0.7, `${label}: the edge is ${Math.round((Math.acos(Math.min(1, lead)) * 180) / Math.PI)}° off the cut`);
           }
           prev = move === 0 ? tip : null;
+          if (w === 'sword' && move === 0) {
+            // Round 3: the fist never spins about the blade from one frame to the next (a snap
+            // reads as a broken wrist), and through the strike the fist and the blade stay in view.
+            const q = byName(vm, 'fist-sword').parent!.getWorldQuaternion(new THREE.Quaternion());
+            const y = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+            if (prevQ) {
+              const was = new THREE.Vector3(0, 0, 1).applyQuaternion(prevQ).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0).applyQuaternion(prevQ), y));
+              const roll = was.angleTo(new THREE.Vector3(0, 0, 1).applyQuaternion(q));
+              assert.ok(roll < 0.21, `${label}: the fist rolled ${Math.round((roll * 180) / Math.PI)}° about the blade in 0.1 tick`);
+            }
+            prevQ = q;
+            if ([wu + 0.5, wu + 1, wu + 1.5].some((k) => Math.abs(t - k) < 0.05))
+              for (const [what, at] of [['fist', new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-sword').matrixWorld)], ['blade', new THREE.Vector3(0, 0.45, 0).applyMatrix4(weapon.matrixWorld)]] as const) {
+                const off = Math.max(Math.abs(at.x / (-at.z * TAN_X)), Math.abs(at.y / (-at.z * TAN_Y)));
+                assert.ok(at.z < -NEAR && off < 0.85, `${label}: the ${what} is out of view in the strike`);
+              }
+          }
         }
     }
     // Raising the guard (the shield, or the axe's haft across the body).

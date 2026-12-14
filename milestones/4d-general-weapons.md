@@ -74,6 +74,38 @@ are litterly holding the axe sidewase, and idek what is happening in the 4th pho
   outside view at full draw.
 - Third person unchanged this round (no re-bake).
 
+## Round 3 (Dec 14, after Case's second review)
+Case: "Still needs work on the 3 and 4th sword frame. The wrist can't rotate like that. The axe is
+good. The bow needs work, it's rotating too kick to the right and the right hand is getting
+squished, there is also clipping in the third photo". Then: "Wait you should be holding the bow
+with your left hand but pulling it back with your right. Also work on the arrow itself".
+- **Axe:** approved, unchanged (its chop still turns the forearm past the new limit at the strike,
+  so the axe is left out of that check on purpose).
+- **Sword arm, posed like a real arm** (`swordArm`, `swordFist`): shoulder, elbow (pole per key,
+  `SWORD_POLE`), the forearm's turn (`SWORD_TWIST`, kept inside `TWIST`: 80° palm down, 85° palm
+  up), then the wrist bends toward the blade only as far as `WRIST` allows. Round 2's frames 3 and
+  4 had the forearm turned +154° and −123°; now the whole of both strokes stays between −83° and
+  +66°, and the fist never spins more than 12° about the blade in a 0.1-tick frame. Stroke keys
+  retuned by search (tools were scratch, not kept): no clipping, edge within 45° of the cut, the
+  fist and blade in view through the strike, nothing cut by the camera's near plane.
+- **Bow, swapped:** the left fist holds the bow, the right hand draws (every bow pose mirrored:
+  `BOW_AT`, `BOW_LOW`, `ANCHOR`, `DRAW_REST`, `ARROW_REST` on the bow's left, `BOW_POLE.bow/draw`).
+  Kept from the round-3 fixes: the bow nearly upright (3° cant, was 13°), aimed from the anchor
+  through the fist; a low-ready pose between shots with the bow turned so both fists show; the
+  bow arm lower so its upper arm is no longer cut by the near plane (the "squished" hand); the
+  drawing hand anchors just in front of the near plane, at the bottom right of the view.
+- **Arrow rebuilt:** forked nock, round shaft (6 sides, 1 cm), three swept vanes (a red cock
+  feather out to the left, away from the bow, two white), red wraps at each end of the fletching,
+  an iron socket and a flat steel broadhead. `weapon-preview --only=arrow` renders it alone.
+- **Third person:** `general-bow` back to the bow in the left fist (as before the rework, no carry
+  aim); the quiver moved so its arrows show over his right shoulder. Re-baked;
+  `frames-f3378113c3.bin` (round 2's right-hand bow carry) is gone.
+- **New per-frame checks** (`test/viewModel.test.ts`): the forearm's turn inside `TWIST` (sword
+  and bow arms); no piece sliced by the near plane inside 90% of the view (sword and bow); the
+  sword fist's roll per 0.1 tick under 12°; at three points in each strike the fist and the
+  blade's middle inside 85% of the view; the bow in the left hand, drawn with the right. With
+  round 2's code the turn and near-plane checks fail on exactly what Case flagged.
+
 ## Left for the PC
 - In the browser (preview build): take the general (F), try 1 2 3, swing both combos with the
   sword and the axe, block with each, draw and loose the bow. Does it read right at Neo size?

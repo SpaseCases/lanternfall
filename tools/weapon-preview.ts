@@ -5,7 +5,7 @@
 // public/units/general*.bin files skinned like the GPU does. It shows shapes, grips and overlaps;
 // it is not the game's look (no pixel pass, sky, shadows or tone mapping).
 //
-//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|grips|third]
+//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|grips|arrow|third]
 //
 // Writes one sheet per weapon (first person: rest, block or draw, then the swing's frames) and
 // third-person sheets (idle and the swing, front and side). Contact sheets read left to right.
@@ -149,7 +149,7 @@ export function drawObject(cv: Canvas, v: View, root: THREE.Object3D): void {
 }
 
 /** Linear → sRGB bytes, 2× box downsample. */
-function toBytes(cv: Canvas, ss: number): { w: number; h: number; px: Uint8Array } {
+export function toBytes(cv: Canvas, ss: number): { w: number; h: number; px: Uint8Array } {
   const w = cv.w / ss;
   const h = cv.h / ss;
   const px = new Uint8Array(w * h * 3);
@@ -219,10 +219,10 @@ export function fakeGeneral(over: Partial<General>): General {
   return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over } as unknown as General;
 }
 
-const W = 480;
-const H = 300;
-const SS = 2;
-const FP_VIEW: View = { view: new THREE.Matrix4(), fov: 72, near: 0.3 };
+export const W = 480;
+export const H = 300;
+export const SS = 2;
+export const FP_VIEW: View = { view: new THREE.Matrix4(), fov: 72, near: 0.3 };
 
 /** First-person frames for one weapon, each settled from rest so eases have finished. */
 export function firstPersonFrames(create: typeof createViewModel, weapon: 'sword' | 'axe' | 'bow'): { w: number; h: number; px: Uint8Array }[] {
@@ -295,11 +295,38 @@ export function gripFrames(create: typeof createViewModel): { w: number; h: numb
     { g: { weapon: 'sword' }, fists: ['fist-sword'], from: [0.55, 0.25, -0.8] },
     { g: { weapon: 'sword' }, fists: ['fist-shield'], from: [-0.8, 0.2, 0.55] },
     { g: { weapon: 'axe' }, fists: ['fist-axe', 'fist-axe-left'], from: [0.85, 0.2, -0.5] },
-    { g: { weapon: 'bow' }, fists: ['fist-bow'], from: [0.6, 0.2, -0.78] },
-    { g: { weapon: 'bow', draw: BOW.fullDraw }, fists: ['fist-draw'], from: [-0.75, 0.25, -0.6] },
+    { g: { weapon: 'bow' }, fists: ['fist-bow'], from: [-0.6, 0.2, -0.78] },
+    { g: { weapon: 'bow', draw: BOW.fullDraw }, fists: ['fist-draw'], from: [0.75, 0.25, -0.6] },
     { g: { weapon: 'sword' }, fists: ['fist-sword'], from: [-0.35, 0.3, -0.9] },
   ];
   return shots.map((s) => outsideShot(create, s.g, s.fists, s.from, s.fists.length > 1 ? 0.55 : 0.42, 30));
+}
+
+/**
+ * Round 3: the arrow on its own, lying along -Z from its nock: the whole arrow from the side, then
+ * close on the nock and fletching, and on the head, each from a little above.
+ */
+export function arrowFrames(create: typeof createViewModel): { w: number; h: number; px: Uint8Array }[] {
+  const vm = create();
+  const arrow = (vm.group.getObjectByName('arrow') as THREE.Mesh).clone();
+  arrow.position.set(0, 0, 0);
+  arrow.quaternion.identity();
+  arrow.visible = true;
+  const root = new THREE.Group().add(arrow);
+  root.updateMatrixWorld(true);
+  const shots: { at: [number, number, number]; from: [number, number, number]; dist: number; fov: number }[] = [
+    { at: [0, 0, -0.41], from: [-1, 0.3, 0.02], dist: 0.6, fov: 60 },
+    { at: [0, 0, -0.08], from: [-0.8, 0.45, 0.35], dist: 0.24, fov: 45 },
+    { at: [0, 0, -0.78], from: [0.8, 0.5, -0.3], dist: 0.16, fov: 45 },
+  ];
+  return shots.map((s) => {
+    const at = new THREE.Vector3(...s.at);
+    const eye = new THREE.Vector3(...s.from).normalize().multiplyScalar(s.dist).add(at);
+    const look = new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye);
+    const cv = new Canvas(W * SS, H * SS);
+    drawObject(cv, { view: look.invert(), fov: s.fov, near: 0.01 }, root);
+    return toBytes(cv, SS);
+  });
 }
 
 // ---------- third person ----------
@@ -416,6 +443,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const s = sheet(gripFrames(createViewModel), 3);
     writePng(path.join(out, 'fp-grips.png'), s.w, s.h, s.px);
     console.log('fp-grips.png');
+  }
+  if (!only || only === 'arrow') {
+    const s = sheet(arrowFrames(createViewModel), 3);
+    writePng(path.join(out, 'fp-arrow.png'), s.w, s.h, s.px);
+    console.log('fp-arrow.png');
   }
   if (!only || only === 'third')
     for (const n of ['general', 'general-axe', 'general-bow']) {
