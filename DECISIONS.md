@@ -123,3 +123,11 @@ Owner's answers: a look of his own, built with three.js; simple melee plus stami
 - **Builders and a free-hands reserve:** sites are inert until built, and 2 villagers stay off jobs by default so a town never stalls with every hand at a farm.
 - **Carts are drawn, not simulated:** a villager carrying 8 or more pulls a cart. No new unit kind or save field; raiders can't target carts yet.
 - **Raid balance kept as it was:** the test and siege towns clear deposits in their rings and finish all buildings, and node placement draws no `s.rng`, so every raid seed plays out the same as before.
+
+## 2026-12-14 · 4c (Duet): one set of character files, shared Float16 frames, higher carry
+The owner's answers to 4b's open questions.
+- **The voxel look draws the low-poly people** ("too voxeled"): 5 cm cubes couldn't show handles or poses in a moving crowd. Only the world (buildings, trees, ground) stays voxel. The `-voxel.bin` files are gone (about 6.3 MB); `voxelize()` stays in `crowdFile.ts` for later.
+- **Weapons carried 30° below level (raiders, knights) and 40° (villagers)**, not 45°/50°: 45° read as dangling. Raising the weapon turned the fist's knuckles about 1.2 cm into the thigh in idle, so in idle the right upper arm turns 4° out (the fist hangs ~1.3 cm further from the thigh). The general is unchanged.
+- **Bone frames in shared files:** every crowd file repeated 286 KB of frames, but most characters share them (same skeleton, clips and carry). Each unique block is written once as `frames-<hash>.bin`, and the header names it. 5 unique blocks for 16 characters.
+- **Frames stored as Float16:** halves each frames file. Worst vertex movement against Float32 is 1.6 mm over every frame of every character, below a pixel at any zoom the game uses. WebGL2 samples RGBA16F with `texelFetch`, so the shader is unchanged. `--float` bakes Float32 if a device ever needs it.
+- **Only reavers and scouts carry torches** (the bodies baked with one); a brute or chief keeps his own body at night and carries none, instead of turning into a reaver. Torch-bearers drop from about 33% to about 23% of raiders.

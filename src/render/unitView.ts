@@ -11,13 +11,16 @@ import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
+import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
 import { treeSpot } from '../sim/nodes.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
 export interface Extra {
+  /** A body, or a role ('raider', 'knight', 'villager': a mix of its bodies picked by index) unless `exact`. */
   kind: Char;
+  exact?: boolean;
   x: number;
   z: number;
   yaw: number;
@@ -29,6 +32,7 @@ export interface UnitView {
   beforeStep(state: SimState): void;
   /** animTime: seconds of animation (render clock times game speed). */
   update(state: SimState, alpha: number, daylight: number, animTime: number): void;
+  /** 4c: every look draws the low-poly people (the voxel look keeps only the world as voxels). */
   setKit(kit: Kit): Promise<void>;
   extras: Extra[];
   /** Whether crowds cast shadows (M3 measurement). */
@@ -44,7 +48,16 @@ export interface UnitView {
   motion: Motion;
 }
 
-const CHARS = ['knight', 'raider', 'raider-torch', 'villager', 'general', 'general-axe', 'general-bow'] as const;
+// 4b part 2: the code-built cast, several bodies per role (src/render/castLooks.ts picks one per unit).
+const CHARS = [
+  'raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-torch', 'raider-scout-torch',
+  'knight', 'knight-sergeant', 'knight-captain',
+  'villager', 'villager-woman', 'villager-old', 'villager-girl',
+  'general', 'general-axe', 'general-bow',
+] as const;
+/** Bodies every kit must have; the others fall back to their role's first body until baked. */
+const REQUIRED = new Set<string>(['raider', 'knight', 'villager', 'general', 'general-axe', 'general-bow']);
+const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 export type Char = (typeof CHARS)[number];
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
@@ -55,7 +68,10 @@ const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' 
  * --only=raider-torch` prints it: copy the printed value here after a bake.
  * (Estimate from the pinned-arm directions until the first bake.)
  */
-const TORCH_TIP = new THREE.Vector3(-0.32, 2.0, 0.33);
+const TORCH_TIP: Partial<Record<string, THREE.Vector3>> = {
+  'raider-torch': new THREE.Vector3(0.211, 1.553, 0.234),
+  'raider-scout-torch': new THREE.Vector3(0.211, 1.553, 0.234),
+};
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -78,6 +94,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   let lastSwing = -1;
   /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
   let torchModel = false;
+  const tint: number[] = [0, 0, 0, 0];
+  const size = new THREE.Vector3();
+  /** The body to draw: the wanted one if its file loaded, else the role's first body. */
+  const have = (ch: string): Char => (crowds.has(ch as Char) ? (ch as Char) : ((ch.startsWith('raider') ? 'raider' : ch.startsWith('knight') ? 'knight' : ch.startsWith('villager') ? 'villager' : ch) as Char));
+  /** Compose a unit's matrix with its body's render-only size. */
+  const place = (ch: string): void => {
+    const k = BODY_SCALE[ch] ?? 1;
+    m.compose(pos, q, size.set(k, k, k));
+  };
   const torchPoints: THREE.Vector3[] = [];
   let shadows = true;
   const extras: Extra[] = [];
@@ -99,10 +124,40 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const dir = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1);
 
-  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, rate = 1): void => {
+  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, rate = 1, tints?: number[]): void => {
     const c = crowds.get(ch);
     if (!c || counts[ch] >= CAP) return;
-    c.set(counts[ch]++, m4, clip, start, loop, rate);
+    c.set(counts[ch]++, m4, clip, start, loop, rate, tints);
+  };
+  let loading: Promise<void> | null = null;
+  /** Loads every character file (4c: the same files in every look) and makes its crowd. */
+  const loadCast = async (): Promise<void> => {
+    const base = import.meta.env.BASE_URL;
+    const datas = await Promise.all(
+      CHARS.map(async (ch) => {
+        const url = `${base}units/${ch}.bin`;
+        let d = cache.get(url);
+        if (!d) {
+          try {
+            d = await loadCrowd(url);
+          } catch (err) {
+            if (REQUIRED.has(ch)) throw err;
+            return null; // not baked yet
+          }
+          cache.set(url, d);
+        }
+        return d;
+      }),
+    );
+    torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
+    CHARS.forEach((ch, i) => {
+      crowds.get(ch)?.dispose();
+      crowds.delete(ch);
+      const d = datas[i];
+      if (!d) return;
+      crowds.set(ch, createCrowd(scene, d, CAP, true));
+      crowds.get(ch)!.mesh.castShadow = shadows;
+    });
   };
   const motion = createMotion();
   const byId = new Map<number, Building>();
@@ -132,33 +187,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const ch of CHARS) n += (crowds.get(ch)?.data.triangles ?? 0) * counts[ch];
       return n;
     },
-    async setKit(kit) {
-      const base = import.meta.env.BASE_URL;
-      const datas = await Promise.all(
-        CHARS.map(async (ch) => {
-          const url = `${base}units/${ch}${kit === 'voxel' ? '-voxel' : ''}.bin`;
-          let d = cache.get(url);
-          if (!d) {
-            try {
-              d = await loadCrowd(url);
-            } catch (err) {
-              if (ch !== 'raider-torch') throw err;
-              return null; // not baked yet
-            }
-            cache.set(url, d);
-          }
-          return d;
-        }),
-      );
-      torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
-      CHARS.forEach((ch, i) => {
-        crowds.get(ch)?.dispose();
-        crowds.delete(ch);
-        const d = datas[i];
-        if (!d) return;
-        crowds.set(ch, createCrowd(scene, d, CAP, true));
-        crowds.get(ch)!.mesh.castShadow = shadows;
+    setKit(_kit) {
+      // 4c (owner: the voxel people were "too voxeled"): one set of character files for every
+      // look, so they load once and a look change keeps the crowds as they are.
+      loading ??= loadCast().catch((err: unknown) => {
+        loading = null;
+        throw err;
       });
+      return loading;
     },
     beforeStep(state) {
       motion.tick(state);
@@ -259,17 +295,27 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (gen) {
           put(GENERAL_CHAR[gen.weapon], m, b.clip, b.start, b.loop, b.rate);
         } else if (u.kind === 'villager') {
-          put('villager', m, b.clip, b.start, b.loop, b.rate);
+          const body = have(bodyFor('villager', u.id));
+          // The cart and load sit on the unit's own spot, before its body's size goes in the matrix.
           if (u.carry > 0 && !carts.add(m, u.carry)) loads.setMatrixAt(nl++, m);
+          place(body);
+          put(body, m, b.clip, b.start, b.loop, b.rate, tintFor(body, u.id, tint));
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           rams.setMatrixAt(nm++, m);
         } else {
-          const bearer = torchesOn && u.id % 3 === 0;
-          put(bearer && torchModel ? 'raider-torch' : 'raider', m, b.clip, b.start, b.loop, b.rate);
+          // 4c: only bodies baked with a torch version (reaver, scout) carry one at night; a brute
+          // or chief keeps his own body and goes without (before, he switched to the reaver's).
+          let body = have(bodyFor('raider', u.id));
+          const torchBody = TORCH_BODY[body];
+          const bearer = torchesOn && u.id % 3 === 0 && torchBody !== undefined && (!torchModel || crowds.has(torchBody as Char));
+          if (bearer && torchModel) body = torchBody as Char;
+          place(body);
+          put(body, m, b.clip, b.start, b.loop, b.rate, tintFor(body.replace(/-torch$/, ''), u.id, tint));
           if (bearer && torchModel) {
-            // The glow sits at the baked torch's flame tip.
-            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
+            // The glow sits at the baked torch's flame tip (times the body's size).
+            const k = BODY_SCALE[body] ?? 1;
+            (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP[body]!).multiplyScalar(k).applyQuaternion(q)).add(pos);
           } else if (bearer) {
             pos.set(x - Math.cos(yaw) * 0.38, bob + 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);
@@ -296,10 +342,13 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       extras.forEach((ex, i) => {
         q.setFromEuler(e.set(0, ex.yaw, 0));
         pos.set(ex.x, groundAt(ex.x, ex.z), ex.z);
-        m.compose(pos, q, one);
-        put(ex.kind, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(i + 7919), ex.clip !== 'death');
+        const id = i + 7919;
+        const body = have(!ex.exact && ROLES.has(ex.kind) ? bodyFor(ex.kind as Role, id) : ex.kind);
+        place(body);
+        put(body, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(id), ex.clip !== 'death', 1, tintFor(body.replace(/-torch$/, ''), id, tint));
         // Line-up checks: a torch-bearer extra glows at its tip at night, like a raid's.
-        if (ex.kind === 'raider-torch' && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
+        const tipAt = TORCH_TIP[body];
+        if (tipAt && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(tipAt).multiplyScalar(BODY_SCALE[body] ?? 1).applyQuaternion(q)).add(pos);
       });
       for (const ch of CHARS) {
         const c = crowds.get(ch);
