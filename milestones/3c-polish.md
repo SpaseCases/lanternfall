@@ -148,3 +148,13 @@ Owner: "Make the houses and walls look better", "Also make sure the trees have v
 **Screenshots:** `/mnt/project-files/lanternfall/m3c-screens/round3/` (outside the repo): before and after for houses and walls, a south wall close-up, one per season, autumn and winter close, and a close and a mid nature shot.
 
 **Left for the PC:** the bench on the preview build (4× CPU, 1280×800, pixel ratio 2) with the cut list above if it's over; a look at the houses and walls in first person; whether the wind sway reads as wind or as wobble in the pixel look.
+
+
+## PC to-do after the merge (PR 2 merged to main 2026-12-14)
+Rounds 1 to 3 were built and checked in the cloud only. On the PC, after `git pull` on main:
+1. **Torch bake:** `node tools/bake-characters.ts --only=raider` with the Quaternius packs to make `raider-torch.bin`, then set `TORCH_TIP` and check the arm and line-up.
+2. **Speed test with the new detail:** `npm run build`, `npm run preview`, Chrome at 4× CPU, 1280×800, pixel ratio 2; `tools/crowd-bench.js` (pixel-fine at 500 / 1,000 / 2,000) and `stats()` over the test town with the valley forest. Over budget: cut in Round 3's order (grass, flowers, ferns, oak lumps, house extras), then `VALLEY_TREES`, `FAR_TREES`, pixel size.
+3. **First-person look** at the new houses and walls (street camera and the general).
+4. **Breeze check:** does the sway read as wind or as wobble in the pixel look? If wobble, lower the `sway` amounts in `forest.ts` and `ground.ts`.
+5. **Night brightness** under the filmic curve; the 4 shots into `milestones/3c-shots/`, screenshot QA, `make-picker`.
+6. **Owner playtests** for rounds 1 to 3: pixel size and torches; the valley, roads (key 7) and picking on slopes; houses, walls, seasons and nature.
