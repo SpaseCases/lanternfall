@@ -1,0 +1,39 @@
+// Round 4 (owner's ask: a quality setting). Graphics quality trades the small scattered detail
+// for frame time, render-only. High is the full round 3 look; Medium thins the grass and
+// flowers; Low drops grass, flowers, ferns, the forest floor and the breeze, thins the far
+// woods and the town's yard clutter, simplifies oak and birch crowns, and halves the shadow map. Saved with the settings.
+
+export type Quality = 'low' | 'medium' | 'high';
+export const QUALITIES: Quality[] = ['low', 'medium', 'high'];
+
+export interface QualityDef {
+  /** Share of grass tufts and of wildflowers drawn (0..1). */
+  grass: number;
+  flowers: number;
+  /** Ferns at the woods' edges, and the forest floor (fallen logs, branches, mushrooms, mossy rocks). */
+  ferns: boolean;
+  floor: boolean;
+  /** Share of far trees drawn (the woods past the near band). */
+  farTrees: number;
+  /** Share of the town's yard clutter drawn (woodpiles, carts, stalls, gardens, lantern posts). */
+  townProps: number;
+  /** Leaves and grass sway. */
+  wind: boolean;
+  /** Simpler oak and birch crowns (fewer lumps, none faceted). */
+  liteCrowns: boolean;
+  /** Sun shadow map size (px). */
+  shadowMap: number;
+}
+
+export const QUALITY: Record<Quality, QualityDef> = {
+  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024 },
+  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048 },
+  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048 },
+};
+
+/** Medium until the MacBook Neo bench shows High holds 60 fps (then High can be the default). */
+export const DEFAULT_QUALITY: Quality = 'medium';
+
+export function isQuality(v: unknown): v is Quality {
+  return v === 'low' || v === 'medium' || v === 'high';
+}

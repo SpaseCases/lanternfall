@@ -6,6 +6,12 @@
 import type * as THREE from 'three';
 
 const uWind = { value: 0 };
+/** 1 = the breeze, 0 = still (round 4: the Low quality setting). */
+const uWindAmp = { value: 1 };
+
+export function setWindStrength(k: number): void {
+  uWindAmp.value = k;
+}
 
 /** Call once a frame with seconds (render time, never the sim's clock). */
 export function tickWind(seconds: number): void {
@@ -16,8 +22,9 @@ export function tickWind(seconds: number): void {
 export function sway<M extends THREE.Material>(mat: M, amp: number): M {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = uWind;
+    shader.uniforms.uWindAmp = uWindAmp;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <common>', '#include <common>\nuniform float uWind;\nuniform float uWindAmp;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -27,7 +34,7 @@ export function sway<M extends THREE.Material>(mat: M, amp: number): M {
           vec3 ip = vec3(0.0);
         #endif
         float ph = uWind * 1.1 + ip.x * 0.23 + ip.z * 0.19;
-        float k = max(transformed.y, 0.0) * ${amp.toFixed(4)} * (0.75 + 0.25 * sin(uWind * 0.37 + ip.x * 0.05));
+        float k = uWindAmp * max(transformed.y, 0.0) * ${amp.toFixed(4)} * (0.75 + 0.25 * sin(uWind * 0.37 + ip.x * 0.05));
         transformed.x += sin(ph) * k;
         transformed.z += cos(ph * 0.83) * k * 0.6;`,
       );

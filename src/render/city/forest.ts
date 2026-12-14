@@ -15,10 +15,11 @@ import { roadMask } from '../../sim/roads.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
-  birchCrown, birchTrunk, bush, farBirch, fern, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceSnow, spruceTrunk,
+  birchCrown, birchTrunk, branches, bush, fallenLog, farBirch, fern, mossyRock, mushrooms, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceSnow, spruceTrunk,
   stump,
 } from './nature.ts';
 import { sway } from './wind.ts';
+import { QUALITY, type QualityDef } from '../quality.ts';
 import { edgeDistance, forestDensity, rockiness, terrainHeight, valueNoise } from './terrain.ts';
 
 const SPAN = GRID * TILE;
@@ -35,6 +36,15 @@ const VALLEY_ROCKS = 180;
 /** Round 3: ferns (bracken) under the woods' edges, outside and in the valley. */
 const FERNS = 900;
 const VALLEY_FERNS = 300;
+/** Round 4: the forest floor, outside and in the valley's groves (cleared like bushes). */
+const LOGS = 320;
+const VALLEY_LOGS = 90;
+const BRANCHES = 420;
+const VALLEY_BRANCHES = 140;
+const SHROOMS = 260;
+const VALLEY_SHROOMS = 80;
+const MOSSY = 160;
+const VALLEY_MOSSY = 60;
 
 // Round 3 (owner's ask: trees by season). Each crown and bush gets its own colour from its
 // kind's palette for the season, picked by a hash of where it stands: fresh light greens in
@@ -42,7 +52,7 @@ const VALLEY_FERNS = 300;
 // red, gold and brown and birches gold in autumn (a few still green, a few already bare), bare
 // broadleaves and snow on the conifers in winter. Dead snags never change.
 type Palette = readonly (readonly [number, number])[]; // [colour, weight]
-const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern', Record<Season, Palette>> = {
+const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom', Record<Season, Palette>> = {
   pine: { spring: [[0x44683f, 1]], summer: [[0x38573a, 1]], autumn: [[0x3b503b, 1]], winter: [[0x3c5243, 1]] },
   spruce: { spring: [[0x33513f, 1]], summer: [[0x2c463b, 1]], autumn: [[0x2e4539, 1]], winter: [[0x33493f, 1]] },
   oak: {
@@ -71,6 +81,13 @@ const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fe
     autumn: [[0xa2582a, 3], [0xb87434, 2], [0x8d6a36, 1]],
     winter: [[0x6e5440, 3], [0x5e4a3a, 2]],
   },
+  // Mushrooms: browns and tans with the odd red cap; most in autumn, none in winter (hidden).
+  shroom: {
+    spring: [[0xc9b08a, 3], [0x9c7a52, 2]],
+    summer: [[0xc9b08a, 3], [0x9c7a52, 2], [0xb0402e, 1]],
+    autumn: [[0xb98a52, 3], [0x8a5f38, 2], [0xb63a28, 2], [0xd9c49a, 1]],
+    winter: [[0x9c7a52, 1]],
+  },
 };
 /** Autumn: this share of broadleaf crowns has already dropped its leaves (hidden like winter). */
 const AUTUMN_BARE = 0.12;
@@ -93,6 +110,8 @@ type Species = 'pine' | 'spruce' | 'oak' | 'birch' | 'snag';
 export interface Forest {
   setSeason(season: Season): void;
   setKit(kit: Kit): void;
+  /** Round 4: ferns, forest floor and far woods by the quality setting. */
+  setQuality(q: QualityDef): void;
   /** Clears valley trees, bushes and boulders under buildings, roads and worn paths. */
   update(state: SimState, bare: Uint8Array, bareRev: number): void;
   /** Placed: near and far trees outside; bushes; and in the valley, what can be standing. */
@@ -127,6 +146,9 @@ interface ValleyItem {
 }
 
 export function createForest(scene: THREE.Scene): Forest {
+  /** Round 4: simpler oak and birch crowns at Low quality. */
+  let lite = false;
+  let kit: Kit = 'smooth';
   const leafMat = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
   // Round 3: crowns, bushes and ferns sway a little in the wind (vertex shader, no CPU).
   const pineMat = sway(leafMat(), 0.008);
@@ -135,6 +157,7 @@ export function createForest(scene: THREE.Scene): Forest {
   const birchMat = sway(leafMat(), 0.016);
   const bushMat = sway(leafMat(), 0.03);
   const fernMat = sway(leafMat(), 0.09);
+  const shroomMat = leafMat();
   const farPineMat = leafMat();
   const snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f5f8, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -145,9 +168,9 @@ export function createForest(scene: THREE.Scene): Forest {
     [pineTrunk, trunkMat, near, true, 0.3], // 1
     [spruceCrown, spruceMat, near, true, 0.3], // 2
     [spruceTrunk, trunkMat, near, true, 0.3], // 3
-    [oakCrown, oakMat, near, true, 0.3], // 4
+    [() => oakCrown(lite), oakMat, near, true, 0.3], // 4
     [oakTrunk, trunkMat, near, true, 0.3], // 5
-    [birchCrown, birchMat, near, true, 0.3], // 6
+    [() => birchCrown(lite), birchMat, near, true, 0.3], // 6
     [birchTrunk, trunkMat, near, true, 0.25], // 7
     [snag, trunkMat, near, true, 0.3], // 8
     [stump, trunkMat, near, true, 0.3], // 9
@@ -159,9 +182,13 @@ export function createForest(scene: THREE.Scene): Forest {
     [pineSnow, snowMat, near, false, 0.3], // 15: winter only, follows the pine crowns
     [spruceSnow, snowMat, near, false, 0.3], // 16: follows the spruce crowns
     [fern, fernMat, FERNS + VALLEY_FERNS, false, 0.15], // 17
+    [fallenLog, trunkMat, LOGS + VALLEY_LOGS, true, 0.2], // 18
+    [branches, trunkMat, BRANCHES + VALLEY_BRANCHES, false, 0.1], // 19
+    [mushrooms, shroomMat, SHROOMS + VALLEY_SHROOMS, false, 0.08], // 20
+    [() => mossyRock(23), trunkMat, MOSSY + VALLEY_MOSSY, true, 0.18], // 21
   ];
   /** Which palette colours each mesh's instances (crowns, far trees, bushes). */
-  const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern' };
+  const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern', 20: 'shroom' };
   const SNOW: [number, number][] = [[15, 0], [16, 2]];
   const PARTS: Record<Species, number[]> = { pine: [0, 1], spruce: [2, 3], oak: [4, 5], birch: [6, 7], snag: [8] };
   const STUMP = 9;
@@ -169,6 +196,11 @@ export function createForest(scene: THREE.Scene): Forest {
   const BUSH = 13;
   const BOULDER = 14;
   const FERN = 17;
+  const LOG = 18;
+  const TWIGS = 19;
+  const SHROOM = 20;
+  const MOSSY_ROCK = 21;
+  const FLOOR = [LOG, TWIGS, SHROOM, MOSSY_ROCK];
   const meshes = kinds.map(([parts, mat, cap, shadow]) => {
     const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, cap);
     mesh.castShadow = shadow;
@@ -271,6 +303,44 @@ export function createForest(scene: THREE.Scene): Forest {
     put(FERN);
     n++;
   }
+  // Round 4, the forest floor: fallen logs, branches, mushrooms and mossy rocks under the trees.
+  const qTilt = new THREE.Quaternion();
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  /** A fallen log along its yaw, tilted to the slope so neither end floats (into `m`). */
+  const lay = (i: number, x: number, z: number, s: number, salt: number): void => {
+    const yaw = hash2(i, salt) * Math.PI * 2;
+    const half = 1.7 * s;
+    const dx = Math.cos(yaw) * half;
+    const dz = -Math.sin(yaw) * half;
+    const h0 = terrainHeight(x - dx, z - dz);
+    const h1 = terrainHeight(x + dx, z + dz);
+    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
+    qTilt.setFromAxisAngle(zAxis, Math.atan2(h1 - h0, 2 * half));
+    q.multiply(qTilt);
+    m.compose(p.set(x, (h0 + h1) / 2 - 0.06 * s, z), q, sv.set(s, s, s));
+  };
+  /** Where the floor detail goes: under the woods (density), with a little in their edges. */
+  const floorPlace = (k: number, f: number, i: number, x: number, z: number, salt: number): boolean => {
+    if (hash2(i, salt) > (f - 0.25) * 1.4) return false;
+    if (k === LOG) lay(i, x, z, 0.7 + hash2(i, salt + 1) * 0.5, salt + 2);
+    else {
+      const s = k === MOSSY_ROCK ? 0.6 + hash2(i, salt + 1) * 0.8 : 0.8 + hash2(i, salt + 1) * 0.5;
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash2(i, salt + 2) * Math.PI * 2);
+      m.compose(p.set(x, k === MOSSY_ROCK ? seat(x, z, 0.4 * s) + 0.05 : terrainHeight(x, z) - 0.01, z), q, sv.set(s, s * (k === MOSSY_ROCK ? 0.7 + hash2(i, salt + 3) * 0.5 : 1), s));
+    }
+    return true;
+  };
+  const FLOOR_COUNTS: [number, number, number][] = [[LOG, LOGS, 1001], [TWIGS, BRANCHES, 1101], [SHROOM, SHROOMS, 1201], [MOSSY_ROCK, MOSSY, 1301]];
+  for (const [k, cap, salt] of FLOOR_COUNTS) {
+    for (let i = 0, n = 0; n < cap && i < cap * 20; i++) {
+      const [x, z] = ringPoint(i, salt, NEAR_REACH);
+      const d = edgeDistance(x, z);
+      if (d < 2 || d > NEAR_REACH) continue;
+      if (!floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
+      put(k);
+      n++;
+    }
+  }
   /** Outside instances come first in every mesh; valley ones are written after them. */
   const base = meshes.map((mesh) => mesh.count);
   /** The outside instances as placed, so autumn's shrunk crowns can be put back. */
@@ -321,6 +391,15 @@ export function createForest(scene: THREE.Scene): Forest {
     items.push({ parts: [FERN], matrix: m.clone(), tiles: tilesUnder(x, z, 0.5 * s) });
     n++;
   }
+  const VALLEY_FLOOR: [number, number, number][] = [[LOG, VALLEY_LOGS, 1401], [TWIGS, VALLEY_BRANCHES, 1501], [SHROOM, VALLEY_SHROOMS, 1601], [MOSSY_ROCK, VALLEY_MOSSY, 1701]];
+  for (const [k, cap, salt] of VALLEY_FLOOR) {
+    for (let i = 0, n = 0; n < cap && i < cap * 30; i++) {
+      const [x, z] = inValley(i, salt);
+      if (!floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
+      items.push({ parts: [k], matrix: m.clone(), tiles: tilesUnder(x, z, k === LOG ? 1.7 : 0.5) });
+      n++;
+    }
+  }
   for (let i = 0, n = 0; n < VALLEY_ROCKS && i < VALLEY_ROCKS * 40; i++) {
     const [x, z] = inValley(i, 901);
     const rk = rockiness(x, z);
@@ -343,7 +422,9 @@ export function createForest(scene: THREE.Scene): Forest {
       const mesh = meshes[k]!;
       const arr = mesh.instanceMatrix.array;
       const broadleaf = kind === 'oak' || kind === 'birch';
-      for (let i = 0; i < mesh.count; i++) {
+      // Far woods may be thinned by quality: colour all of them, so raising it shows the right colours.
+      const n = k >= 10 && k <= 12 ? Math.max(mesh.count, base[k]!) : mesh.count;
+      for (let i = 0; i < n; i++) {
         const x = arr[i * 16 + 12]!;
         const z = arr[i * 16 + 14]!;
         const h = hash2(Math.round(x * 8) + 7919, Math.round(z * 8) - 104729);
@@ -359,7 +440,7 @@ export function createForest(scene: THREE.Scene): Forest {
     for (const k of [4, 6, 11, 12]) {
       const mesh = meshes[k]!;
       if (season !== 'autumn') continue;
-      for (let i = 0; i < mesh.count; i++) {
+      for (let i = 0, n = k >= 11 ? Math.max(mesh.count, base[k]!) : mesh.count; i < n; i++) {
         mesh.getColorAt(i, col);
         if (col.r === 0 && col.g === 0 && col.b === 0) mesh.setMatrixAt(i, hidden);
       }
@@ -377,6 +458,13 @@ export function createForest(scene: THREE.Scene): Forest {
     }
   };
 
+  let quality: QualityDef = QUALITY.high;
+  /** Far woods thinned by count (they're placed in hash order); ferns, floor and mushrooms by visibility. */
+  const applyQuality = (): void => {
+    for (const k of [10, 11, 12]) meshes[k]!.count = Math.floor(base[k]! * quality.farTrees);
+    meshes[FERN]!.visible = quality.ferns;
+    for (const k of FLOOR) meshes[k]!.visible = quality.floor && (k !== SHROOM || season !== 'winter');
+  };
   const cleared = new Uint8Array(GRID * GRID);
   let lastState: SimState | null = null;
   let lastKey = '';
@@ -391,6 +479,7 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
     recolour();
+    applyQuality();
   };
   layoutValley();
   for (const mesh of meshes) mesh.computeBoundingSphere();
@@ -425,8 +514,21 @@ export function createForest(scene: THREE.Scene): Forest {
       // Leaving autumn puts its shrunk crowns back.
       if (wasAutumn) layoutValley();
       else recolour();
+      applyQuality();
     },
-    setKit(kit) {
+    setQuality(q) {
+      quality = q;
+      if (q.liteCrowns !== lite) {
+        lite = q.liteCrowns;
+        for (const k of [4, 6]) {
+          meshes[k]!.geometry.dispose();
+          meshes[k]!.geometry = buildGeometry(kinds[k]![0](), kit, kinds[k]![4]);
+        }
+      }
+      applyQuality();
+    },
+    setKit(next) {
+      kit = next;
       meshes.forEach((mesh, i) => {
         mesh.geometry.dispose();
         mesh.geometry = buildGeometry(kinds[i]![0](), kit, kinds[i]![4]);

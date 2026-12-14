@@ -8,6 +8,7 @@ import { ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { TOOLS, type Tool } from '../game/buildTool.ts';
+import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', woodcutter: 'Woodcutter', quarry: 'Quarry', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', road: 'Road', demolish: 'Demolish',
@@ -29,6 +30,9 @@ export interface HudHandlers {
   togglePause(): void;
   restart(): void;
   focusRaid(): void;
+  /** Round 4: the settings menu's graphics quality. */
+  setQuality(q: Quality): void;
+  quality(): Quality;
 }
 
 export interface Hud {
@@ -70,6 +74,44 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     speed.appendChild(b);
     speedBtns.push(b);
   }
+
+  // Round 4: a settings button beside the speed buttons opens a small menu (graphics quality).
+  const gear = document.createElement('button');
+  gear.textContent = '⚙';
+  gear.title = 'Settings';
+  gear.className = 'gear';
+  speed.appendChild(gear);
+  const menu = div('panel settings', root);
+  menu.hidden = true;
+  div('settings-title', menu, 'Graphics');
+  const qRow = div('settings-row', menu);
+  const qBtns = new Map<Quality, HTMLButtonElement>();
+  const Q_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+  for (const q of QUALITIES) {
+    const b = document.createElement('button');
+    b.textContent = Q_LABEL[q];
+    b.addEventListener('click', () => {
+      h.setQuality(q);
+      showQuality();
+    });
+    qRow.appendChild(b);
+    qBtns.set(q, b);
+  }
+  const qNote = div('settings-note', menu);
+  const Q_NOTE: Record<Quality, string> = {
+    low: 'Fastest: no grass, flowers, ferns or forest floor; simpler trees that don\'t sway; fewer far trees and yard props.',
+    medium: 'Less grass and fewer flowers than High.',
+    high: 'Everything: full grass, flowers, ferns and the forest floor.',
+  };
+  const showQuality = (): void => {
+    const cur = h.quality();
+    for (const [q, b] of qBtns) b.classList.toggle('on', q === cur);
+    qNote.textContent = Q_NOTE[cur];
+  };
+  gear.addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    showQuality();
+  });
 
   const bar = div('buildbar', root);
   const toolBtns = new Map<Tool, HTMLButtonElement>();

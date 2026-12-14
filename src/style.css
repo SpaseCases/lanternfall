@@ -30,3 +30,9 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .over[hidden] { display: none; }
 .over-title { font-size: 34px; font-weight: 700; color: #ff9a7a; }
 .over-text { max-width: 420px; text-align: center; opacity: 0.9; }
+/* Round 4: the settings menu (graphics quality), under the speed buttons. */
+.settings { position: absolute; top: 84px; right: 10px; pointer-events: auto; white-space: normal; width: 250px; }
+.settings-title { font-weight: 600; margin-bottom: 6px; }
+.settings-row { display: flex; gap: 4px; }
+.settings-row button { flex: 1; }
+.settings-note { font-size: 11px; opacity: 0.75; margin-top: 6px; }
