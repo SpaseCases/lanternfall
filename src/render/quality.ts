@@ -23,12 +23,14 @@ export interface QualityDef {
   liteCrowns: boolean;
   /** Sun shadow map size (px). */
   shadowMap: number;
+  /** Round 5: real point lights at the nearest lanterns and torches at night (the rest get a light pool on the ground). */
+  lights: number;
 }
 
 export const QUALITY: Record<Quality, QualityDef> = {
-  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024 },
-  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048 },
-  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048 },
+  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024, lights: 0 },
+  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6 },
+  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 12 },
 };
 
 /** Medium until the MacBook Neo bench shows High holds 60 fps (then High can be the default). */

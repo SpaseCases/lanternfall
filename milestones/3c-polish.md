@@ -173,3 +173,24 @@ Owner: "Add quality setting. Also add a few more details in the town area itself
 - **Checks:** `npm test`, typecheck and build pass; `headless-raid 6` hashes unchanged (9837464d 37bf344e 4fbc76ff bb7d996b b23236f3 9c397e2b), night run fine, `siege-check 4 40 --quick` all as expected. Shots in the project folder `lanternfall/m3c-screens/round4/`.
 
 **Left for the PC:** the Neo bench at each level (preview build, 4× CPU, 1280×800, pixel ratio 2); if High holds 60 fps make it the default in `quality.ts`, and if Medium doesn't, cut it toward Low (grass first, then the forest floor counts in `forest.ts`). A look at the menu and the yards in first person.
+
+## Round 5 (owner's asks, 2026-12-14, branch `m3c-light-motion`)
+
+Owner: "Make it so the lanterns and torches throw real light and do the troops, villagers, and raiders don't intersect with stuff. Also tune, the animations and speed of the Raiders because it's all messed up right now." Then: "Running animation is too slow and exaggerated, Maybe more like walking if that makes sense. Make sure that raiders and armies alike use tactics." and "Jitter alot".
+
+Everything here is render-only: raid hashes match main exactly (`headless-raid 6` and `3 12 --night`), 45 tests pass, `siege-check 4 40 --quick` 12/12 as expected.
+
+- **Why the run looked wrong:** raiders move at 1.7 m/s but played the jog clip (its feet travel ~3.55 m/s) at full speed: big strides, little ground covered, sliding feet. Measured from the baked clips: Walk_Loop ~0.97 m/s, Jog ~3.55 m/s.
+- **Fix:** `src/render/motion.ts` picks the clip and playback rate from the drawn ground speed (`gait`), so feet match the ground. Raiders now always walk (a brisk walk, rate ~1.75); villagers walk, and jog only above 2.6 m/s on roads. `crowd.ts`'s per-instance `anim.w` is now a playback rate.
+- **Why they jittered** (`tools/jitter-probe.ts`): per tick, 4% of raider moves reversed direction and 4.7% turned over 30°; raiders at a wall drift from the crowd push, so the old code saw them as "moving" and played the run clip in place instead of swinging; facing came from each tick's step, so it snapped about once a second.
+- **Fix:** drawn position eased toward the sim's, velocity from a smoothed average, facing eased (and toward the building or the general while attacking), the wall swing phase-locked to the sim's hit ticks (the axe lands on the hit), and a raider pushed back out of reach waits instead of swinging at air.
+- **No clipping:** each drawn unit carries a small render-only offset that keeps it out of trees, bushes, logs, rocks, yard props, buildings (gates open for villagers and the general) and other units, easing back onto the sim's path. Dev hook `clipCheck()`: in the shots, units at the sim's own spot sat inside something 3–10 times per scene (up to 0.73 m deep); as drawn, 0. The first-person camera uses the same offset.
+- **Light:** `src/render/nightLights.ts`: a fixed pool of real point lights (Low 0, Medium 6, High 12, `QUALITY.lights`) follows the lanterns, lantern posts and raider torches nearest the camera, fading as they hand over; torches flicker. Every other source gets a warm additive pool on the ground, so Low still reads as lit. Lights stay in the scene at zero by day so nothing recompiles at dusk.
+- **Tactics:** owned by M7 (squads) and M8 (raids and siege director); the owner's ask is written into both rows of `GAME_DESIGN.md`. The clump at the gate is the sim, not the drawing: every band's flow field picks the gate as the cheapest way in (siege-check: all layouts lose the gate first). Suggested first steps for M8: gather out of tower range, then split between the gate and the weakest wall stretch; spread along a wall by more than `BREACH_SPREAD`; torch-bearers and archers hang back; the band falls back when it loses half. These change raid outcomes and hashes, so they wait for M8.
+- Shots and strips: `/mnt/project-files/lanternfall/m3c-screens/round5/` (walk and attack before/after as PNG strips and GIFs, night High/Medium/Low, raid torches, gate crowd).
+
+### PC to-do (round 5)
+- Frame time with the lights at night on each quality level (`__lanternfall.nightLights()` shows lights and pools in use); if Medium misses 60, drop it to 4.
+- Does the brisk walk feel right, and is the axe swing on the hit?
+- First person: walk past trees and props and check the camera doesn't snag or jump.
+- Raiders read very dark even in torchlight (dark clothes and the colour steps); say if they should catch more light.
