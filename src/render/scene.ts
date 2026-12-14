@@ -205,7 +205,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     draw(look) {
       renderer.info.reset();
       const def = LOOKS[look];
-      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel);
+      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps);
       renderer.render(scene, camera);
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
       return s.x * s.y;
