@@ -59,7 +59,7 @@ Baseline on the part-1 cast (before part 2): raider idle/walk 0, jog 15 (axe →
 - **Raider hood** (owner, mid-session: "work on the hood of the raider, its pretty bad right now"): rebuilt as a lofted cowl (12 profile rows crown → collar, face opening, rolled rim, double-sided); the tail fin is gone.
 - **Weapons forward in idle/walk/run:** `carryAim` turns the wrist each frame so the weapon points 45° below level (villagers 50°), forward and a little out from the chest heading. Checked: −44° to −49° in idle, walk and jog for every carrier.
 - **Long dresses:** hem follows the thigh 0.9 down to the knee, easing to 0.5 at the hem (no kick-up in run); under a long dress the thigh is slim and there is no knee ball (`legs({from})`): a full thigh poked through the girl's kirtle in idle.
-- **Voxel copies:** each cube corner now blends the influences of the voxels round it (`crowdFile.ts` `voxelize`), so cubes share corners and a dress or cloak can't open see-through gaps when the legs move (before: every cube rode one bone, and the woman's dress split apart in run). Trade-off: cubes shear in motion.
+- **Voxel copies:** cubes sampled from blended cloth (dresses, skirts, robes) now share corners whose influences blend the cloth cubes round them (`crowdFile.ts` `voxelize`), so the cloth can't split into see-through gaps when the legs move (before: every cube rode one bone, and the woman's dress split apart in run). Every other cube rides one bone as before, so helms, armour and weapons stay crisp; **the general's voxel files are byte-identical to before** (checked with `git diff`). A first version blended every cube's corners: the QA pass saw the general's cloak streak and the chief's horns float, so it was narrowed to cloth.
 
 ## Results (part 2)
 Gates: `npm test` pass, `npm run typecheck` clean, `npm run build` ok (index 706 kB), `node tools/headless-raid.ts 6` = `f63aea5a 76230863 d8ffc09e 985b18c8 49cd51da 57fc1ff6` (unchanged; the sim isn't touched).
@@ -87,7 +87,7 @@ Performance, production build (`npm run preview`), Playwright with CDP CPU ×4 a
 Before/after by eye (cast.html, 4 angles, close-ups; in game with `crowdTest`, `camPose`, every look, and at night): before, the raider was the downloaded Ranger with a flat hood, open hands round the axe, the villager robe split at the legs; after, all bodies have curled fists on the handle, a rounded cowl, matching style to the general, visible variety in a crowd (body, cloth, hair and skin), knights in the crest colours. Night: the glow sprites sit at the torch heads for both torch bodies.
 
 Screenshot-only QA (Sonnet, 13 shots, no code), what it raised and what happened:
-1. **Voxel look unreadable in motion** (crowd a heap of cubes; run poses lumpy; axes lost). Partly the corner blend's shear, mostly that the voxel look at 5 cm cubes can't show 2 cm handles. Not changed: owner's call (below).
+1. **Voxel look unreadable in motion** (crowd a heap of cubes; run poses lumpy; axes lost). The streaks and floating horns came from the first corner blend and are fixed (cloth only now). The rest is the look itself: 5 cm cubes can't show 2 cm handles. Owner's call (below).
 2. Night: glow discs are big (M3c's sprite size, unchanged) and "9 fps": that was the dev-server pane with the raid simulated hidden; the production measurement above is the real one.
 3. Weapons "dangle" (axe head near the knee, swords hanging low): that's the 45° carry chosen to stop weapons sticking straight forward. Owner's call.
 4. A hairline crease on the girl's kirtle (was a thigh poking through; fixed down to the crease).
@@ -106,3 +106,4 @@ Screenshot-only QA (Sonnet, 13 shots, no code), what it raised and what happened
 4. Villagers walking: do the dresses look right in walk and run?
 5. The way weapons are carried (45° down) and the voxel look (`?look=voxel`): keep or change?
 6. Fps in a big raid on the MacBook.
+7. Known: at night a third of the raiders (`id % 3 === 0`) carry torches, and a torch-bearing brute or chief switches to the reaver's torch body (only the reaver and scout have torch bodies), so a chief loses his horns at dusk. Say if brutes and chiefs should get torch bodies of their own.

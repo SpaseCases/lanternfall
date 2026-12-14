@@ -71,9 +71,10 @@ export function voxelize(b: Baked): Baked {
     acc.toArray(world, i * 3);
   }
   // Surface-sample every triangle densely; each voxel keeps the colour and bone of its first sample.
-  // 4b: each voxel keeps its sample's two bone influences, and each lattice corner blends the
-  // influences of the voxels round it, so neighbouring cubes share their corners exactly and a
-  // dress or cloak bends as one surface instead of splitting into cubes that ride different bones.
+  // 4b: a voxel sampled from blended cloth (a dress, a skirt) keeps its two bone influences, and
+  // each of its corners blends the influences of the cloth voxels round it, so those cubes share
+  // their corners and the cloth bends as one surface instead of splitting apart. Every other voxel
+  // rides its sample's main bone rigidly, as before (no shear on helms, armour or weapons).
   const cells = new Map<string, { c: [number, number, number]; b0: number; b1: number; w0: number; slot: number }>();
   const A = new THREE.Vector3();
   const B = new THREE.Vector3();
@@ -114,7 +115,7 @@ export function voxelize(b: Baked): Baked {
     [[0, 0, 1], [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]]],
     [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]],
   ];
-  // Corner influences: the sum over the up-to-8 voxels touching the corner, top two kept.
+  // Corner influences of cloth voxels: the sum over the cloth voxels touching the corner, top two kept.
   const sums = new Map<string, Map<number, number>>();
   for (const [key, cell] of cells) {
     const [x, y, z] = key.split(',').map(Number) as [number, number, number];
@@ -122,11 +123,14 @@ export function voxelize(b: Baked): Baked {
       const ck = `${x + dx},${y + dy},${z + dz}`;
       let m = sums.get(ck);
       if (!m) sums.set(ck, (m = new Map()));
+      if (cell.w0 >= 0.98 || cell.w0 <= 0.02) continue;
       m.set(cell.b0, (m.get(cell.b0) ?? 0) + cell.w0);
-      if (cell.w0 < 1) m.set(cell.b1, (m.get(cell.b1) ?? 0) + 1 - cell.w0);
+      m.set(cell.b1, (m.get(cell.b1) ?? 0) + 1 - cell.w0);
     }
   }
   const corners = new Map<string, { b: [number, number]; w: [number, number]; inv: THREE.Matrix4 }>();
+  const inv = mats.map((m) => m.clone().invert());
+  const rigid = (bone: number) => ({ b: [bone, bone] as [number, number], w: [255, 0] as [number, number], inv: inv[bone]! });
   const corner = (ck: string) => {
     const hit = corners.get(ck);
     if (hit) return hit;
@@ -144,11 +148,13 @@ export function voxelize(b: Baked): Baked {
   };
   for (const [key, cell] of cells) {
     const [x, y, z] = key.split(',').map(Number) as [number, number, number];
+    const soft = cell.w0 > 0.02 && cell.w0 < 0.98;
+    const own = rigid(cell.w0 >= 0.5 ? cell.b0 : cell.b1);
     for (const [n, quad] of FACES) {
       if (cells.has(`${x + n[0]!},${y + n[1]!},${z + n[2]!}`)) continue;
       const base = pos.length / 3;
       for (const q of quad) {
-        const cn = corner(`${x + q[0]!},${y + q[1]!},${z + q[2]!}`);
+        const cn = soft ? corner(`${x + q[0]!},${y + q[1]!},${z + q[2]!}`) : own;
         v.set((x + q[0]!) * VOXEL, (y + q[1]!) * VOXEL, (z + q[2]!) * VOXEL).applyMatrix4(cn.inv);
         pos.push(v.x, v.y, v.z);
         const nn = new THREE.Vector3(n[0], n[1], n[2]).transformDirection(cn.inv);
