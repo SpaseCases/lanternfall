@@ -5,7 +5,7 @@ Then: build the whole cast in three.js like the general ("this is good because i
 
 ## Status
 - **Part 1 (this session, committed on `cast-model-fixes`, not pushed):** shared bake fixes below, on the downloaded (Quaternius) bodies.
-- **Part 2 (new session):** a code-built cast (raiders, torch-bearer, knights, villagers) in the general's style, with variants. Builds on part 1's tools.
+- **Part 2 (done, committed on `cast-model-fixes`, not pushed):** a code-built cast in the general's style: 11 bodies, 16 baked characters with voxel copies, per-person tints, the knights take the crest. Waiting on the owner's playtest (list at the end) and an OK to push.
 
 ## What was wrong (found with the new tools)
 | Problem | Cause | Status |
@@ -55,3 +55,54 @@ Baseline on the part-1 cast (before part 2): raider idle/walk 0, jog 15 (axe →
 - **Found and fixed (part-1 bug):** for code-built bodies the fist was computed before the body's height existed (height from zero vertices = −∞), so `fist.centre` was NaN and **the general's held sword, axe and bow had NaN vertices** (not drawn). The height now comes from the skeleton first (`tools/bake/quaternius.ts`, after `const frame`).
 - **General's gauntlets (gate 2):** `generalBody.ts` now builds on `Body` (bodyKit); gauntlets are `Body.hand(side, …, { plate })`: plated palm plus three plated segments per finger through the kept finger pose (`BodyFrame.curled`), pushed out to the held handle's surface (`BodyFrame.grip`, radii `HANDLE_R` in gear.ts). Grip check: sword wraps **7/8** (was 0/8), bow 6/8, 0 points inside. General 2146 → 2506 tris (fingers).
 - **Tint pipeline (gate 3):** `Tint`/`T()`/`SLOT` in gear.ts, `slot` per vertex through `Builder` → `quaternius.ts` → `Baked.slots` → crowd file `slots` (optional) → voxelizer → `readCrowdFile` (`tintSlot`, zeros when absent) → `crowd.ts` `TINT_PARS` (`vColor.rgb *= crowdTint()`), instanced `tints` vec4 (packed 0xRRGGBB sRGB), crest uniforms. `src/render/crest.ts` (`Crest`, `DEFAULT_CREST` blue/gold, `setCrest`), `src/render/castLooks.ts` (bodies per role with weights, `TORCH_BODY`, `BODY_SCALE`, palettes, `bodyFor`, `tintFor`). `crowd.ts finish()` hides empty crowds. `cast.html` takes `tint=N` and `crest=rrggbb,rrggbb`.
+- **Bodies (gate 4):** `castBodies.ts` builds 11 bodies on the kit: reaver (hooded cowl, ragged mantle), brute (bare arms, fur mantle, long hair, beard, greataxe), scout (leather cap, quilted jack, scarf, seax), chief (mail, horned helm, braids, cloak, round shield painted in his cloth colour; rarer, ×1.1), knight (plate, surcoat, great helm), sergeant (mail coif, nasal helm, face showing), captain (plate, plumed helm, crest cloak), man (tunic, straw hat), woman (long dress, apron, bun), old (robe, hood worn down, stoop 14°), girl (kirtle, rolled sleeves, headscarf). Weights per role in `castLooks.ts`; a unit's body is a salted hash of its id (render-only). Torch-bearers: reaver → `raider-torch`, scout → `raider-scout-torch` (the others use the reaver's torch body); both tips print [0.211, 1.553, 0.234] = `TORCH_TIP`.
+- **Raider hood** (owner, mid-session: "work on the hood of the raider, its pretty bad right now"): rebuilt as a lofted cowl (12 profile rows crown → collar, face opening, rolled rim, double-sided); the tail fin is gone.
+- **Weapons forward in idle/walk/run:** `carryAim` turns the wrist each frame so the weapon points 45° below level (villagers 50°), forward and a little out from the chest heading. Checked: −44° to −49° in idle, walk and jog for every carrier.
+- **Long dresses:** hem follows the thigh 0.9 down to the knee, easing to 0.5 at the hem (no kick-up in run); under a long dress the thigh is slim and there is no knee ball (`legs({from})`): a full thigh poked through the girl's kirtle in idle.
+- **Voxel copies:** each cube corner now blends the influences of the voxels round it (`crowdFile.ts` `voxelize`), so cubes share corners and a dress or cloak can't open see-through gaps when the legs move (before: every cube rode one bone, and the woman's dress split apart in run). Trade-off: cubes shear in motion.
+
+## Results (part 2)
+Gates: `npm test` pass, `npm run typecheck` clean, `npm run build` ok (index 706 kB), `node tools/headless-raid.ts 6` = `f63aea5a 76230863 d8ffc09e 985b18c8 49cd51da 57fc1ff6` (unchanged; the sim isn't touched).
+
+`cast-check` (all 16):
+- Grips: axe, greataxe, seax, hatchet wrap 5/8; knights' swords 7/8; torches 4/8; general sword 7/8, bow 6/8; **0 hand points inside any handle**.
+- Clearance (vertex-frames > 0.5 cm into a core 3+ steps away): idle, walk, jog and the swing are **0 for 11 of 13 crowd characters**; knight and captain idle 16 at 0.6 cm (right hand on the thigh). Death-clip hits (hand → thigh up to 5.7 cm) are the body lying on its own limbs; interact hits 1.6–2.5 cm don't matter (no unit plays interact). **General unchanged on purpose:** his rigid cloak dips into the pelvis core 1.2–5.2 cm (it was like that before; kept as the owner approved him).
+- Open edges: only covered openings (the inside rims of hair, helm and hat domes, pauldrons, the round shield's back, the scout's quilting bands). Torch tilt 0° in every clip but death.
+
+Triangles (lowpoly | voxel), before → after:
+
+| Character | Before | After |
+|---|---|---|
+| raider | 3951 | 3396 \| 1424 |
+| raider-torch | 4017 | 3462 \| 1572 |
+| brute / scout / scout-torch / chief | – | 2696 / 2806 / 2872 / 3334 |
+| knight | 3754 | 2550 \| 1636 |
+| sergeant / captain | – | 3604 / 2730 |
+| villager | 3908 | 2504 \| 1292 |
+| woman / old / girl | – | 2416 / 2368 / 3012 |
+| general (sword / axe / bow) | 2146 / 2134 / 2202 | 2506 / 2494 / 2562 (fingers) |
+
+Performance, production build (`npm run preview`), Playwright with CDP CPU ×4 and 1280×800 at pixel ratio 2 (the chrome-devtools browser was held by another session), `pixel-fine` look, overhead: empty town **164 fps**, 61 draw calls; `crowdTest(400)` **170 fps, avg 5.9 ms, p95 6 ms, JS 4.0 ms, 69 draw calls, 1.23 M crowd triangles**, GPU 0.75 ms. One InstancedMesh per character file (16 files, each hidden when empty). **Caveat:** this PC's GPU is an RX 6800 XT, so the GPU number says nothing about the MacBook Neo.
+
+Before/after by eye (cast.html, 4 angles, close-ups; in game with `crowdTest`, `camPose`, every look, and at night): before, the raider was the downloaded Ranger with a flat hood, open hands round the axe, the villager robe split at the legs; after, all bodies have curled fists on the handle, a rounded cowl, matching style to the general, visible variety in a crowd (body, cloth, hair and skin), knights in the crest colours. Night: the glow sprites sit at the torch heads for both torch bodies.
+
+Screenshot-only QA (Sonnet, 13 shots, no code), what it raised and what happened:
+1. **Voxel look unreadable in motion** (crowd a heap of cubes; run poses lumpy; axes lost). Partly the corner blend's shear, mostly that the voxel look at 5 cm cubes can't show 2 cm handles. Not changed: owner's call (below).
+2. Night: glow discs are big (M3c's sprite size, unchanged) and "9 fps": that was the dev-server pane with the raid simulated hidden; the production measurement above is the real one.
+3. Weapons "dangle" (axe head near the knee, swords hanging low): that's the 45° carry chosen to stop weapons sticking straight forward. Owner's call.
+4. A hairline crease on the girl's kirtle (was a thigh poking through; fixed down to the crease).
+5. The knight's shield reads as a slab from the side (part-1 shield, unchanged).
+
+## Open questions for the owner
+- Should the general take the crest too (now he keeps his crimson)?
+- The voxel look: keep, drop, or rework it (bigger, fewer cubes; weapons drawn as low-poly)? It doesn't read well in a crowd in motion.
+- Carry angle: 45° down reads as "resting" to a reviewer; want it higher (say 25°)? It's one number per character in `tools/bake/cast.ts` (`carryAim`).
+- `public/units` is now ~16 MB (32 files; was ~6 MB): every file repeats the same bone frames. A follow-up could share one frames file per skeleton (~10 MB saved).
+
+## Owner playtest (part 2)
+1. A raid by day and at night (`viewClock(22)`): can you tell reaver, brute, scout and chief apart from the overhead camera? Do the torches' glows sit on the flames?
+2. The raider's hood up close (`camPose('street')`, or `/cast.html?c=raider&zoom=1.6&cy=1.2`).
+3. Knights: `__lanternfall.setCrest({ field: '#7a1020', charge: '#e0e0e0' })`: tabards, shields and the captain's cloak should change at once.
+4. Villagers walking: do the dresses look right in walk and run?
+5. The way weapons are carried (45° down) and the voxel look (`?look=voxel`): keep or change?
+6. Fps in a big raid on the MacBook.

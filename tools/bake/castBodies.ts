@@ -154,7 +154,7 @@ const BUILD: Record<CastBody, (b: Body) => void> = {
   },
   /** The townswoman: a long dress, an apron, a bun. */
   woman(b) {
-    b.legs({ thigh: A(0.7), shin: A(0.7) }, { thigh: [0.07, 0.054], calf: [0.048, 0.04] });
+    b.legs({ thigh: A(0.7), shin: A(0.7) }, { thigh: [0.07, 0.054], calf: [0.048, 0.04], from: 0.4 });
     b.boots(LEATHER_D, { top: 0.8, r: 0.048, wide: 0.9 });
     b.torso({ chest: A(), belly: A(0.95), hips: A(0.95) }, { chest: [0.172, 0.15], belly: 0.148, hips: 0.165 });
     b.skirt(A(0.95), A(0.45), { len: 0.76, flare: 1.55, top: 0.17, hem: A(0.75), rows: 5 });
@@ -168,7 +168,7 @@ const BUILD: Record<CastBody, (b: Body) => void> = {
   },
   /** The old man: stooped, a long robe and hood down on the shoulders, a fringe and a long white beard. */
   old(b) {
-    b.legs({ thigh: B2(0.7), shin: B2(0.7) }, { thigh: [0.07, 0.055], calf: [0.05, 0.04] });
+    b.legs({ thigh: B2(0.7), shin: B2(0.7) }, { thigh: [0.07, 0.055], calf: [0.05, 0.04], from: 0.15 });
     b.boots(LEATHER_D, { top: 0.7, r: 0.052 });
     b.torso({ chest: A(), belly: A(0.95), hips: A(0.9) }, { chest: [0.178, 0.158] });
     b.skirt(A(0.92), A(0.45), { len: 0.62, flare: 1.45, hem: A(0.75), rows: 5 });
@@ -183,7 +183,7 @@ const BUILD: Record<CastBody, (b: Body) => void> = {
   },
   /** The young woman: a headscarf, a kirtle with sleeves rolled to the elbow. */
   girl(b) {
-    b.legs({ thigh: A(0.7), shin: A(0.7) }, { thigh: [0.068, 0.053], calf: [0.047, 0.039] });
+    b.legs({ thigh: A(0.7), shin: A(0.7) }, { thigh: [0.068, 0.053], calf: [0.047, 0.039], from: 0.4 });
     b.boots(LEATHER, { top: 0.82, r: 0.047, wide: 0.9 });
     b.torso({ chest: A(), belly: A(0.95), hips: A(0.95) }, { chest: [0.168, 0.148], belly: 0.145, hips: 0.162 });
     b.skirt(A(0.95), A(0.45), { len: 0.74, flare: 1.5, top: 0.168, hem: B2(0.8), rows: 5 });

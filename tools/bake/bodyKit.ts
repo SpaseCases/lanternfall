@@ -373,7 +373,9 @@ export class Body {
   // ---- clothes and armour ----
 
   /** Thighs, knees and shins (trousers, hose or plate). */
-  legs(c: { thigh: Col; shin: Col; knee?: Col }, r: { thigh?: [number, number]; calf?: [number, number]; knee?: number } = {}): void {
+  /** `from`: under a long dress the thigh and knee are slim (full ones poke through the cloth when
+   *  the knee bends) and there is no knee ball. */
+  legs(c: { thigh: Col; shin: Col; knee?: Col }, r: { thigh?: [number, number]; calf?: [number, number]; knee?: number; from?: number } = {}): void {
     this.tag = 'legs';
     for (const side of ['l', 'r'] as const) {
       const hip = this.J(`thigh_${side}`);
@@ -381,6 +383,12 @@ export class Body {
       const ankle = this.J(`foot_${side}`);
       const [t0, t1] = r.thigh ?? [0.078, 0.06];
       const [c0, c1] = r.calf ?? [0.056, 0.044];
+      if (r.from !== undefined) {
+        // A slim thigh and shin keep the leg whole when it kicks back out of the hem.
+        this.limb(`thigh_${side}`, hip.clone().addScaledVector(this.up, 0.03 * this.s), knee, t0 * 0.55, c0 * 0.7, c.thigh, 0.92);
+        this.limb(`calf_${side}`, knee, ankle, c0 * 0.7, c1, c.shin, 0.95);
+        continue;
+      }
       this.limb(`thigh_${side}`, hip.clone().addScaledVector(this.up, 0.03 * this.s), knee, t0, t1, c.thigh, 0.92);
       this.ball(`calf_${side}`, knee, r.knee ?? Math.max(t1, c0) * 0.98, c.knee ?? c.thigh);
       this.limb(`calf_${side}`, knee, ankle, c0, c1, c.shin, 0.95);
@@ -514,8 +522,9 @@ export class Body {
       const side = x >= 0 ? 'thigh_l' : 'thigh_r';
       // Toward the middle the cloth is shared by both legs: follow the pelvis more there.
       const across = Math.min(1, Math.abs(x) / (0.1 * s));
-      // A long dress hangs from the hips: its hem follows the legs only part of the way.
-      const follow = opts.len > 0.45 ? 0.5 : 1;
+      // A long dress hangs from the hips: down to the knee it follows the thigh closely (or the
+      // knee pokes through), below that less and less, so the hem only half follows the legs.
+      const follow = opts.len > 0.45 ? 0.9 - 0.4 * Math.max(0, (below - 0.55) / 0.45) : 1;
       const w = Math.min(0.95, below * (0.35 + 0.6 * across) * 1.15 * follow);
       return [[side, w], ['pelvis', 1 - w]];
     };
