@@ -13,8 +13,13 @@ import { buildGear, HANDLE_R, torchGrip, torchTip, type BodyFrame, type GearSpec
 import { buildGeneralBody } from './generalBody.ts';
 import { buildCastBody, type CastBody } from './castBodies.ts';
 
+// The two source files today's bake reads are committed in reference/quaternius/ (CC0, licences
+// beside them), so any checkout can bake. The full packs (reference/packs/, gitignored) are only
+// needed for the older routes below (base body, hair, other outfits).
+const UAL = 'reference/quaternius/UAL1_Standard.glb';
+/** Male_Ranger: only its skeleton and bind pose are used now (every cast body is built in code). */
+export const RANGER_SKELETON = 'reference/quaternius/Male_Ranger.gltf';
 const Q = 'reference/packs/quaternius';
-const UAL = `${Q}/ual1/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb`;
 export const BASE_MALE = `${Q}/base/Universal Base Characters[Standard]/Base Characters/Godot - UE/Superhero_Male_FullBody.gltf`;
 export const outfit = (n: string): string => `${Q}/outfits/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Outfits/${n}.gltf`;
 export const hair = (n: string): string => `${Q}/base/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/${n}.gltf`;

@@ -6,10 +6,10 @@
 // per role and their colours are picked at draw time (src/render/castLooks.ts). M3b's downloaded
 // outfits (Male_Ranger, Male_Peasant, Superhero_Male parts) are no longer baked.
 
-import { outfit, type QuaterniusBake } from './quaternius.ts';
+import { RANGER_SKELETON, type QuaterniusBake } from './quaternius.ts';
 import { SLOT, T, type GearSpec, type RGB } from './gear.ts';
 
-const RANGER = outfit('Male_Ranger');
+const RANGER = RANGER_SKELETON;
 
 const AXE: GearSpec = { kind: 'axe', joint: 'hand_r' };
 const TORCH: GearSpec = { kind: 'torch', joint: 'hand_l' };

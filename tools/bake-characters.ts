@@ -6,7 +6,8 @@
 //   node tools/bake-characters.ts             the M3b cast (Quaternius, CC0): public/units/
 //   node tools/bake-characters.ts --kaykit    M3's KayKit cast into reference/baked-kaykit/
 //
-// Needs reference/packs/quaternius (or kaykit-adventurers), gitignored.
+// Needs reference/quaternius/ (committed: the Ranger skeleton and the UAL clips); --kaykit needs
+// reference/packs/kaykit-adventurers (gitignored).
 
 import fs from 'node:fs';
 import path from 'node:path';

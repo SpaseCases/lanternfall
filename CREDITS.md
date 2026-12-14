@@ -9,4 +9,6 @@ Every third-party asset, font, model or sound gets a row. Prefer CC0. CC-BY also
 | Universal Base Characters (Standard): Superhero_Male_FullBody head and forearms, Hair_SimpleParted, Hair_Beard | itch.io | Quaternius | CC0 | https://quaternius.itch.io/universal-base-characters | Not baked since 4b part 2 (the cast is built in code); was: heads, hair, the villager's arms |
 | Modular Character Outfits, Fantasy (Standard): Male_Ranger, Male_Peasant | itch.io | Quaternius | CC0 | https://quaternius.itch.io/modular-character-outfits-fantasy | Male_Ranger's skeleton and bind pose: every character rides it (4b part 2: no outfit meshes are baked any more; the cast is built in code, `tools/bake/castBodies.ts`) |
 
+The two source files the bake reads (`UAL1_Standard.glb`; `Male_Ranger.gltf` and `.bin`) are committed in `reference/quaternius/` with their CC0 licence files, so any checkout can bake.
+
 Code copied from the owner's other games is noted in each file's header (`// From <project>/<path> (<date>)`), not here.
