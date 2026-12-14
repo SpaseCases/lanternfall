@@ -5,6 +5,7 @@
 // Render-only "extras" (a knight squad for the M3 look shots) never touch the sim.
 
 import * as THREE from 'three';
+import { groundAt } from './city/terrain.ts';
 import type { SimState } from '../sim/types.ts';
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import type { Kit } from './props.ts';
@@ -173,7 +174,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const dx = u.x - px;
         const dz = u.z - pz;
         const moving = dx * dx + dz * dz > 1e-6;
-        const bob = 0;
+        // Round 2: feet on the land.
+        const bob = groundAt(x, z);
         const yaw = moving ? Math.atan2(dx, dz) : (yaws.get(u.id) ?? 0);
         if (moving) yaws.set(u.id, yaw);
         q.setFromEuler(e.set(0, yaw, 0));
@@ -185,7 +187,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (u.carry > 0) loads.setMatrixAt(nl++, m);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
-          pos.set(x, 0, z);
+          pos.set(x, bob, z);
           m.compose(pos, q, one);
           rams.setMatrixAt(nm++, m);
         } else {
@@ -196,7 +198,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             // The glow sits at the baked torch's flame tip.
             (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(TORCH_TIP).applyQuaternion(q)).add(pos);
           } else if (bearer) {
-            pos.set(x - Math.cos(yaw) * 0.38, 1.35, z + Math.sin(yaw) * 0.38);
+            pos.set(x - Math.cos(yaw) * 0.38, bob + 1.35, z + Math.sin(yaw) * 0.38);
             m.compose(pos, q, one);
             (torchPoints[nt] ??= new THREE.Vector3()).set(pos.x, pos.y + 0.32, pos.z);
             torches.setMatrixAt(nt++, m);
@@ -211,6 +213,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const pz = p ? p[1]! : a.z;
         const py = p ? p[2]! : a.y;
         pos.set(px + (a.x - px) * alpha, py + (a.y - py) * alpha, pz + (a.z - pz) * alpha);
+        // The sim's arrow height is over flat ground; lift it by the land under it.
+        pos.y += groundAt(pos.x, pos.z);
         dir.set(a.x - px, a.y - py, a.z - pz);
         if (dir.lengthSq() > 1e-8) q.setFromUnitVectors(Z, dir.normalize());
         m.compose(pos, q, one);
@@ -218,7 +222,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       }
       extras.forEach((ex, i) => {
         q.setFromEuler(e.set(0, ex.yaw, 0));
-        pos.set(ex.x, 0, ex.z);
+        pos.set(ex.x, groundAt(ex.x, ex.z), ex.z);
         m.compose(pos, q, one);
         put(ex.kind, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(i + 7919), ex.clip !== 'death');
         // Line-up checks: a torch-bearer extra glows at its tip at night, like a raid's.
