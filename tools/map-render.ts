@@ -1,13 +1,13 @@
-// M6: top-down map of a town's valley (no browser): regions by kind, borders, the ridge and the
-// pass, region numbers, bandit camps, trees, stone and ore, buildings and roads, and (from a
-// town's state) claimed land and the frontier. Also prints each region's line and runs the
-// valley checks.
+// M6, 6c: top-down map of a town on its land (no browser): regions by kind, the river, fords and
+// mountains, borders, region numbers, bandit camps, trees, stone and ore, buildings and roads,
+// and (from a town's state) claimed land, the frontier and the fog (darker). Also prints each
+// region's line and runs the land's and the town's checks.
 //
-//   node tools/map-render.ts [seeds=1,2,3] [outDir=milestones/6-regions] [--bot=days]
+//   node tools/map-render.ts [seeds=1,2,3] [outDir=milestones/6c-land-rules] [--bot=days]
 //   node tools/map-render.ts [seeds=1-6] [outDir=milestones/6b-land] --land [--no-png] [--verbose] [--cost]
 //
 // --bot=days grows a bot town for that many days first (raids off) and draws it.
-// --land (6b): the new 768 m land generator instead of the game's valley (tools/land-render.ts);
+// --land (6b): the land generator's own view and checks (tools/land-render.ts);
 // seeds may be ranges (1-40); --no-png only checks; --cost also times a 384² raider flow field
 // and estimates the tree count at today's density.
 
@@ -18,7 +18,9 @@ import { createState } from '../src/sim/state.ts';
 import { step } from '../src/sim/sim.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor, type Valley } from '../src/sim/valley.ts';
-import { frontierRegions, valleyChecks } from '../src/sim/territory.ts';
+import { frontierRegions, townChecks } from '../src/sim/territory.ts';
+import { CORE, FORD, NO_REGION, WATER } from '../src/sim/landgen.ts';
+import { landChecks } from '../src/sim/landChecks.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { DAY_TICKS } from '../src/sim/config.ts';
@@ -31,10 +33,10 @@ const seeds = (plain[0] ?? '1,2,3').split(',').flatMap((p) => {
   return b === undefined ? [a!] : Array.from({ length: b - a! + 1 }, (_, i) => a! + i);
 });
 const landMode = args.includes('--land');
-const outDir = plain[1] ?? (landMode ? 'milestones/6b-land' : 'milestones/6-regions');
+const outDir = plain[1] ?? (landMode ? 'milestones/6b-land' : 'milestones/6c-land-rules');
 const botDays = Number(args.find((a) => a.startsWith('--bot='))?.slice(6) ?? 0);
 
-const PX = 5; // pixels per tile
+const PX = 2; // pixels per tile (6c: 384 tiles a side)
 const KIND_RGB: Record<string, [number, number, number]> = {
   home: [214, 196, 140],
   forest: [92, 128, 78],
@@ -49,7 +51,7 @@ const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001
 
 export function renderMap(s: SimState, v: Valley, file: string): void {
   const W = GRID * PX;
-  const top = 6 * PX; // a band for the ridge above the valley
+  const top = 0;
   const H = W + top;
   const img = new Uint8Array(W * H * 3);
   const put = (x: number, y: number, c: readonly number[], a = 1): void => {
@@ -60,23 +62,17 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
   const tileRect = (tx: number, ty: number, c: readonly number[], a = 1, inset = 0): void => {
     for (let y = inset; y < PX - inset; y++) for (let x = inset; x < PX - inset; x++) put(tx * PX + x, top + ty * PX + y, c, a);
   };
-  // The ridge band, with the pass cut through it.
-  for (let y = 0; y < top; y++) {
-    for (let x = 0; x < W; x++) {
-      const tx = Math.floor(x / PX);
-      const pass = tx >= v.passX0 && tx <= v.passX1;
-      put(x, y, pass ? [140, 132, 110] : (x + y) % 7 < 3 ? [86, 80, 76] : [110, 104, 98]);
-    }
-  }
   const claimed = s.regions.map((r) => r.claimed);
   const frontier = new Set(s.territory ? frontierRegions(s) : []);
   for (let ty = 0; ty < GRID; ty++) {
     for (let tx = 0; tx < GRID; tx++) {
       const t = ty * GRID + tx;
       const r = v.regionOf[t]!;
-      const c = KIND_RGB[v.regions[r]!.kind]!;
-      const shade = claimed[r] ? 1 : 0.72;
-      tileRect(tx, ty, c.map((k) => k * shade));
+      const f = v.flags[t]!;
+      const c = f & FORD ? [176, 160, 120] : f & WATER ? [52, 98, 160] : f & CORE || r === NO_REGION ? [112, 106, 100] : KIND_RGB[v.regions[r]!.kind]!;
+      const shade = (r !== NO_REGION && claimed[r]) || f & (WATER | CORE) ? 1 : 0.72;
+      const fog = s.territory && r !== NO_REGION && !s.regions[r]!.revealed ? 0.5 : 1;
+      tileRect(tx, ty, c.map((k) => k * shade * fog));
     }
   }
   // Nodes.
@@ -102,6 +98,7 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
       const down = ty + 1 < GRID ? v.regionOf[(ty + 1) * GRID + tx]! : r;
       const edgeCol = (o: number): number[] =>
         (frontier.has(r) && !claimed[o]) || (frontier.has(o) && !claimed[r]) ? [220, 40, 30] : [40, 34, 28];
+      if (r === NO_REGION || right === NO_REGION || down === NO_REGION) continue;
       if (right !== r) for (let y = 0; y < PX; y++) put(tx * PX + PX - 1, top + ty * PX + y, edgeCol(right));
       if (down !== r) for (let x = 0; x < PX; x++) put(tx * PX + x, top + ty * PX + PX - 1, edgeCol(down));
     }
@@ -131,7 +128,7 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
       const g = DIGITS[Number(label[i])]!;
       for (let k = 0; k < 15; k++) {
         if (g[k] !== '1') continue;
-        for (let yy = 0; yy < 3; yy++) for (let xx = 0; xx < 3; xx++) put(lx + i * 14 + (k % 3) * 3 + xx, ly + Math.floor(k / 3) * 3 + yy, [20, 16, 12]);
+        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) put(lx + i * 8 + (k % 3) * 2 + xx, ly + Math.floor(k / 3) * 2 + yy, [20, 16, 12]);
       }
     }
   }
@@ -154,21 +151,21 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('map-render.ts') &
     const file = path.join(outDir, `map-seed${seed}${botDays ? `-day${botDays}` : ''}.png`);
     renderMap(s, v, file);
     const front = new Set(frontierRegions(s));
-    console.log(`seed ${seed}: ${v.regions.length} regions, pass x ${v.passX0}-${v.passX1} -> ${file}`);
+    console.log(`seed ${seed}: ${v.regions.length} regions (${v.variant}), start ${v.start.join(' + ')}, next ${v.next} -> ${file}`);
     for (const reg of v.regions) {
       const st = s.regions[reg.id]!;
       const ore = s.nodes.filter((n) => n.kind === 'ore' && v.regionOf[n.t] === reg.id).length;
       const stone = s.nodes.filter((n) => n.kind === 'stone' && v.regionOf[n.t] === reg.id).length;
       const trees = s.nodes.filter((n) => n.kind === 'tree' && v.regionOf[n.t] === reg.id).length;
       console.log(
-        `  ${String(reg.id).padStart(2)} ${reg.name.padEnd(12)} ${reg.kind.padEnd(6)} ring ${reg.ring} ${String(reg.tiles).padStart(5)} tiles  trees ${String(trees).padStart(4)} stone ${String(stone).padStart(3)} ore ${String(ore).padStart(3)}` +
-          `  ${reg.wild ? 'wild' : reg.ridge ? 'ridge' : '    '} ${st.claimed ? 'claimed' : '       '} ${front.has(reg.id) ? 'FRONTIER' : '        '} camp ${st.camp}  nb ${reg.neighbours.join(',')}`,
+        `  ${String(reg.id).padStart(2)} ${reg.name.padEnd(12)} ${reg.kind.padEnd(6)} ${reg.across ? 'across' : '      '} ${String(reg.tiles).padStart(5)} tiles  trees ${String(trees).padStart(4)} stone ${String(stone).padStart(3)} ore ${String(ore).padStart(3)}` +
+          `  ${reg.wild ? 'wild' : '    '} ${st.claimed ? 'claimed' : st.revealed ? 'seen   ' : 'fog    '} ${front.has(reg.id) ? 'FRONTIER' : '        '} camp ${st.camp}  nb ${reg.neighbours.join(',')}`,
       );
     }
-    const problems = valleyChecks(s);
+    const problems = [...landChecks(v), ...townChecks(s)];
     for (const p of problems) console.log(`  PROBLEM: ${p}`);
     bad += problems.length;
   }
-  console.log(bad === 0 ? 'All valley checks pass.' : `${bad} problems.`);
+  console.log(bad === 0 ? 'All land and town checks pass.' : `${bad} problems.`);
   process.exitCode = bad === 0 ? 0 : 1;
 }

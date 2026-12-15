@@ -1,6 +1,19 @@
 # Milestone 6d: The land's look (🖥 PC only) — outline
 
-Outline written in the 2026-12-14 re-plan. **6c's session finishes this file** at its end. Goal and done-when: `GAME_DESIGN.md` row 6d.
+Outline written in the 2026-12-14 re-plan, finished by 6c's session. Goal and done-when: `GAME_DESIGN.md` row 6d. Read `milestones/6c-land-rules.md` Result first.
+
+## What 6c left you
+- The game runs on 6b's land: `GRID` 384 (2 m tiles, 768 m), `valleyFor(seed)` = `landFor(seed, GRID)`. Read heights from `land.height` (m per tile), tile flags `WATER`/`FORD`/`CORE`/`STEEP`/`FOOT`/`WILD`, `regionOf` (255 = mountain core), `rivers[].path`/`fords`.
+- What's drawn today: `src/render/city/ground.ts` paints water blue, fords sandy, cores and steep ground grey on the flat floor texture and darkens fogged regions ×0.5 (repainted on `territoryRev`). No water surface, no mountain relief: `land.ts` `ridgeAt` returns 0 and the render relief is still M3c's gentle knolls (1.8 m, flattened in 6c so the slope test passes at 768 m).
+- Fog in the sim: `s.regions[r].revealed`; the HUD hover line already says "Unexplored land" for a fogged region and names the ground (ford, river, mountain, steep). Region ribbons skip mountain-core borders.
+- Trees: 10,000 valley trees from `keptTree` (the sim's nodes; `forest.ts` draws the same set). **Production build, empty town: 9.3 M triangles on Low, 12.0 M on High (M6: 2.3 / 3.9 M at 1,800 trees), avg 6.5 ms a frame at 4× CPU slowdown, GPU 1.06 ms on the RX 6800 XT.** The MacBook Neo is the real test: far trees need to be cheaper.
+- The overhead camera can't zoom out far enough to see the whole valley; far plane still 320 m.
+
+## Open questions (for the question round)
+- Camera reach: how far out should the overhead view go (the whole 768 m valley, or about half of it, with a map view for the rest)? Recommended: about half, plus the map.
+- The fog drawn: a dark veil over unrevealed regions (recommended), a cloud bank, or only darker ground as today?
+- Woods: draw all 10,000 trees at full detail near the camera and cheap ones further out (recommended), or thin the drawn trees by quality?
+- The river: still water with a light shimmer (recommended), or flowing water with foam at the fords?
 
 ## Scope
 - Terrain mesh from the sim's heightfield (one source of height; drop the renderer-only relief in `src/render/city/terrain.ts` or make it read the sim's).

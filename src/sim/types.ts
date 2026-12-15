@@ -206,6 +206,8 @@ export interface RegionState {
   outpost: number;
   /** Its bandit camp: none, held, or cleared. */
   camp: 'none' | 'held' | 'cleared';
+  /** 6c: fog of war: seen once (claimed, next to claimed land, or the general or a squad was there); never hidden again. */
+  revealed: boolean;
 }
 
 /** M7: a squad's standing order. */
@@ -257,7 +259,7 @@ export interface Squad {
   lost: number;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */

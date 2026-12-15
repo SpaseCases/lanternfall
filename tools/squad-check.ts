@@ -331,9 +331,9 @@ function scenarioG(seeds: number): Row[] {
     s.nextRaid = 1e6;
     const v = valleyFor(seed);
     const [kx, kz] = keepCentre(s);
-    // The nearest held camp in a region next to the home region.
-    const home = v.regionOf[Math.floor(kz / TILE) * 128 + Math.floor(kx / TILE)]!;
-    const cands = v.regions.filter((r) => s.regions[r.id]!.camp === 'held' && v.regions[home]!.neighbours.includes(r.id));
+    // The nearest held camp in a region next to the start land (6c: the home region and the start pair).
+    const start = [0, ...v.start];
+    const cands = v.regions.filter((r) => s.regions[r.id]!.camp === 'held' && start.some((h) => v.regions[h]!.neighbours.includes(r.id)));
     cands.sort((a, b) => ((a.hx - kx / TILE) ** 2 + (a.hy - kz / TILE) ** 2) - ((b.hx - kx / TILE) ** 2 + (b.hy - kz / TILE) ** 2));
     const r = cands[0]!;
     const q = squadOut(s, 'sword', 12, kx, kz + 10, 0, 1);

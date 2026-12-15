@@ -16,7 +16,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - **60 fps on a MacBook Neo** (A18 Pro, 5-core GPU, 8 GB, 2408×1506). Until real ones arrive, measure on the **production build** (`npm run preview`) in Chrome at 4× CPU slowdown, 1280×800, pixel ratio 2.
 - **The simulation is pure and seeded:** a fixed tick, plain-JSON state, no `Math.random`, `Date.now`, `performance.now` or DOM under `src/sim/`. A test enforces this. Rendering reads the sim state and never writes it.
 - **The general is a normal sim unit** driven by player input commands. Switching between overhead and first person changes only the camera and the input routing, never the sim.
-- **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test.
+- **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. **For now (owner, 2026-12-14: "no one has played yet"):** a bump may drop older saves instead; `migrate` refuses them cleanly and the game starts a new town (test that). Back to migrations once people play.
 - Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized. No accounts and no online play in v1.
 
 ## Commands
@@ -25,8 +25,8 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed.
 - `node tools/year-runner.ts [seeds=20] [years=5]`: M5's check. The bot mayor grows a town per seed with raids off; PASS if nobody leaves hungry on any seed; writes the resource curves.
-- `node tools/map-render.ts 1-40 --land [--no-png] [--verbose] [--cost]`: 6b's check. The new 768 m land generator (not in the game until 6c): PNGs into `milestones/6b-land/`, the land checks per seed, ranges of regions, fords and how much wild edge the river cuts off; `--cost` times a 384² flow field and estimates trees.
-- `node tools/map-render.ts [seeds=1,2,3] [outDir=milestones/6-regions] [--bot=days]`: M6's check. Top-down PNG per seed (regions by kind, borders, frontier in red, camps, nodes, buildings) and the valley checks (10–14 regions, one piece each, all linked, a safe back region, an inner ore region).
+- `node tools/map-render.ts 1-40 --land [--no-png] [--verbose] [--cost]`: 6b's check. The 768 m land generator alone: PNGs into `milestones/6b-land/`, the land checks per seed, ranges of regions, fords and how much wild edge the river cuts off; `--cost` times a 384² flow field and estimates trees.
+- `node tools/map-render.ts [seeds=1,2,3] [outDir=milestones/6c-land-rules] [--bot=days]`: the game's town on the land (6c). Top-down PNG per seed (regions by kind, river, fords, mountain cores, fog dimmed, borders, frontier in red, camps, nodes, buildings), the land checks plus `townChecks` (start land claimed with outposts, no camps there, fog = start land and its neighbours, a claimable region left).
 - `node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]`: M2's check. A band vs the closed, gap and double-ring layouts plus a weak-spot case (no towers), where each one broke in and whether that's expected; a lone test ram per layout; field rebuild ms at 64×64 and 128×128; sim ms per tick with 100/200/400 raiders.
 - `node tools/bake-characters.ts [--only=raider]`: bakes the cast into `public/units/*.bin` (4c: low-poly only, every look draws them; bone frames in shared Float16 `frames-<hash>.bin` files named in each header); its two source files (Ranger skeleton, UAL clips) are committed in `reference/quaternius/`, so any checkout (Duet too) can bake; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `node tools/weapon-preview.ts [outDir] [unitsDir] [--only=sword|axe|bow|grips|arrow|third|army]`: software renders of the general's first-person arms (rest, guard, each strike, and each stroke and the full draw from outside), fist close-ups, the arrow alone and his baked bodies, for checking without a browser.
@@ -46,35 +46,35 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 | File | What it is |
 |---|---|
-| `src/sim/config.ts` | Every tuning number: tick, grid, day length, building stats and costs, raider, test ram, tower, raid schedule (`raidPlan`), path refresh, breach spread, crowding |
+| `src/sim/config.ts` | Every tuning number: tick, grid (384 tiles of 2 m since 6c), day length, building stats and costs, raider, test ram, tower, raid schedule (`raidPlan`), path refresh, breach spread, crowding |
 | `src/sim/types.ts` | The state shape (`SimState`, `Building`, `Unit`, `UnitInput`, `Command`) |
 | `src/sim/state.ts` | `createState(seed)`, add/remove buildings and units, `emit` events |
 | `src/sim/sim.ts` | `step(state, commands)`: one tick; `applyCommands` (also used while paused) |
 | `src/sim/build.ts` | Place, drag-wall, gate, demolish; `buildProblem`, `wallPlan` (the ghost reads these) |
 | `src/sim/units.ts` | Raider and ram brains (the villager brain moved to `economy.ts` in M5) (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings) |
-| `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s) |
+| `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s); 6c `landBlocked` (water off fords, mountain cores; all open when territory is off), `walkableNear`; villager/tile fields capped at 32; fields searched only as far as the asking unit (`limit`, `covers`: pass its tile as `from`); a field keeps only the window it reached: read it with `distAt`/`nextAt` |
 | `src/sim/crowd.ts` | Spatial-hash crowding: raiders push apart, rams push raiders |
-| `src/sim/migrate.ts` | Save migrations, one step per version (v1 → v2 adds `pathHp`/`pathRev`; v2 → v3 adds `roads`/`roadRev`; v3 → v4 adds `bolts`/`general`; v4 → v5 adds goods, `nodes`/`nodeRev`, `reserve`, building `work`/`staff`/`held`/`fuel`/`note`, unit `node`/`dest`/`home`/`hunger`; v6 → v7 adds `squads`, unit `squad`/`slot`, arrow `dmg`) |
+| `src/sim/migrate.ts` | Save migrations, one step per version from `OLDEST`; 6c: v8, anything older throws `OldSaveError` (owner: a new town starts for now), so `STEPS` is empty |
 | `src/sim/roads.ts` | Roads: `roadMask`, `isRoad`, `roadPlan` (drag line minus buildings), `buildRoad` (free), `removeRoad`, `clearRoads` (a building replaces road) |
 | `src/sim/combat.ts` | Building damage, towers, arrows |
-| `src/sim/land.ts` | M5: the land's pure functions (relief, forest density, rockiness), shared by sim node placement and the renderer |
-| `src/sim/nodes.ts` | M5: resource nodes (trees, stone, ore) placed from the seed; felling, digging, clearing under buildings and roads, regrowth |
+| `src/sim/land.ts` | M5: the render relief's pure functions (relief, forest density, rockiness); since 6c node placement reads the land's `woods`/`rocks` instead, and `ridgeAt` is 0 until 6d |
+| `src/sim/nodes.ts` | M5: resource nodes placed from the seed (6c: from the land: `keptTree` shared with `forest.ts`, 10,000 trees, stone on rock plus `homeStone` outcrops, ore round ore hearts); felling, digging, clearing under buildings and roads, regrowth |
 | `src/sim/stores.ts` | M5: storage caps (keep + storehouses), adding to and taking from the shared stock, nearest store |
 | `src/sim/economy.ts` | M5: settling, dawn upkeep (food, firewood, tax, hunger, leaving), job assignment, the villager brain (work, build, haul, firewood); `finishAll` for scripted towns (read by range) |
 | `src/sim/bot.ts` | M5: the bot mayor (`botCommands`, every `BOT_EVERY` ticks) for the year runner and `botTown` |
 | `src/render/carts.ts` | M5: render-only handcarts behind villagers carrying 8 or more |
 | `tools/year-runner.ts` | M5: bot towns over seeds and years, raids off; writes `milestones/5-economy/curves.json` and `.svg` |
 | `test/economy.test.ts` | M5 economy tests |
-| `src/sim/raids.ts` | The raid schedule; M6 frontier raids (a frontier region's outpost or the keep; `stepRaids` sends them home when it falls); legacy edge raids (territory off) at the old 64-tile box (`OLD_OFFSET`) |
-| `src/sim/valley.ts` | M6: the valley from the seed (regions, kinds, names, camps, hearts, the ridge and pass, the land's lean per region); `valleyFor` caches it, `isWildEdge` |
-| `src/sim/territory.ts` | M6: claims, outposts (`landProblem`, `onPlaced`/`onFinished`/`onRemoved`), the frontier rule, camps and bandits (`spawnCamps`, `clearCamp`, `banditBrain`, `banditChase`, `banditsWake`), `valleyChecks` |
+| `src/sim/raids.ts` | The raid schedule; M6 frontier raids (a frontier region's outpost or the keep; `stepRaids` sends them home when it falls); legacy edge raids (territory off) at the old 64-tile box (`OLD_OFFSET`, 160 at 384); 6c bands spread only on wild tiles |
+| `src/sim/valley.ts` | 6c: a thin alias over `landgen.ts` (`Valley = Land`, `valleyFor = landFor(seed, GRID)`, `isWildEdge` = the `WILD` flag) |
+| `src/sim/territory.ts` | M6: claims, outposts (`landProblem`, `onPlaced`/`onFinished`/`onRemoved`), the frontier rule, camps and bandits (`spawnCamps`, `clearCamp`, `banditBrain`, `banditChase`, `banditsWake`); 6c: start land and its outposts (`startRegions`, `startOutpostSpot`), fog (`revealAround`, `revealWalkers`), ground rules (`groundProblem`), `townChecks` |
 | `src/render/territoryView.ts` | M6: region border ribbons (red frontier, faint gold between yours, faint pale between the rest); camps are drawn by `townView.ts` |
-| `src/sim/landgen.ts` | 6b: the land generator (not in the game until 6c): plan in a canonical frame, mountains, heights, rivers and fords, tile flags, turned and mirrored by the seed; `landFor`, `walkable`, `buildable` |
+| `src/sim/landgen.ts` | 6b: the land generator (the game's valley since 6c): plan in a canonical frame, mountains, heights, rivers and fords, tile flags, turned and mirrored by the seed; `landFor`, `walkable`, `buildable` |
 | `src/sim/landRegions.ts` | 6b: regions cut along the land (sites, weighted flood, merges), kinds, the land's lean, woods/rocks previews, fords per border, the start pair and next claim, camps |
 | `src/sim/landChecks.ts`, `test/land.test.ts` | 6b: the land's checks (regions, reachability, rivers, fords, vale, safe back, start, a river you can defend) and their tests |
 | `tools/land-render.ts` | 6b: top-down PNG of a land (legend at the top) and `map-render --land` |
-| `tools/map-render.ts`, `tools/png.ts` | M6: top-down valley PNGs and checks; a small PNG writer |
-| `test/territory.test.ts`, `test/v6.ts` | M6 tests (valleys, rules, frontier, camps, raids, v5 → v6); helpers that let the older save tests skip the v6 keys |
+| `tools/map-render.ts`, `tools/png.ts` | M6/6c: top-down town-on-the-land PNGs and checks; a small PNG writer |
+| `test/territory.test.ts` | M6/6c tests (land and town checks over seeds, nodes, start land, fog, ground rules, fords and banks, test towns ignore the land, claims, frontier, camps, raids) |
 | `src/sim/army.ts` | M7: squads (recruit, formation slots, orders, resize, disband), the squad brain (march, hold, charge and flank, walls, gate, camp, break and rally, archers screen and shy), the soldier brain, raiders vs soldiers (~970 lines: read by range) |
 | `src/ui/armyPanel.ts` | M7: the army panel (raise squads, squad cards, orders, men, disband) |
 | `src/render/squadMarks.ts` | M7: render-only squad banners, the chosen squad's ring and goal, the order cursor |

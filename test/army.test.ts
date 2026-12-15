@@ -1,19 +1,16 @@
 // M7 army tests: barracks and recruiting, formations and slots, orders, morale, flanking,
-// towers and raiders against soldiers, disbanding, desertion, v6 → v7 saves, determinism.
+// towers and raiders against soldiers, disbanding, desertion, determinism.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FOOD_PER_DAY, SIM_VERSION, SOLDIER, SQUAD, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { FOOD_PER_DAY, SOLDIER, SQUAD, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { fillSlots, formation, slotPos } from '../src/sim/army.ts';
 import { upkeep } from '../src/sim/economy.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addRaider, addVillager } from '../src/sim/state.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState, Squad, Unit } from '../src/sim/types.ts';
 import { band, field, keepCentre, menOf, runFor, squadOut } from '../tools/squad-check.ts';
-
-type Obj = Record<string, unknown>;
 
 function run(s: SimState, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(s);
@@ -218,28 +215,6 @@ test('M7 upkeep: soldiers eat after villagers; two hungry mornings and they dese
   upkeep(s);
   assert.equal(menOf(s, q).length, 0);
   assert.ok(s.events.some((e) => e.type === 'deserted'));
-});
-
-test('M7 saves: a version-6 save migrates to version 7 with no squads and plays on the same', () => {
-  const a = testTown(13);
-  run(a, 3 * TICK_HZ);
-  step(a, [{ t: 'raid', size: 6, edge: 2 }]);
-  run(a, 20 * TICK_HZ);
-  assert.ok(a.arrows.length > 0 || a.units.some((u) => u.kind === 'raider'));
-  const o = JSON.parse(JSON.stringify(a)) as Obj;
-  o.version = 6;
-  delete o.squads;
-  for (const u of o.units as Obj[]) {
-    delete u.squad;
-    delete u.slot;
-  }
-  for (const ar of o.arrows as Obj[]) delete ar.dmg;
-  const b = migrate(JSON.parse(JSON.stringify(o)));
-  assert.equal(b.version, SIM_VERSION);
-  assert.equal(hashState(b), hashState(a));
-  run(a, 20 * TICK_HZ);
-  run(b, 20 * TICK_HZ);
-  assert.equal(hashState(a), hashState(b));
 });
 
 test('M7 determinism: the same battle twice gives the same state', () => {

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
-/** Bump with any change to the state's shape, and add a migration (M10). */
-export const SIM_VERSION = 7;
+/** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). */
+export const SIM_VERSION = 8;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -9,8 +9,8 @@ export const DT = 1 / TICK_HZ;
 
 /** Metres per grid tile. */
 export const TILE = 2;
-/** Tiles per side of the valley (M6: 128, a 256 m valley; was 64). */
-export const GRID = 128;
+/** Tiles per side of the valley (6c: 384, a 768 m valley, = LAND.size; M6: 128; was 64). */
+export const GRID = 384;
 
 // ---- Time: a short test year ----
 /** One day at 1× speed: 150 s. */
@@ -83,32 +83,7 @@ export const REFUND = 0.5;
 // ---- Regions and territory (M6) ----
 export type RegionKind = 'home' | 'forest' | 'hills' | 'ore' | 'meadow' | 'fields';
 /**
- * The valley generator (src/sim/valley.ts), "mountain back" layout. Distances in tiles.
- * inner/outer: how many regions in each ring (from..to, by seed); innerR/outerR: ring radius
- * from the keep; jitter: how far a site wanders; warp: how much borders bend; yard: the square
- * round the keep that is always the keep's region (holds the scripted test ring); passX: where
- * the pass through the north ridge may start; blur: how far woods and rocks fade over a border.
- */
-export const VALLEY = {
-  inner: [4, 5] as const,
-  outer: [7, 8] as const,
-  innerR: [29, 33] as const,
-  outerR: [50, 55] as const,
-  jitter: 3,
-  warp: 9,
-  yard: 10,
-  passX: [94, 106] as const,
-  passWidth: 10,
-  /** The ridge wraps down the west and east edges this far from the north (tiles). */
-  ridgeWrap: 36,
-  blur: 3,
-  /** Extra rock round the heart of a hills or ore region (a shift on the rockiness threshold). */
-  outcrop: 0.4,
-  outcropR: 7,
-  innerCampShare: 0.5,
-};
-/**
- * 6b: the land generator (src/sim/landgen.ts), not used by the game until 6c. Distances in tiles
+ * 6b: the land generator (src/sim/landgen.ts); the game's valley from 6c (GRID = LAND.size). Distances in tiles
  * (2 m), heights in metres. Ranges are [from, to], picked by the seed.
  * rimDepth: how far the rim mountains reach in; wrap: how far down each flank they run (share of
  * the side); passWidth: the gap through the back rim; massifs/massifR: inland mountains and their
@@ -143,6 +118,8 @@ export const LAND = {
   fordEveryBorder: false,
   yard: 10,
   vale: 28,
+  /** 6c: the woods thin out toward the keep between these distances (tiles); 6b had 28–54, which left the first woodcutter a 60 m walk (M6: 9–27). */
+  woodsFrom: [12, 34] as const,
   regions: [15, 17] as const,
   minRegion: 2600,
   blur: 4,
@@ -184,18 +161,21 @@ export const RESERVE = 2;
  * the rocky patches, ore in two seams per town; both run out.
  */
 export const NODES = {
-  /** Valley trees, at most (M5: 520 in the 128 m valley; M6: 1800 in 256 m). */
-  trees: 1800,
+  /** Valley trees, at most (M5: 520 in the 128 m valley; M6: 1800 in 256 m; 6c: about 10,000 in 768 m, the owner's number). */
+  trees: 10000,
+  /** 6c: a hashed tree spot is kept with chance woods² × this (the land's woods, src/sim/landRegions.ts). */
+  treeKeep: 0.75,
   /** Wood per tree: base + per unit of size. */
   treeWood: [5, 8] as const,
   stoneTile: 60,
   oreTile: 80,
   /** Rockiness (src/sim/land.ts) at or over this makes a stone tile. */
   stoneRock: 0.8,
-  /** Ore seams per town, their radius (tiles), and how far from the keep (tiles). */
+  /** Ore seams per ore region and their radius (tiles); 6c: within LAND.outcropR of the region's heart. */
   oreSeams: 2,
+  /** 6c: stone outcrops in the keep's region: how many, their radius and how far out (tiles). */
+  homeStone: { count: 2, radius: 2.6, dist: [30, 44] as const },
   oreRadius: 1.6,
-  oreDist: [11, 24] as const,
 } as const;
 /** A felled tree grows back after a year. */
 export const TREE_REGROW = DAYS_PER_SEASON * 4 * DAY_TICKS;

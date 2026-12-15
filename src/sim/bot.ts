@@ -5,8 +5,9 @@
 // Its plan, checked in this order each time it's asked:
 //   a woodcutter by the nearest good woods; a farm; enough farms for the town (one per six
 //   villagers); a house when every bed is taken and food is in hand; a storehouse when a good
-//   nears its cap; a quarry on stone; a second woodcutter once the town grows or the first runs
-//   short of trees; a mine on ore, a smelter and a smithy once there are ten villagers.
+//   nears its cap; a quarry on stone; another woodcutter per twelve villagers (6c: the woods are
+//   a long haul from the keep), or when all run short of trees; a mine on ore, a smelter and a
+//   smithy once there are ten villagers.
 //   Each finished building gets a road to the keep's door.
 // M6: when something it wants has no room on claimed land, or the town needs ore or stone it
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
@@ -25,8 +26,8 @@ import type { RegionKind } from './config.ts';
 
 /** How often the year-runner asks the bot (ticks). */
 export const BOT_EVERY = 150;
-/** How far from the keep (tiles) the bot builds: 26 in the 64-tile valley, 36 since M6. */
-const BOT_REACH = 36;
+/** How far from the keep (tiles) the bot builds: 26 in the 64-tile valley, 36 since M6, 6c: BOT_REACH for the 768 m land (its keep region is about 80 tiles across). */
+const BOT_REACH = 60;
 
 function count(s: SimState, kind: Building['kind']): number {
   let n = 0;
@@ -65,6 +66,12 @@ function woodInReach(m: Float64Array, cx: number, cy: number): number {
   return w;
 }
 
+/**
+ * 6c: outposts, mines and quarries go where the land is (an outpost in the region it claims, a
+ * mine on its ore), which on the big land is often past BOT_REACH; the rest stay near the keep.
+ */
+const ANY_DISTANCE: ReadonlySet<BuildableKind> = new Set(['outpost', 'mine', 'quarry']);
+
 /** The best spot for a building, by a score (higher is better), or null. Scans every other tile. */
 function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, cx: number, cy: number, d: number) => number): [number, number] | null {
   const keep = keepOf(s);
@@ -80,7 +87,7 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       const cx = x + size / 2;
       const cy = y + size / 2;
       const d = Math.sqrt((cx - kx) ** 2 + (cy - ky) ** 2);
-      if (d > BOT_REACH) continue;
+      if (d > BOT_REACH && !ANY_DISTANCE.has(kind)) continue;
       if (!hasLane(s, x, y, size) || buildProblem(s, kind, x, y)) continue;
       const v = score(x, y, cx, cy, d);
       if (v > bestScore) {
@@ -152,7 +159,7 @@ function claimedDeposit(s: SimState, res: 'stone' | 'ore'): boolean {
   for (const n of s.nodes) {
     if (n.kind !== res || n.left <= 0) continue;
     const x = n.t % GRID;
-    if (s.regions[regionAt(s, x, (n.t - x) / GRID)]!.claimed) return true;
+    if (s.regions[regionAt(s, x, (n.t - x) / GRID)]?.claimed) return true;
   }
   return false;
 }
@@ -166,6 +173,7 @@ function claimNext(s: SimState, want: RegionKind | null): Command[] {
   let pick = -1;
   let best = Infinity;
   for (const reg of v.regions) {
+    if (!s.regions[reg.id]!.revealed) continue; // 6c: never into the fog
     const p = claimProblem(s, reg.id);
     if (p !== null && p !== 'camp') continue;
     const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && reg.kind === want ? 1e6 : 0);
@@ -203,7 +211,7 @@ export function botCommands(s: SimState): Command[] {
     [villagers >= housingCap(s) && s.food >= FOOD_PER_DAY * daysToHarvest(s) * (villagers + VILLAGERS_PER_HOUSE), () => buildAt(s, 'house', near)],
     [nearCap && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', near)],
     [!working('quarry', 'stone') && s.stone < 150, () => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d)],
-    [(villagers >= 12 && woodcutters.length < 2) || short, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [woodcutters.length < 1 + Math.floor(villagers / 12) || short, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
     [villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
     [villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', near)],
     [villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', near)],

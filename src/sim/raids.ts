@@ -90,30 +90,33 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number): void {
   if (reg.edge.length > 0) from = reg.edge[randInt(s, reg.edge.length)]!;
   else {
     let best = Infinity;
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        if (!(x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) || !isWildEdge(v, x, y)) continue;
-        const d = (x - reg.hx) ** 2 + (y - reg.hy) ** 2;
-        if (d < best) (best = d), (from = y * GRID + x);
-      }
+    for (const t of v.wildEdge) {
+      const x = t % GRID;
+      const d = (x - reg.hx) ** 2 + ((t - x) / GRID - reg.hy) ** 2;
+      if (d < best) (best = d), (from = t);
     }
   }
   const fx = from % GRID;
   const fy = (from - fx) / GRID;
-  // 0 north (the pass), 1 east, 2 south, 3 west.
+  // 0 north, 1 east, 2 south, 3 west.
   const e = fy === 0 ? 0 : fx === GRID - 1 ? 1 : fy === GRID - 1 ? 2 : 3;
   const night = isNight(s.tick);
   const raid: Raid = { id: s.nextId++, size: size + rams, night, edge: e, tick: s.tick, alive: size + rams, done: false, region: r, target, leaving: false };
   s.raids.push(raid);
   const span = GRID * TILE;
   const centre = (e === 0 || e === 2 ? fx + 0.5 : fy + 0.5) * TILE;
-  const lo = e === 0 ? v.passX0 * TILE + 1 : 1;
-  const hi = e === 0 ? (v.passX1 + 1) * TILE - 1 : span - 1;
+  // 6c: spread along the edge, but only on wild tiles (not into the mountains or the river);
+  // a spot off them falls back to the edge tile the band comes from.
   const place = (k: number, n: number, gap: number, depth: number): [number, number] => {
-    const along = Math.min(hi, Math.max(lo, centre + (k - n / 2) * gap + randRange(s, -0.6, 0.6)));
+    const along = Math.min(span - 1, Math.max(1, centre + (k - n / 2) * gap + randRange(s, -0.6, 0.6)));
     const x = e === 0 || e === 2 ? along : e === 1 ? span - depth : depth;
     const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
-    return [x, z];
+    const ex = e === 0 || e === 2 ? Math.floor(x / TILE) : fx;
+    const ez = e === 1 || e === 3 ? Math.floor(z / TILE) : fy;
+    if (isWildEdge(v, Math.min(GRID - 1, ex), Math.min(GRID - 1, ez))) return [x, z];
+    const dx = e === 1 ? -depth : e === 3 ? depth : 0;
+    const dz = e === 0 ? depth : e === 2 ? -depth : 0;
+    return [(e === 3 ? 0 : e === 1 ? span : (fx + 0.5) * TILE) + dx, (e === 0 ? 0 : e === 2 ? span : (fy + 0.5) * TILE) + dz];
   };
   for (let k = 0; k < size; k++) {
     const [x, z] = place(k, size, 1.6, randRange(s, 0.5, 3.5));
@@ -123,7 +126,7 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number): void {
     const [x, z] = place(k, rams - 1, 4, 1);
     addRaider(s, x, z, RAM.hp, raid.id, 'ram');
   }
-  say(s, size, rams, e === 0 ? 'north, through the pass' : EDGES[e]!, night, `, making for ${reg.name}`);
+  say(s, size, rams, EDGES[e]!, night, `, making for ${reg.name}`);
 }
 
 /** M6: a band whose target fell turns for home; raiders who reach the wild leave the map. */

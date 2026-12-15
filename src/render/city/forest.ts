@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { roadMask } from '../../sim/roads.ts';
-import { onCampGround } from '../../sim/nodes.ts';
+import { keptTree, onCampGround, TREE_TRIES } from '../../sim/nodes.ts';
 import { currentValley } from '../../sim/land.ts';
 import { tileOfMetres } from '../../sim/grid.ts';
 import type { SimState } from '../../sim/types.ts';
@@ -395,12 +395,12 @@ export function createForest(scene: THREE.Scene): Forest {
   const valley = currentValley();
   const onCamp = (x: number, z: number): boolean => onCampGround(valley, tileOfMetres(x), tileOfMetres(z));
   let valleyTrees = 0;
-  for (let i = 0; valleyTrees < VALLEY_TREES && i < VALLEY_TREES * 30; i++) {
-    const [x, z] = inValley(i, 701);
-    const f = forestDensity(x, z);
-    if (hash2(i, 703) > f * f * 0.75 + 0.004) continue;
-    if (onCamp(x, z)) continue;
-    const s = (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5);
+  // 6c: the sim's own trees (src/sim/nodes.ts keptTree), from the land's woods.
+  for (let i = 0; valley && valleyTrees < VALLEY_TREES && i < TREE_TRIES; i++) {
+    const kept = keptTree(valley, i);
+    if (!kept) continue;
+    const { x, z } = kept;
+    const s = kept.size;
     const sp = speciesAt(i, x, z, 705);
     pose(i, x, z, s, 708, shape(sp));
     items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i });

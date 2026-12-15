@@ -299,7 +299,7 @@ export function cutRegions(inp: CutInput): CutOutput {
       rocks[t] = rk * nearKeep;
       const wn = fbm3(X + (valueNoise(X / 60, Y / 60, sf + 2) - 0.5) * 50, Y + (valueNoise(X / 60, Y / 60, sf + 3) - 0.5) * 50, 95, sf + 4);
       const wd = Math.min(1, smooth(0.38 - l1, 0.56 - l1, wn) * l0);
-      const clearing = smooth(LAND.vale * LAND.vale, (LAND.vale + 26) * (LAND.vale + 26), r2);
+      const clearing = smooth(LAND.woodsFrom[0] * LAND.woodsFrom[0], LAND.woodsFrom[1] * LAND.woodsFrom[1], r2);
       woods[t] = wd * clearing * (1 - smooth(0.35, 0.75, mountain[t]!)) * (1 - 0.8 * rocks[t]!) * (riverDist[t]! < 3 ? 0.3 : 1);
     }
   }

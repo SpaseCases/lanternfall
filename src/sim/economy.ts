@@ -16,7 +16,7 @@ import {
   FIREWOOD_REACH, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
 } from './config.ts';
 import { hourOf, seasonOf } from './clock.ts';
-import { tileField } from './field.ts';
+import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { dig, digTiles, fell, regrowTrees, treeDistance, treeSpot, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
@@ -519,7 +519,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   if (u.node >= 0) {
     const n = s.nodes[u.node];
     if (!n || n.left <= 0) return idle(u);
-    const p = treeSpot(n.i);
+    const p = treeSpot(n.i);  // position only (a hash of i)
     const dx = p.x - u.x;
     const dz = p.z - u.z;
     // Stand at arm's length from the trunk, on this side of it.
@@ -531,7 +531,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     }
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
     if (here === n.t || d < TILE * 1.2) return towards(u, p.x - (dx / d) * 0.8, p.z - (dz / d) * 0.8);
-    const next = tileField(s, n.t).next[here]!;
+    const next = nextAt(tileField(s, n.t, here), here);
     if (next < 0) return towards(u, p.x, p.z);
     const nx = next % GRID;
     const ny = (next - nx) / GRID;

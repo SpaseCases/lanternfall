@@ -3,7 +3,7 @@
 // general, M4) produce the same shape and go through the same applyInput.
 
 import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SOLDIER_SPEED, TILE, GRID, VILLAGER } from './config.ts';
-import { NEIGHBOURS, UNREACHABLE, buildingById, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
+import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { isRoad } from './roads.ts';
@@ -41,10 +41,10 @@ export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0): UnitInput {
   // M6: a frontier raid marches on its region's outpost, and leaves when it has fallen.
   let raid = null;
   for (const r of s.raids) if (r.id === u.raid) raid = r;
-  const f = !raid || raid.target < 0 ? raiderField(s) : raid.leaving ? leaveField(s) : raiderField(s, raid.target);
-  if (!f) return IDLE;
   const t = tileOf(u);
-  let n = f.next[t]!;
+  const f = !raid || raid.target < 0 ? raiderField(s, -1, t) : raid.leaving ? leaveField(s, t) : raiderField(s, raid.target, t);
+  if (!f) return IDLE;
+  let n = nextAt(f, t);
   let attack: Building | null = null;
   if (nearBuilding(s, t)) {
     const pick = pickAtWall(s, u, f, t);
@@ -88,8 +88,9 @@ function pickAtWall(s: SimState, u: Unit, f: FlowField, t: number): { n: number;
     if (dx !== 0 && dy !== 0 && (f.solid[ny * GRID + tx] || f.solid[ty * GRID + nx])) continue;
     const nb = ny * GRID + nx;
     const e = f.cost[nb]!;
-    if (e < 0 || f.dist[nb]! >= UNREACHABLE) continue;
-    const c = e * (mul / 10) + f.dist[nb]!;
+    const dn = distAt(f, nb);
+    if (e < 0 || dn >= UNREACHABLE) continue;
+    const c = e * (mul / 10) + dn;
     if (c < bestCost) {
       bestCost = c;
       best = nb;
@@ -109,9 +110,10 @@ function pickAtWall(s: SimState, u: Unit, f: FlowField, t: number): { n: number;
 
 /** The test ram rolls to the keep through open ground and gates, and only ever hits gates. */
 export function ramBrain(s: SimState, u: Unit): UnitInput {
-  const f = ramField(s);
+  const t = tileOf(u);
+  const f = ramField(s, t);
   if (!f) return IDLE;
-  const n = f.next[tileOf(u)]!;
+  const n = nextAt(f, t);
   if (n < 0) return IDLE;
   const id = s.grid[n]!;
   if (id) {
@@ -130,7 +132,8 @@ export function onFootprint(u: Unit, b: Building): boolean {
 
 /** Walks a villager toward a building through open ground and gates. */
 export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
-  const n = villagerField(s, b).next[tileOf(u)]!;
+  const t = tileOf(u);
+  const n = nextAt(villagerField(s, b, t), t);
   if (n < 0) return IDLE;
   const nx = n % GRID;
   const ny = (n - nx) / GRID;
@@ -144,9 +147,13 @@ const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, 
  * The general (M4) and soldiers (M7) walk through gates but not into anything else.
  */
 function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boolean {
-  if (u.kind === 'villager') return false;
   const t = tileIndex(tileOfMetres(x), tileOfMetres(z));
-  if (t === from || s.grid[t]! === 0) return false;
+  if (t === from) return false;
+  // 6c: nobody walks into the river (but at a ford) or a mountain core; a unit already on one may walk off it.
+  const land = landBlocked(s);
+  if (land[t] && !land[from]) return true;
+  if (u.kind === 'villager') return false;
+  if (s.grid[t]! === 0) return false;
   return (u.kind !== 'general' && u.kind !== 'soldier') || buildingById(s, s.grid[t]!)?.kind !== 'gate';
 }
 

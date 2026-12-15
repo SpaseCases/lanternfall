@@ -2,13 +2,14 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, DAY_TICKS, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
+import { BUILDINGS, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
+import { CORE, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
@@ -264,15 +265,20 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   let out = `Land ${claimed}/${s.regions.length} regions · ${frontierRegions(s).length} frontier`;
   if (!hover) return out;
   const r = regionAt(s, hover[0], hover[1]);
-  const vr = valleyOf(s).regions[r];
+  const v = valleyOf(s);
+  const vr = v.regions[r];
   const st = s.regions[r];
-  if (!vr || !st) return out;
+  // 6c: the ground under the cursor (water, ford, mountain).
+  const g = hover[0] >= 0 && hover[1] >= 0 && hover[0] < GRID && hover[1] < GRID ? v.flags[hover[1] * GRID + hover[0]]! : 0;
+  const ground = g & FORD ? ' · a ford' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : '';
+  if (!vr || !st) return ground ? `${out}\nMountain` : out;
+  if (!st.revealed) return `${out}\nUnexplored land${ground}`;
   let what: string;
   if (st.claimed) what = frontierRegions(s).includes(r) ? 'yours, frontier: raids come here' : 'yours, safe behind your land';
   else {
     const why = claimProblem(s, r);
     what = why === 'pending' ? 'outpost going up' : why === 'camp' ? 'bandit camp: clear it first' : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
   }
-  out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}`;
+  out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}${ground}`;
   return out;
 }

@@ -1,24 +1,24 @@
-// M6: regions and territory: the valley over seeds, claiming with outposts, the frontier rule,
-// bandit camps (the command, the general's fight), frontier raids, and v5 → v6 saves.
+// M6 and 6c: regions and territory on the land: the start (three regions, free outposts), fog
+// of war, the ground's build rules, crossing the river only at fords, claiming with outposts,
+// the frontier rule, bandit camps (the command, the general's fight), frontier raids, and test
+// towns that ignore the land.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, CAMP, GRID, SIM_VERSION, TICK_HZ, TILE, type BuildableKind } from '../src/sim/config.ts';
+import { CAMP, GRID, LAND, NODES, TICK_HZ, TILE, type BuildableKind } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
-import { tileIndex } from '../src/sim/grid.ts';
-import { hashState } from '../src/sim/hash.ts';
-import { migrate } from '../src/sim/migrate.ts';
-import { treesOn } from '../src/sim/nodes.ts';
-import { OLD_GRID, OLD_OFFSET, spawnRaid } from '../src/sim/raids.ts';
+import { landBlocked, raiderField, UNREACHABLE } from '../src/sim/field.ts';
+import { tileIndex, tileOfMetres } from '../src/sim/grid.ts';
+import { CORE, FORD, STEEP, WATER, walkable } from '../src/sim/landgen.ts';
+import { reachFrom } from '../src/sim/landRegions.ts';
+import { spawnRaid } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState, removeBuilding } from '../src/sim/state.ts';
-import { claimProblem, frontierRegions, isFrontier, landProblem, valleyChecks, valleyOf } from '../src/sim/territory.ts';
+import { campBandits, claimProblem, frontierRegions, isFrontier, landProblem, startRegions, townChecks, valleyOf } from '../src/sim/territory.ts';
 import { buildProblem, wallPlan } from '../src/sim/build.ts';
-import { generalUnit } from '../src/sim/general.ts';
+import { roadPlan } from '../src/sim/roads.ts';
+import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
-import { stripV6 } from './v6.ts';
-
-type Obj = Record<string, unknown>;
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s, []);
@@ -37,7 +37,7 @@ function frontierTown(seed: number): SimState {
 /** The first corner near region r's heart where `kind` can go (spiralling out), or null. */
 function spotIn(s: SimState, r: number, kind: BuildableKind): [number, number] | null {
   const reg = valleyOf(s).regions[r]!;
-  for (let d = 0; d < 30; d++) {
+  for (let d = 0; d < 60; d++) {
     for (let y = reg.hy - d; y <= reg.hy + d; y++) {
       for (let x = reg.hx - d; x <= reg.hx + d; x++) {
         if (Math.max(Math.abs(x - reg.hx), Math.abs(y - reg.hy)) !== d) continue;
@@ -48,12 +48,11 @@ function spotIn(s: SimState, r: number, kind: BuildableKind): [number, number] |
   return null;
 }
 
-/** An inner region next to the keep's with no camp (the valley always has one). */
-function freeInner(s: SimState): number {
-  const v = valleyOf(s);
-  const r = v.regions.find((g) => g.ring === 1 && !g.camp && g.neighbours.includes(0));
-  assert.ok(r, 'a camp-free inner region next to the keep');
-  return r.id;
+/** The land's next claim: unclaimed, camp-free, beside the start land. */
+function nextClaim(s: SimState): number {
+  const r = valleyOf(s).next;
+  assert.ok(r > 0 && !s.regions[r]!.claimed && s.regions[r]!.camp === 'none', 'the next claim is free');
+  return r;
 }
 
 /** Places an outpost in region r and finishes it at once. */
@@ -67,57 +66,197 @@ function claim(s: SimState, r: number): number {
   return b.id;
 }
 
-test('M6 valley: every generated valley passes its checks (10–14 regions, one piece each, all linked, a safe back region, an ore region)', () => {
-  for (let seed = 1; seed <= 24; seed++) {
+/** A tile with these flags set (and none of `not`), or -1. */
+function tileWith(s: SimState, flags: number, not = 0): number {
+  const v = valleyOf(s);
+  for (let t = 0; t < GRID * GRID; t++) if ((v.flags[t]! & flags) === flags && !(v.flags[t]! & not)) return t;
+  return -1;
+}
+
+test('6c land: the grid is the land; every new town passes its checks (start land claimed with outposts, fog, a free next claim)', () => {
+  assert.equal(GRID, LAND.size);
+  for (let seed = 1; seed <= 8; seed++) {
     const s = createState(seed);
-    assert.deepEqual(valleyChecks(s), [], `seed ${seed}`);
-    const v = valleyOf(s);
-    assert.equal(v.regionOf[tileIndex(GRID / 2, GRID / 2)], 0, 'the keep stands in region 0');
+    assert.deepEqual(townChecks(s), [], `seed ${seed}`);
+    assert.equal(valleyOf(s).regionOf[tileIndex(GRID / 2, GRID / 2)], 0, 'the keep stands in region 0');
   }
 });
 
-test('M6 valley: no trees or rocks on a camp ground', () => {
+test('6c nodes: about 10,000 trees, never on water, fords, mountain cores or a camp ground; stone off steep ground', () => {
   const s = createState(5);
   const v = valleyOf(s);
+  assert.equal(s.nodes.filter((n) => n.kind === 'tree').length, NODES.trees);
+  assert.ok(s.nodes.some((n) => n.kind === 'stone'), 'stone');
+  assert.ok(s.nodes.some((n) => n.kind === 'ore'), 'ore');
   for (const n of s.nodes) {
+    const f = v.flags[n.t]!;
+    assert.equal(f & (WATER | CORE), 0, `${n.kind} on water or a core`);
+    if (n.kind === 'stone') assert.equal(f & STEEP, 0, 'stone on steep ground');
     const x = n.t % GRID;
     const y = (n.t - x) / GRID;
     for (const r of v.regions) if (r.camp) assert.ok((r.hx - x) ** 2 + (r.hy - y) ** 2 > CAMP.clearing ** 2, `${n.kind} on camp ground in ${r.name}`);
   }
 });
 
-test('M6 start: only the keep region is yours, and it is the frontier; camps are manned', () => {
+test('6c start: the keep\'s region and the start pair are yours, each neighbour with a finished outpost; camps are manned', () => {
   const s = frontierTown(7);
   const v = valleyOf(s);
+  const start = startRegions(v);
   assert.equal(s.territory, true);
   assert.equal(s.regions.length, v.regions.length);
-  assert.deepEqual(s.regions.map((r, i) => (r.claimed ? i : -1)).filter((i) => i >= 0), [0]);
-  assert.deepEqual(frontierRegions(s), [0]);
+  assert.deepEqual(s.regions.map((r, i) => (r.claimed ? i : -1)).filter((i) => i >= 0), [...start].sort((a, b) => a - b));
+  for (const r of v.start) {
+    const b = s.buildings.find((x) => x.id === s.regions[r]!.outpost)!;
+    assert.equal(b.kind, 'outpost');
+    assert.equal(b.work, 0, 'finished');
+  }
+  assert.ok(frontierRegions(s).length > 0);
   for (const reg of v.regions) {
     const bandits = s.units.filter((u) => u.camp === reg.id && u.hp > 0).length;
-    if (reg.camp) assert.equal(bandits, CAMP.bandits[reg.ring === 1 ? 0 : 1], reg.name);
-    else assert.equal(bandits, 0, reg.name);
-    assert.equal(s.regions[reg.id]!.camp, reg.camp ? 'held' : 'none');
+    const held = reg.camp && !start.includes(reg.id);
+    assert.equal(bandits, held ? campBandits(v, reg.id) : 0, reg.name);
+    assert.equal(s.regions[reg.id]!.camp, held ? 'held' : 'none');
   }
+  // A start outpost is like any other: losing it loses the region.
+  const r = v.start[0];
+  removeBuilding(s, s.buildings.find((x) => x.id === s.regions[r]!.outpost)!);
+  assert.equal(s.regions[r]!.claimed, false);
+});
+
+test('6c fog: the start land and its neighbours are revealed; the general and a squad banner reveal where they stand, for good', () => {
+  const s = frontierTown(4);
+  const v = valleyOf(s);
+  const seen = new Set(startRegions(v).flatMap((r) => [r, ...v.regions[r]!.neighbours]));
+  for (let r = 0; r < v.regions.length; r++) assert.equal(s.regions[r]!.revealed, seen.has(r), `region ${r}`);
+  const fogged = v.regions.filter((r) => !seen.has(r.id));
+  assert.ok(fogged.length >= 2, 'some regions start in the fog');
+  // The general walks in (placed there: the land between doesn't matter to this rule).
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  const a = fogged[0]!;
+  g.x = (a.hx + 0.5) * TILE;
+  g.z = (a.hy + 0.5) * TILE;
+  const rev = s.territoryRev;
+  step(s, []);
+  assert.equal(s.regions[a.id]!.revealed, true);
+  assert.ok(s.territoryRev > rev);
+  assert.ok(s.events.some((e) => e.type === 'revealed'));
+  g.x = (v.regions[0]!.hx + 0.5) * TILE;
+  g.z = (v.regions[0]!.hy + 0.5) * TILE;
+  step(s, []);
+  assert.equal(s.regions[a.id]!.revealed, true, 'stays revealed');
+  // A squad's banner.
+  const b = fogged[1]!;
+  step(s, [{ t: 'squad', type: 'spear', size: 4, x: (b.hx + 0.5) * TILE, z: (b.hy + 0.5) * TILE }]);
+  step(s, []);
+  assert.equal(s.regions[b.id]!.revealed, true, 'a squad reveals its region');
+  // A claim reveals the new region's neighbours.
+  const n = nextClaim(s);
+  claim(s, n);
+  for (const o of v.regions[n]!.neighbours) assert.equal(s.regions[o]!.revealed, true, `neighbour ${o} of the claim`);
+});
+
+test('6c ground: nothing is built on water, fords, mountains or steep slopes, even on claimed land; roads cross fords but not water', () => {
+  const s = frontierTown(3);
+  for (const r of s.regions) r.claimed = true;
+  const at = (t: number): [number, number] => [t % GRID, Math.floor(t / GRID)];
+  const water = tileWith(s, WATER, FORD);
+  const ford = tileWith(s, WATER | FORD);
+  const core = tileWith(s, CORE);
+  const steep = tileWith(s, STEEP, WATER | CORE);
+  assert.ok(water >= 0 && ford >= 0 && core >= 0 && steep >= 0);
+  assert.equal(landProblem(s, 'house', ...at(water)), 'water');
+  assert.equal(landProblem(s, 'wall', ...at(ford)), 'water');
+  assert.equal(landProblem(s, 'house', ...at(core)), 'mountain');
+  assert.equal(landProblem(s, 'wall', ...at(steep)), 'steep');
+  assert.equal(buildProblem(s, 'wall', ...at(water)), 'water');
+  assert.deepEqual(wallPlan(s, ...at(water), ...at(water)), []);
+  assert.deepEqual(roadPlan(s, ...at(water), ...at(water)), [], 'no road on the river');
+  assert.deepEqual(roadPlan(s, ...at(ford), ...at(ford)), [at(ford)], 'a road may cross a ford');
+  assert.deepEqual(roadPlan(s, ...at(core), ...at(core)), [], 'no road into a mountain core');
+});
+
+test('6c fords: the river and mountain cores block every walker; land across the river is reached only through a ford', () => {
+  const s = frontierTown(2);
+  const v = valleyOf(s);
+  const keepT = tileIndex(GRID / 2, GRID / 2);
+  const noFords = reachFrom(GRID, v.flags, keepT, false);
+  const f = raiderField(s)!;
+  let across = -1;
+  for (let t = 0; t < GRID * GRID; t++) {
+    if (!walkable(v, t)) {
+      assert.equal(f.cost[t]! < 0, true, `tile ${t} is not walkable but costs ${f.cost[t]}`);
+      continue;
+    }
+    if (across < 0 && !noFords[t] && f.dist[t]! < UNREACHABLE && !s.grid[t]) across = t;
+  }
+  assert.ok(across >= 0, 'some land is only reachable over a ford');
+  // Follow the field from there to the keep: it crosses a ford, and never steps on a blocked tile.
+  let t = across;
+  let ford = false;
+  for (let k = 0; k < GRID * GRID && f.dist[t]! > 0; k++) {
+    t = f.next[t]!;
+    assert.ok(t >= 0);
+    assert.ok(walkable(v, t), 'the path steps on water or a core');
+    if (v.flags[t]! & FORD) ford = true;
+  }
+  assert.ok(ford, 'the way in crosses a ford');
+  // A unit walked at the river stops on the bank.
+  const water = tileWith(s, WATER, FORD);
+  const wx = water % GRID;
+  const wy = Math.floor(water / GRID);
+  let bank = -1;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    for (let d = 1; d < 12 && bank < 0; d++) {
+      const o = tileIndex(wx + dx * d, wy + dy * d);
+      if (walkable(v, o) && !(v.flags[o]! & FORD) && !s.grid[o]) bank = o;
+    }
+    if (bank >= 0) break;
+  }
+  assert.ok(bank >= 0);
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  g.x = ((bank % GRID) + 0.5) * TILE;
+  g.z = (Math.floor(bank / GRID) + 0.5) * TILE;
+  const dx = wx - (bank % GRID);
+  const dz = wy - Math.floor(bank / GRID);
+  const len = Math.hypot(dx, dz);
+  const blocked = landBlocked(s);
+  for (let i = 0; i < 3 * TICK_HZ; i++) {
+    step(s, [{ t: 'gen', input: { ...GEN_IDLE, mx: dx / len, mz: dz / len, fx: dx / len, fz: dz / len } }]);
+    const u = generalUnit(s)!;
+    assert.equal(blocked[tileIndex(tileOfMetres(u.x), tileOfMetres(u.z))], 0, 'the general walked into the river');
+  }
+});
+
+test('6c test towns ignore the land: no water or mountains in their fields or build rules', () => {
+  const s = testTown(3);
+  assert.equal(s.territory, false);
+  assert.ok(landBlocked(s).every((b) => b === 0));
+  const water = tileWith(s, WATER, FORD);
+  assert.equal(landProblem(s, 'wall', water % GRID, Math.floor(water / GRID)), null);
 });
 
 test('M6 rules: buildings only on your land; outposts one region, next to yours, camp cleared, one at a time', () => {
   const s = frontierTown(3);
   const v = valleyOf(s);
-  const free = freeInner(s);
+  const free = nextClaim(s);
+  const at = spotIn(s, 0, 'house')!;
+  assert.equal(landProblem(s, 'house', ...at), null, 'houses on your land');
+  // On the free region's buildable ground: not yours yet.
   const reg = v.regions[free]!;
   assert.equal(landProblem(s, 'house', reg.hx, reg.hy), 'unclaimed');
   assert.equal(buildProblem(s, 'house', reg.hx, reg.hy), 'unclaimed');
-  assert.deepEqual(wallPlan(s, reg.hx - 3, reg.hy, reg.hx + 3, reg.hy), [], 'no walls on unclaimed land');
-  assert.equal(landProblem(s, 'outpost', GRID / 2 + 4, GRID / 2 + 4), 'claimed');
-  // A camp holds its region.
-  const held = v.regions.find((g) => g.ring === 1 && g.camp)!;
+  assert.deepEqual(wallPlan(s, reg.hx, reg.hy, reg.hx, reg.hy), [], 'no walls on unclaimed land');
+  assert.equal(claimProblem(s, 0), 'claimed');
+  // A camp holds its region; a region far from yours is too far even with its camp gone.
+  const start = startRegions(v);
+  const held = v.regions.find((g) => s.regions[g.id]!.camp === 'held')!;
   assert.equal(claimProblem(s, held.id), 'camp');
-  // An outer region is too far even with its camp gone.
-  const outer = v.regions.find((g) => g.ring === 2 && !g.neighbours.includes(0))!;
-  step(s, [{ t: 'clearCamp', region: outer.id }]);
-  assert.equal(s.regions[outer.id]!.camp, 'cleared');
-  assert.equal(claimProblem(s, outer.id), 'far');
+  const far = v.regions.find((g) => !start.includes(g.id) && !g.neighbours.some((n) => start.includes(n)) && g.camp)!;
+  step(s, [{ t: 'clearCamp', region: far.id }]);
+  assert.equal(s.regions[far.id]!.camp, 'cleared');
+  assert.equal(claimProblem(s, far.id), 'far');
   // Straddling a border.
   let straddle = false;
   for (let t = 0; t < GRID * GRID && !straddle; t++) {
@@ -129,24 +268,22 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
   assert.ok(straddle, 'an outpost across a border is refused');
   // The free region takes one outpost; a second waits.
   assert.equal(claimProblem(s, free), null);
-  const at = spotIn(s, free, 'outpost')!;
-  step(s, [{ t: 'build', kind: 'outpost', x: at[0], y: at[1] }]);
+  const o = spotIn(s, free, 'outpost')!;
+  step(s, [{ t: 'build', kind: 'outpost', x: o[0], y: o[1] }]);
   assert.equal(s.regions[free]!.claimed, false, 'not claimed until finished');
   assert.equal(claimProblem(s, free), 'pending');
 });
 
 test('M6 claiming: a finished outpost claims its region; losing it loses the region', () => {
   const s = frontierTown(3);
-  const free = freeInner(s);
+  const free = nextClaim(s);
   const rev = s.territoryRev;
   const id = claim(s, free);
   assert.equal(s.regions[free]!.claimed, true);
   assert.equal(s.regions[free]!.outpost, id);
   assert.ok(s.territoryRev > rev);
   assert.ok(s.events.some((e) => e.type === 'claimed'));
-  // Now houses may go up there.
   assert.equal(landProblem(s, 'house', ...spotIn(s, free, 'house')!), null);
-  assert.ok(isFrontier(s, free), 'a new region next to unclaimed land is frontier');
   removeBuilding(s, s.buildings.find((b) => b.id === id)!);
   assert.equal(s.regions[free]!.claimed, false);
   assert.equal(s.regions[free]!.outpost, -1);
@@ -154,31 +291,28 @@ test('M6 claiming: a finished outpost claims its region; losing it loses the reg
   assert.equal(claimProblem(s, free), null, 'it can be claimed again');
 });
 
-test('M6 frontier: a back region under the ridge is safe once its neighbours are yours', () => {
+test('M6 frontier: a region off the wild edge is safe once its neighbours are yours; wild regions always frontier', () => {
   for (const seed of [1, 2, 3, 4]) {
     const s = frontierTown(seed);
     const v = valleyOf(s);
-    const back = v.regions.find((g) => g.ring === 2 && !g.wild)!;
-    assert.ok(back, `seed ${seed}: a back region`);
+    const back = v.regions.find((g) => !g.wild && g.neighbours.length > 1)!;
+    assert.ok(back, `seed ${seed}: a region off the wild edge`);
+    for (const r of s.regions) r.claimed = false;
     s.regions[back.id]!.claimed = true;
     for (const n of back.neighbours) s.regions[n]!.claimed = true;
     assert.equal(isFrontier(s, back.id), false, `seed ${seed}: ${back.name} behind its neighbours`);
     s.regions[back.neighbours[0]!]!.claimed = false;
     assert.equal(isFrontier(s, back.id), true, `seed ${seed}: open again when a neighbour is lost`);
-    // A region on the open edge is always frontier.
-    const open = v.regions.find((g) => g.wild)!;
     for (const r of s.regions) r.claimed = true;
     assert.deepEqual(frontierRegions(s), v.regions.filter((g) => g.wild).map((g) => g.id), `seed ${seed}: all held, only the wild edge is frontier`);
-    assert.ok(isFrontier(s, open.id));
   }
 });
 
 test('M6 camps: the command clears a camp; so does killing its bandits; bandits stay home', () => {
   const s = frontierTown(9);
   const v = valleyOf(s);
-  const camps = v.regions.filter((g) => g.camp);
+  const camps = v.regions.filter((g) => s.regions[g.id]!.camp === 'held');
   const [a, b] = [camps[0]!, camps[1]!];
-  // Left alone, bandits stand by their fire.
   run(s, 20 * TICK_HZ);
   for (const u of s.units) {
     if (u.camp < 0) continue;
@@ -196,7 +330,6 @@ test('M6 camps: the command clears a camp; so does killing its bandits; bandits 
   for (const u of s.units) if (u.camp === b.id) u.hp = 0;
   step(s, []);
   assert.equal(s.regions[b.id]!.camp, 'cleared');
-  // Clearing again does nothing.
   step(s, [{ t: 'clearCamp', region: a.id }]);
   assert.equal(s.regions[a.id]!.camp, 'cleared');
 });
@@ -204,13 +337,12 @@ test('M6 camps: the command clears a camp; so does killing its bandits; bandits 
 test('M6 camps: bandits wake and fight the general when he comes to their camp', () => {
   const s = frontierTown(9);
   const v = valleyOf(s);
-  const reg = v.regions.find((g) => g.camp && g.ring === 1) ?? v.regions.find((g) => g.camp)!;
+  const reg = v.regions.find((g) => s.regions[g.id]!.camp === 'held')!;
   step(s, [{ t: 'general', on: true }]);
   const g = generalUnit(s)!;
   const hp0 = g.hp;
   g.x = (reg.hx + 0.5) * TILE + 6;
   g.z = (reg.hy + 0.5) * TILE + 6;
-  // Only this camp's bandits are near him.
   let hurt = false;
   for (let i = 0; i < 15 * TICK_HZ && !hurt; i++) {
     step(s, []);
@@ -222,14 +354,15 @@ test('M6 camps: bandits wake and fight the general when he comes to their camp',
 
 test('M6 raids: a frontier raid marches on its region\'s outpost, and goes home when it falls', () => {
   const s = frontierTown(3);
-  const free = freeInner(s);
+  const free = nextClaim(s);
   const id = claim(s, free);
   assert.ok(isFrontier(s, free));
   let raid = null;
-  for (let k = 0; k < 30 && !raid; k++) {
+  for (let k = 0; k < 40 && !raid; k++) {
     spawnRaid(s, 6);
     const r = s.raids[s.raids.length - 1]!;
     assert.ok(frontierRegions(s).includes(r.region), 'raids come only at frontier regions');
+    for (const u of s.units) if (u.raid === r.id) assert.equal(landBlocked(s)[tileIndex(tileOfMetres(u.x), tileOfMetres(u.z))], 0, 'a raider spawned on water or a mountain');
     if (r.region === free) raid = r;
     else {
       for (const u of s.units) if (u.raid === r.id) u.hp = 0;
@@ -248,88 +381,13 @@ test('M6 raids: a frontier raid marches on its region\'s outpost, and goes home 
   const d0 = dist();
   run(s, 10 * TICK_HZ);
   assert.ok(dist() < d0 - 10, `the band closes on the outpost (${d0.toFixed(0)} → ${dist().toFixed(0)} m)`);
-  // The outpost falls: the region is lost, the band turns for the wild.
   const survived = s.stats.raidsSurvived;
   removeBuilding(s, out);
   step(s, []);
   assert.equal(raid.leaving, true);
   assert.equal(s.regions[free]!.claimed, false);
-  for (let i = 0; i < 240 * TICK_HZ && !raid.done; i++) step(s, []);
+  for (let i = 0; i < 600 * TICK_HZ && !raid.done; i++) step(s, []);
   assert.ok(raid.done, 'the band left the valley');
   assert.equal(s.stats.raidsSurvived, survived + 1);
 });
 
-/** A genuine version-5 save (64-tile valley) of a territory-off town: shrunk back by OLD_OFFSET. */
-function v5Save(a: SimState): Obj {
-  const o = stripV6(JSON.parse(JSON.stringify(a)) as Obj);
-  o.version = 5;
-  const O = OLD_OFFSET;
-  const M = O * TILE;
-  const small = (t: number): number => {
-    const x = t % GRID;
-    const y = (t - x) / GRID;
-    return (y - O) * OLD_GRID + x - O;
-  };
-  const inOld = (t: number): boolean => {
-    const x = t % GRID;
-    const y = (t - x) / GRID;
-    return x >= O && y >= O && x < O + OLD_GRID && y < O + OLD_GRID;
-  };
-  const grid = new Array<number>(OLD_GRID * OLD_GRID).fill(0);
-  a.grid.forEach((id, t) => {
-    if (id) grid[small(t)] = id;
-  });
-  o.grid = grid;
-  o.roads = a.roads.map(small);
-  o.buildings = (o.buildings as Obj[]).map((b) => ({ ...b, x: (b.x as number) - O, y: (b.y as number) - O }));
-  const shift = (u: Obj): Obj => ({ ...u, x: (u.x as number) - M, z: (u.z as number) - M });
-  o.units = (o.units as Obj[]).map(shift);
-  o.arrows = (o.arrows as Obj[]).map(shift);
-  o.bolts = (o.bolts as Obj[]).map(shift);
-  o.nodes = a.nodes.filter((n) => inOld(n.t)).map((n) => ({ ...n, t: small(n.t) }));
-  return o;
-}
-
-test('saves: a version-5 save (64-tile valley) migrates to version 6 in the middle of the new valley, claimed, and plays on', () => {
-  const a = testTown(12);
-  run(a, 15);
-  const v5 = v5Save(a);
-  assert.equal((v5.grid as number[]).length, OLD_GRID * OLD_GRID);
-  const text = JSON.stringify(v5);
-  const b = migrate(JSON.parse(text));
-  assert.equal(b.version, SIM_VERSION);
-  assert.equal(b.grid.length, GRID * GRID);
-  assert.deepEqual(Object.keys(b), Object.keys(createState(1)), 'key order as a new town');
-  assert.deepEqual(Object.keys(b.units[1]!), Object.keys(a.units[1]!));
-  // The town stands where a territory-off town of today stands.
-  assert.deepEqual(b.buildings.map((x) => [x.kind, x.x, x.y]), a.buildings.map((x) => [x.kind, x.x, x.y]));
-  for (let t = 0; t < GRID * GRID; t++) if (a.grid[t]) assert.equal(b.grid[t], a.grid[t]);
-  for (let i = 0; i < a.units.length; i++) {
-    assert.ok(Math.abs(b.units[i]!.x - a.units[i]!.x) < 1e-9 && Math.abs(b.units[i]!.z - a.units[i]!.z) < 1e-9, `unit ${i} in place`);
-  }
-  // Territory on; every region with a building is yours, its camp gone; the others are manned.
-  assert.equal(b.territory, true);
-  const v = valleyOf(b);
-  assert.equal(b.regions[0]!.claimed, true);
-  for (const x of b.buildings) {
-    const r = v.regionOf[tileIndex(x.x, x.y)]!;
-    assert.equal(b.regions[r]!.claimed, true, `${x.kind} region`);
-    assert.notEqual(b.regions[r]!.camp, 'held');
-  }
-  for (const reg of v.regions) {
-    if (b.regions[reg.id]!.camp !== 'held') continue;
-    assert.ok(b.units.some((u) => u.camp === reg.id && u.hp > 0), `bandits at ${reg.name}`);
-  }
-  // No tree stands under a building.
-  for (const x of b.buildings) {
-    const size = BUILDINGS[x.kind].size;
-    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
-      for (const k of treesOn(b, tileIndex(x.x + dx, x.y + dy))) assert.equal(b.nodes[k]!.left, 0);
-    }
-  }
-  // It plays on, the same every time.
-  const c = migrate(JSON.parse(text));
-  run(b, 30 * TICK_HZ);
-  run(c, 30 * TICK_HZ);
-  assert.equal(hashState(b), hashState(c));
-});

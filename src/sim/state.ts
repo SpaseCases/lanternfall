@@ -7,7 +7,7 @@ import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
 import type { Building, EventType, General, SimState, Unit } from './types.ts';
 import { useValley } from './land.ts';
-import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
+import { freshRegions, onRemoved, spawnCamps, startOutpostSpot } from './territory.ts';
 import { valleyFor } from './valley.ts';
 
 export interface FoundOptions {
@@ -62,6 +62,15 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);
   clearUnder(s, keep); // the keep's own clearing: its wood was used long ago
+  // 6c: the start pair's free outposts, finished, so those regions can be lost like any other.
+  if (territory) {
+    for (const r of valley.start) {
+      const [x, y] = startOutpostSpot(valley, r);
+      const b = addBuilding(s, 'outpost', x, y, true);
+      clearUnder(s, b);
+      s.regions[r]!.outpost = b.id;
+    }
+  }
   for (let i = 0; i < START.villagers; i++) addVillager(s);
   if (territory) spawnCamps(s);
   return s;

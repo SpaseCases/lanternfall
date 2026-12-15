@@ -1,27 +1,36 @@
 // M5: the economy. Resource nodes, builders, jobs, storage, farms, workshops, upkeep, the
-// bot mayor, and the v4 -> v5 save step.
+// bot mayor.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, CROP, DAY_TICKS, DAYS_PER_SEASON, GRID, NODES, RECIPES, SIM_VERSION, START, STORE_ADD, STORE_KEEP, TICK_HZ, TREE_REGROW } from '../src/sim/config.ts';
+import { BUILDINGS, CROP, DAY_TICKS, DAYS_PER_SEASON, GRID, NODES, RECIPES, START, STORE_ADD, STORE_KEEP, TICK_HZ, TREE_REGROW } from '../src/sim/config.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { upkeep, villagerCount } from '../src/sim/economy.ts';
 import { buildingAt, tileIndex } from '../src/sim/grid.ts';
-import { hashState } from '../src/sim/hash.ts';
-import { migrate } from '../src/sim/migrate.ts';
 import { depositAt, digTiles, placeNodes, treesOn } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import { addToStores, capacity } from '../src/sim/stores.ts';
-import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
-import { addV6, stripV6 } from './v6.ts';
 
 // M6: these tests check the economy's rules, so they run with territory off (build anywhere)
 // round the keep in the middle of the 128-tile valley.
 const MID = GRID / 2;
 const town = (seed: number): SimState => createState(seed, { territory: false });
+
+/** 6c: the woods start about 30 tiles out from the keep: a woodcutter spot near the keep with the most live trees in reach. */
+function woodsSpot(s: SimState): [number, number] {
+  let best: [number, number, number] = [MID, MID, -Infinity];
+  for (let y = MID - 50; y <= MID + 50; y += 2) for (let x = MID - 50; x <= MID + 50; x += 2) {
+    if (Math.abs(x - MID) < 4 && Math.abs(y - MID) < 4) continue;
+    if (s.grid[tileIndex(x, y)] || s.grid[tileIndex(x + 1, y + 1)] || depositAt(s, tileIndex(x, y))) continue;
+    const n = s.nodes.filter((k) => k.kind === 'tree' && k.left > 0 && Math.abs((k.t % GRID) - x) + Math.abs(Math.floor(k.t / GRID) - y) <= 8).length;
+    const score = Math.min(n, 6) * 100 - Math.abs(x - MID) - Math.abs(y - MID); // the nearest spot with 6+ trees in reach
+    if (score > best[2]) best = [x, y, score];
+  }
+  return [best[0], best[1]];
+}
 
 function run(s: SimState, ticks: number): SimState {
   for (let i = 0; i < ticks; i++) step(s);
@@ -139,10 +148,10 @@ test('M5: a site does nothing until free villagers build it; then it takes worke
 test('M5: woodcutters fell trees in reach; a felled tree is a stump that regrows after a year', () => {
   const s = town(2);
   s.nextRaid = 1e9;
-  const b = addBuilding(s, 'woodcutter', 47, 30, true);
+  const b = addBuilding(s, 'woodcutter', ...woodsSpot(s), true);
   step(s, [{ t: 'reserve', n: 0 }]);
   const wood = s.wood;
-  run(s, 120 * TICK_HZ);
+  run(s, 240 * TICK_HZ); // 6c: 120 → 240 s: the nearest woods stand 30+ tiles from the keep now
   assert.ok(s.wood > wood, `wood ${wood} -> ${s.wood}`);
   const felled = s.nodes.findIndex((n) => n.kind === 'tree' && n.left === 0 && n.grow > 0);
   assert.ok(felled >= 0, 'no stump');
@@ -170,7 +179,7 @@ test('M5: quarries run out; their workers go to other work', () => {
 test('M5: farms grow in spring and summer, harvest in autumn, lie fallow in winter', () => {
   const s = town(5);
   s.nextRaid = 1e9;
-  const f = addBuilding(s, 'farm', 26, 36, true);
+  const f = addBuilding(s, 'farm', MID + 5, MID + 5, true);
   step(s, [{ t: 'reserve', n: 0 }]);
   while (seasonOf(s.tick) !== 'autumn') step(s);
   assert.ok(f.held > CROP.max / 2, `crop ${f.held}`);
@@ -230,7 +239,7 @@ test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
 test('M5: the reserve keeps builders free; staff limits a workplace', () => {
   const s = town(2);
   s.nextRaid = 1e9;
-  const b = addBuilding(s, 'woodcutter', 47, 30, true);
+  const b = addBuilding(s, 'woodcutter', ...woodsSpot(s), true);
   step(s, [{ t: 'reserve', n: 3 }]);
   assert.equal(b.workers.length, 1);
   step(s, [{ t: 'reserve', n: 0 }]);
@@ -247,39 +256,4 @@ test('M5: the bot mayor grows a fed town through a year', () => {
   assert.equal(s.stats.villagersLeft, 0);
   assert.ok(villagerCount(s) > START.villagers + 4, `villagers ${villagerCount(s)}`);
   for (const k of ['farm', 'woodcutter', 'house'] as const) assert.ok(s.buildings.some((b) => b.kind === k && b.work === 0), `no ${k}`);
-});
-
-test('saves: a version-4 save migrates to version 5 with the town as built, and plays on', () => {
-  const a = testTown(12);
-  run(a, 15);
-  const v4 = stripV6(JSON.parse(JSON.stringify(a)) as Record<string, unknown>);
-  v4.version = 4;
-  for (const k of ['food', 'ore', 'iron', 'weapons', 'gold', 'nodes', 'nodeRev', 'reserve']) delete v4[k];
-  for (const b of v4.buildings as Array<Record<string, unknown>>) for (const k of ['work', 'staff', 'held', 'fuel', 'note']) delete b[k];
-  for (const u of v4.units as Array<Record<string, unknown>>) for (const k of ['node', 'dest', 'home', 'hunger']) delete u[k];
-  const stats = v4.stats as Record<string, unknown>;
-  delete stats.villagersLeft;
-  delete stats.hungryMornings;
-  const text = JSON.stringify(v4);
-  const b = addV6(migrate(JSON.parse(text), 5), a);
-  assert.equal(b.version, SIM_VERSION);
-  assert.deepEqual(Object.keys(b), Object.keys(a), 'key order kept');
-  assert.deepEqual(Object.keys(b.buildings[0]!), Object.keys(a.buildings[0]!));
-  assert.deepEqual(Object.keys(b.units[0]!), Object.keys(a.units[0]!));
-  assert.deepEqual(Object.keys(b.stats), Object.keys(a.stats));
-  assert.equal(b.food, START.food);
-  assert.ok(b.buildings.every((x) => x.work === 0 && x.staff === BUILDINGS[x.kind].workers));
-  assert.equal(b.nodes.length, placeNodes(12).length);
-  // No tree stands under a building.
-  for (const x of b.buildings) {
-    const size = BUILDINGS[x.kind].size;
-    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
-      for (const k of treesOn(b, tileIndex(x.x + dx, x.y + dy))) assert.equal(b.nodes[k]!.left, 0);
-    }
-  }
-  // It plays on, the same every time.
-  const c = addV6(migrate(JSON.parse(text), 5), a);
-  run(b, 30 * TICK_HZ);
-  run(c, 30 * TICK_HZ);
-  assert.equal(hashState(b), hashState(c));
 });

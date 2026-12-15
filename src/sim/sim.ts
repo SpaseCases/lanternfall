@@ -14,7 +14,7 @@ import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { buildRoad } from './roads.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
-import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp } from './territory.ts';
+import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 
 export { housingCap } from './economy.ts';
@@ -142,5 +142,6 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     s.units = s.units.filter((u) => u.hp > 0);
     checkCamps(s);
   }
+  revealWalkers(s);
   s.tick++;
 }

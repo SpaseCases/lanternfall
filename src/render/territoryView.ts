@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GRID, TILE } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
-import { isWildEdge, valleyFor } from '../sim/valley.ts';
+import { isWildEdge, NO_REGION, valleyFor } from '../sim/valley.ts';
 import { terrainHeight } from './city/terrain.ts';
 
 const LIFT = 0.12;
@@ -71,7 +71,7 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
       const claimed = (r: number): boolean => !!state.regions[r]?.claimed;
       /** Between tiles of regions a and b: which ribbon, if any. */
       const edge = (a: number, b: number, x0: number, z0: number, x1: number, z1: number): void => {
-        if (a === b) return;
+        if (a === b || a === NO_REGION || b === NO_REGION) return; // 6c: no border along a mountain core
         const ca = claimed(a);
         const cb = claimed(b);
         if (ca !== cb) ribbon(sp, sc, FRONTIER, x0, z0, x1, z1, WIDE);
@@ -113,7 +113,7 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
           }
         }
       }
-      // A claimed region's wild edge (the valley's open sides and the pass) is frontier too.
+      // A claimed region's wild edge (the open map edge) is frontier too.
       const wildRun = (tiles: [number, number][], side: (tx: number, ty: number) => [number, number, number, number]): void => {
         let start: [number, number, number, number] | null = null;
         let end: [number, number, number, number] | null = null;

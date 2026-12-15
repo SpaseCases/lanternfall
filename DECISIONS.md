@@ -168,3 +168,18 @@ Question round: the owner turned down the three fixed sketches: "random and proc
 - **Mountain cores belong to no region** (255); foothills belong to regions. The wild edge is every walkable map-edge tile.
 - **Pure arithmetic only** in the three land modules (no trig, exp, hypot, pow, sqrt or `**`, enforced by a test), so every browser builds the same land. Each feature draws its own salts.
 - **Built beside the old valley:** the game still runs on `valley.ts` at 128 tiles; raid hashes and the siege check are unchanged. 6c switches.
+
+## 2026-12-14 · 6c: the game moves onto the land (built on the PC, the owner's call)
+- **Old saves start a new town for now.** Owner: "Don't worry about it, no one has played yet. Make that rule for a while." SIM_VERSION 7 → 8 (M7 took 7); `migrate` refuses anything older with a clear message and the browser starts a new town. The old v1–v7 steps went with the 128-tile valley. Back to real migrations once people play.
+- **Test and siege towns ignore the land** (owner's pick): `territory: false` towns get no water or mountain rules, so `headless-raid` and `siege-check` compare with every earlier milestone.
+- **Woods start 12–34 tiles from the keep** (`LAND.woodsFrom`; 6b cleared the vale out to 28–54): at 6b's clearing, bot towns ran out of wood (3 of 6 seeds hungry over 3 years). Only the woods preview moved, not the layouts.
+- **Two stone outcrops in the keep's region** (`NODES.homeStone`, 30–44 tiles out): the land's own rock lay 63–92 tiles from the keep, so towns built no quarry and got no stone. M6 had stone within 36.
+- **Trees: a hashed spot kept with chance woods² × 0.75, 10,000 tries kept at most** (owner: about 10,000). The renderer draws the same trees from the same `keptTree`.
+- **`BOT_REACH` 36 → 60 tiles** for regions 3× wider (180 m): 50 passed 4 of 6 seeds, 70 passed 5 of 6, and 90 was slow.
+- **Fords carry roads; water and mountain cores don't.** Every unit stops at a bank and at a core; a unit already standing on one may walk off (so nothing is stuck after a rule change).
+- **Fog lifts by region:** claimed land and its neighbours, plus any region the general or a squad banner enters. Raids may start in fog. The bot only claims what it can see.
+- **Villager and tile field cache capped at 32** (was 96): a 384² field is about 3 MB.
+- **The bot raises a woodcutter per twelve villagers** (was two at most): its woods are a 100 m haul from the keep on the big land, and two couldn't keep a 40-villager town in firewood.
+- **Flow fields search only as far as the unit that asks** (`FlowField.limit`): a full 384² search on every villager trip made big bot towns 5–10× slower. Exact, not approximate: Dijkstra's settled tiles don't depend on where it stops, and units only read tiles within the limit (tested; raid and bot-town hashes unchanged). Chosen over a smaller search window or spreading a rebuild over ticks, which would change paths.
+- **The bot's reach limits town buildings only:** outposts, mines and quarries go wherever the region and its deposits are. With the 60-tile limit on everything, no bot town reached ore on the big land.
+- **Fields keep only the window they searched** (and villager fields share one cost layer), so the cache can hold 192 instead of 32: a big town walks to ~150 places and rebuilt fields every tick at 32 (71-minute year run). Exact: windowed and full fields give the same bot-town hashes.

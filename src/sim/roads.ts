@@ -3,6 +3,8 @@
 // Kept in the state as a sorted list of tile indices; a per-state mask (rebuilt when roadRev
 // changes) makes "is this tile a road" one array read.
 
+import { walkable } from './landgen.ts';
+import { valleyFor } from './valley.ts';
 import { GRID } from './config.ts';
 import { inGrid, lineTiles, tileIndex } from './grid.ts';
 import { clearTrees } from './nodes.ts';
@@ -28,7 +30,9 @@ export const isRoad = (s: SimState, t: number): boolean => roadMask(s)[t] === 1;
 /** The tiles a road drag would add: the line, minus buildings and roads already there. */
 export function roadPlan(s: SimState, x0: number, y0: number, x1: number, y1: number): Array<[number, number]> {
   const mask = roadMask(s);
-  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && !mask[tileIndex(x, y)]);
+  // 6c: roads go wherever one can walk: over fords and up steep ground, never into the river or a mountain core.
+  const land = s.territory ? valleyFor(s.seed) : null;
+  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && !mask[tileIndex(x, y)] && (!land || walkable(land, tileIndex(x, y))));
 }
 
 /** Lays a dragged road (free). Returns how many tiles were added. M5: trees on it are cleared for their wood. */

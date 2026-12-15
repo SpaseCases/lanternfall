@@ -19,6 +19,8 @@ import { flower, rock, tuft } from './nature.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
+import { CORE, FORD, STEEP, WATER } from '../../sim/landgen.ts';
+import { NO_REGION, valleyFor } from '../../sim/valley.ts';
 import { edgeDistance, forestDensity, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
@@ -43,6 +45,8 @@ const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
 };
 const FLOWER_SHARE: Record<Season, number> = { spring: 0.5, summer: 0.55, autumn: 0.12, winter: 0 };
 const ROCKS = 210;
+/** 6c: the land's flat colours until 6d (water, ford gravel, mountain rock, steep stony ground), sRGB bytes. */
+const LAND_C = { water: [54, 86, 120], ford: [146, 132, 104], core: [104, 100, 96], steep: [128, 122, 110] } as const;
 
 export interface Ground {
   texture: THREE.DataTexture;
@@ -168,6 +172,7 @@ export function createGround(scene: THREE.Scene): Ground {
   };
 
   let lastKey = '';
+  let lastTerr = -1;
   let lastState: SimState | null = null;
   let lastRev = -1;
   let lastRoadRev = -1;
@@ -258,6 +263,8 @@ export function createGround(scene: THREE.Scene): Ground {
     const g0r = (g >> 16) & 255, g0g = (g >> 8) & 255, g0b = g & 255;
     const yr = (dy >> 16) & 255, yg = (dy >> 8) & 255, yb = dy & 255;
     const dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
+    const land = state.territory ? valleyFor(state.seed) : null;
+    const fogged = (reg: number): boolean => reg !== NO_REGION && state.regions[reg]?.revealed === false;
     for (let y = 0; y < N; y++) {
       // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
       let o = (N - 1 - y) * N * 4;
@@ -293,6 +300,24 @@ export function createGround(scene: THREE.Scene): Ground {
           r += (rr * kk - r) * pv;
           gch += (rg * kk - gch) * pv;
           b += (rb * kk - b) * pv;
+        }
+        // 6c, until 6d draws the land: the river, fords and mountains flat on the floor, and the fog darker.
+        if (land) {
+          const lt = (y >> 2) * GRID + (x >> 2);
+          const f = land.flags[lt]!;
+          const c = f & FORD ? LAND_C.ford : f & WATER ? LAND_C.water : f & CORE ? LAND_C.core : f & STEEP ? LAND_C.steep : null;
+          if (c) {
+            const m = f & STEEP && !(f & (WATER | CORE)) ? 0.45 : 0.85;
+            r += (c[0] * (0.92 + (grit[i]! - 0.85) * 0.6) - r) * m;
+            gch += (c[1] * (0.92 + (grit[i]! - 0.85) * 0.6) - gch) * m;
+            b += (c[2] * (0.92 + (grit[i]! - 0.85) * 0.6) - b) * m;
+          }
+          const reg = land.regionOf[lt]!;
+          if (fogged(reg)) {
+            r *= 0.5;
+            gch *= 0.5;
+            b *= 0.55;
+          }
         }
         data[o] = Math.min(255, r);
         data[o + 1] = Math.min(255, gch);
@@ -382,12 +407,14 @@ export function createGround(scene: THREE.Scene): Ground {
       // Repaint only when a path's end (home, work site, gate, keep) or the season changed.
       // Walls and towers come and go in a siege (every breach bumps gridRev); a tuft under a
       // new wall is hidden inside it, and a broken wall's tile just stays bare.
-      if (state === lastState && state.gridRev === lastRev && state.roadRev === lastRoadRev && season === lastSeason) return;
+      if (state === lastState && state.gridRev === lastRev && state.roadRev === lastRoadRev && season === lastSeason && state.territoryRev === lastTerr) return;
       lastState = state;
       lastRev = state.gridRev;
       lastRoadRev = state.roadRev;
       lastSeason = season;
-      let key = `${season}|${state.roadRev}`;
+      lastTerr = state.territoryRev;
+      // 6c: the fog repaints with the regions.
+      let key = `${season}|${state.roadRev}|${state.regions.map((r) => (r.revealed ? 1 : 0)).join('')}`;
       for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
       if (key === lastKey) return;
       lastKey = key;

@@ -436,11 +436,11 @@ window.__lanternfall = {
   pause: (on: boolean) => (paused = on),
   /** M6: clears a region's bandit camp (the same command the bot mayor sends). */
   clearCamp: (region: number) => queue({ t: 'clearCamp', region }),
-  /** M6: the regions: id, name, kind, ring, claimed, camp, frontier, heart tile. */
+  /** M6: the regions: id, name, kind, claimed, revealed (6c), camp, frontier, heart tile; 6c: across the river. */
   regions: () => {
     const v = valleyFor(state.seed);
     const front = new Set(frontierRegions(state));
-    return state.regions.map((r, i) => ({ id: i, name: v.regions[i]!.name, kind: v.regions[i]!.kind, ring: v.regions[i]!.ring, claimed: r.claimed, camp: r.camp, frontier: front.has(i), heart: [v.regions[i]!.hx, v.regions[i]!.hy] }));
+    return state.regions.map((r, i) => ({ id: i, name: v.regions[i]!.name, kind: v.regions[i]!.kind, across: v.regions[i]!.across, claimed: r.claimed, revealed: r.revealed, camp: r.camp, frontier: front.has(i), heart: [v.regions[i]!.hx, v.regions[i]!.hy] }));
   },
   /** M7: the squads: id, name, type, state, order, men/want, banner and goal. */
   squads: () =>

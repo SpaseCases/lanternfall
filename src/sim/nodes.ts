@@ -1,24 +1,40 @@
 // Resource nodes (M5, owner's ask): trees, stone and ore are things in the world that run out.
-// Trees stand where the land's woods reach into the valley (the same placement the M3c renderer
-// used for its valley trees, so the groves look as they did); stone lies in the rocky patches;
-// ore in a couple of seams per town, picked from the seed. Placed once, when a town is founded,
-// and kept in the state, so felled and cleared trees stay gone across a reload.
+// 6c: placed from the land (src/sim/landgen.ts): trees where its woods are thick (about 10,000
+// over the 768 m valley, the owner's number), stone on its rocky ground, ore in a couple of seams
+// round each ore region's outcrop; never on water, fords or mountain cores. Placed once, when a
+// town is founded, and kept in the state, so felled and cleared trees stay gone across a reload.
 
-import { BUILDINGS, CAMP, DIG_RING, GRID, NODES, TILE, TREE_REGROW } from './config.ts';
+import { BUILDINGS, CAMP, DIG_RING, GRID, LAND, NODES, TILE, TREE_REGROW } from './config.ts';
 import { inGrid, tileIndex, tileOfMetres } from './grid.ts';
-import { forestDensity, rockiness } from './land.ts';
+import { CORE, STEEP, WATER } from './landgen.ts';
 import { hash2 } from './rng.ts';
 import type { Building, ResourceNode, SimState } from './types.ts';
-import type { Valley } from './valley.ts';
+import { valleyFor, type Valley } from './valley.ts';
 
 const SPAN = GRID * TILE;
 
-/** Where tree `i` of the valley's placement stands, and its size (the renderer draws it the same). */
-export function treeSpot(i: number): { x: number; z: number; size: number } {
+/** Where tree `i` of the placement stands (a pure hash of i), and its size from the land's woods there (the renderer draws it the same). */
+export function treeSpot(i: number, v: Valley | null = null): { x: number; z: number; size: number } {
   const x = hash2(i, 701) * SPAN;
   const z = hash2(i, 702) * SPAN;
-  const f = forestDensity(x, z);
+  const f = v ? v.woods[tileIndex(tileOfMetres(x), tileOfMetres(z))]! : 0.5;
   return { x, z, size: (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5) };
+}
+
+/** Hashed spots tried for trees (the renderer walks the same ones). */
+export const TREE_TRIES = NODES.trees * 40;
+
+/** 6c: tree spot i if the land keeps a tree there (thick woods, dry, off a camp's ground), else null. Shared by the sim and the renderer. */
+export function keptTree(v: Valley, i: number): { x: number; z: number; size: number } | null {
+  const p = treeSpot(i, v);
+  const tx = tileOfMetres(p.x);
+  const tz = tileOfMetres(p.z);
+  const t = tileIndex(tx, tz);
+  if (v.flags[t]! & (WATER | CORE)) return null;
+  const f = v.woods[t]!;
+  if (hash2(i, 703) > f * f * NODES.treeKeep) return null;
+  if (onCampGround(v, tx, tz)) return null;
+  return p;
 }
 
 /** M6: a camp's ground (CAMP.clearing tiles round a camp region's heart) has no trees or rocks; the renderer asks too. */
@@ -31,40 +47,44 @@ export function onCampGround(v: Valley | null, tx: number, ty: number): boolean 
 
 /**
  * The valley's trees, stone and ore for a town founded on `seed` (pure; never draws the sim's
- * rng). M6: with a valley, its regions lean the woods and rocks (set with `useValley` first) and
- * the ore seams lie in its ore regions, near each one's heart; without one, two seams in a ring
- * round the keep as in M5.
+ * rng). Trees: hashed spots kept with a chance of woods² × NODES.treeKeep, up to NODES.trees.
+ * Stone: every dry, gentle tile whose rockiness reaches NODES.stoneRock, plus NODES.homeStone
+ * outcrops in the keep's region. Ore: NODES.oreSeams
+ * seams within LAND.outcropR of each ore region's heart, on buildable ground of that region.
  */
-export function placeNodes(seed: number, valley: Valley | null = null): ResourceNode[] {
+export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): ResourceNode[] {
   const out: ResourceNode[] = [];
+  const v = valley;
   let trees = 0;
-  for (let i = 0; trees < NODES.trees && i < NODES.trees * 30; i++) {
-    const { x, z, size } = treeSpot(i);
-    const f = forestDensity(x, z);
-    if (hash2(i, 703) > f * f * 0.75 + 0.004) continue;
-    if (onCampGround(valley, tileOfMetres(x), tileOfMetres(z))) continue;
-    out.push({ kind: 'tree', t: tileIndex(tileOfMetres(x), tileOfMetres(z)), i, left: Math.round(NODES.treeWood[0] + NODES.treeWood[1] * size), grow: 0 });
+  for (let i = 0; trees < NODES.trees && i < TREE_TRIES; i++) {
+    const p = keptTree(v, i);
+    if (!p) continue;
+    out.push({ kind: 'tree', t: tileIndex(tileOfMetres(p.x), tileOfMetres(p.z)), i, left: Math.round(NODES.treeWood[0] + NODES.treeWood[1] * p.size), grow: 0 });
     trees++;
   }
-  // Ore seams: centres picked from the seed, in a ring around the keep.
-  const mid = GRID / 2;
+  // Ore seams: centres picked from the seed round each ore region's heart.
   const seams: [number, number][] = [];
-  if (valley) {
-    for (const reg of valley.regions) {
-      if (reg.kind !== 'ore') continue;
-      for (let k = 0, tries = 0; k < NODES.oreSeams && tries < 200; tries++) {
-        const cx = Math.round(reg.hx + (hash2(seed, 9101 + tries * 2 + reg.id * 997) - 0.5) * 14);
-        const cy = Math.round(reg.hy + (hash2(seed, 9102 + tries * 2 + reg.id * 997) - 0.5) * 14);
-        if (!inGrid(cx - 2, cy - 2) || !inGrid(cx + 2, cy + 2) || valley.regionOf[tileIndex(cx, cy)] !== reg.id) continue;
-        if (seams.some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 64)) continue;
-        seams.push([cx, cy]);
-        k++;
-      }
+  const reach = LAND.outcropR;
+  for (const reg of v.regions) {
+    if (reg.kind !== 'ore') continue;
+    for (let k = 0, tries = 0; k < NODES.oreSeams && tries < 200; tries++) {
+      const cx = Math.round(reg.hx + (hash2(seed, 9101 + tries * 2 + reg.id * 997) - 0.5) * 2 * reach);
+      const cy = Math.round(reg.hy + (hash2(seed, 9102 + tries * 2 + reg.id * 997) - 0.5) * 2 * reach);
+      if (!inGrid(cx - 2, cy - 2) || !inGrid(cx + 2, cy + 2) || v.regionOf[tileIndex(cx, cy)] !== reg.id) continue;
+      if (v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP)) continue;
+      if (seams.some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 64)) continue;
+      seams.push([cx, cy]);
+      k++;
     }
   }
-  for (let k = 0, tries = 0; !valley && k < NODES.oreSeams && tries < 400; tries++) {
-    const a = hash2(seed, 9001 + tries * 2);
-    const r = NODES.oreDist[0] + hash2(seed, 9002 + tries * 2) * (NODES.oreDist[1] - NODES.oreDist[0]);
+  // 6c: stone outcrops in the keep's region, a short walk out (the land's own rocks lie far out
+  // on the hills and mountain feet), on dry, gentle ground.
+  const home = new Set<number>();
+  const outcrops: [number, number][] = [];
+  const mid = GRID / 2;
+  for (let k = 0, tries = 0; k < NODES.homeStone.count && tries < 400; tries++) {
+    const a = hash2(seed, 9301 + tries * 3);
+    const r = NODES.homeStone.dist[0] + hash2(seed, 9302 + tries * 3) * (NODES.homeStone.dist[1] - NODES.homeStone.dist[0]);
     // A point on the ring without trig: walk the square ring and push it out to the circle.
     const p = a * 8;
     const side = Math.floor(p);
@@ -76,9 +96,15 @@ export function placeNodes(seed: number, valley: Valley | null = null): Resource
     dy /= len;
     const cx = Math.round(mid + dx * r);
     const cy = Math.round(mid + dy * r);
-    if (!inGrid(cx - 2, cy - 2) || !inGrid(cx + 2, cy + 2)) continue;
-    if (seams.some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 100)) continue;
-    seams.push([cx, cy]);
+    if (v.regionOf[tileIndex(cx, cy)] !== 0 || v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP)) continue;
+    if ([...seams, ...outcrops].some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 100)) continue;
+    outcrops.push([cx, cy]);
+    const HR = NODES.homeStone.radius;
+    for (let y = Math.floor(cy - HR); y <= Math.ceil(cy + HR); y++) {
+      for (let x = Math.floor(cx - HR); x <= Math.ceil(cx + HR); x++) {
+        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= HR * HR && !(v.flags[tileIndex(x, y)]! & (WATER | CORE))) home.add(tileIndex(x, y));
+      }
+    }
     k++;
   }
   const ore = new Set<number>();
@@ -86,16 +112,16 @@ export function placeNodes(seed: number, valley: Valley | null = null): Resource
   for (const [cx, cy] of seams) {
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
       for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
-        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R) ore.add(tileIndex(x, y));
+        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R && !(v.flags[tileIndex(x, y)]! & (WATER | CORE))) ore.add(tileIndex(x, y));
       }
     }
   }
   for (let t = 0; t < GRID * GRID; t++) {
     const x = t % GRID;
     const y = (t - x) / GRID;
-    if (onCampGround(valley, x, y)) continue;
+    if (onCampGround(v, x, y)) continue;
     if (ore.has(t)) out.push({ kind: 'ore', t, i: 0, left: NODES.oreTile, grow: 0 });
-    else if (rockiness((x + 0.5) * TILE, (y + 0.5) * TILE) >= NODES.stoneRock) out.push({ kind: 'stone', t, i: 0, left: NODES.stoneTile, grow: 0 });
+    else if (home.has(t) || (!(v.flags[t]! & (WATER | CORE | STEEP)) && v.rocks[t]! >= NODES.stoneRock)) out.push({ kind: 'stone', t, i: 0, left: NODES.stoneTile, grow: 0 });
   }
   return out;
 }

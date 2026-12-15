@@ -5,27 +5,78 @@
 // A region is claimed when an outpost finishes in it; it must border claimed land and its camp
 // must be cleared first. Losing the outpost loses the region (state.ts removeBuilding). Other
 // buildings go only on claimed land. Scripted test towns run with `territory` off: no rules,
-// no camps, the old edge raids.
+// no camps, the old edge raids, and (6c, owner's pick) no water or mountains either.
+//
+// 6c: the regions are the land's (src/sim/landgen.ts). A town starts with the keep's region and
+// the land's start pair claimed (each with a finished outpost, state.ts). Fog of war: a region is
+// revealed once it is claimed, borders claimed land, or the general or a squad banner stands in
+// it, and stays revealed. Mountain cores belong to no region (NO_REGION).
 
 import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER, TILE, type BuildableKind } from './config.ts';
-import { tileIndex } from './grid.ts';
-import { depositUnder } from './nodes.ts';
+import { tileIndex, tileOfMetres } from './grid.ts';
+import { CORE, STEEP, WATER, walkable } from './landgen.ts';
 import { addRaider, emit } from './state.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
 
 export const valleyOf = (s: SimState): Valley => valleyFor(s.seed);
 
-/** The region id at tile (x, y) (clamped into the valley). */
+/** The region id at tile (x, y) (clamped into the valley); NO_REGION (255) on a mountain core. */
 export function regionAt(s: SimState, x: number, y: number): number {
   const cx = Math.min(GRID - 1, Math.max(0, x));
   const cy = Math.min(GRID - 1, Math.max(0, y));
   return valleyOf(s).regionOf[cy * GRID + cx]!;
 }
 
-/** Fresh region records for a new town: the keep's region claimed, camps held. */
+/** Is tile (x, y) on claimed land (false on a mountain core)? */
+export function claimedAt(s: SimState, x: number, y: number): boolean {
+  return s.regions[regionAt(s, x, y)]?.claimed === true;
+}
+
+/** The start land: the keep's region (0) and the land's start pair. */
+export function startRegions(v: Valley): number[] {
+  return [0, v.start[0], v.start[1]];
+}
+
+/** Fresh region records for a new town: the start land claimed (its outposts come in state.ts), camps held, the start land and its neighbours revealed. */
 export function freshRegions(v: Valley): RegionState[] {
-  return v.regions.map((r) => ({ claimed: r.ring === 0, outpost: -1, camp: r.camp ? 'held' : 'none' }));
+  const start = startRegions(v);
+  const out: RegionState[] = v.regions.map((r) => ({ claimed: start.includes(r.id), outpost: -1, camp: r.camp && !start.includes(r.id) ? 'held' : 'none', revealed: false }));
+  for (const r of start) revealAround(v, out, r);
+  return out;
+}
+
+/** Reveals region r and its neighbours in `regs` (a claim's reach); true if anything changed. */
+function revealAround(v: Valley, regs: RegionState[], r: number): boolean {
+  let changed = false;
+  for (const id of [r, ...v.regions[r]!.neighbours]) {
+    const st = regs[id]!;
+    if (!st.revealed) (st.revealed = true), (changed = true);
+  }
+  return changed;
+}
+
+/**
+ * Fog of war, once a tick: the region under the general and under each squad's banner is
+ * revealed (claims reveal theirs in onFinished). Revealed regions stay revealed.
+ */
+export function revealWalkers(s: SimState): void {
+  if (!s.territory) return;
+  const v = valleyOf(s);
+  const at = (x: number, z: number): void => {
+    const r = v.regionOf[tileIndex(Math.min(GRID - 1, Math.max(0, tileOfMetres(x))), Math.min(GRID - 1, Math.max(0, tileOfMetres(z))))]!;
+    const st = s.regions[r];
+    if (st && !st.revealed) {
+      st.revealed = true;
+      s.territoryRev++;
+      emit(s, 'revealed', `${v.regions[r]!.name} comes into view.`);
+    }
+  };
+  if (s.general.unit >= 0) {
+    const g = s.units.find((u) => u.id === s.general.unit);
+    if (g && g.hp > 0) at(g.x, g.z);
+  }
+  for (const q of s.squads) at(q.ax, q.az);
 }
 
 /** Frontier: claimed, and next to unclaimed land or the wild. Ascending ids. */
@@ -54,18 +105,30 @@ export function claimProblem(s: SimState, r: number): 'claimed' | 'pending' | 'c
   return null;
 }
 
-export type LandProblem = 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | null;
+export type LandProblem = 'water' | 'mountain' | 'steep' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | null;
+
+/** 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep slope), or null. */
+export function groundProblem(v: Valley, t: number): 'water' | 'mountain' | 'steep' | null {
+  const f = v.flags[t]!;
+  return f & CORE ? 'mountain' : f & WATER ? 'water' : f & STEEP ? 'steep' : null;
+}
 
 /** Territory rules for placing `kind` with its corner at (x, y) (in the grid; other checks are build.ts's). */
 export function landProblem(s: SimState, kind: BuildableKind, x: number, y: number): LandProblem {
   if (!s.territory) return null;
   const size = BUILDINGS[kind].size;
   const v = valleyOf(s);
+  for (let dy = 0; dy < size; dy++) {
+    for (let dx = 0; dx < size; dx++) {
+      const g = groundProblem(v, tileIndex(x + dx, y + dy));
+      if (g) return g;
+    }
+  }
   const r0 = v.regionOf[tileIndex(x, y)]!;
   for (let dy = 0; dy < size; dy++) {
     for (let dx = 0; dx < size; dx++) {
       const r = v.regionOf[tileIndex(x + dx, y + dy)]!;
-      if (kind === 'outpost' ? r !== r0 : !s.regions[r]!.claimed) return kind === 'outpost' ? 'straddle' : 'unclaimed';
+      if (kind === 'outpost' ? r !== r0 : !s.regions[r]?.claimed) return kind === 'outpost' ? 'straddle' : 'unclaimed';
     }
   }
   if (kind === 'outpost') {
@@ -81,6 +144,9 @@ export function landProblem(s: SimState, kind: BuildableKind, x: number, y: numb
 }
 
 export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
+  water: 'Nothing can be built on the river or its fords.',
+  mountain: 'Nothing can be built on the mountain.',
+  steep: 'The ground is too steep to build on.',
   unclaimed: 'That land is not yours yet: build an outpost to claim the region first.',
   straddle: 'An outpost has to stand inside one region.',
   claimed: 'This region is already yours.',
@@ -93,7 +159,8 @@ export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
 /** A building is placed: an outpost marks its region as being claimed. */
 export function onPlaced(s: SimState, b: Building): void {
   if (!s.territory || b.kind !== 'outpost') return;
-  s.regions[regionAt(s, b.x, b.y)]!.outpost = b.id;
+  const st = s.regions[regionAt(s, b.x, b.y)];
+  if (st) st.outpost = b.id;
 }
 
 /** A building is finished: an outpost claims its region. */
@@ -103,6 +170,7 @@ export function onFinished(s: SimState, b: Building): void {
   const st = s.regions[r]!;
   if (st.outpost !== b.id || st.claimed) return;
   st.claimed = true;
+  revealAround(valleyOf(s), s.regions, r);
   s.territoryRev++;
   emit(s, 'claimed', `${valleyOf(s).regions[r]!.name} is yours.`);
 }
@@ -123,18 +191,49 @@ export function onRemoved(s: SimState, b: Building): void {
 
 // ---- Bandit camps ----
 
+/**
+ * 6c: where a start neighbour's free outpost stands: the buildable spot inside region r nearest
+ * its heart (pure: the land only; the town is empty but for the keep then).
+ */
+export function startOutpostSpot(v: Valley, r: number): [number, number] {
+  const size = BUILDINGS.outpost.size;
+  const reg = v.regions[r]!;
+  let best: [number, number] = [reg.hx, reg.hy];
+  let bd = Infinity;
+  for (let y = 0; y + size <= GRID; y++) {
+    for (let x = 0; x + size <= GRID; x++) {
+      const d = (x - reg.hx) ** 2 + (y - reg.hy) ** 2;
+      if (d >= bd) continue;
+      let ok = true;
+      for (let dy = 0; ok && dy < size; dy++) for (let dx = 0; ok && dx < size; dx++) {
+        const t = tileIndex(x + dx, y + dy);
+        ok = v.regionOf[t] === r && groundProblem(v, t) === null;
+      }
+      if (ok) (bd = d), (best = [x, y]);
+    }
+  }
+  return best;
+}
+
+/** Bandits in a camp: the smaller band next to the start land, the bigger one further out. */
+export function campBandits(v: Valley, r: number): number {
+  const start = startRegions(v);
+  return CAMP.bandits[v.regions[r]!.neighbours.some((n) => start.includes(n)) ? 0 : 1];
+}
+
 /** Puts each held camp's bandits round its heart (when a town is founded). */
 export function spawnCamps(s: SimState): void {
   const v = valleyOf(s);
   for (const reg of v.regions) {
     if (s.regions[reg.id]!.camp !== 'held') continue;
-    const n = CAMP.bandits[reg.ring === 1 ? 0 : 1];
+    const n = campBandits(v, reg.id);
     for (let k = 0; k < n; k++) {
       const u = addRaider(s, (reg.hx + 0.5) * TILE, (reg.hy + 0.5) * TILE, RAIDER.hp, -1);
       u.camp = reg.id;
-      // Each bandit's spot round the fire, from its own offsets.
-      u.x += u.ox * 6;
-      u.z += u.oz * 6;
+      // Each bandit's spot round the fire, from its own offsets (not in the river).
+      const x = u.x + u.ox * 6;
+      const z = u.z + u.oz * 6;
+      if (walkable(v, tileIndex(tileOfMetres(x), tileOfMetres(z)))) (u.x = x), (u.z = z);
     }
   }
 }
@@ -200,64 +299,39 @@ export function banditsWake(s: SimState, u: Unit, gu: Unit): boolean {
 
 // ---- Checks (tests and tools/map-render.ts) ----
 
-/** Problems with a town's valley: one piece per region, all linked, the keep's yard, camps inside their region. */
-export function valleyChecks(s: SimState): string[] {
+/**
+ * 6c: problems with a new town on its land (the land's own checks are landChecks'): the start
+ * land claimed, each start neighbour holding a finished outpost and no camp, the start land and
+ * its neighbours revealed and nothing else, and the next claim free of camps with room for an
+ * outpost.
+ */
+export function townChecks(s: SimState): string[] {
   const v = valleyOf(s);
   const out: string[] = [];
-  const n = v.regions.length;
-  if (n < 10 || n > 14) out.push(`${n} regions (want 10–14)`);
-  // Each region one connected piece.
-  const seen = new Uint8Array(GRID * GRID);
-  for (const reg of v.regions) {
-    const start = v.regionOf.indexOf(reg.id);
-    if (start < 0) {
-      out.push(`region ${reg.id} has no tiles`);
-      continue;
+  if (!s.territory) return out;
+  const start = startRegions(v);
+  for (const r of start) {
+    const st = s.regions[r]!;
+    if (!st.claimed) out.push(`start region ${r} is not claimed`);
+    if (st.camp !== 'none') out.push(`start region ${r} has a camp`);
+    if (r !== 0) {
+      const b = s.buildings.find((x) => x.id === st.outpost);
+      if (!b || b.kind !== 'outpost' || b.work > 0) out.push(`start region ${r} has no finished outpost`);
+      else if (regionAt(s, b.x, b.y) !== r) out.push(`start region ${r}'s outpost stands outside it`);
     }
-    let count = 0;
-    const q = [start];
-    seen[start] = 1;
-    while (q.length) {
-      const t = q.pop()!;
-      count++;
-      const x = t % GRID;
-      for (const o of [x > 0 ? t - 1 : -1, x < GRID - 1 ? t + 1 : -1, t - GRID, t + GRID]) {
-        if (o >= 0 && o < GRID * GRID && !seen[o] && v.regionOf[o] === reg.id) {
-          seen[o] = 1;
-          q.push(o);
-        }
+  }
+  const near = new Set(start.flatMap((r) => [r, ...v.regions[r]!.neighbours]));
+  for (let r = 0; r < s.regions.length; r++) if (s.regions[r]!.revealed !== near.has(r)) out.push(`region ${r} revealed ${s.regions[r]!.revealed}, want ${near.has(r)}`);
+  // The first claim needs no fight: some camp-free unclaimed region beside the start land with room for an outpost.
+  const spot = (r: number): boolean => {
+    for (let y = 0; y < GRID - 1; y++) {
+      for (let x = 0; x < GRID - 1; x++) {
+        if (v.regionOf[tileIndex(x, y)] !== r || s.grid[tileIndex(x, y)] || s.grid[tileIndex(x + 1, y)] || s.grid[tileIndex(x, y + 1)] || s.grid[tileIndex(x + 1, y + 1)]) continue;
+        if (landProblem(s, 'outpost', x, y) === null) return true;
       }
     }
-    if (count !== reg.tiles) out.push(`region ${reg.id} is in pieces (${count} of ${reg.tiles} tiles joined)`);
-    if (reg.tiles < 400) out.push(`region ${reg.id} is small (${reg.tiles} tiles)`);
-    if (reg.camp && v.regionOf[tileIndex(reg.hx, reg.hy)] !== reg.id) out.push(`region ${reg.id}'s camp is outside it`);
-  }
-  // Every region reachable from the keep's over shared borders.
-  const reach = new Set([0]);
-  const q = [0];
-  while (q.length) for (const nb of v.regions[q.pop()!]!.neighbours) if (!reach.has(nb)) (reach.add(nb), q.push(nb));
-  if (reach.size !== n) out.push(`${n - reach.size} regions can't be reached from the keep's`);
-  // The keep's yard (the scripted test ring) is all keep region.
-  const mid = GRID / 2;
-  for (let y = mid - 10; y <= mid + 10; y++) for (let x = mid - 10; x <= mid + 10; x++) if (v.regionOf[tileIndex(x, y)] !== 0) {
-    out.push(`keep yard tile ${x},${y} is not the keep's region`);
-    return out;
-  }
-  // The mountain back: some regions lie under the ridge, out of the wild.
-  if (!v.regions.some((r) => r.ring === 2 && !r.wild)) out.push('no outer region lies safe under the ridge');
-  if (!v.regions.some((r) => r.kind === 'ore' && r.ring === 1)) out.push('no ore region in the inner ring');
-  // The first claim needs no fight: a camp-free region beside the keep's, with room for an outpost.
-  if (s.territory) {
-    const spot = (r: number): boolean => {
-      for (let y = 0; y < GRID - 1; y++) {
-        for (let x = 0; x < GRID - 1; x++) {
-          if (v.regionOf[tileIndex(x, y)] !== r || s.grid[tileIndex(x, y)] || s.grid[tileIndex(x + 1, y)] || s.grid[tileIndex(x, y + 1)] || s.grid[tileIndex(x + 1, y + 1)]) continue;
-          if (landProblem(s, 'outpost', x, y) === null && !depositUnder(s, x, y, 2)) return true;
-        }
-      }
-      return false;
-    };
-    if (!v.regions.some((r) => !r.camp && r.neighbours.includes(0) && spot(r.id))) out.push('no camp-free region beside the keep\'s with room for an outpost');
-  }
+    return false;
+  };
+  if (!v.regions.some((r) => !s.regions[r.id]!.claimed && s.regions[r.id]!.camp === 'none' && claimProblem(s, r.id) === null && spot(r.id))) out.push('no camp-free region beside the start land with room for an outpost');
   return out;
 }

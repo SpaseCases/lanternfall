@@ -12,7 +12,7 @@
 
 import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, type SquadType } from './config.ts';
 import { removeVillager } from './economy.ts';
-import { tileField } from './field.ts';
+import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
@@ -763,7 +763,7 @@ function marchBanner(s: SimState, q: Squad, men: Unit[], hx: number, hz: number,
     const from = tileIndex(tileOfMetres(q.ax), tileOfMetres(q.az));
     const goal = goalTile(s, q);
     if (from !== goal) {
-      const nx = tileField(s, goal).next[from]!;
+      const nx = nextAt(tileField(s, goal, from), from);
       if (nx >= 0) {
         tx = ((nx % GRID) + 0.5) * TILE;
         tz = (Math.floor(nx / GRID) + 0.5) * TILE;
@@ -824,7 +824,7 @@ function goTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
   }
   const goal = q.state === 'broken' ? openNear(s, tileOfMetres(q.gx), tileOfMetres(q.gz)) : goalTile(s, q);
   const from = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
-  const nx = from === goal ? -1 : tileField(s, goal).next[from]!;
+  const nx = from === goal ? -1 : nextAt(tileField(s, goal, from), from);
   if (nx < 0) return { mx: dx / d, mz: dz / d, attack: -1 };
   const tx = ((nx % GRID) + 0.5 + u.ox * 0.5) * TILE;
   const tz = (Math.floor(nx / GRID) + 0.5 + u.oz * 0.5) * TILE;

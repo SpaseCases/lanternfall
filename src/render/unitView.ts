@@ -275,7 +275,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
             const at = byId.get(u.task === 'build' ? u.dest : u.job);
             if (node?.kind === 'tree') {
-              const t = treeSpot(node.i);
+              const t = treeSpot(node.i); // position only
               face = Math.atan2(t.x - x, t.z - z);
             } else if (at) face = faceBuilding(at, x, z);
           } else loopGait();

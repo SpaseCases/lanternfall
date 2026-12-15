@@ -6,7 +6,7 @@
 // the state. (Math.exp, hypot, cos and sin may differ in the last bit between browsers; the
 // sim only reads the land at founding, and a save keeps the nodes it placed.)
 
-import { GRID, TILE, VALLEY } from './config.ts';
+import { GRID, TILE } from './config.ts';
 import { hash2 } from './rng.ts';
 import type { Valley } from './valley.ts';
 
@@ -148,22 +148,11 @@ function leanAt(x: number, z: number): typeof lean {
 }
 
 /**
- * The ridge (M6, "mountain back"): 0..1 how much of the high wall stands at x, z outside the
- * valley: all along the north edge and down the west and east edges as far as the ridge wraps,
- * with a notch for the pass. 0 inside the valley and beside its open (wild) edges.
+ * The ridge M6 drew behind its valley. 6c: the valley is 6b's land, whose mountains stand inside
+ * it; 6d draws them from the sim's heights. Until then nothing rises here.
  */
-export function ridgeAt(x: number, z: number): number {
-  if (!valley) return 0;
-  const wrapZ = VALLEY.ridgeWrap * TILE;
-  const side = 1 - smooth(wrapZ - 24, wrapZ + 24, z);
-  const north = -z;
-  const d = Math.max(north, -x * side, (x - SPAN) * side);
-  if (d <= 0) return 0;
-  const passMid = ((valley.passX0 + valley.passX1 + 1) / 2) * TILE;
-  const passHalf = ((valley.passX1 - valley.passX0 + 1) / 2) * TILE;
-  // The pass: a notch through the north wall that widens as it climbs out of the valley.
-  const notch = (1 - smooth(passHalf * 0.6, passHalf + 14 + Math.max(0, north) * 0.15, Math.abs(x - passMid))) * smooth(-6, 2, north);
-  return smooth(2, 40, d) * (1 - notch);
+export function ridgeAt(_x: number, _z: number): number {
+  return 0;
 }
 
 // ---------- the land ----------
@@ -182,7 +171,8 @@ export function edgeDistance(x: number, z: number): number {
  */
 export function valleyRelief(x: number, z: number): number {
   // M6: 3.0 → 2.0: the 256 m valley met steeper knolls (0.51 per m, footings 1.9 m) at 3.0.
-  const knolls = eroded(x + 311, z - 173, 58, 4, 131) * 2.0;
+  // 6c: 2.0 → 1.8: the 768 m valley met one at 0.378 per m (6d replaces this with the sim's heights).
+  const knolls = eroded(x + 311, z - 173, 58, 4, 131) * 1.8;
   const tilt = (fbm(x, z, 150, 2, 137) - 0.5) * 4.5;
   const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
   // The keep's rise: the relief settles toward a low, broad knoll in the middle.
