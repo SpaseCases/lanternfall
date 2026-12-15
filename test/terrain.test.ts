@@ -117,8 +117,8 @@ test('6d: the drawn land follows the sim: rivers under water, fords wadeable, pe
       }
       assert.ok(fords > 0 && fordsWet / fords > 0.6, `seed ${seed}: fords drawn under the water (${fordsWet}/${fords})`);
       assert.ok(under / water > 0.9, `seed ${seed}: ${under}/${water} river tiles under the surface`);
-      // Side session (owner: mountains not too steep): gentle slopes (median ~30°) put the cores at ~15–19 m on average (seeds 1–3).
-      assert.ok(coreSum / cores > 12, `seed ${seed}: mountain cores stand ${(coreSum / cores).toFixed(1)} m on average`);
+      // Side session (owner: "dramatic, like the idaho sawtooths"): cores stand 22–28 m on average on seeds 1–3, peaks 86–112 m.
+      assert.ok(coreSum / cores > 20, `seed ${seed}: mountain cores stand ${(coreSum / cores).toFixed(1)} m on average`);
       for (let i = 0; i <= 64; i++) {
         const v = (i / 64) * SPAN;
         for (const [a, b] of [[[-0.01, v], [0.01, v]], [[SPAN + 0.01, v], [SPAN - 0.01, v]], [[v, -0.01], [v, 0.01]], [[v, SPAN + 0.01], [v, SPAN - 0.01]]] as const) {

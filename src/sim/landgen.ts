@@ -484,9 +484,11 @@ function reshapeMountains(w: number, mountain: Float32Array, lift: Float32Array,
       const tl = LAND.treeline * (0.8 + 0.4 * valueNoise(x / 26, y / 26, sn + 9));
       const up = Math.max(0, u - tl);
       const field = 0.55 + 0.8 * valueNoise(x / 45, y / 45, sn + 10);
-      const spire = 1 - Math.abs(2 * valueNoise(x / 6, y / 6, sn + 8) - 1);
-      const serr = 1 - Math.abs(2 * valueNoise(x / 2.6, y / 2.6, sn + 11) - 1);
-      const raw = foot + LAND.mtnClimb * ((up * up) / (up + 4)) * field * (0.55 + 0.6 * spire + 0.15 * serr);
+      // Ridged noise squared: sharp crests with deep notches between (spires), a finer octave serrates them.
+      const r1 = 1 - Math.abs(2 * valueNoise(x / 9, y / 9, sn + 8) - 1);
+      const r2 = 1 - Math.abs(2 * valueNoise(x / 3.5, y / 3.5, sn + 11) - 1);
+      const spire = r1 * r1 * (0.75 + 0.25 * r2);
+      const raw = foot + LAND.mtnClimb * ((up * up) / (up + 4)) * field * (0.3 + 1.0 * spire);
       const top = LAND.mtnTop;
       // A soft cap: top × tanh(raw / top), by a rational fit (the land uses exact arithmetic only).
       const q = Math.min(3, raw / top);

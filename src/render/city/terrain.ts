@@ -28,7 +28,8 @@ export const SEASON_DRY: Record<Season, number> = { spring: 0x8a8a52, summer: 0x
 /** Forest floor (needles, leaf litter, shade), by season. */
 const FOREST_FLOOR: Record<Season, number> = { spring: 0x45502f, summer: 0x444d2d, autumn: 0x5a4a30, winter: 0x9fa6a4 };
 /** 6d: snow line (m) by season, shared with the valley floor's mountains (ground.ts). */
-export const SNOW_LINE: Record<Season, number> = { spring: 54, summer: 66, autumn: 58, winter: 20 };
+// Side session (owner: snow in every season, more in winter; peaks now 60–110 m).
+export const SNOW_LINE: Record<Season, number> = { spring: 42, summer: 52, autumn: 47, winter: 24 };
 const SNOW: RGB = [0.93, 0.95, 0.96];
 /** Bare rock and scree on steep slopes and high ridges. */
 const ROCK: Record<Season, number> = { spring: 0x7a7468, summer: 0x7f7869, autumn: 0x786f63, winter: 0xb8bcbd };

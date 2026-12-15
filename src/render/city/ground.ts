@@ -417,14 +417,18 @@ export function createGround(scene: THREE.Scene): Ground {
               const c = ROCK_C[season];
               // Strata: bands across the face, broken up by noise. The steepest rock is paler: a shaded cliff
               // only gets the sky's fill light and read near-black at eye level (6d QA).
-              const band = 0.9 + 0.08 * Math.sin(h * 1.3 + valueNoise(wx / 7, wz / 7, 67) * 9) + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.9;
-              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.6);
+              const band = 0.9 + 0.035 * Math.sin(h * 1.3 + valueNoise(wx / 7, wz / 7, 67) * 9) + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.9;
+              // (Side session: × 0.25, was 0.6: on the Sawtooth faces 0.6 bleached whole peaks near white.)
+              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.25);
               r += (((c >> 16) & 255) * kk - r) * wRock;
               gch += (((c >> 8) & 255) * kk - gch) * wRock;
               b += ((c & 255) * kk - b) * wRock;
             }
             const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 12;
-            const wSnow = smoothB(line, line + 7, h) * (1 - smoothB(1.0, 1.5, sl) * 0.75) * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
+            // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
+            // noise, so it breaks into couloirs and patches), more of it lower down in winter.
+            const ledge = 1 - smoothB(1.6, 3.6, sl + (valueNoise(wx / 3, wz / 3, 73) - 0.5) * 2.4);
+            const wSnow = smoothB(line, line + 6, h) * ledge * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
             if (wSnow > 0) {
               const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
               r += (((SNOW_C >> 16) & 255) * kk - r) * wSnow;
