@@ -5,12 +5,13 @@
 import type * as THREE from 'three';
 import { PointerOrbit } from '../core/pointerOrbit.ts';
 import type { Settings } from '../core/settings.ts';
-import { terrainHeight } from '../render/city/terrain.ts';
+import { groundAt, terrainHeight } from '../render/city/terrain.ts';
 import { SPAN } from '../render/scene.ts';
 import type { Keys } from './keys.ts';
 
 const MIN_DIST = 5;
-const MAX_DIST = 150;
+/** 6d (owner's pick): out far enough to see the whole 768 m valley (150 before). */
+export const MAX_DIST = 850;
 
 export class OverheadCamera {
   private tx = SPAN / 2;
@@ -18,6 +19,9 @@ export class OverheadCamera {
   private yaw = 0.55;
   private pitch = 0.95;
   private dist = 70;
+  /** The ground under the look-at point, eased so the view glides over hills instead of jumping. */
+  private gy = 0;
+  private gyReady = false;
   private goal = { tx: this.tx, tz: this.tz, yaw: this.yaw, pitch: this.pitch, dist: this.dist };
   private orbit = new PointerOrbit();
   private drag = { x: 0, y: 0 };
@@ -35,7 +39,8 @@ export class OverheadCamera {
       (e) => {
         e.preventDefault();
         const g = this.goal;
-        g.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, g.dist * Math.exp(e.deltaY * 0.0012)));
+        // 6d: a little quicker than before (0.0012), for the much longer reach.
+        g.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, g.dist * Math.exp(e.deltaY * 0.0015)));
       },
       { passive: false },
     );
@@ -49,6 +54,12 @@ export class OverheadCamera {
     this.yaw = this.goal.yaw;
     this.pitch = this.goal.pitch;
     this.dist = this.goal.dist;
+    this.gyReady = false;
+  }
+
+  /** Where the camera looks and how far out it is (6d: haze, far plane, shadows and tree detail follow it). */
+  view(): { tx: number; tz: number; dist: number } {
+    return { tx: this.tx, tz: this.tz, dist: this.dist };
   }
 
   /** Drops any right-drag that built up while the overhead camera wasn't in use (M4: first person). */
@@ -102,7 +113,14 @@ export class OverheadCamera {
     this.dist += (g.dist - this.dist) * ease;
 
     const cp = Math.cos(this.pitch);
-    const lookY = Math.max(0, 1.6 - this.dist * 0.04);
+    // 6d: look at the ground under the target (the land has mountains now), eased.
+    const ground = groundAt(this.tx, this.tz);
+    if (!this.gyReady) {
+      this.gy = ground;
+      this.gyReady = true;
+    }
+    this.gy += (ground - this.gy) * (1 - Math.exp(-dt * 4));
+    const lookY = this.gy + Math.max(0, 1.6 - this.dist * 0.04);
     const c = this.camera;
     c.position.set(this.tx + this.dist * cp * Math.sin(this.yaw), lookY + this.dist * Math.sin(this.pitch), this.tz + this.dist * cp * Math.cos(this.yaw));
     // Never inside the hills beyond the valley (M3c terrain).

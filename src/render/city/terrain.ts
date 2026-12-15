@@ -10,9 +10,9 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
-import { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, meadowDry, rockiness, smooth, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
+import { edgeDistance, edgeMountain, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
 
-export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, meadowDry, rockiness, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
+export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
 
 const SPAN = GRID * TILE;
 
@@ -27,6 +27,9 @@ export const SEASON_GRASS: Record<Season, number> = { spring: 0x6d8748, summer: 
 export const SEASON_DRY: Record<Season, number> = { spring: 0x8a8a52, summer: 0x9e9356, autumn: 0xa38a5a, winter: 0xc9ccc8 };
 /** Forest floor (needles, leaf litter, shade), by season. */
 const FOREST_FLOOR: Record<Season, number> = { spring: 0x45502f, summer: 0x444d2d, autumn: 0x5a4a30, winter: 0x9fa6a4 };
+/** 6d: snow line (m) by season, shared with the valley floor's mountains (ground.ts). */
+export const SNOW_LINE: Record<Season, number> = { spring: 54, summer: 66, autumn: 58, winter: 20 };
+const SNOW: RGB = [0.93, 0.95, 0.96];
 /** Bare rock and scree on steep slopes and high ridges. */
 const ROCK: Record<Season, number> = { spring: 0x7a7468, summer: 0x7f7869, autumn: 0x786f63, winter: 0xb8bcbd };
 
@@ -39,12 +42,17 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
   const wDry = meadowDry(x, z);
   const wForest = forestDensity(x, z);
   // Rock shows on steep faces and on the ridge crests.
-  const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7 + rockiness(x, z) * 0.55);
+  // 6d fix: and on the far side of a mountain standing on the valley's edge (no grassy back).
+  const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7 + rockiness(x, z) * 0.55 + smooth(3, 18, edgeMountain(x, z)) * 0.85);
   const k = 0.93 + valueNoise(x / 6, z / 6, 229) * 0.12;
+  // 6d: snow above the season's line (as on the valley's own mountains), thin on cliffs.
+  const line = SNOW_LINE[season] + (valueNoise(x / 40, z / 40, 231) - 0.5) * 12;
+  const wSnow = season === 'winter' ? 0 : smooth(line, line + 8, h) * (1 - smooth(0.6, 0.9, slope) * 0.7);
   for (let i = 0; i < 3; i++) {
     let c = g[i]! + (dry[i]! - g[i]!) * wDry;
     c += (floor[i]! - c) * wForest * 0.85;
     c += (rock[i]! - c) * wRock;
+    c += (SNOW[i]! - c) * wSnow;
     out[i] = c * k;
   }
   return out;
@@ -52,10 +60,10 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
 
 // ---------- the mesh ----------
 
-/** Grid lines along one axis: 4 m apart over the valley, spreading out with distance past it. */
+/** Grid lines along one axis: a tile apart over the valley (6d: so its edge meets the floor's corners), spreading out with distance past it. */
 function axisLines(): number[] {
   const inside: number[] = [];
-  for (let v = 0; v <= SPAN; v += 4) inside.push(v);
+  for (let v = 0; v <= SPAN; v += TILE) inside.push(v);
   const out: number[] = [];
   let d = 0;
   while (d < TERRAIN_REACH) {
@@ -98,7 +106,7 @@ export function createTerrain(): Terrain {
       const c = a + n;
       const d = c + 1;
       // Split each quad along the diagonal that follows the land (no sawtooth ridges).
-      if (Math.abs(pos[a * 3 + 1]! - pos[d * 3 + 1]!) < Math.abs(pos[b * 3 + 1]! - pos[c * 3 + 1]!)) idx.push(a, c, d, a, d, b);
+      if (splitAD(pos[a * 3 + 1]!, pos[b * 3 + 1]!, pos[c * 3 + 1]!, pos[d * 3 + 1]!)) idx.push(a, c, d, a, d, b);
       else idx.push(a, c, b, b, c, d);
     }
   }
@@ -147,7 +155,8 @@ const HN = SPAN + 1;
  * The floor mesh uses the same 1 m points, so feet meet it to a few centimetres.
  */
 export function groundAt(x: number, z: number): number {
-  if (x < 0 || z < 0 || x > SPAN || z > SPAN) return terrainHeight(x, z);
+  // 6d: on a land, the drawn surface is a cheap lookup already (and exactly the mesh).
+  if (x < 0 || z < 0 || x > SPAN || z > SPAN || landSurface()) return terrainHeight(x, z);
   if (!heightTable) {
     heightTable = new Float32Array(HN * HN);
     for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heightTable[j * HN + i] = terrainHeight(i, j);

@@ -180,10 +180,230 @@ export function valleyRelief(x: number, z: number): number {
   return (knolls + tilt) * calm + (1 - smooth(0, 26, r)) * 0.6;
 }
 
+// ---------- 6d: the land's drawn surface (render only; the sim never reads it) ----------
+
+/** The river's surface stands this far (m) over its bed. */
+export const WATER_DEPTH = 0.55;
+/** A ford's gravel is drawn this far (m) under the surface, so units wade it. */
+const FORD_UNDER = 0.22;
+
+export interface Surface {
+  w: number;
+  /** Drawn ground height (m) at each tile corner, (w + 1)²: the mean of the tiles round it. */
+  corner: Float32Array;
+  /** Water surface (m) per tile, NaN on dry tiles. */
+  water: Float32Array;
+  /** Downstream direction (x, z, unit) per water tile. */
+  flow: Float32Array;
+}
+
+let surf: Surface | null = null;
+let surfFor: Valley | null = null;
+/** The drawn surface of the current land (`useValley`), or null for the plain M5 land. */
+export function landSurface(): Surface | null {
+  if (!valley) return null;
+  if (surfFor !== valley) {
+    surf = buildSurface(valley);
+    surfFor = valley;
+  }
+  return surf;
+}
+
+function buildSurface(v: Valley): Surface {
+  const w = v.w;
+  const n = w * w;
+  const water = new Float32Array(n).fill(NaN);
+  const flow = new Float32Array(n * 2);
+  // Each water tile takes the surface and the flow of its nearest centre-line tile (a breadth-first
+  // spread from the path through its own river's water).
+  let queue: number[] = [];
+  for (const r of v.rivers) {
+    const p = r.path;
+    for (let i = 0; i < p.length; i++) {
+      const t = p[i]!;
+      const a = p[Math.max(0, i - 4)]!;
+      const b = p[Math.min(p.length - 1, i + 4)]!;
+      let fx = (b % w) - (a % w);
+      let fz = Math.floor(b / w) - Math.floor(a / w);
+      const l = Math.hypot(fx, fz) || 1;
+      fx /= l;
+      fz /= l;
+      if (!Number.isNaN(water[t]!)) continue;
+      water[t] = r.bed[i]! + WATER_DEPTH;
+      flow[t * 2] = fx;
+      flow[t * 2 + 1] = fz;
+      queue.push(t);
+    }
+  }
+  while (queue.length) {
+    const next: number[] = [];
+    for (const t of queue) {
+      const x = t % w;
+      const y = (t - x) / w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+        const o = ny * w + nx;
+        if (!Number.isNaN(water[o]!) || !(v.flags[o]! & 1) || v.riverOf[o] !== v.riverOf[t]) continue;
+        water[o] = water[t]!;
+        flow[o * 2] = flow[t * 2]!;
+        flow[o * 2 + 1] = flow[t * 2 + 1]!;
+        next.push(o);
+      }
+    }
+    queue = next;
+  }
+  // Drawn tile heights: the sim's, with fords lifted to just under the water.
+  const th = new Float32Array(n);
+  for (let t = 0; t < n; t++) {
+    const f = v.flags[t]!;
+    th[t] = f & 2 && !Number.isNaN(water[t]!) ? Math.max(v.height[t]!, water[t]! - FORD_UNDER) : v.height[t]!;
+    if (f & 1 && Number.isNaN(water[t]!)) water[t] = v.height[t]! + WATER_DEPTH;
+  }
+  const W = w + 1;
+  const corner = new Float32Array(W * W);
+  for (let cy = 0; cy <= w; cy++) {
+    for (let cx = 0; cx <= w; cx++) {
+      let s = 0;
+      let k = 0;
+      for (let ty = cy - 1; ty <= cy; ty++) {
+        for (let tx = cx - 1; tx <= cx; tx++) {
+          if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
+          s += th[ty * w + tx]!;
+          k++;
+        }
+      }
+      corner[cy * W + cx] = s / k;
+    }
+  }
+  smoothShores(v, th, corner, water);
+  return { w, corner, water, flow };
+}
+
+/**
+ * 6d fix: smooth river shores. The sim cuts the river by whole tiles (bed on water tiles, the bank
+ * from bed + 0.9 m beside them), so the drawn shoreline stepped along the 2 m grid. Near the water,
+ * each corner's height is redrawn from the water mask blurred over about two tiles (so its edge
+ * becomes a curve that hugs the sim's water tiles): the bed where the blurred mask is wet, rising
+ * to the bank's own dry height across the blurred edge. Fords and their corners keep their height.
+ * Render only: the sim's water and ford tiles are unchanged.
+ */
+function smoothShores(v: Valley, th: Float32Array, corner: Float32Array, water: Float32Array): void {
+  const w = v.w;
+  const W = w + 1;
+  // Wet = -1, dry = +1 per tile, box-blurred (5 wide, twice, separable).
+  let f = new Float32Array(w * w);
+  for (let t = 0; t < w * w; t++) f[t] = v.flags[t]! & 1 ? -1 : 1;
+  const R = 2;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const horiz of [true, false]) {
+      const o = new Float32Array(w * w);
+      for (let y = 0; y < w; y++) {
+        for (let x = 0; x < w; x++) {
+          let sum = 0;
+          for (let k = -R; k <= R; k++) {
+            const xx = horiz ? Math.min(w - 1, Math.max(0, x + k)) : x;
+            const yy = horiz ? y : Math.min(w - 1, Math.max(0, y + k));
+            sum += f[yy * w + xx]!;
+          }
+          o[y * w + x] = sum / (2 * R + 1);
+        }
+      }
+      f = o;
+    }
+  }
+  for (let cz = 0; cz <= w; cz++) {
+    for (let cx = 0; cx <= w; cx++) {
+      // Only near water: the water level and bed from the water tiles in the 6×6 block round the corner.
+      let lvl = -Infinity;
+      for (let ty = cz - 3; ty <= cz + 2; ty++) {
+        for (let tx = cx - 3; tx <= cx + 2; tx++) {
+          if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
+          const t = ty * w + tx;
+          if (v.flags[t]! & 1 && water[t]! > lvl) lvl = water[t]!;
+        }
+      }
+      if (lvl === -Infinity) continue;
+      let dry = 0, nd = 0, nw = 0, fs = 0, nf = 0, ford = false;
+      for (let ty = cz - 1; ty <= cz; ty++) {
+        for (let tx = cx - 1; tx <= cx; tx++) {
+          if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
+          const t = ty * w + tx;
+          const fl = v.flags[t]!;
+          if (fl & 2) ford = true;
+          if (fl & 1) nw++;
+          else (dry += th[t]!), nd++;
+          fs += f[t]!;
+          nf++;
+        }
+      }
+      if (ford) continue;
+      const bed = lvl - WATER_DEPTH;
+      const top = nd ? Math.max(dry / nd, bed + 0.9) : bed + 0.9;
+      // The blurred edge (0) sits where the tiles' edge was; the shore crosses the surface just past it.
+      const k = smooth(-0.3, 0.7, fs / nf);
+      let h = bed + (top - bed) * k;
+      // All-water corners stay under the surface (mostly-water ones just under it); corners touching no water tile stay over it.
+      if (!nd) h = Math.min(h, bed + 0.3);
+      else if (nw >= 3) h = Math.min(h, bed + 0.42);
+      else if (!nw) h = Math.max(h, bed + WATER_DEPTH + 0.12);
+      corner[cz * W + cx] = h;
+    }
+  }
+}
+
+/** Which way a drawn quad splits: along a–d (true) or b–c, whichever follows the land (no sawtooth ridges). */
+export function splitAD(a: number, b: number, c: number, d: number): boolean {
+  return Math.abs(a - d) < Math.abs(b - c);
+}
+
+/** The drawn ground (m) at x, z inside the valley: the corners on the same two triangles the mesh draws. */
+function surfaceAt(s: Surface, x: number, z: number): number {
+  const W = s.w + 1;
+  const gx = Math.min(s.w - 1e-6, Math.max(0, x / TILE));
+  const gz = Math.min(s.w - 1e-6, Math.max(0, z / TILE));
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const fx = gx - i;
+  const fz = gz - j;
+  const k = j * W + i;
+  const a = s.corner[k]!;
+  const b = s.corner[k + 1]!;
+  const c = s.corner[k + W]!;
+  const d = s.corner[k + W + 1]!;
+  if (splitAD(a, b, c, d)) return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+/** 6d fix: edge height (m) up to which the land past the edge fades slowly; above it is mountain, which falls away fast. */
+const EDGE_LOW = 6;
+/** The mountain left at `d` m past an edge `edgeH` high: down its far side over 20 m + 1.1 m per m of height. */
+function edgeMountainOf(edgeH: number, d: number): number {
+  const high = Math.max(0, edgeH - EDGE_LOW);
+  return high > 0 ? high * (1 - smooth(0, 20 + 1.1 * high, d)) : 0;
+}
+/** 6d fix: how much of a valley-edge mountain stands at x, z past the edge (m; 0 inside the valley or off a land); the outside terrain paints it rock. */
+export function edgeMountain(x: number, z: number): number {
+  const s = landSurface();
+  const d = edgeDistance(x, z);
+  return s && d > 0 ? edgeMountainOf(surfaceAt(s, x, z), d) : 0;
+}
+
 /** Ground height (m) at world x, z: the valley's relief, and the hills rising beyond its edge. */
 export function terrainHeight(x: number, z: number): number {
-  const base = valleyRelief(x, z);
+  const s = landSurface();
   const d = edgeDistance(x, z);
+  if (s && d === 0) return surfaceAt(s, x, z);
+  // 6d: past the edge of a land, its edge height fades out under the hills; a mountain on the
+  // edge (6d fix) falls away like its valley side instead of holding its height as a shelf.
+  const fadeOut = s ? smooth(0, 260, d) : 1;
+  let base = valleyRelief(x, z);
+  if (s) {
+    const edgeH = surfaceAt(s, x, z);
+    const low = Math.min(edgeH, EDGE_LOW);
+    base = low * (1 - fadeOut) + base * fadeOut + edgeMountainOf(edgeH, d);
+  }
   if (d <= FLAT_BAND) return base;
   // The hills' foot wanders between 6 and 12 m out.
   const foot = FLAT_BAND + 6 * valueNoise(x / 45, z / 45, 101);
@@ -219,7 +439,7 @@ export function forestDensity(x: number, z: number): number {
   const woods = Math.min(1, smooth(0.38 - l[1], 0.56 - l[1], n) * l[0]);
   const r = Math.hypot(x - SPAN / 2, z - SPAN / 2);
   const reach = smooth(18, 54, r) * (0.5 + 0.5 * smooth(0, 24, d));
-  return woods * reach * (1 - smooth(42, 60, h)) * (1 - 0.8 * rockiness(x, z));
+  return woods * reach * (1 - smooth(42, 60, h)) * (1 - 0.8 * rockiness(x, z)) * (d > 0 ? 1 - smooth(4, 22, edgeMountain(x, z)) : 1);
 }
 
 /** Rocky patches 0..1 (round 2): bare stony ground and boulders, in the valley and on the hills. */

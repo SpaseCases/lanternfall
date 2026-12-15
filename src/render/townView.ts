@@ -123,6 +123,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const lanternPoints: THREE.Vector3[] = [];
   const campFires: THREE.Vector3[] = [];
   let campKey = '';
+  let fogKey = '';
   const c = new THREE.Color();
   const v = new THREE.Vector3();
 
@@ -242,13 +243,16 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     let ns = 0;
     let no = 0;
     const need = { stone: 0, ore: 0 };
-    for (const n of state.nodes) if (n.kind !== 'tree' && n.left > 0 && !state.grid[n.t]) need[n.kind]++;
+    // 6d: deposits in unexplored land stay hidden (the HUD doesn't name them either).
+    const v = state.territory ? valleyFor(state.seed) : null;
+    const hidden = (t: number): boolean => !!v && state.regions[v.regionOf[t]!]?.revealed === false;
+    for (const n of state.nodes) if (n.kind !== 'tree' && n.left > 0 && !state.grid[n.t] && !hidden(n.t)) need[n.kind]++;
     if (need.stone > capacity.get('stoneRocks')!) makeMesh('stoneRocks', need.stone);
     if (need.ore > capacity.get('oreRocks')!) makeMesh('oreRocks', need.ore);
     const stone = meshes.get('stoneRocks')!;
     const ore = meshes.get('oreRocks')!;
     for (const n of state.nodes) {
-      if (n.kind === 'tree' || n.left <= 0 || state.grid[n.t]) continue;
+      if (n.kind === 'tree' || n.left <= 0 || state.grid[n.t] || hidden(n.t)) continue;
       const tx = n.t % GRID;
       const ty = (n.t - tx) / GRID;
       const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
@@ -289,7 +293,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const turn = new THREE.Quaternion();
     state.regions.forEach((r, i) => {
       const vr = v?.regions[i];
-      if (!vr || r.camp === 'none') return;
+      // 6d: a camp in unexplored land isn't drawn (nor its fire).
+      if (!vr || r.camp === 'none' || !r.revealed) return;
       const x = (vr.hx + 0.5) * TILE;
       const z = (vr.hy + 0.5) * TILE;
       // Tilted to the ground's slope (camps can stand on 0.8 m of fall), then set down so no
@@ -343,8 +348,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       for (const b of state.buildings) if (b.work === 0) finished++;
       const rev = state.gridRev * 4096 + finished;
       if (state !== lastState || rev !== lastRev) layout(state);
-      if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev) layoutDeposits(state);
-      const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}`;
+      const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
+      if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
+      fogKey = fog;
+      const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}|${fog}`;
       if (state !== lastState || ck !== campKey) {
         campKey = ck;
         layoutCamps(state);

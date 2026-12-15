@@ -15,7 +15,7 @@ import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
-import { DAY_TICKS, TICK_HZ, TILE } from './sim/config.ts';
+import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
@@ -24,6 +24,7 @@ import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
 import { createState } from './sim/state.ts';
 import { useValley } from './sim/land.ts';
+import { updateVeil } from './render/veil.ts';
 import { valleyFor } from './sim/valley.ts';
 import { frontierRegions } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
@@ -284,6 +285,11 @@ startLoop(
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
       move = fp.updateCamera(world.camera, p[0], p[1], dt);
     } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
+    {
+      const v = camera.view();
+      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0);
+      else world.setView(v.tx, v.tz, v.dist);
+    }
     lastFrame = now;
     units.hideGeneral = fp.active && !showGen;
     if (!paused) animTime += dt * speed;
@@ -294,6 +300,7 @@ startLoop(
       world.setLand();
     }
     world.setTown(state);
+    updateVeil(state, dt);
     syncObstacles();
     tool.update();
     town.update(state, world.daylight);
@@ -441,6 +448,34 @@ window.__lanternfall = {
     const v = valleyFor(state.seed);
     const front = new Set(frontierRegions(state));
     return state.regions.map((r, i) => ({ id: i, name: v.regions[i]!.name, kind: v.regions[i]!.kind, across: v.regions[i]!.across, claimed: r.claimed, revealed: r.revealed, camp: r.camp, frontier: front.has(i), heart: [v.regions[i]!.hx, v.regions[i]!.hy] }));
+  },
+  /** 6d: places to look at, in metres: each ford's middle, and a mountain foot (walkable ground beside a core) nearest the keep. */
+  landSpots: () => {
+    const v = valleyFor(state.seed);
+    const mid = (ts: number[]): [number, number] => {
+      let x = 0, z = 0;
+      for (const t of ts) { x += (t % GRID) + 0.5; z += Math.floor(t / GRID) + 0.5; }
+      return [(x / ts.length) * TILE, (z / ts.length) * TILE];
+    };
+    const fords = v.rivers.flatMap((r) => r.fords.map(mid));
+    let foot: [number, number] = [SPAN / 2, SPAN / 2];
+    let best = Infinity;
+    for (let t = 0; t < GRID * GRID; t++) {
+      if (v.flags[t]! & 4 || !(v.flags[t]! & 16) || !state.regions[v.regionOf[t]!]?.revealed) continue;
+      const x = (t % GRID) + 0.5, z = Math.floor(t / GRID) + 0.5;
+      const d = (x - GRID / 2) ** 2 + (z - GRID / 2) ** 2;
+      if (d < best) { best = d; foot = [x * TILE, z * TILE]; }
+    }
+    // The yaw that puts the camera on the far side of the foot from the nearest core (looking at the mountain).
+    let face = 0;
+    best = Infinity;
+    for (let t = 0; t < GRID * GRID; t++) {
+      if (!(v.flags[t]! & 4)) continue;
+      const x = ((t % GRID) + 0.5) * TILE, z = (Math.floor(t / GRID) + 0.5) * TILE;
+      const d = (x - foot[0]) ** 2 + (z - foot[1]) ** 2;
+      if (d < best) { best = d; face = Math.atan2(foot[0] - x, foot[1] - z); }
+    }
+    return { fords, foot, face };
   },
   /** M7: the squads: id, name, type, state, order, men/want, banner and goal. */
   squads: () =>

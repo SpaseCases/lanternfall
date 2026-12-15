@@ -243,6 +243,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (u.task === 'sheltered') continue;
         const gen = u.kind === 'general' ? state.general : null;
         if (gen && this.hideGeneral) continue;
+        // 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too).
+        if (u.camp >= 0 && state.regions[u.camp]?.revealed === false) continue;
         const b = motion.body(u.id);
         if (!b) continue;
         const x = b.x;

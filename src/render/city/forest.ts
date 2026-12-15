@@ -15,6 +15,7 @@ import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, TREE_TRIES } from '../../sim/nodes.ts';
 import { currentValley } from '../../sim/land.ts';
 import { tileOfMetres } from '../../sim/grid.ts';
+import { CORE, WATER } from '../../sim/landgen.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
@@ -127,6 +128,21 @@ export interface Forest {
    */
   obstacles: Float32Array;
   obstacleRev: number;
+  /** 6d: the camera's ground position and zoom; trees near it are full models, the rest far ones. */
+  setView(x: number, z: number, dist: number): void;
+}
+
+/** 6d: a tree drawn full near the camera and as a far model past it (the far matrix is slimmer and taller for a spruce). */
+interface LodTree {
+  x: number;
+  z: number;
+  sp: Species;
+  near: THREE.Matrix4;
+  far: THREE.Matrix4;
+  /** Season colours (near crown, far model; r g b each) and the season they're for; bare: an autumn broadleaf already bare. */
+  col: Float32Array;
+  colSeason: Season | null;
+  bare: boolean;
 }
 
 /** Lowest ground under a footprint, so a trunk on a slope never floats on its downhill side. */
@@ -158,6 +174,8 @@ interface ValleyItem {
   tree?: number;
   /** Round 5: circles units walk round, [x, z, r, ...] (none for ferns, twigs, mushrooms). */
   block: number[];
+  /** 6d: a tree's near and far poses (drawn by the camera split, not with the fixed items). */
+  lod?: LodTree;
 }
 
 /**
@@ -207,9 +225,9 @@ export function createForest(scene: THREE.Scene): Forest {
     [birchTrunk, trunkMat, near, true, 0.25], // 7
     [snag, trunkMat, near, true, 0.3], // 8
     [stump, trunkMat, near, true, 0.3], // 9
-    [farPine, farPineMat, FAR_TREES, false, 0.5], // 10
-    [farOak, oakMat, FAR_TREES, false, 0.5], // 11
-    [farBirch, birchMat, FAR_TREES, false, 0.5], // 12
+    [farPine, farPineMat, FAR_TREES + near, false, 0.5], // 10: 6d also every tree past the camera's near band
+    [farOak, oakMat, FAR_TREES + near, false, 0.5], // 11
+    [farBirch, birchMat, FAR_TREES + near, false, 0.5], // 12
     [bush, bushMat, BUSHES + VALLEY_BUSHES, false, 0.3], // 13
     [() => rock(11), trunkMat, VALLEY_ROCKS, true, 0.18], // 14
     [pineSnow, snowMat, near, false, 0.3], // 15: winter only, follows the pine crowns
@@ -270,6 +288,15 @@ export function createForest(scene: THREE.Scene): Forest {
   const ringPoint = (i: number, salt: number, outer: number): [number, number] => [-outer + hash2(i, salt) * (SPAN + 2 * outer), -outer + hash2(i, salt + 1) * (SPAN + 2 * outer)];
   /** Spruces stand taller and slimmer than their scale; birches a little slimmer. */
   const shape = (sp: Species): number => (sp === 'spruce' ? 1.15 : sp === 'birch' ? 1.05 : 1);
+  /** 6d: a tree for the camera-distance split, posed as `pose` would (its far model a spruce's slimmer, taller far pine). */
+  const lodTree = (i: number, x: number, z: number, s: number, salt: number, sp: Species): LodTree => {
+    pose(i, x, z, s, salt, shape(sp));
+    const nearM = m.clone();
+    if (sp === 'spruce') pose(i, x, z, s * 0.82, salt, 1.45);
+    return { x, z, sp, near: nearM, far: m.clone(), col: new Float32Array(6), colSeason: null, bare: false };
+  };
+  /** Outside near trees (fixed) for the camera split; valley trees join them while standing. */
+  const outTrees: LodTree[] = [];
 
   // ---- Outside the valley (fixed) ----
   let nearCount = 0;
@@ -287,8 +314,7 @@ export function createForest(scene: THREE.Scene): Forest {
     // Young, smaller trees at a wood's edge; old, big ones deep inside.
     const s = (0.6 + hash2(i, 407) * 0.55) * (0.8 + f * 0.55);
     const sp = speciesAt(i, x, z, 412);
-    pose(i, x, z, s, 408, shape(sp));
-    for (const k of PARTS[sp]) put(k);
+    outTrees.push(lodTree(i, x, z, s, 408, sp));
     nearCount++;
   }
   let farCount = 0;
@@ -393,7 +419,13 @@ export function createForest(scene: THREE.Scene): Forest {
   const inValley = (i: number, salt: number): [number, number] => [hash2(i, salt) * SPAN, hash2(i, salt + 1) * SPAN];
   // M6: a camp's ground stays clear (the sim skips the same trees, src/sim/nodes.ts).
   const valley = currentValley();
-  const onCamp = (x: number, z: number): boolean => onCampGround(valley, tileOfMetres(x), tileOfMetres(z));
+  // 6d: nothing grows in the river or on a mountain core (the land's heights are real now).
+  const onCamp = (x: number, z: number): boolean => {
+    const tx = tileOfMetres(x);
+    const tz = tileOfMetres(z);
+    if (valley && valley.flags[tz * GRID + tx]! & (WATER | CORE)) return true;
+    return onCampGround(valley, tx, tz);
+  };
   let valleyTrees = 0;
   // 6c: the sim's own trees (src/sim/nodes.ts keptTree), from the land's woods.
   for (let i = 0; valley && valleyTrees < VALLEY_TREES && i < TREE_TRIES; i++) {
@@ -402,8 +434,8 @@ export function createForest(scene: THREE.Scene): Forest {
     const { x, z } = kept;
     const s = kept.size;
     const sp = speciesAt(i, x, z, 705);
-    pose(i, x, z, s, 708, shape(sp));
-    items.push({ parts: PARTS[sp], matrix: m.clone(), tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i });
+    const lt = lodTree(i, x, z, s, 708, sp);
+    items.push({ parts: PARTS[sp], matrix: lt.near, tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i, lod: lt });
     valleyTrees++;
   }
   for (let i = 0, n = 0; n < VALLEY_BUSHES && i < VALLEY_BUSHES * 30; i++) {
@@ -460,7 +492,8 @@ export function createForest(scene: THREE.Scene): Forest {
       const arr = mesh.instanceMatrix.array;
       const broadleaf = kind === 'oak' || kind === 'birch';
       // Far woods may be thinned by quality: colour all of them, so raising it shows the right colours.
-      const n = k >= 10 && k <= 12 ? Math.max(mesh.count, base[k]!) : mesh.count;
+      // 6d: the camera-split trees colour themselves (placeTrees); this does the fixed instances.
+      const n = k >= 10 && k <= 12 ? Math.floor(base[k]! * quality.farTrees) : fixed[k]!;
       for (let i = 0; i < n; i++) {
         const x = arr[i * 16 + 12]!;
         const z = arr[i * 16 + 14]!;
@@ -477,28 +510,17 @@ export function createForest(scene: THREE.Scene): Forest {
     for (const k of [4, 6, 11, 12]) {
       const mesh = meshes[k]!;
       if (season !== 'autumn') continue;
-      for (let i = 0, n = k >= 11 ? Math.max(mesh.count, base[k]!) : mesh.count; i < n; i++) {
+      for (let i = 0, n = k >= 11 ? Math.floor(base[k]! * quality.farTrees) : fixed[k]!; i < n; i++) {
         mesh.getColorAt(i, col);
         if (col.r === 0 && col.g === 0 && col.b === 0) mesh.setMatrixAt(i, hidden);
       }
       mesh.instanceMatrix.needsUpdate = true;
-    }
-    // Snow follows the conifer crowns.
-    for (const [ks, kc] of SNOW) {
-      const snow = meshes[ks]!;
-      const crown = meshes[kc]!;
-      snow.visible = season === 'winter';
-      if (!snow.visible) continue;
-      snow.count = crown.count;
-      (snow.instanceMatrix.array as Float32Array).set((crown.instanceMatrix.array as Float32Array).subarray(0, crown.count * 16));
-      snow.instanceMatrix.needsUpdate = true;
     }
   };
 
   let quality: QualityDef = QUALITY.high;
   /** Far woods thinned by count (they're placed in hash order); ferns, floor and mushrooms by visibility. */
   const applyQuality = (): void => {
-    for (const k of [10, 11, 12]) meshes[k]!.count = Math.floor(base[k]! * quality.farTrees);
     meshes[FERN]!.visible = quality.ferns;
     for (const k of FLOOR) meshes[k]!.visible = quality.floor && (k !== SHROOM || season !== 'winter');
   };
@@ -509,7 +531,88 @@ export function createForest(scene: THREE.Scene): Forest {
   let lastKey = '';
   /** M5: valley tree placement index -> the sim's node index (nodes are never removed). */
   let treeNode = new Map<number, number>();
+  /** Valley trees standing now (set by layoutValley); with `outTrees`, what the camera split draws. */
+  let standing: LodTree[] = [];
+  /** Each mesh's count after the fixed instances (outside, and the valley's non-trees), before the split's trees. */
+  const fixed = meshes.map(() => 0);
+  let view = { x: SPAN / 2, z: SPAN / 2, r: 0 };
+  /**
+   * 6d (owner's pick: full near, cheap far): every tree within `treeNear` of the camera is its
+   * full model; the rest are far models. Outside far woods first (thinned by quality), then the split.
+   */
+  const placeTrees = (full = true): void => {
+    meshes.forEach((mesh, k) => (mesh.count = fixed[k]!));
+    for (const k of [10, 11, 12]) meshes[k]!.count = Math.floor(base[k]! * quality.farTrees);
+    const start = meshes.map((mesh) => mesh.count);
+    const r2 = quality.treeNear * quality.treeNear;
+    const draw = (t: LodTree): void => {
+      if (t.colSeason !== season) treeColours(t);
+      const dx = t.x - view.x;
+      const dz = t.z - view.z;
+      if (dx * dx + dz * dz < r2 || t.sp === 'snag') {
+        const parts = PARTS[t.sp];
+        for (let j = 0; j < parts.length; j++) {
+          const mesh = meshes[parts[j]!]!;
+          // The crown (first part) takes the tree's colour; an early-bare autumn crown is left out.
+          if (j === 0 && TINT[parts[0]!]) {
+            if (t.bare) continue;
+            (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(0, 3), mesh.count * 3);
+          }
+          mesh.setMatrixAt(mesh.count++, t.near);
+        }
+      } else {
+        if (t.bare) return;
+        const mesh = meshes[FAR[t.sp]]!;
+        (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(3, 6), mesh.count * 3);
+        mesh.setMatrixAt(mesh.count++, t.far);
+      }
+    };
+    for (const t of outTrees) draw(t);
+    for (const t of standing) draw(t);
+    view.r = quality.treeNear;
+    // Snow follows the conifer crowns.
+    for (const [ks, kc] of SNOW) {
+      const snow = meshes[ks]!;
+      const crown = meshes[kc]!;
+      snow.visible = season === 'winter';
+      if (!snow.visible) continue;
+      snow.count = crown.count;
+      (snow.instanceMatrix.array as Float32Array).set((crown.instanceMatrix.array as Float32Array).subarray(0, crown.count * 16));
+      start[ks] = 0;
+    }
+    meshes.forEach((mesh, k) => {
+      const im = mesh.instanceMatrix;
+      im.clearUpdateRanges();
+      // A re-split uploads only the split part of each buffer; a full layout uploads it all.
+      if (!full && mesh.count > start[k]!) im.addUpdateRange(start[k]! * 16, (mesh.count - start[k]!) * 16);
+      im.needsUpdate = true;
+      const ic = mesh.instanceColor;
+      if (ic && TINT[k]) {
+        ic.clearUpdateRanges();
+        if (!full && mesh.count > start[k]!) ic.addUpdateRange(start[k]! * 3, (mesh.count - start[k]!) * 3);
+        ic.needsUpdate = true;
+      }
+    });
+  };
+  /** A tree's season colours, as `recolour` picks them by where it stands. */
+  const treeColours = (t: LodTree): void => {
+    const nearKind = TINT[PARTS[t.sp][0]!];
+    const farKind = TINT[FAR[t.sp]];
+    const h = hash2(Math.round(t.x * 8) + 7919, Math.round(t.z * 8) - 104729);
+    const k = 0.9 + hash2(Math.round(t.z * 8), Math.round(t.x * 8)) * 0.2;
+    if (nearKind) {
+      col.setHex(pick(PAL[nearKind][season], h)).multiplyScalar(k);
+      t.col[0] = col.r; t.col[1] = col.g; t.col[2] = col.b;
+    }
+    if (farKind) {
+      col.setHex(pick(PAL[farKind][season], h)).multiplyScalar(k);
+      t.col[3] = col.r; t.col[4] = col.g; t.col[5] = col.b;
+    }
+    t.bare = season === 'autumn' && (t.sp === 'oak' || t.sp === 'birch') && h > 1 - AUTUMN_BARE;
+    t.colSeason = season;
+  };
   const layoutValley = (): void => {
+    standing = [];
     meshes.forEach((mesh, k) => {
       mesh.count = base[k]!;
       (mesh.instanceMatrix.array as Float32Array).set(outside[k]!);
@@ -522,20 +625,22 @@ export function createForest(scene: THREE.Scene): Forest {
         const k = treeNode.get(it.tree);
         const n = k === undefined ? undefined : nodes[k];
         if (n) {
-          const parts = n.left > 0 ? it.parts : n.grow > 0 ? [STUMP] : [];
-          for (const p of parts) meshes[p]!.setMatrixAt(meshes[p]!.count++, it.matrix);
+          if (n.left > 0 && it.lod) standing.push(it.lod);
+          else if (n.left <= 0 && n.grow > 0) meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, it.matrix);
           if (n.left > 0) for (const v of it.block) block.push(v);
           continue;
         }
       }
       if (it.tiles.some((t) => cleared[t])) continue;
-      for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
+      if (it.lod) standing.push(it.lod);
+      else for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
       for (const v of it.block) block.push(v);
     }
     obstacles = new Float32Array(block);
     obstacleRev++;
-    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    meshes.forEach((mesh, k) => (fixed[k] = mesh.count));
     recolour();
+    placeTrees();
     applyQuality();
   };
   layoutValley();
@@ -585,11 +690,23 @@ export function createForest(scene: THREE.Scene): Forest {
       for (const k of [4, 6, 11, 12]) meshes[k]!.visible = season !== 'winter';
       // Leaving autumn puts its shrunk crowns back.
       if (wasAutumn) layoutValley();
-      else recolour();
+      else {
+        recolour();
+        placeTrees();
+      }
       applyQuality();
+    },
+    setView(x, z) {
+      const dx = x - view.x;
+      const dz = z - view.z;
+      if (dx * dx + dz * dz < 144 && view.r === quality.treeNear) return;
+      view = { x, z, r: view.r };
+      placeTrees(false);
     },
     setQuality(q) {
       quality = q;
+      recolour();
+      placeTrees();
       if (q.liteCrowns !== lite) {
         lite = q.liteCrowns;
         for (const k of [4, 6]) {

@@ -105,6 +105,12 @@ export const LAND = {
   core: 0.6,
   foot: 0.15,
   peak: 58,
+  /** 6d fix (owner: "slope up then slope down", no "giant grassy back"; then "dramatic, like the idaho sawtooths"): after the flags, a mountain's height is redrawn from the distance inside it: foothills climbing `mtnSlope` m per tile, then from about `treeline` tiles in a steep climb of up to `mtnClimb` m per tile into serrated peaks, soft-capped toward `mtnTop` m; the grid's edge counts as a foot `ridgeEdge` tiles out. `peak` still sets the mask's lift, which decides cores, steep ground and regions. */
+  mtnSlope: 1.0,
+  treeline: 9,
+  mtnClimb: 3.2,
+  mtnTop: 150,
+  ridgeEdge: 6,
   steep: 0.6,
   riverDist: [62, 100] as const,
   riverTilt: 26,
@@ -175,6 +181,8 @@ export const NODES = {
   oreSeams: 2,
   /** 6c: stone outcrops in the keep's region: how many, their radius and how far out (tiles). */
   homeStone: { count: 2, radius: 2.6, dist: [30, 44] as const },
+  /** 6d fix: the land's stone as outcrops on its rocky ground (was every rocky tile: fields of 500–1,000 tiles): radius and spacing (tiles), and how far from an ore seam (so the seam reads on its own). */
+  stoneCluster: { radius: 2.6, spacing: 18, clearOre: 8 },
   oreRadius: 1.6,
 } as const;
 /** A felled tree grows back after a year. */

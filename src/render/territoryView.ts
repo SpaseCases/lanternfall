@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GRID, TILE } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
 import { isWildEdge, NO_REGION, valleyFor } from '../sim/valley.ts';
+import { WATER } from '../sim/landgen.ts';
 import { terrainHeight } from './city/terrain.ts';
 
 const LIFT = 0.12;
@@ -70,11 +71,13 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
       const v = valleyFor(state.seed);
       const claimed = (r: number): boolean => !!state.regions[r]?.claimed;
       /** Between tiles of regions a and b: which ribbon, if any. */
-      const edge = (a: number, b: number, x0: number, z0: number, x1: number, z1: number): void => {
+      const edge = (a: number, b: number, x0: number, z0: number, x1: number, z1: number, wet = false): void => {
         if (a === b || a === NO_REGION || b === NO_REGION) return; // 6c: no border along a mountain core
+        if (!state.regions[a]?.revealed || !state.regions[b]?.revealed) return; // 6d: no border into unexplored land
         const ca = claimed(a);
         const cb = claimed(b);
         if (ca !== cb) ribbon(sp, sc, FRONTIER, x0, z0, x1, z1, WIDE);
+        else if (wet) return; // 6d: no faint line down the middle of a river
         else if (ca) ribbon(fp, fc, OWN, x0, z0, x1, z1, THIN);
         else ribbon(fp, fc, WILD, x0, z0, x1, z1, THIN);
       };
@@ -85,11 +88,12 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
         for (let x = 0; x <= GRID; x++) {
           const a = x < GRID && y > 0 ? v.regionOf[(y - 1) * GRID + x]! : -1;
           const b = x < GRID ? v.regionOf[y * GRID + x]! : -1;
-          const p = a !== b && a >= 0 ? `${a},${b}` : '';
+          const w = x < GRID && y > 0 && (v.flags[(y - 1) * GRID + x]! | v.flags[y * GRID + x]!) & WATER ? 1 : 0;
+          const p = a !== b && a >= 0 ? `${a},${b},${w}` : '';
           if (p !== pair) {
             if (pair) {
-              const [pa, pb] = pair.split(',').map(Number) as [number, number];
-              edge(pa, pb, run * TILE, y * TILE, x * TILE, y * TILE);
+              const [pa, pb, pw] = pair.split(',').map(Number) as [number, number, number];
+              edge(pa, pb, run * TILE, y * TILE, x * TILE, y * TILE, pw === 1);
             }
             pair = p;
             run = x;
@@ -102,11 +106,12 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
         for (let y = 0; y <= GRID; y++) {
           const a = y < GRID ? v.regionOf[y * GRID + x - 1]! : -1;
           const b = y < GRID ? v.regionOf[y * GRID + x]! : -1;
-          const p = y < GRID && a !== b ? `${a},${b}` : '';
+          const w = y < GRID && (v.flags[y * GRID + x - 1]! | v.flags[y * GRID + x]!) & WATER ? 1 : 0;
+          const p = y < GRID && a !== b ? `${a},${b},${w}` : '';
           if (p !== pair) {
             if (pair) {
-              const [pa, pb] = pair.split(',').map(Number) as [number, number];
-              edge(pa, pb, x * TILE, run * TILE, x * TILE, y * TILE);
+              const [pa, pb, pw] = pair.split(',').map(Number) as [number, number, number];
+              edge(pa, pb, x * TILE, run * TILE, x * TILE, y * TILE, pw === 1);
             }
             pair = p;
             run = y;
@@ -147,7 +152,7 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
   return {
     group,
     update(state) {
-      const key = `${state.seed}|${state.territoryRev}|${state.regions.map((r) => (r.claimed ? 1 : 0)).join('')}`;
+      const key = `${state.seed}|${state.territoryRev}|${state.regions.map((r) => (r.claimed ? 1 : 0) + (r.revealed ? 2 : 0)).join('')}`;
       if (state === lastState && key === lastKey) return;
       lastState = state;
       lastKey = key;

@@ -79,3 +79,65 @@ test('terrain: groves reach into the valley but leave the keep clear', () => {
   }
   assert.ok(wooded / n > 0.1 && wooded / n < 0.7, `valley wooded share ${((wooded / n) * 100).toFixed(0)}%`);
 });
+
+// ---- 6d: the drawn land on the sim's heights ----
+import { landSurface, useValley } from '../src/sim/land.ts';
+import { landFor, CORE, FORD, WATER } from '../src/sim/landgen.ts';
+
+test('6d: the drawn land follows the sim: rivers under water, fords wadeable, peaks high, no seam at the edge', () => {
+  for (const seed of [1, 2, 3]) {
+    const land = landFor(seed, GRID);
+    useValley(land);
+    try {
+      const s = landSurface()!;
+      assert.ok(s, 'a land has a drawn surface');
+      let water = 0, under = 0, fords = 0, fordsWet = 0, coreSum = 0, cores = 0;
+      for (let t = 0; t < GRID * GRID; t++) {
+        const f = land.flags[t]!;
+        const x = ((t % GRID) + 0.5) * TILE;
+        const z = (Math.floor(t / GRID) + 0.5) * TILE;
+        const h = terrainHeight(x, z);
+        assert.equal(groundAt(x, z), h, 'units stand on the drawn ground');
+        if (f & CORE) {
+          coreSum += h;
+          cores++;
+        }
+        if (!(f & WATER)) continue;
+        const top = s.water[t]!;
+        assert.ok(Number.isFinite(top), `water tile ${t} has a surface`);
+        if (f & FORD) {
+          fords++;
+          // Wadeable: never deep, never a dry hump over the water; most of it clearly under (edges meet the banks).
+          assert.ok(h < top + 0.35 && h > top - 0.6, `seed ${seed}: a ford is shallow (${(top - h).toFixed(2)} m)`);
+          if (h < top - 0.05) fordsWet++;
+        } else {
+          water++;
+          if (h < top - 0.1) under++;
+        }
+      }
+      assert.ok(fords > 0 && fordsWet / fords > 0.6, `seed ${seed}: fords drawn under the water (${fordsWet}/${fords})`);
+      assert.ok(under / water > 0.9, `seed ${seed}: ${under}/${water} river tiles under the surface`);
+      // Side session (owner: mountains not too steep): gentle slopes (median ~30°) put the cores at ~15–19 m on average (seeds 1–3).
+      assert.ok(coreSum / cores > 12, `seed ${seed}: mountain cores stand ${(coreSum / cores).toFixed(1)} m on average`);
+      for (let i = 0; i <= 64; i++) {
+        const v = (i / 64) * SPAN;
+        for (const [a, b] of [[[-0.01, v], [0.01, v]], [[SPAN + 0.01, v], [SPAN - 0.01, v]], [[v, -0.01], [v, 0.01]], [[v, SPAN + 0.01], [v, SPAN - 0.01]]] as const) {
+          const d = Math.abs(terrainHeight(a[0], a[1]) - terrainHeight(b[0], b[1]));
+          assert.ok(d < 0.2, `seed ${seed}: no step at the valley's edge (${d.toFixed(2)} m at ${a})`);
+        }
+      }
+    } finally {
+      useValley(null);
+    }
+  }
+});
+
+test('6d: the drawn land is the same every run', () => {
+  useValley(landFor(4, GRID));
+  const a = [terrainHeight(101.3, 455.7), terrainHeight(-40, 300), terrainHeight(800, 12)];
+  useValley(null);
+  useValley(landFor(4, GRID));
+  const b = [terrainHeight(101.3, 455.7), terrainHeight(-40, 300), terrainHeight(800, 12)];
+  useValley(null);
+  assert.deepEqual(a, b);
+});

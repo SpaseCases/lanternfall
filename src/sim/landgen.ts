@@ -254,6 +254,8 @@ export function makeLand(seed: number, w = LAND.size): Land {
   const sn2 = ns(2);
   const yard2 = (LAND.yard + 2) * (LAND.yard + 2);
   const valeOut2 = (LAND.vale + 36) * (LAND.vale + 36);
+  // 6d fix: each tile's mountain lift from the mask (reshapeMountains swaps it for a gentler one).
+  const lift = new Float32Array(n);
   for (let y = 0; y < w; y++) {
     for (let x = 0; x < w; x++) {
       const t = y * w + x;
@@ -267,12 +269,15 @@ export function makeLand(seed: number, w = LAND.size): Land {
       const m = mountain[t]!;
       if (m > 0.08) {
         const crag = 0.7 + 0.6 * valueNoise(x / 16, y / 16, sn2 + 2) + eroded(X, Y, 50, 3, sn2 + 3) * 0.25;
-        h += smooth(0.08, 1, m) * LAND.peak * crag;
+        lift[t] = smooth(0.08, 1, m) * LAND.peak * crag;
+        h += lift[t]!;
       }
       height[t] = h;
     }
   }
 
+  // 6d fix: the land before the rivers cut it (reshapeMountains cuts them again from the new heights).
+  const natural = height.slice();
   // ---- 4. the rivers carved in ----
   const beds = paths.map((p) => {
     const bed: number[] = [];
@@ -341,6 +346,41 @@ export function makeLand(seed: number, w = LAND.size): Land {
   // ---- 6. regions, kinds, camps, the start (landRegions.ts) ----
   const rivers: River[] = paths.map((p, i) => ({ id: (i + 1) as 1 | 2, path: p, bed: beds[i]!, fords: [], pairs: [] }));
   const cut = cutRegions({ seed, w, mid, height, mountain, flags, riverOf, rivers, riverDist: rd.dist });
+  // 6d fix (owner: "slope up then slope down", "way too steep and tall"): the mask's lift tops
+  // out at 1, so mountains were a sheer wall under a flat shelf. Once the flags and regions are
+  // set from it (so cores, steep ground and regions don't move), each mountain's height is
+  // redrawn from how far a tile lies inside it: a gentle climb from its foot to a ridge along its
+  // middle and down the far side. The grid's edge counts as a foot LAND.ridgeEdge tiles out, so
+  // the rim's crest stands inside the valley and falls away past it.
+  const delta = reshapeMountains(w, mountain, lift, sn2);
+  // The rivers cut again from the new heights (a spring inside a mountain kept the old, higher bed,
+  // and its banks stood as cliffs over the lowered slopes); the water and ford tiles stay the same.
+  for (let t = 0; t < n; t++) natural[t] = natural[t]! + delta[t]!;
+  paths.forEach((p, i) => {
+    const bed = beds[i]!;
+    let lo = natural[p[0]!]! - 1.2;
+    p.forEach((t, j) => {
+      lo = Math.min(lo - 0.002, natural[t]! - 1.4);
+      bed[j] = lo;
+    });
+  });
+  if (tribJoin >= 0) {
+    const floor = beds[0]![tribJoin]!;
+    const b = beds[1]!;
+    for (let i = 0; i < b.length; i++) b[i] = Math.max(b[i]!, floor + (b.length - 1 - i) * 0.002);
+  }
+  for (let t = 0; t < n; t++) {
+    const which = rd.which[t]!;
+    const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths);
+    const d = rd.dist[t]!;
+    if (which < 0 || d > half + LAND.bank) {
+      height[t] = height[t]! + delta[t]!;
+      continue;
+    }
+    const bed = beds[which]![rd.along[t]!]!;
+    height[t] = d <= half ? bed : bed + 0.9 + (natural[t]! - bed - 0.9) * smooth(half, half + LAND.bank, d);
+  }
+
 
   // ---- 7. turn and mirror into the seed's frame ----
   const map = (x: number, y: number): number => {
@@ -397,6 +437,64 @@ export function makeLand(seed: number, w = LAND.size): Land {
     }
   }
   return land;
+}
+
+/**
+ * 6d fix: mountains as a climb to a ridge (see the call). Chamfer distance from the mountain's foot
+ * (mask ≤ 0.08) or the grid edge (+ LAND.ridgeEdge); the new lift eases in at the foot, climbs about
+ * LAND.mtnSlope m per tile and tops out softly near LAND.mtnTop. Returns the change per tile.
+ */
+function reshapeMountains(w: number, mountain: Float32Array, lift: Float32Array, sn: number): Float32Array {
+  const n = w * w;
+  const d = new Float32Array(n);
+  const delta = new Float32Array(n);
+  const D = 1.41421356;
+  // Water tiles too (a spring inside a mountain gets the new, gentler height; below it the gorge
+  // already pulls the mask under 0.08, so the river is the mountain's foot there).
+  const inside = (t: number): boolean => mountain[t]! > 0.08;
+  const edge = (x: number, y: number): number => Math.min(x, y, w - 1 - x, w - 1 - y) + 1 + LAND.ridgeEdge;
+  for (let y = 0; y < w; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = y * w + x;
+      if (!inside(t)) continue;
+      let v = edge(x, y);
+      if (x > 0) v = Math.min(v, d[t - 1]! + 1);
+      if (y > 0) v = Math.min(v, d[t - w]! + 1);
+      if (x > 0 && y > 0) v = Math.min(v, d[t - w - 1]! + D);
+      if (x < w - 1 && y > 0) v = Math.min(v, d[t - w + 1]! + D);
+      d[t] = v;
+    }
+  }
+  for (let y = w - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const t = y * w + x;
+      if (!inside(t)) continue;
+      let v = d[t]!;
+      if (x < w - 1) v = Math.min(v, d[t + 1]! + 1);
+      if (y < w - 1) v = Math.min(v, d[t + w]! + 1);
+      if (x < w - 1 && y < w - 1) v = Math.min(v, d[t + w + 1]! + D);
+      if (x > 0 && y < w - 1) v = Math.min(v, d[t + w - 1]! + D);
+      d[t] = v;
+      // Warped so ridges wander (not a cone), and ridged noise for crags and gullies.
+      // Owner: "dramatic, like the Idaho Sawtooths". Gentle forested foothills up to a treeline
+      // about `treeline` tiles in, then a steep upper climb into serrated peaks: a broad field sets
+      // each peak's height (no two alike), fine ridged noise cuts spires and notches into the crest.
+      const u = v * (0.85 + 0.3 * valueNoise(x / 30, y / 30, sn + 7));
+      const foot = LAND.mtnSlope * ((u * u) / (u + 3));
+      const tl = LAND.treeline * (0.8 + 0.4 * valueNoise(x / 26, y / 26, sn + 9));
+      const up = Math.max(0, u - tl);
+      const field = 0.55 + 0.8 * valueNoise(x / 45, y / 45, sn + 10);
+      const spire = 1 - Math.abs(2 * valueNoise(x / 6, y / 6, sn + 8) - 1);
+      const serr = 1 - Math.abs(2 * valueNoise(x / 2.6, y / 2.6, sn + 11) - 1);
+      const raw = foot + LAND.mtnClimb * ((up * up) / (up + 4)) * field * (0.55 + 0.6 * spire + 0.15 * serr);
+      const top = LAND.mtnTop;
+      // A soft cap: top × tanh(raw / top), by a rational fit (the land uses exact arithmetic only).
+      const q = Math.min(3, raw / top);
+      const now = top * Math.min(1, (q * (27 + q * q)) / (27 + 9 * q * q));
+      delta[t] = now - lift[t]!;
+    }
+  }
+  return delta;
 }
 
 /** Half the river's width at path index `along` (the tributary narrower, both widening downstream). */

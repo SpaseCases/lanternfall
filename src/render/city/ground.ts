@@ -19,9 +19,10 @@ import { flower, rock, tuft } from './nature.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
-import { CORE, FORD, STEEP, WATER } from '../../sim/landgen.ts';
-import { NO_REGION, valleyFor } from '../../sim/valley.ts';
-import { edgeDistance, forestDensity, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, terrainHeight, valueNoise } from './terrain.ts';
+import { CORE, FORD, WATER } from '../../sim/landgen.ts';
+import { valleyFor } from '../../sim/valley.ts';
+import { currentValley } from '../../sim/land.ts';
+import { edgeDistance, forestDensity, landSurface, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, SNOW_LINE, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
 const N = GRID * TEX;
@@ -34,8 +35,9 @@ const LITTER: Record<Season, number> = { spring: 0x55603a, summer: 0x535c37, aut
 const STONY: Record<Season, number> = { spring: 0x857f70, summer: 0x8a8371, autumn: 0x81786a, winter: 0xbfc2c2 };
 // Round 3: more grass (five-blade tufts) and wildflowers among it.
 // M6: the valley is 4× the area (256 m); grass and flowers ×2, rocks ×3.
-const TUFTS = 10000;
-const FLOWERS = 2800;
+// 6d: placed round the camera now (a 240 m window), not over the whole valley.
+const TUFTS = 12600;
+const FLOWERS = 3600;
 /** Wildflower colours by season ([colour, weight]); autumn has a few late ones, winter none. */
 const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
   spring: [[0xf2e8d8, 3], [0xe8c94a, 3], [0xb7a6e0, 2], [0xe7a3b8, 2]],
@@ -45,8 +47,19 @@ const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
 };
 const FLOWER_SHARE: Record<Season, number> = { spring: 0.5, summer: 0.55, autumn: 0.12, winter: 0 };
 const ROCKS = 210;
-/** 6c: the land's flat colours until 6d (water, ford gravel, mountain rock, steep stony ground), sRGB bytes. */
-const LAND_C = { water: [54, 86, 120], ford: [146, 132, 104], core: [104, 100, 96], steep: [128, 122, 110] } as const;
+/** 6d: the land's ground (sRGB): mountain rock by season, the river bed under the water, wet mud and dry sand on the banks, ford gravel. */
+const ROCK_C: Record<Season, number> = { spring: 0x76716a, summer: 0x7b7568, autumn: 0x746c62, winter: 0x8f9192 };
+const SCREE_C: Record<Season, number> = { spring: 0x8c8676, summer: 0x918a77, autumn: 0x8a8170, winter: 0xb4b7b6 };
+const SNOW_C = 0xeef2f5;
+const BED_C = 0x4b4a36;
+const MUD_C: Record<Season, number> = { spring: 0x5f5540, summer: 0x6a5d44, autumn: 0x5c4f3a, winter: 0x8a8580 };
+const SAND_C: Record<Season, number> = { spring: 0x9a8f72, summer: 0xa39676, autumn: 0x948669, winter: 0xb2ada4 };
+const GRAVEL_C = 0x9d927c;
+
+const smoothB = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 export interface Ground {
   texture: THREE.DataTexture;
@@ -59,6 +72,8 @@ export interface Ground {
   setKit(kit: Kit): void;
   /** Round 4: thins grass and flowers by the quality setting. */
   setQuality(q: QualityDef): void;
+  /** 6d: grass and flowers follow the camera's look-at point. */
+  setView(x: number, z: number): void;
 }
 
 export function createGround(scene: THREE.Scene): Ground {
@@ -88,6 +103,43 @@ export function createGround(scene: THREE.Scene): Ground {
       dryness[i] = meadowDry(wx, wz);
       litter[i] = Math.min(1, forestDensity(wx, wz) * 1.25) * 0.8;
       stony[i] = Math.min(1, rockiness(wx, wz) * (0.75 + hash2(i, 21) * 0.4));
+    }
+  }
+
+  // 6d: the land under the paint, per texel: height, and per tile: slope and how near the water.
+  const land0 = currentValley();
+  const surf = landSurface();
+  const texH = new Float32Array(land0 ? N * N : 0);
+  const tileSlope = new Float32Array(land0 ? GRID * GRID : 0);
+  /** Tiles to the nearest water tile (0 on water), capped at 6; and that water's surface (m). */
+  const wetD = new Uint8Array(land0 ? GRID * GRID : 0);
+  const wetLevel = new Float32Array(land0 ? GRID * GRID : 0);
+  if (land0 && surf) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) texH[y * N + x] = terrainHeight(((x + 0.5) / TEX) * TILE, ((y + 0.5) / TEX) * TILE);
+    const W = GRID + 1;
+    for (let ty = 0; ty < GRID; ty++) {
+      for (let tx = 0; tx < GRID; tx++) {
+        const k = ty * W + tx;
+        const a = surf.corner[k]!, b = surf.corner[k + 1]!, c = surf.corner[k + W]!, d = surf.corner[k + W + 1]!;
+        tileSlope[ty * GRID + tx] = Math.hypot((b + d - a - c) / (2 * TILE), (c + d - a - b) / (2 * TILE));
+      }
+    }
+    wetD.fill(6);
+    let ring: number[] = [];
+    for (let t = 0; t < GRID * GRID; t++) if (land0.flags[t]! & WATER) { wetD[t] = 0; wetLevel[t] = surf.water[t]!; ring.push(t); }
+    for (let dist = 1; dist < 6; dist++) {
+      const next: number[] = [];
+      for (const t of ring) {
+        const x = t % GRID, y = (t - x) / GRID;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID || wetD[ny * GRID + nx]! <= dist) continue;
+          wetD[ny * GRID + nx] = dist;
+          wetLevel[ny * GRID + nx] = wetLevel[t]!;
+          next.push(ny * GRID + nx);
+        }
+      }
+      ring = next;
     }
   }
 
@@ -264,7 +316,6 @@ export function createGround(scene: THREE.Scene): Ground {
     const yr = (dy >> 16) & 255, yg = (dy >> 8) & 255, yb = dy & 255;
     const dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
     const land = state.territory ? valleyFor(state.seed) : null;
-    const fogged = (reg: number): boolean => reg !== NO_REGION && state.regions[reg]?.revealed === false;
     for (let y = 0; y < N; y++) {
       // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
       let o = (N - 1 - y) * N * 4;
@@ -301,22 +352,85 @@ export function createGround(scene: THREE.Scene): Ground {
           gch += (rg * kk - gch) * pv;
           b += (rb * kk - b) * pv;
         }
-        // 6c, until 6d draws the land: the river, fords and mountains flat on the floor, and the fog darker.
+        // 6d: the land: rock on steep faces and mountain cores (strata by height), scree at
+        // their feet, snow above the season's line, mud and sand on the banks, gravel fords,
+        // the dark bed under the water. (The fog of war is drawn by src/render/veil.ts.)
         if (land) {
           const lt = (y >> 2) * GRID + (x >> 2);
           const f = land.flags[lt]!;
-          const c = f & FORD ? LAND_C.ford : f & WATER ? LAND_C.water : f & CORE ? LAND_C.core : f & STEEP ? LAND_C.steep : null;
-          if (c) {
-            const m = f & STEEP && !(f & (WATER | CORE)) ? 0.45 : 0.85;
-            r += (c[0] * (0.92 + (grit[i]! - 0.85) * 0.6) - r) * m;
-            gch += (c[1] * (0.92 + (grit[i]! - 0.85) * 0.6) - gch) * m;
-            b += (c[2] * (0.92 + (grit[i]! - 0.85) * 0.6) - b) * m;
-          }
-          const reg = land.regionOf[lt]!;
-          if (fogged(reg)) {
-            r *= 0.5;
-            gch *= 0.5;
-            b *= 0.55;
+          const h = texH[i]!;
+          const sl = tileSlope[lt]!;
+          const mtn = land.mountain[lt]!;
+          const wx = ((x + 0.5) / TEX) * TILE;
+          const wz = ((y + 0.5) / TEX) * TILE;
+          // 6d fix: the bed by height under the water beside it (the shore is a curve now, not the tiles' edge); fords stay gravel.
+          const under = wetD[lt]! < 6 ? wetLevel[lt]! - h : -1;
+          // Ford gravel from the ford tiles read between tile centres, so a ford is a rounded bar, not a square.
+          const gx = (x + 0.5) / TEX - 0.5;
+          const gy = (y + 0.5) / TEX - 0.5;
+          const ix = Math.max(0, Math.min(GRID - 2, Math.floor(gx)));
+          const iy = Math.max(0, Math.min(GRID - 2, Math.floor(gy)));
+          const ux = Math.min(1, Math.max(0, gx - ix));
+          const uy = Math.min(1, Math.max(0, gy - iy));
+          const fd = (tx: number, ty: number): number => (land.flags[ty * GRID + tx]! & FORD ? 1 : 0);
+          const fordW = (fd(ix, iy) * (1 - ux) + fd(ix + 1, iy) * ux) * (1 - uy) + (fd(ix, iy + 1) * (1 - ux) + fd(ix + 1, iy + 1) * ux) * uy;
+          const gravel = fordW > 0 ? smoothB(0.3, 0.6, fordW + (valueNoise(wx / 2, wz / 2, 67) - 0.5) * 0.3) : 0;
+          if (under > 0.04 || gravel > 0.5) {
+            const kk = 0.8 + grit[i]! * 0.2;
+            r = (((BED_C >> 16) & 255) + ((((GRAVEL_C >> 16) & 255) - ((BED_C >> 16) & 255)) * gravel)) * kk;
+            gch = (((BED_C >> 8) & 255) + ((((GRAVEL_C >> 8) & 255) - ((BED_C >> 8) & 255)) * gravel)) * kk;
+            b = ((BED_C & 255) + (((GRAVEL_C & 255) - (BED_C & 255)) * gravel)) * kk;
+          } else {
+            const wd = wetD[lt]!;
+            if (wd < 6 && pv === 0) {
+              // Banks by height over the water beside them (so the bands follow the shoreline, not
+              // the tiles): wet mud just over the surface, drying to sand, then grass.
+              const over = h - wetLevel[lt]! + (valueNoise(wx / 3, wz / 3, 61) - 0.5) * 0.3;
+              const kk = 0.85 + (grit[i]! - 0.85) * 1.6;
+              // 6d fix: faded out by the distance to the water read between tile centres (a hard
+              // cut at 6 tiles stepped along the grid where the ground beside a river lies low).
+              const wdAt = (tx: number, ty: number): number => wetD[ty * GRID + tx]!;
+              const wdS = (wdAt(ix, iy) * (1 - ux) + wdAt(ix + 1, iy) * ux) * (1 - uy) + (wdAt(ix, iy + 1) * (1 - ux) + wdAt(ix + 1, iy + 1) * ux) * uy;
+              const near = 1 - smoothB(2, 4.5, wdS + (valueNoise(wx / 4, wz / 4, 69) - 0.5) * 1.2);
+              const mud = (1 - smoothB(0.18, 0.42, over)) * near;
+              const sand = (1 - smoothB(0.42, 0.8, over)) * (1 - mud) * near;
+              const mc = MUD_C[season];
+              const sc2 = SAND_C[season];
+              r += (((sc2 >> 16) & 255) * kk - r) * sand * 0.7;
+              gch += (((sc2 >> 8) & 255) * kk - gch) * sand * 0.7;
+              b += ((sc2 & 255) * kk - b) * sand * 0.7;
+              r += (((mc >> 16) & 255) * kk - r) * mud;
+              gch += (((mc >> 8) & 255) * kk - gch) * mud;
+              b += ((mc & 255) * kk - b) * mud;
+            }
+            const n1 = valueNoise(wx / 5, wz / 5, 63);
+            const wRock = Math.min(1, Math.max(smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25), smoothB(0.45, 0.75, mtn) * 0.85, f & CORE ? 0.9 : 0));
+            const wScree = Math.min(1, smoothB(0.12, 0.4, mtn + (n1 - 0.5) * 0.15) * (1 - wRock));
+            if (wScree > 0) {
+              const c = SCREE_C[season];
+              const kk = 0.82 + (grit[i]! - 0.85) * 2;
+              r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
+              gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
+              b += ((c & 255) * kk - b) * wScree * 0.8;
+            }
+            if (wRock > 0) {
+              const c = ROCK_C[season];
+              // Strata: bands across the face, broken up by noise. The steepest rock is paler: a shaded cliff
+              // only gets the sky's fill light and read near-black at eye level (6d QA).
+              const band = 0.9 + 0.08 * Math.sin(h * 1.3 + valueNoise(wx / 7, wz / 7, 67) * 9) + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.9;
+              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.6);
+              r += (((c >> 16) & 255) * kk - r) * wRock;
+              gch += (((c >> 8) & 255) * kk - gch) * wRock;
+              b += ((c & 255) * kk - b) * wRock;
+            }
+            const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 12;
+            const wSnow = smoothB(line, line + 7, h) * (1 - smoothB(1.0, 1.5, sl) * 0.75) * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
+            if (wSnow > 0) {
+              const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
+              r += (((SNOW_C >> 16) & 255) * kk - r) * wSnow;
+              gch += (((SNOW_C >> 8) & 255) * kk - gch) * wSnow;
+              b += ((SNOW_C & 255) * kk - b) * wSnow;
+            }
           }
         }
         data[o] = Math.min(255, r);
@@ -327,60 +441,16 @@ export function createGround(scene: THREE.Scene): Ground {
     }
     texture.needsUpdate = true;
 
-    // Tufts: on grass only, clumped a little (pairs of hashes per candidate). Some carry
-    // wildflowers, gathered in drifts on the lusher ground.
-    let n = 0;
-    let nf = 0;
-    const fpal = FLOWER_C[season];
-    let fsum = 0;
-    for (const [, w] of fpal) fsum += w;
-    for (let i = 0; n < TUFTS && i < TUFTS * 3; i++) {
-      const x = hash2(i, 31) * SPAN;
-      const z = hash2(i, 32) * SPAN;
-      const tx = Math.floor(x / TILE);
-      const tz = Math.floor(z / TILE);
-      if (solid[tz * GRID + tx] || road[tz * GRID + tx]) continue;
-      if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
-      // Fewer tufts on stony ground.
-      if (rockiness(x, z) > 0.5 && hash2(i, 37) < 0.6) continue;
-      const s = 0.7 + hash2(i, 33) * 0.8;
-      q.setFromAxisAngle(up, hash2(i, 34) * Math.PI * 2);
-      // Each tuft takes its patch's colour (lush or straw), a little lighter or darker.
-      const t0 = meadowDry(x, z);
-      const k = (season === 'winter' ? 0.8 : 0.88) * (0.85 + hash2(i, 36) * 0.3);
-      tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k);
-      tufts.setColorAt(n, tuftC);
-      tufts.setMatrixAt(n++, m.compose(pos.set(x, terrainHeight(x, z), z), q, scl.set(s, s * (0.8 + hash2(i, 35) * 0.5), s)));
-      if (nf < FLOWERS && fsum > 0) {
-        const drift = valueNoise(x * 0.06, z * 0.06, 77) * (1 - t0 * 0.6);
-        if (hash2(i, 38) < drift * FLOWER_SHARE[season] * 1.6) {
-          // One colour per drift, with a few strays.
-          let t = (hash2(i, 39) < 0.75 ? valueNoise(x * 0.11, z * 0.11, 79) : hash2(i, 40)) * fsum;
-          let c = fpal[0]![0];
-          for (const [fc, w] of fpal) {
-            if (t < w) {
-              c = fc;
-              break;
-            }
-            t -= w;
-          }
-          flowers.setColorAt(nf, tuftC.setHex(c));
-          q.setFromAxisAngle(up, hash2(i, 48) * Math.PI * 2);
-          const fs = 0.8 + hash2(i, 49) * 0.5;
-          flowers.setMatrixAt(nf++, m.compose(pos.set(x + 0.12, terrainHeight(x, z), z - 0.08), q, scl.set(fs, fs, fs)));
-        }
-      }
-    }
-    fullFlowers = nf;
-    flowers.instanceMatrix.needsUpdate = true;
-    flowers.instanceColor!.needsUpdate = true;
-    fullTufts = n;
-    applyQuality();
-    tufts.instanceMatrix.needsUpdate = true;
-    tufts.instanceColor!.needsUpdate = true;
+    // 6d: grass is placed round the camera (placeGrass); a repaint drops the cached cells.
+    paintSolid = solid;
+    paintRoad = road;
+    paintSeason = season;
+    paintLand = land;
+    cells.clear();
+    placeGrass(view.x, view.z);
 
     // Rocks just outside the valley, among the trees (the valley's own boulders are in forest.ts).
-    n = 0;
+    let n = 0;
     for (let i = 0; n < ROCKS && i < ROCKS * 8; i++) {
       let x = hash2(i, 41) * SPAN;
       let z = hash2(i, 42) * SPAN;
@@ -399,6 +469,115 @@ export function createGround(scene: THREE.Scene): Ground {
     rocks.instanceMatrix.needsUpdate = true;
   };
 
+  // ---- 6d: grass and flowers round the camera ----
+  // The valley is 768 m: spreading a fixed number of tufts over all of it left the ground bare
+  // near the camera. Tufts and flowers come from world-anchored cells (each the same every time,
+  // a stateless hash), worked out once a repaint and drawn for the cells within the window.
+  const CELL = 8;
+  const WIN = 30;
+  const PER_CELL = 14;
+  interface CellGrass { tm: Float32Array; tc: Float32Array; n: number; fm: Float32Array; fc: Float32Array; nf: number }
+  const cells = new Map<number, CellGrass>();
+  let paintSolid: Uint8Array = new Uint8Array(0);
+  let paintRoad: Uint8Array = new Uint8Array(0);
+  let paintSeason: Season = 'spring';
+  let paintLand: ReturnType<typeof valleyFor> | null = null;
+  const view = { x: SPAN / 2, z: SPAN / 2 };
+  const cellGrass = (cx: number, cz: number): CellGrass => {
+    const key = cz * 1024 + cx;
+    const hit = cells.get(key);
+    if (hit) return hit;
+    const season = paintSeason;
+    const land = paintLand;
+    const fpal = FLOWER_C[season];
+    let fsum = 0;
+    for (const [, w] of fpal) fsum += w;
+    const tm: number[] = [];
+    const tc: number[] = [];
+    const fm: number[] = [];
+    const fc: number[] = [];
+    for (let j = 0; j < PER_CELL; j++) {
+      const i = key * 32 + j;
+      const x = (cx + hash2(i, 31)) * CELL;
+      const z = (cz + hash2(i, 32)) * CELL;
+      if (x <= 0 || z <= 0 || x >= SPAN || z >= SPAN) continue;
+      const tx = Math.floor(x / TILE);
+      const tz = Math.floor(z / TILE);
+      if (paintSolid[tz * GRID + tx] || paintRoad[tz * GRID + tx]) continue;
+      if (land && (land.flags[tz * GRID + tx]! & (WATER | CORE) || wetD[tz * GRID + tx]! < 2 || tileSlope[tz * GRID + tx]! > 0.7)) continue;
+      if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
+      // Fewer tufts on stony ground.
+      if (rockiness(x, z) > 0.5 && hash2(i, 37) < 0.6) continue;
+      const sz = 0.7 + hash2(i, 33) * 0.8;
+      q.setFromAxisAngle(up, hash2(i, 34) * Math.PI * 2);
+      // Each tuft takes its patch's colour (lush or straw), a little lighter or darker.
+      const t0 = meadowDry(x, z);
+      const k = (season === 'winter' ? 0.8 : 0.88) * (0.85 + hash2(i, 36) * 0.3);
+      tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k);
+      tc.push(tuftC.r, tuftC.g, tuftC.b);
+      m.compose(pos.set(x, terrainHeight(x, z), z), q, scl.set(sz, sz * (0.8 + hash2(i, 35) * 0.5), sz));
+      for (const e of m.elements) tm.push(e);
+      if (fsum > 0) {
+        const drift = valueNoise(x * 0.06, z * 0.06, 77) * (1 - t0 * 0.6);
+        if (hash2(i, 38) < drift * FLOWER_SHARE[season] * 1.6) {
+          // One colour per drift, with a few strays.
+          let t = (hash2(i, 39) < 0.75 ? valueNoise(x * 0.11, z * 0.11, 79) : hash2(i, 40)) * fsum;
+          let c = fpal[0]![0];
+          for (const [fcol, w] of fpal) {
+            if (t < w) {
+              c = fcol;
+              break;
+            }
+            t -= w;
+          }
+          tuftC.setHex(c);
+          fc.push(tuftC.r, tuftC.g, tuftC.b);
+          q.setFromAxisAngle(up, hash2(i, 48) * Math.PI * 2);
+          const fs = 0.8 + hash2(i, 49) * 0.5;
+          m.compose(pos.set(x + 0.12, terrainHeight(x + 0.12, z - 0.08), z - 0.08), q, scl.set(fs, fs, fs));
+          for (const e of m.elements) fm.push(e);
+        }
+      }
+    }
+    const out = { tm: new Float32Array(tm), tc: new Float32Array(tc), n: tc.length / 3, fm: new Float32Array(fm), fc: new Float32Array(fc), nf: fc.length / 3 };
+    cells.set(key, out);
+    return out;
+  };
+  /** Fills the tuft and flower meshes from the cells round (x, z), nearest rings first. */
+  const placeGrass = (x: number, z: number): void => {
+    view.x = x;
+    view.z = z;
+    const c0x = Math.floor(x / CELL) - WIN / 2;
+    const c0z = Math.floor(z / CELL) - WIN / 2;
+    const tmA = tufts.instanceMatrix.array as Float32Array;
+    const tcA = tufts.instanceColor!.array as Float32Array;
+    const fmA = flowers.instanceMatrix.array as Float32Array;
+    const fcA = flowers.instanceColor!.array as Float32Array;
+    let n = 0;
+    let nf = 0;
+    for (let cz = c0z; cz < c0z + WIN; cz++) {
+      for (let cx = c0x; cx < c0x + WIN; cx++) {
+        if (cx < 0 || cz < 0 || cx * CELL >= SPAN || cz * CELL >= SPAN) continue;
+        const g = cellGrass(cx, cz);
+        const kt = Math.min(g.n, TUFTS - n);
+        tmA.set(g.tm.subarray(0, kt * 16), n * 16);
+        tcA.set(g.tc.subarray(0, kt * 3), n * 3);
+        n += kt;
+        const kf = Math.min(g.nf, FLOWERS - nf);
+        fmA.set(g.fm.subarray(0, kf * 16), nf * 16);
+        fcA.set(g.fc.subarray(0, kf * 3), nf * 3);
+        nf += kf;
+      }
+    }
+    fullTufts = n;
+    fullFlowers = nf;
+    applyQuality();
+    tufts.instanceMatrix.needsUpdate = true;
+    tufts.instanceColor!.needsUpdate = true;
+    flowers.instanceMatrix.needsUpdate = true;
+    flowers.instanceColor!.needsUpdate = true;
+  };
+
   const ground: Ground = {
     texture,
     bare,
@@ -413,8 +592,8 @@ export function createGround(scene: THREE.Scene): Ground {
       lastRoadRev = state.roadRev;
       lastSeason = season;
       lastTerr = state.territoryRev;
-      // 6c: the fog repaints with the regions.
-      let key = `${season}|${state.roadRev}|${state.regions.map((r) => (r.revealed ? 1 : 0)).join('')}`;
+      // 6d: the fog is the veil now (src/render/veil.ts), so revealing a region needs no repaint.
+      let key = `${season}|${state.roadRev}|${state.seed}`;
       for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
       if (key === lastKey) return;
       lastKey = key;
@@ -423,6 +602,10 @@ export function createGround(scene: THREE.Scene): Ground {
     setQuality(q) {
       quality = q;
       applyQuality();
+    },
+    setView(x, z) {
+      if ((x - view.x) ** 2 + (z - view.z) ** 2 < 16 * 16 || !lastState) return;
+      placeGrass(x, z);
     },
     setKit(kit) {
       tufts.geometry.dispose();

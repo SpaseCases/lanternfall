@@ -48,7 +48,7 @@ export function onCampGround(v: Valley | null, tx: number, ty: number): boolean 
 /**
  * The valley's trees, stone and ore for a town founded on `seed` (pure; never draws the sim's
  * rng). Trees: hashed spots kept with a chance of woods² × NODES.treeKeep, up to NODES.trees.
- * Stone: every dry, gentle tile whose rockiness reaches NODES.stoneRock, plus NODES.homeStone
+ * Stone: small outcrops (NODES.stoneCluster) on the rockiest dry, gentle tiles (rockiness ≥ NODES.stoneRock), plus NODES.homeStone
  * outcrops in the keep's region. Ore: NODES.oreSeams
  * seams within LAND.outcropR of each ore region's heart, on buildable ground of that region.
  */
@@ -116,12 +116,39 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
       }
     }
   }
+  // 6d fix: the land's stone as small outcrops, not every rocky tile (that covered whole hillsides).
+  // Centres go to the rockiest dry, gentle tiles first, NODES.stoneCluster.spacing apart and clear
+  // of the ore seams and home outcrops; each is a disc of NODES.stoneCluster.radius.
+  const dryRock = (t: number): boolean => !(v.flags[t]! & (WATER | CORE | STEEP)) && v.rocks[t]! >= NODES.stoneRock;
+  const cands: number[] = [];
+  for (let t = 0; t < GRID * GRID; t++) if (dryRock(t)) cands.push(t);
+  cands.sort((a, b) => v.rocks[b]! - v.rocks[a]! || a - b);
+  const SC = NODES.stoneCluster;
+  const centres: [number, number][] = [];
+  const keepOff: [number, number, number][] = [...seams.map(([x, y]): [number, number, number] => [x, y, SC.clearOre]), ...outcrops.map(([x, y]): [number, number, number] => [x, y, SC.spacing])];
+  const rocky = new Set<number>();
+  for (const t of cands) {
+    const cx = t % GRID;
+    const cy = (t - cx) / GRID;
+    if (onCampGround(v, cx, cy)) continue;
+    if (centres.some(([x, y]) => (x - cx) ** 2 + (y - cy) ** 2 < SC.spacing * SC.spacing)) continue;
+    if (keepOff.some(([x, y, r]) => (x - cx) ** 2 + (y - cy) ** 2 < r * r)) continue;
+    centres.push([cx, cy]);
+    const R = SC.radius;
+    for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
+      for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+        if (!inGrid(x, y) || (x - cx) ** 2 + (y - cy) ** 2 > R * R) continue;
+        const o = tileIndex(x, y);
+        if (!(v.flags[o]! & (WATER | CORE | STEEP)) && v.regionOf[o] === v.regionOf[t]) rocky.add(o);
+      }
+    }
+  }
   for (let t = 0; t < GRID * GRID; t++) {
     const x = t % GRID;
     const y = (t - x) / GRID;
     if (onCampGround(v, x, y)) continue;
     if (ore.has(t)) out.push({ kind: 'ore', t, i: 0, left: NODES.oreTile, grow: 0 });
-    else if (home.has(t) || (!(v.flags[t]! & (WATER | CORE | STEEP)) && v.rocks[t]! >= NODES.stoneRock)) out.push({ kind: 'stone', t, i: 0, left: NODES.stoneTile, grow: 0 });
+    else if (home.has(t) || rocky.has(t)) out.push({ kind: 'stone', t, i: 0, left: NODES.stoneTile, grow: 0 });
   }
   return out;
 }

@@ -11,8 +11,10 @@ import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
 import { createForest } from './city/forest.ts';
-import { createTerrain, resetGroundTable, terrainHeight } from './city/terrain.ts';
+import { createTerrain, resetGroundTable, splitAD, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
+import { createWater } from './city/water.ts';
+import { veilScene } from './veil.ts';
 
 export const SPAN = GRID * TILE;
 
@@ -48,6 +50,11 @@ export interface World {
   draw(look: LookName): number;
   /** M6: rebuilds the land (terrain, valley floor, grid lines, woods, grass) after `useValley` changed it for a new town's seed. */
   setLand(): void;
+  /**
+   * 6d: where the view is: the overhead camera's look-at point and distance (dist 0 in first
+   * person). Near and far planes, haze, the sky dome, the sun's shadow box and tree detail follow it.
+   */
+  setView(x: number, z: number, dist: number): void;
 }
 
 /** Everything a builder added to the scene, so it can be taken out and freed again (M6 land rebuild). */
@@ -105,7 +112,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   sc.top = 80;
   sc.bottom = -80;
   sc.near = 10;
-  sc.far = 320;
+  sc.far = 520;
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.04;
   sun.target.position.set(SPAN / 2, 0, SPAN / 2);
@@ -181,7 +188,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), skyMat);
+  skyDome.scale.setScalar(1000);
   skyDome.frustumCulled = false;
   skyDome.renderOrder = -1;
   scene.add(skyDome);
@@ -201,6 +209,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   scene.add(terrain.mesh);
   let forest!: ReturnType<typeof createForest>;
   let forestObjs = added(scene, () => (forest = createForest(scene)));
+  // 6d: the river's water.
+  let water = createWater(scene);
   /** Bumped by each land rebuild (the forest's obstacle count starts again). */
   let landRev = 0;
   let kit_: Kit = 'smooth';
@@ -225,6 +235,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const tmp = new THREE.Color();
   let lastSeason: Season | null = null;
   let season_: Season = 'spring';
+  /** 6d: the sun and its shadow box follow the view (snapped to 8 m so shadows don't crawl as it pans). */
+  const focus = new THREE.Vector3(SPAN / 2, 0, SPAN / 2);
+  let shadowHalf = 80;
 
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
@@ -245,7 +258,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
     },
     setClock(hour, season) {
-      tickWind(performance.now() / 1000);
+      const now = performance.now() / 1000;
+      tickWind(now);
       // Sun height: +1 at noon, -1 at midnight.
       const elev = Math.sin(((hour - 6) / 12) * Math.PI);
       const day = THREE.MathUtils.smoothstep(elev, -0.12, 0.22);
@@ -254,11 +268,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const ang = ((hour - 6) / 12) * Math.PI;
       if (day > 0.02) {
         // Sun crosses east to west, well to the south and never very high: long, soft shadows.
-        sun.position.set(SPAN / 2 + Math.cos(ang) * 120, 20 + Math.max(0, elev) * 100, SPAN / 2 + 85);
+        sun.position.set(focus.x + Math.cos(ang) * 120, focus.y + 20 + Math.max(0, elev) * 100, focus.z + 85);
         sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.85);
         sun.intensity = 0.4 + 2.25 * day;
       } else {
-        sun.position.set(SPAN / 2 - 60, 120, SPAN / 2 - 40);
+        sun.position.set(focus.x - 60, focus.y + 120, focus.z - 40);
         sun.color.copy(MOON);
         // Lifted for the filmic curve, which darkens the deepest tones (M3c).
         sun.intensity = 1.25;
@@ -274,6 +288,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyUniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
       skyUniforms.glow.value.copy(day > 0.02 ? tmp.copy(sun.color).multiplyScalar(0.6 * day) : tmp.setRGB(0.05, 0.06, 0.1));
       (scene.background as THREE.Color).copy(hor);
+      water.update(now, hor, day, skyUniforms.sunDir.value);
       (scene.fog as THREE.FogExp2).color.copy(hor);
       if (season !== lastSeason) {
         lastSeason = season;
@@ -281,6 +296,35 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         forest.setSeason(season);
         terrain.setSeason(season);
       }
+    },
+    setView(x, z, dist) {
+      // Depth precision: the near plane moves out as the camera does (0.3 m close in, 8 m at the whole valley).
+      const near = dist > 0 ? Math.min(8, Math.max(0.3, dist * 0.012)) : 0.3;
+      const far = 1300 + dist * 1.6;
+      if (near !== camera.near || far !== camera.far) {
+        camera.near = near;
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
+      skyDome.scale.setScalar(far * 0.85);
+      // Haze thins as the camera pulls back, so the whole valley still reads (0.0021 at the default 70 m).
+      (scene.fog as THREE.FogExp2).density = 0.6 / (Math.max(dist, 5) + 220);
+      const half = Math.min(260, Math.max(80, dist * 0.8));
+      if (half !== shadowHalf) {
+        shadowHalf = half;
+        sc.left = -half;
+        sc.right = half;
+        sc.top = half;
+        sc.bottom = -half;
+        sc.updateProjectionMatrix();
+      }
+      const fx = Math.round(x / 8) * 8;
+      const fz = Math.round(z / 8) * 8;
+      focus.set(fx, terrainHeight(fx, fz), fz);
+      sun.target.position.copy(focus);
+      sun.target.updateMatrixWorld();
+      forest.setView(camera.position.x, camera.position.z, dist);
+      floor.setView(x, z);
     },
     obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
@@ -305,6 +349,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       scene.add(terrain.mesh);
       freeAll(scene, forestObjs);
       forestObjs = added(scene, () => (forest = createForest(scene)));
+      if (water.mesh) freeAll(scene, [water.mesh]);
+      water = createWater(scene);
       freeAll(scene, floorObjs);
       floorObjs = added(scene, () => (floor = createGround(scene)));
       groundMat.map?.dispose();
@@ -321,6 +367,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     draw(look) {
       renderer.info.reset();
+      // 6d: the fog of war's veil on anything new in the scene (a no-op for what has it).
+      veilScene(scene);
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
       if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass);
@@ -358,32 +406,38 @@ function gridGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** The valley floor: 1 m quads on the land, UVs matching the ground texture (v = 1 at z = 0). */
+/** The valley floor: a quad per tile on its corners (6d; 1 m quads before), split as the land runs (the same split `terrainHeight` reads), UVs matching the ground texture (v = 1 at z = 0). */
 function valleyFloorGeometry(): THREE.BufferGeometry {
-  const n = SPAN + 1;
+  const n = GRID + 1;
   const pos = new Float32Array(n * n * 3);
   const uv = new Float32Array(n * n * 2);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i;
-      pos[k * 3] = i;
-      pos[k * 3 + 1] = terrainHeight(i, j);
-      pos[k * 3 + 2] = j;
-      uv[k * 2] = i / SPAN;
-      uv[k * 2 + 1] = 1 - j / SPAN;
+      pos[k * 3] = i * TILE;
+      pos[k * 3 + 1] = terrainHeight(i * TILE, j * TILE);
+      pos[k * 3 + 2] = j * TILE;
+      uv[k * 2] = i / GRID;
+      uv[k * 2 + 1] = 1 - j / GRID;
     }
   }
-  const idx: number[] = [];
+  const idx = new Uint32Array(GRID * GRID * 6);
+  let o = 0;
   for (let j = 0; j < n - 1; j++) {
     for (let i = 0; i < n - 1; i++) {
       const a = j * n + i;
-      idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      if (splitAD(pos[a * 3 + 1]!, pos[b * 3 + 1]!, pos[c * 3 + 1]!, pos[d * 3 + 1]!)) idx.set([a, c, d, a, d, b], o);
+      else idx.set([a, c, b, b, c, d], o);
+      o += 6;
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(idx);
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
