@@ -27,3 +27,6 @@ Browser at 1280×800 in each season and at night; screenshots from eye height at
 
 ## Owner playtest
 Explore the valley as the general (the fog lifts as he walks), cross a ford, claim a region across the river. Report: does the valley feel big enough now, too empty, or too slow to cross?
+
+## Start prompt
+> Start Milestone 6d from `milestones/6d-land-look.md` (🖥 PC only, Opus 5.5 high). Read first: the 6d notes, the Result and progress log in `milestones/6c-land-rules.md`, and `DECISIONS.md` "6c". Run the question round with the 6d notes' open questions (camera reach, drawing the fog, cheaper far trees, the river's look). Before any change, save the baseline: production build, 1280×800 at pixel ratio 2, 4× CPU slowdown, frame time and triangles on Low/Medium/High. Keep checks light (owner, 2026-12-14: the long runs take too much): this is render-only, so `npm test` and the browser checks are enough; rerun `headless-raid`, `siege-check`, `squad-check` or `year-runner` only if sim code changes.
