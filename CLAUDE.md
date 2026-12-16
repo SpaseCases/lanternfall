@@ -39,7 +39,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Git, pushing and deploys
 - Commit at the end of each milestone. **Ask the owner before any push or deploy.** A push to `main` deploys to the public GitHub Pages site (https://spasecases.github.io/lanternfall/).
-- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). Never build a milestone that `GAME_DESIGN.md` marks "☁ Duet". **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, and the owner merges on GitHub. Before merging, the PC checks only the rows marked "🖥 look check" (looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
+- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). Never build a milestone that `GAME_DESIGN.md` marks "☁ Duet". **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
 
 ## Code map
 (add a row per file as the code grows; mark any file over ~400 lines "read by range")
