@@ -9,3 +9,41 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-14 | Owner | Weapon carry: 45° below level reads as dangling | `carryAim` 45 (villagers 50) | 4c (30° raiders and knights, 40° villagers) |
 | 2026-12-14 | Owner | Brutes and chiefs shouldn't turn into reavers to carry a torch | Only reaver and scout have torch bodies; the others fell back to the reaver's | 4c (only reavers and scouts carry torches) |
 | 2026-12-14 | Owner | "the regions themselves are far too small and you start out with a too small starting area and the map itself is too small" | 256 m valley, regions on two fixed rings about 70 m across, keep region about 60 m; the land doesn't shape the borders | 6b–6d (768 m land-first valley, start with 3 regions, fog of war) |
+| 2026-12-16 | Owner | "Make different types of troops being Archer pikemen Knights and Calvalry" | M7 has spear, sword, archer; no horses | 7h (horses: 7g) |
+| 2026-12-16 | Owner | "choose either wood or stone walls, fix the walls connecting" | One wall kind, costs wood but is drawn as stone; angled drags only join to straight neighbours | 7c |
+| 2026-12-16 | Owner | "Be able to build gates" | Exists (key 0) but the owner never found it; can't be closed | 7c |
+| 2026-12-16 | Owner | "RCS drag people ... units being able to move together and going to little dots" | Orders go one squad at a time through a panel; no box select, no dots | 7d |
+| 2026-12-16 | Owner | "choose what crops to build and how much of them" | One fixed 3×3 farm, one crop | 9b |
+| 2026-12-16 | Owner | "Make happiness be a factor ... churches and taverns" | New | 9c |
+| 2026-12-16 | Owner | "Make roads not automatic" | Render-only dirt paths painted from every building to the keep | 7c |
+| 2026-12-16 | Owner | "Start with something smaller than a big manner maybe just a house or a camp" | The town starts with a full keep | 7f |
+| 2026-12-16 | Owner | "Make building animations" · "Make working animations" | Three static site stages; every job shares the chop clip | 9i |
+| 2026-12-16 | Owner | "Make the starting area smaller" | Three regions claimed on day 1 (from the 2026-12-14 comment above) | 7f |
+| 2026-12-16 | Owner | "Add fishing huts and hunting huts" · "an animated deer and fish ... a hut that you can deplete and have some UI" | New | 7g (animals), 9d (huts) |
+| 2026-12-16 | Owner | "Make livestock a thing" | New | 7g (animals), 9d |
+| 2026-12-16 | Owner | "Make berry picking a thing" | New | 9b |
+| 2026-12-16 | Owner | "Make different kind of ores" · "Add blacksmiths and forgeries" | One ore; a smelter and a smithy exist | 9e |
+| 2026-12-16 | Owner | "Give upgrades to the general like a war horse ... ax in both separate ... torch, the sword and the shield to start" | He has every weapon from the start | 8b |
+| 2026-12-16 | Owner | "Have scouts that you can send out" | Fog lifts only by claiming or walking there | 7h |
+| 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f |
+| 2026-12-16 | Owner | "Weather cycles with storms and clouds and rain" | New | 9h |
+| 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d (day/night), 9h (weather) |
+| 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d |
+| 2026-12-16 | Owner | "build lights and villagers will auto build lights" · "buildings should come lit with torches, like walls" | Lantern posts are drawn props only | 7i |
+| 2026-12-16 | Owner | "some buildings can be upgraded like houses" | New | 9g (main building 7f, walls and gates 7c) |
+| 2026-12-16 | Owner | "the general can help build" | New | 8b |
+| 2026-12-16 | Owner | "heraldry and you have to pick a house ... ruler ... perk ... crest and colors" | `setCrest` exists, with no screen to use it | 9j |
+| 2026-12-16 | Owner | "you can't farm in the winter" | Already the rule since M5, but the fields don't show it clearly | 9b |
+| 2026-12-16 | Owner | "Add buildings like a grain mill/windmill" | New | 9b |
+| 2026-12-16 | Owner | "wodden walls more simple, like painted logs next to each other" | Read as *pointed* logs (a palisade); 7c confirms | 7c |
+| 2026-12-16 | Owner | "terrain more varied with small hills, bigger trees, small little creeks, shifting levels" | The home vale is kept flat on purpose (`LAND.vale`, `yard`) | 7e |
+| 2026-12-16 | Owner | "Add wells and a water resource" | Wells are drawn props only | 9c |
+| 2026-12-16 | Owner | "Fix how the general holds the shield" | The shield hand is posed by typed angles (`SHIELD_REST`), not solved from the shield as `holds.md` asks | 7b |
+| 2026-12-16 | Owner | "Fix the placing grid, it's very confusing" | Lines over the whole valley, a plain box for a ghost, no turning | 7c |
+| 2026-12-16 | Owner | "Make ore nodes more obvious" | Stone and ore share one rock shape in dull grey and brown (`depositRocks`), specks from above | 7e |
+| 2026-12-16 | Owner | "can't see the other side of the border mountains" | Past the edge the rim falls away into open hills | 7e |
+| 2026-12-16 | Owner | "Add trackpad controls" | Wheel only zooms; panning needs keys; turning needs a right-drag | 7d |
+| 2026-12-16 | Owner | "Have an optimization pass at the end" | Planned | 13 |
+| 2026-12-16 | Owner | "isolated asset viewer ... to save tokens, also add to the game skill" | `cast.html` shows baked people only, one at a time | 7b |
+| 2026-12-16 | Owner | "socket viewer that I can tune by hand for weapon holding, hat placement ... also add to skill" | Holds are numbers in code (`grip()` in `tools/bake/gear.ts`, poses in `viewModel.ts`) | 7b (hats later) |
+| 2026-12-16 | Owner | In the question round: slower claiming; "spoils of battle from camps and such"; "have road building make gates" | New | 7f, 7f, 7c |

@@ -23,6 +23,9 @@ Outline, planned 2026-12-14. Comes after 6d. Goal and done-when: `GAME_DESIGN.md
 - The forester model, build bar entry, `ARROW_STOP_HEIGHT`, and the worker's planting animation.
 - The bot mayor ignores it, so `year-runner` results don't move.
 
+## Status (re-plan 2026-12-16)
+Next for Duet, beside the PC's 7b. Branch `m6e-forester`. Both questions below go with their defaults unless the owner says otherwise. 7c later removes the painted worn paths, so question 2 goes away then; 7e later changes the land, so keep the tests free of exact tile numbers.
+
 ## Open questions for this milestone's start
 1. Seasons: plant all year (default), or spring and autumn only?
 2. The renderer hides trees on worn paths, which the sim doesn't know about. Default: the sim plants there anyway and the renderer shows planted trees even on worn ground.
