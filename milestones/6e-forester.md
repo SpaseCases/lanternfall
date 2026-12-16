@@ -1,4 +1,4 @@
-# Milestone 6e: The forester (☁ build, 🖥 check)
+# Milestone 6e: The forester (☁ Duet)
 
 Outline, planned 2026-12-14. Comes after 6d. Goal and done-when: `GAME_DESIGN.md` row 6e.
 
