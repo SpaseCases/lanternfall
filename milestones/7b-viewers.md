@@ -2,6 +2,8 @@
 
 Planned 2026-12-16. Opus 5.5 high. Goal and done-when: `GAME_DESIGN.md` row 7b. Runs beside Duet's 6e, so don't touch `src/sim/` or `src/render/city/forest.ts`.
 
+Fleshed out 2026-12-19 from a read of the code (nothing built or run yet). **Three sessions: A, B, C below.** Each ends green and committed, so stopping between them is safe.
+
 ## Goal
 One dev page, apart from the game, where any model can be looked at and any held thing can be tuned by hand. Then use it to fix how the general holds his shield.
 
@@ -26,38 +28,105 @@ One dev page, apart from the game, where any model can be looked at and any held
 - Unreal's socket editor works this way: a socket is an offset from a bone, you move it in a viewport with the real prop attached as a preview, and it saves to the asset. One known trap is a hold that looks right in the editor and shifts in the game. So the viewer must run the game's own code paths, and show the saved result next to the preview.
 - three.js `TransformControls` has local and world space and attaches to any object in the scene. Check the current API in Context7 before using it (three 0.186).
 
-## Scope
-**1. Asset viewer** (`viewer.html`, `src/dev/viewer.ts`, replacing `cast.html`)
-- A list on the left: buildings, nature, gear, people, the general. Click to show; type to search.
-- Turn, zoom, spin. A 1.8 m person and the 2 m tile grid for scale. Switches for look, season, night, wireframe. Triangles, size and parts shown as numbers.
-- Everything in the address (`?m=tower&yaw=45&night=1`), so one link shows one exact view.
-- Dev only: `npm run build` must not ship it.
+## What the code shows (2026-12-19)
+**Why the shield looks wrong.** The shield is drawn with two straps across its back and an upright bar, but the arm never goes through the straps. `SHIELD_REST`, `SHIELD_TUCK` and `SHIELD_BLOCK` are typed hand angles, and the forearm then runs from the fist to wherever the elbow lands:
 
-**2. Picture sheets without a browser** (`tools/asset-shot.ts <name> [--angles=4]`)
-- Numbers first: triangles, size, parts that touch nothing, faces in the same plane. Then one PNG with the model from 4 sides.
-- This is where the tokens are saved: one command and one image per model, instead of starting the game, finding the building and taking several screenshots.
+| Pose | Forearm away from the shield's back (a strapped arm is near 0°) | Way the face points |
+|---|---|---|
+| Rest | about 43° | 40° to one side |
+| Tuck | about 41° | 52° to one side |
+| Block | about 42° | 5° to one side |
 
-**3. Socket viewer** (a tab in the same page)
-- Pick who, what he holds and which animation. Play, pause, or step through it.
-- Move and turn the held thing with handles or number boxes. Undo, reset, mirror to the other hand.
-- **The owner moves the object; the arm and hand are solved to it.** Never save a typed hand angle (`holds.md` rule 2).
-- The checks run live and show green or red: nothing passes through anything, wrist and forearm within limits, fist on the handle, in view. A red check can still be saved, but says what is wrong.
-- **Save** writes `src/data/sockets.json` through a dev-server plugin (`tools/vite/socketSink.ts`). It accepts only known names and finite numbers in a sane range, and writes only that one file. For crowd characters it then re-bakes that one (`--only=<name>`) and shows the baked result beside the preview.
-- `grip()` and `viewModel.ts` read the file. An empty entry means today's hold.
-- The rider's seat and villagers' tools get their entries when they exist (7g, 9i).
+Estimated with a copy of `elbowFor` and its default elbow direction. The game also runs `elbowToward` and the wrist clamp in `placeArm`, so **session C measures the real meshes first**.
 
-**4. The shield**
-- Give the shield a grip spec: the fist on its bar and the forearm through a strap. Pose the shield, solve the arm.
-- Bring 2–3 holds for the owner to start from, then let them adjust and save.
+**Why no test caught it.** `PAIRS.sword` in `test/viewModel.test.ts` has no `['arm-l', 'shield']`, `['elbow-l', 'shield']` or `['upper-l', 'shield']`. The left arm can pass through the shield and everything stays green.
 
-**5. The skill** (`~/.claude/skills/game-design`)
-- `models.md`: the asset viewer rule, with the tokens measured here (a model check through the viewer against one through the game).
-- `holds.md`: the socket viewer as the owner's tuning step. Two rows in `reuse-catalog.md`, a line in `changes.md`.
-- Commit and push the skills repo (Duet reads it).
+**A strapped hold changes where the fist goes.** The forearm has to lie along the shield, so the fist must come in toward the middle. With today's block fist at (-0.15, -0.31, -0.58) the best a strapped shield can do is face about 46° off forward. With the fist near (0.05, -0.28, -0.40) it is about 12°, and near (0, -0.35, -0.35) about 8°. Use these as starting points, not final poses.
+
+**The catch:** that puts the elbow near z = -0.3, which is the near plane (`NEAR`, 0.3 m). `cutByNear` may fail. Try in this order: lower the fist so the elbow is out of view, let the shield cover the elbow, then accept 15–20° of turn. Don't change the near plane: the other weapons depend on it.
+
+**The overhead view is a separate hold.** The baked general and knights carry the shield on the `lowerarm_l` bone, lying along the forearm (`gear.ts`, about line 277), which is already the strapped idea. The fault is in first person only, unless the owner says otherwise in question 1.
+
+## Session A: the asset viewer and picture sheets
+**A1. A model list** (`src/dev/catalog.ts`, no DOM, so Node can use it too)
+- One entry per thing: `{ id, group, build() }`. Both the page and `asset-shot` read it.
+- Buildings from `MODELS` (27). Yard props from `townProps.ts` (its `MODELS` isn't exported: export it). Nature from the part functions in `nature.ts`, with crown and trunk put together as whole trees. Gear from `buildGear()`. People from `CAST` (18 files). The general's three weapon sets from `createViewModel()`.
+- `buildGear()` lives in `tools/` and needs a skeleton frame. If it won't load in the browser, show gear on a baked person there and alone in `asset-shot` only. Don't copy the gear code.
+- A test: every key of `MODELS`, every gear kind and every `CAST` name is in the list, so new models can't be forgotten.
+
+**A2. The page** (`viewer.html`, `src/dev/viewer.ts`, replacing `cast.html` and `castView.ts`)
+- A list on the left with search. Click to show.
+- Turn, zoom, spin. A 1.8 m person and the 2 m tile grid for scale. Switches for look, season, night, wireframe. Triangles, size and parts as numbers.
+- The game's own materials and `createPixelPass`, never lookalikes.
+- The address holds everything (`?m=tower&yaw=45&night=1`). Keep what `cast.html` could do: several clips × angles frozen at one phase, tint and crest. Then delete it and fix what mentions it (`grep -rn "cast.html"`).
+- Set `window.viewerReady = true` after the first full frame, for screenshots.
+- Free the old model's geometry, textures and targets on every switch.
+
+**A3. Picture sheets without a browser** (`tools/asset-shot.ts <id> [--angles=4] [--out=dir]`)
+- Numbers first: triangles, size, parts that touch nothing, faces in the same plane. Then one PNG from 4 sides.
+- Reuse `Canvas`, `drawObject`, `toBytes`, `sheet` and `writePng` from `weapon-preview.ts`, and `readCrowd` and `skinnedMesh` for people.
+- An unknown id prints the closest names and exits 1.
+- This is where the tokens are saved: one command and one image per model. Measure it against checking the same model in the game, for the skill.
+
+**A is done when** the list test passes, every entry opens with no console errors, `asset-shot` works on a building, a plant, a weapon and a person, and `npm run build` output has no viewer code. Commit.
+
+## Session B: the socket viewer
+**B1. The file** (`src/data/sockets.json`, read through `src/data/sockets.ts`)
+```json
+{ "version": 1,
+  "fp": { "shield": { "rest": { "p": [0, 0, 0], "q": [0, 0, 0, 1] } } },
+  "crowd": { "knight": { "sword": { "bone": "hand_r", "p": [0, 0, 0], "q": [0, 0, 0, 1] } } } }
+```
+- `fp` is the held thing's place in camera space, per pose (the shield: rest, tuck, block). `crowd` is a change from today's built hold, per character and item, in the bone's space. Metres and quaternions; the page shows degrees.
+- It starts as `{ "version": 1, "fp": {}, "crowd": {} }`. **A missing entry means today's code path, skipped entirely**, not an offset of zero: a zero offset can still change the last digit and break the checksum.
+- `bone` can be any bone, so hats, the rider's seat (7g) and tools (9i) fit later.
+- Both Vite and plain Node must load it. Node needs `with { type: 'json' }` on the import; check that Vite and `tsc` accept it before building on it.
+
+**B2. Saving** (`tools/vite/socketSink.ts`, dev server only: `apply: 'serve'`)
+- One address, POST, same origin only, with a small size limit. Known names only, finite numbers, offsets within 0.5 m (`fp` places within 1.2 m), and quaternions of length 1. Anything else gets a 400 with the reason, and the file isn't touched.
+- Write to a temporary file, then rename, so a crash can't leave half a file.
+- The path is fixed in the plugin and never comes from the request.
+- **Vite reloads the page when a source file changes**, which would wipe undo and the camera. Handle that file's hot update so the page stays as it is.
+- For crowd entries, run the bake with `--only=<name>` and show the result beside the preview. One bake at a time. Show its error in the page if it fails.
+- `vite.config.ts` is type-checked without Node types, so check that the plugin passes `npm run typecheck`.
+
+**B3. Shared checks** (`src/dev/holdChecks.ts`)
+- Move `crosses`, `wrist`, `forearmTurn`, `cutByNear` and `PAIRS` out of `test/viewModel.test.ts`, and have the test import them. The page and the test must run the same code, or green in one can be red in the other.
+- Move them with no change first and see the tests still pass. Then use them in the page.
+
+**B4. The tab**
+- Pick who, what he holds and which animation. Play, pause, step, and a slider through the clip.
+- `TransformControls`, or number boxes. Move and turn, in the object's or the world's directions. Undo, redo, reset, mirror to the other hand.
+- **The owner moves the object; the arm and hand are solved to it.** Never save a typed hand angle (`holds.md` rule 2). On the crowd the arm follows the animation, so there only the object moves in the fist.
+- For the general: his eyes' view and an outside view side by side, since a hold can look right in one and wrong in the other.
+- Checks run live on the shown frame. A "check all" button runs the whole clip and jumps to the first bad frame. Red can still be saved, but says what is wrong.
+- A mark for unsaved changes, and a warning before leaving with them.
+
+**B is done when** an empty file gives the baseline checksums and identical weapon sheets, a saved change reads back the same in `viewModel` and in the bake, and the tests cover each kind of refused save. Commit.
+
+## Session C: the shield, and the skill
+1. **Measure.** Add the three missing pairs to `PAIRS.sword` and record which poses fail and the real forearm angles. This is the proof of the bug.
+2. **Give the shield a grip spec:** where the bar is, which way it runs, and the line of the straps, all in the shield's own space. The straps drawn now run across at two heights; move them onto the forearm's line. The bar is 6 mm thick (`GRIP.shut`), thin for a fist: try about 12 mm and change the fist's grip to match.
+3. **Solve the arm from the shield:** fist on the bar, forearm along the straps, elbow where that line ends, then the upper arm to the shoulder. The elbow must be 0.44 m from the shoulder, so not every shield place can be reached. When one can't, turn the shield about the bar as little as possible and show it as red in the viewer. Don't stretch the arm.
+4. **Blend the shield's place, not the hand's:** rest → tuck → block, solving the arm every frame. Turn with quaternions, not mixed angles. Keep today's timing: 0.12 s guard, and the tuck in step with the swing.
+5. **Check the swing again.** The fist moves toward the middle, where the sword crosses. If the blade hits, change the tuck, not the sword: the sword's strokes are tuned already.
+6. **Bring 2–3 holds** as picture sheets, from his eyes and from in front, at rest, block and mid-swing. The owner picks one, adjusts it in the viewer and saves.
+7. **The skill** (`~/.claude/skills/game-design`): `models.md` gets the asset viewer rule with the tokens measured in A3; `holds.md` gets the socket viewer as the owner's tuning step, and "test the arm against what it holds", the gap found here. Two rows in `reuse-catalog.md`, a line in `changes.md`. Commit, then ask before pushing the skills repo (Duet reads it).
+8. Update `CLAUDE.md` (commands, code map), `FEEDBACK.md` and the status in `GAME_DESIGN.md`.
+
+**C is done when** the shield passes every hold check, new pairs included, at every 0.1 tick of rest, block and both swings, standing and walking, and the owner playtest below is done.
 
 **Out of scope:** hats, new models, animals, changing any other hold, anything in `src/sim/`.
 
-## Open questions (ask at the start)
+## Risks
+| Risk | What to do |
+|---|---|
+| No strapped hold passes every check | Fall back to a fist-only grip, shield square to the forearm's end, with the straps removed. Show the owner both |
+| Right in the viewer, different in the game | The page calls the real `createViewModel().update()` and the real crowd renderer. Compare one frame of each |
+| Re-baking one character changes or orphans a shared `frames-*.bin` | A moved item should change only that character's file. Check `git status public/units` after one save |
+| The page grows into a project of its own | Plain controls. Anything not listed here goes to `FEEDBACK.md` |
+
+## Open questions (ask 3 at the start of A, 1 and 2 at the start of C)
 1. **What looks wrong with the shield?** At rest · when blocking · while swinging · in the overhead view too. (Pick any.)
 2. **How should it be held at rest?** Low at the left side, edge showing (recommended) · up in front of the chest · as now but turned to face forward. Show a picture of each from in front and from his eyes.
 3. **How should the viewer look?** A dark plain tool with big handles (recommended) · styled like the game's menus.
@@ -72,11 +141,11 @@ Before any change: `npm test`, `npm run typecheck`, `node tools/cast-check.ts`, 
 - `asset-shot` works on a building, a plant, a weapon and a person.
 - The shield passes the hold checks at every step of rest, block and swing (`test/viewModel.test.ts`).
 - `npm run build` output holds no viewer code.
-- The skill is updated and pushed.
+- The skill is updated, and pushed once the owner says so.
 - **Owner playtest:** open the socket viewer, move the shield, press Save, then block a raider in the game. Report whether it looks the same in both, and whether the tool is easy to use.
 
 ## If it gets too big
-Stop after parts 1 and 2, write the handoff here, and do 3–5 in a fresh session.
+Stop at the end of a session (A, B or C), write what's left here, and start the next one fresh. If the owner wants the shield sooner, C can go before B: the solver and tests don't need the page, only the last hand-tuning does.
 
 ## Result
 (fill in)
