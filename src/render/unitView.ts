@@ -14,7 +14,7 @@ import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData
 import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
-import { treeSpot } from '../sim/nodes.ts';
+import { plantSpot, treePos } from '../sim/nodes.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
 export interface Extra {
@@ -272,12 +272,17 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.yaw = face; // the player's facing, exactly
         } else if (u.kind === 'villager') {
           // M5: building a site and felling a tree use the same swing; face what they work on.
-          if (u.task === 'work' || u.task === 'build') {
+          // 6e: a forester's worker planting kneels to the ground (the interact clip), facing the spot.
+          if (u.task === 'work' && u.plant >= 0) {
+            motion.play(b, CLIP.interact, 1, true, animTime, false);
+            const t = plantSpot(u.plant);
+            face = Math.atan2(t.x - x, t.z - z);
+          } else if (u.task === 'work' || u.task === 'build') {
             motion.play(b, CLIP.chop, 1, true, animTime, false);
             const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
             const at = byId.get(u.task === 'build' ? u.dest : u.job);
             if (node?.kind === 'tree') {
-              const t = treeSpot(node.i); // position only
+              const t = treePos(node); // position only
               face = Math.atan2(t.x - x, t.z - z);
             } else if (at) face = faceBuilding(at, x, z);
           } else loopGait();

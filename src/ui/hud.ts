@@ -14,13 +14,14 @@ import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
-  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
+  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
   smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
   farm: '2 workers tend it in spring and summer and bring the harvest in autumn',
   woodcutter: '2 workers fell nearby trees; stumps grow back in a year',
+  forester: '2 workers plant saplings on your forest ground nearby; each is a tree after a season',
   quarry: 'Must sit on or beside stone; 2 workers dig it until it runs out',
   mine: 'Must sit on or beside an ore seam; 2 workers dig ore until it runs out',
   storehouse: '+200 room for every good, and a nearer place to drop it',

@@ -13,12 +13,13 @@
 
 import {
   BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
+  FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
 } from './config.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
-import { dig, digTiles, fell, regrowTrees, treeDistance, treeSpot, treesOn } from './nodes.ts';
+import { pickPlantTile, plantProblem } from './forester.ts';
+import { dig, digTiles, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -26,7 +27,7 @@ import { onFinished } from './territory.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
-  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks',
 };
 
@@ -161,7 +162,7 @@ export function removeVillager(s: SimState, u: Unit): void {
 // ---- Jobs ----
 
 /** Jobs are filled in this order: food first, then wood, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly BuildingKind[] = ['farm', 'woodcutter', 'quarry', 'mine', 'smelter', 'smithy'];
+export const JOB_ORDER: readonly BuildingKind[] = ['farm', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
 
 /**
  * Keeps `reserve` villagers free for building and hauling and gives the rest jobs, by JOB_ORDER,
@@ -218,6 +219,7 @@ function release(s: SimState, b: Building, id: number): void {
   if (!u) return;
   u.job = -1;
   u.node = -1;
+  u.plant = -1;
   if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
 }
 
@@ -243,6 +245,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
   if (raidOn && u.task !== 'sheltered') {
     if (u.task !== 'shelter') {
       u.node = -1;
+      u.plant = -1;
       if (u.task === 'build' || u.task === 'toSite') u.dest = -1;
     }
     u.task = 'shelter';
@@ -312,6 +315,7 @@ function idle(u: Unit): UnitInput {
   u.task = 'idle';
   u.dest = -1;
   u.node = -1;
+  u.plant = -1;
   u.timer = 0;
   return IDLE;
 }
@@ -334,6 +338,7 @@ function finish(s: SimState, b: Building): void {
 function decide(s: SimState, u: Unit): void {
   u.dest = -1;
   u.node = -1;
+  u.plant = -1;
   if (u.carry > 0) {
     u.task = 'toKeep';
     return;
@@ -374,6 +379,16 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       if (k < 0) return setNote(s, b, 'No trees left in reach.', true), false;
       setNote(s, b, '');
       u.node = k;
+      u.task = 'toWork';
+      return true;
+    }
+    case 'forester': {
+      // 6e: plant a sapling on the nearest free forest tile in reach (all year: the owner's default).
+      const t = pickPlantTile(s, b, u);
+      if (t === 'full') return setNote(s, b, 'The wood round it is full grown.'), false;
+      if (t < 0) return setNote(s, b, 'No free forest ground left in reach.', true), false;
+      setNote(s, b, '');
+      u.plant = t;
       u.task = 'toWork';
       return true;
     }
@@ -519,7 +534,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   if (u.node >= 0) {
     const n = s.nodes[u.node];
     if (!n || n.left <= 0) return idle(u);
-    const p = treeSpot(n.i);  // position only (a hash of i)
+    const p = treePos(n); // position only
     const dx = p.x - u.x;
     const dz = p.z - u.z;
     // Stand at arm's length from the trunk, on this side of it.
@@ -532,6 +547,27 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
     if (here === n.t || d < TILE * 1.2) return towards(u, p.x - (dx / d) * 0.8, p.z - (dz / d) * 0.8);
     const next = nextAt(tileField(s, n.t, here), here);
+    if (next < 0) return towards(u, p.x, p.z);
+    const nx = next % GRID;
+    const ny = (next - nx) / GRID;
+    return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
+  }
+  // 6e: off to plant a sapling on tile u.plant (a forester's worker).
+  if (u.plant >= 0) {
+    const t = u.plant;
+    if (plantProblem(s, t, u)) return idle(u);
+    const p = plantSpot(t);
+    const dx = p.x - u.x;
+    const dz = p.z - u.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.9) {
+      u.task = 'work';
+      u.timer = FORESTER.plantTicks;
+      return IDLE;
+    }
+    const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+    if (here === t || d < TILE * 1.2) return towards(u, p.x - (dx / d) * 0.7, p.z - (dz / d) * 0.7);
+    const next = nextAt(tileField(s, t, here), here);
     if (next < 0) return towards(u, p.x, p.z);
     const nx = next % GRID;
     const ny = (next - nx) / GRID;
@@ -554,6 +590,12 @@ function doWork(s: SimState, u: Unit): UnitInput {
     const got = fell(s, u.node, JOBS.woodcutter.amount);
     u.node = -1;
     return carry(u, 'wood', got);
+  }
+  if (u.plant >= 0) {
+    if (--u.timer > 0) return IDLE;
+    // The ground may have changed while they knelt (a building, a road, someone else's sapling).
+    if (!plantProblem(s, u.plant, u)) plantTree(s, u.plant, FORESTER.growTicks);
+    return idle(u);
   }
   const job = u.job >= 0 ? findBuilding(s, u.job) : null;
   if (!job) return idle(u);

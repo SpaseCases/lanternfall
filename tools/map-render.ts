@@ -80,7 +80,8 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
     const tx = n.t % GRID;
     const ty = (n.t - tx) / GRID;
     if (n.kind === 'tree') {
-      if (n.grow >= 0 && n.left > 0) tileRect(tx, ty, [40, 74, 38], 0.85, 1);
+      if (n.sap) tileRect(tx, ty, [130, 205, 95], 0.6, 1); // 6e: a forester's sapling
+      else if (n.grow >= 0 && n.left > 0) tileRect(tx, ty, n.i < 0 ? [24, 120, 52] : [40, 74, 38], 0.85, 1);
     } else if (n.left > 0) tileRect(tx, ty, n.kind === 'stone' ? [214, 214, 218] : [222, 120, 40], 0.9, 1);
   }
   // Roads and buildings.

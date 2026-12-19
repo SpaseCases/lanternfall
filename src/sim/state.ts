@@ -112,6 +112,7 @@ export function removeBuilding(s: SimState, b: Building): void {
     if (u.job === b.id) {
       u.job = -1;
       u.node = -1;
+      u.plant = -1;
       if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
     }
     if (u.dest === b.id) {
@@ -128,7 +129,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1,
   };
 }
 

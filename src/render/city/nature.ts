@@ -274,3 +274,21 @@ export function mossyRock(seed: number): Part[] {
     blob(0.3, 0.2, 0.15, 0.32, 0.1, 0.28, 0x6a7c42, 0),
   ];
 }
+
+/**
+ * 6e: a planted sapling, about 1.3 m at full scale: a thin stem tied to a stake, three small
+ * tiers of green, and a ring of turned earth round its foot. Its own colours (it stays green
+ * through the year; the forester plants conifers).
+ */
+export function sapling(): Part[] {
+  const g = 0x3f6e35;
+  return [
+    cyl(0, -0.02, 0, 0.32, 0.05, 0x5a4530, 7),
+    cyl(0, 0, 0, 0.03, 0.75, 0x5a3f2a, 5),
+    box(0.09, 0, 0.02, 0.04, 0.95, 0.04, 0x8b6e4a),
+    box(0.05, 0.5, 0.02, 0.1, 0.03, 0.03, 0xb39a6c),
+    cone(0, 0.3, 0, 0.3, 0.5, shade(g, 0.9), 6),
+    cone(0.02, 0.6, -0.01, 0.23, 0.45, g, 6, 0.5),
+    cone(0, 0.88, 0.01, 0.14, 0.42, shade(g, 1.12), 6, 1.0),
+  ];
+}

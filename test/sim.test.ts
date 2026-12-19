@@ -81,11 +81,12 @@ test('save round-trip: a JSON copy steps to the same hash (mid-raid)', () => {
   assert.equal(hashState(a), hashState(b));
 });
 
-test('saves (6c): a save from before the land (version < 8) is refused cleanly; a current one loads as is', () => {
+test('saves (6c, 6e): a save from before the land (version < 8) or the forester (8) is refused cleanly; a current one loads as is', () => {
   const a = testTown(3);
   run(a, 30);
   const old = { ...JSON.parse(JSON.stringify(a)), version: 7 };
   assert.throws(() => migrate(old), (e: unknown) => e instanceof OldSaveError && /before the big valley/.test((e as Error).message));
+  assert.throws(() => migrate({ ...old, version: 8 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message));
   assert.throws(() => migrate({ version: SIM_VERSION + 1 }), /newer version/);
   const b = migrate(JSON.parse(JSON.stringify(a)));
   assert.equal(b.version, SIM_VERSION);

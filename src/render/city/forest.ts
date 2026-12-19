@@ -9,10 +9,10 @@
 // Render-only: placement is a stateless hash, never the sim's random; the sim knows no trees.
 
 import * as THREE from 'three';
-import { GRID, NODES, TILE, type Season } from '../../sim/config.ts';
+import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { roadMask } from '../../sim/roads.ts';
-import { keptTree, onCampGround, TREE_TRIES } from '../../sim/nodes.ts';
+import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
 import { currentValley } from '../../sim/land.ts';
 import { tileOfMetres } from '../../sim/grid.ts';
 import { CORE, WATER } from '../../sim/landgen.ts';
@@ -20,7 +20,7 @@ import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
   birchCrown, birchTrunk, branches, bush, fallenLog, farBirch, fern, mossyRock, mushrooms, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceSnow, spruceTrunk,
-  stump,
+  sapling, stump,
 } from './nature.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
@@ -36,6 +36,8 @@ const BUSHES = 700;
 /** Inside the valley (round 2): at most this many trees, bushes and boulders. */
 /** The sim's tree nodes are these placements (src/sim/nodes.ts, same hashes): draw every one. */
 const VALLEY_TREES = NODES.trees;
+/** 6e: room for trees a forester's workers plant (saplings, grown trees and their stumps), past the valley's own. */
+const PLANTED = 2048;
 // M6: the valley is 256 m (4× the area): its undergrowth ×3.
 const VALLEY_BUSHES = 780;
 const VALLEY_ROCKS = 540;
@@ -212,7 +214,8 @@ export function createForest(scene: THREE.Scene): Forest {
   const farPineMat = leafMat();
   const snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f5f8, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const near = NEAR_TREES + VALLEY_TREES;
+  const saplingMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.03);
+  const near = NEAR_TREES + VALLEY_TREES + PLANTED;
   // [parts, material, cap, casts shadow, voxel size]
   const kinds: [() => Part[], THREE.Material, number, boolean, number][] = [
     [pineCrown, pineMat, near, true, 0.3], // 0
@@ -237,6 +240,7 @@ export function createForest(scene: THREE.Scene): Forest {
     [branches, trunkMat, BRANCHES + VALLEY_BRANCHES, false, 0.1], // 19
     [mushrooms, shroomMat, SHROOMS + VALLEY_SHROOMS, false, 0.08], // 20
     [() => mossyRock(23), trunkMat, MOSSY + VALLEY_MOSSY, true, 0.18], // 21
+    [sapling, saplingMat, PLANTED, true, 0.12], // 22: 6e planted saplings
   ];
   /** Which palette colours each mesh's instances (crowns, far trees, bushes). */
   const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern', 20: 'shroom' };
@@ -251,6 +255,7 @@ export function createForest(scene: THREE.Scene): Forest {
   const TWIGS = 19;
   const SHROOM = 20;
   const MOSSY_ROCK = 21;
+  const SAPLING = 22;
   const FLOOR = [LOG, TWIGS, SHROOM, MOSSY_ROCK];
   const meshes = kinds.map(([parts, mat, cap, shadow]) => {
     const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, cap);
@@ -531,6 +536,13 @@ export function createForest(scene: THREE.Scene): Forest {
   let lastKey = '';
   /** M5: valley tree placement index -> the sim's node index (nodes are never removed). */
   let treeNode = new Map<number, number>();
+  /** 6e: node indices of planted trees (placement index -1), their camera-split trees once grown, and nodes seen so far. */
+  let planted: number[] = [];
+  let plantedLod = new Map<number, LodTree>();
+  let nodesSeen = 0;
+  /** 6e: saplings drawn at the last layout, and the day they were sized for (they grow a little each day). */
+  let saplings = 0;
+  let sapDay = -1;
   /** Valley trees standing now (set by layoutValley); with `outTrees`, what the camera split draws. */
   let standing: LodTree[] = [];
   /** Each mesh's count after the fixed instances (outside, and the valley's non-trees), before the split's trees. */
@@ -611,6 +623,17 @@ export function createForest(scene: THREE.Scene): Forest {
     t.bare = season === 'autumn' && (t.sp === 'oak' || t.sp === 'birch') && h > 1 - AUTUMN_BARE;
     t.colSeason = season;
   };
+  /** 6e: the camera-split tree for a planted node: a pine or a spruce (the forester plants conifers) at its hashed spot. */
+  const plantedTree = (k: number, t: number): LodTree => {
+    let lod = plantedLod.get(k);
+    if (!lod) {
+      const p = plantSpot(t);
+      const sp: Species = hash2(t, 721) < 0.55 ? 'pine' : 'spruce';
+      lod = lodTree(1_000_003 + t, p.x, p.z, p.size, 708, sp);
+      plantedLod.set(k, lod);
+    }
+    return lod;
+  };
   const layoutValley = (): void => {
     standing = [];
     meshes.forEach((mesh, k) => {
@@ -635,6 +658,31 @@ export function createForest(scene: THREE.Scene): Forest {
       if (it.lod) standing.push(it.lod);
       else for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
       for (const v of it.block) block.push(v);
+    }
+    // 6e: what the foresters planted, from the sim (drawn even on worn ground: the sim planted it there).
+    saplings = 0;
+    sapDay = lastState ? Math.floor(lastState.tick / DAY_TICKS) : -1;
+    let drawn = 0;
+    for (const k of nodes ? planted : []) {
+      const n = nodes![k]!;
+      if (drawn >= PLANTED) break;
+      const lod = plantedTree(k, n.t);
+      if (n.sap) {
+        // Grows from half to full size over its season; turned and leaned by its tile.
+        const f = Math.min(1, Math.max(0, 1 - n.grow / FORESTER.growTicks));
+        const sz = (0.45 + 0.55 * f) * (0.85 + hash2(n.t, 731) * 0.3);
+        pose(n.t, lod.x, lod.z, sz, 733);
+        meshes[SAPLING]!.setMatrixAt(meshes[SAPLING]!.count++, m);
+        saplings++;
+        drawn++;
+      } else if (n.left > 0) {
+        standing.push(lod);
+        block.push(lod.x, lod.z, 0.26 * plantSpot(n.t).size);
+        drawn++;
+      } else if (n.grow > 0) {
+        meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, lod.near);
+        drawn++;
+      }
     }
     obstacles = new Float32Array(block);
     obstacleRev++;
@@ -661,10 +709,24 @@ export function createForest(scene: THREE.Scene): Forest {
         lastState = state;
         lastKey = '';
         treeNode = new Map();
-        state.nodes.forEach((n, k) => {
-          if (n.kind === 'tree') treeNode.set(n.i, k);
-        });
+        planted = [];
+        plantedLod = new Map();
+        nodesSeen = 0;
+        sapDay = -1;
       }
+      // 6e: nodes are only ever added (a forester's planting): map the new ones.
+      if (state.nodes.length !== nodesSeen) {
+        for (let k = nodesSeen; k < state.nodes.length; k++) {
+          const n = state.nodes[k]!;
+          if (n.kind !== 'tree') continue;
+          if (n.i >= 0) treeNode.set(n.i, k);
+          else planted.push(k);
+        }
+        nodesSeen = state.nodes.length;
+      }
+      // Saplings get a little bigger each day.
+      const day = Math.floor(state.tick / DAY_TICKS);
+      if (saplings > 0 && day !== sapDay && lastKey !== '') layoutValley();
       const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}`;
       if (key === lastKey) return;
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));

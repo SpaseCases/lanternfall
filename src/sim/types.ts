@@ -39,9 +39,14 @@ export interface ResourceNode {
   kind: 'tree' | 'stone' | 'ore';
   /** Tile index of the trunk or the deposit. */
   t: number;
+  /** A land tree's placement index (its spot is `treeSpot(i)`); 6e: -1 for a planted tree (its spot is hashed from `t`, see `treePos`). */
   i: number;
+  /** Wood, stone or ore left; 0 for a stump, a sapling or a cleared tree. */
   left: number;
+  /** Ticks until a stump or sapling is a tree again; -1 once cleared for good (built or paved over). */
   grow: number;
+  /** 6e: planted trees only: true while it's a sapling (drawn as one; it can't be felled until it's grown). */
+  sap?: boolean;
 }
 
 export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
@@ -74,6 +79,8 @@ export interface Unit {
   carry: number;
   /** M5: the tree a woodcutter is felling (a node index), or -1. */
   node: number;
+  /** 6e: the tile a forester's worker is planting (a tile index), or -1. */
+  plant: number;
   /** M5: the site being built, or the house or workshop a load goes to, or -1. */
   dest: number;
   /** M5: the house a villager lives in, or -1 for the keep. */
