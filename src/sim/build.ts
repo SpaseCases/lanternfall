@@ -6,13 +6,14 @@
 import { BUILDINGS, REFUND, type BuildableKind } from './config.ts';
 import { addToStores } from './stores.ts';
 import { buildingAt, inGrid, lineTiles, tileIndex } from './grid.ts';
+import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 import { LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -28,6 +29,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
+  if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
   if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && depositUnder(s, x, y, def.size)) return 'deposit';
   if (s.wood < def.wood) return 'wood';
   if (s.stone < def.stone) return 'stone';
@@ -42,6 +44,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
   noStone: 'A quarry has to be on or beside a stone deposit.',
   noOre: 'A mine has to be on or beside an ore seam.',
+  noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   ...LAND_SAY,
 };
 

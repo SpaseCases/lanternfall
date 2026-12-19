@@ -11,8 +11,8 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land). */
-export const OLDEST = 8;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees, same rule). */
+export const OLDEST = 9;
 
 /** STEPS[v] turns a version-v state into version v + 1 (none yet past OLDEST). */
 const STEPS: Record<number, Step> = {};
@@ -26,7 +26,8 @@ export function migrate(raw: unknown, to = SIM_VERSION): SimState {
   let v = s?.version;
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new Error(`Not a Lanternfall save (version ${String(v)})`);
   if (v > SIM_VERSION) throw new Error(`This save is from a newer version (${v}) than the game (${SIM_VERSION}).`);
-  if (v < OLDEST) throw new OldSaveError(`This save is from before the big valley (version ${v}); a new town starts instead.`);
+  if (v < 8) throw new OldSaveError(`This save is from before the big valley (version ${v}); a new town starts instead.`);
+  if (v < OLDEST) throw new OldSaveError(`This save is from an older version of the game (${v}); a new town starts instead.`);
   while (v < to) {
     s = STEPS[v]!(s);
     v++;

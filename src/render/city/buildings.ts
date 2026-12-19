@@ -401,6 +401,58 @@ function woodcutter(): Model {
   return { parts: p };
 }
 
+/**
+ * 6e: the forester's lodge (2x2): a small log cabin with a shingled roof and a stone chimney at
+ * the back, and in front a fenced nursery bed of saplings in rows, a spade, a watering can and
+ * a sack of seed.
+ */
+function forester(): Model {
+  const r = rng(61);
+  const p: Part[] = [];
+  const w = 2.7;
+  const d = 2.0;
+  const cz = -0.75;
+  // Log walls: courses along x on the long faces, along z on the ends, corners crossing.
+  p.push(box(0, 0, cz, w + 0.2, 0.18, d + 0.2, C.STONE_D));
+  for (let k = 0; k < 6; k++) {
+    const y = 0.18 + k * 0.27;
+    for (const sz of [-1, 1]) p.push(log(0, y, cz + sz * (d / 2), 0.14, w + 0.35, shade(C.LOG, 0.88 + r() * 0.2), 0, 7));
+    for (const sx of [-1, 1]) p.push(log(sx * (w / 2), y + 0.13, cz, 0.14, d + 0.3, shade(C.LOG, 0.88 + r() * 0.2), Math.PI / 2, 7));
+  }
+  p.push(box(0, 0.18, cz, w - 0.1, 1.6, d - 0.1, shade(C.LOG, 0.7)));
+  // Door and a shuttered window on the front face.
+  const fz = cz + d / 2 + 0.13;
+  p.push(box(-0.55, 0.18, fz, 0.72, 1.35, 0.06, C.DOOR), box(-0.55, 1.5, fz + 0.01, 0.9, 0.12, 0.08, C.TIMBER));
+  for (const y of [0.55, 1.15]) p.push(box(-0.55, y, fz + 0.04, 0.6, 0.05, 0.02, C.IRON));
+  p.push(box(0.6, 0.85, fz, 0.5, 0.45, 0.05, C.WINDOW), box(0.27, 0.83, fz + 0.02, 0.16, 0.5, 0.04, C.SHUTTER), box(0.93, 0.83, fz + 0.02, 0.16, 0.5, 0.04, C.SHUTTER), box(0.6, 0.8, fz + 0.05, 0.62, 0.05, 0.12, C.TIMBER));
+  // Shingled roof (ridge along x) in two courses, and a stone chimney through the back slope.
+  p.push(roof(0, 1.76, cz, w + 0.7, 1.05, d + 0.9, 0x5c4630), roof(0, 1.98, cz, w + 0.66, 0.83, (d + 0.9) * 0.62, shade(0x5c4630, 0.88)), roof(0, 2.7, cz, w + 0.72, 0.14, 0.4, 0x3f2f20));
+  for (const sx of [-1, 1]) p.push(roof(sx * (w / 2 + 0.1), 1.76, cz, 0.04, 0.78, d * 0.78, shade(C.LOG, 0.8)));
+  p.push(box(0.85, 0.18, cz - 0.55, 0.46, 2.9, 0.46, C.WARM_D), box(0.85, 3.08, cz - 0.55, 0.56, 0.1, 0.56, C.WARM));
+  // The nursery bed: dark soil in a low plank frame, three rows of saplings of a few sizes.
+  const bz = 1.15;
+  p.push(box(0.2, 0, bz, 2.9, 0.12, 1.25, shade(C.SOIL, 0.8)));
+  for (const sz of [-1, 1]) p.push(box(0.2, 0, bz + sz * 0.64, 3.0, 0.2, 0.06, C.TIMBER_L));
+  for (const sx of [-1, 1]) p.push(box(0.2 + sx * 1.48, 0, bz, 0.06, 0.2, 1.3, C.TIMBER_L));
+  for (let row = 0; row < 3; row++) {
+    for (let i = 0; i < 6; i++) {
+      const x = -1.0 + i * 0.47 + (row % 2) * 0.12;
+      const z = bz - 0.4 + row * 0.4;
+      const h = 0.22 + r() * 0.3 + row * 0.05;
+      p.push(cyl(x, 0.1, z, 0.018, h * 0.5, C.TIMBER_L, 4), cone(x, 0.1 + h * 0.25, z, 0.09 + h * 0.18, h, shade(0x3f6b34, 0.85 + r() * 0.3), 6));
+    }
+  }
+  // A spade in the soil, a watering can, a seed sack and a stack of young stock in pots.
+  p.push({ s: 'box', x: 1.55, y: 0.1, z: 0.35, w: 0.04, h: 0.9, d: 0.04, c: C.TIMBER_L, rz: 0.25 } as Part, box(1.47, 0.02, 0.35, 0.2, 0.22, 0.03, C.IRON));
+  p.push(cyl(-1.6, 0, 0.3, 0.13, 0.24, 0x6f7276, 8), box(-1.45, 0.14, 0.3, 0.22, 0.03, 0.03, 0x6f7276), blob(-1.62, 0, 1.75, 0.38, 0.42, 0.32, shade(0xc7b48a, 0.95)));
+  for (let i = 0; i < 3; i++) {
+    const x = -1.65 + i * 0.3;
+    p.push(cyl(x, 0, -1.9 + 0.1, 0.1, 0.16, C.TILE_D, 7, 0.8), cone(x, 0.14, -1.8, 0.12, 0.34, shade(0x46753a, 0.9 + r() * 0.2), 6));
+  }
+  p.push(...lanternPost(1.85, 1.9, 1.6));
+  return { parts: p, lights: [[1.85, 1.35, 1.9]] };
+}
+
 function cart(x: number, z: number, ry: number, load: 'logs' | 'stone', r: () => number): Part[] {
   const p: Part[] = [box(0, 0.38, 0, 1.2, 0.1, 0.8, C.TIMBER_L), box(0, 0.48, 0.38, 1.2, 0.22, 0.05, C.TIMBER), box(0, 0.48, -0.38, 1.2, 0.22, 0.05, C.TIMBER), box(-0.58, 0.48, 0, 0.05, 0.22, 0.8, C.TIMBER)];
   for (const z of [-0.45, 0.45]) p.push(log(0.1, 0, z, 0.33, 0.07, C.TIMBER, Math.PI / 2, 10));
@@ -684,6 +736,7 @@ export const MODELS = {
   houseC: house({ seed: 3, roof: 'thatch', jetty: false, chimney: -0.9, yard: 'woodpile', plaster: 0xdcc28e, timber: 0x55392a, extra: 'outshot', flowers: false }),
   houseD: house({ seed: 4, roof: 'tile', jetty: false, chimney: 0.95, yard: 'barrels', plaster: 0xe3cbbb, timber: 0x5b4636, extra: 'outshot', flowers: true }),
   woodcutter: woodcutter(),
+  forester: forester(),
   quarry: quarry(),
   storehouse: storehouse(),
   farm: farm(),

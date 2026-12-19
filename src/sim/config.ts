@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
-/** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). */
-export const SIM_VERSION = 8;
+/** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). */
+export const SIM_VERSION = 9;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -49,6 +49,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   keep: { size: 3, hp: 1000, wood: 0, stone: 0, workers: 0, build: 0 },
   house: { size: 2, hp: 120, wood: 20, stone: 0, workers: 0, build: 16 },
   woodcutter: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
+  /** 6e: plants saplings on free forest ground round it (FORESTER). */
+  forester: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
   quarry: { size: 2, hp: 150, wood: 20, stone: 0, workers: 2, build: 16 },
   wall: { size: 1, hp: 400, wood: 2, stone: 0, workers: 0, build: 3 },
   gate: { size: 1, hp: 600, wood: 8, stone: 0, workers: 0, build: 8 },
@@ -65,7 +67,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
 };
 
 /** What the player can place (the keep is there from the start). */
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -190,6 +192,16 @@ export const TREE_REGROW = DAYS_PER_SEASON * 4 * DAY_TICKS;
 
 /** Woodcutters fell trees within this many tiles of their yard. */
 export const WOOD_REACH = 12;
+/**
+ * 6e, the forester (owner, 2026-12-14: "plants new trees on empty nearby ground", "one season",
+ * "only in forest bioms"): its workers plant a sapling on a free tile within `reach` tiles of the
+ * hut (WOOD_REACH, so a woodcutter beside it fells what it grows), only in a forest region of
+ * yours, never next to another tree or stump (`spacing`: tiles kept clear round each), and not
+ * while `cap` trees and saplings already stand in that circle. Planting takes `plantTicks`; a
+ * sapling can't be felled and is a tree after `growTicks` (one season, 5 minutes at 1×).
+ */
+export const FORESTER = { reach: 12, cap: 36, spacing: 1, plantTicks: 4 * TICK_HZ, growTicks: DAYS_PER_SEASON * DAY_TICKS };
+
 /** From autumn, villagers with nothing to do cut firewood from trees this many tiles from a store. */
 export const FIREWOOD_REACH = 22;
 /** Quarries and mines dig the deposit tiles under them and in the ring of tiles around them. */
@@ -293,7 +305,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
