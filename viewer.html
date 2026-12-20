@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- 7b: dev-only asset viewer (not in the build; replaces cast.html). Every model in the game,
+     drawn with the game's own geometry, materials and looks. The address holds the view:
+     /viewer.html?m=tower&yaw=45&night=1   (see src/dev/viewer.ts for every option) -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Lanternfall viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #15171a; color: #d6d9de; font: 13px system-ui, sans-serif; overflow: hidden; }
+      #side { position: fixed; left: 0; top: 0; bottom: 0; width: 230px; display: flex; flex-direction: column; background: #1c1f23; border-right: 1px solid #2c3036; }
+      #search { margin: 8px; padding: 7px 9px; background: #121417; color: inherit; border: 1px solid #353a41; border-radius: 4px; font: inherit; }
+      #list { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+      #list h4 { margin: 10px 10px 3px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #7d8590; }
+      #list div { padding: 4px 14px; cursor: pointer; border-radius: 3px; margin: 0 6px; }
+      #list div:hover { background: #262a30; }
+      #list div.on { background: #2f5d8a; color: #fff; }
+      #view { position: fixed; left: 231px; top: 0; right: 0; bottom: 0; }
+      #view canvas { display: block; }
+      #bar { position: fixed; left: 241px; top: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: rgba(21, 23, 26, 0.85); padding: 6px 10px; border-radius: 5px; }
+      #bar select, #bar input[type=number] { background: #121417; color: inherit; border: 1px solid #353a41; border-radius: 3px; padding: 3px 5px; font: inherit; }
+      #bar label { display: flex; gap: 4px; align-items: center; cursor: pointer; user-select: none; }
+      #bar input[type=checkbox] { width: 16px; height: 16px; }
+      #stats { position: fixed; left: 241px; bottom: 8px; background: rgba(21, 23, 26, 0.85); padding: 6px 10px; border-radius: 5px; font: 12px ui-monospace, monospace; white-space: pre; }
+      #err { position: fixed; right: 8px; bottom: 8px; max-width: 45%; color: #ff8a80; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="side"><input id="search" placeholder="Search (/ to focus, [ ] to step)" /><div id="list"></div></div>
+    <div id="view"></div>
+    <div id="bar"></div>
+    <div id="stats"></div>
+    <div id="err"></div>
+    <script type="module" src="/src/dev/viewer.ts"></script>
+  </body>
+</html>
