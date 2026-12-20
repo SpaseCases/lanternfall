@@ -5,7 +5,7 @@ Owner, 2026-12-20: "make it so you can place towers on the walls that people can
 
 ## What 7c already did (look and placing only)
 - A tower can be placed on any wall tile (a corner, a straight run or a 45° run). It takes that segment's place, like a gate does, for the tower's cost (20 wood, 10 stone); the walls on both sides run into it.
-- Three looks, chosen by what stands beside the tower (`towerLook` in `src/render/wallRuns.ts`): alone, a **wooden fire lookout** (splayed log legs, X braces, ladders, a catwalk and an open cab under a hipped roof); among palisades, a **log watchtower** (plank blockhouse, braced posts, a breastwork platform, a ladder); with stone beside it, the **stone tower**, drawn a quarter wider so a stone wall runs into a drum.
+- Three looks, chosen by what stands beside the tower (`towerLook` in `src/render/wallRuns.ts`): alone, a **wooden fire lookout** (splayed log legs, X braces, ladders, a catwalk and an open cab under a hipped roof); among palisades, a **log watchtower** (plank blockhouse, braced posts, a breastwork platform, a ladder); with stone beside it, the **square stone tower** (round 4: corbelled, crenellated top where archers stand, cross arrow loops).
 - The sim didn't change: a tower is still one solid tile that shoots by itself (`combat.ts`), whatever it looks like.
 
 ## Why standing on them waits for 7j

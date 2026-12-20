@@ -222,15 +222,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           break;
         }
         case 'tower': {
-          // Its walls run into it (wallRuns). 7c round 3: a fire lookout alone, a log watchtower
-          // among palisades, the stone tower with stone beside it (towerLook).
+          // Its walls run into it (wallRuns). 7c rounds 3 and 4: a fire lookout alone, a log
+          // watchtower among palisades, the square stone tower with stone beside it (towerLook).
           const look = towerLook((tx, ty) => {
             const k = at(tx, ty);
             return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0 } : undefined;
           }, b.x, b.y);
-          put(look, b, cx, cz, 0);
-          // A stone tower in a stone wall is drawn a quarter wider, so the wall runs into a drum, not round a post.
-          if (look === 'tower') placed[placed.length - 1]!.matrix.scale(new THREE.Vector3(1.25, 1, 1.25));
+          put(look.model, b, cx, cz, look.ry);
           break;
         }
         case 'wall':

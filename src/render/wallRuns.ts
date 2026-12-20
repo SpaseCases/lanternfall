@@ -254,17 +254,22 @@ export function wallPieces(tiles: RunTile[]): WallPiece[] {
 /**
  * 7c round 3: how a tower at (x, y) is drawn, from the walls and gates round it (`at` gives the
  * defence piece on a tile, if any): alone, a wooden archer tower built like a fire lookout; among
- * palisades only, a log watchtower; with any stone beside it, the stone tower.
+ * palisades only, a log watchtower; with any stone beside it, the square stone wall tower
+ * (round 4). `ry`: a quarter turn when its walls meet it only on the diagonals, so it faces the run.
  */
-export function towerLook(at: (x: number, y: number) => { kind: string; grade: number } | undefined, x: number, y: number): 'tower' | 'towerTimber' | 'towerLookout' {
+export function towerLook(at: (x: number, y: number) => { kind: string; grade: number } | undefined, x: number, y: number): { model: 'towerWall' | 'towerTimber' | 'towerLookout'; ry: number } {
   let logs = 0;
   let stones = 0;
+  let straight = 0;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const n = at(x + dx, y + dy);
-      if (n && (n.kind === 'wall' || n.kind === 'gate')) n.grade === 1 ? stones++ : logs++;
+      if (!n || (n.kind !== 'wall' && n.kind !== 'gate')) continue;
+      n.grade === 1 ? stones++ : logs++;
+      if (!dx || !dy) straight++;
     }
   }
-  return logs + stones === 0 ? 'towerLookout' : stones === 0 ? 'towerTimber' : 'tower';
+  const ry = logs + stones > 0 && straight === 0 ? Math.PI / 4 : 0;
+  return { model: logs + stones === 0 ? 'towerLookout' : stones === 0 ? 'towerTimber' : 'towerWall', ry };
 }

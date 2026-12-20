@@ -261,8 +261,8 @@ export class BuildTool {
     this.problem = problem ? PROBLEM_SAY[problem] : null;
     const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : this.turn;
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
-    const model = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : ghostModel(kind, s.nextId);
-    this.placeModel(model, x, y, size, turn, problem === null ? OK : BAD);
+    const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
+    this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
   }
 
   /** A gate lines up with the wall it sits in (as townView turns it). */
@@ -359,10 +359,10 @@ export class BuildTool {
   }
 
   /** The see-through model ghost of one building, turned by `turn` quarter turns. */
-  private placeModel(name: ModelName, x: number, y: number, size: number, turn: number, color: THREE.Color): void {
+  private placeModel(name: ModelName, x: number, y: number, size: number, turn: number, color: THREE.Color, ry = 0): void {
     const w = size * TILE;
     this.modelGhost.geometry = this.geo(name);
-    this.modelGhost.rotation.y = (turn * Math.PI) / 2;
+    this.modelGhost.rotation.y = (turn * Math.PI) / 2 + ry;
     this.modelGhost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);
     this.modelMat.color.copy(color);
     this.modelGhost.visible = true;

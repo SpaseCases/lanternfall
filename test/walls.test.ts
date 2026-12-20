@@ -393,7 +393,7 @@ test('a tower clips onto a wall: on a straight run and on a corner it takes the 
   }
 });
 
-test('a tower alone is drawn as a fire lookout, among palisades as a log watchtower, with stone beside it as the stone tower', () => {
+test('a tower alone is drawn as a fire lookout, among palisades as a log watchtower, with stone beside it as the square stone tower', () => {
   const s = plain();
   step(s, [
     { t: 'build', kind: 'tower', x: MID - 10, y: MID - 10 },
@@ -402,8 +402,8 @@ test('a tower alone is drawn as a fire lookout, among palisades as a log watchto
   ]);
   finishAll(s);
   step(s, [{ t: 'build', kind: 'tower', x: MID + 3, y: MID }, { t: 'build', kind: 'tower', x: MID + 3, y: MID + 4 }]);
-  const look = (x: number, y: number) => towerLook((tx, ty) => buildingAt(s, tx, ty) ?? undefined, x, y);
+  const look = (x: number, y: number) => towerLook((tx, ty) => buildingAt(s, tx, ty) ?? undefined, x, y).model;
   assert.equal(look(MID - 10, MID - 10), 'towerLookout');
   assert.equal(look(MID + 3, MID), 'towerTimber');
-  assert.equal(look(MID + 3, MID + 4), 'tower');
+  assert.equal(look(MID + 3, MID + 4), 'towerWall');
 });
