@@ -1054,27 +1054,35 @@ function barracks(): Model {
   const z0 = -1.55;
   p.push(box(0, 0, z0, w, 0.9, d, C.STONE_D), ...stones(r, -w / 2, w / 2, 0.1, 0.8, z0 + d / 2, C.STONE_D, 8));
   p.push(box(0, 0.9, z0, w, 1.4, d, C.PLASTER));
-  for (let i = 0; i <= 6; i++) p.push(box(-w / 2 + (i * w) / 6, 0.9, z0 + d / 2 + 0.05, 0.13, 1.4, 0.05, C.TIMBER));
+  // 7b: the middle post stops above the door's lintel (it ran down through the door).
+  for (let i = 0; i <= 6; i++) p.push(i === 3 ? box(0, 1.87, z0 + d / 2 + 0.05, 0.13, 0.43, 0.05, C.TIMBER) : box(-w / 2 + (i * w) / 6, 0.9, z0 + d / 2 + 0.05, 0.13, 1.4, 0.05, C.TIMBER));
   p.push(box(0, 1.55, z0 + d / 2 + 0.06, w, 0.1, 0.05, C.TIMBER));
   p.push(roof(0, 2.3, z0, w + 0.5, 1.3, d + 0.7, C.TILE_D), roof(0, 3.55, z0, w + 0.52, 0.08, 0.3, C.TILE));
   p.push(box(0, 0, z0 + d / 2 + 0.04, 0.9, 1.75, 0.07, C.DOOR), box(0, 1.75, z0 + d / 2 + 0.05, 1.1, 0.12, 0.08, C.TIMBER));
-  for (const x of [-1.7, -0.95, 0.95, 1.7]) p.push(box(x, 1.15, z0 + d / 2 + 0.06, 0.4, 0.45, 0.04, 0x2a2420), box(x - 0.28, 1.15, z0 + d / 2 + 0.09, 0.16, 0.45, 0.03, C.DOOR));
-  p.push(box(2.1, 2.3, z0 - 0.4, 0.45, 1.7, 0.45, C.STONE));
+  for (const x of [-2.17, -1.3, 1.3, 2.17]) p.push(box(x, 1.15, z0 + d / 2 + 0.06, 0.4, 0.45, 0.04, 0x2a2420), box(x - 0.28, 1.15, z0 + d / 2 + 0.09, 0.16, 0.45, 0.03, C.DOOR));
+  p.push(box(2.1, 2.1, z0 - 0.4, 0.45, 1.9, 0.45, C.STONE));
   // A weapon rack: spears leaning on a rail, a row of shields.
   p.push(box(-2.3, 0, 0.6, 0.09, 1.3, 0.09, C.TIMBER), box(-2.3, 0, 2.0, 0.09, 1.3, 0.09, C.TIMBER), box(-2.3, 1.1, 1.3, 0.08, 0.08, 1.5, C.TIMBER));
   for (let i = 0; i < 5; i++) {
     const z = 0.75 + i * 0.3;
-    p.push(box(-2.2, 0, z, 0.04, 2.1, 0.04, C.TIMBER_L, 0), cone(-2.2, 2.1, z, 0.05, 0.25, C.IRON, 4));
+    p.push(box(-2.24, 0, z, 0.04, 2.1, 0.04, C.TIMBER_L, 0), cone(-2.24, 2.1, z, 0.05, 0.25, C.IRON, 4));
   }
-  for (let i = 0; i < 3; i++) p.push(cyl(-2.45, 0.35, 0.85 + i * 0.5, 0.24, 0.05, i % 2 ? C.BANNER : 0x2f4a6b, 10));
+  // 7b: the shields hang upright from the rail (they lay flat in the air).
+  for (let i = 0; i < 3; i++) p.push(log(-2.365, 0.9 - 0.24, 0.85 + i * 0.5, 0.24, 0.05, i % 2 ? C.BANNER : 0x2f4a6b, 0, 10));
   // A straw dummy on a post and a pair of archery butts.
-  p.push(box(0.2, 0, 1.4, 0.08, 1.2, 0.08, C.TIMBER), blob(0.2, 0.75, 1.4, 0.32, 0.6, 0.26, C.HAY), box(0.2, 1.05, 1.4, 0.8, 0.07, 0.07, C.TIMBER), blob(0.2, 1.45, 1.4, 0.18, 0.2, 0.18, C.HAY));
+  p.push(box(0.2, 0, 1.4, 0.08, 1.2, 0.08, C.TIMBER), blob(0.2, 0.75, 1.4, 0.32, 0.6, 0.26, C.HAY), box(0.2, 1.05, 1.4, 0.8, 0.07, 0.07, C.TIMBER), blob(0.2, 1.3, 1.4, 0.18, 0.2, 0.18, C.HAY));
+  // 7b (owner: "clipping and weird stuff on the targets"): each butt is a straw boss standing
+  // on edge, facing the yard (-x), on two posts behind it, with a white face and a red mark,
+  // each a little proud of the one behind (they lay flat, the faces floating over them).
   for (const z of [0.6, 1.8]) {
-    p.push(cyl(2.4, 0.15, z, 0.42, 0.25, C.HAY, 12), box(2.4, 0, z, 0.06, 0.6, 0.06, C.TIMBER));
-    p.push(cyl(2.25, 0.62, z, 0.3, 0.03, 0xe8e0cc, 10), cyl(2.24, 0.62, z, 0.16, 0.03, C.BANNER, 10));
+    p.push(log(2.45, 0.25, z, 0.42, 0.25, C.HAY, 0, 12));
+    for (const dz of [-0.3, 0.3]) p.push(box(2.6, 0, z + dz, 0.06, 1.0, 0.06, C.TIMBER));
+    p.push(log(2.31, 0.67 - 0.3, z, 0.3, 0.04, 0xe8e0cc, 0, 12), log(2.285, 0.67 - 0.16, z, 0.16, 0.04, C.BANNER, 0, 10));
   }
-  // The banner pole by the door, barrels and a lantern.
-  p.push(cyl(-0.9, 0, -0.05, 0.05, 3.6, C.TIMBER, 5), box(-0.55, 2.75, -0.05, 0.7, 0.8, 0.04, C.BANNER), box(-0.55, 3.1, -0.05, 0.7, 0.08, 0.05, C.GOLD));
+  // 7b (owner: "the flag pole placement"): the banner flies in the yard, clear of the eaves
+  // (the pole stood under them and ran up through the roof).
+  p.push(cyl(-1.2, 0, 1.0, 0.05, 4.0, C.TIMBER, 5), cone(-1.2, 4.0, 1.0, 0.1, 0.14, C.GOLD, 5));
+  p.push(box(-0.85, 3.05, 1.0, 0.7, 0.8, 0.04, C.BANNER), box(-0.85, 3.4, 1.0, 0.66, 0.08, 0.05, C.GOLD));
   p.push(...barrel(1.2, 0.1, 0.55), ...barrel(1.5, 0.25, 0.5), ...crate(-1.5, 2.4, 0.45, 0.4));
   p.push(...lanternPost(0.8, -0.05, 1.9));
   return { parts: p, lights: [[0.8, 1.65, -0.05]] };
