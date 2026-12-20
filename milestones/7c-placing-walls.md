@@ -59,3 +59,11 @@ Built on branch `m7c-placing-walls`. Save version 10 (older saves start a new to
 ### Left for the PC (7d's short look)
 - In a browser: the ghost's see-through look and the grid fade, Z turning, the gate panel, gates opening and shutting in a raid, frame time with a long stone wall.
 - Owner playtest: wall in a camp with a road through it.
+
+## Round 2 (owner, 2026-12-20): straight walls
+Owner, on the renders: "I don't like how the walls stagger and don't line up, make it so either they are straight or they merge well. The diagonal walls are the worst but it's an issue with all of them. Both stone and wood. Straight diagonal walls."
+- **Walls are drawn as straight runs, not tile by tile** (`src/render/wallRuns.ts`). Wall tiles are joined into chains, each chain is straightened into as few lines as pass within 0.75 tiles of every tile (so a shallow or 45° drag, or a hand-laid staircase, is one straight wall), and each line is laid with one-metre spans (`wallSpanA/B/C`, `wallSpanPlain`, `palisadeSpanA/B`) stretched by at most a third to fit exactly. Piers stand at ends, junctions and turns sharper than 35°; gentler turns are a mitred join (stone) or a post (palisade). Spans stop at a gate's edge and run into a tower's drum. Footings follow the spans on slopes.
+- The build ghost and `wall-preview` draw from the same function, so the ghost is the wall you'll get.
+- Render-only: the sim, hp, costs and pathing didn't change. `headless-raid` gives the same numbers as round 1; 116 tests pass (3 new: every 5° in both materials is one straight line of abutting spans with a pier at each end; a staircase is one line while a corner and a square ring keep their piers; spans stop at gates and towers).
+- Shots: `walls-palisade-before-after.png`, `walls-stone-before-after.png` (round 1 left, round 2 right: from above, 45°, a shallow slope, a corner), the redone sheets, and `town-walls.png` (the test town's ring with its towers and gate).
+- Trade: a straightened line can pass up to 1.5 m from a tile's centre, so on a staircase a raider hitting a wall tile may stand a little off the drawn face.

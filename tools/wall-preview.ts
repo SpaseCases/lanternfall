@@ -23,13 +23,14 @@ import { finishAll } from '../src/sim/economy.ts';
 import { roadMask } from '../src/sim/roads.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
+import { RING, testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { createTownView, footingSpan } from '../src/render/townView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
 import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
 import { buildGeometry } from '../src/render/props.ts';
 import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
-import { lineGhostPieces } from '../src/render/wallGhost.ts';
+import { wallPieces } from '../src/render/wallRuns.ts';
 import { wallPlan } from '../src/sim/build.ts';
 import { roadPlan } from '../src/sim/roads.ts';
 import { roadGateTiles } from '../src/sim/walls.ts';
@@ -178,13 +179,18 @@ function ghostRad(name: keyof typeof MODELS, x: number, y: number, size: number,
 }
 const ghost = (name: keyof typeof MODELS, x: number, y: number, size: number, turn: number, color: number): THREE.Mesh => ghostRad(name, x, y, size, (turn * Math.PI) / 2, color);
 
-/** A wall drag's ghost, as buildTool draws it: posts and arms, gates where it crosses a road. */
+/** A wall drag's ghost, as buildTool draws it: straight runs of spans, gates where it crosses a road. */
 function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: number, grade: number): THREE.Group {
   const g = new THREE.Group();
   const plan = wallPlan(s, x0, y0, x1, y1, grade);
   for (const st of plan) if (st.what === 'gate') g.add(ghostRad('gateTimber', st.x, st.y, 1, 0, 0xf2c14e));
-  const tiles = plan.filter((st) => st.what !== 'gate').map((st) => [st.x, st.y] as [number, number]);
-  for (const [name, x, y, ry] of lineGhostPieces(tiles, grade)) g.add(ghostRad(name, x, y, 1, ry, 0x58e06a));
+  const run = plan.map((st) => ({ x: st.x, y: st.y, kind: st.what === 'gate' ? ('gate' as const) : ('wall' as const), grade }));
+  for (const w of wallPieces(run)) {
+    const m = ghostRad(w.model, 0, 0, 1, w.ry, 0x58e06a);
+    m.position.set(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
+    m.scale.x = w.sx;
+    g.add(m);
+  }
   return g;
 }
 
@@ -247,6 +253,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     shot(s, view, badSpot[0] + 1, badSpot[1] + 1, [0.4, 0.6, 1], 16, ghost(house, badSpot[0], badSpot[1], size, 1, 0xff4a3d)),
     shot(s, view, B + 6, hy + 6, [0.3, 0.9, 0.8], 24, wallDragGhost(s, B + 1, hy + 4, B + 11, hy + 8, 0)),
     shot(s, view, B + 6, hy + 6, [0.3, 0.9, 0.8], 24, wallDragGhost(s, B + 1, hy + 4, B + 11, hy + 8, 1)),
+  ]);
+  // 7c round 2: the scripted test town's ring (stone walls, towers, a gate), so towers and gates are seen with the runs.
+  const town = testTown(1);
+  const tscene = new THREE.Scene();
+  createTownView(tscene).update(town, 1);
+  const tc = (RING.min + RING.max + 1) / 2;
+  write('town-walls.png', [
+    shot(town, tscene, tc, tc, [0.25, 1, 0.45], 46),
+    shot(town, tscene, RING.max + 0.5, RING.max + 0.5, [0.8, 0.55, 0.9], 14),
+    shot(town, tscene, RING.min + 0.5, RING.min + 0.5, [-0.8, 0.6, -0.9], 14),
+    shot(town, tscene, tc, RING.max + 0.5, [0.3, 0.45, 1], 16),
   ]);
   write('ghost-road.png', [shot(s, view, B + 8.5, hy + 0.5, [0.7, 0.8, 0.9], 20, roadDragGhost(s, B + 8, hy - 6, B + 8, hy + 6))], 1);
 }

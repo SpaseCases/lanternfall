@@ -215,6 +215,43 @@ function palisadePier(): Model {
   return { parts: p };
 }
 
+/**
+ * 7c round 2: one metre of straight stone wall, centred on x = 0 (x from -0.5 to 0.5), laid end
+ * to end along a run and stretched a little to fit it exactly (`wallRuns.ts`), so a run of any
+ * angle reads as one straight wall. `merlon`: its merlon on each face at x = 0 (left off beside
+ * piers and towers, which have their own); `seed` varies the blocks so a run doesn't repeat.
+ */
+function wallSpan(seed: number, merlon = true): Model {
+  const p: Part[] = [
+    ...plinth(0, 1, WALL_T),
+    box(0, 0.5, 0, 1, WALK_Y - 0.5, WALL_T, C.STONE),
+    box(0, WALK_Y - 0.02, 0, 1, 0.04, WALL_T - 0.1, C.STONE_D),
+    box(0, WALK_Y - 0.28, 0, 1, 0.12, WALL_T + 0.12, C.STONE_L),
+  ];
+  for (const sz of [-1, 1]) {
+    const zf = sz * (WALL_T / 2 - PARAPET_T / 2);
+    p.push(box(0, WALK_Y, zf, 1, WALL_H - WALK_Y, PARAPET_T, C.STONE), box(0, WALL_H, zf, 1, 0.05, PARAPET_T + 0.06, C.STONE_L));
+    if (merlon) {
+      p.push(box(0, WALL_H + 0.05, zf, 0.5, 0.58, PARAPET_T + 0.02, C.STONE), box(0, WALL_H + 0.63, zf, 0.56, 0.06, PARAPET_T + 0.1, C.STONE_L));
+      p.push(box(0, WALL_H + 0.16, sz * (WALL_T / 2 + 0.005), 0.08, 0.36, 0.02, C.WINDOW));
+      p.push(box(0, WALK_Y - 0.46, sz * (WALL_T / 2 + 0.06), 0.16, 0.18, 0.12, C.STONE_D));
+    }
+    p.push(...at(ashlar(seed * 2 + (sz > 0 ? 1 : 0), -0.5, 0.5, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
+  }
+  return { parts: p };
+}
+
+/** 7c round 2: one metre of palisade centred on x = 0: four logs a quarter metre apart, the rails and the bank; laid end to end like `wallSpan`. */
+function palisadeSpan(seed: number): Model {
+  const p: Part[] = [box(0, 0, 0, 1, 0.16, 0.6, C.SOIL)];
+  for (let i = 0; i < 4; i++) {
+    const h = PALI_H + [0.06, -0.1, 0.14, -0.04, 0.02, -0.08, 0.1, 0][(i + seed * 3) % 8]!;
+    p.push(...stake(-0.375 + i * 0.25, 0, h, STAKE_TONES[(i + seed) % STAKE_TONES.length]!));
+  }
+  for (const sz of [-1, 1]) p.push(box(0, 1.75, sz * (LOG_R + 0.03), 1, 0.1, 0.06, C.TIMBER_L), box(0, 0.55, sz * (LOG_R + 0.03), 1, 0.1, 0.06, C.TIMBER_L));
+  return { parts: p };
+}
+
 /** The timber gate's frame: two big posts, a lintel log and a roof of boards; passage along z, walls join on ±x. */
 function gateTimber(): Model {
   const p: Part[] = [box(0, 0, 0, 1.9, 0.1, 1.5, C.SOIL)];
@@ -825,6 +862,12 @@ export const MODELS = {
   palisadeArm: palisadeArm(),
   palisadeArmDiag: palisadeArm(Math.SQRT2),
   palisadePier: palisadePier(),
+  wallSpanA: wallSpan(81),
+  wallSpanB: wallSpan(83),
+  wallSpanC: wallSpan(85),
+  wallSpanPlain: wallSpan(87, false),
+  palisadeSpanA: palisadeSpan(0),
+  palisadeSpanB: palisadeSpan(1),
   gate: gate(),
   gateDoorsShut: gatehouseDoors(false),
   gateDoorsOpen: gatehouseDoors(true),

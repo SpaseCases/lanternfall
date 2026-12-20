@@ -18,7 +18,7 @@ import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
 import { HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { buildGeometry } from '../render/props.ts';
-import { lineGhostPieces } from '../render/wallGhost.ts';
+import { wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'road' | 'demolish';
@@ -59,7 +59,7 @@ const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
 /** A gate a line will leave (where a road and a wall cross). */
 const GATE_TINT = new THREE.Color(0xf2c14e);
-const LINE_CAP = 256;
+const LINE_CAP = 512;
 
 /** The model a building's ghost shows. */
 function ghostModel(kind: BuildableKind, nextId: number): ModelName {
@@ -279,6 +279,7 @@ export class BuildTool {
     const hover = this.hover!;
     const from = this.dragStart ?? hover;
     const m = new THREE.Matrix4();
+    const sm = new THREE.Matrix4();
     const put = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
       const mesh = this.lineGhost(name);
       if (mesh.count >= LINE_CAP) return;
@@ -309,7 +310,7 @@ export class BuildTool {
     let wood = s.wood;
     let stone = s.stone;
     let gateShort = false;
-    const walls: Array<[number, number]> = [];
+    const run: RunTile[] = [];
     const colours = new Map<number, THREE.Color>();
     for (const step of plan) {
       let cost = stepCost(step, grade);
@@ -328,10 +329,16 @@ export class BuildTool {
       const col = ok ? (what === 'gate' ? GATE_TINT : OK) : BAD;
       colours.set(step.x * 100000 + step.y, col);
       if (what === 'gate') put('gateTimber', step.x, step.y, this.gateTurn(s, [step.x, step.y]) * (Math.PI / 2), col);
-      else walls.push([step.x, step.y]);
+      run.push({ x: step.x, y: step.y, kind: what === 'gate' ? 'gate' : 'wall', grade });
     }
-    // Posts and the arms between them (an arm takes its own tile's colour).
-    for (const [name, x, y, ry] of lineGhostPieces(walls, grade)) put(name, x, y, ry, colours.get(x * 100000 + y)!);
+    // The wall as it will be drawn: straight runs of spans (each span takes its own tile's colour).
+    for (const w of wallPieces(run)) {
+      const mesh = this.lineGhost(w.model);
+      if (mesh.count >= LINE_CAP) break;
+      m.makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
+      mesh.setMatrixAt(mesh.count, m);
+      mesh.setColorAt(mesh.count++, colours.get(run[w.tile]!.x * 100000 + run[w.tile]!.y)!);
+    }
     if (!plan.length) put(grade === 1 ? 'wallCore' : 'palisadeCore', hover[0], hover[1], 0, BAD);
     if (gateShort) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood) where the wall crosses the road: it will be wall`;
     const lacking = plan.length > 0 && plan.some((st) => {

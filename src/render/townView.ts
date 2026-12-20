@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
+import { wallPieces, type RunTile } from './wallRuns.ts';
 import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
@@ -43,6 +44,8 @@ const CROP_GREEN = new THREE.Color(0x6f9a3e);
 const CROP_GOLD = new THREE.Color(0xd2ae4e);
 const CHARRED = new THREE.Color(0x3a140c);
 const DEFENCE = new Set(['wall', 'gate', 'tower']);
+/** Footing boxes: one per sloped building, and 7c round 2 one per sloped wall span. */
+const FOOTINGS = 4096;
 /** Neighbour offsets (grid x, grid y → world z) and the arm turn that points +x at them. */
 const DIRS: [number, number, number][] = [
   [1, 0, 0],
@@ -122,7 +125,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   for (const k of NAMES) makeMesh(k, START_CAP[k] ?? 64);
 
   // Stone footings: one unit box, scaled per building.
-  const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), 1024);
+  const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), FOOTINGS);
   footings.castShadow = true;
   footings.receiveShadow = true;
   footings.frustumCulled = false;
@@ -173,8 +176,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const turn = b.turn;
       const [hi, lo] = footingSpan(b.x * TILE, b.y * TILE, size);
       y = hi;
-      // A footing under every building that stands on a slope (and always under the big ones).
-      if (nf < 1024 && (hi - lo > 0.06 || size > TILE)) {
+      // A footing under every building that stands on a slope (and always under the big ones);
+      // 7c round 2: walls get theirs per span, along the run (below).
+      if (b.kind !== 'wall' && nf < FOOTINGS && (hi - lo > 0.06 || size > TILE)) {
         const w = DEFENCE.has(b.kind) ? size * 0.82 : size * 0.94;
         fm.makeScale(w, hi - lo + 0.4, w).setPosition(cx, lo - 0.35, cz);
         footings.setMatrixAt(nf++, fm);
@@ -217,26 +221,31 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           break;
         }
         case 'tower':
+          // Its walls run into the drum (wallRuns).
           put('tower', b, cx, cz, 0);
-          // A tower's drum doesn't reach its tile edge, so it bridges to its walls too.
-          for (const [, , ry, diag] of wallLinks(at, b.x, b.y)) put(diag ? 'wallArmDiag' : 'wallArm', b, cx, cz, ry);
           break;
-        case 'wall': {
-          // 7c: a log palisade (grade 0) or a stone wall (grade 1); arms to straight and diagonal neighbours.
-          const stone = b.grade === 1;
-          const links = wallLinks(at, b.x, b.y);
-          // A wall that turns, ends or meets another gets a pier over its post (round 3).
-          const straight = links.length === 2 && links[0]![0] === -links[1]![0] && links[0]![1] === -links[1]![1];
-          // A gentle bend (a straight arm and a diagonal one, 135° apart, as a shallow slope steps)
-          // needs no pier either: the post turns with its straight arm.
-          const gentle = links.length === 2 && !straight && links[0]![3] !== links[1]![3] && links[0]![0] * links[1]![0] + links[0]![1] * links[1]![1] < 0;
-          const along = straight ? links[0]![2] : gentle ? links.find((l) => !l[3])![2] : 0;
-          // The post turns with a straight run (a diagonal too), so its parapets run along the wall.
-          put(stone ? 'wallCore' : 'palisadeCore', b, cx, cz, along);
-          if (!straight && !gentle) put(stone ? 'wallPier' : 'palisadePier', b, cx, cz, 0);
-          for (const [, , ry, diag] of links) put(stone ? (diag ? 'wallArmDiag' : 'wallArm') : diag ? 'palisadeArmDiag' : 'palisadeArm', b, cx, cz, ry);
+        case 'wall':
+          // 7c round 2: drawn as straight runs, below.
           break;
-        }
+      }
+    }
+    // 7c round 2: every wall as straight runs of spans, with posts and piers where lines meet.
+    const runTiles: RunTile[] = [];
+    const runOwners: Building[] = [];
+    for (const b of state.buildings) {
+      if (!DEFENCE.has(b.kind)) continue;
+      runTiles.push({ x: b.x, y: b.y, kind: b.kind as RunTile['kind'], grade: b.grade });
+      runOwners.push(b);
+    }
+    const sm = new THREE.Matrix4();
+    for (const w of wallPieces(runTiles)) {
+      const b = runOwners[w.tile]!;
+      const [hi, lo] = footingSpan(w.x - 0.7, w.z - 0.7, 1.4);
+      const m = new THREE.Matrix4().makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, hi, w.z);
+      placed.push({ model: w.model, matrix: m, building: b });
+      if (hi - lo > 0.06 && nf < FOOTINGS) {
+        fm.makeRotationY(w.ry).multiply(sm.makeScale(Math.max(w.sx, 1.2), hi - lo + 0.4, b.grade === 1 ? 1.2 : 0.6)).setPosition(w.x, lo - 0.35, w.z);
+        footings.setMatrixAt(nf++, fm);
       }
     }
     const counts = new Map<ModelName, number>();

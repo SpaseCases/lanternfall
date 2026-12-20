@@ -15,6 +15,7 @@ import { wallPlan } from '../src/sim/build.ts';
 import { raiderField } from '../src/sim/field.ts';
 import { siegeTown, testTown, RING } from '../src/sim/town.ts';
 import { wallLinks } from '../src/render/townView.ts';
+import { wallPieces, type RunTile } from '../src/render/wallRuns.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 
 /** Clear of the keep (which stands in the middle of the grid). */
@@ -284,4 +285,69 @@ test('a 45° wall draws diagonal arms, and a corner draws straight ones', () => 
   const corner = wallLinks(occ2, MID + 4, MID);
   assert.equal(corner.length, 2);
   assert.ok(corner.every((l) => !l[3]), 'a corner turns with straight arms, no diagonal across it');
+});
+
+// ---- 7c round 2 (owner, 2026-12-20: "make it so either they are straight or they merge well ... Straight diagonal walls")
+
+const SPAN = new Set(['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'palisadeSpanA', 'palisadeSpanB']);
+const runOf = (tiles: Array<[number, number]>, grade = 0, kinds: Record<string, RunTile['kind']> = {}): RunTile[] =>
+  tiles.map(([x, y]) => ({ x, y, kind: kinds[`${x},${y}`] ?? 'wall', grade }));
+
+test('a wall dragged at any angle is drawn as one straight line of spans, end to end', () => {
+  for (const grade of [0, 1]) {
+    for (let deg = 0; deg < 360; deg += 5) {
+      const a = (deg * Math.PI) / 180;
+      const x1 = Math.round(MID + Math.cos(a) * 11);
+      const y1 = Math.round(MID + Math.sin(a) * 11);
+      const pieces = wallPieces(runOf(lineTiles(MID, MID, x1, y1), grade));
+      const spans = pieces.filter((p) => SPAN.has(p.model));
+      assert.ok(spans.length > 0, `${deg}°: no spans`);
+      // One direction, every span centre on the line from end to end.
+      const ry = spans[0]!.ry;
+      assert.ok(spans.every((p) => Math.abs(p.ry - ry) < 1e-9), `${deg}°: the run bends`);
+      const ax = (MID + 0.5) * 2;
+      const az = (MID + 0.5) * 2;
+      const ux = Math.cos(ry);
+      const uz = -Math.sin(ry);
+      for (const p of spans) assert.ok(Math.abs((p.x - ax) * uz - (p.z - az) * ux) < 1e-6, `${deg}°: a span off the line`);
+      // Spans abut: each starts where the last one ended.
+      const along = spans.map((p) => ({ d: (p.x - ax) * ux + (p.z - az) * uz, w: p.sx })).sort((p, q) => p.d - q.d);
+      for (let i = 1; i < along.length; i++) assert.ok(Math.abs(along[i]!.d - along[i - 1]!.d - (along[i]!.w + along[i - 1]!.w) / 2) < 1e-6, `${deg}°: a gap or overlap between spans`);
+      // Stretched by at most a third, so nothing looks squashed.
+      assert.ok(spans.every((p) => p.sx > 0.66 && p.sx < 1.34), `${deg}°: a span stretched too far`);
+      // A pier at each end and nowhere else.
+      const piers = pieces.filter((p) => p.model === (grade ? 'wallPier' : 'palisadePier'));
+      assert.equal(piers.length, 2, `${deg}°: piers`);
+    }
+  }
+});
+
+test('a hand-laid staircase reads as one straight diagonal; a corner keeps its pier', () => {
+  const stairs: Array<[number, number]> = [];
+  for (let i = 0; i < 6; i++) stairs.push([MID + i, MID + i], [MID + i + 1, MID + i]);
+  const spans = wallPieces(runOf(stairs, 1)).filter((p) => SPAN.has(p.model));
+  assert.ok(spans.every((p) => Math.abs(p.ry - spans[0]!.ry) < 1e-9), 'the staircase is one line');
+  const corner = [...lineTiles(MID, MID, MID + 8, MID), ...lineTiles(MID + 8, MID + 1, MID + 8, MID + 8)];
+  const pieces = wallPieces(runOf(corner, 1));
+  assert.equal(pieces.filter((p) => p.model === 'wallPier').length, 3, 'two ends and the corner');
+  assert.equal(new Set(pieces.filter((p) => SPAN.has(p.model)).map((p) => p.ry.toFixed(6))).size, 2, 'two straight lines');
+  // A closed square ring: four lines, a pier on each corner, no ends.
+  const ring: Array<[number, number]> = [];
+  for (let i = 0; i < 8; i++) ring.push([MID + i, MID], [MID + 8, MID + i], [MID + 8 - i, MID + 8], [MID, MID + 8 - i]);
+  const rp = wallPieces(runOf(ring, 0));
+  assert.equal(rp.filter((p) => p.model === 'palisadePier').length, 4);
+});
+
+test('wall spans stop at a gate and at a tower, and take their colour from a wall tile', () => {
+  const line = lineTiles(MID, MID, MID + 10, MID);
+  const tiles = runOf(line, 1, { [`${MID + 5},${MID}`]: 'gate', [`${MID + 10},${MID}`]: 'tower' });
+  const pieces = wallPieces(tiles);
+  const gx = (MID + 5.5) * 2;
+  for (const p of pieces) {
+    assert.notEqual(tiles[p.tile]!.kind, 'gate');
+    assert.notEqual(tiles[p.tile]!.kind, 'tower');
+    if (SPAN.has(p.model)) assert.ok(Math.abs(p.x - gx) - p.sx / 2 >= 1 - 1e-6, 'a span reaches into the gate');
+  }
+  // No pier beside the gate or the tower: only the far end has one.
+  assert.equal(pieces.filter((p) => p.model === 'wallPier').length, 1);
 });
