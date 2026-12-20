@@ -270,8 +270,8 @@ const DRAW_ARROW_Y = (DRAW_FINGERS[0]! - H_FINGER / 2 + (DRAW_FINGERS[1]! + H_FI
 const NOCK_Y = 0.085;
 /** At full draw the nock comes down toward the chin, so the arrow rises to the bow and shows. */
 const DRAW_DROP = 0.07;
-/** Where the arrow rests (the bow's space): on the bow's left side (the bow hand's knuckles), just over the fist. */
-const ARROW_REST = new THREE.Vector3(-0.026, 0.075, 0);
+/** Where the arrow rests (the bow's space): on the bow's right side (7b, owner: "the arrow should be on the right side of the bow"), just over the fist. */
+const ARROW_REST = new THREE.Vector3(0.026, 0.075, 0);
 /** How far down the haft the left hand holds the axe, below the right. */
 const AXE_SPLIT = 0.17;
 /** Grip radii the fists close round. */
@@ -284,8 +284,10 @@ export const SHOULDER = { r: new THREE.Vector3(0.22, -0.36, 0.1), l: new THREE.V
 const POLE = { r: new THREE.Vector3(0.55, -1, 0.25).normalize(), l: new THREE.Vector3(-0.55, -1, 0.25).normalize() };
 /** The bow arm's elbow turns out to the left; the drawing elbow drops low and right. */
 const BOW_OUT = new THREE.Vector3(-0.45, 0, 0);
-/** The drawing forearm leaves the string back and down, a little to the right, below the bow arm. */
-const DRAW_SIDE = new THREE.Vector3(0.6, -0.7, 0);
+/** The drawing forearm leaves the string back and down, to the right, below the bow arm. 7b: x 0.6 → 0.7 with the arrow on the
+ * bow's right; at 0.6 the drawing elbow sat 3.6 cm right and 3.4 cm lower and the forearm met the near plane at the view's
+ * bottom edge (−90%) at full draw. */
+const DRAW_SIDE = new THREE.Vector3(0.7, -0.7, 0);
 const BOW_POLE = { bow: new THREE.Vector3(-1, -0.4, 0).normalize(), draw: new THREE.Vector3(0.8, -0.8, 0.3).normalize() };
 
 const _ax = new THREE.Vector3();
@@ -608,7 +610,7 @@ export function createViewModel(): ViewModel {
   bow.add(stringTop, stringBot);
   // Arrow (round 3, owner: "work on the arrow itself"): built along +Y from the nock at the
   // origin, then laid along -Z. A forked nock round the string, a round shaft, three swept vanes
-  // (the red cock feather out to the left, away from the bow) and a flat iron broadhead on a socket.
+  // (the red cock feather out to the right, away from the bow) and a flat iron broadhead on a socket.
   const vane = (ang: number, c: number, b: Build): Build => {
     const v = new THREE.Shape();
     v.moveTo(0.004, 0.045);
@@ -627,9 +629,10 @@ export function createViewModel(): ViewModel {
     .cyl(0.152, 0.158, 0.0059, 0.0059, CRIMSON, 6)
     .cyl(0.74, 0.77, 0.0064, 0.0076, IRON, 6)
     .add(new THREE.ConeGeometry(0.018, 0.065, 4).scale(1, 1, 0.28), STEEL_D, new THREE.Matrix4().makeTranslation(0, 0.8, 0));
-  vane(Math.PI, CRIMSON, arrowB);
-  vane(Math.PI + (2 * Math.PI) / 3, FLETCH, arrowB);
-  vane(Math.PI - (2 * Math.PI) / 3, FLETCH, arrowB);
+  // 7b: the arrow rides on the bow's right now, so the cock feather points right, away from it.
+  vane(0, CRIMSON, arrowB);
+  vane((2 * Math.PI) / 3, FLETCH, arrowB);
+  vane(-(2 * Math.PI) / 3, FLETCH, arrowB);
   const arrow = named(arrowB.mesh(mat, new THREE.Matrix4().makeRotationX(-Math.PI / 2)), 'arrow');
   bow.add(arrow);
   rHand.add(rFist.sword, rFist.axe, rFist.draw, named(sword, 'sword'), named(axe, 'axe'));
