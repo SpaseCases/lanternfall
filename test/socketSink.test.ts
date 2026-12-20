@@ -51,3 +51,34 @@ test('socket sink: bad bodies are refused and the file is untouched; a good one 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('socket sink: a saved change reads back the same in the view model and in the bake', async () => {
+  const THREE = await import('three');
+  const { setSockets } = await import('../src/data/sockets.ts');
+  const { createViewModel, shieldDefault } = await import('../src/render/general/viewModel.ts');
+  const { bakeQuaternius } = await import('../tools/bake/quaternius.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sockets-'));
+  const file = path.join(dir, 'sockets.json');
+  const rest = shieldDefault('rest');
+  rest.p[2] -= 0.04;
+  const want = { version: 1, fp: { shield: { rest } }, crowd: { knight: { sword: { bone: 'hand_r', p: [0, 0.02, 0], q: [0, 0, 0, 1] } } } };
+  const knight = CAST.find((c) => c.name === 'knight')!;
+  try {
+    assert.ok((await saveSockets(JSON.stringify(want), file)).ok);
+    const before = bakeQuaternius(knight).baked.positions;
+    setSockets(JSON.parse(fs.readFileSync(file, 'utf8')));
+    const vm = createViewModel();
+    for (let i = 0; i < 60; i++) vm.update({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1 } as never, 0, 0.05, 0, false);
+    vm.group.updateMatrixWorld(true);
+    const at = new THREE.Vector3().setFromMatrixPosition(vm.group.getObjectByName('shield')!.matrixWorld);
+    assert.ok(at.distanceTo(new THREE.Vector3(...rest.p)) < 1e-6, 'the view model puts the shield at the saved place');
+    const r = bakeQuaternius(knight);
+    const unit = new THREE.Vector3().setFromMatrixScale(r.fix).x;
+    let most = 0;
+    for (let i = 0; i < before.length; i += 3) most = Math.max(most, Math.hypot(r.baked.positions[i]! - before[i]!, r.baked.positions[i + 1]! - before[i + 1]!, r.baked.positions[i + 2]! - before[i + 2]!) * unit);
+    assert.ok(Math.abs(most - 0.02) < 1e-4, `the bake moved the sword ${(most * 100).toFixed(3)} cm (saved 2)`);
+  } finally {
+    setSockets({ version: 1, fp: {}, crowd: {} });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

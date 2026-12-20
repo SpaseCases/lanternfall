@@ -80,14 +80,20 @@ export async function saveSockets(body: string, file = SOCKETS_FILE): Promise<{ 
 
 /** One bake at a time: each waits for the last. */
 let queue: Promise<unknown> = Promise.resolve();
-export function bake(name: string): Promise<{ name: string; ok: boolean; out: string }> {
-  if (!NAMES.crowd.includes(name)) return Promise.resolve({ name, ok: false, out: 'unknown character' });
-  const run = (): Promise<{ name: string; ok: boolean; out: string }> =>
-    new Promise((resolve) => {
-      execFile(process.execPath, ['tools/bake-characters.ts', `--only=${name}`], { cwd: ROOT, timeout: 120_000 }, (err, stdout, stderr) => {
-        resolve({ name, ok: !err, out: (err ? `${stderr || err.message}` : stdout).trim().slice(-2000) });
-      });
+const node = (args: string[]): Promise<{ ok: boolean; out: string }> =>
+  new Promise((resolve) => {
+    execFile(process.execPath, args, { cwd: ROOT, timeout: 120_000 }, (err, stdout, stderr) => {
+      resolve({ ok: !err, out: `${stdout}${err ? `\n${stderr || err.message}` : ''}`.trim().slice(-2000) });
     });
+  });
+/** Bakes one character, then runs the hold checks on it (cast-check: grips, clearance, gear through gear). */
+export function bake(name: string): Promise<{ name: string; ok: boolean; out: string; checks: string }> {
+  if (!NAMES.crowd.includes(name)) return Promise.resolve({ name, ok: false, out: 'unknown character', checks: '' });
+  const run = async (): Promise<{ name: string; ok: boolean; out: string; checks: string }> => {
+    const b = await node(['tools/bake-characters.ts', `--only=${name}`]);
+    const c = b.ok ? await node(['tools/cast-check.ts', `--only=${name}`]) : { ok: false, out: '' };
+    return { name, ok: b.ok, out: b.out, checks: c.out };
+  };
   const p = queue.then(run, run);
   queue = p;
   return p;

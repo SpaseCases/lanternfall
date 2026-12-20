@@ -22,15 +22,30 @@
       #bar label { display: flex; gap: 4px; align-items: center; cursor: pointer; user-select: none; }
       #bar input[type=checkbox] { width: 16px; height: 16px; }
       #stats { position: fixed; left: 241px; bottom: 8px; background: rgba(21, 23, 26, 0.85); padding: 6px 10px; border-radius: 5px; font: 12px ui-monospace, monospace; white-space: pre; }
+      #tabs { display: flex; gap: 4px; margin: 8px 8px 0; }
+      #tabs a { flex: 1; text-align: center; padding: 5px; border-radius: 4px; color: #aeb4bc; text-decoration: none; background: #121417; }
+      #tabs a.on { background: #2f5d8a; color: #fff; }
+      #list button { background: #2a2f36; color: inherit; border: 1px solid #3a4048; border-radius: 3px; padding: 3px 8px; font: inherit; cursor: pointer; }
+      #list select, #list input { background: #121417; color: inherit; border: 1px solid #353a41; border-radius: 3px; padding: 2px 4px; font: inherit; }
+      #list code { background: #121417; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+      #side { width: 300px !important; }
+      #view { left: 301px !important; }
+      #bar, #stats { left: 311px !important; }
       #err { position: fixed; right: 8px; bottom: 8px; max-width: 45%; color: #ff8a80; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
     </style>
   </head>
   <body>
-    <div id="side"><input id="search" placeholder="Search (/ to focus, [ ] to step)" /><div id="list"></div></div>
+    <div id="side"><div id="tabs"><a href="./viewer.html">Assets</a><a href="./viewer.html?tab=sockets">Sockets</a></div><input id="search" placeholder="Search (/ to focus, [ ] to step)" /><div id="list"></div></div>
     <div id="view"></div>
     <div id="bar"></div>
     <div id="stats"></div>
     <div id="err"></div>
-    <script type="module" src="/src/dev/viewer.ts"></script>
+    <script type="module">
+      // 7b B4: the Sockets tab (src/dev/socketTab.ts) or the asset viewer.
+      const sockets = new URLSearchParams(location.search).get('tab') === 'sockets';
+      document.querySelectorAll('#tabs a')[sockets ? 1 : 0].classList.add('on');
+      if (sockets) import('/src/dev/socketTab.ts');
+      else import('/src/dev/viewer.ts');
+    </script>
   </body>
 </html>

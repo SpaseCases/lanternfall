@@ -5,7 +5,7 @@ import { CAST } from '../tools/bake/cast.ts';
 import { GEAR_KINDS } from '../tools/bake/gear.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { MODELS as YARD } from '../src/render/city/townProps.ts';
-import { CATALOG, closestIds, findEntry, PEOPLE } from '../src/dev/catalog.ts';
+import { CATALOG, closestIds, findEntry, HOLDS, PEOPLE } from '../src/dev/catalog.ts';
 
 test('catalog: every building, yard prop, gear kind, person and weapon set is listed once', () => {
   const ids = CATALOG.map((e) => e.id);
@@ -33,4 +33,8 @@ test('catalog: every part-built entry builds parts, and gear is shown on someone
 test('catalog: a mistyped id finds the right one first', () => {
   assert.equal(closestIds('towr')[0], 'tower');
   assert.equal(closestIds('knigt')[0], 'unit:knight');
+});
+
+test('catalog: HOLDS (the socket viewer) matches what CAST holds', () => {
+  for (const c of CAST) assert.deepEqual(HOLDS[c.name as keyof typeof HOLDS], c.gear.map((g) => ({ kind: g.kind, joint: g.joint })), c.name);
 });

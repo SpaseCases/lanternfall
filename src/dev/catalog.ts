@@ -74,6 +74,28 @@ export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number]> = {
   spear: 'knight-spear', quiver: 'knight-archer',
 };
 
+/** 7b: what each person holds and on which bone (the socket viewer's choices); must match CAST's gear. */
+export const HOLDS: Record<(typeof PEOPLE)[number], { kind: GearKind; joint: string }[]> = {
+  raider: [{ kind: 'axe', joint: 'hand_r' }],
+  'raider-torch': [{ kind: 'axe', joint: 'hand_r' }, { kind: 'torch', joint: 'hand_l' }],
+  'raider-brute': [{ kind: 'greataxe', joint: 'hand_r' }],
+  'raider-scout': [{ kind: 'seax', joint: 'hand_r' }],
+  'raider-scout-torch': [{ kind: 'seax', joint: 'hand_r' }, { kind: 'torch', joint: 'hand_l' }],
+  'raider-chief': [{ kind: 'axe', joint: 'hand_r' }, { kind: 'roundshield', joint: 'lowerarm_l' }],
+  knight: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
+  'knight-sergeant': [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
+  'knight-captain': [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
+  'knight-spear': [{ kind: 'spear', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
+  'knight-archer': [{ kind: 'bow', joint: 'hand_l' }, { kind: 'quiver', joint: 'spine_03' }],
+  villager: [{ kind: 'hatchet', joint: 'hand_r' }],
+  'villager-woman': [{ kind: 'hatchet', joint: 'hand_r' }],
+  'villager-old': [{ kind: 'hatchet', joint: 'hand_r' }],
+  'villager-girl': [{ kind: 'hatchet', joint: 'hand_r' }],
+  general: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
+  'general-axe': [{ kind: 'axe', joint: 'hand_r' }],
+  'general-bow': [{ kind: 'bow', joint: 'hand_l' }],
+};
+
 const parts = (...pieces: Piece[]): Source => ({ kind: 'parts', pieces });
 
 const NATURE: Record<string, () => Source> = {
