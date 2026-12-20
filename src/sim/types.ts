@@ -26,6 +26,14 @@ export interface Building {
   fuel: number;
   /** M5: why it's idle, if it is ('' when working): shown on hover, said once as an event. */
   note: string;
+  /** 7c: quarter turns (0–3) the player gave it (Z on the ghost); footprints are square, so only the model turns. */
+  turn: number;
+  /** 7c: walls and gates: 0 = logs and timber, 1 = stone (STONE_GRADE); 0 for everything else. */
+  grade: number;
+  /** 7c: a gate stands open (anyone may pass, raiders too); false for everything else. */
+  open: boolean;
+  /** 7c: a gate held by the player: 0 = opens and shuts by itself, 1 = held open, 2 = held shut. */
+  hold: number;
 }
 
 /**
@@ -332,8 +340,12 @@ export interface SimState {
 }
 
 export type Command =
-  | { t: 'build'; kind: BuildableKind; x: number; y: number }
-  | { t: 'wall'; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'build'; kind: BuildableKind; x: number; y: number; turn?: number }
+  /** 7c: a wall or gate to stone (a palisade to a stone wall, a gate to a gatehouse). */
+  | { t: 'upgrade'; x: number; y: number }
+  /** 7c: hold a gate open (1), shut (2), or let it open and shut by itself (0). */
+  | { t: 'gate'; id: number; hold: number }
+  | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'demolish'; x: number; y: number }
   /** M5: villagers to keep free for building and hauling. */

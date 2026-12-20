@@ -2,7 +2,8 @@
 // Command; the UI never writes the state.
 
 import { BUILDINGS } from './config.ts';
-import { build, buildWall, demolish } from './build.ts';
+import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
+import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
@@ -12,7 +13,6 @@ import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
-import { buildRoad } from './roads.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
@@ -35,9 +35,13 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
   if (s.outcome !== 'playing') return playerInputs;
   for (const c of commands) {
     switch (c.t) {
-      case 'build': build(s, c.kind, c.x, c.y); break;
-      case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1); break;
-      case 'road': buildRoad(s, c.x0, c.y0, c.x1, c.y1); break;
+      case 'build': build(s, c.kind, c.x, c.y, c.turn); break;
+
+      case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
+      case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1); break;
+      case 'upgrade': upgrade(s, c.x, c.y); break;
+      case 'gate': setGateHold(s, c.id, c.hold); break;
+
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
@@ -75,6 +79,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepEconomy(s);
 
   refreshPathCosts(s);
+  // 7c: gates open in peace and shut when raiders come near.
+  stepGates(s);
   // M7: training, the squads' states and banners (before anyone moves).
   stepArmy(s);
   const army = armyOut();

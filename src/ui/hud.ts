@@ -2,7 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
+import { BUILDINGS, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
@@ -15,7 +15,7 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', road: 'Road', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -27,8 +27,9 @@ const TIPS: Record<Tool, string> = {
   storehouse: '+200 room for every good, and a nearer place to drop it',
   smelter: '1 worker turns 4 ore and 2 wood into 2 iron',
   smithy: '1 worker turns 2 iron and 1 wood into weapons',
-  wall: 'Drag a line',
-  gate: 'Place on a wall; villagers pass, raiders don\'t',
+  wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',
+  stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
+  gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
   tower: 'Shoots raiders in range',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
@@ -157,7 +158,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   TOOLS.forEach((t) => {
     const b = document.createElement('button');
-    const def = t === 'demolish' || t === 'road' ? null : BUILDINGS[t];
+    const def = t === 'demolish' || t === 'road' ? null : t === 'stonewall' ? { wood: 0, stone: STONE_GRADE.wall.stone } : BUILDINGS[t];
     const cost = def ? [def.wood ? `${def.wood} wood` : '', def.stone ? `${def.stone} stone` : ''].filter(Boolean).join(', ') : '';
     b.innerHTML = `<span class="key">${TOOL_KEYS[t].label}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || (t === 'road' ? 'free' : '&nbsp;')}</span>`;
     b.title = TIPS[t];

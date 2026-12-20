@@ -17,6 +17,10 @@ import { createWater } from './city/water.ts';
 import { veilScene } from './veil.ts';
 
 export const SPAN = GRID * TILE;
+/** 7c: the build grid is drawn fully within GRID_NEAR metres of the ghost and fades out by GRID_FAR. */
+export const GRID_NEAR = 5;
+export const GRID_FAR = 13;
+
 
 /** Exposure for the ACES filmic curve: keeps mid-tones about where M3b had them, rolls highlights off. */
 const EXPOSURE = 0.9;
@@ -55,6 +59,8 @@ export interface World {
    * person). Near and far planes, haze, the sky dome, the sun's shadow box and tree detail follow it.
    */
   setView(x: number, z: number, dist: number): void;
+  /** 7c: the build grid shows only round this point (the ghost), fading out; null hides it. */
+  setGridFocus(p: [number, number] | null): void;
 }
 
 /** Everything a builder added to the scene, so it can be taken out and freed again (M6 land rebuild). */
@@ -218,9 +224,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const props = createTownProps(scene);
 
   // Build grid lines, shown only while a build tool is picked, draped over the land.
-  const grid = new THREE.LineSegments(gridGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
+  // 7c (owner: "Fix the placing grid, it's very confusing"): only round the ghost, fading out.
+  const gridFocus = { value: new THREE.Vector2(-1e5, -1e5) };
+  const gridMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false });
+  gridMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGridFocus = gridFocus;
+    sh.vertexShader = 'varying vec2 vGridXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGridXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader =
+      'uniform vec2 uGridFocus;\nvarying vec2 vGridXZ;\n' +
+      sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a *= 1.0 - smoothstep(${GRID_NEAR.toFixed(1)}, ${GRID_FAR.toFixed(1)}, distance(vGridXZ, uGridFocus));`);
+  };
+  const grid = new THREE.LineSegments(gridGeometry(), gridMat);
   grid.visible = false;
+  grid.frustumCulled = false;
   scene.add(grid);
+
 
   // Sky colours by time of day (sRGB; THREE.Color keeps them linear).
   const ZENITH = { day: new THREE.Color(0x5d86b4), dusk: new THREE.Color(0x56638a), night: new THREE.Color(0x050a16) };
@@ -297,7 +315,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         terrain.setSeason(season);
       }
     },
+    setGridFocus(p) {
+      if (p) gridFocus.value.set(p[0], p[1]);
+      else gridFocus.value.set(-1e5, -1e5);
+    },
     setView(x, z, dist) {
+
       // Depth precision: the near plane moves out as the camera does (0.3 m close in, 8 m at the whole valley).
       const near = dist > 0 ? Math.min(8, Math.max(0.3, dist * 0.012)) : 0.3;
       const far = 1300 + dist * 1.6;

@@ -17,6 +17,7 @@ import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, ROAD, STEP_COST, TICK
 import { roadMask } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
+import { isOpenGate } from './walls.ts';
 import { walkable } from './landgen.ts';
 import { valleyFor, isWildEdge } from './valley.ts';
 
@@ -327,8 +328,10 @@ function cacheOf(s: SimState): Cache {
   if (!c || c.gridRev !== s.gridRev) {
     const solid = new Uint8Array(GRID * GRID);
     const land = landBlocked(s);
-    for (let t = 0; t < solid.length; t++) solid[t] = s.grid[t]! !== 0 || land[t] ? 1 : 0;
-    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId: new Map(s.buildings.map((b) => [b.id, b])), solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), walk: null, roadRev: s.roadRev };
+    const byId = new Map(s.buildings.map((b) => [b.id, b]));
+    // 7c: an open gate is open ground to everyone.
+    for (let t = 0; t < solid.length; t++) solid[t] = (s.grid[t]! !== 0 && !isOpenGate(byId.get(s.grid[t]!))) || land[t] ? 1 : 0;
+    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId, solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), walk: null, roadRev: s.roadRev };
     caches.set(s, c);
   } else if (c.pathRev !== s.pathRev) {
     c.pathRev = s.pathRev;
@@ -390,7 +393,7 @@ function raiderCosts(s: SimState, c: Cache): Float64Array {
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
     const b = id ? c.byId.get(id) : undefined;
-    cost[t] = land[t] ? -1 : b ? STEP_COST + breakCost(b.pathHp, RAIDER) : STEP_COST;
+    cost[t] = land[t] ? -1 : b && !isOpenGate(b) ? STEP_COST + breakCost(b.pathHp, RAIDER) : STEP_COST;
   }
   fieldBuilds.count++;
   return cost;
@@ -423,7 +426,8 @@ export function ramField(s: SimState, from = -1): FlowField | null {
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
     const b = id ? c.byId.get(id) : undefined;
-    cost[t] = land[t] ? -1 : !b ? STEP_COST : b.kind === 'gate' ? STEP_COST + breakCost(b.pathHp, RAM) : b.kind === 'keep' ? STEP_COST : -1;
+    cost[t] = land[t] ? -1 : !b || isOpenGate(b) ? STEP_COST : b.kind === 'gate' ? STEP_COST + breakCost(b.pathHp, RAM) : b.kind === 'keep' ? STEP_COST : -1;
+
   }
   fieldBuilds.count++;
   c.ram = buildFlow(GRID, footprint(keep), cost, c.solid, from, atLeastFor(s, 'm', c.ram));
