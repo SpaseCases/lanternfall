@@ -166,6 +166,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'woodcutter':
+        case 'forester':
         case 'quarry':
         case 'storehouse':
         case 'mine':

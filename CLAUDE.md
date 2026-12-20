@@ -31,6 +31,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `node tools/bake-characters.ts [--only=raider]`: bakes the cast into `public/units/*.bin` (4c: low-poly only, every look draws them; bone frames in shared Float16 `frames-<hash>.bin` files named in each header); its two source files (Ranger skeleton, UAL clips) are committed in `reference/quaternius/`, so any checkout (Duet too) can bake; `--kaykit` bakes M3's KayKit cast into `reference/baked-kaykit/`.
 - `node tools/weapon-preview.ts [outDir] [unitsDir] [--only=sword|axe|bow|grips|arrow|third|army]`: software renders of the general's first-person arms (rest, guard, each strike, and each stroke and the full draw from outside), fist close-ups, the arrow alone and his baked bodies, for checking without a browser.
 - `node tools/cast-check.ts [--only=name]`: 4b: bakes in memory and checks torch tilt, open edges, grips and weapon angle per clip, and clearance (body pieces into other bones' cores).
+- `node tools/forester-preview.ts [outDir] [seed=1]`: 6e: software renders of the forester's lodge and a forester planting a felled wood over a season (flat ground, not the game's look).
 - `node tools/squad-check.ts [seeds=6] [--only=A,B,...]`: M7's check. Squads in set pieces over seeds (A hold the line, B archers screen, C break and rally, D flank, E man the walls, F guard the gate, G clear a camp, H recruit) plus a determinism run; PASS/FAIL per scenario.
 - `node tools/army-render.ts [seed=1] [outDir]`: M7: top-down frame strips of four squad fights (hold, archers, flank, walls), no browser.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.
@@ -62,6 +63,8 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/sim/stores.ts` | M5: storage caps (keep + storehouses), adding to and taking from the shared stock, nearest store |
 | `src/sim/economy.ts` | M5: settling, dawn upkeep (food, firewood, tax, hunger, leaving), job assignment, the villager brain (work, build, haul, firewood); `finishAll` for scripted towns (read by range) |
 | `src/sim/bot.ts` | M5: the bot mayor (`botCommands`, every `BOT_EVERY` ticks) for the year runner and `botTown` |
+| `src/sim/forester.ts` | 6e: the forester's planting rules (`plantCircle`, `forestGround`, `plantProblem`, `pickPlantTile`, the cap via `standingIn`); planted trees are tree nodes with `i = -1` (`plantTree`, `plantSpot`, `treePos` in `nodes.ts`) |
+| `test/forester.test.ts`, `test/forestView.test.ts`, `tools/forester-preview.ts` | 6e: planting tests; the forest draws saplings, planted trees and stumps (no browser); software renders of the lodge and a planting town into `milestones/6e-shots/` |
 | `src/render/carts.ts` | M5: render-only handcarts behind villagers carrying 8 or more |
 | `tools/year-runner.ts` | M5: bot towns over seeds and years, raids off; writes `milestones/5-economy/curves.json` and `.svg` |
 | `test/economy.test.ts` | M5 economy tests |

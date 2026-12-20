@@ -15,12 +15,13 @@ import { footingSpan } from '../render/townView.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then T, O, B (M7), R, X. */
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
   farm: { code: 'Digit2', label: '2' },
   woodcutter: { code: 'Digit3', label: '3' },
+  forester: { code: 'KeyG', label: 'G' },
   quarry: { code: 'Digit4', label: '4' },
   mine: { code: 'Digit5', label: '5' },
   storehouse: { code: 'Digit6', label: '6' },

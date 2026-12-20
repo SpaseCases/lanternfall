@@ -21,6 +21,27 @@ export function treeSpot(i: number, v: Valley | null = null): { x: number; z: nu
   return { x, z, size: (0.6 + hash2(i, 704) * 0.5) * (0.8 + f * 0.5) };
 }
 
+/**
+ * 6e: where a tree node stands and its size: a land tree at its placement spot (`treeSpot(i)`),
+ * a planted one (i < 0) at a spot hashed from its tile (inside the tile, off its edges), sized as
+ * a land tree in middling woods. The one position helper for the sim and the renderer.
+ */
+export function treePos(n: ResourceNode, v: Valley | null = null): { x: number; z: number; size: number } {
+  return n.i >= 0 ? treeSpot(n.i, v) : plantSpot(n.t);
+}
+
+/** 6e: where a tree planted on tile t stands (hashed off the tile centre), and its size. */
+export function plantSpot(t: number): { x: number; z: number; size: number } {
+  const tx = t % GRID;
+  const tz = (t - tx) / GRID;
+  return { x: (tx + 0.25 + hash2(t, 711) * 0.5) * TILE, z: (tz + 0.25 + hash2(t, 712) * 0.5) * TILE, size: (0.6 + hash2(t, 714) * 0.5) * 1.05 };
+}
+
+/** Wood a grown tree holds, from its size. */
+export function treeWood(size: number): number {
+  return Math.round(NODES.treeWood[0] + NODES.treeWood[1] * size);
+}
+
 /** Hashed spots tried for trees (the renderer walks the same ones). */
 export const TREE_TRIES = NODES.trees * 40;
 
@@ -59,7 +80,7 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
   for (let i = 0; trees < NODES.trees && i < TREE_TRIES; i++) {
     const p = keptTree(v, i);
     if (!p) continue;
-    out.push({ kind: 'tree', t: tileIndex(tileOfMetres(p.x), tileOfMetres(p.z)), i, left: Math.round(NODES.treeWood[0] + NODES.treeWood[1] * p.size), grow: 0 });
+    out.push({ kind: 'tree', t: tileIndex(tileOfMetres(p.x), tileOfMetres(p.z)), i, left: treeWood(p.size), grow: 0 });
     trees++;
   }
   // Ore seams: centres picked from the seed round each ore region's heart.
@@ -157,6 +178,8 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
 
 interface NodeCache {
   rev: number;
+  /** Nodes when the tree map was built (6e: planting adds nodes, so a longer list rebuilds it). */
+  count: number;
   /** Per tile: the index of a live stone or ore deposit there, or -1. */
   deposit: Int32Array;
   /** Per tile: indices of the trees whose trunk stands there (live, stumps and cleared). */
@@ -168,8 +191,9 @@ function cacheOf(s: SimState): NodeCache {
   let c = caches.get(s);
   if (c && c.rev === s.nodeRev && c.deposit.length === GRID * GRID) return c;
   const deposit = new Int32Array(GRID * GRID).fill(-1);
-  const trees = c?.trees ?? new Map<number, number[]>();
-  if (!c) {
+  const rebuild = !c || c.count !== s.nodes.length;
+  const trees = rebuild ? new Map<number, number[]>() : c!.trees;
+  if (rebuild) {
     s.nodes.forEach((n, k) => {
       if (n.kind !== 'tree') return;
       const list = trees.get(n.t);
@@ -180,7 +204,7 @@ function cacheOf(s: SimState): NodeCache {
   s.nodes.forEach((n, k) => {
     if (n.kind !== 'tree' && n.left > 0) deposit[n.t] = k;
   });
-  c = { rev: s.nodeRev, deposit, trees };
+  c = { rev: s.nodeRev, count: s.nodes.length, deposit, trees };
   caches.set(s, c);
   return c;
 }
@@ -239,6 +263,7 @@ export function clearTrees(s: SimState, x: number, y: number, w: number, h: numb
         wood += n.left;
         n.left = 0;
         n.grow = -1;
+        if (n.sap) n.sap = false;
         hit = true;
       }
     }
@@ -253,7 +278,7 @@ export function clearUnder(s: SimState, b: Building): number {
   return clearTrees(s, b.x, b.y, size, size);
 }
 
-/** Stumps grow back into trees. Called once a tick; cheap (one pass a second). */
+/** Stumps grow back into trees, and saplings (6e) grow up. Called once a tick; cheap (one pass a second). */
 export function regrowTrees(s: SimState): void {
   if (s.tick % 30 !== 0) return;
   let changed = false;
@@ -261,12 +286,48 @@ export function regrowTrees(s: SimState): void {
     if (n.kind !== 'tree' || n.left > 0 || n.grow <= 0) continue;
     n.grow = Math.max(0, n.grow - 30);
     if (n.grow === 0) {
-      const { size } = treeSpot(n.i);
-      n.left = Math.round(NODES.treeWood[0] + NODES.treeWood[1] * size);
+      n.left = treeWood(treePos(n).size);
+      if (n.sap) n.sap = false;
       changed = true;
     }
   }
   if (changed) s.nodeRev++;
+}
+
+/** 6e: is a tree node on its tile now: standing, a stump growing back or a sapling (not cleared)? */
+export function treeStands(n: ResourceNode): boolean {
+  return n.kind === 'tree' && (n.left > 0 || n.grow > 0);
+}
+
+/** 6e: any tree (standing, stump or sapling) within `r` tiles (a square) of tile (x, y)? */
+export function treeNear(s: SimState, x: number, y: number, r: number): boolean {
+  for (let ty = y - r; ty <= y + r; ty++) {
+    for (let tx = x - r; tx <= x + r; tx++) {
+      if (!inGrid(tx, ty)) continue;
+      for (const k of treesOn(s, tileIndex(tx, ty))) if (treeStands(s.nodes[k]!)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 6e: plants a sapling on tile t (the caller checked the ground): it grows into a tree in
+ * FORESTER.growTicks. A planted tree cleared from this tile before is used again, so building
+ * and planting over and over doesn't grow the node list.
+ */
+export function plantTree(s: SimState, t: number, growTicks: number): number {
+  const old = treesOn(s, t).find((k) => s.nodes[k]!.i < 0 && s.nodes[k]!.grow < 0);
+  const n: ResourceNode = { kind: 'tree', t, i: -1, left: 0, grow: growTicks, sap: true };
+  let k: number;
+  if (old !== undefined) {
+    s.nodes[old] = n;
+    k = old;
+  } else {
+    k = s.nodes.length;
+    s.nodes.push(n);
+  }
+  s.nodeRev++;
+  return k;
 }
 
 /** Fells part of a tree: takes up to `amount` wood; a tree with none left becomes a stump. */
@@ -298,7 +359,7 @@ export function dig(s: SimState, b: Building, kind: 'stone' | 'ore', amount: num
 
 /** Metres from a point to tree `k`'s trunk. */
 export function treeDistance(k: number, s: SimState, x: number, z: number): number {
-  const p = treeSpot(s.nodes[k]!.i);
+  const p = treePos(s.nodes[k]!);
   return Math.sqrt((p.x - x) ** 2 + (p.z - z) ** 2);
 }
 

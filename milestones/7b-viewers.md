@@ -1,6 +1,6 @@
 # Milestone 7b: The viewers, and the shield (🖥 PC only)
 
-Planned 2026-12-16. Opus 5.5 high. Goal and done-when: `GAME_DESIGN.md` row 7b. Runs beside Duet's 6e, so don't touch `src/sim/` or `src/render/city/forest.ts`.
+Planned 2026-12-16. Opus 5.5 high. Goal and done-when: `GAME_DESIGN.md` row 7b. 6e is merged. Runs beside Duet's 7c (placing and walls), so don't touch `src/sim/`, `src/game/buildTool.ts`, `src/render/scene.ts`, `src/render/townView.ts` or `src/render/city/`, beyond the one export in `townProps.ts`.
 
 Fleshed out 2026-12-19 from a read of the code (nothing built or run yet). **Three sessions: A, B, C below.** Each ends green and committed, so stopping between them is safe.
 
@@ -50,7 +50,7 @@ Estimated with a copy of `elbowFor` and its default elbow direction. The game al
 ## Session A: the asset viewer and picture sheets
 **A1. A model list** (`src/dev/catalog.ts`, no DOM, so Node can use it too)
 - One entry per thing: `{ id, group, build() }`. Both the page and `asset-shot` read it.
-- Buildings from `MODELS` (27). Yard props from `townProps.ts` (its `MODELS` isn't exported: export it). Nature from the part functions in `nature.ts`, with crown and trunk put together as whole trees. Gear from `buildGear()`. People from `CAST` (18 files). The general's three weapon sets from `createViewModel()`.
+- Buildings from `MODELS` (every key; 6e added to it). Yard props from `townProps.ts` (its `MODELS` isn't exported: export it). Nature from the part functions in `nature.ts`, with crown and trunk put together as whole trees. Gear from `buildGear()`. People from `CAST` (18 files). The general's three weapon sets from `createViewModel()`.
 - `buildGear()` lives in `tools/` and needs a skeleton frame. If it won't load in the browser, show gear on a baked person there and alone in `asset-shot` only. Don't copy the gear code.
 - A test: every key of `MODELS`, every gear kind and every `CAST` name is in the list, so new models can't be forgotten.
 
