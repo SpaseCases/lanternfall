@@ -19,15 +19,22 @@ import { terrainHeight } from './terrain.ts';
 // ---------- models (each fits in a 2 m tile, built around the origin) ----------
 
 function woodpile(): Part[] {
-  // Split firewood stacked between two stakes, under a plank roof.
-  const p: Part[] = [box(-0.7, 0, 0, 0.08, 1.15, 0.08, C.TIMBER_L), box(0.7, 0, 0, 0.08, 1.15, 0.08, C.TIMBER_L)];
+  // Split firewood stacked between two stakes, under a plank roof. 7b (owner: "roof and wood
+  // spacing"): the logs nest in the grooves of the row below (6 and 5 a row, touching), the
+  // outer ones against the stakes, and the roof lies on a beam across the stake tops.
+  const R = 0.1;
+  const STEP = 0.195;
+  const STAKE = 2.5 * STEP + R + 0.04;
+  const p: Part[] = [box(-STAKE, 0, 0, 0.08, 1.15, 0.08, C.TIMBER_L), box(STAKE, 0, 0, 0.08, 1.15, 0.08, C.TIMBER_L)];
   const r = rng(5);
   for (let row = 0; row < 5; row++) {
-    for (let i = 0; i < 4; i++) {
-      p.push({ ...log(-0.5 + i * 0.33 + (row % 2) * 0.1, row * 0.18, 0, 0.085, 0.6, shade(C.LOG, 0.85 + r() * 0.3), Math.PI / 2, 5) });
+    const n = row % 2 ? 5 : 6;
+    for (let i = 0; i < n; i++) {
+      p.push(log(-((n - 1) / 2) * STEP + i * STEP, row * 0.17, 0, R, 0.6, shade(C.LOG, 0.85 + r() * 0.3), Math.PI / 2, 5));
     }
   }
-  p.push({ s: 'box', x: 0, y: 1.15 - 0.45, z: 0.05, w: 0.9, h: 0.05, d: 0.75, c: C.TIMBER, rx: 0.18 } as Part);
+  p.push(box(0, 1.15, 0, 2 * STAKE + 0.12, 0.08, 0.1, C.TIMBER));
+  p.push({ s: 'box', x: 0, y: 1.23, z: 0, w: 2 * STAKE + 0.3, h: 0.04, d: 0.8, c: shade(C.TIMBER, 0.85), rx: 0.1 } as Part);
   return p;
 }
 
@@ -65,8 +72,15 @@ function cart(): Part[] {
   const wheel = (z: number): Part => ({ s: 'cyl', x: -0.1, y: 0, z, w: 0.82, h: 0.08, d: 0.82, c: 0x4e3826, n: 10, rx: Math.PI / 2 });
   const p: Part[] = [wheel(-0.58), wheel(0.58), log(-0.1, 0.36, 0, 0.04, 1.2, C.IRON, Math.PI / 2, 5)];
   p.push(box(0, 0.42, 0, 1.3, 0.1, 1.0, 0x7a5a3a), box(0, 0.52, 0.48, 1.3, 0.25, 0.05, 0x6e5034), box(0, 0.52, -0.48, 1.3, 0.25, 0.05, 0x6e5034), box(-0.63, 0.52, 0, 0.05, 0.25, 1.0, 0x6e5034));
-  // Shafts resting on the ground ahead.
-  for (const z of [-0.36, 0.36]) p.push({ s: 'box', x: 0.95, y: 0.24 - 0.035, z, w: 0.95, h: 0.07, d: 0.07, c: C.TIMBER_L, rz: -0.42 } as Part);
+  // 7b (owner: "the cart hands"): the shafts run under the bed as its rails and slope from the
+  // bed's front down to the ground ahead, with a crossbar to pull by. (A part tipped past 0.1
+  // rad sits at y + w / 2, so y is the slope's middle minus half its length.)
+  const SLOPE = Math.atan2(0.35, 0.9);
+  for (const z of [-0.36, 0.36]) {
+    p.push(box(0.05, 0.35, z, 1.2, 0.07, 0.07, C.TIMBER_L));
+    p.push({ s: 'box', x: 1.1, y: 0.21 - 0.5, z, w: 1.0, h: 0.07, d: 0.07, c: C.TIMBER_L, rz: -SLOPE } as Part);
+  }
+  p.push(box(1.5, 0, 0, 0.07, 0.07, 0.84, C.TIMBER_L));
   p.push(blob(-0.25, 0.5, -0.2, 0.42, 0.34, 0.36, 0xc8b48a), blob(0.1, 0.5, 0.15, 0.4, 0.32, 0.36, 0xbfa87c), ...at(barrel(0, 0, 0.5), 0.35, -0.2).map((q) => ({ ...q, y: q.y + 0.5 })));
   return p;
 }
@@ -91,17 +105,22 @@ function goods(): Part[] {
 }
 
 function logPile(): Part[] {
-  // Felled trunks stacked 3-2-1 between stakes, and a chopping block.
+  // Felled trunks stacked 3-2-1 between stakes, and a chopping block. 7b (owner: "the end of
+  // the logs"): the cut ends stand on both ends of each log, just proud of it (they lay flat on
+  // the ground before), the rows nest in the grooves below, and the stakes hold the bottom row.
   const p: Part[] = [];
   const r = rng(7);
   let y = 0;
   for (const [n, off] of [[3, 0], [2, 0.21], [1, 0.42]] as const) {
-    for (let i = 0; i < n; i++) p.push(log(0, y, -0.42 + off + i * 0.42, 0.2, 1.7, shade(C.LOG, 0.85 + r() * 0.25), 0, 8));
-    for (let i = 0; i < n; i++) p.push(cyl(0.86, y + 0.02, -0.42 + off + i * 0.42, 0.17, 0.02, C.LOG_END, 7));
-    y += 0.36;
+    for (let i = 0; i < n; i++) {
+      const z = -0.42 + off + i * 0.42;
+      p.push(log(0, y, z, 0.2, 1.7, shade(C.LOG, 0.85 + r() * 0.25), 0, 8));
+      for (const x of [-0.86, 0.86]) p.push(log(x, y + 0.03, z, 0.17, 0.03, C.LOG_END, 0, 8));
+    }
+    y += 0.335;
   }
-  p.push(box(-0.6, 0, -0.75, 0.08, 0.9, 0.08, C.TIMBER_L), box(-0.6, 0, 0.75, 0.08, 0.9, 0.08, C.TIMBER_L));
-  p.push(cyl(-0.9, 0, 0.55, 0.22, 0.4, 0x5a4330, 7), cyl(-0.9, 0.4, 0.55, 0.2, 0.02, C.LOG_END, 7));
+  for (const x of [-0.6, 0.6]) p.push(box(x, 0, -0.665, 0.08, 0.9, 0.08, C.TIMBER_L), box(x, 0, 0.665, 0.08, 0.9, 0.08, C.TIMBER_L));
+  p.push(cyl(-1.1, 0, 0.5, 0.22, 0.4, 0x5a4330, 7), cyl(-1.1, 0.4, 0.5, 0.2, 0.02, C.LOG_END, 7)); // clear of the log ends
   return p;
 }
 
