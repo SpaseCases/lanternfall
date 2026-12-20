@@ -107,7 +107,11 @@ export function stones(r: () => number, x0: number, x1: number, y0: number, y1: 
     const h = 0.2 + r() * 0.12;
     const x = x0 + w / 2 + r() * Math.max(0, x1 - x0 - w);
     const y = y0 + r() * Math.max(0, y1 - y0 - h);
-    out.push(box(x, y, z + face * 0.02, w, h, 0.06, shade(base, 0.85 + r() * 0.3)));
+    // 7b: each stone a little deeper than the last (both faces move), so overlapping stones
+    // never share a face plane (they flickered against each other); stones that fill the band's
+    // height would share their top and bottom, so those step by 3 mm too.
+    const k = i % 7;
+    out.push(box(x, y + 0.003 * k, z + face * (0.02 + 0.004 * k), w, h, 0.06 + 0.006 * k, shade(base, 0.85 + r() * 0.3)));
   }
   return out;
 }

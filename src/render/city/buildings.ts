@@ -572,21 +572,21 @@ function house(o: HouseOpts): Model {
   const storey = (y0: number, y1: number, w: number, d: number, upper: boolean): void => {
     const h = y1 - y0;
     const rail = y0 + Math.min(0.92, h * 0.47);
-    p.push(box(0, y0, 0, w, h, d, o.plaster));
+    p.push(box(0, y0 + 0.02, 0, w, h - 0.04, d, o.plaster)); // 7b: off the frame's end faces
     p.push(box(0, y0, 0, w + 0.06, 0.14, d + 0.06, T)); // sole plate
     p.push(box(0, y1 - 0.13, 0, w + 0.07, 0.14, d + 0.07, T)); // wall plate
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(box(sx * (w / 2 - 0.05), y0, sz * (d / 2 - 0.05), 0.17, h, 0.17, T));
     // Front and back (z faces): mid rail, two studs, and braces in the upper panels.
     for (const sz of [-1, 1]) {
       const z = sz * (d / 2 + 0.015);
-      p.push(box(0, rail, z, w, 0.1, 0.05, T));
+      p.push(box(0, rail, z, w - 0.02, 0.1, 0.05, T)); // ends inside the corner posts
       for (const x of [-0.22, 1.05]) p.push(box(sz * x, y0, z, 0.11, h, 0.05, T));
       for (const sx of [-1, 1]) p.push(brace(sx * (w / 2 - 0.12), rail + 0.08, sx * (w / 2 - 0.58), y1 - 0.12, z, T));
       if (upper) p.push(brace(-0.2, rail + 0.08, 0.3, y1 - 0.12, z, T), brace(0.8, rail + 0.08, 0.3, y1 - 0.12, z, T));
     }
     // Ends (x faces): a centre post, the rail, and a St Andrew's cross in the plain end's lower panel.
     for (const sx of [-1, 1]) {
-      const parts: Part[] = [box(0, rail, 0, d, 0.1, 0.05, T), box(0, y0, 0, 0.11, h, 0.05, T)];
+      const parts: Part[] = [box(0, rail, 0, d - 0.02, 0.1, 0.05, T), box(0, y0, 0, 0.11, h, 0.05, T)];
       if (sx < 0 || upper) parts.push(brace(-d / 2 + 0.12, y0 + 0.12, -0.08, rail, 0, T), brace(d / 2 - 0.12, y0 + 0.12, 0.08, rail, 0, T));
       parts.push(brace(-d / 2 + 0.12, rail + 0.08, -0.1, y1 - 0.12, 0, T), brace(d / 2 - 0.12, rail + 0.08, 0.1, y1 - 0.12, 0, T));
       p.push(...at(parts.map((q) => ({ ...q, z: q.z + w / 2 + 0.015 })), 0, 0, (sx * Math.PI) / 2));
@@ -604,7 +604,7 @@ function house(o: HouseOpts): Model {
   const hw = W / 2;
   const hd = D / 2;
   // Door: a planked leaf in a frame with a lintel, iron hinges, and a worn step.
-  p.push(box(0.55, BASE, hd + 0.01, 0.76, 1.4, 0.1, C.DOOR));
+  p.push(box(0.55, BASE + 0.03, hd + 0.01, 0.76, 1.37, 0.1, C.DOOR));
   for (const x of [0.37, 0.55, 0.73]) p.push(box(x, BASE + 0.04, hd + 0.065, 0.02, 1.3, 0.01, shade(C.DOOR, 0.7)));
   for (const y of [0.75, 1.5]) p.push(box(0.5, y, hd + 0.07, 0.5, 0.05, 0.01, C.IRON));
   for (const x of [0.12, 0.98]) p.push(box(x, BASE, hd + 0.03, 0.12, 1.5, 0.08, T));
@@ -646,19 +646,24 @@ function house(o: HouseOpts): Model {
   const n = thatch ? 3 : 6;
   const step = thatch ? 0.09 : 0.04;
   const c0 = thatch ? C.THATCH : C.TILE;
+  // 7b: every course's slope works out to the same plane (the step only widens it), so they
+  // flickered against each other. Each course sits LIFT higher than the one below it, so the
+  // upper ones lie on top and their lower edges show as steps; the ridge rises with them.
+  const LIFT = thatch ? 0.035 : 0.015;
+  const ridgeUp = (n - 1) * LIFT;
   for (let k = 0; k < n; k++) {
     const f = k / n;
-    p.push(roof(0, top - 0.04 + f * rh, 0, rw + (thatch ? 0.06 : 0), rh * (1 - f) + step * (rh / rd) * 2, rd * (1 - f) + step * 2, shade(c0, k % 2 ? 0.92 : 1.0 + r() * 0.04)));
+    p.push(roof(0, top - 0.04 + f * rh + k * LIFT, 0, rw + (thatch ? 0.06 : 0) + k * 0.03, rh * (1 - f) + step * (rh / rd) * 2, rd * (1 - f) + step * 2, shade(c0, k % 2 ? 0.92 : 1.0 + r() * 0.04)));
   }
-  if (thatch) p.push(roof(0, top + rh - 0.42, 0, rw + 0.1, 0.5, 0.9, C.THATCH_D), roof(0, top - 0.1, 0, rw + 0.1, 0.22, rd + 0.16, C.THATCH_D));
-  else p.push(roof(0, top + rh - 0.24, 0, rw + 0.04, 0.32, 0.44, C.TILE_D), box(0, top - 0.08, 0, rw, 0.08, rd, C.TILE_D));
+  if (thatch) p.push(roof(0, top + rh - 0.42 + ridgeUp, 0, rw + 0.1, 0.5, 0.9, C.THATCH_D), roof(0, top - 0.1, 0, rw + 0.1, 0.22, rd + 0.16, C.THATCH_D));
+  else p.push(roof(0, top + rh - 0.24 + ridgeUp, 0, rw + 0.04, 0.32, 0.44, C.TILE_D), box(0, top - 0.11, 0, rw - 0.02, 0.08, rd, C.TILE_D));
   for (const sx of [-1, 1]) {
     // The gable: plaster set in under the verge, with a king post, collar and two braces.
     const gx = sx * (rw / 2 + (thatch ? 0.05 : 0.02));
     const gh = rh * 0.74;
     const gd = rd * 0.74;
     p.push(roof(gx, top - 0.02, 0, 0.03, gh, gd, o.plaster));
-    const g: Part[] = [box(0, top - 0.02, 0, 0.1, gh - 0.12, 0.04, T), box(0, top + gh * 0.36, 0, gd * 0.62, 0.09, 0.04, T), brace(-gd * 0.42, top + 0.04, -0.06, top + gh * 0.34, 0, T), brace(gd * 0.42, top + 0.04, 0.06, top + gh * 0.34, 0, T)];
+    const g: Part[] = [box(0, top, 0, 0.1, gh - 0.14, 0.04, T), box(0, top + gh * 0.36, 0, gd * 0.62, 0.09, 0.04, T), brace(-gd * 0.42, top + 0.04, -0.06, top + gh * 0.34, 0, T), brace(gd * 0.42, top + 0.04, 0.06, top + gh * 0.34, 0, T)];
     p.push(...at(g.map((q) => ({ ...q, z: q.z + Math.abs(gx) + 0.03 })), 0, 0, (sx * Math.PI) / 2));
   }
   // Stone chimney with a cap and a pot, through the back slope.
@@ -669,7 +674,7 @@ function house(o: HouseOpts): Model {
   if (o.extra === 'outshot') {
     // A lean-to along the back, its roof a single slope from under the eaves. (A tilted
     // part is centred at y + w/2; rx > 0 drops its +z edge.)
-    p.push(box(-0.35, BASE, -hd - 0.35, 1.9, 1.15, 0.7, o.plaster), box(-0.35, BASE, -hd - 0.35, 1.94, 0.12, 0.74, T));
+    p.push(box(-0.35, BASE + 0.02, -hd - 0.35, 1.9, 1.11, 0.7, o.plaster), box(-0.35, BASE, -hd - 0.35, 1.94, 0.12, 0.74, T));
     for (const x of [-1.27, 0.57]) p.push(box(x, BASE, -hd - 0.66, 0.13, 1.15, 0.13, T));
     p.push({ s: 'box', x: -0.35, y: BASE + 1.45 - 1.05, z: -hd - 0.4, w: 2.1, h: 0.08, d: 1.02, c: thatch ? C.THATCH_D : C.TILE, rx: -0.6 } as Part);
   } else if (o.extra === 'pentice') {
@@ -682,15 +687,15 @@ function house(o: HouseOpts): Model {
     // A dormer on the front slope with its own little gable.
     const dz = rd / 2 * 0.42;
     const dy = top + rh * 0.4;
-    p.push(box(-0.7, dy - 0.3, dz, 0.9, 0.85, 0.7, o.plaster), box(-0.7, dy - 0.3, dz + 0.36, 0.96, 0.85, 0.06, T));
-    p.push(box(-0.7, dy - 0.05, dz + 0.4, 0.44, 0.44, 0.04, C.WINDOW), box(-0.7, dy - 0.05, dz + 0.42, 0.04, 0.44, 0.02, T));
+    p.push(box(-0.7, dy - 0.3, dz, 0.9, 0.85, 0.7, o.plaster), box(-0.7, dy - 0.31, dz + 0.36, 0.96, 0.87, 0.06, T));
+    p.push(box(-0.7, dy - 0.05, dz + 0.4, 0.44, 0.44, 0.04, C.WINDOW), box(-0.7, dy - 0.04, dz + 0.42, 0.04, 0.42, 0.02, T));
     p.push(roof(-0.7, dy + 0.55, dz - 0.05, 1.18, 0.55, 1.05, C.TILE, Math.PI / 2));
   }
   // Yard, inside the 4 × 4 footprint.
   if (o.yard === 'barrels') p.push(...barrel(-1.65, 1.62), ...barrel(-1.15, 1.7, 0.55), ...crate(1.62, 1.6, 0.45, 0.4));
   else if (o.yard === 'garden') {
     p.push(...fence(-1.85, -0.25, 1.85), ...at(fence(1.35, 1.85, 0), -1.85, 0, -Math.PI / 2));
-    for (let i = 0; i < 4; i++) p.push(blob(-1.55 + i * 0.36, 0, 1.6, 0.3, 0.3 + r() * 0.12, 0.3, shade(0x5e8a3c, 0.85 + r() * 0.3)));
+    for (let i = 0; i < 4; i++) p.push(blob(-1.55 + i * 0.36, -0.04, 1.6, 0.3, 0.3 + r() * 0.12, 0.3, shade(0x5e8a3c, 0.85 + r() * 0.3)));
   } else {
     // Woodpile against the left end, end grain out, under a plank lean-to.
     for (let row = 0; row < 3; row++) for (let i = 0; i < 7; i++) p.push(log(-hw - 0.3, row * 0.19, -0.6 + i * 0.19 + (row % 2) * 0.09, 0.095, 0.36, shade(C.LOG, 0.9 + r() * 0.25), 0, 6));
@@ -802,20 +807,56 @@ function quarry(): Model {
 
 // ---------- M5: the economy's buildings and building sites ----------
 
-/** A storehouse (2x2): stone ground floor, timber loft with a hoist beam, crates and sacks at the door. */
+/**
+ * A storehouse (2x2): stone ground floor, timber loft with a hoist beam, crates and sacks at the
+ * door. 7b (owner: "the rope in the wrong spot and the other sides remarkably bare"): the hoist
+ * beam sits over the loft door and the rope hangs from its tip with a sack; stones, frame and
+ * windows go round all four faces.
+ */
 function storehouse(): Model {
   const r = rng(21);
   const p: Part[] = [];
   const w = 3.2;
   const d = 2.8;
-  p.push(box(0, 0, -0.1, w, 1.5, d, C.STONE_L), ...stones(r, -w / 2, w / 2, 0.1, 1.3, -0.1 + d / 2, C.STONE_L, 6));
-  p.push(box(0, 1.5, -0.1, w + 0.1, 1.15, d + 0.1, C.PLASTER));
-  for (const x of [-w / 2, -w / 6, w / 6, w / 2]) p.push(box(x, 1.5, -0.1 + d / 2 + 0.06, 0.12, 1.15, 0.05, C.TIMBER));
-  p.push(box(0, 2.0, -0.1 + d / 2 + 0.07, w, 0.1, 0.05, C.TIMBER));
-  p.push(roof(0, 2.65, -0.1, w + 0.5, 1.2, d + 0.6, C.TILE), roof(0, 3.8, -0.1, w + 0.52, 0.08, 0.3, C.TILE_D));
-  // Big double doors, a loft door and a hoist beam with a rope.
-  p.push(box(0, 0, -0.1 + d / 2 + 0.03, 1.3, 1.35, 0.06, C.DOOR), box(0, 0.65, -0.1 + d / 2 + 0.07, 0.05, 1.3, 0.03, C.TIMBER));
-  p.push(box(0, 1.75, -0.1 + d / 2 + 0.08, 0.7, 0.75, 0.04, C.DOOR), box(0, 2.85, 1.0 + d / 2 - 0.9, 0.12, 0.12, 1.0, C.TIMBER), box(0, 2.0, 1.4, 0.03, 0.85, 0.03, C.ROPE));
+  const z0 = -0.1;
+  const fz = z0 + d / 2;
+  p.push(box(0, 0, z0, w, 1.5, d, C.STONE_L));
+  for (const ry of [0, Math.PI]) p.push(...at(stones(r, -w / 2, w / 2, 0.1, 1.3, d / 2, C.STONE_L, 6), 0, z0, ry));
+  for (const ry of [Math.PI / 2, -Math.PI / 2]) p.push(...at(stones(r, -d / 2, d / 2, 0.1, 1.3, w / 2, C.STONE_L, 5), 0, z0, ry));
+  p.push(box(0, 1.5, z0, w + 0.1, 1.15, d + 0.1, C.PLASTER));
+  /** One face of the loft's frame in its own frame (x along the face, z out of it), then turned on. */
+  const face = (len: number, out: number, posts: number[], ry: number, extra: Part[]): void => {
+    const q: Part[] = [box(0, 2.0, out + 0.01, len, 0.1, 0.05, C.TIMBER), ...extra];
+    for (const x of posts) q.push(box(x, 1.52, out, 0.12, 1.1, 0.05, C.TIMBER));
+    p.push(...at(q, 0, z0, ry));
+  };
+  /** A small shuttered window in the loft, and a barred slit in the stone floor. */
+  const loftWin = (x: number, out: number): Part[] => [
+    box(x, 2.15, out + 0.02, 0.5, 0.4, 0.04, 0x2a2420),
+    box(x - 0.33, 2.15, out + 0.03, 0.15, 0.4, 0.04, C.DOOR),
+    box(x + 0.33, 2.15, out + 0.03, 0.15, 0.4, 0.04, C.DOOR),
+    box(x, 2.1, out + 0.06, 0.9, 0.05, 0.1, C.TIMBER),
+  ];
+  // The slit stands proud of the random stones (their faces reach 9 cm) in a cut surround.
+  const slit = (x: number, out: number): Part[] => [
+    box(x, 0.5, out + 0.05, 0.3, 0.7, 0.11, shade(C.STONE_L, 1.08)),
+    box(x, 0.6, out + 0.065, 0.12, 0.5, 0.1, 0x2a2420),
+    box(x, 0.61, out + 0.12, 0.03, 0.48, 0.02, C.IRON),
+  ];
+  const fp = [-w / 2, -w / 6, w / 6, w / 2];
+  face(w, d / 2 + 0.06, fp, 0, []);
+  face(w, d / 2 + 0.06, fp, Math.PI, [...loftWin(-0.75, d / 2 + 0.06), ...slit(0.8, d / 2), ...slit(-0.8, d / 2)]);
+  for (const sx of [-1, 1]) {
+    const extra = [...loftWin(0, w / 2 + 0.06), ...slit(sx * 0.7, w / 2)];
+    // Braces either side of the window, from the posts down to the rail.
+    extra.push(brace(-d / 2 + 0.1, 2.1, -0.5, 2.6, w / 2 + 0.07, C.TIMBER), brace(d / 2 - 0.1, 2.1, 0.5, 2.6, w / 2 + 0.07, C.TIMBER));
+    face(d, w / 2 + 0.06, [-d / 2 + 0.06, d / 2 - 0.06], (sx * Math.PI) / 2, extra);
+  }
+  p.push(roof(0, 2.65, z0, w + 0.5, 1.2, d + 0.6, C.TILE), roof(0, 3.8, z0, w + 0.52, 0.08, 0.3, C.TILE_D));
+  // Big double doors, a loft door, the hoist beam over it and the rope from the beam's tip.
+  p.push(box(0, 0, fz + 0.05, 1.3, 1.35, 0.1, C.DOOR), box(0, 0.02, fz + 0.11, 0.05, 1.3, 0.03, C.TIMBER));
+  p.push(box(0, 1.75, fz + 0.08, 0.7, 0.72, 0.04, C.DOOR), box(0, 2.52, fz + 0.3, 0.12, 0.12, 0.8, C.TIMBER));
+  p.push(box(0, 1.5, fz + 0.62, 0.03, 1.02, 0.03, C.ROPE), blob(0, 1.18, fz + 0.62, 0.28, 0.38, 0.24, 0xc7b48a));
   p.push(...crate(-1.25, 1.55, 0.5, 0.2), ...crate(-1.3, 1.55, 0.42, -0.3, 0.5), ...barrel(1.3, 1.55), ...barrel(1.0, 1.75, 0.55));
   for (let i = 0; i < 3; i++) p.push(blob(0.6 + i * 0.28, 0, 1.75 + (i % 2) * 0.1, 0.32, 0.36, 0.26, shade(0xc7b48a, 0.9 + r() * 0.15)));
   return { parts: p };
