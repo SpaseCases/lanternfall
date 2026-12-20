@@ -169,3 +169,16 @@ Stop at the end of a session (A, B or C), write what's left here, and start the 
 ### Left for sessions B and C
 Unchanged from the plan above. Shield not touched.
 
+
+### Owner's model notes after looking in the viewer (2026-12-20): session B2
+The owner asked for these fixes in one new session, **with session B (the socket viewer) folded in**: fixes first, then B as planned above. Their words, sorted:
+- `fp:bow`: "The arrow should be on the right side of the bow."
+- `fp:sword` (and check `gear:sword`): "the sword is paper thin."
+- `storehouse`: "has the rope in the wrong spot and the other sides of it are remarkably bare."
+- Houses (`houseA`–`D`): "the roof of some of the houses have clipping issues" (asset-shot's same-plane roof courses, above).
+- `barracks`: "some clipping and weird stuff on the targets ... along with an issue with the flag pole placement."
+- `prop:woodpile`: "issues with the woodpile prop roof and wood spacing."
+- `prop:cart`: "issues with the placement of the cart hands" (the handles).
+- `prop:logPile`: "issues with the end of the logs."
+
+Start: merge `origin/main` (7c, merged as PR #12: it changed `buildings.ts`, `townProps.ts`, `ground.ts`) into `plan-7b` first, since the building models moved on. 7c is done, so `buildings.ts` and `townProps.ts` are free; check `GAME_DESIGN.md` and GitHub for what Duet builds now (7e moves trees and land, not buildings) before touching `src/render/city/`. Each fix: `asset-shot <id>` before and after (its checks at zero for that model, or each one left explained), one look in the viewer. The bow and sword live in `viewModel.ts`: rerun `test/viewModel.test.ts` and the weapon sheets, and note the sheet change, since B's "identical sheets" baseline is from before these fixes (re-take it after them).
