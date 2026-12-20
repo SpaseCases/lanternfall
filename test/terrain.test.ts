@@ -142,12 +142,22 @@ test('6d: the drawn land is the same every run', () => {
   assert.deepEqual(a, b);
 });
 
-import { rimCheck } from '../tools/rim-check.ts';
+import { cameraCheck, rimCheck } from '../tools/rim-check.ts';
+import { TERRAIN_REACH } from '../src/sim/land.ts';
 
 test('7e: mountains close the valley all round: no sight line from eye level or 60 m clears the rim', () => {
   for (const seed of [1, 2]) {
     const r = rimCheck(seed, 48);
     assert.equal(r['1.7 m'], 0, `seed ${seed} eye level`);
     assert.equal(r['60 m'], 0, `seed ${seed} at 60 m`);
+    assert.ok(r.passCount! >= 2 && r.passCount! <= 3, `seed ${seed}: 2 or 3 passes`);
+    assert.equal(r.passes, 0, `seed ${seed}: nothing seen through a pass`);
+  }
+});
+
+test('7e: zoomed all the way out, the overhead camera never looks past the drawn land', () => {
+  for (const seed of [1, 3]) {
+    const r = cameraCheck(seed);
+    assert.ok(r.far <= TERRAIN_REACH, `seed ${seed}: ${r.far} m past the edge (${r.at})`);
   }
 });

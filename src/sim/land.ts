@@ -16,7 +16,8 @@ export const FLAT_Y = -0.03;
 /** Hills start this far (m) past the valley edge at the least; the foot line wanders 6–12 m. */
 export const FLAT_BAND = 6;
 /** How far (m) the terrain mesh reaches past the valley edge. */
-export const TERRAIN_REACH = 640;
+/** How far past the valley's edge the land is drawn (m). 7e: 640 → 480 once the ring moved in (owner: "Pull"); the overhead camera never looks past it (`minPitchFor`, `panInsetFor` in `src/game/cameraLimits.ts`). */
+export const TERRAIN_REACH = 480;
 
 // ---------- noise ----------
 
@@ -408,19 +409,20 @@ function edgeMountainOf(edgeH: number, d: number): number {
 }
 /**
  * 7e (owner: "I don't like how it's flat for miles, contain it"): a ring of peaks round the
- * valley. Past the edge the ground climbs to a crest about RING_CREST m out (it wanders): a ridge
+ * valley. Past the edge the ground climbs to a crest about RING_CREST m out (it wanders; 230 m
+ * at first, pulled in to 120 at the owner's word "Pull"): a ridge
  * 90–140 m high with sharp peaks up to RING_PEAK m more along it, then sinks only a little and
  * stays high to the end of the terrain, so no spot in the valley sees open land beyond. Where a
  * river leaves the valley it runs out through a gorge that bends away and closes behind the crest,
  * so even down the gorge the view ends on a mountain side.
  */
-const RING_CREST = 230;
+const RING_CREST = 120;
 const RING_LOW = 90;
 const RING_HIGH = 140;
 const RING_PEAK = 80;
 /** The lower part of the ring (m) keeps its woods; above it is bare rock (edgeMountain). */
 const RING_WOODS = 55;
-interface Gorge {
+export interface Gorge {
   ex: number;
   ez: number;
   nx: number;
@@ -446,6 +448,73 @@ function riverGorges(v: Valley): Gorge[] {
   }
   return gorges;
 }
+/**
+ * 7e (owner: "I like the mountain pass ideas but make it so you can't go out that direction"):
+ * two or three passes notched into the ring, where the edge of the valley is low, away from the
+ * river's gorges and each other. Each is a saddle a third of the ring's height, choked with a
+ * rockfall, that closes again behind the crest, so you see a way out but never through it. Render
+ * only: the sim's ground ends at the valley's edge, so nobody can walk out there anyway (raids
+ * coming in through the passes is M8's).
+ */
+export type Pass = Gorge;
+let passesFor: Valley | null = null;
+let passes: Pass[] = [];
+export function ringPasses(v: Valley): Pass[] {
+  if (passesFor === v) return passes;
+  passesFor = v;
+  passes = [];
+  const w = v.w;
+  const span = w * TILE;
+  const want = hash2(v.seed, 4501) < 0.5 ? 2 : 3;
+  const mouths = riverGorges(v);
+  const cands: Array<Pass & { score: number }> = [];
+  for (let k = 0; k < 240; k++) {
+    const side = Math.floor(hash2(v.seed, 4510 + k) * 4);
+    const along = (0.14 + 0.72 * hash2(v.seed, 4760 + k)) * span;
+    const [ex, ez, nx, nz] = side === 0 ? [along, 0, 0, -1] : side === 1 ? [span, along, 1, 0] : side === 2 ? [along, span, 0, 1] : [0, along, -1, 0];
+    // The edge's own height there, a little inside: a pass is where the valley's rim is low.
+    let edgeH = 0;
+    for (let o = -12; o <= 12; o += 6) {
+      const tx = Math.min(w - 1, Math.max(0, Math.floor((ex - nx * 3 + (nz ? o : 0)) / TILE)));
+      const ty = Math.min(w - 1, Math.max(0, Math.floor((ez - nz * 3 + (nx ? o : 0)) / TILE)));
+      edgeH = Math.max(edgeH, v.height[ty * w + tx]!);
+    }
+    if (mouths.some((g) => (g.ex - ex) * (g.ex - ex) + (g.ez - ez) * (g.ez - ez) < 170 * 170)) continue;
+    cands.push({ ex, ez, nx, nz, bend: 0, score: edgeH + hash2(v.seed, 4990 + k) * 2 });
+  }
+  cands.sort((a, b) => a.score - b.score);
+  for (const c of cands) {
+    if (passes.length >= want) break;
+    if (passes.some((p) => (p.ex - c.ex) * (p.ex - c.ex) + (p.ez - c.ez) * (p.ez - c.ez) < 300 * 300)) continue;
+    passes.push({ ex: c.ex, ez: c.ez, nx: c.nx, nz: c.nz, bend: 0 });
+  }
+  return passes;
+}
+/** How much of a pass notch is at x, z (0..1), how far along it is (m past the edge) and the rockfall's height (m). */
+function passAt(v: Valley, x: number, z: number, cd: number): { cut: number; rubble: number } {
+  let cut = 0;
+  let rubble = 0;
+  for (const p of ringPasses(v)) {
+    const along = (x - p.ex) * p.nx + (z - p.ez) * p.nz;
+    if (along < -10) continue;
+    const across = Math.abs((x - p.ex) * -p.nz + (z - p.ez) * p.nx);
+    const half = 34 + 0.08 * along;
+    const width = 1 - smooth(half, half + 55, across);
+    if (width <= 0) continue;
+    // Deep at the crest, closing again past it, so the view through ends on a mountain side.
+    const c = 0.75 * width * smooth(-10, 50, along) * (1 - smooth(cd + 30, cd + 150, along));
+    cut = Math.max(cut, c);
+    // The rockfall: a heap of broken rock across the saddle, highest just behind the crest.
+    const heap = 1 - smooth(18, 42, Math.abs(along - cd - 6));
+    const lumps = 0.6 + 0.4 * eroded(x * 1.7, z * 1.7, 18, 3, 4521);
+    rubble = Math.max(rubble, 20 * width * width * heap * lumps);
+  }
+  return { cut, rubble };
+}
+/** How far past the edge the ring's crest stands at x, z (m): it wanders ±40 m. */
+function crestAt(x: number, z: number): number {
+  return RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 80;
+}
 /** The ring's ridge height (m) at x, z, before its peaks: the snow starts a little under it. */
 function ringRidge(x: number, z: number): number {
   return RING_LOW + (RING_HIGH - RING_LOW) * valueNoise(x / 210, z / 210, 4403);
@@ -458,13 +527,15 @@ export function ringSnowLine(x: number, z: number): number {
 export function ringHeight(x: number, z: number, d: number): number {
   if (!valley || d <= 0) return 0;
   // The crest's distance and height wander slowly round the valley; sharp peaks along the ridge.
-  const cd = RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 80;
+  const cd = crestAt(x, z);
   const rise = d < cd ? smooth(0, cd, d) : 1 - 0.4 * smooth(cd, cd + 300, d);
   const r1 = 1 - Math.abs(2 * valueNoise(x / 95, z / 95, 4405) - 1);
   const r2 = 1 - Math.abs(2 * valueNoise(x / 38, z / 38, 4407) - 1);
   const peaks = RING_PEAK * (r1 * r1 * r1 * 0.75 + r2 * r2 * 0.25);
   const knobs = (eroded(x + 97, z - 41, 55, 4, 4409) * 0.5 + 0.5) * 14;
   let h = ringRidge(x, z) * rise + peaks * rise * rise + knobs * rise;
+  const pass = passAt(valley, x, z, cd);
+  h = h * (1 - pass.cut) + pass.rubble;
   for (const g of riverGorges(valley)) {
     const along = (x - g.ex) * g.nx + (z - g.ez) * g.nz;
     if (along < -20) continue;
@@ -473,7 +544,7 @@ export function ringHeight(x: number, z: number, d: number): number {
     const across = (x - g.ex) * -g.nz + (z - g.ez) * g.nx - g.bend * 0.0035 * a * a;
     const half = 18 + 0.12 * a;
     // Open (0.12 of the ring) in its bed; it closes up again past the crest, out of sight round its bend.
-    const cut = 0.88 * (1 - smooth(half, half + 45, Math.abs(across))) * (1 - smooth(240, 340, a));
+    const cut = 0.88 * (1 - smooth(half, half + 45, Math.abs(across))) * (1 - smooth(150, 250, a));
     h *= 1 - cut;
   }
   return h;
@@ -483,7 +554,9 @@ export function ringHeight(x: number, z: number, d: number): number {
 export function edgeMountain(x: number, z: number): number {
   const s = landSurface();
   const d = edgeDistance(x, z);
-  return s && d > 0 ? edgeMountainOf(surfaceAt(s, x, z), d) + Math.max(0, ringHeight(x, z, d) - RING_WOODS) : 0;
+  if (!s || d <= 0) return 0;
+  const cd = crestAt(x, z);
+  return edgeMountainOf(surfaceAt(s, x, z), d) + Math.max(0, ringHeight(x, z, d) - RING_WOODS) + passAt(valley!, x, z, cd).rubble * 2;
 }
 
 /** Ground height (m) at world x, z: the valley's relief, and the hills rising beyond its edge. */
@@ -553,7 +626,7 @@ export function meadowDry(x: number, z: number): number {
 }
 
 /** 7e: ground more than SIGHT_PAST m past the edge (behind the crest, which stands at most about RING_CREST + 40 m out) and lower than SIGHT_LOW m is open land behind the ring. */
-export const SIGHT_PAST = 300;
+export const SIGHT_PAST = RING_CREST + 100;
 export const SIGHT_LOW = RING_LOW / 2;
 /**
  * 7e: the rim check. From each spot (x, z, eye height over the ground) casts `rays` sight lines

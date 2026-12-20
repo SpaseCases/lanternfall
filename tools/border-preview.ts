@@ -10,12 +10,14 @@
 //   creek (--creek): the seed's longest creek from 30 m off its side, 7 m up, and from 40 m above
 //   --season=summer|winter|spring|autumn colours the land for that season (snow line and grass)
 //
-//   node tools/border-preview.ts [seeds=1,2,3] [outDir=milestones/7e-shots] [--tag=name] [--hills] [--creek] [--season=]
+//   --mark-end paints magenta wherever a view would run past the land the game draws
+//   pass (--pass): each mountain pass from 80 m inside at 3 m up, and from 200 m inside at 50 m up
+//   node tools/border-preview.ts [seeds=1,2,3] [outDir=milestones/7e-shots] [--tag=name] [--hills] [--creek] [--pass] [--season=]
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { GRID, TILE } from '../src/sim/config.ts';
-import { useValley, edgeDistance } from '../src/sim/land.ts';
+import { useValley, edgeDistance, ringPasses, TERRAIN_REACH } from '../src/sim/land.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { CREEK, WATER } from '../src/sim/landgen.ts';
 import { terrainColour, terrainHeight } from '../src/render/city/terrain.ts';
@@ -32,6 +34,7 @@ const HAZE = 0.0011;
 const WATER_C = hex(0x3f6f8f);
 
 let flags: Uint8Array | null = null;
+const MARK_END = process.argv.includes('--mark-end');
 const SEASON = (process.argv.find((a) => a.startsWith('--season='))?.slice(9) ?? 'summer') as 'spring' | 'summer' | 'autumn' | 'winter';
 function colourAt(x: number, z: number, h: number): RGB {
   const nx = terrainHeight(x + 1, z) - terrainHeight(x - 1, z);
@@ -71,6 +74,11 @@ function view(cx: number, cz: number, camUp: number, yaw: number, fov: number, t
     for (let t = 2; t < 3000 && ybuf > 0; t += 0.5 + t * 0.006) {
       const x = cx + dx * t;
       const z = cz + dz * t;
+      // 7e: the game draws no land past TERRAIN_REACH; with --mark-end that shows magenta.
+      if (Math.max(-x, x - SPAN, -z, z - SPAN) > TERRAIN_REACH) {
+        if (MARK_END) for (let y = 0; y < ybuf; y++) if (y > horizon - 4) img.set([255, 0, 255], (y * W + col) * 3);
+        break;
+      }
       const h = terrainHeight(x, z);
       const sy = Math.floor(horizon + ((camY - h) / (t * corr)) * focal);
       if (sy >= ybuf) continue;
@@ -91,6 +99,9 @@ function map(S = 560, R = 1400): Uint8Array {
       const z = SPAN / 2 - R + (j / S) * 2 * R;
       const h = terrainHeight(x, z);
       let c = colourAt(x, z, h);
+      // 7e: past TERRAIN_REACH the game draws no land: shown dark.
+      const ed = Math.max(-x, x - SPAN, -z, z - SPAN);
+      if (ed > TERRAIN_REACH) c = [c[0] * 0.25, c[1] * 0.25, c[2] * 0.25];
       // Height bands as faint contour lines every 20 m.
       if (Math.abs(((h % 20) + 20) % 20) < 0.9) c = [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8];
       img.set(toByte(c), (j * S + i) * 3);
@@ -168,7 +179,16 @@ for (const seed of seeds) {
     const up = view(x - Math.sin(along) * 70, z + Math.cos(along) * 70, 40, along, 1.1, 0.5, 720, 360);
     return [row([{ w: 720, h: 360, px: near }, { w: 720, h: 360, px: up }])];
   };
-  const parts = process.argv.includes('--creek') ? creekShots() : process.argv.includes('--hills') ? [row(hills.slice(0, 2)), row(hills.slice(2))] : [row(eye.slice(0, 2)), row(eye.slice(2)), row(high.slice(0, 2)), row(high.slice(2)), { w: 560, h: 560, px: map() }];
+  // 7e: each mountain pass: from 80 m inside the valley at 3 m up, looking straight up it; then
+  // from 200 m inside at 50 m up, the overhead camera's kind of view.
+  const passShots = () =>
+    ringPasses(v).map((p) => {
+      const yaw = Math.atan2(p.nx, -p.nz);
+      const near = view(p.ex - p.nx * 130, p.ez - p.nz * 130, 14, yaw, 1.1, -0.02, 720, 330);
+      const up = view(p.ex - p.nx * 220, p.ez - p.nz * 220, 50, yaw, 1.1, 0.1, 720, 330);
+      return row([{ w: 720, h: 330, px: near }, { w: 720, h: 330, px: up }]);
+    });
+  const parts = process.argv.includes('--pass') ? passShots() : process.argv.includes('--creek') ? creekShots() : process.argv.includes('--hills') ? [row(hills.slice(0, 2)), row(hills.slice(2))] : [row(eye.slice(0, 2)), row(eye.slice(2)), row(high.slice(0, 2)), row(high.slice(2)), { w: 560, h: 560, px: map() }];
   const img = stack(parts);
   const file = path.join(out, `border-${seed}${tag ? '-' + tag : ''}.png`);
   writePng(file, img.w, img.h, img.px);
