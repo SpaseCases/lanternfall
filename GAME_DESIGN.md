@@ -173,7 +173,7 @@ One milestone = one fresh session under about 300K context, ending in a check th
 | later | **Conquest mode:** its own planning session after v1. | | Opus 5.5 high | |
 
 **Who builds (owner, 2026-12-16): "Duet where possible because I have more usage."** Duet needs `main` pushed to GitHub (the owner's OK each time; a push also updates the public site).
-- **Now:** 7c is built (2026-12-20, `milestones/7c-placing-walls.md`); Duet builds **7e** next (`milestones/7e-livelier-land.md`) while the PC builds **7b**.
+- **Now:** 7c is built (2026-12-20, `milestones/7c-placing-walls.md`); Duet builds **7e** next (`milestones/7e-livelier-land.md`) while the PC builds **7b** (sessions A, B and the model fixes done; C built 2026-12-20: the shield strapped on, waiting on the owner's hand-tuning and playtest, then the push).
 - **One Duet build at a time in the sim.** Nearly every ☁ milestone touches `economy.ts`, `config.ts`, `types.ts`, `bot.ts` and the save version, so they run in table order, each merged before the next starts.
 - **The PC can work beside Duet** on the 🖥 ones that don't wait for it: 7d beside 7e, 7g beside 7f, 8b beside M8.
 - **What waits for what:** 7e after 6e (both move trees). 7f after 7e (both change the land checks). 7h after 7g (horses). M8 after 7f, 7h and 7i, because each one changes raid balance. 8b after 7h (stable). 9d after 7g (animals). 9i after 9f (the last new jobs). 9k last of block C.
