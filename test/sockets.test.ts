@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { checkSockets, setSockets, sockets, type SocketFile } from '../src/data/sockets.ts';
-import { createViewModel, shieldDefault } from '../src/render/general/viewModel.ts';
+import { createViewModel, SHOULDER, shieldDefault } from '../src/render/general/viewModel.ts';
+import { swungRound } from '../src/dev/holdChecks.ts';
 import type { General } from '../src/sim/types.ts';
 import { CAST } from '../tools/bake/cast.ts';
 import { GEAR_KINDS } from '../tools/bake/gear.ts';
@@ -32,17 +33,33 @@ test('sockets: an fp entry puts the shield where it says, at rest and at block',
   const block0 = shieldAt(true);
   // The built place written back as an entry changes nothing.
   assert.ok(shieldAt(false).distanceTo(new THREE.Vector3(...shieldDefault('rest').p)) < 1e-6, 'shieldDefault matches the built rest');
-  const rest = shieldDefault('rest');
-  rest.p[0] += 0.05;
-  const block = shieldDefault('block');
-  block.p[1] -= 0.03;
-  block.q = [0, Math.sin(0.1), 0, Math.cos(0.1)];
+  // Each moved by swinging it round the shoulder, so the strapped arm still reaches it.
+  const rest = swungRound(shieldDefault('rest'), new THREE.Vector3(0, 1, 0), -0.12);
+  const block = swungRound(shieldDefault('block'), new THREE.Vector3(1, 0, 0), 0.08);
+  assert.ok(new THREE.Vector3(...rest.p).distanceTo(rest0) > 0.04);
   setSockets({ version: 1, fp: { shield: { rest, block } }, crowd: {} });
   try {
-    assert.ok(shieldAt(false).distanceTo(rest0.clone().add(new THREE.Vector3(0.05, 0, 0))) < 1e-6, 'rest moved 5 cm right');
+    assert.ok(shieldAt(false).distanceTo(new THREE.Vector3(...rest.p)) < 1e-6, `rest at the entry (${shieldAt(false).toArray()} vs ${rest.p})`);
     const b = shieldAt(true);
     assert.ok(b.distanceTo(new THREE.Vector3(...block.p)) < 1e-6, `block at the entry (${b.toArray().map((v) => v.toFixed(3))})`);
     assert.ok(b.distanceTo(block0) > 0.02);
+  } finally {
+    setSockets(EMPTY);
+  }
+});
+
+test('sockets: a shield place the strapped arm cannot reach turns about the bar as little as it must, and says so', () => {
+  const far = shieldDefault('rest');
+  far.p[0] += 0.12;
+  setSockets({ version: 1, fp: { shield: { rest: far } }, crowd: {} });
+  try {
+    const vm = createViewModel();
+    for (let i = 0; i < 60; i++) vm.update(general({}), 0, 0.05, 0, false);
+    vm.group.updateMatrixWorld(true);
+    assert.ok(Math.abs(vm.shield.turn) > 0.01, `turned ${vm.shield.turn.toFixed(3)} rad`);
+    // The elbow is UPPER from the shoulder (within the 1 cm band) whenever it reached.
+    const e = new THREE.Vector3().setFromMatrixPosition(vm.group.getObjectByName('elbow-l')!.matrixWorld);
+    if (vm.shield.reached) assert.ok(Math.abs(e.distanceTo(SHOULDER.l) - 0.44) <= 0.0101, `elbow ${e.distanceTo(SHOULDER.l).toFixed(3)} m from the shoulder`);
   } finally {
     setSockets(EMPTY);
   }

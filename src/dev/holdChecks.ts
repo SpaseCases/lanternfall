@@ -2,7 +2,7 @@
 // (src/dev/viewer.ts) and the test run the same code: green in one is green in the other.
 // Pure three.js, no Node and no DOM.
 import * as THREE from 'three';
-import { SWORD_WRIST, TWIST, UPPER, WRIST, type createViewModel } from '../render/general/viewModel.ts';
+import { FOREARM, SHIELD_GRIP, SHOULDER, SWORD_WRIST, TWIST, UPPER, WRIST, type createViewModel } from '../render/general/viewModel.ts';
 
 export const byName = (vm: ReturnType<typeof createViewModel>, name: string): THREE.Mesh => {
   const o = vm.group.getObjectByName(name);
@@ -161,6 +161,7 @@ export function frameProblems(vm: VM, w: 'sword' | 'axe' | 'bow'): string[] {
       if (!(over < 0.03)) out.push(`${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
     }
   }
+  if (w === 'sword') out.push(...strapProblems(vm));
   // Round 3: nothing sliced by the near plane where it shows.
   if (w !== 'axe') {
     const cut = cutByNear(vm);
@@ -168,3 +169,44 @@ export function frameProblems(vm: VM, w: 'sword' | 'axe' | 'bow'): string[] {
   }
   return out;
 }
+
+/** 7b C: how far the strapped forearm may lie off the board's plane or off the strap line (12°). */
+export const STRAP_OFF = (12 * Math.PI) / 180;
+/** 7b C: the forearm's axis above the board's back at the wrist and at the elbow end (it touches through the pad and the loop). */
+export const STRAP_RISE = [0.05, 0.11] as const;
+/** 7b C: the strapped hold: the forearm lies along the board, down the strap line, close to it. */
+export function strapLie(vm: VM): { plane: number; line: number; rise: [number, number] } {
+  const shield = byName(vm, 'shield');
+  const f = new THREE.Vector3(0, 0, 1).transformDirection(byName(vm, 'arm-l').matrixWorld);
+  const inv = shield.matrixWorld.clone().invert();
+  const fl = f.clone().transformDirection(inv);
+  const plane = Math.asin(Math.min(1, Math.abs(fl.z)));
+  const inPlane = fl.clone().setZ(0).normalize();
+  const line = Math.acos(THREE.MathUtils.clamp(inPlane.dot(SHIELD_GRIP.strap), -1, 1));
+  const w = new THREE.Vector3().setFromMatrixPosition(byName(vm, 'arm-l').matrixWorld);
+  const e = w.clone().addScaledVector(f, FOREARM);
+  const z = (p: THREE.Vector3): number => p.applyMatrix4(inv).z - SHIELD_GRIP.back;
+  return { plane, line, rise: [z(w), z(e)] };
+}
+export function strapProblems(vm: VM): string[] {
+  const out: string[] = [];
+  const s = strapLie(vm);
+  const deg = (r: number): number => Math.round((r * 180) / Math.PI);
+  if (!(s.plane <= STRAP_OFF)) out.push(`l forearm ${deg(s.plane)}° off the shield's back`);
+  if (!(s.line <= STRAP_OFF)) out.push(`l forearm ${deg(s.line)}° off the strap line`);
+  for (const [i, end] of [[0, 'wrist'], [1, 'elbow']] as const)
+    if (!(s.rise[i] >= STRAP_RISE[0] && s.rise[i] <= STRAP_RISE[1])) out.push(`l forearm ${Math.round(s.rise[i] * 100)} cm off the board at the ${end}`);
+  return out;
+}
+
+/**
+ * 7b C: the shield's place swung round the left shoulder (the arm is strapped to it, so this keeps
+ * the elbow in reach and the solve leaves the place exactly where the entry says).
+ */
+export function swungRound(pl: { p: [number, number, number]; q: [number, number, number, number] }, axis: THREE.Vector3, ang: number): typeof pl {
+  const r = new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), ang);
+  const p = new THREE.Vector3(...pl.p).sub(SHOULDER.l).applyQuaternion(r).add(SHOULDER.l);
+  const q = r.multiply(new THREE.Quaternion(...pl.q));
+  return { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] };
+}
+

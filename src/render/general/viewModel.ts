@@ -156,8 +156,6 @@ export const WRIST = { flex: 0.85, up: 0.25, down: 1.05 } as const;
  */
 export const SWORD_WRIST = { flex: 0.65, up: 0.22, down: 0.75 } as const;
 
-/** A pose by Euler angles (the shield hand): position in camera space and rotation (XYZ, radians). */
-type Pose = [number, number, number, number, number, number];
 /**
  * A weapon hand's key: where the fist is (camera space) and where the blade or head points from
  * it. The hand's turn about the grip is not keyed: the fist's back (+Z, the wrist) always faces
@@ -202,41 +200,49 @@ export const SWORD_POLE: { rest: [number, number, number]; strokes: [number, num
 };
 /** The axe's guard: the haft across the body, head to the right, both hands on it. */
 const AXE_BLOCK: Key = { p: [0.08, -0.22, -0.52], b: [0.8, 0.57, 0.2] };
-const SHIELD_REST: Pose = [-0.4, -0.42, -0.6, 0.1, 0.7, 0.15];
-/** While the sword swings the shield draws in to the chest and low, out of the blade's path. */
-const SHIELD_TUCK: Pose = [-0.5, -0.56, -0.42, 0.1, 0.9, 0.15];
-const SHIELD_BLOCK: Pose = [-0.15, -0.31, -0.58, 0.0, 0.08, 0.0];
-/** The shield's three keys by the names `src/data/sockets.ts` uses. */
-const SHIELD_KEYS: Record<string, Pose> = { rest: SHIELD_REST, tuck: SHIELD_TUCK, block: SHIELD_BLOCK };
-/** Where the shield sits in its fist (the hand's space): the fist closes round its grip bar. */
-const SHIELD_AT = new THREE.Vector3(0.02, 0.06, -0.07);
 /**
- * 7b: a shield key from the socket file, as the fist's pose (the shield rides the fist unturned,
- * SHIELD_AT out), or the built key when the file has no entry: then nothing here runs.
+ * 7b C: the shield is strapped on (owner: "fix how the general holds the shield"). Its grip, in
+ * the shield's own space (face out along -Z, the board's back at z = SHIELD_GRIP.back): the fist
+ * closes round the bar at `bar`, the bar runs square to the strap line, and the forearm lies along
+ * the board from the fist toward the elbow (`strap`), through the strap loop near the board's
+ * edge. The hand rides the shield rigidly: its back faces the board, its +Z (the wrist) runs down
+ * the strap line, so the wrist is straight in every pose.
  */
-const _skQ = new THREE.Quaternion();
-const _skV = new THREE.Vector3();
-const _skE = new THREE.Euler();
-function shieldKey(pose: 'rest' | 'tuck' | 'block', out: Pose): Pose {
-  const e = fpPlace('shield', pose);
-  if (!e) return SHIELD_KEYS[pose]!;
-  const q = _skQ.set(...e.q);
-  const at = _skV.copy(SHIELD_AT).applyQuaternion(q);
-  const r = _skE.setFromQuaternion(q, 'XYZ');
-  out[0] = e.p[0] - at.x;
-  out[1] = e.p[1] - at.y;
-  out[2] = e.p[2] - at.z;
-  out[3] = r.x;
-  out[4] = r.y;
-  out[5] = r.z;
-  return out;
+export const SHIELD_GRIP = {
+  bar: new THREE.Vector3(0.07, 0.0, 0.094),
+  strap: new THREE.Vector3(-0.8, -0.6, 0).normalize(),
+  back: 0.006,
+  /** The bar's half length and radius (25 mm across: a fist closes round it, not a pencil). */
+  half: 0.06,
+  r: 0.0125,
+};
+/** The hand's turn in the shield's space: X out of the board's back, Y along the bar, Z down the strap. */
+const GRIP_Q = new THREE.Quaternion().setFromRotationMatrix(
+  new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), SHIELD_GRIP.strap.clone().cross(new THREE.Vector3(0, 0, 1)), SHIELD_GRIP.strap),
+);
+/**
+ * The shield's three keys: its place in camera space (as the socket file stores it). Rest
+ * (owner's pick, 2026-12-20): low at the left side, the edge showing. Tuck: in to the side while
+ * the sword swings. Block: up across the chest, facing ahead.
+ */
+/** A place with its quaternion made unit length (keys are typed to 4 places). */
+const unitPlace = (p: Place): Place => {
+  const q = new THREE.Quaternion(...p.q).normalize();
+  return { p: [...p.p], q: [q.x, q.y, q.z, q.w] };
+};
+const SHIELD_KEYS: Record<'rest' | 'tuck' | 'block', Place> = {
+  rest: unitPlace({ p: [-0.436, -0.519, -0.45], q: [-0.1088, 0.5632, -0.1554, 0.8043] }),
+  tuck: unitPlace({ p: [-0.506, -0.46, -0.418], q: [-0.1088, 0.5632, -0.1554, 0.8043] }),
+  block: unitPlace({ p: [-0.124, -0.24, -0.458], q: [-0.0805, 0.0928, 0.0779, 0.9894] }),
+};
+/** 7b: a shield key from the socket file, or the built key when the file has no entry. */
+function shieldKey(pose: 'rest' | 'tuck' | 'block'): Place {
+  return fpPlace('shield', pose) ?? SHIELD_KEYS[pose];
 }
 /** 7b: the shield's built place (camera space) at a key, for the socket viewer's reset and its start. */
 export function shieldDefault(pose: 'rest' | 'tuck' | 'block'): Place {
-  const k = SHIELD_KEYS[pose]!;
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(k[3], k[4], k[5], 'XYZ'));
-  const p = SHIELD_AT.clone().applyQuaternion(q).add(new THREE.Vector3(k[0], k[1], k[2]));
-  return { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] };
+  const k = SHIELD_KEYS[pose];
+  return { p: [...k.p], q: [...k.q] };
 }
 /** How strongly the axe's edge turns to face ahead at rest (0 none, 1 fully). */
 const AXE_FORWARD = 1;
@@ -275,7 +281,7 @@ const ARROW_REST = new THREE.Vector3(0.026, 0.075, 0);
 /** How far down the haft the left hand holds the axe, below the right. */
 const AXE_SPLIT = 0.17;
 /** Grip radii the fists close round. */
-const GRIP = { sword: 0.016, axe: 0.018, bow: 0.022, shut: 0.006, string: 0.008 } as const;
+const GRIP = { sword: 0.016, axe: 0.018, bow: 0.022, shut: SHIELD_GRIP.r, string: 0.008 } as const;
 /** Forearm (wrist to elbow) and upper arm lengths, and the shoulders, in camera space. */
 export const FOREARM = 0.4;
 export const UPPER = 0.44;
@@ -479,14 +485,6 @@ export function elbowToward(s: THREE.Vector3, hand: THREE.Vector3, pole: THREE.V
 }
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
-function mix(a: Pose, b: Pose, t: number, out: Pose): Pose {
-  for (let i = 0; i < 6; i++) out[i] = a[i]! + (b[i]! - a[i]!) * t;
-  return out;
-}
-function apply(o: THREE.Object3D, p: Pose): void {
-  o.position.set(p[0], p[1], p[2]);
-  o.rotation.set(p[3], p[4], p[5]);
-}
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 /** Blends two keys: position straight, direction round the arc between them. */
@@ -530,6 +528,8 @@ export interface ViewModel {
    * alpha; `move`: metres walked this frame (the bob); `freeze`: hit-stop holds the pose.
    */
   update(g: General, swingT: number, dt: number, move: number, freeze: boolean): void;
+  /** 7b C: the last frame's strapped-arm solve: how far the shield turned about its bar (radians) to let the elbow reach, and whether it could. */
+  shield: { turn: number; reached: boolean };
 }
 
 export function createViewModel(): ViewModel {
@@ -649,26 +649,44 @@ export function createViewModel(): ViewModel {
   sh.quadraticCurveTo(W * 0.45, -H * 0.38, 0, -H * 0.58);
   sh.quadraticCurveTo(-W * 0.45, -H * 0.38, -W / 2, -H * 0.02);
   const ext = (d: number, k: number, z: number): THREE.BufferGeometry => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 4 }).scale(k, k, 1).translate(0, 0, z);
-  // Crimson face out (away from us), steel rim, wood inside with leather straps toward us, and
-  // an iron grip bar the fist closes round (at the hand's origin: the shield sits at SHIELD_AT).
-  const gx = -SHIELD_AT.x;
-  const gy = -SHIELD_AT.y;
-  const gz = -SHIELD_AT.z;
+  // Crimson face out (away from us), steel rim, wood inside. 7b C: built in the shield's own
+  // space (SHIELD_GRIP): an iron bar on two posts for the fist, a leather pad under the forearm
+  // and a strap loop over it near the board's edge, all on the strap line.
   // 7b (owner: "paper thin"): the board is 5.5 cm (was 3), thickened outward so the inside,
   // the straps and the grip stay where the fist holds them.
-  const shield = new Build()
+  const G = SHIELD_GRIP;
+  const along = G.strap;
+  const across = along.clone().cross(new THREE.Vector3(0, 0, 1));
+  const onLine = (t: number, u: number, z: number): THREE.Vector3 => G.bar.clone().setZ(z).addScaledVector(along, t).addScaledVector(across, u);
+  // The forearm's axis above the board (the wrist sits a little toward the hand's back) and its radius at the loop.
+  const armZ = G.bar.z - ringR(G.r) * 0.3;
+  const loopT = 0.28;
+  const loopR = 0.056;
+  const turnIn = new THREE.Matrix4().makeBasis(along, across, new THREE.Vector3(0, 0, 1));
+  const shieldB = new Build()
     .add(ext(0.055, 1, -0.055), STEEL_D)
     .add(ext(0.006, 0.93, -0.063), CRIMSON)
     .box(0, 0.02, -0.065, 0.05, 0.38, 0.004, GOLD)
     .box(0, 0.12, -0.065, 0.3, 0.05, 0.004, GOLD)
-    .add(ext(0.006, 0.9, 0.0), WOOD)
-    .box(0, -0.02, 0.01, 0.36, 0.035, 0.012, LEATHER)
-    .box(0, -0.2, 0.01, 0.36, 0.035, 0.012, LEATHER)
-    .cyl(gy - 0.075, gy + 0.075, GRIP.shut, GRIP.shut, IRON, 6, gx, gz)
-    .box(gx, gy + 0.07, (gz + 0.006) / 2, 0.014, 0.014, gz - 0.006, IRON)
-    .box(gx, gy - 0.07, (gz + 0.006) / 2, 0.014, 0.014, gz - 0.006, IRON)
-    .mesh(mat);
-  shield.position.copy(SHIELD_AT);
+    .add(ext(0.006, 0.9, 0.0), WOOD);
+  // The bar (along `across`), its two posts down to the board.
+  shieldB.add(new THREE.CylinderGeometry(G.r, G.r, G.half * 2 + 0.03, 8), IRON, new THREE.Matrix4().makeBasis(along, across, new THREE.Vector3(0, 0, 1)).setPosition(G.bar));
+  for (const u of [-1, 1]) {
+    const p = onLine(0, u * (G.half + 0.008), (G.back + G.bar.z) / 2);
+    shieldB.add(new THREE.BoxGeometry(0.018, 0.016, G.bar.z - G.back), IRON, turnIn.clone().setPosition(p));
+  }
+  // The pad under the forearm, from past the wrist to the loop.
+  const padTop = armZ - 0.064;
+  shieldB.add(new THREE.BoxGeometry(0.24, 0.075, padTop - G.back), LEATHER, turnIn.clone().setPosition(onLine(0.2, 0, (G.back + padTop) / 2)));
+  // The strap loop over the forearm: two sides up from the board and a top across.
+  const side = loopR + 0.016;
+  const top = armZ + loopR + 0.014;
+  for (const u of [-1, 1]) shieldB.add(new THREE.BoxGeometry(0.035, 0.012, top - G.back), LEATHER, turnIn.clone().setPosition(onLine(loopT, u * side, (G.back + top) / 2)));
+  shieldB.add(new THREE.BoxGeometry(0.035, side * 2 + 0.012, 0.012), LEATHER, turnIn.clone().setPosition(onLine(loopT, 0, top)));
+  const shield = shieldB.mesh(mat);
+  // The shield rides the fist: the grip's inverse.
+  shield.quaternion.copy(GRIP_Q).invert();
+  shield.position.copy(G.bar).applyQuaternion(shield.quaternion).negate();
   lHand.add(lFist.shut, lFist.axe, lFist.bow, named(shield, 'shield'), bow);
   const arms = { r: forearm('arm-r'), l: forearm('arm-l') };
   const uppers = { r: upperArm('upper-r'), l: upperArm('upper-l') };
@@ -676,10 +694,84 @@ export function createViewModel(): ViewModel {
   group.add(rHand, arms.r, lHand, arms.l, uppers.r, uppers.l, elbows.r, elbows.l);
   group.traverse((o) => o.layers.set(VIEW_LAYER));
 
-  const shieldPose: Pose = [...SHIELD_REST];
-  const keyRest: Pose = [...SHIELD_REST];
-  const keyTuck: Pose = [...SHIELD_TUCK];
-  const keyBlock: Pose = [...SHIELD_BLOCK];
+  // 7b C: the shield's place this frame (blended from its keys), and the strapped arm's solve.
+  const shP = new THREE.Vector3();
+  const shQ = new THREE.Quaternion();
+  const _kp = new THREE.Vector3();
+  const _kq = new THREE.Quaternion();
+  const solve = { turn: 0, reached: true };
+  const _wl = new THREE.Vector3();
+  const _bar = new THREE.Vector3();
+  const _rq = new THREE.Quaternion();
+  const _hq = new THREE.Quaternion();
+  const _el = new THREE.Vector3();
+  /** The elbow's distance from the shoulder with the shield turned `th` about its bar. */
+  const reachAt = (hq: THREE.Quaternion, th: number): number => {
+    _rq.setFromAxisAngle(_bar, th).multiply(hq);
+    _el.copy(_wl).applyQuaternion(_rq).add(lHand.position);
+    _el.addScaledVector(_t.set(0, 0, 1).applyQuaternion(_rq), FOREARM);
+    return _el.distanceTo(shoulderAt.l);
+  };
+  /**
+   * Puts the left fist on the shield's bar (the shield at shP, shQ) and lays the forearm down the
+   * strap line. When the elbow can't be UPPER (within 1 cm) from the shoulder, the shield turns
+   * about the bar as little as reaches it (solve.turn); out of reach, solve.reached is false and
+   * the upper arm stretches (the socket viewer shows it red).
+   */
+  const strapArm = (): void => {
+    _hq.copy(shQ).multiply(GRIP_Q);
+    lHand.position.copy(SHIELD_GRIP.bar).applyQuaternion(shQ).add(shP);
+    _bar.set(0, 1, 0).applyQuaternion(_hq);
+    wristOf(GRIP.shut, _wl);
+    _wl.x = -_wl.x;
+    const off = (th: number): number => {
+      const d = reachAt(_hq, th) - UPPER;
+      return d > 0.01 ? d - 0.01 : d < -0.01 ? d + 0.01 : 0;
+    };
+    let th = 0;
+    solve.reached = true;
+    const o0 = off(0);
+    if (o0 !== 0) {
+      // Out from 0 both ways in 1° steps for the nearest turn that reaches, then bisect it.
+      let found = false;
+      let best = 0;
+      let bestErr = Math.abs(o0);
+      for (let k = 1; k <= 180 && !found; k++)
+        for (const sg of [1, -1]) {
+          const t1 = (sg * k * Math.PI) / 180;
+          const o1 = off(t1);
+          if (Math.abs(o1) < bestErr) {
+            bestErr = Math.abs(o1);
+            best = t1;
+          }
+          if (o1 === 0 || Math.sign(o1) !== Math.sign(o0)) {
+            let lo = (sg * (k - 1) * Math.PI) / 180;
+            let hi = t1;
+            for (let i = 0; i < 30; i++) {
+              const mid = (lo + hi) / 2;
+              if (off(mid) === 0 || Math.sign(off(mid)) !== Math.sign(o0)) hi = mid;
+              else lo = mid;
+            }
+            th = hi;
+            found = true;
+            break;
+          }
+        }
+      if (!found) {
+        th = best;
+        solve.reached = false;
+      }
+    }
+    solve.turn = th;
+    _rq.setFromAxisAngle(_bar, th);
+    lHand.quaternion.copy(_rq).multiply(_hq);
+    wrist.copy(_wl).applyQuaternion(lHand.quaternion).add(lHand.position);
+    elbow.copy(wrist).addScaledVector(_t.set(0, 0, 1).applyQuaternion(lHand.quaternion), FOREARM);
+    aim(arms.l, wrist, elbow);
+    elbows.l.position.copy(elbow);
+    elbows.l.quaternion.copy(arms.l.quaternion);
+    aim(uppers.l, elbow, shoulderAt.l, true);
+  };
   // The bow is posed first and the hands follow it: turned so the arrow on the string (at full
   // draw aimed, nocked at rest) points from the bow at the crosshair, the bow's up kept near
   // straight up, then canted round the arrow.
@@ -804,6 +896,7 @@ export function createViewModel(): ViewModel {
 
   return {
     group,
+    shield: solve,
     update(g, swingT, dt, move, freeze) {
       if (!freeze) bob += move * 2.4;
       const by = Math.sin(bob * 2) * 0.012;
@@ -886,18 +979,24 @@ export function createViewModel(): ViewModel {
           swordFist(p, elbowAt.r, shoulderAt.r, tw, b, rHand.quaternion);
         } else holdAt('r', rHand, p, b, POLE.r, cut);
         if (w === 'sword') {
-          mix(shieldKey('rest', keyRest), shieldKey('tuck', keyTuck), tuck, shieldPose);
-          mix(shieldPose, shieldKey('block', keyBlock), ease(guard), shieldPose);
-          shieldPose[1] += by * 0.6 - dip;
-          apply(lHand, shieldPose);
-          elbowBehind('l', lHand, POLE.l);
+          // 7b C: the shield's place is blended (quaternions turn the short way), then the arm is
+          // solved from it.
+          const kr = shieldKey('rest');
+          const kt = shieldKey('tuck');
+          const kb = shieldKey('block');
+          shP.set(...kr.p).lerp(_kp.set(...kt.p), tuck);
+          shQ.set(...kr.q).normalize().slerp(_kq.set(...kt.q).normalize(), tuck);
+          shP.lerp(_kp.set(...kb.p), ease(guard));
+          shQ.slerp(_kq.set(...kb.q).normalize(), ease(guard)).normalize();
+          shP.y += by * 0.6 - dip;
+          strapArm();
         } else {
           // The left hand lower on the haft, its back toward its own elbow.
           holdAt('l', lHand, tmp.copy(p).addScaledVector(b, -AXE_SPLIT), b, POLE.l);
           elbowBehind('l', lHand, POLE.l);
         }
         placeArm('r', rHand, w === 'sword' ? GRIP.sword : GRIP.axe, elbowAt.r);
-        placeArm('l', lHand, w === 'sword' ? GRIP.shut : GRIP.axe, elbowAt.l);
+        if (w !== 'sword') placeArm('l', lHand, GRIP.axe, elbowAt.l);
       } else {
         // Bow: left fist out front; the right hand draws the string back toward the face.
         const target = g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : 0;

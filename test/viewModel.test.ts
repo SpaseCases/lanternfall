@@ -65,8 +65,8 @@ test('view model: no sword stroke goes through the shield, either combo, any fra
 
 test('view model: every fist closes round its handle without passing into it', () => {
   const vm = createViewModel();
-  // Radii as built: sword grip 0.016, axe haft 0.019 at most, bow grip 0.022, shield bar and string thin.
-  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-shield', 0.006]];
+  // Radii as built: sword grip 0.016, axe haft 0.019 at most, bow grip 0.022, shield bar 0.0125 (7b C: 25 mm across).
+  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-shield', 0.0125]];
   for (const [name, r] of grips) {
     const pos = byName(vm, name).geometry.getAttribute('position');
     const p = new THREE.Vector3();
@@ -156,6 +156,32 @@ for (const w of ['sword', 'axe'] as const) {
     }
   });
 }
+
+test('view model (7b C): the strapped shield at rest, raising, holding and lowering the guard, standing and walking: every hold check, the forearm down the strap line, the face ahead at block', () => {
+  for (const move of [0, 0.07]) {
+    const vm = settled('sword');
+    const frames: [boolean, number][] = [[false, 60], [true, 60], [false, 60]];
+    let n = 0;
+    for (const [blocking, count] of frames)
+      for (let i = 0; i < count; i++) {
+        vm.update(general({ weapon: 'sword', blocking }), 0, 1 / 60, move, false);
+        checkFrame(vm, 'sword', `shield ${blocking ? 'guard' : 'rest'} frame ${n++} move ${move}`);
+        assert.ok(vm.shield.reached, `frame ${n}: the elbow reaches`);
+      }
+  }
+  // Held up, the face is within 20° of straight ahead; at rest it is turned out to the left (the owner's pick: low at the side, edge showing).
+  const face = (blocking: boolean): THREE.Vector3 => {
+    const vm = settled('sword');
+    for (let i = 0; i < 60; i++) vm.update(general({ weapon: 'sword', blocking }), 0, 1 / 60, 0, false);
+    vm.group.updateMatrixWorld(true);
+    assert.equal(vm.shield.turn, 0, 'the key needs no turn about the bar');
+    return new THREE.Vector3(0, 0, -1).applyQuaternion(byName(vm, 'shield').getWorldQuaternion(new THREE.Quaternion()));
+  };
+  const up = face(true);
+  assert.ok(up.angleTo(new THREE.Vector3(0, 0, -1)) < (20 * Math.PI) / 180, `block faces ${Math.round((up.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI)}° off ahead`);
+  const rest = face(false);
+  assert.ok(rest.x < -0.6, `rest faces out to the left (x ${rest.x.toFixed(2)})`);
+});
 
 test('view model: the bow over two full draws and looses, every frame: no clipping, wrists in their limits', () => {
   const vm = settled('bow');

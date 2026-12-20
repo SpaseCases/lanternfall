@@ -56,11 +56,12 @@ test('socket sink: a saved change reads back the same in the view model and in t
   const THREE = await import('three');
   const { setSockets } = await import('../src/data/sockets.ts');
   const { createViewModel, shieldDefault } = await import('../src/render/general/viewModel.ts');
+  const { swungRound } = await import('../src/dev/holdChecks.ts');
   const { bakeQuaternius } = await import('../tools/bake/quaternius.ts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sockets-'));
   const file = path.join(dir, 'sockets.json');
-  const rest = shieldDefault('rest');
-  rest.p[2] -= 0.04;
+  // Swung round the shoulder (the strapped arm reaches it, so it lands exactly there).
+  const rest = swungRound(shieldDefault('rest'), new THREE.Vector3(1, 0, 0), 0.1);
   const want = { version: 1, fp: { shield: { rest } }, crowd: { knight: { sword: { bone: 'hand_r', p: [0, 0.02, 0], q: [0, 0, 0, 1] } } } };
   const knight = CAST.find((c) => c.name === 'knight')!;
   try {

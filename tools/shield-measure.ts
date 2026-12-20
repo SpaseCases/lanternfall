@@ -62,6 +62,9 @@ for (const r of runs)
     let first = '';
     let offMax = 0;
     let faceMax = 0;
+    let faceMin = 9;
+    let turnMax = 0;
+    let unreached = 0;
     let last = { off: 0, face: 0 };
     for (const label of r.frames(vm, move)) {
       n++;
@@ -74,8 +77,11 @@ for (const r of runs)
       last = armAngles(vm);
       offMax = Math.max(offMax, last.off);
       faceMax = Math.max(faceMax, last.face);
+      faceMin = Math.min(faceMin, last.face);
+      turnMax = Math.max(turnMax, Math.abs(vm.shield.turn));
+      if (!vm.shield.reached) unreached++;
     }
-    console.log(`${r.name} move ${move}: ${bad}/${n} frames fail; forearm off the back max ${deg(offMax)}° (end ${deg(last.off)}°), face off forward max ${deg(faceMax)}° (end ${deg(last.face)}°)`);
+    console.log(`${r.name} move ${move}: ${bad}/${n} frames fail; forearm off the back max ${deg(offMax)}° (end ${deg(last.off)}°), face off forward ${deg(faceMin)}–${deg(faceMax)}° (end ${deg(last.face)}°); turned about the bar up to ${deg(turnMax)}°, ${unreached} frames out of reach`);
     for (const [k, c] of kinds) console.log(`   ${c}× ${k}`);
     if (first) console.log(`   first: ${first}`);
   }
