@@ -15,7 +15,7 @@ import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { towerLook, wallPieces, type RunTile } from './wallRuns.ts';
-import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
+import { HOUSES, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { valleyFor } from '../sim/valley.ts';
@@ -185,6 +185,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         footings.setMatrixAt(nf++, fm);
       }
       // A site (not a wall, gate or tower: those show as pale new timber) is a footing and scaffold.
+      // 7f: the main building at its level; a raise shows the old level inside its scaffold.
+      if (b.kind === 'keep') {
+        const lv = state.territory ? Math.max(0, Math.min(3, b.grade - (b.work > 0 ? 1 : 0))) : 3;
+        put(SEAT_MODELS[lv]!, b, cx, cz, 0);
+        if (b.work > 0) put('raiseScaffold', b, cx, cz, 0);
+        continue;
+      }
       if (b.work > 0 && !DEFENCE.has(b.kind)) {
         put(SITE_MODEL[BUILDINGS[b.kind].size]!, b, cx, cz, (turn * Math.PI) / 2);
         continue;
@@ -207,9 +214,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'farm':
           put('farm', b, cx, cz, (turn * Math.PI) / 2);
           crops.push({ b, x: cx, y, z: cz, ry: (turn * Math.PI) / 2 });
-          break;
-        case 'keep':
-          put('keep', b, cx, cz, 0);
           break;
         case 'gate': {
           // Turned to its wall run; 7c: a timber gate or a stone gatehouse, its doors open or shut.

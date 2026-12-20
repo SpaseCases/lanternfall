@@ -14,7 +14,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
+import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, SEAT, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
 import { buildProblem } from './build.ts';
 import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, tileIndex } from './grid.ts';
@@ -23,6 +23,7 @@ import { roadMask, roadPlan } from './roads.ts';
 import { capacity } from './stores.ts';
 import type { Building, Command, SimState } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
+import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind } from './config.ts';
 
 /** How often the year-runner asks the bot (ticks). */
@@ -177,6 +178,7 @@ function claimedDeposit(s: SimState, res: 'stone' | 'ore'): boolean {
 /** M6: the next step of claiming a region (a kind it needs first, else the nearest to the keep). */
 function claimNext(s: SimState, want: RegionKind | null): Command[] {
   if (!s.territory || s.regions.some((r) => r.outpost >= 0 && !r.claimed)) return [];
+  if (regionsHeld(s) >= regionCap(s)) return []; // 7f: raise the main building first
   const v = valleyOf(s);
   const keep = keepOf(s);
   if (!keep) return [];
@@ -213,20 +215,32 @@ export function botCommands(s: SimState): Command[] {
   // 7e: from autumn, keep the winter's firewood in hand before spending wood on houses and stores.
   const warm = s.wood >= firewoodNeed(s, villagers) + 40;
   const nearCap = (['wood', 'stone', 'food', 'ore', 'iron', 'weapons'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
+  // 7f: raise the main building once the town is ready for the next level and can spare the cost
+  // (the winter's firewood kept back): a hall early, a manor at 8 villagers, the keep at 14.
+  const level = seatLevel(s);
+  const next = SEAT.raise[Math.min(3, level + 1)]!;
+  const raiseNow = raiseProblem(s) === null && villagers >= [0, 8, 14][level]! && s.wood >= next.wood + firewoodNeed(s, villagers) + 40 && farms > 0 && woodcutters.length > 0;
+  const open = (kind: BuildableKind): boolean => lockedBy(s, kind) === null;
+  // Big enough for the next level: a second quarry digs for its stone; once the stone and gold
+  // are half in hand, houses and stores wait for the wood and more woodcutters cut it.
+  const ready = level < 3 && villagers >= [0, 8, 14][level]!;
+  const saving = ready && s.stone >= next.stone / 2 && s.gold >= next.gold / 2;
+  const spare = !saving || s.wood >= next.wood + firewoodNeed(s, villagers) + 60;
   const plan: Array<[boolean, () => Command[]]> = [
+    [raiseNow, () => [{ t: 'raise' }]],
     // M6: claim land for ore and stone the town has no claim on.
-    [villagers >= 8 && !claimedDeposit(s, 'ore'), () => claimNext(s, 'ore')],
+    [open('mine') && villagers >= 8 && !claimedDeposit(s, 'ore'), () => claimNext(s, 'ore')],
     [!claimedDeposit(s, 'stone') && s.stone < 150, () => claimNext(s, 'hills')],
     [woodcutters.length === 0, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
     [farms === 0, () => buildAt(s, 'farm', near)],
     [farms < Math.ceil((villagers + 1) / 6), () => buildAt(s, 'farm', near)],
-    [villagers >= housingCap(s) && warm && s.food >= FOOD_PER_DAY * daysToHarvest(s) * (villagers + VILLAGERS_PER_HOUSE), () => buildAt(s, 'house', near)],
-    [nearCap && warm && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', near)],
-    [!working('quarry', 'stone') && s.stone < 150, () => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d)],
-    [woodcutters.length < 1 + Math.floor(villagers / 12) || short || (!warm && woodcutters.length < 2 + Math.floor(villagers / 8)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
-    [villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
-    [villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', near)],
-    [villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', near)],
+    [villagers >= housingCap(s) && warm && spare && s.food >= FOOD_PER_DAY * daysToHarvest(s) * (villagers + VILLAGERS_PER_HOUSE), () => buildAt(s, 'house', near)],
+    [nearCap && warm && spare && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', near)],
+    [open('quarry') && (!working('quarry', 'stone') || (ready && s.stone < next.stone && count(s, 'quarry') < 2)) && s.stone < Math.max(150, next.stone), () => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d)],
+    [woodcutters.length < 1 + Math.floor(villagers / 10) || short || (!warm && woodcutters.length < 2 + Math.floor(villagers / 8)) || (saving && woodcutters.length < 2 + Math.floor(villagers / 6)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [open('mine') && villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
+    [open('smelter') && villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', near)],
+    [open('smithy') && villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', near)],
   ];
   for (const [want, make] of plan) {
     if (!want) continue;

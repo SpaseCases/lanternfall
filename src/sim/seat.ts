@@ -1,0 +1,149 @@
+// 7f: the main building's level (camp, hall, manor, keep), raising it, what it unlocks, how many
+// regions it lets you hold, the rising cost of outposts, and the spoils of a camp or a raid.
+// The main building is the `keep` kind with its level in `grade` (like 7c's wall grades), so
+// pathing, raids, the stores and the loss rule work at every level.
+
+import { BUILDINGS, SEAT, SPOILS, TICK_HZ, type BuildableKind } from './config.ts';
+import { keepOf } from './grid.ts';
+import { emit } from './state.ts';
+import { valleyOf } from './territory.ts';
+import type { Building, SimState } from './types.ts';
+
+export type SeatLevel = 0 | 1 | 2 | 3;
+
+/** The level the main building stands at now (a raise still building counts as the old level). */
+export function seatLevel(s: SimState): SeatLevel {
+  const k = keepOf(s);
+  if (!k) return 0;
+  return Math.max(0, k.grade - (k.work > 0 ? 1 : 0)) as SeatLevel;
+}
+
+/** A level's name: camp, hall, manor or keep. */
+export function seatName(level: number): string {
+  return SEAT.names[Math.max(0, Math.min(3, level))]!;
+}
+
+/** The main building's full hp at the level it stands at. */
+export function seatHp(b: Building): number {
+  return SEAT.hp[Math.max(0, Math.min(3, b.grade - (b.work > 0 ? 1 : 0)))]!;
+}
+
+/** Regions held or being claimed (an outpost site counts: it will hold one). */
+export function regionsHeld(s: SimState): number {
+  let n = 0;
+  for (const st of s.regions) if (st.claimed || st.outpost >= 0) n++;
+  return n;
+}
+
+/** How many regions the main building lets you hold (no cap in a scripted town: territory is off). */
+export function regionCap(s: SimState): number {
+  return SEAT.regions[seatLevel(s)]!;
+}
+
+/** The level a building needs, and whether yours has it (always, in a scripted town). */
+export function lockedBy(s: SimState, kind: BuildableKind): number | null {
+  const need = SEAT.unlock[kind] ?? 0;
+  return s.territory && seatLevel(s) < need ? need : null;
+}
+
+/** Stone walls and gatehouses need a hall. */
+export function stoneLocked(s: SimState): boolean {
+  return s.territory && seatLevel(s) < SEAT.stoneWall;
+}
+
+/** What a building costs to place now: its BUILDINGS row, but each outpost after the first costs more. */
+export function costOf(s: SimState, kind: BuildableKind): { wood: number; stone: number } {
+  const def = BUILDINGS[kind];
+  if (kind !== 'outpost' || !s.territory) return { wood: def.wood, stone: def.stone };
+  // Outposts already held or being built beyond the home region (start outposts count: they hold land).
+  const k = Math.max(0, regionsHeld(s) - 1);
+  const f = 1 + SEAT.outpostRise * k;
+  return { wood: Math.round(def.wood * f), stone: Math.round(def.stone * f) };
+}
+
+export type RaiseProblem = 'top' | 'raising' | 'wood' | 'stone' | 'gold' | 'none' | null;
+
+export const RAISE_SAY: Record<Exclude<RaiseProblem, null>, string> = {
+  top: 'The keep is as high as it goes.',
+  raising: 'It is being raised already.',
+  wood: 'Not enough wood to raise it.',
+  stone: 'Not enough stone to raise it.',
+  gold: 'Not enough gold to raise it.',
+  none: 'There is no main building.',
+};
+
+/** Why the main building can't be raised a level now, or null if it can. */
+export function raiseProblem(s: SimState): RaiseProblem {
+  const k = keepOf(s);
+  if (!k) return 'none';
+  if (k.work > 0) return 'raising';
+  if (k.grade >= 3) return 'top';
+  const c = SEAT.raise[k.grade + 1]!;
+  if (s.wood < c.wood) return 'wood';
+  if (s.stone < c.stone) return 'stone';
+  if (s.gold < c.gold) return 'gold';
+  return null;
+}
+
+/** The 'raise' command: pay for the next level; the builders put it up round the old one. */
+export function raise(s: SimState): boolean {
+  const p = raiseProblem(s);
+  if (p) {
+    emit(s, 'denied', RAISE_SAY[p]);
+    return false;
+  }
+  const k = keepOf(s)!;
+  const to = k.grade + 1;
+  const c = SEAT.raise[to]!;
+  s.wood -= c.wood;
+  s.stone -= c.stone;
+  s.gold -= c.gold;
+  k.grade = to;
+  k.work = Math.max(1, Math.round(c.build * TICK_HZ));
+  emit(s, 'raising', `The builders start raising the ${seatName(to - 1)} to a ${seatName(to)}.`);
+  return true;
+}
+
+/** The builders finished a raise: the new level stands, with the hp it adds. */
+export function onRaised(s: SimState, k: Building): void {
+  const old = SEAT.hp[Math.max(0, k.grade - 1)]!;
+  k.hp += SEAT.hp[k.grade]! - old;
+  k.pathHp = k.hp;
+  emit(s, 'raised', `The ${seatName(k.grade)} is raised: you may hold ${k.grade >= 3 ? 'every region' : `${SEAT.regions[k.grade]} regions`}${unlockedAt(k.grade)}.`);
+}
+
+function unlockedAt(level: number): string {
+  const names = (Object.keys(SEAT.unlock) as BuildableKind[]).filter((kind) => SEAT.unlock[kind] === level);
+  if (level === SEAT.stoneWall) names.push('stone wall' as BuildableKind);
+  return names.length ? `, and build ${names.join(', ')}` : '';
+}
+
+/** A message for a building the main building is too low for. */
+export function lockedSay(kind: BuildableKind, level: number): string {
+  return `${kind[0]!.toUpperCase()}${kind.slice(1)} needs a ${seatName(level)}: raise your main building first.`;
+}
+
+/** Spoils of a cleared bandit camp in region r: gold and food, more the farther out it lies. */
+export function campSpoils(s: SimState, r: number): { gold: number; food: number } {
+  const v = valleyOf(s);
+  // Rings out from the home region (0), by a breadth-first walk over neighbours.
+  const ring = new Array<number>(v.regions.length).fill(-1);
+  ring[0] = 0;
+  const q = [0];
+  for (let i = 0; i < q.length; i++) {
+    for (const n of v.regions[q[i]!]!.neighbours) {
+      if (ring[n] !== -1) continue;
+      ring[n] = ring[q[i]!]! + 1;
+      q.push(n);
+    }
+  }
+  const f = Math.min(1, Math.max(0, ((ring[r] ?? 1) - 1) / (SPOILS.farRing - 1)));
+  const gold = Math.round(SPOILS.campGold[0] + f * (SPOILS.campGold[1] - SPOILS.campGold[0]));
+  const food = Math.round(SPOILS.campFood[0] + f * (SPOILS.campFood[1] - SPOILS.campFood[0]));
+  return { gold, food };
+}
+
+/** Spoils of a beaten raid of `size` raiders. */
+export function raidSpoils(size: number): { gold: number; weapons: number } {
+  return { gold: SPOILS.raidGold * size, weapons: Math.floor(size / SPOILS.raidWeaponEvery) };
+}

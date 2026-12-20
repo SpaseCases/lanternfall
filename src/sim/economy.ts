@@ -16,6 +16,7 @@ import {
   FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
 } from './config.ts';
 import { hourOf, seasonOf } from './clock.ts';
+import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { pickPlantTile, plantProblem } from './forester.ts';
@@ -330,6 +331,7 @@ function storeLoad(s: SimState, u: Unit): void {
 
 function finish(s: SimState, b: Building): void {
   b.work = 0;
+  if (b.kind === 'keep') return onRaised(s, b); // 7f: a raise is done
   if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`);
   onFinished(s, b);
 }
@@ -680,7 +682,9 @@ function doDeliver(s: SimState, u: Unit): UnitInput {
 /** Scripted towns (tests, tools) and old saves: every site finished at once. */
 export function finishAll(s: SimState): void {
   for (const b of s.buildings) {
+    const raising = b.kind === 'keep' && b.work > 0;
     b.work = 0;
-    onFinished(s, b);
+    if (raising) onRaised(s, b); // 7f: a raise in progress is done
+    else onFinished(s, b);
   }
 }

@@ -13,7 +13,7 @@ import { reachFrom } from '../src/sim/landRegions.ts';
 import { spawnRaid } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState, removeBuilding } from '../src/sim/state.ts';
-import { campBandits, claimProblem, frontierRegions, isFrontier, landProblem, startRegions, townChecks, valleyOf } from '../src/sim/territory.ts';
+import { campBandits, claimProblem, claimStartPair, frontierRegions, isFrontier, landProblem, townChecks, valleyOf } from '../src/sim/territory.ts';
 import { buildProblem, wallPlan } from '../src/sim/build.ts';
 import { roadPlan } from '../src/sim/roads.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
@@ -25,9 +25,10 @@ function run(s: SimState, ticks: number): SimState {
   return s;
 }
 
-/** A town with territory on, raids pushed far off, and plenty of wood and stone. */
+/** A town with territory on, raids pushed far off, plenty of wood and stone, and (7f) 6c's start: the start pair claimed and a full keep, so the claim rules aren't capped. */
 function frontierTown(seed: number): SimState {
   const s = createState(seed);
+  claimStartPair(s); // 7f: 6c's start (home plus the land's start pair) and a full keep
   s.nextRaid = 1e12;
   s.wood = 5000;
   s.stone = 5000;
@@ -98,10 +99,10 @@ test('6c nodes: about 10,000 trees, never on water, fords, mountain cores or a c
   }
 });
 
-test('6c start: the keep\'s region and the start pair are yours, each neighbour with a finished outpost; camps are manned', () => {
+test('6c start (7f: as claimStartPair sets it up): the keep\'s region and the start pair are yours, each neighbour with a finished outpost; camps are manned', () => {
   const s = frontierTown(7);
   const v = valleyOf(s);
-  const start = startRegions(v);
+  const start = [0, ...v.start];
   assert.equal(s.territory, true);
   assert.equal(s.regions.length, v.regions.length);
   assert.deepEqual(s.regions.map((r, i) => (r.claimed ? i : -1)).filter((i) => i >= 0), [...start].sort((a, b) => a - b));
@@ -126,7 +127,7 @@ test('6c start: the keep\'s region and the start pair are yours, each neighbour 
 test('6c fog: the start land and its neighbours are revealed; the general and a squad banner reveal where they stand, for good', () => {
   const s = frontierTown(4);
   const v = valleyOf(s);
-  const seen = new Set(startRegions(v).flatMap((r) => [r, ...v.regions[r]!.neighbours]));
+  const seen = new Set([0, ...v.start].flatMap((r) => [r, ...v.regions[r]!.neighbours]));
   for (let r = 0; r < v.regions.length; r++) assert.equal(s.regions[r]!.revealed, seen.has(r), `region ${r}`);
   const fogged = v.regions.filter((r) => !seen.has(r.id));
   assert.ok(fogged.length >= 2, 'some regions start in the fog');
@@ -250,7 +251,7 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
   assert.deepEqual(wallPlan(s, reg.hx, reg.hy, reg.hx, reg.hy), [], 'no walls on unclaimed land');
   assert.equal(claimProblem(s, 0), 'claimed');
   // A camp holds its region; a region far from yours is too far even with its camp gone.
-  const start = startRegions(v);
+  const start = [0, ...v.start];
   const held = v.regions.find((g) => s.regions[g.id]!.camp === 'held')!;
   assert.equal(claimProblem(s, held.id), 'camp');
   const far = v.regions.find((g) => !start.includes(g.id) && !g.neighbours.some((n) => start.includes(n)) && g.camp)!;

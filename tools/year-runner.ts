@@ -13,6 +13,7 @@ import { NO_RAIDS } from '../src/sim/raids.ts';
 import { createState } from '../src/sim/state.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { SimState } from '../src/sim/types.ts';
+import { seatLevel, seatName } from '../src/sim/seat.ts';
 
 const args = process.argv.slice(2);
 const nums = args.filter((a) => !a.startsWith('--')).map(Number);
@@ -30,6 +31,10 @@ export interface YearRun {
   /** One row a day: [day, villagers, ...RESOURCES]. */
   curve: number[][];
   ms: number;
+  /** 7f: the main building's level at the end, the day each level stood (-1: never), regions held. */
+  level: number;
+  levelDay: number[];
+  regions: number;
 }
 
 export function runYears(seed: number, nYears: number): YearRun {
@@ -38,8 +43,11 @@ export function runYears(seed: number, nYears: number): YearRun {
   s.nextRaid = NO_RAIDS;
   const curve: number[][] = [];
   const end = nYears * YEAR;
+  const levelDay = [0, -1, -1, -1];
   while (s.tick < end) {
     step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    const lv = seatLevel(s);
+    if (levelDay[lv] === -1) levelDay[lv] = Math.floor(s.tick / DAY_TICKS);
     if (s.tick % DAY_TICKS === 0) curve.push([s.tick / DAY_TICKS, villagerCount(s), ...RESOURCES.map((r) => s[r])]);
   }
   const buildings: Record<string, number> = {};
@@ -48,6 +56,7 @@ export function runYears(seed: number, nYears: number): YearRun {
     seed, villagers: villagerCount(s), left: s.stats.villagersLeft, hungry: s.stats.hungryMornings, buildings,
     goods: Object.fromEntries(RESOURCES.map((r) => [r, s[r]])) as Record<Resource, number>, curve,
     ms: performance.now() - t0,
+    level: seatLevel(s), levelDay, regions: s.regions.filter((r) => r.claimed).length,
   };
 }
 
@@ -91,7 +100,7 @@ function chart(runs: YearRun[]): string {
 
 if (import.meta.main) {
   console.log(`Bot mayor, ${seeds} seeds, ${years} years each, raids off`);
-  console.log('seed vill left hungry  wood stone food  ore iron weap  gold  buildings');
+  console.log('seed vill left hungry  wood stone food  ore iron weap  gold  level (day hall/manor/keep) regions  buildings');
   const runs: YearRun[] = [];
   for (let seed = 1; seed <= seeds; seed++) {
     const r = runYears(seed, years);
@@ -99,13 +108,14 @@ if (import.meta.main) {
     const g = r.goods;
     const b = Object.entries(r.buildings).map(([k, v]) => `${k} ${v}`).join(', ');
     console.log(
-      `${String(seed).padStart(4)} ${String(r.villagers).padStart(4)} ${String(r.left).padStart(4)} ${String(r.hungry).padStart(6)} ${String(g.wood).padStart(5)} ${String(g.stone).padStart(5)} ${String(g.food).padStart(4)} ${String(g.ore).padStart(4)} ${String(g.iron).padStart(4)} ${String(g.weapons).padStart(4)} ${String(g.gold).padStart(5)}  ${b}  (${(r.ms / 1000).toFixed(1)} s)`,
+      `${String(seed).padStart(4)} ${String(r.villagers).padStart(4)} ${String(r.left).padStart(4)} ${String(r.hungry).padStart(6)} ${String(g.wood).padStart(5)} ${String(g.stone).padStart(5)} ${String(g.food).padStart(4)} ${String(g.ore).padStart(4)} ${String(g.iron).padStart(4)} ${String(g.weapons).padStart(4)} ${String(g.gold).padStart(5)}  ${seatName(r.level)} (${r.levelDay.slice(1).join('/')}) ${r.regions}  ${b}  (${(r.ms / 1000).toFixed(1)} s)`,
     );
   }
   const ok = runs.filter((r) => r.left === 0).length;
+  const keep = runs.filter((r) => r.level === 3).length;
   const avg = (f: (r: YearRun) => number): string => (runs.reduce((a, r) => a + f(r), 0) / runs.length).toFixed(1);
   console.log(`avg: villagers ${avg((r) => r.villagers)}, hungry mornings ${avg((r) => r.hungry)}, food ${avg((r) => r.goods.food)}, weapons ${avg((r) => r.goods.weapons)}, gold ${avg((r) => r.goods.gold)}`);
-  console.log(`${ok}/${runs.length} towns lost nobody to hunger over ${years} years: ${ok === runs.length ? 'PASS' : 'FAIL'}`);
+  console.log(`${ok}/${runs.length} towns lost nobody to hunger over ${years} years; 7f: ${keep}/${runs.length} raised their camp to a keep: ${ok === runs.length && keep === runs.length ? 'PASS' : 'FAIL'}`);
   const dir = new URL('../milestones/5-economy/', import.meta.url);
   mkdirSync(dir, { recursive: true });
   writeFileSync(new URL('curves.json', dir), JSON.stringify({ years, series: ['day', 'villagers', ...RESOURCES], runs: runs.map((r) => ({ seed: r.seed, curve: r.curve })) }));

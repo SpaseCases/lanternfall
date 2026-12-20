@@ -2,7 +2,9 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type Resource } from '../sim/config.ts';
+import { SEAT, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
+import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
@@ -49,6 +51,8 @@ export interface HudHandlers {
   quality(): Quality;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   setReserve(n: number): void;
+  /** 7f: raise the main building a level. */
+  raise(): void;
 }
 
 export interface Hud {
@@ -78,6 +82,12 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   // The controls help sits under the goods bar, however many rows that wraps to.
   const left = div('hud-left', top);
   const res = div('panel res', left);
+  // 7f: the main building's level, what it holds, and the button that raises it.
+  const seat = div('panel seat', left);
+  const seatText = document.createElement('span');
+  const raiseBtn = document.createElement('button');
+  raiseBtn.addEventListener('click', () => h.raise());
+  seat.append(seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
   div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T O B R X build · Esc put down · click a soldier to pick his squad · Space pause · - = speed');
@@ -156,16 +166,25 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   const bar = div('buildbar', root);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
+  const costCells = new Map<Tool, HTMLSpanElement>();
   TOOLS.forEach((t) => {
     const b = document.createElement('button');
-    const def = t === 'demolish' || t === 'road' ? null : t === 'stonewall' ? { wood: 0, stone: STONE_GRADE.wall.stone } : BUILDINGS[t];
-    const cost = def ? [def.wood ? `${def.wood} wood` : '', def.stone ? `${def.stone} stone` : ''].filter(Boolean).join(', ') : '';
-    b.innerHTML = `<span class="key">${TOOL_KEYS[t].label}</span><span class="name">${NAMES[t]}</span><span class="cost">${cost || (t === 'road' ? 'free' : '&nbsp;')}</span>`;
+    b.innerHTML = `<span class="key">${TOOL_KEYS[t].label}</span><span class="name">${NAMES[t]}</span><span class="cost">&nbsp;</span>`;
     b.title = TIPS[t];
     b.addEventListener('click', () => h.pickTool(t));
     bar.appendChild(b);
     toolBtns.set(t, b);
+    costCells.set(t, b.querySelector('.cost')!);
   });
+  /** 7f: a tool's cost now (outposts cost more each time), or the level it waits for. */
+  const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
+    if (t === 'road') return { text: 'free', locked: false };
+    if (t === 'demolish') return { text: '\u00a0', locked: false };
+    const need = t === 'stonewall' ? (stoneLocked(s) ? SEAT.stoneWall : null) : lockedBy(s, t as BuildableKind);
+    if (need !== null) return { text: `needs a ${seatName(need)}`, locked: true };
+    const c = t === 'stonewall' ? { wood: 0, stone: STONE_GRADE.wall.stone } : costOf(s, t as BuildableKind);
+    return { text: [c.wood ? `${c.wood} wood` : '', c.stone ? `${c.stone} stone` : ''].filter(Boolean).join(', ') || '\u00a0', locked: false };
+  };
 
   const why = div('build-why', root);
   const toasts = div('toasts', root);
@@ -213,6 +232,29 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       set(people, `Villagers ${villagers}/${housingCap(s)} · ${free} free`);
       reserveNow = s.reserve;
       set(reserveText, ` ${s.reserve} `);
+      // 7f: the main building, and raising it.
+      seat.hidden = !s.territory;
+      if (s.territory) {
+        const lv = seatLevel(s);
+        const cap = regionCap(s);
+        const k = keepOf(s);
+        const raising = !!k && k.work > 0;
+        set(seatText, `${seatName(lv)[0]!.toUpperCase()}${seatName(lv).slice(1)} · holds ${cap === Infinity ? 'every region' : `${regionsHeld(s)}/${cap} regions`} `);
+        raiseBtn.hidden = lv >= 3 && !raising;
+        if (!raiseBtn.hidden) {
+          const c = SEAT.raise[Math.min(3, (k?.grade ?? 0) + (raising ? 0 : 1))]!;
+          const price = [`${c.wood} wood`, `${c.stone} stone`, c.gold ? `${c.gold} gold` : ''].filter(Boolean).join(', ');
+          const p = raiseProblem(s);
+          set(raiseBtn, raising ? `Raising the ${seatName(k!.grade)}…` : `Raise to ${seatName(lv + 1)}: ${price}`);
+          raiseBtn.disabled = p !== null;
+          raiseBtn.title = p === null ? 'Builders put up the next level round this one; it keeps working meanwhile' : p === 'raising' ? 'Builders are at work on it' : `Not enough ${p}`;
+        }
+      }
+      for (const [t, cell] of costCells) {
+        const c = toolCost(s, t);
+        set(cell, c.text);
+        toolBtns.get(t)!.classList.toggle('locked', c.locked);
+      }
       set(land, s.territory ? landLine(s, ui.hover ?? null) : '');
       land.hidden = !s.territory;
       set(why, ui.problem ?? '');
@@ -252,7 +294,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
       if (s.outcome === 'lost' && over.hidden) {
         over.hidden = false;
-        set(overTitle, 'The keep has fallen');
+        const lv = keepOf(s) ? seatLevel(s) : 3;
+        set(overTitle, `The ${s.territory ? seatName(lv) : 'keep'} has fallen`);
         set(overText, `Your town lasted ${dayIndex(s.tick) + 1} days and survived ${s.stats.raidsSurvived} raid${s.stats.raidsSurvived === 1 ? '' : 's'}. Raiders slain: ${s.stats.raidersKilled}.`);
       } else if (s.outcome === 'playing') over.hidden = true;
     },

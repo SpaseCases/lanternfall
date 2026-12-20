@@ -18,7 +18,6 @@ import { clearTrees, depositAt, fell, plantSpot } from '../src/sim/nodes.ts';
 import { hash2 } from '../src/sim/rng.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
-import { startRegions } from '../src/sim/territory.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { pathToFileURL } from 'node:url';
@@ -62,7 +61,7 @@ export function forestTown(seed: number): { s: SimState; x: number; y: number; r
   s.nextRaid = 1e9;
   s.reserve = 0;
   const v = valleyFor(seed);
-  const near = new Set(startRegions(v).flatMap((r) => v.regions[r]!.neighbours));
+  const near = new Set([0, ...v.start].flatMap((r) => v.regions[r]!.neighbours));
   const reg = v.regions.find((g) => g.kind === 'forest' && (s.regions[g.id]!.claimed || near.has(g.id)) && s.regions[g.id]!.camp !== 'held')!;
   s.regions[reg.id]!.claimed = true;
   s.territoryRev++;

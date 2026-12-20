@@ -1,6 +1,6 @@
 // Damage to buildings, archer towers and their arrows.
 
-import { DT, TOWER } from './config.ts';
+import { DT, SEAT, TOWER } from './config.ts';
 import { buildingCentre } from './grid.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
@@ -19,7 +19,9 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   s.stats.buildingsLost++;
   if (b.kind === 'keep') {
     s.outcome = 'lost';
-    emit(s, 'keepFallen', 'The keep has fallen.');
+    // 7f: whatever level it stands at (a camp, a hall, a manor or the keep).
+    const name = s.territory ? SEAT.names[Math.max(0, b.grade - (b.work > 0 ? 1 : 0))] : 'keep';
+    emit(s, 'keepFallen', `The ${name} has fallen.`);
     return;
   }
   removeBuilding(s, b);
