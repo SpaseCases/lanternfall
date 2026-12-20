@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["test", "tools", "src/sim"]
+  "include": ["test", "tools", "src/sim", "vite.config.ts"]
 }
