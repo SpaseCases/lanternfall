@@ -344,12 +344,14 @@ export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
     const ext = (sh: THREE.Shape, depth: number): THREE.BufferGeometry => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 3 });
     // Shape X runs along the forearm, shape Y toward the thumb (the shield's top in guard).
     const turn = new THREE.Matrix4();
-    b.add(ext(heater(0.5 * s, 0.64 * s), 0.03 * s), STEEL_D, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.015 * s)));
+    // 7b (owner: "paper thin"): the board is 5.5 cm (was 3), thickened outward, off the forearm.
+    const T = 0.025 * s;
+    b.add(ext(heater(0.5 * s, 0.64 * s), 0.03 * s + T), STEEL_D, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.015 * s)));
     const field = spec.colours?.field ?? BLUE;
     const cross = spec.colours?.cross ?? CROSS;
-    b.add(ext(heater(0.44 * s, 0.57 * s), 0.006 * s), field, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.015 * s)));
-    b.add(new THREE.BoxGeometry(0.06 * s, 0.4 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.023 * s)));
-    b.add(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.08 * s, 0.023 * s)));
+    b.add(ext(heater(0.44 * s, 0.57 * s), 0.006 * s), field, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.015 * s + T)));
+    b.add(new THREE.BoxGeometry(0.06 * s, 0.4 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.01 * s, 0.023 * s + T)));
+    b.add(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.004 * s), cross, turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.08 * s, 0.023 * s + T)));
     return b.out;
   }
   // Great helm fitted to the head's vertices.

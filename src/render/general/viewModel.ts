@@ -651,11 +651,13 @@ export function createViewModel(): ViewModel {
   const gx = -SHIELD_AT.x;
   const gy = -SHIELD_AT.y;
   const gz = -SHIELD_AT.z;
+  // 7b (owner: "paper thin"): the board is 5.5 cm (was 3), thickened outward so the inside,
+  // the straps and the grip stay where the fist holds them.
   const shield = new Build()
-    .add(ext(0.03, 1, -0.03), STEEL_D)
-    .add(ext(0.006, 0.93, -0.038), CRIMSON)
-    .box(0, 0.02, -0.04, 0.05, 0.38, 0.004, GOLD)
-    .box(0, 0.12, -0.04, 0.3, 0.05, 0.004, GOLD)
+    .add(ext(0.055, 1, -0.055), STEEL_D)
+    .add(ext(0.006, 0.93, -0.063), CRIMSON)
+    .box(0, 0.02, -0.065, 0.05, 0.38, 0.004, GOLD)
+    .box(0, 0.12, -0.065, 0.3, 0.05, 0.004, GOLD)
     .add(ext(0.006, 0.9, 0.0), WOOD)
     .box(0, -0.02, 0.01, 0.36, 0.035, 0.012, LEATHER)
     .box(0, -0.2, 0.01, 0.36, 0.035, 0.012, LEATHER)
