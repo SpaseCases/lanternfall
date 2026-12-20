@@ -69,5 +69,19 @@ He asked why the map was so huge with mountains and nothing behind them. The pla
 ### Checks (round 2)
 - `rim-check 1-20 120`: 0 open lines at eye level and 60 m, and 0 through the passes (from each pass's mouth and 30 m to each side, at eye level and 60 m, all round). At 150 m up, 0 to 13 of 2,400 lines see over (the camera rule keeps the camera below about 135 m until it tilts up); at 250 m about 300 to 430, which is why the camera tilts up when it rises.
 - `rim-check 1-20 --camera` (new): the overhead camera at every zoom from 150 to 720 m, at its lowest tilt, panned to each edge and corner, turned all round on a 16:10 screen: the farthest it meets the ground is 462 m past the edge, inside the 480 m drawn. Both checks are in `test/terrain.test.ts`.
-- `npm test`: 122 pass. typecheck and build clean. `map-render 1-40 --land`: all land checks pass. The sim didn't change (all of this is render and camera), and `headless-raid` day and night are the same as above.
+- `npm test`: 121 pass (first reported as 122 by mistake). typecheck and build clean. `map-render 1-40 --land`: all land checks pass. The sim didn't change (all of this is render and camera), and `headless-raid` day and night are the same as above.
 - Shots: `border-1-pulled.png`, `border-3-pulled.png` (same views as `border-1.png`, `border-3.png`, the before; the map dims what isn't drawn), `border-1-passes.png`, `border-3-passes.png` (each pass from 130 m inside at 14 m up, and from 220 m inside at 50 m up).
+
+## Round 3: softer mountains, the zoom stops at the ridge (2026-12-20)
+His words: "The New border mountains are just a little too tall and dramatic. Make them a little more believable than they are now." and "Make it so you can't zoom out to see outside the mountain border if you haven't already."
+- **Lower, rounder ring** (`land.ts`): the ridge 90–140 m → 55–85 m, peaks on top up to 80 → 30 m with round tops (`1 - t²` noise, not the knife-edged ridged noise), forest up to 72 m (was 55), so the near shoulders read green rather than grey rock. Crest 140 m out (±25 m; was 120 ±40).
+- **A far range behind**: a lower ring alone let you see over it from 60 m up, so past the crest the ground dips a little and rises again to about 1.17 × the ridge near the end of the drawn land, hazed by distance. Every view ends on a ridge line. Its snow starts at ridge × 1.35 + 45 m, so only the highest bits are white (a first try with a taller far range read as a white wall).
+- **Passes** kept as they were: 2 or 3, blocked by a rockfall, closing again past the crest.
+- **Zoom cap** (`cameraLimits.ts`): `MAX_DIST` 720 → 500 m. Up to about 110 m zoom the camera goes anywhere at any tilt; from 115 m it must look at least 1.0 rad (57°) down and is drawn toward the middle as it rises; from 380 m it stays over the middle and tilts further, to 1.4 rad at 500 m. At 500 m it shows most of the valley, not quite all. Tables found by a search over six seeds with 12 m to spare.
+- **The camera check now tests against the ridge**, not the drawn edge: `cameraCheck` marches each ray of the frame and fails if it lands past the crest (`crestAt`). It counts views from above the mountain tops (90 m up); lower views are the sight-line check's job.
+
+### Checks (round 3)
+- `rim-check 1-20 120`: 0 open lines at eye level, 60 m, 150 m and 250 m, and 0 through the passes.
+- `rim-check 1-20 --camera` and `21-30`: PASS, the view stops at least 15 m short of the ridge everywhere (worst seed 30, zoom 220 m).
+- `npm test`: 121 pass; typecheck and build clean. The sim didn't change (land.ts and the camera are render only), so raids, siege and the economy are as before.
+- Shots: `border-1-softer.png`, `border-3-softer.png` (same views as `*-pulled.png`, the before), `border-1-softer-passes.png`, `border-3-softer-passes.png`. The tall snowy peaks inside the valley in some views are the valley's own mountains (6d), not the ring.

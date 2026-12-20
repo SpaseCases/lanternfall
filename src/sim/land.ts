@@ -410,18 +410,21 @@ function edgeMountainOf(edgeH: number, d: number): number {
 /**
  * 7e (owner: "I don't like how it's flat for miles, contain it"): a ring of peaks round the
  * valley. Past the edge the ground climbs to a crest about RING_CREST m out (it wanders; 230 m
- * at first, pulled in to 120 at the owner's word "Pull"): a ridge
- * 90–140 m high with sharp peaks up to RING_PEAK m more along it, then sinks only a little and
+ * at first, pulled in to 120 at the owner's word "Pull", then 140 when the owner found them "a
+ * little too tall and dramatic"): a ridge 55–85 m high (was 90–140) with rounded tops up to
+ * RING_PEAK m more along it (was 80, sharp), forested up its shoulders, then sinks only a little and
  * stays high to the end of the terrain, so no spot in the valley sees open land beyond. Where a
  * river leaves the valley it runs out through a gorge that bends away and closes behind the crest,
  * so even down the gorge the view ends on a mountain side.
  */
-const RING_CREST = 120;
-const RING_LOW = 90;
-const RING_HIGH = 140;
-const RING_PEAK = 80;
+const RING_CREST = 140;
+const RING_LOW = 55;
+const RING_HIGH = 85;
+const RING_PEAK = 30;
 /** The lower part of the ring (m) keeps its woods; above it is bare rock (edgeMountain). */
-const RING_WOODS = 55;
+const RING_WOODS = 72;
+/** How much higher than the near ridge the far range behind it stands (× the ridge). */
+const FAR_RANGE = 0.35;
 export interface Gorge {
   ex: number;
   ez: number;
@@ -511,9 +514,9 @@ function passAt(v: Valley, x: number, z: number, cd: number): { cut: number; rub
   }
   return { cut, rubble };
 }
-/** How far past the edge the ring's crest stands at x, z (m): it wanders ±40 m. */
-function crestAt(x: number, z: number): number {
-  return RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 80;
+/** How far past the edge the ring's crest stands at x, z (m): it wanders ±25 m. */
+export function crestAt(x: number, z: number): number {
+  return RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 50;
 }
 /** The ring's ridge height (m) at x, z, before its peaks: the snow starts a little under it. */
 function ringRidge(x: number, z: number): number {
@@ -521,17 +524,22 @@ function ringRidge(x: number, z: number): number {
 }
 /** Where the snow starts on the ring at x, z (m). */
 export function ringSnowLine(x: number, z: number): number {
-  return ringRidge(x, z) + 20;
+  return ringRidge(x, z) * (1 + FAR_RANGE) + 45;
 }
 /** The ring's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
 export function ringHeight(x: number, z: number, d: number): number {
   if (!valley || d <= 0) return 0;
-  // The crest's distance and height wander slowly round the valley; sharp peaks along the ridge.
+  // The crest's distance and height wander slowly round the valley; rounded tops along the ridge.
   const cd = crestAt(x, z);
-  const rise = d < cd ? smooth(0, cd, d) : 1 - 0.4 * smooth(cd, cd + 300, d);
-  const r1 = 1 - Math.abs(2 * valueNoise(x / 95, z / 95, 4405) - 1);
-  const r2 = 1 - Math.abs(2 * valueNoise(x / 38, z / 38, 4407) - 1);
-  const peaks = RING_PEAK * (r1 * r1 * r1 * 0.75 + r2 * r2 * 0.25);
+  // Past the crest: a shallow dip, then a farther, higher range (hazed by distance) that tops out
+  // near the end of the drawn land and falls away behind, so every view ends on a ridge line.
+  const rise = d < cd ? smooth(0, cd, d) : 0.82 + FAR_RANGE * smooth(cd + 70, TERRAIN_REACH - 70, d) - 0.9 * smooth(TERRAIN_REACH - 50, TERRAIN_REACH + 10, d);
+  // Round-topped (1 - t², not 1 - |t|): shoulders, not knife edges.
+  const t1 = 2 * valueNoise(x / 95, z / 95, 4405) - 1;
+  const t2 = 2 * valueNoise(x / 38, z / 38, 4407) - 1;
+  const r1 = 1 - t1 * t1;
+  const r2 = 1 - t2 * t2;
+  const peaks = RING_PEAK * (r1 * r1 * 0.8 + r2 * 0.2);
   const knobs = (eroded(x + 97, z - 41, 55, 4, 4409) * 0.5 + 0.5) * 14;
   let h = ringRidge(x, z) * rise + peaks * rise * rise + knobs * rise;
   const pass = passAt(valley, x, z, cd);
@@ -627,7 +635,7 @@ export function meadowDry(x: number, z: number): number {
 
 /** 7e: ground more than SIGHT_PAST m past the edge (behind the crest, which stands at most about RING_CREST + 40 m out) and lower than SIGHT_LOW m is open land behind the ring. */
 export const SIGHT_PAST = RING_CREST + 100;
-export const SIGHT_LOW = RING_LOW / 2;
+export const SIGHT_LOW = 45;
 /**
  * 7e: the rim check. From each spot (x, z, eye height over the ground) casts `rays` sight lines
  * over the drawn ground out to the end of the terrain, and returns those that clear the ring:

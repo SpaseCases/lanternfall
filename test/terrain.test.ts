@@ -143,7 +143,6 @@ test('6d: the drawn land is the same every run', () => {
 });
 
 import { cameraCheck, rimCheck } from '../tools/rim-check.ts';
-import { TERRAIN_REACH } from '../src/sim/land.ts';
 
 test('7e: mountains close the valley all round: no sight line from eye level or 60 m clears the rim', () => {
   for (const seed of [1, 2]) {
@@ -155,9 +154,9 @@ test('7e: mountains close the valley all round: no sight line from eye level or 
   }
 });
 
-test('7e: zoomed all the way out, the overhead camera never looks past the drawn land', () => {
+test('7e: zoomed out, the overhead camera never sees past the mountain ridge', () => {
   for (const seed of [1, 3]) {
-    const r = cameraCheck(seed);
-    assert.ok(r.far <= TERRAIN_REACH, `seed ${seed}: ${r.far} m past the edge (${r.at})`);
+    const r = cameraCheck(seed, 20);
+    assert.ok(r.over <= 0, `seed ${seed}: ${r.over} m past the ridge (${r.at})`);
   }
 });
