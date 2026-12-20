@@ -15,7 +15,7 @@ import { wallPlan } from '../src/sim/build.ts';
 import { raiderField } from '../src/sim/field.ts';
 import { siegeTown, testTown, RING } from '../src/sim/town.ts';
 import { wallLinks } from '../src/render/townView.ts';
-import { wallPieces, type RunTile } from '../src/render/wallRuns.ts';
+import { towerLook, wallPieces, type RunTile } from '../src/render/wallRuns.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 
 /** Clear of the keep (which stands in the middle of the grid). */
@@ -350,4 +350,60 @@ test('wall spans stop at a gate and at a tower, and take their colour from a wal
   }
   // No pier beside the gate or the tower: only the far end has one.
   assert.equal(pieces.filter((p) => p.model === 'wallPier').length, 1);
+});
+
+// ---- 7c round 3 (owner, 2026-12-20: "place towers on the walls ... you clip them on to corners or any segment you want")
+
+test('a tower clips onto a wall: on a straight run and on a corner it takes the segment\'s place and pays the tower\'s cost', () => {
+  const s = plain();
+  step(s, [
+    { t: 'wall', x0: MID, y0: MID, x1: MID + 8, y1: MID },
+    { t: 'wall', x0: MID + 8, y0: MID, x1: MID + 8, y1: MID + 6 },
+    { t: 'wall', x0: MID, y0: MID + 10, x1: MID + 6, y1: MID + 16 },
+  ]);
+  finishAll(s);
+  const walls = s.buildings.filter((b) => b.kind === 'wall').length;
+  const wood = s.wood;
+  const stone = s.stone;
+  step(s, [
+    { t: 'build', kind: 'tower', x: MID + 4, y: MID }, // straight
+    { t: 'build', kind: 'tower', x: MID + 8, y: MID }, // corner
+    { t: 'build', kind: 'tower', x: MID + 3, y: MID + 13 }, // 45° run
+  ]);
+  for (const [x, y] of [[MID + 4, MID], [MID + 8, MID], [MID + 3, MID + 13]] as const) assert.equal(at(s, x, y)?.kind, 'tower', `a tower at ${x},${y}`);
+  assert.equal(s.buildings.filter((b) => b.kind === 'wall').length, walls - 3);
+  assert.equal(s.wood, wood - 3 * BUILDINGS.tower.wood);
+  assert.equal(s.stone, stone - 3 * BUILDINGS.tower.stone);
+  // Not on a house, or on a gate.
+  step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }, { t: 'build', kind: 'gate', x: MID + 2, y: MID }]);
+  const n = s.buildings.length;
+  step(s, [{ t: 'build', kind: 'tower', x: MID - 6, y: MID - 6 }, { t: 'build', kind: 'tower', x: MID + 2, y: MID }]);
+  assert.equal(s.buildings.length, n);
+  assert.equal(at(s, MID + 2, MID)?.kind, 'gate');
+  // The walls on either side still run into it: spans reach within a tile of each tower, and none is drawn over one.
+  finishAll(s);
+  const runTiles: RunTile[] = s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower').map((b) => ({ x: b.x, y: b.y, kind: b.kind as RunTile['kind'], grade: b.grade }));
+  const pieces = wallPieces(runTiles).filter((p) => SPAN.has(p.model));
+  for (const t of runTiles.filter((r) => r.kind === 'tower')) {
+    const tx = (t.x + 0.5) * 2;
+    const tz = (t.y + 0.5) * 2;
+    const near = pieces.filter((p) => Math.hypot(p.x - tx, p.z - tz) < 2.2);
+    assert.ok(near.length >= 2, `walls meet the tower at ${t.x},${t.y}`);
+    for (const p of near) assert.ok(Math.hypot(p.x - tx, p.z - tz) - p.sx / 2 >= 0.5 - 1e-6, 'a span runs into the tower');
+  }
+});
+
+test('a tower alone is drawn as a fire lookout, among palisades as a log watchtower, with stone beside it as the stone tower', () => {
+  const s = plain();
+  step(s, [
+    { t: 'build', kind: 'tower', x: MID - 10, y: MID - 10 },
+    { t: 'wall', x0: MID, y0: MID, x1: MID + 6, y1: MID },
+    { t: 'wall', x0: MID, y0: MID + 4, x1: MID + 6, y1: MID + 4, grade: 1 },
+  ]);
+  finishAll(s);
+  step(s, [{ t: 'build', kind: 'tower', x: MID + 3, y: MID }, { t: 'build', kind: 'tower', x: MID + 3, y: MID + 4 }]);
+  const look = (x: number, y: number) => towerLook((tx, ty) => buildingAt(s, tx, ty) ?? undefined, x, y);
+  assert.equal(look(MID - 10, MID - 10), 'towerLookout');
+  assert.equal(look(MID + 3, MID), 'towerTimber');
+  assert.equal(look(MID + 3, MID + 4), 'tower');
 });

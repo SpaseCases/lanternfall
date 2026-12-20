@@ -5,6 +5,9 @@
 //   walls-palisade.png  a log palisade: straight, diagonal and corner runs, close up and from above
 //   walls-stone.png     the same in stone
 //   gates.png           a timber gate open and shut, a stone gatehouse open and shut
+//   gate-wood.png       the timber gate close: shut from the road and the town side, and open
+//   towers-*.png        towers clipped onto palisade and stone walls: straight, corner, 45°, from above
+//   tower-lookout.png   a tower on its own: the wooden fire lookout
 //   road-gate.png       a road dragged across a palisade, which left a gate there
 //   ghost.png           placing a house: allowed (green), turned with Z, blocked (red); a palisade and a stone drag
 //   ghost-road.png      a road drag across a palisade: the gate it will leave (yellow)
@@ -81,6 +84,21 @@ export function wallTown(): SimState {
   const hy = B + 100;
   step(s, [{ t: 'wall', x0: B, y0: hy, x1: B + 10, y1: hy }]);
   finishAll(s);
+  // Round 3: towers clipped onto walls: on a straight run, on a corner and on a 45° run.
+  const ty = B + 120;
+  for (const [ox, grade] of [[B, 0], [B + 30, 1]] as const) {
+    step(s, [
+      { t: 'wall', x0: ox, y0: ty, x1: ox + 12, y1: ty, grade },
+      { t: 'wall', x0: ox + 12, y0: ty, x1: ox + 12, y1: ty - 6, grade },
+      { t: 'wall', x0: ox, y0: ty + 4, x1: ox + 6, y1: ty + 10, grade },
+    ]);
+    finishAll(s);
+    step(s, [{ t: 'build', kind: 'tower', x: ox + 5, y: ty }, { t: 'build', kind: 'tower', x: ox + 12, y: ty }, { t: 'build', kind: 'tower', x: ox + 3, y: ty + 7 }]);
+    finishAll(s);
+  }
+  // A tower on its own: the fire lookout.
+  step(s, [{ t: 'build', kind: 'tower', x: B + 60, y: ty }]);
+  finishAll(s);
   for (const b of s.buildings) {
     if (b.kind !== 'gate') continue;
     b.open = b.x === B + 3 || b.x === B + 15 || b.y === ry;
@@ -149,9 +167,9 @@ function render(root: THREE.Object3D, at: THREE.Vector3, from: [number, number, 
 }
 
 /** A shot of the town round tile (tx, ty) (fractional tiles fine). */
-function shot(s: SimState, view: THREE.Scene, tx: number, ty: number, from: [number, number, number], dist: number, extra?: THREE.Object3D, ghostAlpha = 0.5): Img {
+function shot(s: SimState, view: THREE.Scene, tx: number, ty: number, from: [number, number, number], dist: number, extra?: THREE.Object3D, ghostAlpha = 0.5, lift = 1): Img {
   const at = new THREE.Vector3(tx * TILE, 0, ty * TILE);
-  at.y = terrainHeight(at.x, at.z) + 1;
+  at.y = terrainHeight(at.x, at.z) + lift;
   const r = dist * 1.4;
   const root = new THREE.Group();
   root.add(groundMesh(s, at, r), townMeshes(view, at, r));
@@ -235,6 +253,27 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     shot(s, view, B + 15.5, gy + 0.5, [0.3, 0.4, 1], 13), // gatehouse open
     shot(s, view, B + 21.5, gy + 0.5, [0.3, 0.4, 1], 13), // gatehouse shut
     shot(s, view, B + 12.5, gy + 0.5, [0.1, 1, 0.35], 40), // all four from above
+  ]);
+  // Round 3: the timber gate close, shut from the road and from the town side (barred), and open.
+  write('gate-wood.png', [
+    shot(s, view, B + 9.5, gy + 0.5, [0.35, 0.25, 1], 9), // shut, from the road side
+    shot(s, view, B + 9.5, gy + 0.5, [-0.4, 0.3, -1], 9), // shut, from the town side
+    shot(s, view, B + 3.5, gy + 0.5, [0.55, 0.3, 1], 9), // open
+    shot(s, view, B + 3.5, gy + 0.5, [-0.9, 0.7, -0.6], 9), // open, from inside above
+  ]);
+  const ty = B + 120;
+  const towerShots = (ox: number) => [
+    shot(s, view, ox + 5.5, ty + 0.5, [0.35, 0.42, 1], 18, undefined, 0.5, 3.5), // on a straight run
+    shot(s, view, ox + 12.5, ty + 0.5, [0.8, 0.55, 0.9], 18, undefined, 0.5, 3.5), // on a corner
+    shot(s, view, ox + 3.5, ty + 7.5, [0.9, 0.45, -0.5], 18, undefined, 0.5, 3.5), // on a 45° run
+    shot(s, view, ox + 7, ty + 3, [0.15, 1, 0.45], 30), // all three from above
+  ];
+  write('towers-palisade.png', towerShots(B));
+  write('towers-stone.png', towerShots(B + 30));
+  write('tower-lookout.png', [
+    shot(s, view, B + 60.5, ty + 0.5, [0.6, 0.35, 1], 14, undefined, 0.5, 4),
+    shot(s, view, B + 60.5, ty + 0.5, [-0.8, 0.5, -0.7], 14, undefined, 0.5, 4),
+    shot(s, view, B + 60.5, ty + 0.5, [0.3, 0.12, 1], 6, undefined, 0.5, 6.5),
   ]);
   const ry = B + 80;
   write('road-gate.png', [shot(s, view, B + 6.5, ry + 0.5, [0.6, 0.6, 1], 16), shot(s, view, B + 6.5, ry + 0.5, [0.05, 1, 0.3], 36)]);

@@ -16,14 +16,14 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 
 export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | Exclude<LandProblem, null> | null;
 
-/** Why a building can't go at (x, y), or null if it can. Gates may replace a wall segment. */
+/** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
   const def = BUILDINGS[kind];
   for (let dy = 0; dy < def.size; dy++) {
     for (let dx = 0; dx < def.size; dx++) {
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
-      if (id && !(kind === 'gate' && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
+      if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
     }
   }
   const land = landProblem(s, kind, x, y);
@@ -31,7 +31,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
-  if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && depositUnder(s, x, y, def.size)) return 'deposit';
+  if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
   if (s.wood < def.wood) return 'wood';
   if (s.stone < def.stone) return 'stone';
   return null;
@@ -55,7 +55,8 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
     emit(s, 'denied', PROBLEM_SAY[problem]);
     return false;
   }
-  if (kind === 'gate') {
+  if (kind === 'gate' || kind === 'tower') {
+    // It takes the wall segment's place (a tower clipped onto a wall: 7c round 3).
     const old = buildingAt(s, x, y);
     if (old) removeBuilding(s, old);
   }

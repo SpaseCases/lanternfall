@@ -18,7 +18,7 @@ import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
 import { HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { buildGeometry } from '../render/props.ts';
-import { wallPieces, type RunTile } from '../render/wallRuns.ts';
+import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'road' | 'demolish';
@@ -260,7 +260,9 @@ export class BuildTool {
     const problem = buildProblem(s, kind, x, y);
     this.problem = problem ? PROBLEM_SAY[problem] : null;
     const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : this.turn;
-    this.placeModel(ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD);
+    // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
+    const model = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : ghostModel(kind, s.nextId);
+    this.placeModel(model, x, y, size, turn, problem === null ? OK : BAD);
   }
 
   /** A gate lines up with the wall it sits in (as townView turns it). */

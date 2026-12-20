@@ -250,3 +250,21 @@ export function wallPieces(tiles: RunTile[]): WallPiece[] {
   }
   return out;
 }
+
+/**
+ * 7c round 3: how a tower at (x, y) is drawn, from the walls and gates round it (`at` gives the
+ * defence piece on a tile, if any): alone, a wooden archer tower built like a fire lookout; among
+ * palisades only, a log watchtower; with any stone beside it, the stone tower.
+ */
+export function towerLook(at: (x: number, y: number) => { kind: string; grade: number } | undefined, x: number, y: number): 'tower' | 'towerTimber' | 'towerLookout' {
+  let logs = 0;
+  let stones = 0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const n = at(x + dx, y + dy);
+      if (n && (n.kind === 'wall' || n.kind === 'gate')) n.grade === 1 ? stones++ : logs++;
+    }
+  }
+  return logs + stones === 0 ? 'towerLookout' : stones === 0 ? 'towerTimber' : 'tower';
+}

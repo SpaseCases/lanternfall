@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
-import { wallPieces, type RunTile } from './wallRuns.ts';
+import { towerLook, wallPieces, type RunTile } from './wallRuns.ts';
 import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
@@ -155,7 +155,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   /** Where every model instance goes, from the building list (on a grid change only). */
   const layout = (state: SimState): void => {
     const occ = new Map<number, string>();
-    for (const b of state.buildings) if (DEFENCE.has(b.kind)) occ.set(b.y * GRID + b.x, b.kind);
+    const occGrade = new Map<number, number>();
+    for (const b of state.buildings) if (DEFENCE.has(b.kind)) occ.set(b.y * GRID + b.x, b.kind), occGrade.set(b.y * GRID + b.x, b.grade);
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
@@ -220,10 +221,18 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           put(stone ? (b.open ? 'gateDoorsOpen' : 'gateDoorsShut') : b.open ? 'gateLeavesOpen' : 'gateLeavesShut', b, cx, cz, ry);
           break;
         }
-        case 'tower':
-          // Its walls run into the drum (wallRuns).
-          put('tower', b, cx, cz, 0);
+        case 'tower': {
+          // Its walls run into it (wallRuns). 7c round 3: a fire lookout alone, a log watchtower
+          // among palisades, the stone tower with stone beside it (towerLook).
+          const look = towerLook((tx, ty) => {
+            const k = at(tx, ty);
+            return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0 } : undefined;
+          }, b.x, b.y);
+          put(look, b, cx, cz, 0);
+          // A stone tower in a stone wall is drawn a quarter wider, so the wall runs into a drum, not round a post.
+          if (look === 'tower') placed[placed.length - 1]!.matrix.scale(new THREE.Vector3(1.25, 1, 1.25));
           break;
+        }
         case 'wall':
           // 7c round 2: drawn as straight runs, below.
           break;
