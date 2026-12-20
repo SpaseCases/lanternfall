@@ -274,7 +274,7 @@ export interface Squad {
   lost: number;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -343,6 +343,8 @@ export type Command =
   | { t: 'build'; kind: BuildableKind; x: number; y: number; turn?: number }
   /** 7c: a wall or gate to stone (a palisade to a stone wall, a gate to a gatehouse). */
   | { t: 'upgrade'; x: number; y: number }
+  /** 7f: raise the main building a level (camp → hall → manor → keep). */
+  | { t: 'raise' }
   /** 7c: hold a gate open (1), shut (2), or let it open and shut by itself (0). */
   | { t: 'gate'; id: number; hold: number }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }

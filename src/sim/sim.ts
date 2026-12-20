@@ -16,6 +16,8 @@ import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { raise, raidSpoils } from './seat.ts';
+import { addToStores } from './stores.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -40,6 +42,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
       case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1); break;
       case 'upgrade': upgrade(s, c.x, c.y); break;
+      case 'raise': raise(s); break;
       case 'gate': setGateHold(s, c.id, c.hold); break;
 
       case 'demolish': demolish(s, c.x, c.y); break;
@@ -142,7 +145,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (r && --r.alive <= 0 && !r.done) {
         r.done = true;
         s.stats.raidsSurvived++;
-        emit(s, 'raidSurvived', `Raid survived: all ${r.size} raiders are down.`);
+        // 7f: spoils of a beaten raid.
+        const sp = raidSpoils(r.size);
+        const gold = addToStores(s, 'gold', sp.gold);
+        const weapons = addToStores(s, 'weapons', sp.weapons);
+        emit(s, 'raidSurvived', `Raid survived: all ${r.size} raiders are down. Spoils: ${gold} gold${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
       }
     }
     s.units = s.units.filter((u) => u.hp > 0);

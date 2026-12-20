@@ -236,6 +236,7 @@ const hud = mountHud(hudEl, {
   setQuality,
   quality: () => quality,
   setReserve: (n) => queue({ t: 'reserve', n }),
+  raise: () => queue({ t: 'raise' }),
 });
 const gates = mountGatePanel(
   hudEl,

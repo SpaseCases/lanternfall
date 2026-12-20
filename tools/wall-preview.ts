@@ -107,7 +107,7 @@ export function wallTown(): SimState {
 }
 
 /** The town view's instanced meshes as plain meshes (only instances near `focus`), for the rasterizer. */
-function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): THREE.Group {
+export function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): THREE.Group {
   const out = new THREE.Group();
   const m = new THREE.Matrix4();
   const p = new THREE.Vector3();
@@ -128,7 +128,7 @@ function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): THREE.G
 }
 
 /** Flat-shaded ground tiles round `focus`, at the game's terrain height; drawn roads in gravel. */
-function groundMesh(s: SimState, focus: THREE.Vector3, r: number): THREE.Mesh {
+export function groundMesh(s: SimState, focus: THREE.Vector3, r: number): THREE.Mesh {
   const road = roadMask(s);
   const pos: number[] = [];
   const cols: number[] = [];
@@ -158,7 +158,7 @@ function groundMesh(s: SimState, focus: THREE.Vector3, r: number): THREE.Mesh {
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial());
 }
 
-function render(root: THREE.Object3D, at: THREE.Vector3, from: [number, number, number], dist: number, fov = 40): Canvas {
+export function render(root: THREE.Object3D, at: THREE.Vector3, from: [number, number, number], dist: number, fov = 40): Canvas {
   const eye = new THREE.Vector3(...from).normalize().multiplyScalar(dist).add(at);
   const look = new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye);
   const cv = new Canvas(W * SS, H * SS);

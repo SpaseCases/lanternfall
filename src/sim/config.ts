@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 11;
+export const SIM_VERSION = 12;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -66,6 +66,48 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
   barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
+};
+
+/**
+ * 7f: the main building (the `keep` kind) has a level in its `grade`: 0 camp, 1 hall, 2 manor,
+ * 3 keep (owner, 2026-12-16: "Start with something smaller ... maybe just a house or a camp").
+ * It is raised in place: the next level's cost is paid, the builders put it up, and the old level
+ * stands and works till it's done. A new town starts as a camp; the scripted test towns as a keep.
+ * Its level caps the regions you may hold and unlocks buildings. Numbers are 7f's recommended
+ * answers, all approved by the owner (2026-12-20); towers unlock at the camp so a palisade and one
+ * tower can hold the first autumn raid.
+ */
+export const SEAT = {
+  names: ['camp', 'hall', 'manor', 'keep'] as const,
+  hp: [300, 500, 750, 1000] as const,
+  /** Regions you may hold (claimed or being claimed) at each level. */
+  regions: [1, 3, 7, Infinity] as const,
+  /** What raising to each level costs (index = the new level; 0 is never raised to); build in builder-seconds. */
+  raise: [
+    { wood: 0, stone: 0, gold: 0, build: 0 },
+    { wood: 80, stone: 40, gold: 0, build: 120 },
+    { wood: 200, stone: 150, gold: 0, build: 300 },
+    { wood: 400, stone: 400, gold: 50, build: 900 },
+  ] as const,
+  /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
+  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, outpost: 1, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  stoneWall: 1,
+  /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
+  outpostRise: 0.5,
+};
+
+/**
+ * 7f: spoils (owner: "make spoils of battle from camps and such be a thing"). A cleared bandit
+ * camp pays gold and food, more the farther out it lies (by its ring from the home region); a
+ * beaten raid pays gold for each raider and a weapon for every fifth.
+ */
+export const SPOILS = {
+  campGold: [30, 80] as const,
+  campFood: [40, 100] as const,
+  /** Rings out from the home region at which a camp pays the most. */
+  farRing: 4,
+  raidGold: 3,
+  raidWeaponEvery: 5,
 };
 
 /**
@@ -348,15 +390,23 @@ export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house:
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
 
 // ---- Raids ----
+/** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
+export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
+export const FIRST_RAID_SIZE = 5;
+/** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching, half a day. */
+export const RAID_APPROACH = 60;
+
 /**
  * The raid schedule: raid i arrives on `day` (0 = the first day) at `hour`.
- * The first two are the playtest's day raid and night raid; after that one
- * comes every day, alternating day and night, a little bigger each time.
+ * 7f: a small day raid in the first autumn; after that the old schedule, moved
+ * on to follow it: a night raid the next day, then one every day, alternating
+ * day and night, a little bigger each time.
  */
 export function raidPlan(i: number): { day: number; hour: number; size: number } {
-  if (i === 0) return { day: 1, hour: 11, size: 8 };
-  if (i === 1) return { day: 2, hour: 22, size: 10 };
-  return { day: 1 + i, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
+  const later = FIRST_RAID_DAY - 1;
+  if (i === 0) return { day: FIRST_RAID_DAY, hour: 11, size: FIRST_RAID_SIZE };
+  if (i === 1) return { day: 2 + later, hour: 22, size: 10 };
+  return { day: 1 + i + later, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
 }
 
 /** The test ram (M2; M8 adds the real siege engines): slow, tough, and it only hits gates. */
