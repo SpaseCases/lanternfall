@@ -123,7 +123,8 @@ function post(): Part[] {
   return lanternPost(0, 0, 2.1);
 }
 
-const MODELS = { woodpile, garden, laundry, well, cart, stall, goods, logPile, stoneBlocks, hay, post } as const;
+/** 7b: exported for the asset viewer (src/dev/catalog.ts). */
+export const MODELS = { woodpile, garden, laundry, well, cart, stall, goods, logPile, stoneBlocks, hay, post } as const;
 type PropName = keyof typeof MODELS;
 const NAMES = Object.keys(MODELS) as PropName[];
 /** What each kind of building gathers around it (picked by hash, first ones likelier). */

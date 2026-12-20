@@ -1,0 +1,9 @@
+fp-sword.png
+fp-axe.png
+fp-bow.png
+fp-grips.png
+fp-arrow.png
+tp-general.png
+tp-general-axe.png
+tp-general-bow.png
+exit 0

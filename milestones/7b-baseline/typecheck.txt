@@ -1,0 +1,5 @@
+
+> lanternfall@0.1.0 typecheck
+> tsc && tsc -p tsconfig.node.json
+
+exit 0

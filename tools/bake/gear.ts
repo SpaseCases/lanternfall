@@ -5,8 +5,12 @@
 
 import * as THREE from 'three';
 
+/** Every kind of gear buildGear makes (7b: a list, so the asset viewer's test can check it has them all). */
+export const GEAR_KINDS = ['axe', 'hatchet', 'sword', 'shield', 'helm', 'torch', 'bow', 'seax', 'greataxe', 'roundshield', 'spear', 'quiver'] as const;
+export type GearKind = (typeof GEAR_KINDS)[number];
+
 export interface GearSpec {
-  kind: 'axe' | 'hatchet' | 'sword' | 'shield' | 'helm' | 'torch' | 'bow' | 'seax' | 'greataxe' | 'roundshield' | 'spear' | 'quiver';
+  kind: GearKind;
   /** Joint the piece rides (collapsed name). M7: the quiver rides spine_03. */
   joint: 'hand_r' | 'hand_l' | 'lowerarm_l' | 'Head' | 'spine_03';
   /** Shield face and its cross, when not the knight's blue and gold (M4: the general's crimson; part 2: crest tints). */

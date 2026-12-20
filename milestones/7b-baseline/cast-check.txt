@@ -1,0 +1,151 @@
+
+== raider: 3396 tris
+  open edges: none
+  grip axe     hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 346 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4, hood@Head → upperarm_r 1.5
+
+== raider-torch: 3462 tris
+  open edges: none
+  torch Idle_Loop     tilt avg   0°, worst   0°, lowest tip 1.76 m
+  torch Walk_Loop     tilt avg   0°, worst   0°, lowest tip 1.75 m
+  torch Jog_Fwd_Loop  tilt avg   0°, worst   0°, lowest tip 1.42 m
+  torch Sword_Attack  tilt avg   0°, worst   0°, lowest tip 1.35 m
+  torch Death01       tilt avg  58°, worst  98°, lowest tip 0.62 m
+  torch Interact      tilt avg   0°, worst   0°, lowest tip 1.76 m
+  grip axe     hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  grip torch   hand_l (fist from Idle_Torch_Loop): handle r 1.6 cm, nearest hand point 3.0 cm from the axis, 0 hand points inside the handle, wraps 4/8 sides
+       points: Idle 90° (90..90), Walk 90° (90..90), Jog 90° (90..90), Sword_Attack 90° (90..90), Death01 32° (-8..86), Interact 90° (90..90)
+  cross axe × torch: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 12 (deepest 1.5 cm, hood@Head → upperarm_r), Interact 0
+       worst pairs: hood@Head → upperarm_r 1.5
+
+== raider-brute: 2696 tris
+  open edges: hair@Head 8
+  grip greataxe hand_r (fist from Sword_Idle): handle r 2.0 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== raider-scout: 2806 tris
+  open edges: torso@spine_03 80, hair@Head 8, hat@Head 10
+  grip seax    hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== raider-scout-torch: 2872 tris
+  open edges: torso@spine_03 80, hair@Head 8, hat@Head 10
+  torch Idle_Loop     tilt avg   0°, worst   0°, lowest tip 1.76 m
+  torch Walk_Loop     tilt avg   0°, worst   0°, lowest tip 1.75 m
+  torch Jog_Fwd_Loop  tilt avg   0°, worst   0°, lowest tip 1.42 m
+  torch Sword_Attack  tilt avg   0°, worst   0°, lowest tip 1.35 m
+  torch Death01       tilt avg  58°, worst  98°, lowest tip 0.62 m
+  torch Interact      tilt avg   0°, worst   0°, lowest tip 1.76 m
+  grip seax    hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  grip torch   hand_l (fist from Idle_Torch_Loop): handle r 1.6 cm, nearest hand point 3.0 cm from the axis, 0 hand points inside the handle, wraps 4/8 sides
+       points: Idle 90° (90..90), Walk 90° (90..90), Jog 90° (90..90), Sword_Attack 90° (90..90), Death01 32° (-8..86), Interact 90° (90..90)
+  cross seax × torch: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 0, Interact 0
+
+== raider-chief: 3334 tris
+  open edges: hair@Head 8, helm@Head 10, gear:roundshield 8
+  grip axe     hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  cross axe × roundshield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 423 (deepest 5.6 cm, hand@hand_l → thigh_l), Interact 40 (deepest 1.6 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.6, skirt@pelvis → lowerarm_l 1.6, gear:roundshield → spine_03 1.1
+
+== knight: 2550 tris
+  open edges: arms@upperarm_l 8, arms@upperarm_r 8, helm@Head 10
+  grip sword   hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.6 cm from the axis, 0 hand points inside the handle, wraps 7/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  cross sword × shield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 285 (deepest 5.7 cm, hand@hand_l → thigh_l), Interact 24 (deepest 1.9 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.7, surcoat@pelvis → lowerarm_l 2.3, surcoat@pelvis → lowerarm_r 0.6, hand@hand_r → thigh_r 0.5
+
+== knight-sergeant: 3604 tris
+  open edges: none
+  grip sword   hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  cross sword × shield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 424 (deepest 5.6 cm, hand@hand_l → thigh_l), Interact 40 (deepest 1.6 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.6, skirt@pelvis → lowerarm_l 1.0, skirt@pelvis → upperarm_r 0.8, hood@Head → upperarm_r 0.8, skirt@pelvis → lowerarm_r 0.7
+
+== knight-captain: 2730 tris
+  open edges: arms@upperarm_l 8, arms@upperarm_r 8, helm@Head 10
+  grip sword   hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.6 cm from the axis, 0 hand points inside the handle, wraps 7/8 sides
+       points: Idle -29° (-29..-29), Walk -29° (-29..-29), Jog -29° (-29..-29), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  cross sword × shield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 309 (deepest 5.7 cm, hand@hand_l → thigh_l), Interact 24 (deepest 1.9 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.7, surcoat@pelvis → upperarm_r 1.7, surcoat@pelvis → lowerarm_r 1.3, surcoat@pelvis → lowerarm_l 0.7, hand@hand_r → thigh_r 0.5
+
+== knight-spear: 3660 tris
+  open edges: none
+  grip spear   hand_r (fist from Sword_Idle): handle r 1.7 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle 29° (29..29), Walk 29° (29..29), Jog 29° (29..29), Punch_Jab 35° (23..53), Death01 17° (-21..70), Interact 27° (25..30)
+  cross spear × shield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Punch_Jab 0/26, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Punch_Jab 0, Death01 424 (deepest 5.6 cm, hand@hand_l → thigh_l), Interact 40 (deepest 1.6 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.6, skirt@pelvis → lowerarm_l 1.0, skirt@pelvis → upperarm_r 0.8, hood@Head → upperarm_r 0.8, skirt@pelvis → lowerarm_r 0.7
+
+== knight-archer: 3684 tris
+  open edges: none
+  grip bow     hand_l (fist from Idle_Torch_Loop): handle r 2.2 cm, nearest hand point 3.0 cm from the axis, 0 hand points inside the handle, wraps 6/8 sides
+       points: Idle 20° (19..21), Walk 34° (10..60), Jog 33° (7..58), Spell_Simple_Shoot 22° (20..23), Death01 8° (-40..76), Interact 21° (8..30)
+  cross bow × quiver: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Spell_Simple_Shoot 0/15, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 18 (deepest 1.4 cm, gear:bow → Head), Spell_Simple_Shoot 0, Death01 527 (deepest 5.6 cm, hand@hand_l → thigh_l), Interact 40 (deepest 1.6 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 5.6, gear:bow → thigh_l 5.2, gear:bow → calf_l 3.4, gear:bow → Head 1.4, skirt@pelvis → lowerarm_l 1.0, skirt@pelvis → upperarm_r 0.8, hood@Head → upperarm_r 0.8, skirt@pelvis → lowerarm_r 0.7
+
+== villager: 2504 tris
+  open edges: hair@Head 8
+  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== villager-woman: 2416 tris
+  open edges: hair@Head 8
+  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== villager-old: 2368 tris
+  open edges: hair@Head 6
+  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 8° (-40..58), Death01 17° (-21..70), Interact 13° (11..16)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 85 (deepest 2.5 cm, hand@hand_l → thigh_l)
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== villager-girl: 3012 tris
+  open edges: none
+  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
+       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
+       worst pairs: hand@hand_l → thigh_l 4.4
+
+== general: 2506 tris
+  open edges: body:upperarm_l 8, body:upperarm_r 8, body:Head 10
+  grip sword   hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.6 cm from the axis, 0 hand points inside the handle, wraps 7/8 sides
+       points: Idle 29° (27..31), Walk 35° (11..62), Jog 48° (23..72), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  cross sword × shield: frames where one passes through the other: Idle 0/75, Walk 0/40, Jog 0/28, Sword_Attack 0/46, Death01 0/72, Interact 0/60
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 190 (deepest 1.9 cm, body:spine_03 → pelvis), Walk 75 (deepest 1.2 cm, body:spine_03 → pelvis), Jog 130 (deepest 4.7 cm, body:spine_03 → pelvis), Sword_Attack 220 (deepest 5.2 cm, body:spine_03 → pelvis), Death01 441 (deepest 5.4 cm, body:hand_l → thigh_l), Interact 174 (deepest 1.9 cm, body:spine_03 → pelvis)
+       worst pairs: body:hand_l → thigh_l 5.4, body:spine_03 → pelvis 5.2, body:thigh_r → upperarm_r 0.7, body:hand_r → thigh_r 0.5
+
+== general-axe: 2406 tris
+  open edges: body:upperarm_l 8, body:upperarm_r 8, body:Head 10
+  grip axe     hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.7 cm from the axis, 0 hand points inside the handle, wraps 6/8 sides
+       points: Idle -10° (-10..-10), Walk -10° (-10..-10), Jog -10° (-10..-10), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 190 (deepest 1.9 cm, body:spine_03 → pelvis), Walk 75 (deepest 1.2 cm, body:spine_03 → pelvis), Jog 130 (deepest 4.7 cm, body:spine_03 → pelvis), Sword_Attack 220 (deepest 5.2 cm, body:spine_03 → pelvis), Death01 393 (deepest 4.9 cm, body:spine_03 → pelvis), Interact 150 (deepest 1.9 cm, body:spine_03 → pelvis)
+       worst pairs: body:spine_03 → pelvis 5.2, body:hand_l → thigh_l 4.6, body:thigh_r → upperarm_r 0.7, body:hand_r → thigh_r 0.5
+
+== general-bow: 2562 tris
+  open edges: body:upperarm_l 8, body:upperarm_r 8, body:Head 10
+  grip bow     hand_l (fist from Idle_Torch_Loop): handle r 2.2 cm, nearest hand point 2.6 cm from the axis, 0 hand points inside the handle, wraps 6/8 sides
+       points: Idle 20° (19..21), Walk 34° (10..60), Jog 33° (7..58), Sword_Attack 12° (-33..42), Death01 8° (-40..76), Interact 21° (8..30)
+  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 190 (deepest 1.9 cm, body:spine_03 → pelvis), Walk 75 (deepest 1.2 cm, body:spine_03 → pelvis), Jog 148 (deepest 4.7 cm, body:spine_03 → pelvis), Sword_Attack 220 (deepest 5.2 cm, body:spine_03 → pelvis), Death01 549 (deepest 5.4 cm, body:hand_l → thigh_l), Interact 174 (deepest 1.9 cm, body:spine_03 → pelvis)
+       worst pairs: body:hand_l → thigh_l 5.4, body:spine_03 → pelvis 5.2, gear:bow → thigh_l 4.8, gear:bow → calf_l 3.2, gear:bow → Head 1.3, body:thigh_r → upperarm_r 0.7, body:hand_r → thigh_r 0.5
+exit 0
