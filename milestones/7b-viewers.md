@@ -148,4 +148,21 @@ Before any change: `npm test`, `npm run typecheck`, `node tools/cast-check.ts`, 
 Stop at the end of a session (A, B or C), write what's left here, and start the next one fresh. If the owner wants the shield sooner, C can go before B: the solver and tests don't need the page, only the last hand-tuning does.
 
 ## Result
-(fill in)
+### Session A (2026-12-20, PC, Opus): done
+- **Owner's answer to question 3:** "Dark plain tool (Recommended)".
+- **Baseline** (`milestones/7b-baseline/`, before any 7b change): `npm test` and `npm run typecheck` green, `cast-check.txt`, `weapon-preview.sha256` (8 sheets; the PNGs are gitignored, regenerate with `node tools/weapon-preview.ts milestones/7b-baseline/weapon-preview`), `units.sha256` (26 files in `public/units/`). Session B compares against these.
+- **A1** `src/dev/catalog.ts`: 93 entries: 28 buildings, 11 yard props (`townProps.ts` `MODELS` now exported, the one allowed edit), 21 nature (crown + trunk + winter snow as whole trees), 12 gear kinds, 18 people, 3 general weapon sets. `tools/bake/gear.ts` got `GEAR_KINDS` (the type now comes from it, no behaviour change). `test/catalog.test.ts` fails if a `MODELS` key, gear kind or `CAST` name is missing.
+- **A2** `viewer.html` + `src/dev/viewer.ts` (`cast.html`, `castView.ts` deleted; only old milestone notes and a FEEDBACK row still name `cast.html`, as history). Every entry opened twice in one scripted pass: **0 console errors or warnings, 93/93 drawn**, geometries back to 6 after the round (the old model is freed); textures 3 → 11 are the 8 shared `frames-*.bin` bone textures, loaded once and kept. Switches checked: pixel, pixel-fine, voxel, night, winter (oak bare, pine snow), wire, spin, a 6 × 4 knight gallery with crest and tint, the general at block in his own view, bow at full draw, sword swing, gear on a person. `npm run build` output holds no viewer or catalog code (`dist/` has only `index.html`).
+- **A3** `tools/asset-shot.ts` + `test/assetShot.test.ts`: works on `tower`, `tree:oak`, `fp:sword`, `gear:sword`, `gear:shield`, `unit:knight` (80–190 ms each). An unknown id prints the closest and exits 1.
+- **Tokens (for the skill, session C):** one `asset-shot` run is ~100 tokens of text plus one 732 × 732 sheet (~700 tokens): **~0.8K tokens, 2 calls** (run, look). The same check in the game, from this session's measured pieces: starting the dev server prints the HUD (~1.5K), placing and framing the model takes 2–4 hook calls, and 4 full screenshots are ~3.8K: **~6K tokens, 6+ calls, and no numbers**. The viewer page sits between: ~1K per navigate (the list) and ~250 per half-scale screenshot.
+- **Copied values** (the files are 7c's, so not exported; keep in step if they change): the forest season palettes (`forest.ts` `PAL`, heaviest colour per season) in `catalog.ts`; the renderer exposure and the day/night light values (`scene.ts`) in `viewer.ts`. The viewer has no point lights at night, only the glow sprites.
+- **Gear in the page** shows on a baked person who carries it (`GEAR_ON`); alone it is `asset-shot` only, since `buildGear` needs the glTF skeleton.
+
+### Found by asset-shot (not fixed: other files' owners, out of scope)
+- **Coursed roofs lie in one plane** (`houseA`–`D`, `buildings.ts:334-337`): every course has the same slope and the same ridge, so the courses overlap in one plane in different shades (houseA: up to 15 m²). Likely flicker on roofs, worst far away. Fix: lift each course a few cm along the slope's normal. For 7c's owner or a later look pass; check in game first.
+- `prop:well`: the windlass ends lie in the posts' outer faces (2 × 68 cm²).
+- `gear:helm` can't be built: it is fitted to head vertices, and the code-built bodies have none. No one in `CAST` wears it (dead gear kind; the general's helm is part of his body).
+
+### Left for sessions B and C
+Unchanged from the plan above. Shield not touched.
+
