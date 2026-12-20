@@ -7,12 +7,12 @@ import { PointerOrbit } from '../core/pointerOrbit.ts';
 import type { Settings } from '../core/settings.ts';
 import { groundAt, terrainHeight } from '../render/city/terrain.ts';
 import { SPAN } from '../render/scene.ts';
+import { MAX_DIST, minPitchFor, panInsetFor } from './cameraLimits.ts';
 import type { Keys } from './keys.ts';
 
-const MIN_DIST = 5;
-/** 6d (owner's pick): out far enough to see the whole 768 m valley (150 before). */
-export const MAX_DIST = 850;
+export { MAX_DIST };
 
+const MIN_DIST = 5;
 export class OverheadCamera {
   private tx = SPAN / 2;
   private tz = SPAN / 2 + 6;
@@ -99,11 +99,12 @@ export class OverheadCamera {
     const inv = this.settings.invertOrbit ? -1 : 1;
     g.yaw -= this.drag.x * 0.006 * speed * inv;
     g.pitch += this.drag.y * 0.004 * speed;
-    // Close in, the camera may tilt down to look along the streets.
-    const minPitch = g.dist < 20 ? 0.06 : 0.25;
+    // Close in, the camera may tilt down to look along the streets; far out it may not look over the mountains (7e).
+    const minPitch = minPitchFor(g.dist);
     g.pitch = Math.min(1.45, Math.max(minPitch, g.pitch));
-    g.tx = Math.min(SPAN + 20, Math.max(-20, g.tx));
-    g.tz = Math.min(SPAN + 20, Math.max(-20, g.tz));
+    const inset = panInsetFor(g.dist);
+    g.tx = Math.min(SPAN - inset, Math.max(inset, g.tx));
+    g.tz = Math.min(SPAN - inset, Math.max(inset, g.tz));
 
     const ease = 1 - Math.exp(-dt * 12);
     this.tx += (g.tx - this.tx) * ease;

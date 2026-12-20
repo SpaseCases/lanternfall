@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { GRID, TILE } from '../../sim/config.ts';
 import { currentValley, landSurface } from '../../sim/land.ts';
-import { FORD, WATER } from '../../sim/landgen.ts';
+import { CREEK, FORD, WATER } from '../../sim/landgen.ts';
 import { veil } from '../veil.ts';
 
 export interface Water {
@@ -139,18 +139,20 @@ export function createWater(scene: THREE.Scene): Water {
     const fl = new Float32Array(w * w * 2);
     const fm = new Float32Array(w * w);
     for (let t = 0; t < w * w; t++) {
-      if (!(land.flags[t]! & WATER)) continue;
+      if (!(land.flags[t]! & (WATER | CREEK))) continue;
       const x = t % w;
       const y = (t - x) / w;
       let edge = false;
+      // 7e: a creek covers one tile round it (its banks rise steeply), a river two.
+      const reach = land.flags[t]! & WATER ? 2 : 1;
       // 6d fix: two tiles round (the drawn shore is a smooth curve now, up to a tile off the water tiles).
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -reach; dy <= reach; dy++) {
+        for (let dx = -reach; dx <= reach; dx++) {
           const nx = x + dx;
           const ny = y + dy;
           if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
           const o = ny * w + nx;
-          if (land.flags[o]! & WATER) continue;
+          if (land.flags[o]! & (WATER | CREEK)) continue;
           if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) edge = true;
           if (!(level[o]! >= surf.water[t]!)) {
             level[o] = surf.water[t]!;
@@ -163,7 +165,7 @@ export function createWater(scene: THREE.Scene): Water {
       level[t] = surf.water[t]!;
       fl[t * 2] = surf.flow[t * 2]!;
       fl[t * 2 + 1] = surf.flow[t * 2 + 1]!;
-      fm[t] = Math.max(fm[t]!, land.flags[t]! & FORD ? 1 : edge ? 0.35 : 0);
+      fm[t] = Math.max(fm[t]!, land.flags[t]! & FORD ? 1 : land.flags[t]! & CREEK ? 0.5 : edge ? 0.35 : 0);
     }
     // Smooth the current's direction over a few tiles: sharp turns between tiles bend the streaks into zig-zags.
     const fl2 = new Float32Array(fl.length);

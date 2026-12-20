@@ -148,9 +148,10 @@ function roadCrossed(mask: Uint8Array, onLine: Set<number>, x: number, y: number
 /**
  * The steps a wall drag of `grade` would take (before money): free tiles get a wall (or a gate
  * where the line crosses a road), and a stone drag also upgrades the palisades it passes over.
- * `ok(x, y)` filters the free tiles (land rules, from build.ts).
+ * `ok(x, y, kind)` filters the free tiles (land rules, from build.ts); 7e: where a gate isn't
+ * allowed (a creek) the line takes a wall instead.
  */
-export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: number, grade: number, ok: (x: number, y: number) => boolean): WallStep[] {
+export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: number, grade: number, ok: (x: number, y: number, kind: 'wall' | 'gate') => boolean): WallStep[] {
   const line = lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y));
   const onLine = new Set(line.map(([x, y]) => tileIndex(x, y)));
   const mask = roadMask(s);
@@ -162,8 +163,8 @@ export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: n
       if (grade === 1 && b && b.kind === 'wall' && b.grade === 0) out.push({ x, y, what: 'upgrade' });
       continue;
     }
-    if (!ok(x, y)) continue;
-    out.push({ x, y, what: roadCrossed(mask, onLine, x, y) ? 'gate' : 'wall' });
+    if (!ok(x, y, 'wall')) continue;
+    out.push({ x, y, what: roadCrossed(mask, onLine, x, y) && ok(x, y, 'gate') ? 'gate' : 'wall' });
   }
   return out;
 }
@@ -171,9 +172,9 @@ export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: n
 /**
  * The wall tiles a road drag along `line` crosses (not runs along): each becomes a gate. A tile
  * counts when the line comes from and goes on to tiles that aren't wall, gate or tower, so the
- * line's own ends never make one.
+ * line's own ends never make one. `ok(x, y)` says where a gate may stand (7e: not on a creek).
  */
-export function roadGateTiles(s: SimState, x0: number, y0: number, x1: number, y1: number): Array<[number, number]> {
+export function roadGateTiles(s: SimState, x0: number, y0: number, x1: number, y1: number, ok: (x: number, y: number) => boolean = () => true): Array<[number, number]> {
   const line = lineTiles(x0, y0, x1, y1);
   const defence = (x: number, y: number): boolean => {
     if (!inGrid(x, y)) return false;
@@ -184,7 +185,7 @@ export function roadGateTiles(s: SimState, x0: number, y0: number, x1: number, y
   for (let i = 1; i < line.length - 1; i++) {
     const [x, y] = line[i]!;
     const b = inGrid(x, y) ? buildingAt(s, x, y) : null;
-    if (!b || b.kind !== 'wall') continue;
+    if (!b || b.kind !== 'wall' || !ok(x, y)) continue;
     const [px, py] = line[i - 1]!;
     const [nx, ny] = line[i + 1]!;
     if (!defence(px, py) && !defence(nx, ny)) out.push([x, y]);

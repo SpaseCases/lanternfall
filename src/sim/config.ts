@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 10;
+export const SIM_VERSION = 11;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -135,6 +135,19 @@ export const LAND = {
   mtnTop: 150,
   ridgeEdge: 6,
   steep: 0.6,
+  /** 7e (owner: "small hills ... shifting levels"): rolling ground up to `hillAmp` m, terraced into ledges `hillStep` m apart whose banks take `hillBank` of each step; none within `hillFrom` tiles of the keep (the vale stays gentle), full strength from `hillFull`. */
+  hillAmp: 14,
+  hillStep: 1.6,
+  hillBank: 0.3,
+  hillFrom: 34,
+  hillFull: 100,
+  /** 7e (owner: "some slight change in elevation near the keep just for appearance"): soft rises up to `nearAmp` m in the vale, gentle enough that no tile turns steep, gone at the yard. */
+  nearAmp: 1.6,
+  /** 7e: creeks per valley, springs at least `creekGap` tiles apart, at least `creekMin` tiles long, their beds cut at most `creekCut` m into the ground. */
+  creeks: [2, 4] as const,
+  creekGap: 70,
+  creekMin: 30,
+  creekCut: 1.6,
   riverDist: [62, 100] as const,
   riverTilt: 26,
   riverBow: 36,

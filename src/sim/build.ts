@@ -11,7 +11,7 @@ import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { buildRoad, removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
-import { LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
+import { gateGround, LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
 import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 
 export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | Exclude<LandProblem, null> | null;
@@ -75,7 +75,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
  * palisades it passes over. The ghost and buildWall both read it.
  */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, grade = 0): WallStep[] {
-  return wallSteps(s, x0, y0, x1, y1, grade, (x, y) => !landProblem(s, 'wall', x, y));
+  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !landProblem(s, kind, x, y));
 }
 
 /** What one step of a wall drag costs. */
@@ -126,7 +126,7 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
  */
 export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number, y1: number): number {
   let gates = 0;
-  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1)) {
+  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1, (x, y) => gateGround(s, x, y))) {
     if (s.wood < BUILDINGS.gate.wood) {
       emit(s, 'denied', 'Not enough wood for a gate where the road crosses the wall: the wall stays.');
       continue;

@@ -15,7 +15,7 @@ import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
 import { currentValley } from '../../sim/land.ts';
 import { tileOfMetres } from '../../sim/grid.ts';
-import { CORE, WATER } from '../../sim/landgen.ts';
+import { CORE, CREEK, WATER } from '../../sim/landgen.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
@@ -25,6 +25,12 @@ import {
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { edgeDistance, forestDensity, rockiness, terrainHeight, valueNoise } from './terrain.ts';
+
+/** 7e: drawn tree sizes: every tree this much bigger than the sim's size; giants this much (one in about 15 overall). */
+export const TREE_GROW = 1.25;
+export const GIANT = 2;
+const GIANT_BASE = 0.035;
+const GIANT_DEEP = 0.22;
 
 const SPAN = GRID * TILE;
 /** Near woods reach this far (m) past the valley edge; far woods from there to FAR_REACH. */
@@ -291,6 +297,14 @@ export function createForest(scene: THREE.Scene): Forest {
   };
   /** A point within `outer` metres of the valley square. */
   const ringPoint = (i: number, salt: number, outer: number): [number, number] => [-outer + hash2(i, salt) * (SPAN + 2 * outer), -outer + hash2(i, salt + 1) * (SPAN + 2 * outer)];
+  /**
+   * 7e (owner: bigger trees): every tree a quarter bigger than its size, and about one in fifteen an
+   * old giant at twice its size, more of them deep in a wood. Drawn only: the sim's wood is the same.
+   */
+  const grown = (i: number, x: number, z: number, salt: number): number => {
+    const f = forestDensity(x, z);
+    return hash2(i, salt) < GIANT_BASE + GIANT_DEEP * f * f ? GIANT : TREE_GROW;
+  };
   /** Spruces stand taller and slimmer than their scale; birches a little slimmer. */
   const shape = (sp: Species): number => (sp === 'spruce' ? 1.15 : sp === 'birch' ? 1.05 : 1);
   /** 6d: a tree for the camera-distance split, posed as `pose` would (its far model a spruce's slimmer, taller far pine). */
@@ -317,7 +331,7 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     if (hash2(i, 406) > f * f * 0.95 + 0.012) continue;
     // Young, smaller trees at a wood's edge; old, big ones deep inside.
-    const s = (0.6 + hash2(i, 407) * 0.55) * (0.8 + f * 0.55);
+    const s = (0.6 + hash2(i, 407) * 0.55) * (0.8 + f * 0.55) * grown(i, x, z, 409);
     const sp = speciesAt(i, x, z, 412);
     outTrees.push(lodTree(i, x, z, s, 408, sp));
     nearCount++;
@@ -428,7 +442,7 @@ export function createForest(scene: THREE.Scene): Forest {
   const onCamp = (x: number, z: number): boolean => {
     const tx = tileOfMetres(x);
     const tz = tileOfMetres(z);
-    if (valley && valley.flags[tz * GRID + tx]! & (WATER | CORE)) return true;
+    if (valley && valley.flags[tz * GRID + tx]! & (WATER | CORE | CREEK)) return true;
     return onCampGround(valley, tx, tz);
   };
   let valleyTrees = 0;
@@ -437,7 +451,7 @@ export function createForest(scene: THREE.Scene): Forest {
     const kept = keptTree(valley, i);
     if (!kept) continue;
     const { x, z } = kept;
-    const s = kept.size;
+    const s = kept.size * grown(i, x, z, 709);
     const sp = speciesAt(i, x, z, 705);
     const lt = lodTree(i, x, z, s, 708, sp);
     items.push({ parts: PARTS[sp], matrix: lt.near, tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i, lod: lt });
@@ -629,7 +643,7 @@ export function createForest(scene: THREE.Scene): Forest {
     if (!lod) {
       const p = plantSpot(t);
       const sp: Species = hash2(t, 721) < 0.55 ? 'pine' : 'spruce';
-      lod = lodTree(1_000_003 + t, p.x, p.z, p.size, 708, sp);
+      lod = lodTree(1_000_003 + t, p.x, p.z, p.size * TREE_GROW, 708, sp);
       plantedLod.set(k, lod);
     }
     return lod;
@@ -677,7 +691,7 @@ export function createForest(scene: THREE.Scene): Forest {
         drawn++;
       } else if (n.left > 0) {
         standing.push(lod);
-        block.push(lod.x, lod.z, 0.26 * plantSpot(n.t).size);
+        block.push(lod.x, lod.z, 0.26 * TREE_GROW * plantSpot(n.t).size);
         drawn++;
       } else if (n.grow > 0) {
         meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, lod.near);

@@ -19,7 +19,7 @@ import { step } from '../src/sim/sim.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor, type Valley } from '../src/sim/valley.ts';
 import { frontierRegions, townChecks } from '../src/sim/territory.ts';
-import { CORE, FORD, NO_REGION, WATER } from '../src/sim/landgen.ts';
+import { CORE, CREEK, FORD, NO_REGION, WATER } from '../src/sim/landgen.ts';
 import { landChecks } from '../src/sim/landChecks.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
@@ -69,8 +69,8 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
       const t = ty * GRID + tx;
       const r = v.regionOf[t]!;
       const f = v.flags[t]!;
-      const c = f & FORD ? [176, 160, 120] : f & WATER ? [52, 98, 160] : f & CORE || r === NO_REGION ? [112, 106, 100] : KIND_RGB[v.regions[r]!.kind]!;
-      const shade = (r !== NO_REGION && claimed[r]) || f & (WATER | CORE) ? 1 : 0.72;
+      const c = f & FORD ? [176, 160, 120] : f & CREEK ? [70, 150, 205] : f & WATER ? [52, 98, 160] : f & CORE || r === NO_REGION ? [112, 106, 100] : KIND_RGB[v.regions[r]!.kind]!;
+      const shade = (r !== NO_REGION && claimed[r]) || f & (WATER | CORE | CREEK) ? 1 : 0.72;
       const fog = s.territory && r !== NO_REGION && !s.regions[r]!.revealed ? 0.5 : 1;
       tileRect(tx, ty, c.map((k) => k * shade * fog));
     }

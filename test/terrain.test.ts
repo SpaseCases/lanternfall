@@ -141,3 +141,22 @@ test('6d: the drawn land is the same every run', () => {
   useValley(null);
   assert.deepEqual(a, b);
 });
+
+import { cameraCheck, rimCheck } from '../tools/rim-check.ts';
+
+test('7e: mountains close the valley all round: no sight line from eye level or 60 m clears the rim', () => {
+  for (const seed of [1, 2]) {
+    const r = rimCheck(seed, 48);
+    assert.equal(r['1.7 m'], 0, `seed ${seed} eye level`);
+    assert.equal(r['60 m'], 0, `seed ${seed} at 60 m`);
+    assert.ok(r.passCount! >= 2 && r.passCount! <= 3, `seed ${seed}: 2 or 3 passes`);
+    assert.equal(r.passes, 0, `seed ${seed}: nothing seen through a pass`);
+  }
+});
+
+test('7e: zoomed out, the overhead camera never sees past the mountain ridge', () => {
+  for (const seed of [1, 3]) {
+    const r = cameraCheck(seed, 20);
+    assert.ok(r.over <= 0, `seed ${seed}: ${r.over} m past the ridge (${r.at})`);
+  }
+});

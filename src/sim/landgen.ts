@@ -25,6 +25,8 @@ export const CORE = 4;
 export const STEEP = 8;
 export const FOOT = 16;
 export const WILD = 32;
+/** 7e: a shallow creek: walkable, roads cross it, only walls may be built on it. */
+export const CREEK = 64;
 /** `regionOf` for mountain cores: no region. */
 export const NO_REGION = 255;
 
@@ -76,6 +78,8 @@ export interface Land {
   /** 0 none, else the river id of a water or ford tile. */
   riverOf: Uint8Array;
   rivers: River[];
+  /** 7e: creeks' tiles from the spring down to where they meet a river or another creek (4-connected). */
+  creeks: number[][];
   regionOf: Uint8Array;
   regions: LandRegion[];
   /** The land's lean per tile (woods ×, woods shift, rocks ×, rocks shift), blurred, as M6's valley. */
@@ -254,6 +258,10 @@ export function makeLand(seed: number, w = LAND.size): Land {
   const sn2 = ns(2);
   const yard2 = (LAND.yard + 2) * (LAND.yard + 2);
   const valeOut2 = (LAND.vale + 36) * (LAND.vale + 36);
+  const hillIn2 = LAND.hillFrom * LAND.hillFrom;
+  const hillFull2 = LAND.hillFull * LAND.hillFull;
+  const nearIn2 = (LAND.yard + 4) * (LAND.yard + 4);
+  const nearFull2 = (LAND.yard + 16) * (LAND.yard + 16);
   // 6d fix: each tile's mountain lift from the mask (reshapeMountains swaps it for a gentler one).
   const lift = new Float32Array(n);
   for (let y = 0; y < w; y++) {
@@ -266,6 +274,16 @@ export function makeLand(seed: number, w = LAND.size): Land {
       // The keep's vale settles gently toward a low rise (a wide blend, so no ring shows).
       const calm = smooth(yard2, valeOut2, r2);
       let h = relief * (0.25 + 0.75 * calm) + 0.6 * (1 - calm);
+      const hk = smooth(hillIn2, hillFull2, r2);
+      // 7e: soft rises in the vale, for looks (never steep), fading out where the hills start.
+      h += smooth(nearIn2, nearFull2, r2) * (1 - hk) * valueNoise(X / 48, Y / 48, sn2 + 7) * LAND.nearAmp;
+      // 7e: small hills past the vale, in ledges with low banks between them.
+      if (hk > 0) {
+        const raw = (valueNoise(X / 110, Y / 110, sn2 + 5) * 0.65 + valueNoise(X / 42, Y / 42, sn2 + 6) * 0.35) * LAND.hillAmp * hk;
+        const st = raw / LAND.hillStep;
+        const fl = Math.floor(st);
+        h += (fl + smooth(1 - LAND.hillBank, 1, st - fl)) * LAND.hillStep;
+      }
       const m = mountain[t]!;
       if (m > 0.08) {
         const crag = 0.7 + 0.6 * valueNoise(x / 16, y / 16, sn2 + 2) + eroded(X, Y, 50, 3, sn2 + 3) * 0.25;
@@ -382,6 +400,9 @@ export function makeLand(seed: number, w = LAND.size): Land {
   }
 
 
+  // ---- 6b. 7e: creeks (owner: "small little creeks"; walls may cross them, nothing else is built on them) ----
+  const creekPaths = makeCreeks(seed, w, mid, height, mountain, flags, rd.dist, cut.regions.map((r) => r.hy * w + r.hx));
+
   // ---- 7. turn and mirror into the seed's frame ----
   const map = (x: number, y: number): number => {
     const mx = orient & 4 ? w - 1 - x : x;
@@ -408,6 +429,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
     flags: remap(flags),
     riverOf: remap(riverOf),
     rivers: rivers.map((r) => ({ ...r, path: r.path.map(tmap), fords: r.fords.map((f) => f.map(tmap).sort((a, b) => a - b)) })),
+    creeks: creekPaths.map((p) => p.map(tmap)),
     regionOf: remap(cut.regionOf),
     regions: cut.regions.map((r) => {
       const o = tmap(r.hy * w + r.hx);
@@ -437,6 +459,112 @@ export function makeLand(seed: number, w = LAND.size): Land {
     }
   }
   return land;
+}
+
+/**
+ * 7e: two to four creeks, each from a spring (open ground or a mountain's foot, away from the
+ * vale and the river) down to a river or into another creek, along the way water would drain
+ * (a priority flood up from the river, with a little noise so they wander). Never through a
+ * mountain core, a region's heart or the keep's vale; a creek whose bed would have to cut more
+ * than creekCut into a rise to keep running downhill is dropped. Each is carved a little below
+ * its banks and flagged CREEK (STEEP cleared on it, its banks re-checked). Changes `height` and
+ * `flags` in place; returns the paths, spring first.
+ */
+function makeCreeks(seed: number, w: number, mid: number, height: Float32Array, mountain: Float32Array, flags: Uint8Array, riverDist: Float64Array, hearts: number[]): number[][] {
+  const n = w * w;
+  // Region hearts (outposts and camps stand there) stay dry.
+  const dry = new Uint8Array(n);
+  for (const h of hearts) {
+    const hx = h % w;
+    const hy = (h - hx) / w;
+    for (let y = Math.max(0, hy - 5); y <= Math.min(w - 1, hy + 5); y++) for (let x = Math.max(0, hx - 5); x <= Math.min(w - 1, hx + 5); x++) dry[y * w + x] = 1;
+  }
+  const H = (k: number): number => hash2(seed, 97000 + k);
+  const want = LAND.creeks[0] + Math.floor(H(0) * (LAND.creeks[1] - LAND.creeks[0] + 0.999));
+  const keepOut2 = sq(LAND.vale + 14);
+  const r2 = (t: number): number => sq((t % w) + 0.5 - mid) + sq(Math.floor(t / w) + 0.5 - mid);
+  const springs: number[] = [];
+  const paths: number[][] = [];
+  const sn = (Math.imul(seed, 7919) + 77) | 0;
+  const blocked = (u: number): boolean => !!(flags[u]! & CORE) || !!dry[u] || r2(u) < keepOut2;
+  // A priority flood up from the water: each tile's level is the lowest it could drain at (its own
+  // height, or the lowest rim it would spill over), and `down` points one step toward the water.
+  // Followed from a spring, `down` is the way a creek would run.
+  const level = new Float64Array(n).fill(Infinity);
+  const down = new Int32Array(n).fill(-1);
+  const heap = new MinHeap(n);
+  const rough = (u: number): number => height[u]! + valueNoise((u % w) / 11, Math.floor(u / w) / 11, sn) * 1.4 + valueNoise((u % w) / 4, Math.floor(u / w) / 4, sn + 1) * 0.4;
+  for (let t = 0; t < n; t++) if (flags[t]! & WATER) (level[t] = height[t]!), heap.push(t, height[t]!);
+  while (heap.size) {
+    const t = heap.popIndex();
+    const x = t % w;
+    const y = (t - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const ux = x + dx;
+      const uy = y + dy;
+      if (ux < 1 || uy < 1 || ux >= w - 1 || uy >= w - 1) continue;
+      const u = uy * w + ux;
+      if (level[u] !== Infinity || blocked(u)) continue;
+      level[u] = Math.max(rough(u), level[t]!) + 0.002;
+      down[u] = t;
+      heap.push(u, level[u]!);
+    }
+  }
+  for (let k = 1; k < 4000 && paths.length < want; k++) {
+    const s0 = Math.floor(H(k) * n);
+    if (mountain[s0]! > LAND.foot + 0.12 || flags[s0]! & (WATER | CORE) || down[s0]! < 0) continue;
+    if (r2(s0) < sq(LAND.vale + 40) || riverDist[s0]! < 24) continue;
+    if (springs.some((o) => sq((o % w) - (s0 % w)) + sq(Math.floor(o / w) - Math.floor(s0 / w)) < sq(LAND.creekGap))) continue;
+    const path: number[] = [];
+    for (let t = s0; !(flags[t]! & (WATER | CREEK)); t = down[t]!) path.push(t);
+    if (path.length < LAND.creekMin) continue;
+    // Its bed never rises; a way down that would have to cut deeper than creekCut into a rise is dropped.
+    const beds: number[] = [];
+    let bed = height[path[0]!]! - 0.35;
+    let deep = 0;
+    for (const t of path) {
+      bed = Math.min(bed - 0.004, height[t]! - 0.35);
+      deep = Math.max(deep, height[t]! - bed);
+      beds.push(bed);
+    }
+    if (deep > LAND.creekCut) continue;
+    springs.push(s0);
+    path.forEach((t, j) => {
+      height[t] = beds[j]!;
+      flags[t] = (flags[t]! & ~STEEP) | CREEK;
+    });
+    for (const t of path) {
+      const x = t % w;
+      const y = (t - x) / w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+        const u = (y + dy) * w + x + dx;
+        if (flags[u]! & (CREEK | WATER | CORE)) continue;
+        const top = height[t]! + 0.45;
+        if (height[u]! > top) height[u] = top + (height[u]! - top) * 0.55;
+      }
+    }
+    paths.push(path);
+  }
+  // Steep ground round the creeks again (their banks changed).
+  for (const p of paths)
+    for (const t of p) {
+      const x = t % w;
+      const y = (t - x) / w;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const u = (y + dy) * w + x + dx;
+          if (u < 0 || u >= n || flags[u]! & (CREEK | WATER)) continue;
+          const ux = u % w;
+          const h0 = height[u]!;
+          let st = 0;
+          if (ux > 0) st = Math.max(st, Math.abs(h0 - height[u - 1]!));
+          if (ux < w - 1) st = Math.max(st, Math.abs(h0 - height[u + 1]!));
+          if (u >= w) st = Math.max(st, Math.abs(h0 - height[u - w]!));
+          if (u < n - w) st = Math.max(st, Math.abs(h0 - height[u + w]!));
+          flags[u] = st / TILE > LAND.steep ? flags[u]! | STEEP : flags[u]! & ~STEEP;
+        }
+    }
+  return paths;
 }
 
 /**
@@ -655,7 +783,7 @@ export function walkable(land: Land, t: number): boolean {
   return !(f & CORE) && (!(f & WATER) || (f & FORD) !== 0);
 }
 
-/** Can anything be built on tile t: dry, not a ford, not a mountain core, not too steep. */
+/** Can anything be built on tile t: dry, not a ford, not a creek, not a mountain core, not too steep (7e: walls may cross a creek; see groundProblem). */
 export function buildable(land: Land, t: number): boolean {
-  return (land.flags[t]! & (WATER | FORD | CORE | STEEP)) === 0;
+  return (land.flags[t]! & (WATER | FORD | CORE | STEEP | CREEK)) === 0;
 }
