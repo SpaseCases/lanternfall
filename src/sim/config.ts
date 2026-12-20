@@ -167,9 +167,12 @@ export const LAND = {
   blur: 4,
   outcropR: 10,
   defend: 0.35,
-  /** The start land (keep's region and the pair) must hold at least this much wood (sum of woods) and this many stone tiles. */
+  /** The start pair is picked for at least this much wood (sum of woods) and this many stone tiles over it and the keep's region (it stays camp-free: the first claims). */
   startWood: 900,
   startStone: 40,
+  /** 7f: the home region alone (all you hold at the start) must hold this much wood (sum of woods; about 2,000 wood in trees on the poorest of 40 seeds) and this much stone in its outcrops (NODES.homeStone; 2,520 on every seed). */
+  homeWood: 900,
+  homeStone: 1200,
 };
 
 /** Bandit camps: bandits per camp (inner ring, outer ring); they guard within `leash` tiles and go for the general within `aggro`; nothing is built within `keepOut` of a held camp; no trees or rocks within `clearing` of a camp's heart. */

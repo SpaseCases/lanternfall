@@ -194,16 +194,11 @@ export function landChecks(land: Land): string[] {
   if (!ra || !rb || a === b || !land.regions[0]!.neighbours.includes(a) || !land.regions[0]!.neighbours.includes(b)) out.push(`start pair ${a},${b} are not both neighbours of the keep's`);
   else {
     if (ra.camp || rb.camp) out.push('a start region has a camp');
+    // 7f: you start with the keep's region alone, so it must hold the wood by itself (its stone
+    // comes from its own outcrops, NODES.homeStone, checked by townChecks).
     let wood = 0;
-    let stone = 0;
-    for (let t = 0; t < n; t++) {
-      const r = regionOf[t];
-      if (r !== 0 && r !== a && r !== b) continue;
-      wood += land.woods[t]!;
-      if (land.rocks[t]! >= 0.8) stone++;
-    }
-    if (wood < LAND.startWood) out.push(`start land has wood ${Math.round(wood)} (want ≥ ${LAND.startWood})`);
-    if (stone < LAND.startStone) out.push(`start land has ${stone} stone tiles (want ≥ ${LAND.startStone})`);
+    for (let t = 0; t < n; t++) if (regionOf[t] === 0) wood += land.woods[t]!;
+    if (wood < LAND.homeWood) out.push(`home region has wood ${Math.round(wood)} (want ≥ ${LAND.homeWood})`);
     const nx = land.regions[land.next];
     const startSet = new Set([0, a, b]);
     if (!nx || nx.camp || startSet.has(land.next) || ![...startSet].some((r) => land.regions[r]!.neighbours.includes(land.next))) out.push(`no camp-free region to claim next (${land.next})`);

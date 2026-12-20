@@ -12,7 +12,7 @@
 // revealed once it is claimed, borders claimed land, or the general or a squad banner stands in
 // it, and stays revealed. Mountain cores belong to no region (NO_REGION).
 
-import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER, TILE, type BuildableKind } from './config.ts';
+import { BUILDINGS, CAMP, CROWD, DT, GRID, LAND, RAIDER, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
 import { CORE, CREEK, STEEP, WATER, walkable } from './landgen.ts';
 import { addRaider, emit } from './state.ts';
@@ -329,6 +329,10 @@ export function townChecks(s: SimState): string[] {
       else if (regionAt(s, b.x, b.y) !== r) out.push(`start region ${r}'s outpost stands outside it`);
     }
   }
+  // 7f: the home region's own stone (its outcrops) is enough to raise the main building to the keep.
+  let homeStone = 0;
+  for (const nd of s.nodes) if (nd.kind === 'stone' && v.regionOf[nd.t] === 0) homeStone += nd.left;
+  if (homeStone < LAND.homeStone) out.push(`home region has ${homeStone} stone (want ≥ ${LAND.homeStone})`);
   const near = new Set(start.flatMap((r) => [r, ...v.regions[r]!.neighbours]));
   for (let r = 0; r < s.regions.length; r++) if (s.regions[r]!.revealed !== near.has(r)) out.push(`region ${r} revealed ${s.regions[r]!.revealed}, want ${near.has(r)}`);
   // The first claim needs no fight: some camp-free unclaimed region beside the start land with room for an outpost.
