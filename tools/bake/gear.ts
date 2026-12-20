@@ -177,6 +177,34 @@ export function torchGrip(f: BodyFrame): THREE.Vector3 {
   return new THREE.Vector3().setFromMatrixPosition(torchFrame(f));
 }
 
+/**
+ * 7b: moves a built piece by a socket entry: `place` is a turn and an offset (metres) in the
+ * frame of the bone with bind matrix `bind` (the joint's position and turn, its scale dropped),
+ * `s` file units per metre. Normals turn by the turn alone.
+ */
+export function moveGear(gp: GearPart, bind: THREE.Matrix4, s: number, place: { p: number[]; q: number[] }): GearPart {
+  const at = new THREE.Vector3().setFromMatrixPosition(bind);
+  const turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(bind));
+  const frame = new THREE.Matrix4().compose(at, turn, new THREE.Vector3(1, 1, 1));
+  const q = new THREE.Quaternion(place.q[0], place.q[1], place.q[2], place.q[3]);
+  const m = frame.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(place.p[0]! * s, place.p[1]! * s, place.p[2]! * s), q, new THREE.Vector3(1, 1, 1))).multiply(frame.clone().invert());
+  const nq = turn.clone().multiply(q).multiply(turn.clone().invert());
+  const pos = gp.pos.slice();
+  const nor = gp.nor.slice();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.length; i += 3) {
+    v.set(pos[i]!, pos[i + 1]!, pos[i + 2]!).applyMatrix4(m);
+    pos[i] = v.x;
+    pos[i + 1] = v.y;
+    pos[i + 2] = v.z;
+    v.set(nor[i]!, nor[i + 1]!, nor[i + 2]!).applyQuaternion(nq);
+    nor[i] = v.x;
+    nor[i + 1] = v.y;
+    nor[i + 2] = v.z;
+  }
+  return { ...gp, pos, nor };
+}
+
 export function buildGear(spec: GearSpec, f: BodyFrame): GearPart {
   const s = f.height / 1.8; // file units per metre of a 1.8 m figure
   if (spec.kind === 'torch') {

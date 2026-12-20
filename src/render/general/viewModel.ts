@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOW, MELEE } from '../../sim/config.ts';
 import type { General } from '../../sim/types.ts';
+import { fpPlace, type Place } from '../../data/sockets.ts';
 
 export const VIEW_LAYER = 1;
 
@@ -205,6 +206,38 @@ const SHIELD_REST: Pose = [-0.4, -0.42, -0.6, 0.1, 0.7, 0.15];
 /** While the sword swings the shield draws in to the chest and low, out of the blade's path. */
 const SHIELD_TUCK: Pose = [-0.5, -0.56, -0.42, 0.1, 0.9, 0.15];
 const SHIELD_BLOCK: Pose = [-0.15, -0.31, -0.58, 0.0, 0.08, 0.0];
+/** The shield's three keys by the names `src/data/sockets.ts` uses. */
+const SHIELD_KEYS: Record<string, Pose> = { rest: SHIELD_REST, tuck: SHIELD_TUCK, block: SHIELD_BLOCK };
+/** Where the shield sits in its fist (the hand's space): the fist closes round its grip bar. */
+const SHIELD_AT = new THREE.Vector3(0.02, 0.06, -0.07);
+/**
+ * 7b: a shield key from the socket file, as the fist's pose (the shield rides the fist unturned,
+ * SHIELD_AT out), or the built key when the file has no entry: then nothing here runs.
+ */
+const _skQ = new THREE.Quaternion();
+const _skV = new THREE.Vector3();
+const _skE = new THREE.Euler();
+function shieldKey(pose: 'rest' | 'tuck' | 'block', out: Pose): Pose {
+  const e = fpPlace('shield', pose);
+  if (!e) return SHIELD_KEYS[pose]!;
+  const q = _skQ.set(...e.q);
+  const at = _skV.copy(SHIELD_AT).applyQuaternion(q);
+  const r = _skE.setFromQuaternion(q, 'XYZ');
+  out[0] = e.p[0] - at.x;
+  out[1] = e.p[1] - at.y;
+  out[2] = e.p[2] - at.z;
+  out[3] = r.x;
+  out[4] = r.y;
+  out[5] = r.z;
+  return out;
+}
+/** 7b: the shield's built place (camera space) at a key, for the socket viewer's reset and its start. */
+export function shieldDefault(pose: 'rest' | 'tuck' | 'block'): Place {
+  const k = SHIELD_KEYS[pose]!;
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(k[3], k[4], k[5], 'XYZ'));
+  const p = SHIELD_AT.clone().applyQuaternion(q).add(new THREE.Vector3(k[0], k[1], k[2]));
+  return { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] };
+}
 /** How strongly the axe's edge turns to face ahead at rest (0 none, 1 fully). */
 const AXE_FORWARD = 1;
 /**
@@ -615,7 +648,6 @@ export function createViewModel(): ViewModel {
   const ext = (d: number, k: number, z: number): THREE.BufferGeometry => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 4 }).scale(k, k, 1).translate(0, 0, z);
   // Crimson face out (away from us), steel rim, wood inside with leather straps toward us, and
   // an iron grip bar the fist closes round (at the hand's origin: the shield sits at SHIELD_AT).
-  const SHIELD_AT = new THREE.Vector3(0.02, 0.06, -0.07);
   const gx = -SHIELD_AT.x;
   const gy = -SHIELD_AT.y;
   const gz = -SHIELD_AT.z;
@@ -640,6 +672,9 @@ export function createViewModel(): ViewModel {
   group.traverse((o) => o.layers.set(VIEW_LAYER));
 
   const shieldPose: Pose = [...SHIELD_REST];
+  const keyRest: Pose = [...SHIELD_REST];
+  const keyTuck: Pose = [...SHIELD_TUCK];
+  const keyBlock: Pose = [...SHIELD_BLOCK];
   // The bow is posed first and the hands follow it: turned so the arrow on the string (at full
   // draw aimed, nocked at rest) points from the bow at the crosshair, the bow's up kept near
   // straight up, then canted round the arrow.
@@ -846,8 +881,8 @@ export function createViewModel(): ViewModel {
           swordFist(p, elbowAt.r, shoulderAt.r, tw, b, rHand.quaternion);
         } else holdAt('r', rHand, p, b, POLE.r, cut);
         if (w === 'sword') {
-          mix(SHIELD_REST, SHIELD_TUCK, tuck, shieldPose);
-          mix(shieldPose, SHIELD_BLOCK, ease(guard), shieldPose);
+          mix(shieldKey('rest', keyRest), shieldKey('tuck', keyTuck), tuck, shieldPose);
+          mix(shieldPose, shieldKey('block', keyBlock), ease(guard), shieldPose);
           shieldPose[1] += by * 0.6 - dip;
           apply(lHand, shieldPose);
           elbowBehind('l', lHand, POLE.l);

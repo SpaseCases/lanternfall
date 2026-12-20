@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { FPS, HEIGHT, pushMatrix, type Baked } from './crowdFile.ts';
 import { accessor, clipSeconds, materialImage, parents, readGltf, restPose, sample, sampleChannel, worldMatrices, type Gltf } from './gltf.ts';
-import { buildGear, HANDLE_R, torchGrip, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
+import { buildGear, HANDLE_R, moveGear, torchGrip, torchTip, type BodyFrame, type GearSpec } from './gear.ts';
+import { crowdPlace } from '../../src/data/sockets.ts';
 import { buildGeneralBody } from './generalBody.ts';
 import { buildCastBody, type CastBody } from './castBodies.ts';
 
@@ -597,10 +598,18 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   }
 
   // Code-built gear: rigid, one joint each.
+  // 7b: a socket entry (src/data/sockets.json) moves it in its bone's frame and onto that bone.
   for (const gear of b.gear) {
-    const gp = buildGear(gear, frame);
+    const sock = crowdPlace(b.name, gear.kind);
+    let gp = buildGear(gear, frame);
+    if (sock) {
+      const bind = skelBind.get(sock.bone);
+      if (!bind) throw new Error(`sockets.json crowd.${b.name}.${gear.kind}: no bone "${sock.bone}" (bones: ${[...skelBind.keys()].join(', ')})`);
+      gp = moveGear(gp, bind, (maxU - minU) / HEIGHT, sock); // the bake's own metres (see `scale` below)
+    }
+    const joint = sock?.bone ?? gear.joint;
     report.push({ node: `gear:${gear.kind}`, from: gp.idx.length / 3, to: gp.idx.length / 3 });
-    append({ ...gp, inf: gp.pos.filter((_, i) => i % 3 === 0).map(() => [[gear.joint, 1]] as [string, number][]) }, `gear:${gear.kind}`, gear.joint);
+    append({ ...gp, inf: gp.pos.filter((_, i) => i % 3 === 0).map(() => [[joint, 1]] as [string, number][]) }, `gear:${gear.kind}`, joint);
   }
 
   // Bones actually used, in skeleton order.
