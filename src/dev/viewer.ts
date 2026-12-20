@@ -213,7 +213,7 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   const angs = S.ang ? S.ang.split(',').map((a) => THREE.MathUtils.degToRad(Number(a))) : [0];
   const tint = tintFor(name.replace(/-torch$/, ''), S.tint);
   const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true);
-  const CELL = 2.6;
+  const CELL = 2.3;
   const m = new THREE.Matrix4();
   const box = new THREE.Box3();
   data.geometry.computeBoundingBox();
@@ -222,7 +222,8 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   clips.forEach((clip, r) => {
     const info = data.clips[CLIP[clip]]!;
     angs.forEach((yaw, c) => {
-      m.makeRotationY(yaw).setPosition(c * CELL, 0, -r * CELL);
+      // As cast.html did: each clip a row, stacked downward; each angle a column.
+      m.makeRotationY(yaw).setPosition(c * CELL, -r * CELL, 0);
       // The crowd's clock runs from 0; a start of -t shows time t into the clip.
       crowd.set(i++, m, CLIP[clip], -S.phase * info.seconds, true, 1, tint);
       box.union(one.clone().applyMatrix4(m));
@@ -297,14 +298,14 @@ let current: Built | null = null;
 let shownId = '';
 let token = 0;
 
-function setGrid(box: THREE.Box3): void {
+function setGrid(box: THREE.Box3, show: boolean): void {
   if (grid) {
     scene.remove(grid);
     grid.geometry.dispose();
     (grid.material as THREE.Material).dispose();
     grid = null;
   }
-  if (!S.grid) return;
+  if (!S.grid || !show) return;
   const size = box.getSize(new THREE.Vector3());
   // 2 m cells (one game tile), at least 4 tiles past the model on each side.
   const cells = Math.max(4, Math.ceil((Math.max(size.x, size.z) + 8) / 4) * 2);
@@ -327,10 +328,10 @@ function frame(b: Built, refit: boolean): void {
   sc.updateProjectionMatrix();
   sun.target.position.copy(c);
   sun.position.copy(c).add(new THREE.Vector3(S.night ? -0.45 : 0.55, 0.9, S.night ? -0.3 : 0.4).normalize().multiplyScalar(2 * r + 15));
-  figure.visible = S.figure && !b.fp;
+  figure.visible = S.figure && !b.fp && !b.gallery;
   figure.position.set(box.max.x + 0.8, 0, c.z);
-  ground.visible = !(b.fp && S.eye);
-  setGrid(box);
+  ground.visible = !(b.fp && S.eye) && !b.gallery;
+  setGrid(box, !b.gallery);
   if (b.fp && S.eye) {
     // His own view: the game's first-person camera (fov 72, near 0.3) at his eyes.
     controls.enabled = false;
@@ -348,7 +349,7 @@ function frame(b: Built, refit: boolean): void {
   if (!refit) return;
   const target = camFromUrl && q.has('tx') ? new THREE.Vector3(num('tx', c.x), num('ty', c.y), num('tz', c.z)) : c;
   const y0 = b.gallery ? 0 : 35;
-  const p0 = b.gallery ? 25 : 18;
+  const p0 = b.gallery ? 6 : 18;
   const yaw = THREE.MathUtils.degToRad(camFromUrl ? num('yaw', y0) : y0);
   const pitch = THREE.MathUtils.degToRad(camFromUrl ? num('pitch', p0) : p0);
   const dist = camFromUrl ? num('dist', r * 3 + 0.5) : r / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.15 + 0.3;
@@ -561,10 +562,10 @@ function drawBar(kind: Source['kind']): void {
 addEventListener('error', (e) => (errBox.textContent = String(e.message)));
 addEventListener('unhandledrejection', (e) => (errBox.textContent = String((e.reason as Error)?.message ?? e.reason)));
 
-const clock = new THREE.Clock();
+const t0 = performance.now();
 function loop(): void {
   requestAnimationFrame(loop);
-  draw(clock.getElapsedTime());
+  draw((performance.now() - t0) / 1000);
 }
 
 function draw(t: number): void {
