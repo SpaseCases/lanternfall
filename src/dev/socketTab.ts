@@ -282,7 +282,9 @@ function showChecks(): void {
     checksBox.style.color = '#c9ccd1';
     return;
   }
-  checksBox.textContent = problems.length ? `✗ frame ${S.frame}: ${problems.join('\n  ')}` : `✓ frame ${S.frame}: no clipping, wrists and turn in range, nothing cut by the near plane`;
+  // 7b C: the arm is solved from the shield; a place it can't reach as placed turns the shield about its bar.
+  const turned = vm && Math.abs(vm.shield.turn) > 0.009 ? `\n  (turned ${Math.round((vm.shield.turn * 180) / Math.PI)}° about its bar so the elbow reaches)` : '';
+  checksBox.textContent = (problems.length ? `✗ frame ${S.frame}: ${problems.join('\n  ')}` : `✓ frame ${S.frame}: no clipping, wrists and turn in range, nothing cut by the near plane, forearm in the straps`) + turned;
   checksBox.style.color = problems.length ? '#ff8a80' : '#8bd17c';
 }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {

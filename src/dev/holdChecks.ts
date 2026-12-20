@@ -192,6 +192,7 @@ export function strapProblems(vm: VM): string[] {
   const out: string[] = [];
   const s = strapLie(vm);
   const deg = (r: number): number => Math.round((r * 180) / Math.PI);
+  if (!vm.shield.reached) out.push(`shield out of the arm's reach (nearest: turned ${deg(vm.shield.turn)}° about its bar)`);
   if (!(s.plane <= STRAP_OFF)) out.push(`l forearm ${deg(s.plane)}° off the shield's back`);
   if (!(s.line <= STRAP_OFF)) out.push(`l forearm ${deg(s.line)}° off the strap line`);
   for (const [i, end] of [[0, 'wrist'], [1, 'elbow']] as const)
