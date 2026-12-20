@@ -222,3 +222,8 @@ Start: merge `origin/main` (7c, merged as PR #12: it changed `buildings.ts`, `to
 - **Baseline re-taken** (`milestones/7b-baseline/`, from an empty `sockets.json`): before it, only the five shield-bearers and five sheets differed (fp-arrow, fp-bow, fp-grips, fp-sword, tp-general), as expected. Now `baseline-check` PASS (26/26, 8/8); `cast-check.txt` unchanged.
 - `npm test` and `npm run typecheck` green after each commit.
 - **Not checked:** the models in the game itself (only the viewer and asset-shot), the pixel looks, and the bow at speed (only the full-draw still). The sword is unchanged.
+
+### Session C (2026-12-20, PC, Opus): log
+- **Question round.** Q1 (what looks wrong): "At rest, When blocking" (not swinging, not the overhead view: the baked `lowerarm_l` hold stays). Q2 (rest hold): "A low at the side (Recommended)". Pictures: `milestones/7b-shield/rest-options.png` (`node tools/shield-preview.ts`).
+- **Baseline:** `npm test`, `npm run typecheck` green; `baseline-check` PASS (26/26 units, 8/8 sheets) at fe18f23.
+- **Step 1, measured** (`node tools/shield-measure.ts`, the real meshes): with `['arm-l','shield']`, `['elbow-l','shield']`, `['upper-l','shield']` added to `PAIRS.sword`, **no frame fails**: the arm never passes through the board, it points away from it. The forearm is 50° off the shield's back at rest and at block (57° mid-swing), the face 40° off forward (52° tucked). Why: the shield sits in front of the knuckles (`SHIELD_AT` z −0.07, unturned), a centre-grip punch hold, so the forearm runs out of the back of the board, not along it. The new pairs stay (they guard the strapped hold).
