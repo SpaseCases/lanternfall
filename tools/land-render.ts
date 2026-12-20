@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { CORE, FORD, NO_REGION, STEEP, WATER, WILD, makeLand, walkable, type Land } from '../src/sim/landgen.ts';
+import { CORE, CREEK, FORD, NO_REGION, STEEP, WATER, WILD, makeLand, walkable, type Land } from '../src/sim/landgen.ts';
 import { landChecks, landStats } from '../src/sim/landChecks.ts';
 import { GRID, LAND, TILE } from '../src/sim/config.ts';
 import { buildFlow } from '../src/sim/field.ts';
@@ -51,7 +51,8 @@ export function renderLand(land: Land, file: string, px = 3): void {
       // Light from the north-west.
       const shade = Math.min(1.35, Math.max(0.55, 1 + (hAt(x - 1, y - 1) - hAt(x + 1, y + 1)) * -0.12));
       let c: number[];
-      if (f & WATER) {
+      if (f & CREEK) c = [70, 150, 205];
+      else if (f & WATER) {
         c = f & FORD ? [176, 160, 120] : [52, 98, 160];
       } else if (f & CORE) {
         c = h > LAND.peak * 0.78 ? [236, 238, 242] : [118, 112, 106];

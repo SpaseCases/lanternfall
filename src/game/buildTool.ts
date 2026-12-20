@@ -14,6 +14,7 @@ import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
+import { gateGround } from '../sim/territory.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
 import { HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
@@ -295,7 +296,7 @@ export class BuildTool {
       // Each wall the road crosses becomes a timber gate, paid for in wood.
       let wood = s.wood;
       let short = false;
-      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1])) {
+      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1], (x, y) => gateGround(s, x, y))) {
         const ok = wood >= BUILDINGS.gate.wood;
         if (ok) wood -= BUILDINGS.gate.wood;
         else short = true;

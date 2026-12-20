@@ -9,7 +9,7 @@ import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
-import { CORE, FORD, STEEP, WATER } from '../sim/landgen.ts';
+import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 
@@ -272,7 +272,7 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   const st = s.regions[r];
   // 6c: the ground under the cursor (water, ford, mountain).
   const g = hover[0] >= 0 && hover[1] >= 0 && hover[0] < GRID && hover[1] < GRID ? v.flags[hover[1] * GRID + hover[0]]! : 0;
-  const ground = g & FORD ? ' · a ford' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : '';
+  const ground = g & FORD ? ' · a ford' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : g & CREEK ? ' · a creek: walls only' : '';
   if (!vr || !st) return ground ? `${out}\nMountain` : out;
   if (!st.revealed) return `${out}\nUnexplored land${ground}`;
   let what: string;

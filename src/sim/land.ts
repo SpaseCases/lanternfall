@@ -186,6 +186,9 @@ export function valleyRelief(x: number, z: number): number {
 export const WATER_DEPTH = 0.55;
 /** A ford's gravel is drawn this far (m) under the surface, so units wade it. */
 const FORD_UNDER = 0.22;
+/** 7e: a creek's drawn bed sits this far (m) under its tile, and its water this far over the bed. */
+export const CREEK_SINK = 0.3;
+export const CREEK_DEPTH = 0.2;
 
 export interface Surface {
   w: number;
@@ -278,6 +281,26 @@ function buildSurface(v: Valley): Surface {
     }
   }
   smoothShores(v, th, corner, water);
+  // 7e: creeks. A creek is one tile wide, so the corner means would fill it in with its banks:
+  // every corner of a creek tile is pulled down to its bed, and the water laid just over that.
+  for (const p of v.creeks) {
+    for (let i = 0; i < p.length; i++) {
+      const t = p[i]!;
+      const a = p[Math.max(0, i - 3)]!;
+      const b = p[Math.min(p.length - 1, i + 3)]!;
+      let fx = (b % w) - (a % w);
+      let fz = Math.floor(b / w) - Math.floor(a / w);
+      const l = Math.hypot(fx, fz) || 1;
+      const bed = v.height[t]! - CREEK_SINK;
+      const x = t % w;
+      const y = (t - x) / w;
+      for (const k of [y * W + x, y * W + x + 1, (y + 1) * W + x, (y + 1) * W + x + 1]) corner[k] = Math.min(corner[k]!, bed);
+      if (!Number.isNaN(water[t]!)) continue;
+      water[t] = bed + CREEK_DEPTH;
+      flow[t * 2] = fx / l;
+      flow[t * 2 + 1] = fz / l;
+    }
+  }
   return { w, corner, water, flow };
 }
 
@@ -383,11 +406,84 @@ function edgeMountainOf(edgeH: number, d: number): number {
   const high = Math.max(0, edgeH - EDGE_LOW);
   return high > 0 ? high * (1 - smooth(0, 20 + 1.1 * high, d)) : 0;
 }
-/** 6d fix: how much of a valley-edge mountain stands at x, z past the edge (m; 0 inside the valley or off a land); the outside terrain paints it rock. */
+/**
+ * 7e (owner: "I don't like how it's flat for miles, contain it"): a ring of peaks round the
+ * valley. Past the edge the ground climbs to a crest about RING_CREST m out (it wanders): a ridge
+ * 90–140 m high with sharp peaks up to RING_PEAK m more along it, then sinks only a little and
+ * stays high to the end of the terrain, so no spot in the valley sees open land beyond. Where a
+ * river leaves the valley it runs out through a gorge that bends away and closes behind the crest,
+ * so even down the gorge the view ends on a mountain side.
+ */
+const RING_CREST = 230;
+const RING_LOW = 90;
+const RING_HIGH = 140;
+const RING_PEAK = 80;
+/** The lower part of the ring (m) keeps its woods; above it is bare rock (edgeMountain). */
+const RING_WOODS = 55;
+interface Gorge {
+  ex: number;
+  ez: number;
+  nx: number;
+  nz: number;
+  bend: number;
+}
+let gorgesFor: Valley | null = null;
+let gorges: Gorge[] = [];
+/** Where each river leaves the valley: its mouth on the edge, the way out, and which way the gorge bends. */
+function riverGorges(v: Valley): Gorge[] {
+  if (gorgesFor === v) return gorges;
+  gorgesFor = v;
+  gorges = [];
+  const w = v.w;
+  for (const r of v.rivers) {
+    const t = r.path[r.path.length - 1]!;
+    const x = t % w;
+    const y = (t - x) / w;
+    const nx = x === 0 ? -1 : x === w - 1 ? 1 : 0;
+    const nz = nx ? 0 : y === 0 ? -1 : y === w - 1 ? 1 : 0;
+    if (!nx && !nz) continue;
+    gorges.push({ ex: (x + 0.5) * TILE, ez: (y + 0.5) * TILE, nx, nz, bend: hash2(v.seed, 4411 + r.id) < 0.5 ? -1 : 1 });
+  }
+  return gorges;
+}
+/** The ring's ridge height (m) at x, z, before its peaks: the snow starts a little under it. */
+function ringRidge(x: number, z: number): number {
+  return RING_LOW + (RING_HIGH - RING_LOW) * valueNoise(x / 210, z / 210, 4403);
+}
+/** Where the snow starts on the ring at x, z (m). */
+export function ringSnowLine(x: number, z: number): number {
+  return ringRidge(x, z) + 20;
+}
+/** The ring's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
+export function ringHeight(x: number, z: number, d: number): number {
+  if (!valley || d <= 0) return 0;
+  // The crest's distance and height wander slowly round the valley; sharp peaks along the ridge.
+  const cd = RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 80;
+  const rise = d < cd ? smooth(0, cd, d) : 1 - 0.4 * smooth(cd, cd + 300, d);
+  const r1 = 1 - Math.abs(2 * valueNoise(x / 95, z / 95, 4405) - 1);
+  const r2 = 1 - Math.abs(2 * valueNoise(x / 38, z / 38, 4407) - 1);
+  const peaks = RING_PEAK * (r1 * r1 * r1 * 0.75 + r2 * r2 * 0.25);
+  const knobs = (eroded(x + 97, z - 41, 55, 4, 4409) * 0.5 + 0.5) * 14;
+  let h = ringRidge(x, z) * rise + peaks * rise * rise + knobs * rise;
+  for (const g of riverGorges(valley)) {
+    const along = (x - g.ex) * g.nx + (z - g.ez) * g.nz;
+    if (along < -20) continue;
+    const a = Math.max(0, along);
+    // The gorge's middle bends off to one side as it goes, so it never opens a straight view out.
+    const across = (x - g.ex) * -g.nz + (z - g.ez) * g.nx - g.bend * 0.0035 * a * a;
+    const half = 18 + 0.12 * a;
+    // Open (0.12 of the ring) in its bed; it closes up again past the crest, out of sight round its bend.
+    const cut = 0.88 * (1 - smooth(half, half + 45, Math.abs(across))) * (1 - smooth(240, 340, a));
+    h *= 1 - cut;
+  }
+  return h;
+}
+
+/** 6d fix: how much of a valley-edge mountain stands at x, z past the edge (m; 0 inside the valley or off a land); the outside terrain paints it rock. 7e: the ring's high ground too. */
 export function edgeMountain(x: number, z: number): number {
   const s = landSurface();
   const d = edgeDistance(x, z);
-  return s && d > 0 ? edgeMountainOf(surfaceAt(s, x, z), d) : 0;
+  return s && d > 0 ? edgeMountainOf(surfaceAt(s, x, z), d) + Math.max(0, ringHeight(x, z, d) - RING_WOODS) : 0;
 }
 
 /** Ground height (m) at world x, z: the valley's relief, and the hills rising beyond its edge. */
@@ -404,6 +500,8 @@ export function terrainHeight(x: number, z: number): number {
     const low = Math.min(edgeH, EDGE_LOW);
     base = low * (1 - fadeOut) + base * fadeOut + edgeMountainOf(edgeH, d);
   }
+  // 7e: the ring of peaks round a land.
+  base += ringHeight(x, z, d);
   if (d <= FLAT_BAND) return base;
   // The hills' foot wanders between 6 and 12 m out.
   const foot = FLAT_BAND + 6 * valueNoise(x / 45, z / 45, 101);
@@ -452,4 +550,43 @@ export function rockiness(x: number, z: number): number {
 /** Large meadow patches 0..1 (0 lush, 1 dry straw), shared by the valley floor and the hills so they meet without a seam. */
 export function meadowDry(x: number, z: number): number {
   return smooth(0.42, 0.7, fbm(x + 500, z - 300, 34, 3, 223));
+}
+
+/** 7e: ground more than SIGHT_PAST m past the edge (behind the crest, which stands at most about RING_CREST + 40 m out) and lower than SIGHT_LOW m is open land behind the ring. */
+export const SIGHT_PAST = 300;
+export const SIGHT_LOW = RING_LOW / 2;
+/**
+ * 7e: the rim check. From each spot (x, z, eye height over the ground) casts `rays` sight lines
+ * over the drawn ground out to the end of the terrain, and returns those that clear the ring:
+ * that see low ground behind it (past SIGHT_PAST, under SIGHT_LOW) or the terrain's very end.
+ * More peaks seen over the crest are fine. Needs a land (`useValley`). Each open line is
+ * [spot, ray, metres past the edge, height there].
+ */
+export function rimSightLines(spots: Array<[number, number, number]>, rays = 180): Array<[number, number, number, number]> {
+  const open: Array<[number, number, number, number]> = [];
+  spots.forEach(([sx, sz, eye], k) => {
+    const ey = terrainHeight(sx, sz) + eye;
+    for (let r = 0; r < rays; r++) {
+      const a = (r / rays) * Math.PI * 2;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      let best = -Infinity;
+      for (let t = 6; ; t += t < 400 ? 4 : 8) {
+        const x = sx + dx * t;
+        const z = sz + dz * t;
+        const d = edgeDistance(x, z);
+        const h = terrainHeight(x, z);
+        const ang = (h - ey) / t;
+        if (ang >= best) {
+          best = ang;
+          if (d > SIGHT_PAST && (h < SIGHT_LOW || d > TERRAIN_REACH - 12)) {
+            open.push([k, r, Math.round(d), Math.round(h)]);
+            break;
+          }
+        }
+        if (d > TERRAIN_REACH - 12) break;
+      }
+    }
+  });
+  return open;
 }

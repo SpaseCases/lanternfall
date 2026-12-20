@@ -14,7 +14,7 @@
 
 import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
-import { CORE, STEEP, WATER, walkable } from './landgen.ts';
+import { CORE, CREEK, STEEP, WATER, walkable } from './landgen.ts';
 import { addRaider, emit } from './state.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
@@ -105,12 +105,20 @@ export function claimProblem(s: SimState, r: number): 'claimed' | 'pending' | 'c
   return null;
 }
 
-export type LandProblem = 'water' | 'mountain' | 'steep' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | null;
+export type LandProblem = 'water' | 'mountain' | 'steep' | 'creek' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | null;
 
-/** 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep slope), or null. */
-export function groundProblem(v: Valley, t: number): 'water' | 'mountain' | 'steep' | null {
+/**
+ * 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep
+ * slope), or null. 7e: a creek takes walls only (owner: "you can build walls over them but nothing else").
+ */
+export function groundProblem(v: Valley, t: number, kind?: BuildableKind): 'water' | 'mountain' | 'steep' | 'creek' | null {
   const f = v.flags[t]!;
-  return f & CORE ? 'mountain' : f & WATER ? 'water' : f & STEEP ? 'steep' : null;
+  return f & CORE ? 'mountain' : f & WATER ? 'water' : f & STEEP ? 'steep' : f & CREEK && kind !== 'wall' ? 'creek' : null;
+}
+
+/** 7e: may a road turn the wall at (x, y) into a gate (not on a creek)? */
+export function gateGround(s: SimState, x: number, y: number): boolean {
+  return !s.territory || groundProblem(valleyOf(s), tileIndex(x, y), 'gate') === null;
 }
 
 /** Territory rules for placing `kind` with its corner at (x, y) (in the grid; other checks are build.ts's). */
@@ -120,7 +128,7 @@ export function landProblem(s: SimState, kind: BuildableKind, x: number, y: numb
   const v = valleyOf(s);
   for (let dy = 0; dy < size; dy++) {
     for (let dx = 0; dx < size; dx++) {
-      const g = groundProblem(v, tileIndex(x + dx, y + dy));
+      const g = groundProblem(v, tileIndex(x + dx, y + dy), kind);
       if (g) return g;
     }
   }
@@ -147,6 +155,7 @@ export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
   water: 'Nothing can be built on the river or its fords.',
   mountain: 'Nothing can be built on the mountain.',
   steep: 'The ground is too steep to build on.',
+  creek: 'Only walls can be built across a creek.',
   unclaimed: 'That land is not yours yet: build an outpost to claim the region first.',
   straddle: 'An outpost has to stand inside one region.',
   claimed: 'This region is already yours.',

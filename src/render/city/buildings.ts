@@ -919,16 +919,57 @@ function site(n: number): Model {
   return { parts: p };
 }
 
-/** The ground marks of a stone or ore deposit tile (townView scales the rocks by what's left). */
+/** A deposit tile (townView scales it by what's left). 7e: told apart by shape, not only colour, so
+ *  each reads from the overhead camera. Stone: pale boulders with flat cut faces and a split slab.
+ *  Iron ore: dark jagged spires with rust-red veins and stains, and a few bright glints. */
 function depositRocks(ore: boolean): Model {
   const r = rng(ore ? 71 : 72);
   const p: Part[] = [];
-  const base = ore ? 0x7b5d4e : C.ROCK;
-  for (let i = 0; i < 4; i++) {
-    const w = 0.5 + r() * 0.55;
-    p.push(blob(-0.6 + r() * 1.2, -0.05, -0.6 + r() * 1.2, w, 0.3 + r() * 0.45, w * (0.7 + r() * 0.4), shade(base, 0.85 + r() * 0.3), 1));
+  if (!ore) {
+    const pale = 0xb9b5aa;
+    // A big squared block with a cut top, a split slab leaning on it, then rounded pale boulders.
+    p.push(box(0.1, 0, -0.05, 1.0, 0.85, 0.8, shade(pale, 0.92), 0.35), box(0.1, 0.85, -0.05, 0.92, 0.05, 0.72, C.CUT, 0.35));
+    p.push(box(0.12, 0.6, -0.08, 0.5, 0.3, 0.45, shade(pale, 1.02), 0.6), box(0.12, 0.9, -0.08, 0.44, 0.04, 0.4, shade(C.CUT, 1.05), 0.6));
+    p.push(box(-0.55, 0, 0.45, 0.62, 0.48, 0.5, shade(pale, 0.97), -0.5), box(-0.55, 0.48, 0.45, 0.56, 0.04, 0.44, C.CUT, -0.5));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + r() * 0.8;
+      const d = 0.55 + r() * 0.25;
+      const w = 0.32 + r() * 0.25;
+      p.push(blob(Math.cos(a) * d, -0.04, Math.sin(a) * d, w, 0.28 + r() * 0.25, w * (0.8 + r() * 0.3), shade(pale, 0.85 + r() * 0.2), 1));
+    }
+    // Chips and a few cut blocks lying about.
+    for (let i = 0; i < 6; i++) p.push(box(-0.85 + r() * 1.7, 0, -0.85 + r() * 1.7, 0.12 + r() * 0.1, 0.08 + r() * 0.06, 0.1 + r() * 0.1, shade(C.CUT, 0.9 + r() * 0.2), r() * 3));
+    return { parts: p };
   }
-  if (ore) for (let i = 0; i < 5; i++) p.push(blob(-0.6 + r() * 1.2, 0.05 + r() * 0.2, -0.6 + r() * 1.2, 0.16, 0.12, 0.16, shade(0xa4542e, 0.85 + r() * 0.3)));
+  const dark = 0x3f3a3b;
+  const rust = 0xb2471f;
+  // A dark base mound, then four or five jagged spires leaning from it.
+  p.push(blob(0, -0.1, 0, 1.45, 0.45, 1.3, shade(dark, 1.05), 1));
+  const spires: [number, number, number, number][] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r() * 0.7;
+    const d = i === 0 ? 0 : 0.35 + r() * 0.3;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const rad = i === 0 ? 0.42 : 0.24 + r() * 0.12;
+    const h = i === 0 ? 1.9 : 0.9 + r() * 0.7;
+    spires.push([x, z, rad, h]);
+    p.push(cone(x, 0, z, rad, h, shade(dark, 0.85 + r() * 0.25), 5, r() * 3));
+  }
+  // Rust veins up the spires' sides and rust stains on the ground round them (read from above).
+  for (const [x, z, rad, h] of spires) {
+    for (let k = 0; k < 2; k++) {
+      const a = r() * Math.PI * 2;
+      p.push(cone(x + Math.cos(a) * rad * 0.62, 0, z + Math.sin(a) * rad * 0.62, rad * 0.42, h * (0.55 + r() * 0.2), shade(rust, 0.85 + r() * 0.3), 4, a));
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 0.6 + r() * 0.3;
+    p.push(blob(Math.cos(a) * d, -0.02, Math.sin(a) * d, 0.35 + r() * 0.2, 0.07, 0.28 + r() * 0.15, shade(rust, 0.8 + r() * 0.25)));
+  }
+  // Glints: small bright crystals near the tips.
+  for (const [x, z, rad, h] of spires.slice(0, 4)) p.push(box(x + rad * 0.2, h * 0.55, z + rad * 0.25, 0.09, 0.12, 0.09, 0xe9dcae, r() * 3));
   return { parts: p };
 }
 

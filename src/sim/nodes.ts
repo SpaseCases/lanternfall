@@ -6,7 +6,7 @@
 
 import { BUILDINGS, CAMP, DIG_RING, GRID, LAND, NODES, TILE, TREE_REGROW } from './config.ts';
 import { inGrid, tileIndex, tileOfMetres } from './grid.ts';
-import { CORE, STEEP, WATER } from './landgen.ts';
+import { CORE, CREEK, STEEP, WATER } from './landgen.ts';
 import { hash2 } from './rng.ts';
 import type { Building, ResourceNode, SimState } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
@@ -51,7 +51,7 @@ export function keptTree(v: Valley, i: number): { x: number; z: number; size: nu
   const tx = tileOfMetres(p.x);
   const tz = tileOfMetres(p.z);
   const t = tileIndex(tx, tz);
-  if (v.flags[t]! & (WATER | CORE)) return null;
+  if (v.flags[t]! & (WATER | CORE | CREEK)) return null;
   const f = v.woods[t]!;
   if (hash2(i, 703) > f * f * NODES.treeKeep) return null;
   if (onCampGround(v, tx, tz)) return null;
@@ -92,7 +92,7 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
       const cx = Math.round(reg.hx + (hash2(seed, 9101 + tries * 2 + reg.id * 997) - 0.5) * 2 * reach);
       const cy = Math.round(reg.hy + (hash2(seed, 9102 + tries * 2 + reg.id * 997) - 0.5) * 2 * reach);
       if (!inGrid(cx - 2, cy - 2) || !inGrid(cx + 2, cy + 2) || v.regionOf[tileIndex(cx, cy)] !== reg.id) continue;
-      if (v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP)) continue;
+      if (v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP | CREEK)) continue;
       if (seams.some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 64)) continue;
       seams.push([cx, cy]);
       k++;
@@ -117,13 +117,13 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
     dy /= len;
     const cx = Math.round(mid + dx * r);
     const cy = Math.round(mid + dy * r);
-    if (v.regionOf[tileIndex(cx, cy)] !== 0 || v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP)) continue;
+    if (v.regionOf[tileIndex(cx, cy)] !== 0 || v.flags[tileIndex(cx, cy)]! & (WATER | CORE | STEEP | CREEK)) continue;
     if ([...seams, ...outcrops].some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 100)) continue;
     outcrops.push([cx, cy]);
     const HR = NODES.homeStone.radius;
     for (let y = Math.floor(cy - HR); y <= Math.ceil(cy + HR); y++) {
       for (let x = Math.floor(cx - HR); x <= Math.ceil(cx + HR); x++) {
-        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= HR * HR && !(v.flags[tileIndex(x, y)]! & (WATER | CORE))) home.add(tileIndex(x, y));
+        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= HR * HR && !(v.flags[tileIndex(x, y)]! & (WATER | CORE | CREEK))) home.add(tileIndex(x, y));
       }
     }
     k++;
@@ -133,14 +133,14 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
   for (const [cx, cy] of seams) {
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
       for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
-        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R && !(v.flags[tileIndex(x, y)]! & (WATER | CORE))) ore.add(tileIndex(x, y));
+        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R && !(v.flags[tileIndex(x, y)]! & (WATER | CORE | CREEK))) ore.add(tileIndex(x, y));
       }
     }
   }
   // 6d fix: the land's stone as small outcrops, not every rocky tile (that covered whole hillsides).
   // Centres go to the rockiest dry, gentle tiles first, NODES.stoneCluster.spacing apart and clear
   // of the ore seams and home outcrops; each is a disc of NODES.stoneCluster.radius.
-  const dryRock = (t: number): boolean => !(v.flags[t]! & (WATER | CORE | STEEP)) && v.rocks[t]! >= NODES.stoneRock;
+  const dryRock = (t: number): boolean => !(v.flags[t]! & (WATER | CORE | STEEP | CREEK)) && v.rocks[t]! >= NODES.stoneRock;
   const cands: number[] = [];
   for (let t = 0; t < GRID * GRID; t++) if (dryRock(t)) cands.push(t);
   cands.sort((a, b) => v.rocks[b]! - v.rocks[a]! || a - b);
@@ -160,7 +160,7 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
       for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
         if (!inGrid(x, y) || (x - cx) ** 2 + (y - cy) ** 2 > R * R) continue;
         const o = tileIndex(x, y);
-        if (!(v.flags[o]! & (WATER | CORE | STEEP)) && v.regionOf[o] === v.regionOf[t]) rocky.add(o);
+        if (!(v.flags[o]! & (WATER | CORE | STEEP | CREEK)) && v.regionOf[o] === v.regionOf[t]) rocky.add(o);
       }
     }
   }

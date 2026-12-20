@@ -141,3 +141,13 @@ test('6d: the drawn land is the same every run', () => {
   useValley(null);
   assert.deepEqual(a, b);
 });
+
+import { rimCheck } from '../tools/rim-check.ts';
+
+test('7e: mountains close the valley all round: no sight line from eye level or 60 m clears the rim', () => {
+  for (const seed of [1, 2]) {
+    const r = rimCheck(seed, 48);
+    assert.equal(r['1.7 m'], 0, `seed ${seed} eye level`);
+    assert.equal(r['60 m'], 0, `seed ${seed} at 60 m`);
+  }
+});

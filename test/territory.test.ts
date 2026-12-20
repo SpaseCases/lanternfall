@@ -263,7 +263,9 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
     const x = t % GRID;
     const y = (t - x) / GRID;
     if (x + 1 >= GRID || y + 1 >= GRID) continue;
-    if (v.regionOf[t] === free && v.regionOf[t + 1] !== free) straddle = landProblem(s, 'outpost', x, y) === 'straddle';
+    // Any 2×2 corner whose tiles are partly in the free region (7e: its east side may be all hillside).
+    const four = [t, t + 1, t + GRID, t + GRID + 1].map((o) => v.regionOf[o]);
+    if (four.includes(free) && four.some((r) => r !== free)) straddle = landProblem(s, 'outpost', x, y) === 'straddle';
   }
   assert.ok(straddle, 'an outpost across a border is refused');
   // The free region takes one outpost; a second waits.
@@ -391,3 +393,40 @@ test('M6 raids: a frontier raid marches on its region\'s outpost, and goes home 
   assert.equal(s.stats.raidsSurvived, survived + 1);
 });
 
+test('7e creeks: two to four per valley; walls may cross one, nothing else may stand on it; roads cross, a road over a walled creek leaves no gate; no trees or rock on it', () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 12 && checked < 3; seed++) {
+    const s = frontierTown(seed);
+    const v = valleyOf(s);
+    assert.ok(v.creeks.length >= LAND.creeks[0] && v.creeks.length <= LAND.creeks[1], `seed ${seed}: ${v.creeks.length} creeks`);
+    for (const p of v.creeks) for (const t of p) assert.ok(walkable(v, t), 'a creek can be waded');
+    const onCreek = new Set(v.creeks.flat());
+    for (const n of s.nodes) {
+      assert.ok(!onCreek.has(n.t), `seed ${seed}: a ${n.kind} on a creek`);
+    }
+    // A creek tile whose row runs dry for two tiles each side, and whose column carries a road.
+    const t = [...onCreek].find((c) => {
+      const x = c % GRID;
+      const y = (c - x) / GRID;
+      if (x < 3 || y < 3 || x > GRID - 4 || y > GRID - 4) return false;
+      for (const d of [-2, -1, 1, 2]) if (onCreek.has(c + d) || landProblem(s, 'wall', x + d, y) === 'water' || !walkable(v, c + d * GRID)) return false;
+      return true;
+    });
+    if (t === undefined) continue;
+    const x = t % GRID;
+    const y = (t - x) / GRID;
+    // Its land is yours for the test.
+    for (const d of [-2, -1, 0, 1, 2]) for (const e of [-2, -1, 0, 1, 2]) s.regions[v.regionOf[tileIndex(x + d, y + e)]!]!.claimed = true;
+    for (const kind of ['house', 'gate', 'tower', 'storehouse', 'farm'] as BuildableKind[]) {
+      assert.equal(landProblem(s, kind, x, y), 'creek', `seed ${seed}: no ${kind} on a creek`);
+    }
+    assert.equal(landProblem(s, 'wall', x, y), null, `seed ${seed}: a wall may cross a creek`);
+    assert.ok(roadPlan(s, x, y - 2, x, y + 2).some(([rx, ry]) => rx === x && ry === y), 'a road crosses a creek');
+    step(s, [{ t: 'road', x0: x, y0: y - 2, x1: x, y1: y + 2 }]);
+    // A wall dragged across the road: where it crosses on the creek it stays a wall (no gate there).
+    const plan = wallPlan(s, x - 2, y, x + 2, y);
+    assert.equal(plan.find((p) => p.x === x && p.y === y)?.what, 'wall', `seed ${seed}: no gate on a creek`);
+    checked++;
+  }
+  assert.ok(checked >= 2, `creek tiles to test on ${checked}`);
+});
