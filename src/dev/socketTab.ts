@@ -18,7 +18,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { setSockets, sockets, FP_KNOWN, type CrowdPlace, type Place, type SocketFile } from '../data/sockets.ts';
 import { tintFor } from '../render/castLooks.ts';
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from '../render/crowd.ts';
-import { createViewModel, shieldDefault, VIEW_LAYER, type ViewModel } from '../render/general/viewModel.ts';
+import { createViewModel, keyReach, shieldDefault, VIEW_LAYER, type ViewModel } from '../render/general/viewModel.ts';
 import { MELEE, TICK_HZ } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
 import { HOLDS, PEOPLE } from './catalog.ts';
@@ -282,10 +282,15 @@ function showChecks(): void {
     checksBox.style.color = '#c9ccd1';
     return;
   }
-  // 7b C: the arm is solved from the shield; a place it can't reach as placed turns the shield about its bar.
-  const turned = vm && Math.abs(vm.shield.turn) > 0.009 ? `\n  (turned ${Math.round((vm.shield.turn * 180) / Math.PI)}° about its bar so the elbow reaches)` : '';
-  checksBox.textContent = (problems.length ? `✗ frame ${S.frame}: ${problems.join('\n  ')}` : `✓ frame ${S.frame}: no clipping, wrists and turn in range, nothing cut by the near plane, forearm in the straps`) + turned;
-  checksBox.style.color = problems.length ? '#ff8a80' : '#8bd17c';
+  // 7b C: the arm is solved from the shield. A key the arm can't reach as placed turns the shield
+  // about its bar, so it isn't where the gizmo put it: red (judged at the key, shoulder at rest;
+  // blending between keys may turn it a degree or two, which is fine).
+  const k = keyReach(fpPlaceOf(S.key));
+  const off = Math.abs(k.turn) > (0.5 * Math.PI) / 180 || !k.reached;
+  const deg = Math.round((k.turn * 180) / Math.PI);
+  const keyNote = off ? `\n✗ ${S.key} key: not where you put it: the arm can't reach${k.reached ? `; turned ${deg}° about the bar` : ` even turned ${deg}° about the bar`}` : '';
+  checksBox.textContent = (problems.length ? `✗ frame ${S.frame}: ${problems.join('\n  ')}` : `✓ frame ${S.frame}: no clipping, wrists and turn in range, nothing cut by the near plane, forearm in the straps`) + keyNote;
+  checksBox.style.color = problems.length || off ? '#ff8a80' : '#8bd17c';
 }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = Object.assign(document.createElement(tag), props);

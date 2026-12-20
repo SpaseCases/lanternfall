@@ -521,6 +521,72 @@ function aim(o: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, stretch 
   if (stretch) o.scale.set(1, 1, len);
 }
 
+const _sh = new THREE.Vector3();
+const _sq = new THREE.Quaternion();
+const _sb = new THREE.Vector3();
+const _sr = new THREE.Quaternion();
+const _sw = new THREE.Vector3();
+const _se = new THREE.Vector3();
+const _sz = new THREE.Vector3();
+/**
+ * 7b C: the strapped arm's reach. With the shield at (p, q) the fist is on its bar and the forearm
+ * down the strap line; when that puts the elbow more than 1 cm off UPPER from the shoulder, the
+ * shield turns about the bar by the least angle that reaches (1° steps out from 0, then bisected).
+ * Out of reach it takes the nearest and `reached` is false (the upper arm then stretches).
+ */
+export function strapTurn(p: THREE.Vector3, q: THREE.Quaternion, shoulder: THREE.Vector3, out = { turn: 0, reached: true }): { turn: number; reached: boolean } {
+  const hq = _sq.copy(q).multiply(GRIP_Q);
+  _sh.copy(SHIELD_GRIP.bar).applyQuaternion(q).add(p);
+  _sb.set(0, 1, 0).applyQuaternion(hq);
+  wristOf(GRIP.shut, _sw);
+  _sw.x = -_sw.x;
+  const off = (th: number): number => {
+    _sr.setFromAxisAngle(_sb, th).multiply(hq);
+    _se.copy(_sw).applyQuaternion(_sr).add(_sh).addScaledVector(_sz.set(0, 0, 1).applyQuaternion(_sr), FOREARM);
+    const d = _se.distanceTo(shoulder) - UPPER;
+    return d > 0.01 ? d - 0.01 : d < -0.01 ? d + 0.01 : 0;
+  };
+  let th = 0;
+  out.reached = true;
+  const o0 = off(0);
+  if (o0 !== 0) {
+    let found = false;
+    let best = 0;
+    let bestErr = Math.abs(o0);
+    for (let k = 1; k <= 180 && !found; k++)
+      for (const sg of [1, -1]) {
+        const t1 = (sg * k * Math.PI) / 180;
+        const o1 = off(t1);
+        if (Math.abs(o1) < bestErr) {
+          bestErr = Math.abs(o1);
+          best = t1;
+        }
+        if (o1 === 0 || Math.sign(o1) !== Math.sign(o0)) {
+          let lo = (sg * (k - 1) * Math.PI) / 180;
+          let hi = t1;
+          for (let i = 0; i < 30; i++) {
+            const mid = (lo + hi) / 2;
+            if (off(mid) === 0 || Math.sign(off(mid)) !== Math.sign(o0)) hi = mid;
+            else lo = mid;
+          }
+          th = hi;
+          found = true;
+          break;
+        }
+      }
+    if (!found) {
+      th = best;
+      out.reached = false;
+    }
+  }
+  out.turn = th;
+  return out;
+}
+/** 7b C: a shield key's reach with the shoulder at rest (the socket viewer paints a turned key red). */
+export function keyReach(pl: Place): { turn: number; reached: boolean } {
+  return strapTurn(new THREE.Vector3(...pl.p), new THREE.Quaternion(...pl.q).normalize(), SHOULDER.l);
+}
+
 export interface ViewModel {
   group: THREE.Group;
   /**
@@ -700,70 +766,20 @@ export function createViewModel(): ViewModel {
   const _kp = new THREE.Vector3();
   const _kq = new THREE.Quaternion();
   const solve = { turn: 0, reached: true };
-  const _wl = new THREE.Vector3();
-  const _bar = new THREE.Vector3();
-  const _rq = new THREE.Quaternion();
   const _hq = new THREE.Quaternion();
-  const _el = new THREE.Vector3();
-  /** The elbow's distance from the shoulder with the shield turned `th` about its bar. */
-  const reachAt = (hq: THREE.Quaternion, th: number): number => {
-    _rq.setFromAxisAngle(_bar, th).multiply(hq);
-    _el.copy(_wl).applyQuaternion(_rq).add(lHand.position);
-    _el.addScaledVector(_t.set(0, 0, 1).applyQuaternion(_rq), FOREARM);
-    return _el.distanceTo(shoulderAt.l);
-  };
+  const _rq = new THREE.Quaternion();
+  const _wl = new THREE.Vector3();
   /**
    * Puts the left fist on the shield's bar (the shield at shP, shQ) and lays the forearm down the
-   * strap line. When the elbow can't be UPPER (within 1 cm) from the shoulder, the shield turns
-   * about the bar as little as reaches it (solve.turn); out of reach, solve.reached is false and
-   * the upper arm stretches (the socket viewer shows it red).
+   * strap line, turned about the bar as `strapTurn` says (the socket viewer shows a turned key red).
    */
   const strapArm = (): void => {
+    const th = strapTurn(shP, shQ, shoulderAt.l, solve).turn;
     _hq.copy(shQ).multiply(GRIP_Q);
     lHand.position.copy(SHIELD_GRIP.bar).applyQuaternion(shQ).add(shP);
-    _bar.set(0, 1, 0).applyQuaternion(_hq);
+    _rq.setFromAxisAngle(_t.set(0, 1, 0).applyQuaternion(_hq), th);
     wristOf(GRIP.shut, _wl);
     _wl.x = -_wl.x;
-    const off = (th: number): number => {
-      const d = reachAt(_hq, th) - UPPER;
-      return d > 0.01 ? d - 0.01 : d < -0.01 ? d + 0.01 : 0;
-    };
-    let th = 0;
-    solve.reached = true;
-    const o0 = off(0);
-    if (o0 !== 0) {
-      // Out from 0 both ways in 1° steps for the nearest turn that reaches, then bisect it.
-      let found = false;
-      let best = 0;
-      let bestErr = Math.abs(o0);
-      for (let k = 1; k <= 180 && !found; k++)
-        for (const sg of [1, -1]) {
-          const t1 = (sg * k * Math.PI) / 180;
-          const o1 = off(t1);
-          if (Math.abs(o1) < bestErr) {
-            bestErr = Math.abs(o1);
-            best = t1;
-          }
-          if (o1 === 0 || Math.sign(o1) !== Math.sign(o0)) {
-            let lo = (sg * (k - 1) * Math.PI) / 180;
-            let hi = t1;
-            for (let i = 0; i < 30; i++) {
-              const mid = (lo + hi) / 2;
-              if (off(mid) === 0 || Math.sign(off(mid)) !== Math.sign(o0)) hi = mid;
-              else lo = mid;
-            }
-            th = hi;
-            found = true;
-            break;
-          }
-        }
-      if (!found) {
-        th = best;
-        solve.reached = false;
-      }
-    }
-    solve.turn = th;
-    _rq.setFromAxisAngle(_bar, th);
     lHand.quaternion.copy(_rq).multiply(_hq);
     wrist.copy(_wl).applyQuaternion(lHand.quaternion).add(lHand.position);
     elbow.copy(wrist).addScaledVector(_t.set(0, 0, 1).applyQuaternion(lHand.quaternion), FOREARM);
