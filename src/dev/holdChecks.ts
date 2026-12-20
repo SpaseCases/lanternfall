@@ -2,7 +2,7 @@
 // (src/dev/viewer.ts) and the test run the same code: green in one is green in the other.
 // Pure three.js, no Node and no DOM.
 import * as THREE from 'three';
-import type { createViewModel } from '../render/general/viewModel.ts';
+import { SWORD_WRIST, TWIST, UPPER, WRIST, type createViewModel } from '../render/general/viewModel.ts';
 
 export const byName = (vm: ReturnType<typeof createViewModel>, name: string): THREE.Mesh => {
   const o = vm.group.getObjectByName(name);
@@ -134,4 +134,37 @@ export function cutByNear(vm: VM): string | null {
     }
   });
   return hit;
+}
+
+/**
+ * Everything wrong with one frame, or [] (the test asserts this is empty on every frame): no
+ * listed pair crossing, both wrists inside their limits, the upper arms whole, the forearms'
+ * turn in range, nothing cut by the near plane where it shows.
+ */
+export function frameProblems(vm: VM, w: 'sword' | 'axe' | 'bow'): string[] {
+  const out: string[] = [];
+  vm.group.updateMatrixWorld(true);
+  for (const [a, b] of PAIRS[w]) if (crosses(byName(vm, a), byName(vm, b))) out.push(`${a} through ${b}`);
+  const eps = 1e-3;
+  for (const [side, fist] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
+    const { flex, tilt } = wrist(vm, side, fist);
+    // Round 3: the sword hand keeps a few degrees inside the wrist's limit.
+    const lim = w === 'sword' && side === 'r' ? SWORD_WRIST : WRIST;
+    if (!(Math.abs(flex) <= lim.flex + eps)) out.push(`${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
+    if (!(tilt <= lim.down + eps && -tilt <= lim.up + eps)) out.push(`${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
+    // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
+    if (!(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08)) out.push(`${side} upper arm stretched`);
+    // Round 3: the forearm can only turn so far palm down or palm up.
+    if ((TURN_CHECKED[w] as readonly string[]).includes(side)) {
+      const { tw, k } = forearmTurn(vm, side, fist);
+      const over = k * Math.max(0, tw - TWIST.pro, -TWIST.sup - tw);
+      if (!(over < 0.03)) out.push(`${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
+    }
+  }
+  // Round 3: nothing sliced by the near plane where it shows.
+  if (w !== 'axe') {
+    const cut = cutByNear(vm);
+    if (cut) out.push(`${cut} cut by the near plane in view`);
+  }
+  return out;
 }

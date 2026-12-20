@@ -7,9 +7,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
-import { createViewModel, SWORD_WRIST, TWIST, UPPER, WRIST } from '../src/render/general/viewModel.ts';
+import { createViewModel } from '../src/render/general/viewModel.ts';
 import { probe } from '../tools/bow-probe.ts';
-import { byName, crosses, cutByNear, forearmTurn, HANDS, NEAR, PAIRS, shown, TAN_X, TAN_Y, TURN_CHECKED, wrist, type VM } from '../src/dev/holdChecks.ts';
+import { byName, crosses, frameProblems, NEAR, shown, TAN_X, TAN_Y, type VM } from '../src/dev/holdChecks.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -96,31 +96,10 @@ test('view model: every fist closes round its handle without passing into it', (
 
 // ---- Round 2 (the owner's review): every frame of every clip, not just the key poses.
 
-/** Checks one frame: no listed pair crossing, both wrists inside their limits, the upper arms whole. */
+/** Checks one frame (src/dev/holdChecks.ts frameProblems, the same code the socket viewer runs). */
 function checkFrame(vm: VM, w: 'sword' | 'axe' | 'bow', label: string): void {
-  vm.group.updateMatrixWorld(true);
-  for (const [a, b] of PAIRS[w]) assert.ok(!crosses(byName(vm, a), byName(vm, b)), `${label}: ${a} through ${b}`);
-  const eps = 1e-3;
-  for (const [side, fist] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
-    const { flex, tilt } = wrist(vm, side, fist);
-    // Round 3: the sword hand keeps a few degrees inside the wrist's limit.
-    const lim = w === 'sword' && side === 'r' ? SWORD_WRIST : WRIST;
-    assert.ok(Math.abs(flex) <= lim.flex + eps, `${label}: ${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
-    assert.ok(tilt <= lim.down + eps && -tilt <= lim.up + eps, `${label}: ${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
-    // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
-    assert.ok(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08, `${label}: ${side} upper arm stretched`);
-    // Round 3: the forearm can only turn so far palm down or palm up.
-    if ((TURN_CHECKED[w] as readonly string[]).includes(side)) {
-      const { tw, k } = forearmTurn(vm, side, fist);
-      const over = k * Math.max(0, tw - TWIST.pro, -TWIST.sup - tw);
-      assert.ok(over < 0.03, `${label}: ${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
-    }
-  }
-  // Round 3: nothing sliced by the near plane where it shows.
-  if (w !== 'axe') {
-    const cut = cutByNear(vm);
-    assert.ok(!cut, `${label}: ${cut} cut by the near plane in view`);
-  }
+  const bad = frameProblems(vm, w);
+  assert.ok(bad.length === 0, `${label}: ${bad[0]}`);
 }
 
 for (const w of ['sword', 'axe'] as const) {
