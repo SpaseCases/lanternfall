@@ -6,7 +6,7 @@ import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
-import { BuildTool, toolForKey } from './game/buildTool.ts';
+import { BuildTool, toolForKey, TURN_KEY } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
@@ -16,6 +16,7 @@ import { createTownView } from './render/townView.ts';
 import { createUnitView } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
+import { buildingAt, inGrid } from './sim/grid.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
@@ -34,6 +35,7 @@ import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
+import { mountGatePanel } from './ui/gatePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { FirstPerson } from './game/firstPerson.ts';
 import { createViewModel } from './render/general/viewModel.ts';
@@ -100,11 +102,13 @@ const keys = new Keys((code) => {
     return;
   }
   const picked = toolForKey(code);
-  if (picked) {
+  if (code === TURN_KEY) tool.rotate();
+  else if (picked) {
     pendingOrder = null;
     tool.select(picked);
   } else if (code === 'Escape') {
     if (pendingOrder) pendingOrder = null;
+    else if (selectedGate !== null) selectedGate = null;
     else if (tool.tool) tool.select(null);
     else selectedSquad = null;
   }
@@ -121,6 +125,8 @@ tool.onChange = () => {
 
 // ---- The army (M7): the chosen squad, an order waiting for a ground click ----
 let selectedSquad: number | null = null;
+/** 7c: the gate whose panel is open (a click on a gate), or null. */
+let selectedGate: number | null = null;
 let pendingOrder: SquadOrder | null = null;
 const marks = createSquadMarks(world.scene);
 /** Where a ground click for an order began (a drag from there sets which way they face). */
@@ -145,7 +151,15 @@ canvas.addEventListener('pointerdown', (e) => {
       pick = u.squad;
     }
   }
-  if (pick !== null) selectedSquad = pick;
+  if (pick !== null) {
+    selectedSquad = pick;
+    return;
+  }
+  // 7c: a click on a gate opens its panel (hold it open or shut); a click elsewhere closes it.
+  const tx = Math.floor(p[0] / TILE);
+  const ty = Math.floor(p[1] / TILE);
+  const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
+  selectedGate = g && g.kind === 'gate' ? g.id : null;
 });
 canvas.addEventListener('pointerup', (e) => {
   if (e.button !== 0 || !orderStart || pendingOrder === null || selectedSquad === null) return;
@@ -223,6 +237,11 @@ const hud = mountHud(hudEl, {
   quality: () => quality,
   setReserve: (n) => queue({ t: 'reserve', n }),
 });
+const gates = mountGatePanel(
+  hudEl,
+  (id, hold) => queue({ t: 'gate', id, hold }),
+  () => (selectedGate = null),
+);
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
   order: (squad, order) => {
@@ -303,6 +322,8 @@ startLoop(
     updateVeil(state, dt);
     syncObstacles();
     tool.update();
+    world.setGridFocus(tool.gridFocus);
+
     town.update(state, world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
@@ -339,6 +360,7 @@ startLoop(
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: selectedSquad, pending: pendingOrder });
+    gates.update(state, fp.active ? null : selectedGate);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },

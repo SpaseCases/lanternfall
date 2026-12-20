@@ -219,3 +219,12 @@ Planning session on Opus, 28 questions. Where each item went: `FEEDBACK.md`; the
 - **Both start questions kept their defaults:** plant all year; plant on worn paths and draw planted trees there (7c removes the paths).
 - **The renderer keeps 2,048 spare instances** for planted trees and saplings in every tree mesh, and resizes saplings once a game day rather than every frame.
 - **No browser in the cloud computer** (downloads are blocked there), so 6e was checked with a headless render test of the forest's instance counts and software-rendered sheets; the real look waits for 7d's short look.
+
+## 2026-12-20 · 7c (Duet): walls you choose, gates that shut themselves
+Owner's answers: all four recommended ("Go with all four").
+- **One building kind, two grades.** The stone wall is `wall` with `grade: 1`, not a new kind, so every rule that knows walls (pathing, breach spread, demolish, the bot) works unchanged; the stone tool on a palisade is the upgrade (hp keeps its share of the new max). A gatehouse is a gate with `grade: 1`.
+- **An open gate is no wall at all to raiders:** a plain step on the flow field and no target, and rams roll through. Open or shut changes the field, so a flip bumps `gridRev`. Shut at 64 m and open again past 80 m (16 and 40 m broke the siege runs: a gate still opening as the band arrived let it in). A gate never shuts on a raider standing in it. The test town's gate shuts before every raid, so `siege-check` and `headless-raid` only moved because the palisade is weaker (250 hp, was 400).
+- **Roads beat walls only when paid for.** A road across a wall leaves a gate for 8 wood; without the wood the wall stays and the road stops there, so a road drag can never open a free hole in a wall.
+- **The turn is sim state** (`Building.turn`, 0–3): `townView` stops hashing turns from the id. Old buildings got a hashed default once (`defaultTurn`), so test towns look as before.
+- **The painted dirt paths went with no replacement**, as asked; the forest still clears trees under buildings and real roads.
+- **No browser in the cloud computer** again, so the shots are software renders (`tools/wall-preview.ts`), said plainly; 7d's short look covers the real look.

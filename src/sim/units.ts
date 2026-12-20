@@ -7,6 +7,7 @@ import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, lea
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { isRoad } from './roads.ts';
+import { isOpenGate } from './walls.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
@@ -54,7 +55,7 @@ export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0): UnitInput {
   if (n < 0 && !attack) return pushed(IDLE, px, pz);
   if (!attack && s.grid[n]) {
     const b = buildingById(s, s.grid[n]!);
-    if (b && distToBuilding(b, u.x, u.z) <= RAIDER.reach) attack = b;
+    if (b && !isOpenGate(b) && distToBuilding(b, u.x, u.z) <= RAIDER.reach) attack = b;
   }
   if (attack) return pushed({ mx: 0, mz: 0, attack: attack.id }, px, pz);
   const nx = n % GRID;
@@ -98,7 +99,7 @@ function pickAtWall(s: SimState, u: Unit, f: FlowField, t: number): { n: number;
     const id = s.grid[nb]!;
     if (id && c < wallCost) {
       const b = buildingById(s, id);
-      if (b && distToBuilding(b, u.x, u.z) <= RAIDER.reach) {
+      if (b && !isOpenGate(b) && distToBuilding(b, u.x, u.z) <= RAIDER.reach) {
         wall = b;
         wallCost = c;
       }
@@ -119,6 +120,7 @@ export function ramBrain(s: SimState, u: Unit): UnitInput {
   if (id) {
     const b = buildingById(s, id);
     if (!b || b.kind !== 'gate') return IDLE; // at the keep: nothing left for it to hit
+    if (isOpenGate(b)) return towards(u, tileCentre(n % GRID), tileCentre((n - (n % GRID)) / GRID)); // 7c: rolls through
     if (distToBuilding(b, u.x, u.z) <= RAM.reach) return { mx: 0, mz: 0, attack: b.id };
   }
   const nx = n % GRID;
@@ -154,7 +156,11 @@ function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boole
   if (land[t] && !land[from]) return true;
   if (u.kind === 'villager') return false;
   if (s.grid[t]! === 0) return false;
-  return (u.kind !== 'general' && u.kind !== 'soldier') || buildingById(s, s.grid[t]!)?.kind !== 'gate';
+  const b = buildingById(s, s.grid[t]!);
+  // 7c: an open gate lets anyone through, raiders and rams too.
+  if (isOpenGate(b)) return false;
+  return (u.kind !== 'general' && u.kind !== 'soldier') || b?.kind !== 'gate';
+
 }
 
 /** Moves a unit by (dx, dz) metres, one axis at a time so it slides along a wall instead of entering it. */

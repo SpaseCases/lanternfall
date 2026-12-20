@@ -4,19 +4,26 @@
 // queues commands; the sim decides what actually gets built.
 // Round 2: roads (drag a line, like a wall), and the land: the mouse picks the ground under it
 // and ghosts sit on it.
+// 7c: the ghost is a see-through copy of the real model, turned with Z (the last turn is kept per
+// kind); a stone wall tool (V) beside the palisade; the gate tool on a timber gate builds it up
+// into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
 import * as THREE from 'three';
-import { BUILDINGS, TILE, type BuildableKind } from '../sim/config.ts';
-import { buildProblem, PROBLEM_SAY, wallPlan } from '../sim/build.ts';
+import { BUILDINGS, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
+import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
+import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
+import { HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
+import { buildGeometry } from '../render/props.ts';
+import { lineGhostPieces } from '../render/wallGhost.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
-export type Tool = BuildableKind | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X. */
+export type Tool = BuildableKind | 'stonewall' | 'road' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
   farm: { code: 'Digit2', label: '2' },
@@ -28,6 +35,7 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   smelter: { code: 'Digit7', label: '7' },
   smithy: { code: 'Digit8', label: '8' },
   wall: { code: 'Digit9', label: '9' },
+  stonewall: { code: 'KeyV', label: 'V' },
   gate: { code: 'Digit0', label: '0' },
   tower: { code: 'KeyT', label: 'T' },
   outpost: { code: 'KeyO', label: 'O' },
@@ -35,16 +43,31 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   road: { code: 'KeyR', label: 'R' },
   demolish: { code: 'KeyX', label: 'X' },
 };
+/** 7c: the key that turns the ghost by 90°. */
+export const TURN_KEY = 'KeyZ';
 /** The tool a key picks, if any. */
 export function toolForKey(code: string): Tool | null {
   for (const t of TOOLS) if (TOOL_KEYS[t].code === code) return t;
   return null;
 }
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'road']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road']);
+/** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
+/** A gate a line will leave (where a road and a wall cross). */
+const GATE_TINT = new THREE.Color(0xf2c14e);
+const LINE_CAP = 256;
+
+/** The model a building's ghost shows. */
+function ghostModel(kind: BuildableKind, nextId: number): ModelName {
+  if (kind === 'house') return HOUSES[(nextId * 7 + (nextId >> 2)) % HOUSES.length]!;
+  if (kind === 'wall') return 'palisadeCore';
+  if (kind === 'gate') return 'gateTimber';
+  return kind as ModelName;
+}
 
 export class BuildTool {
   tool: Tool | null = null;
@@ -56,6 +79,8 @@ export class BuildTool {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private hit = new THREE.Vector3();
   private hover: [number, number] | null = null;
+  /** 7c: the last turn (0–3) given to each kind, kept for the next one. */
+  private turns = new Map<Tool, number>();
   /** M6: the tile under the mouse (the HUD names its region), or null. */
   get hovered(): [number, number] | null {
     return this.hover;
@@ -64,28 +89,42 @@ export class BuildTool {
   get point(): [number, number] | null {
     return this.hover ? [this.hit.x, this.hit.z] : null;
   }
+  /** 7c: where the grid lines gather (the mouse, while a tool is picked), or null. */
+  get gridFocus(): [number, number] | null {
+    return this.tool && this.hover ? [this.hit.x, this.hit.z] : null;
+  }
+  /** 7c: the turn the next building of the picked kind will get. */
+  get turn(): number {
+    return this.tool ? (this.turns.get(this.tool) ?? 0) : 0;
+  }
   private dragStart: [number, number] | null = null;
+  /** The box ghost: demolish, and a road tile before a drag. */
   private ghost: THREE.Mesh;
   private ghostMat = new THREE.MeshBasicMaterial({ color: OK, transparent: true, opacity: 0.45, depthWrite: false });
-  private wallGhost: THREE.InstancedMesh;
+  /** 7c: the model ghost (one building), and see-through copies for the tiles of a line. */
+  private modelGhost: THREE.Mesh;
+  private modelMat = new THREE.MeshBasicMaterial({ color: OK, transparent: true, opacity: 0.42, depthWrite: false });
+  private lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false });
+  private lineGhosts = new Map<string, THREE.InstancedMesh>();
+  private geos = new Map<ModelName, THREE.BufferGeometry>();
+  private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private queue: (c: Command) => void;
   private getState: () => SimState;
   onChange: () => void = () => {};
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, el: HTMLElement, getState: () => SimState, queue: (c: Command) => void) {
+    this.scene = scene;
     this.camera = camera;
     this.queue = queue;
     this.getState = getState;
     this.ghost = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), this.ghostMat);
     this.ghost.visible = false;
     scene.add(this.ghost);
-    const wg = new THREE.BoxGeometry(TILE * 0.96, 3.2, TILE * 0.96).translate(0, 1.6, 0);
-    this.wallGhost = new THREE.InstancedMesh(wg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }), 256);
-    this.wallGhost.frustumCulled = false;
-    this.wallGhost.count = 0;
-    this.wallGhost.setColorAt(0, OK);
-    scene.add(this.wallGhost);
+    this.modelGhost = new THREE.Mesh(new THREE.BufferGeometry(), this.modelMat);
+    this.modelGhost.visible = false;
+    this.modelGhost.renderOrder = 2;
+    scene.add(this.modelGhost);
 
     el.addEventListener('pointermove', (e) => {
       const r = el.getBoundingClientRect();
@@ -104,13 +143,16 @@ export class BuildTool {
       }
       const [x, y] = this.anchor(this.hover);
       if (this.tool === 'demolish') this.queue({ t: 'demolish', x: this.hover[0], y: this.hover[1] });
-      else if (this.tool !== 'road') this.queue({ t: 'build', kind: this.tool, x, y });
+      else if (this.tool === 'gate' && this.timberGateAt(this.hover)) this.queue({ t: 'upgrade', x: this.hover[0], y: this.hover[1] });
+      else this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, turn: this.turn });
     });
     el.addEventListener('pointerup', (e) => {
       if (e.button !== 0 || !this.dragStart) return;
       this.pick();
       const end = this.hover ?? this.dragStart;
-      this.queue({ t: this.tool === 'road' ? 'road' : 'wall', x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] });
+      const line = { x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] };
+      if (this.tool === 'road') this.queue({ t: 'road', ...line });
+      else this.queue({ t: 'wall', ...line, grade: this.tool === 'stonewall' ? 1 : 0 });
       this.dragStart = null;
     });
   }
@@ -121,10 +163,21 @@ export class BuildTool {
     this.onChange();
   }
 
+  /** 7c: Z: turns the next building of the picked kind by 90° (kept for the next one). */
+  rotate(): void {
+    if (!this.tool || NO_TURN.has(this.tool)) return;
+    this.turns.set(this.tool, (this.turn + 1) % 4);
+  }
+
+  private timberGateAt([x, y]: [number, number]): boolean {
+    const b = buildingAt(this.getState(), x, y);
+    return !!b && b.kind === 'gate' && b.grade === 0;
+  }
+
   /** A footprint's corner tile, centred on the hovered tile. */
   private anchor([x, y]: [number, number]): [number, number] {
-    if (!this.tool || this.tool === 'demolish' || this.tool === 'road') return [x, y];
-    const s = BUILDINGS[this.tool].size;
+    if (!this.tool || LINE_TOOLS.has(this.tool) || this.tool === 'demolish') return [x, y];
+    const s = BUILDINGS[this.tool as BuildableKind].size;
     const off = Math.floor((s - 1) / 2);
     return [x - off, y - off];
   }
@@ -146,64 +199,167 @@ export class BuildTool {
     if (inGrid(tx, ty)) this.hover = [tileOfMetres(this.hit.x), tileOfMetres(this.hit.z)];
   }
 
+  private geo(name: ModelName): THREE.BufferGeometry {
+    let g = this.geos.get(name);
+    if (!g) {
+      g = buildGeometry(MODELS[name].parts, 'smooth');
+      this.geos.set(name, g);
+    }
+    return g;
+  }
+
+  /** A see-through instanced copy of a model (or a flat road slab), for the tiles of a line. */
+  private lineGhost(name: ModelName | 'slab'): THREE.InstancedMesh {
+    let m = this.lineGhosts.get(name);
+    if (!m) {
+      const g = name === 'slab' ? new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96).translate(0, 0.06, 0) : this.geo(name);
+      m = new THREE.InstancedMesh(g, this.lineMat, LINE_CAP);
+      m.frustumCulled = false;
+      m.renderOrder = 2;
+      m.count = 0;
+      m.setColorAt(0, OK);
+      this.scene.add(m);
+      this.lineGhosts.set(name, m);
+    }
+    return m;
+  }
+
   /** Called every frame: moves the ghost and colours it by whether the sim would accept it. */
   update(): void {
     const s = this.getState();
     this.pick();
     this.ghost.visible = false;
-    this.wallGhost.count = 0;
+    this.modelGhost.visible = false;
+    for (const m of this.lineGhosts.values()) m.count = 0;
     this.problem = null;
     if (!this.tool || !this.hover) return;
     if (LINE_TOOLS.has(this.tool)) {
-      const road = this.tool === 'road';
-      const from = this.dragStart ?? this.hover;
-      const plan = road ? roadPlan(s, from[0], from[1], this.hover[0], this.hover[1]) : wallPlan(s, from[0], from[1], this.hover[0], this.hover[1]);
-      let wood = s.wood;
-      const m = new THREE.Matrix4();
-      let n = 0;
-      // A road ghost is a flat slab on the ground; a wall's a block.
-      const sy = road ? 0.06 : 1;
-      for (const [x, y] of plan) {
-        if (n >= 256) break;
-        m.makeScale(1, sy, 1).setPosition((x + 0.5) * TILE, footingSpan(x * TILE, y * TILE, TILE)[0], (y + 0.5) * TILE);
-        this.wallGhost.setMatrixAt(n, m);
-        const ok = road || wood >= BUILDINGS.wall.wood;
-        if (!road) wood -= BUILDINGS.wall.wood;
-        this.wallGhost.setColorAt(n++, ok ? OK : BAD);
-      }
-      if (n === 0) {
-        m.makeScale(1, sy, 1).setPosition((this.hover[0] + 0.5) * TILE, footingSpan(this.hover[0] * TILE, this.hover[1] * TILE, TILE)[0], (this.hover[1] + 0.5) * TILE);
-        this.wallGhost.setMatrixAt(0, m);
-        this.wallGhost.setColorAt(0, BAD);
-        n = 1;
-      }
-      this.wallGhost.count = n;
-      this.wallGhost.instanceMatrix.needsUpdate = true;
-      if (this.wallGhost.instanceColor) this.wallGhost.instanceColor.needsUpdate = true;
+      this.updateLine(s);
       return;
     }
     if (this.tool === 'demolish') {
       const b = buildingAt(s, this.hover[0], this.hover[1]);
       if (!b && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
-        this.placeGhost(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
+        this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
         return;
       }
       if (!b || b.kind === 'keep') return;
-      this.placeGhost(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
+      this.placeBox(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
       return;
     }
-    if (this.tool === 'road') {
-      this.placeGhost(this.hover[0], this.hover[1], 1, 0.08, OK, 0.45);
+    const kind = this.tool as BuildableKind;
+    // The gate tool on a timber gate: build it up into a stone gatehouse.
+    if (kind === 'gate' && this.timberGateAt(this.hover)) {
+      const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
+      this.problem = problem ? UPGRADE_SAY[problem] : `A gatehouse: ${STONE_GRADE.gate.stone} stone`;
+      this.placeModel('gate', this.hover[0], this.hover[1], 1, this.gateTurn(s, this.hover), problem === null ? OK : BAD);
       return;
     }
     const [x, y] = this.anchor(this.hover);
-    const size = BUILDINGS[this.tool].size;
-    const problem = buildProblem(s, this.tool, x, y);
+    const size = BUILDINGS[kind].size;
+    const problem = buildProblem(s, kind, x, y);
     this.problem = problem ? PROBLEM_SAY[problem] : null;
-    this.placeGhost(x, y, size, this.tool === 'tower' ? 7.5 : 3, problem === null ? OK : BAD, 0.45);
+    const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : this.turn;
+    this.placeModel(ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD);
   }
 
-  private placeGhost(x: number, y: number, size: number, h: number, color: THREE.Color, opacity: number): void {
+  /** A gate lines up with the wall it sits in (as townView turns it). */
+  private gateTurn(s: SimState, [x, y]: [number, number]): number {
+    const wall = (tx: number, ty: number): boolean => {
+      const b = inGrid(tx, ty) ? buildingAt(s, tx, ty) : null;
+      return !!b && (b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower');
+    };
+    const ew = wall(x - 1, y) || wall(x + 1, y);
+    const ns = wall(x, y - 1) || wall(x, y + 1);
+    return !ew && ns ? 1 : 0;
+  }
+
+  /** A line ghost: wall or stone wall (with the gates and upgrades it makes), or a road (with its gates). */
+  private updateLine(s: SimState): void {
+    const hover = this.hover!;
+    const from = this.dragStart ?? hover;
+    const m = new THREE.Matrix4();
+    const put = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
+      const mesh = this.lineGhost(name);
+      if (mesh.count >= LINE_CAP) return;
+      m.makeRotationY(ry).setPosition((x + 0.5) * TILE, footingSpan(x * TILE, y * TILE, TILE)[0] + 0.02, (y + 0.5) * TILE);
+      mesh.setMatrixAt(mesh.count, m);
+      mesh.setColorAt(mesh.count++, col);
+    };
+    if (this.tool === 'road') {
+      const plan = roadPlan(s, from[0], from[1], hover[0], hover[1]);
+      for (const [x, y] of plan) put('slab', x, y, 0, OK);
+      // Each wall the road crosses becomes a timber gate, paid for in wood.
+      let wood = s.wood;
+      let short = false;
+      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1])) {
+        const ok = wood >= BUILDINGS.gate.wood;
+        if (ok) wood -= BUILDINGS.gate.wood;
+        else short = true;
+        put('gateTimber', x, y, this.gateTurn(s, [x, y]) * (Math.PI / 2), ok ? GATE_TINT : BAD);
+      }
+      if (short) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the wall stays there`;
+      else if (wood < s.wood) this.problem = `A gate in the wall costs ${BUILDINGS.gate.wood} wood`;
+      if (!plan.length && wood === s.wood) put('slab', hover[0], hover[1], 0, BAD);
+      this.flushLines();
+      return;
+    }
+    const grade = this.tool === 'stonewall' ? 1 : 0;
+    const plan = wallPlan(s, from[0], from[1], hover[0], hover[1], grade);
+    let wood = s.wood;
+    let stone = s.stone;
+    let gateShort = false;
+    const walls: Array<[number, number]> = [];
+    const colours = new Map<number, THREE.Color>();
+    for (const step of plan) {
+      let cost = stepCost(step, grade);
+      let what = step.what;
+      // A crossing the gate can't be paid for is built as wall (as buildWall does).
+      if (what === 'gate' && wood < cost.wood) {
+        gateShort = true;
+        what = 'wall';
+        cost = stepCost({ ...step, what }, grade);
+      }
+      const ok = wood >= cost.wood && stone >= cost.stone;
+      if (ok) {
+        wood -= cost.wood;
+        stone -= cost.stone;
+      }
+      const col = ok ? (what === 'gate' ? GATE_TINT : OK) : BAD;
+      colours.set(step.x * 100000 + step.y, col);
+      if (what === 'gate') put('gateTimber', step.x, step.y, this.gateTurn(s, [step.x, step.y]) * (Math.PI / 2), col);
+      else walls.push([step.x, step.y]);
+    }
+    // Posts and the arms between them (an arm takes its own tile's colour).
+    for (const [name, x, y, ry] of lineGhostPieces(walls, grade)) put(name, x, y, ry, colours.get(x * 100000 + y)!);
+    if (!plan.length) put(grade === 1 ? 'wallCore' : 'palisadeCore', hover[0], hover[1], 0, BAD);
+    if (gateShort) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood) where the wall crosses the road: it will be wall`;
+    const lacking = plan.length > 0 && plan.some((st) => {
+      const c = stepCost(st, grade);
+      return c.stone > s.stone || c.wood > s.wood;
+    });
+    if (!this.problem && lacking) this.problem = grade === 1 ? 'Not enough stone' : 'Not enough wood';
+    this.flushLines();
+  }
+
+  private flushLines(): void {
+    for (const mesh of this.lineGhosts.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** The see-through model ghost of one building, turned by `turn` quarter turns. */
+  private placeModel(name: ModelName, x: number, y: number, size: number, turn: number, color: THREE.Color): void {
+    const w = size * TILE;
+    this.modelGhost.geometry = this.geo(name);
+    this.modelGhost.rotation.y = (turn * Math.PI) / 2;
+    this.modelGhost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);
+    this.modelMat.color.copy(color);
+    this.modelGhost.visible = true;
+  }
+
+  private placeBox(x: number, y: number, size: number, h: number, color: THREE.Color, opacity: number): void {
     const w = size * TILE;
     this.ghost.scale.set(w * 0.98, h, w * 0.98);
     this.ghost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);

@@ -1,0 +1,252 @@
+// 7c: software renders (no browser) of walls and gates, drawn by the game's own town view
+// (src/render/townView.ts: the same models, arms and turns), on the plain land with flat-shaded
+// ground (green; drawn roads as gravel). Checks shapes, joins and placement, not the game's look
+// (no textures, shadows, fog or outlines). Writes into outDir:
+//   walls-palisade.png  a log palisade: straight, diagonal and corner runs, close up and from above
+//   walls-stone.png     the same in stone
+//   gates.png           a timber gate open and shut, a stone gatehouse open and shut
+//   road-gate.png       a road dragged across a palisade, which left a gate there
+//   ghost.png           placing a house: allowed (green), turned with Z, blocked (red); a palisade and a stone drag
+//   ghost-road.png      a road drag across a palisade: the gate it will leave (yellow)
+//
+//   node tools/wall-preview.ts [outDir=milestones/7c-shots]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import * as THREE from 'three';
+import { BUILDINGS, GRID, TILE } from '../src/sim/config.ts';
+import { buildProblem } from '../src/sim/build.ts';
+import { tileIndex } from '../src/sim/grid.ts';
+import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
+import { finishAll } from '../src/sim/economy.ts';
+import { roadMask } from '../src/sim/roads.ts';
+import { step } from '../src/sim/sim.ts';
+import { createState } from '../src/sim/state.ts';
+import type { SimState } from '../src/sim/types.ts';
+import { createTownView, footingSpan } from '../src/render/townView.ts';
+import { terrainHeight } from '../src/render/city/terrain.ts';
+import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
+import { buildGeometry } from '../src/render/props.ts';
+import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
+import { lineGhostPieces } from '../src/render/wallGhost.ts';
+import { wallPlan } from '../src/sim/build.ts';
+import { roadPlan } from '../src/sim/roads.ts';
+import { roadGateTiles } from '../src/sim/walls.ts';
+
+const W = 640;
+const H = 420;
+const SS = 2;
+type Img = { w: number; h: number; px: Uint8Array };
+
+const B = GRID / 2 + 24; // clear of the keep
+
+/** A plain town (no land rules, no trees or deposits) with every piece the shots need, built. */
+export function wallTown(): SimState {
+  const s = createState(1, { territory: false });
+  clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
+  clearTrees(s, 0, 0, GRID, GRID);
+  s.wood = 1e6;
+  s.stone = 1e6;
+  s.nextRaid = 1e9;
+  const runs = (ox: number, oy: number, grade: number) => [
+    // straight
+    { t: 'wall' as const, x0: ox, y0: oy, x1: ox + 7, y1: oy, grade },
+    // diagonal (45°) and a shallow slope
+    { t: 'wall' as const, x0: ox, y0: oy + 4, x1: ox + 6, y1: oy + 10, grade },
+    { t: 'wall' as const, x0: ox + 9, y0: oy + 4, x1: ox + 17, y1: oy + 8, grade },
+    // corner
+    { t: 'wall' as const, x0: ox + 10, y0: oy, x1: ox + 15, y1: oy, grade },
+    { t: 'wall' as const, x0: ox + 15, y0: oy, x1: ox + 15, y1: oy - 4, grade },
+  ];
+  step(s, [...runs(B, B, 0), ...runs(B, B + 30, 1)]);
+  // Gates: two timber, two to be gatehouses.
+  const gy = B + 60;
+  step(s, [{ t: 'wall', x0: B, y0: gy, x1: B + 24, y1: gy }]);
+  step(s, [
+    { t: 'build', kind: 'gate', x: B + 3, y: gy },
+    { t: 'build', kind: 'gate', x: B + 9, y: gy },
+    { t: 'build', kind: 'gate', x: B + 15, y: gy },
+    { t: 'build', kind: 'gate', x: B + 21, y: gy },
+  ]);
+  finishAll(s);
+  step(s, [{ t: 'upgrade', x: B + 15, y: gy }, { t: 'upgrade', x: B + 21, y: gy }]);
+  // A road dragged across a palisade.
+  const ry = B + 80;
+  step(s, [{ t: 'wall', x0: B, y0: ry, x1: B + 12, y1: ry }]);
+  finishAll(s);
+  step(s, [{ t: 'road', x0: B + 6, y0: ry - 8, x1: B + 6, y1: ry + 8 }]);
+  // The ghost shots: a wall run and a house to bump into.
+  const hy = B + 100;
+  step(s, [{ t: 'wall', x0: B, y0: hy, x1: B + 10, y1: hy }]);
+  finishAll(s);
+  for (const b of s.buildings) {
+    if (b.kind !== 'gate') continue;
+    b.open = b.x === B + 3 || b.x === B + 15 || b.y === ry;
+  }
+  return s;
+}
+
+/** The town view's instanced meshes as plain meshes (only instances near `focus`), for the rasterizer. */
+function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): THREE.Group {
+  const out = new THREE.Group();
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  for (const o of view.children) {
+    const im = o as THREE.InstancedMesh;
+    if (!im.isInstancedMesh || !im.geometry.getAttribute('color')) continue;
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m);
+      if (Math.hypot(p.x - focus.x, p.z - focus.z) > r) continue;
+      const mesh = new THREE.Mesh(im.geometry, new THREE.MeshBasicMaterial());
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(m);
+      out.add(mesh);
+    }
+  }
+  return out;
+}
+
+/** Flat-shaded ground tiles round `focus`, at the game's terrain height; drawn roads in gravel. */
+function groundMesh(s: SimState, focus: THREE.Vector3, r: number): THREE.Mesh {
+  const road = roadMask(s);
+  const pos: number[] = [];
+  const cols: number[] = [];
+  const c = new THREE.Color();
+  const t0x = Math.floor((focus.x - r) / TILE);
+  const t1x = Math.ceil((focus.x + r) / TILE);
+  const t0y = Math.floor((focus.z - r) / TILE);
+  const t1y = Math.ceil((focus.z + r) / TILE);
+  for (let ty = t0y; ty <= t1y; ty++)
+    for (let tx = t0x; tx <= t1x; tx++) {
+      if (tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) continue;
+      c.setHex(road[tileIndex(tx, ty)] ? 0x9a8c74 : 0x6f8f4a);
+      if (((tx * 7 + ty * 13) & 3) === 0) c.multiplyScalar(0.95);
+      const x0 = tx * TILE;
+      const z0 = ty * TILE;
+      const h = (x: number, z: number): number => terrainHeight(x, z) - 0.02;
+      const a = [x0, h(x0, z0), z0];
+      const b = [x0, h(x0, z0 + TILE), z0 + TILE];
+      const cc = [x0 + TILE, h(x0 + TILE, z0), z0];
+      const d = [x0 + TILE, h(x0 + TILE, z0 + TILE), z0 + TILE];
+      pos.push(...a, ...b, ...cc, ...cc, ...b, ...d);
+      for (let k = 0; k < 6; k++) cols.push(c.r, c.g, c.b);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+}
+
+function render(root: THREE.Object3D, at: THREE.Vector3, from: [number, number, number], dist: number, fov = 40): Canvas {
+  const eye = new THREE.Vector3(...from).normalize().multiplyScalar(dist).add(at);
+  const look = new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye);
+  const cv = new Canvas(W * SS, H * SS);
+  drawObject(cv, { view: look.invert(), fov, near: 0.1 }, root);
+  return cv;
+}
+
+/** A shot of the town round tile (tx, ty) (fractional tiles fine). */
+function shot(s: SimState, view: THREE.Scene, tx: number, ty: number, from: [number, number, number], dist: number, extra?: THREE.Object3D, ghostAlpha = 0.5): Img {
+  const at = new THREE.Vector3(tx * TILE, 0, ty * TILE);
+  at.y = terrainHeight(at.x, at.z) + 1;
+  const r = dist * 1.4;
+  const root = new THREE.Group();
+  root.add(groundMesh(s, at, r), townMeshes(view, at, r));
+  const base = render(root, at, from, dist);
+  if (!extra) return toBytes(base, SS);
+  // See-through ghost: draw again with it, then mix where it came out in front.
+  root.add(extra);
+  const withGhost = render(root, at, from, dist);
+  for (let i = 0; i < base.depth.length; i++) {
+    if (withGhost.depth[i] === base.depth[i]) continue;
+    for (let k = 0; k < 3; k++) base.col[i * 3 + k] = base.col[i * 3 + k]! * (1 - ghostAlpha) + withGhost.col[i * 3 + k]! * ghostAlpha;
+  }
+  return toBytes(base, SS);
+}
+
+/** A ghost the way buildTool draws it: the real model, one flat colour, turned (`ry` radians). */
+function ghostRad(name: keyof typeof MODELS, x: number, y: number, size: number, ry: number, color: number): THREE.Mesh {
+  const g = buildGeometry(MODELS[name].parts, 'smooth').clone();
+  g.deleteAttribute('color');
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color }));
+  const w = size * TILE;
+  m.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);
+  m.rotation.y = ry;
+  return m;
+}
+const ghost = (name: keyof typeof MODELS, x: number, y: number, size: number, turn: number, color: number): THREE.Mesh => ghostRad(name, x, y, size, (turn * Math.PI) / 2, color);
+
+/** A wall drag's ghost, as buildTool draws it: posts and arms, gates where it crosses a road. */
+function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: number, grade: number): THREE.Group {
+  const g = new THREE.Group();
+  const plan = wallPlan(s, x0, y0, x1, y1, grade);
+  for (const st of plan) if (st.what === 'gate') g.add(ghostRad('gateTimber', st.x, st.y, 1, 0, 0xf2c14e));
+  const tiles = plan.filter((st) => st.what !== 'gate').map((st) => [st.x, st.y] as [number, number]);
+  for (const [name, x, y, ry] of lineGhostPieces(tiles, grade)) g.add(ghostRad(name, x, y, 1, ry, 0x58e06a));
+  return g;
+}
+
+/** A road drag's ghost: flat slabs, and a timber gate on each wall it crosses (yellow: paid for). */
+function roadDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: number): THREE.Group {
+  const g = new THREE.Group();
+  for (const [x, y] of roadPlan(s, x0, y0, x1, y1)) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96), new THREE.MeshBasicMaterial({ color: 0x58e06a }));
+    slab.position.set((x + 0.5) * TILE, terrainHeight((x + 0.5) * TILE, (y + 0.5) * TILE) + 0.06, (y + 0.5) * TILE);
+    g.add(slab);
+  }
+  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1)) g.add(ghostRad('gateTimber', x, y, 1, Math.PI / 2 * 0, 0xf2c14e));
+  return g;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const out = process.argv[2] ?? 'milestones/7c-shots';
+  fs.mkdirSync(out, { recursive: true });
+  const s = wallTown();
+  const scene = new THREE.Scene();
+  createTownView(scene).update(s, 1);
+  const view = scene;
+  const write = (name: string, frames: Img[], cols = 2): void => {
+    const sh = sheet(frames, cols);
+    writePng(path.join(out, name), sh.w, sh.h, sh.px);
+    console.log(name);
+  };
+  const runShots = (oy: number): Img[] => [
+    shot(s, view, B + 9, oy + 4, [0.15, 1, 0.25], 52), // from above: every run
+    shot(s, view, B + 4, oy + 0.5, [0.35, 0.35, 1], 13), // straight, close
+    shot(s, view, B + 3.5, oy + 7.5, [0.9, 0.4, 0.6], 13), // 45°, close
+    shot(s, view, B + 13.5, oy + 6.5, [0.2, 0.45, 1], 15), // shallow slope, close
+    shot(s, view, B + 15.5, oy + 0.5, [-0.8, 0.5, 0.9], 12), // corner, close
+    shot(s, view, B + 15.5, oy - 0.5, [0.9, 1.6, -0.9], 12), // corner from inside, above
+  ];
+  write('walls-palisade.png', runShots(B));
+  write('walls-stone.png', runShots(B + 30));
+  const gy = B + 60;
+  write('gates.png', [
+    shot(s, view, B + 3.5, gy + 0.5, [0.3, 0.4, 1], 11), // timber gate open
+    shot(s, view, B + 9.5, gy + 0.5, [0.3, 0.4, 1], 11), // timber gate shut
+    shot(s, view, B + 15.5, gy + 0.5, [0.3, 0.4, 1], 13), // gatehouse open
+    shot(s, view, B + 21.5, gy + 0.5, [0.3, 0.4, 1], 13), // gatehouse shut
+    shot(s, view, B + 12.5, gy + 0.5, [0.1, 1, 0.35], 40), // all four from above
+  ]);
+  const ry = B + 80;
+  write('road-gate.png', [shot(s, view, B + 6.5, ry + 0.5, [0.6, 0.6, 1], 16), shot(s, view, B + 6.5, ry + 0.5, [0.05, 1, 0.3], 36)]);
+  // Ghosts: a house beside the wall (allowed), and one over the wall (blocked), turned once.
+  const hy = B + 100;
+  const house = HOUSES[0]!;
+  const okSpot: [number, number] = [B + 3, hy + 3];
+  const badSpot: [number, number] = [B + 6, hy - 1];
+  const okP = buildProblem(s, 'house', ...okSpot);
+  const badP = buildProblem(s, 'house', ...badSpot);
+  console.log(`ghost: allowed spot problem ${okP}, blocked spot problem ${badP}`);
+  const size = BUILDINGS.house.size;
+  write('ghost.png', [
+    shot(s, view, okSpot[0] + 1, okSpot[1] + 1, [0.4, 0.6, 1], 16, ghost(house, okSpot[0], okSpot[1], size, 0, 0x58e06a)),
+    shot(s, view, okSpot[0] + 1, okSpot[1] + 1, [0.4, 0.6, 1], 16, ghost(house, okSpot[0], okSpot[1], size, 1, 0x58e06a)),
+    shot(s, view, badSpot[0] + 1, badSpot[1] + 1, [0.4, 0.6, 1], 16, ghost(house, badSpot[0], badSpot[1], size, 1, 0xff4a3d)),
+    shot(s, view, B + 6, hy + 6, [0.3, 0.9, 0.8], 24, wallDragGhost(s, B + 1, hy + 4, B + 11, hy + 8, 0)),
+    shot(s, view, B + 6, hy + 6, [0.3, 0.9, 0.8], 24, wallDragGhost(s, B + 1, hy + 4, B + 11, hy + 8, 1)),
+  ]);
+  write('ghost-road.png', [shot(s, view, B + 8.5, hy + 0.5, [0.7, 0.8, 0.9], 20, roadDragGhost(s, B + 8, hy - 6, B + 8, hy + 6))], 1);
+}

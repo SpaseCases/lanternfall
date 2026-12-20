@@ -18,6 +18,7 @@ import { HOUSES, MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { valleyFor } from '../sim/valley.ts';
+import { maxHp } from '../sim/walls.ts';
 
 /** Highest and lowest ground (m) under a footprint, sampled at its corners, edges and middle. */
 export function footingSpan(x0: number, z0: number, size: number): [number, number] {
@@ -49,6 +50,26 @@ const DIRS: [number, number, number][] = [
   [-1, 0, Math.PI],
   [0, 1, -Math.PI / 2],
 ];
+/** 7c: the diagonal neighbours, with the arm turn that points +x at each corner. */
+const DIAGS: [number, number, number][] = [
+  [1, -1, Math.PI / 4],
+  [-1, -1, (3 * Math.PI) / 4],
+  [-1, 1, (-3 * Math.PI) / 4],
+  [1, 1, -Math.PI / 4],
+];
+
+/**
+ * 7c: which neighbours a wall at (x, y) draws an arm to: every straight neighbour that is a wall,
+ * gate or tower, and a diagonal one when neither tile between the two is (else the two straight
+ * arms already turn the corner). So a wall dragged at any angle draws closed. Returns
+ * [dx, dy, turn, diagonal] per arm.
+ */
+export function wallLinks(at: (x: number, y: number) => unknown, x: number, y: number): [number, number, number, boolean][] {
+  const out: [number, number, number, boolean][] = [];
+  for (const [dx, dy, ry] of DIRS) if (at(x + dx, y + dy)) out.push([dx, dy, ry, false]);
+  for (const [dx, dy, ry] of DIAGS) if (at(x + dx, y + dy) && !at(x + dx, y) && !at(x, y + dy)) out.push([dx, dy, ry, true]);
+  return out;
+}
 
 export interface TownView {
   update(state: SimState, daylight: number): void;
@@ -97,7 +118,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     capacity.set(name, cap);
     return mesh;
   };
-  for (const k of NAMES) makeMesh(k, k === 'wallArm' ? 1024 : k === 'wallCore' ? 512 : k === 'wallPier' ? 128 : k === 'stoneRocks' || k === 'oreRocks' ? 320 : 64);
+  const START_CAP: Partial<Record<ModelName, number>> = { wallArm: 1024, palisadeArm: 1024, wallCore: 512, palisadeCore: 512, wallPier: 128, palisadePier: 128, wallArmDiag: 256, palisadeArmDiag: 256, stoneRocks: 320, oreRocks: 320 };
+  for (const k of NAMES) makeMesh(k, START_CAP[k] ?? 64);
 
   // Stone footings: one unit box, scaled per building.
   const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), 1024);
@@ -147,7 +169,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const size = BUILDINGS[b.kind].size * TILE;
       const cx = b.x * TILE + size / 2;
       const cz = b.y * TILE + size / 2;
-      const turn = ((b.id * 2654435761) >>> 0) % 4;
+      // 7c: the turn the player gave it (Z on the ghost); scripted towns get their old hashed turn.
+      const turn = b.turn;
       const [hi, lo] = footingSpan(b.x * TILE, b.y * TILE, size);
       y = hi;
       // A footing under every building that stands on a slope (and always under the big ones).
@@ -184,26 +207,34 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           put('keep', b, cx, cz, 0);
           break;
         case 'gate': {
+          // Turned to its wall run; 7c: a timber gate or a stone gatehouse, its doors open or shut.
           const ew = at(b.x - 1, b.y) || at(b.x + 1, b.y);
           const ns = at(b.x, b.y - 1) || at(b.x, b.y + 1);
-          put('gate', b, cx, cz, !ew && ns ? Math.PI / 2 : 0);
+          const ry = !ew && ns ? Math.PI / 2 : 0;
+          const stone = b.grade === 1;
+          put(stone ? 'gate' : 'gateTimber', b, cx, cz, ry);
+          put(stone ? (b.open ? 'gateDoorsOpen' : 'gateDoorsShut') : b.open ? 'gateLeavesOpen' : 'gateLeavesShut', b, cx, cz, ry);
           break;
         }
-        case 'wall':
-        case 'tower': {
-          put(b.kind === 'wall' ? 'wallCore' : 'tower', b, cx, cz, 0);
+        case 'tower':
+          put('tower', b, cx, cz, 0);
+          // A tower's drum doesn't reach its tile edge, so it bridges to its walls too.
+          for (const [, , ry, diag] of wallLinks(at, b.x, b.y)) put(diag ? 'wallArmDiag' : 'wallArm', b, cx, cz, ry);
+          break;
+        case 'wall': {
+          // 7c: a log palisade (grade 0) or a stone wall (grade 1); arms to straight and diagonal neighbours.
+          const stone = b.grade === 1;
+          const links = wallLinks(at, b.x, b.y);
           // A wall that turns, ends or meets another gets a pier over its post (round 3).
-          if (b.kind === 'wall') {
-            const e = !!at(b.x + 1, b.y), w = !!at(b.x - 1, b.y), n = !!at(b.x, b.y - 1), so = !!at(b.x, b.y + 1);
-            const straight = (e && w && !n && !so) || (n && so && !e && !w);
-            if (!straight) put('wallPier', b, cx, cz, 0);
-          }
-          for (const [dx, dy, ry] of DIRS) {
-            const n = at(b.x + dx, b.y + dy);
-            if (!n) continue;
-            // A gate's piers reach its tile edge; a tower's drum does not, so arms bridge to both.
-            put('wallArm', b, cx, cz, ry);
-          }
+          const straight = links.length === 2 && links[0]![0] === -links[1]![0] && links[0]![1] === -links[1]![1];
+          // A gentle bend (a straight arm and a diagonal one, 135° apart, as a shallow slope steps)
+          // needs no pier either: the post turns with its straight arm.
+          const gentle = links.length === 2 && !straight && links[0]![3] !== links[1]![3] && links[0]![0] * links[1]![0] + links[0]![1] * links[1]![1] < 0;
+          const along = straight ? links[0]![2] : gentle ? links.find((l) => !l[3])![2] : 0;
+          // The post turns with a straight run (a diagonal too), so its parapets run along the wall.
+          put(stone ? 'wallCore' : 'palisadeCore', b, cx, cz, along);
+          if (!straight && !gentle) put(stone ? 'wallPier' : 'palisadePier', b, cx, cz, 0);
+          for (const [, , ry, diag] of links) put(stone ? (diag ? 'wallArmDiag' : 'wallArm') : diag ? 'palisadeArmDiag' : 'palisadeArm', b, cx, cz, ry);
           break;
         }
       }
@@ -347,7 +378,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       // M5: a site finishing changes the model, not the grid, so the key counts finished buildings too.
       let finished = 0;
       for (const b of state.buildings) if (b.work === 0) finished++;
-      const rev = state.gridRev * 4096 + finished;
+      // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
+      let stone = 0;
+      for (const b of state.buildings) stone += b.grade;
+      const rev = (state.gridRev * 4096 + finished) * 8192 + stone;
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
@@ -364,7 +398,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       for (const p of placed) {
         const i = idx.get(p.model) ?? 0;
         idx.set(p.model, i + 1);
-        const hpFrac = p.building.hp / BUILDINGS[p.building.kind].hp;
+        const hpFrac = p.building.hp / maxHp(p.building);
         c.setRGB(1, 1, 1);
         if (p.building.work > 0) c.lerp(UNBUILT, 0.75);
         c.lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));

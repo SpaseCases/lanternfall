@@ -86,15 +86,29 @@ export function freshGeneral(): General {
 }
 
 /**
+ * 7c: the turn a building gets when nobody chose one (scripted and bot towns, old callers): a hash
+ * of its id, the quarter turn the renderer used to pick itself before 7c, so those towns look as before.
+ */
+export function defaultTurn(id: number): number {
+  return ((id * 2654435761) >>> 0) % 4;
+}
+
+/**
  * Places a building with no checks (callers check). M5: it goes up as a site that builders
+
  * finish, unless `finished` (the keep, scripted towns).
  */
-export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number, finished = false): Building {
+export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number, finished = false, turn?: number): Building {
   const def = BUILDINGS[kind];
+  const id = s.nextId++;
   const b: Building = {
-    id: s.nextId++, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
+    id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
+    turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
+    grade: 0, open: false, hold: 0,
   };
+
+
   s.buildings.push(b);
   const size = BUILDINGS[kind].size;
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;

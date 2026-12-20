@@ -86,3 +86,8 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .army-note { font-size: 11px; opacity: 0.8; }
 button:disabled { opacity: 0.4; cursor: default; }
 #hud.fp .army { display: none; }
+/* 7c: the gate panel */
+.gate-panel { position: absolute; right: 10px; bottom: 180px; width: 230px; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.gate-panel[hidden] { display: none; }
+.gate-panel button { padding: 2px 7px; }
+.gate-panel button.on { border-color: #d6aa46; color: #ffe6a8; }

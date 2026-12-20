@@ -34,3 +34,28 @@ Notes written by Duet with 6e (2026-12-19), from `GAME_DESIGN.md` row 7c, `DECIS
 2. **Wall kinds and costs.** Recommended: palisade 2 wood, 250 hp, quick to build; stone wall 3 stone, 600 hp; upgrade a palisade for the stone. Every wall stays 1 tile thick.
 3. **Road across a wall.** Recommended: a road dragged across an existing wall leaves a gate on that tile and charges the gate's cost (shown on the road's ghost); a wall dragged across a road leaves a gate where they cross. With too little wood, that tile stays wall and the ghost says why.
 4. **The turn key.** Q and E turn the camera and R draws roads, so: Recommended **Z** turns the ghost 90° (and the mouse wheel stays zoom). The last turn is kept for the next building of that kind.
+
+## Owner's answers (2026-12-19): "Go with all four"
+All four recommended answers stand: gates open in peace and shut by themselves when raiders come near (a button holds one open or shut); palisade 2 wood, 250 hp, stone wall 3 stone, 600 hp, upgraded in place, 1 tile thick; a road dragged across a wall leaves a gate for 8 wood (no wood: the tile stays wall and the ghost says why), a wall dragged across a road leaves a gate; Z turns the ghost 90° and the last turn is kept per kind.
+
+## Status: built (Duet, 2026-12-20)
+Built on branch `m7c-placing-walls`. Save version 10 (older saves start a new town).
+
+### What was built
+- **Placing:** grid lines fade out 5–13 tiles from the ghost (`uGridFocus` in `scene.ts`). The ghost is a see-through copy of the real model (green, red, or yellow for a gate a road will leave), turned with **Z**; the sim stores `Building.turn` (0–3) and the last turn is kept per tool. Houses pick their variant as before.
+- **Two wall kinds:** `wall` with `grade` 0 is the palisade (key 9 "Palisade", 2 wood, 250 hp, pointed logs), grade 1 the stone wall (new key **V** "Stone wall", 3 stone, 600 hp). Dragging the stone tool over a palisade upgrades it in place (hp keeps its share); demolishing a stone wall refunds stone. One tile thick.
+- **Diagonal runs join:** `wallLinks` (`townView.ts`) adds a diagonal arm when both tiles between are empty; the core turns along the run and gentle bends get no pier, so 45° and shallow runs read as one wall.
+- **Gates:** a gate is `open` or shut. In peace it stands open; it shuts by itself when a raider comes within 64 m (checked twice a second, `GATE`) and opens again past 80 m, and never shuts on a raider standing in the gateway. The gate panel (click a gate) holds it open, holds it shut, or leaves it to itself. An open gate costs raiders a plain step (`STEP_COST`), is no target and lets rams roll through; a shut one is a wall to break, as before. The gate tool on a timber gate builds it into a **gatehouse** (12 stone, 1000 hp), drawn with stone towers and doors.
+- **Roads and walls:** a road dragged across a wall leaves a gate there for 8 wood (the road's ghost shows it in yellow and the cost; without the wood the tile stays wall and the ghost says so); a wall dragged across a road leaves a gate where they cross (`wallSteps`, `roadGateTiles` in `walls.ts`).
+- **The painted dirt paths are gone** (`ground.ts`); only the keep's trodden square and hand-drawn roads show.
+
+### Checks
+- `npm test`: 113 pass (13 new in `test/walls.test.ts`: turning, wall kinds and costs, upgrade and refund, gatehouse, gates shutting and opening, holds, never shutting on a raider, open vs shut cost, a ram through a held-open gate vs a held-shut one, the test town's gate shutting in a raid, road-makes-gate with and without wood, wall-across-road, no gaps at every 5°, diagonal and corner arms). `npm run typecheck` and `npm run build` pass.
+- `headless-raid` (day, 12 raiders, 20 seeds): every seed holds, 12/12 killed, 1 wall lost. Wall damage 258 avg (was 408), keep hp 811 (was 855). Night: damage 271 (423), keep 715 (760). Why it moved: the palisade has 250 hp instead of 400, so the band breaks through a section sooner and spends less damage on walls before reaching the keep.
+- `siege-check`: all runs as expected. The band reaches the keep a little sooner (closed 42.7 s, was 45.0; double ring 48.3, was 52.3) for the same reason; rams 12/12 as expected (the gate shuts as the ram comes near); field rebuild at 384² about 37 ms; sim tick with 400 raiders 0.58 ms.
+- `year-runner 20 5`: 20/20 pass, the same averages as on main (villagers 108.7, hungry mornings 1.3, food 1213.8, weapons 26.8, gold 1612.7). Raids are off there, so walls and gates don't touch it.
+- **Screenshots:** no browser in the cloud computer, so `node tools/wall-preview.ts` renders them in software (flat shading, not the game's real look) into `milestones/7c-shots/`: `walls-palisade.png` and `walls-stone.png` (straight, 45°, shallow and corner runs, close up and from above), `gates.png` (timber gate open and shut, gatehouse open and shut), `road-gate.png` (a road through a palisade), `ghost.png` (a house allowed, turned with Z, blocked; palisade and stone drag ghosts), `ghost-road.png` (a road drag over a wall, the gate it will leave in yellow).
+
+### Left for the PC (7d's short look)
+- In a browser: the ghost's see-through look and the grid fade, Z turning, the gate panel, gates opening and shutting in a raid, frame time with a long stone wall.
+- Owner playtest: wall in a camp with a road through it.

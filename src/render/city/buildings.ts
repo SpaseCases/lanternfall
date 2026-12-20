@@ -126,10 +126,12 @@ function wallCore(): Model {
  * battlements: a merlon on each face at x = 0.5, so a straight run has one per metre.
  * Arm and post meet end to end (no overlapping faces, so nothing flickers).
  */
-function wallArm(): Model {
+function wallArm(len = 1): Model {
   const x0 = WALL_T / 2;
-  const L = 1 - x0;
+  const x1 = len;
+  const L = x1 - x0;
   const cx = x0 + L / 2;
+  const mx = len === 1 ? 0.5 : x0 + L * 0.55; // the merlon's place along the arm
   const p: Part[] = [
     ...plinth(cx, L, WALL_T),
     box(cx, 0.5, 0, L, WALK_Y - 0.5, WALL_T, C.STONE),
@@ -140,10 +142,11 @@ function wallArm(): Model {
     const zf = sz * (WALL_T / 2 - PARAPET_T / 2);
     p.push(box(cx, WALK_Y, zf, L, WALL_H - WALK_Y, PARAPET_T, C.STONE), box(cx, WALL_H, zf, L, 0.05, PARAPET_T + 0.06, C.STONE_L));
     // The merlon: a capped block with an arrow slit, a corbel under the string course below it.
-    p.push(box(0.5, WALL_H + 0.05, zf, 0.5, 0.58, PARAPET_T + 0.02, C.STONE), box(0.5, WALL_H + 0.63, zf, 0.56, 0.06, PARAPET_T + 0.1, C.STONE_L));
-    p.push(box(0.5, WALL_H + 0.16, sz * (WALL_T / 2 + 0.005), 0.08, 0.36, 0.02, C.WINDOW));
-    p.push(box(0.82, WALK_Y - 0.46, sz * (WALL_T / 2 + 0.06), 0.16, 0.18, 0.12, C.STONE_D));
-    p.push(...at(ashlar(41 + sz, x0, 1, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
+    p.push(box(mx, WALL_H + 0.05, zf, 0.5, 0.58, PARAPET_T + 0.02, C.STONE), box(mx, WALL_H + 0.63, zf, 0.56, 0.06, PARAPET_T + 0.1, C.STONE_L));
+    p.push(box(mx, WALL_H + 0.16, sz * (WALL_T / 2 + 0.005), 0.08, 0.36, 0.02, C.WINDOW));
+    p.push(box(x1 - 0.18, WALK_Y - 0.46, sz * (WALL_T / 2 + 0.06), 0.16, 0.18, 0.12, C.STONE_D));
+    // The far face is the near one turned half round, so its blocks are laid on -x1..-x0 (7c: they sat on the wrong half before).
+    p.push(...at(sz > 0 ? ashlar(41 + sz, x0, x1, 0.74, WALK_Y - 0.32, WALL_T / 2) : ashlar(41 + sz, -x1, -x0, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
   }
   return { parts: p };
 }
@@ -169,8 +172,101 @@ function wallPier(): Model {
   return { parts: p };
 }
 
-/** Gatehouse: passage along z, walls join on ±x. */
+// ---------- 7c: the log palisade and the timber gate ----------
+
+const LOG_R = 0.15;
+const PALI_H = 2.5;
+
+/** One upright pointed log at (x, z): an 8-sided trunk (half-turn symmetric, so two arms meeting on a tile edge draw it the same) and its point. */
+function stake(x: number, z: number, h: number, c: number, r = LOG_R): Part[] {
+  return [cyl(x, 0, z, r, h, c, 8, 0.94), cone(x, h, z, r * 0.94, 0.42, shade(c, 0.86), 8)];
+}
+
+const STAKE_TONES = [C.LOG, shade(C.LOG, 0.9), shade(C.LOG, 1.08), shade(C.LOG, 0.96)];
+
+/** The palisade's centre post: one log a touch thicker than the rest. */
+function palisadeCore(): Model {
+  return { parts: [cyl(0, 0, 0, 0.32, 0.18, C.SOIL, 8), ...stake(0, 0, PALI_H + 0.1, STAKE_TONES[0]!, 0.17)] };
+}
+
+/**
+ * A run of logs from the centre post toward +x, `len` long (1 to a tile edge, √2 to a corner):
+ * logs every len / n, the last one on the edge itself (its neighbour's arm draws the same log
+ * there, an 8-sided shape turned half round: the same faces, so nothing flickers), with a rail
+ * pegged across each face and a bank of earth along the foot.
+ */
+function palisadeArm(len = 1): Model {
+  const n = len === 1 ? 4 : 5;
+  const step = len / n;
+  const p: Part[] = [box(len / 2, 0, 0, len, 0.16, 0.6, C.SOIL)];
+  for (let i = 1; i <= n; i++) {
+    // The edge log's height can't depend on which side drew it: both draw index n.
+    const h = PALI_H + [0.06, -0.1, 0.14, -0.04, 0.02][(i - 1) % 5]!;
+    p.push(...stake(i * step, 0, h, STAKE_TONES[i % STAKE_TONES.length]!));
+  }
+  for (const sz of [-1, 1]) p.push(box(len / 2, 1.75, sz * (LOG_R + 0.03), len, 0.1, 0.06, C.TIMBER_L), box(len / 2, 0.55, sz * (LOG_R + 0.03), len, 0.1, 0.06, C.TIMBER_L));
+  return { parts: p };
+}
+
+/** Where a palisade turns, ends or meets another: a big corner post with a lookout step. */
+function palisadePier(): Model {
+  const p: Part[] = [cyl(0, 0, 0, 0.5, 0.2, C.SOIL, 8), ...stake(0, 0, PALI_H + 0.7, shade(C.LOG, 0.92), 0.27)];
+  for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) p.push(box(Math.cos(a) * 0.3, 1.7, -Math.sin(a) * 0.3, 0.16, 0.1, 0.16, C.TIMBER));
+  return { parts: p };
+}
+
+/** The timber gate's frame: two big posts, a lintel log and a roof of boards; passage along z, walls join on ±x. */
+function gateTimber(): Model {
+  const p: Part[] = [box(0, 0, 0, 1.9, 0.1, 1.5, C.SOIL)];
+  for (const sx of [-1, 1]) {
+    p.push(cyl(sx * 0.8, 0, 0, 0.32, 0.2, C.SOIL, 8), ...stake(sx * 0.8, 0, 3.4, shade(C.LOG, 0.9), 0.24));
+    p.push(...stake(sx * 0.8, -0.45, 2.7, STAKE_TONES[1]!), ...stake(sx * 0.8, 0.45, 2.7, STAKE_TONES[2]!));
+  }
+  p.push(log(-1.05, 2.95, 0, 0.17, 2.1, C.LOG), box(0, 3.15, 0, 2.0, 0.08, 0.8, C.TIMBER_L), box(0, 3.23, 0, 1.6, 0.08, 0.6, C.TIMBER));
+  p.push(box(0, 3.3, 0, 0.08, 0.5, 0.08, C.TIMBER), box(0, 3.55, 0, 0.46, 0.3, 0.04, C.BANNER));
+  return { parts: p, lights: [[-0.8, 2.4, 0.7], [0.8, 2.4, -0.7]] };
+}
+
+/** One leaf of the timber gate: planks with a Z brace, hung at x = 0 and reaching to x = w (+z is its outer face). */
+function timberLeaf(w: number): Part[] {
+  const p: Part[] = [];
+  const n = 4;
+  for (let i = 0; i < n; i++) p.push(box((i + 0.5) * (w / n), 0.05, 0, w / n - 0.02, 2.55 + (i % 2) * 0.12, 0.09, shade(C.TIMBER_L, 0.92 + (i % 3) * 0.06)));
+  p.push(box(w / 2, 0.55, 0.07, w, 0.12, 0.05, C.TIMBER), box(w / 2, 2.05, 0.07, w, 0.12, 0.05, C.TIMBER), brace(0.05, 0.62, w - 0.05, 1.98, 0.07, C.TIMBER, 0.1));
+  return p;
+}
+
+/** The timber gate's leaves, shut across the passage or swung back against the posts. */
+function gateLeaves(open: boolean): Model {
+  const w = 0.56;
+  const p: Part[] = [];
+  for (const sx of [-1, 1]) {
+    const hinge = sx * 0.58;
+    // Shut: from the hinge toward the middle. Open: turned 90° inward, along the passage.
+    const ry = open ? Math.PI / 2 : sx > 0 ? Math.PI : 0;
+    p.push(...at(timberLeaf(w), hinge - sx * 0.06, open ? -0.08 : 0, ry));
+  }
+  return { parts: p };
+}
+
+/** The stone gatehouse's doors, shut across the passage or swung open against the piers. */
+function gatehouseDoors(open: boolean): Model {
+  const p: Part[] = [];
+  for (const sx of [-1, 1]) {
+    if (open) {
+      p.push(box(sx * 0.5, 0, -0.3, 0.1, 2.75, 0.56, C.DOOR));
+      for (const y of [0.6, 1.5, 2.4]) p.push(box(sx * 0.44, y, -0.3, 0.03, 0.08, 0.56, C.IRON));
+    } else {
+      p.push(box(sx * 0.28, 0, -0.02, 0.55, 2.75, 0.1, C.DOOR));
+      for (const y of [0.6, 1.5, 2.4]) p.push(box(sx * 0.28, y, 0.04, 0.55, 0.08, 0.03, C.IRON), box(sx * 0.28, y, -0.08, 0.55, 0.08, 0.03, C.IRON));
+    }
+  }
+  return { parts: p };
+}
+
+/** Gatehouse: passage along z, walls join on ±x (7c: the doors are their own models, open or shut). */
 function gate(): Model {
+
   const p: Part[] = [];
   for (const sx of [-1, 1]) {
     const x = sx * 0.78;
@@ -179,12 +275,7 @@ function gate(): Model {
   }
   p.push(box(0, 2.85, 0, 1.12, 1.05, 1.6, C.STONE), box(0, 2.75, 0.81, 1.12, 0.1, 0.04, C.STONE_D), box(0, 2.75, -0.81, 1.12, 0.1, 0.04, C.STONE_D));
   for (const x of [-0.27, 0.27]) p.push(box(x, 4.02, 0.55, 0.3, 0.55, 0.4, C.STONE), box(x, 4.02, -0.55, 0.3, 0.55, 0.4, C.STONE));
-  // Doors (two leaves) with iron bands, a portcullis edge showing above.
-  // Doors swung open against the piers (villagers pass; raiders are stopped by the sim).
-  for (const sx of [-1, 1]) {
-    p.push(box(sx * 0.5, 0, -0.3, 0.1, 2.75, 0.56, C.DOOR));
-    for (const y of [0.6, 1.5, 2.4]) p.push(box(sx * 0.44, y, -0.3, 0.03, 0.08, 0.56, C.IRON));
-  }
+  // A portcullis edge showing above the doors (gatehouseDoors).
   for (let i = 0; i < 5; i++) p.push(box(-0.44 + i * 0.22, 2.55, 0.42, 0.05, 0.3, 0.05, C.IRON));
   p.push(box(0, 2.78, 0.42, 1.1, 0.06, 0.05, C.IRON));
   return { parts: p, lights: [[-0.78, 3.3, 0.95], [0.78, 3.3, 0.95], [-0.78, 3.3, -0.95], [0.78, 3.3, -0.95]] };
@@ -729,7 +820,17 @@ export const MODELS = {
   wallCore: wallCore(),
   wallArm: wallArm(),
   wallPier: wallPier(),
+  wallArmDiag: wallArm(Math.SQRT2),
+  palisadeCore: palisadeCore(),
+  palisadeArm: palisadeArm(),
+  palisadeArmDiag: palisadeArm(Math.SQRT2),
+  palisadePier: palisadePier(),
   gate: gate(),
+  gateDoorsShut: gatehouseDoors(false),
+  gateDoorsOpen: gatehouseDoors(true),
+  gateTimber: gateTimber(),
+  gateLeavesShut: gateLeaves(false),
+  gateLeavesOpen: gateLeaves(true),
   tower: tower(),
   houseA: house({ seed: 1, roof: 'thatch', jetty: false, chimney: 1.0, yard: 'barrels', plaster: 0xe6d8b6, timber: C.TIMBER, extra: 'pentice', flowers: true }),
   houseB: house({ seed: 2, roof: 'tile', jetty: true, chimney: -1.0, yard: 'garden', plaster: 0xece7da, timber: C.TIMBER, extra: 'dormer', flowers: false }),
