@@ -80,7 +80,10 @@ const gizmoHelper = gizmo.getHelper();
 scene.add(gizmoHelper);
 gizmo.addEventListener('dragging-changed', (e) => {
   orbit.enabled = !(e as unknown as { value: boolean }).value;
-  if (!(e as unknown as { value: boolean }).value) commit();
+  if (!(e as unknown as { value: boolean }).value) {
+    commit();
+    drawPanel(); // the "at" and "turn" numbers
+  }
 });
 const proxy = new THREE.Object3D();
 scene.add(proxy);
@@ -340,13 +343,12 @@ function drawPanel(): void {
       commit();
       drawPanel();
     };
-    const boneIn = el('input', { value: c?.bone ?? jointOf() });
-    boneIn.style.width = '110px';
-    boneIn.onchange = () => set([...p], e, boneIn.value.trim());
-    side.append(row('bone', boneIn));
+    // The bone is the item's own: buildGear still builds it at its first grip, so on another bone
+    // it would hang off at that grip. The file allows any bone for later (hats, seats, tools).
+    side.append(row('bone', el('code', { textContent: c?.bone ?? jointOf() })));
     side.append(row('move (cm)', ...p.map((v, i) => numBox(v * 100, 0.5, (n) => set(p.map((o, k) => (k === i ? n / 100 : o)), e)))));
     side.append(row('turn (°)', ...(['x', 'y', 'z'] as const).map((ax) => numBox(THREE.MathUtils.radToDeg(e[ax]), 1, (n) => set([...p], new THREE.Euler(ax === 'x' ? THREE.MathUtils.degToRad(n) : e.x, ax === 'y' ? THREE.MathUtils.degToRad(n) : e.y, ax === 'z' ? THREE.MathUtils.degToRad(n) : e.z))))));
-    side.append(row('', btn('Mirror to the other hand', mirror), btn('Reset', reset)));
+    side.append(row('', btn('Reset', reset)));
     side.append(el('p', { textContent: `${c ? 'Changed from the built hold' : 'Built hold (no entry)'} · in the bone's own axes. Save bakes ${S.who} and shows it beside the bake from before.` }));
   }
   side.append(row('', btn('Undo', () => undo.length && (redo.push(JSON.stringify(draft)), restore(undo.pop()!))), btn('Redo', () => redo.length && (undo.push(JSON.stringify(draft)), restore(redo.pop()!))), btn('Saved', () => void save(), 'save')));
@@ -382,12 +384,6 @@ function mirror(): void {
     const p = fpPlaceOf(S.key);
     ((draft.fp.shield ??= {}) as Record<string, Place>)[S.key] = { p: [-p.p[0], p.p[1], p.p[2]], q: [p.q[0], -p.q[1], -p.q[2], p.q[3]] };
     placeProxy();
-  } else {
-    // The skeleton's left and right bones mirror each other's axes, so the same numbers on the
-    // other side's bone give the mirrored hold.
-    const c = crowdOf();
-    const bone = (c?.bone ?? jointOf()).replace(/_([lr])$/, (_, s: string) => (s === 'l' ? '_r' : '_l'));
-    ((draft.crowd[S.who] ??= {}) as Record<string, CrowdPlace>)[S.item] = { bone, p: c?.p ?? [0, 0, 0], q: c?.q ?? [0, 0, 0, 1] };
   }
   commit();
   drawPanel();
@@ -413,7 +409,7 @@ async function save(): Promise<void> {
     errBox.textContent = `Not saved (${r.status}):\n${(j.errors ?? []).join('\n')}`;
     return;
   }
-  errBox.textContent = '';
+  errBox.textContent = S.who === EYE && problems.length ? `Saved, but frame ${S.frame} fails: ${problems.join('; ')}` : '';
   saved = body;
   const failed = (j.baked ?? []).filter((b) => !b.ok);
   if (failed.length) errBox.textContent = failed.map((b) => `Bake of ${b.name} failed:\n${b.out}`).join('\n\n');
@@ -495,5 +491,12 @@ function loop(now: number): void {
     commit();
   },
   save,
+  /** Metres between the gizmo and the shield it moves (0 when the shown frame is the key's). */
+  gap: () => (vm ? proxy.position.distanceTo(new THREE.Vector3().setFromMatrixPosition(vm.group.getObjectByName('shield')!.matrixWorld)) : -1),
+  choose: async (who: string, key: Key) => {
+    S.who = who as typeof S.who;
+    S.key = key;
+    await choose();
+  },
 };
 void choose().then(() => requestAnimationFrame(loop));
