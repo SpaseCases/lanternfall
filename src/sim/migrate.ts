@@ -11,8 +11,8 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees, same rule). */
-export const OLDEST = 9;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; same rule). */
+export const OLDEST = 10;
 
 /** STEPS[v] turns a version-v state into version v + 1 (none yet past OLDEST). */
 const STEPS: Record<number, Step> = {};

@@ -1,6 +1,5 @@
 // The valley floor (M3b): a ground texture (4 texels a tile) with the season's grass, per-tile
-// brightness so the grid still reads, and dirt paths worn from every home, work site and gate
-// to the keep's door; plus grass tufts and rocks, kept off buildings and paths. Repainted when
+// brightness so the grid still reads (7c: the worn dirt paths are gone; only drawn roads show); plus grass tufts and rocks, kept off buildings and paths. Repainted when
 // the town's grid or the season changes. Render-only: a stateless hash, never the sim's random.
 // M3c: muted olive and straw grass, large dry and lush meadow patches shared with the hills
 // (src/render/city/terrain.ts) so the valley's edge has no seam, more tufts with their own
@@ -207,22 +206,6 @@ export function createGround(scene: THREE.Scene): Ground {
       }
     }
   };
-  /** A wobbling worn line between two world points. */
-  const path = (x0: number, z0: number, x1: number, z1: number, seed: number, width: number): void => {
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const steps = Math.ceil((len / TILE) * TEX * 2);
-    const nx = -(z1 - z0) / (len || 1);
-    const nz = (x1 - x0) / (len || 1);
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      // A gentle meander, zero at both ends.
-      const off = Math.sin(t * Math.PI) * (hash2(seed, 1) - 0.5) * 3 + Math.sin(t * 9 + seed) * 0.25;
-      const x = x0 + (x1 - x0) * t + nx * off;
-      const z = z0 + (z1 - z0) * t + nz * off;
-      stamp((x / TILE) * TEX, (z / TILE) * TEX, width, 0.35);
-    }
-  };
-
   let lastKey = '';
   let lastTerr = -1;
   let lastState: SimState | null = null;
@@ -244,8 +227,8 @@ export function createGround(scene: THREE.Scene): Ground {
       const s = BUILDINGS[b.kind].size;
       for (let y = b.y; y < b.y + s; y++) for (let x = b.x; x < b.x + s; x++) if (x >= 0 && y >= 0 && x < GRID && y < GRID) solid[y * GRID + x] = 1;
     }
-    // Paths: from each home, work site and gate to the keep's door (its +z face), plus a
-    // trodden square in front of it.
+    // 7c (owner's notes): no painted dirt paths any more, only the roads the player draws; just
+    // a trodden square in front of the keep's door (its +z face).
     wear.fill(0);
     const keep = state.buildings.find((b) => b.kind === 'keep');
     if (keep) {
@@ -253,19 +236,6 @@ export function createGround(scene: THREE.Scene): Ground {
       const kx = keep.x * TILE + ks / 2;
       const kz = keep.y * TILE + ks + 1.2;
       stamp((kx / TILE) * TEX, (kz / TILE) * TEX, TEX * 1.3, 1.2);
-      for (const b of state.buildings) {
-        if (b.kind === 'keep' || b.kind === 'wall' || b.kind === 'tower') continue;
-        const s = BUILDINGS[b.kind].size * TILE;
-        const bx = b.x * TILE + s / 2;
-        const bz = b.y * TILE + s / 2;
-        path(bx, bz, kx, kz, b.id, b.kind === 'gate' ? 1.9 : 1.4);
-        if (b.kind === 'gate') {
-          // The road carries on out of the gate, straight across its wall (the run's normal).
-          const ew = state.buildings.some((o) => (o.kind === 'wall' || o.kind === 'tower') && o.y === b.y && Math.abs(o.x - b.x) === 1);
-          const out = ew ? Math.sign(bz - kz) || 1 : Math.sign(bx - kx) || 1;
-          path(bx, bz, ew ? bx : bx + out * 14, ew ? bz + out * 14 : bz, b.id + 1, 1.9);
-        }
-      }
     }
     // Roads: a soft disc on every road tile, joined to its road neighbours (diagonals too).
     paved.fill(0);

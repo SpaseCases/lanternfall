@@ -81,12 +81,13 @@ test('save round-trip: a JSON copy steps to the same hash (mid-raid)', () => {
   assert.equal(hashState(a), hashState(b));
 });
 
-test('saves (6c, 6e): a save from before the land (version < 8) or the forester (8) is refused cleanly; a current one loads as is', () => {
+test('saves (6c, 6e, 7c): a save from before the land (version < 8), the forester (8) or the walls (9) is refused cleanly; a current one loads as is', () => {
   const a = testTown(3);
   run(a, 30);
   const old = { ...JSON.parse(JSON.stringify(a)), version: 7 };
   assert.throws(() => migrate(old), (e: unknown) => e instanceof OldSaveError && /before the big valley/.test((e as Error).message));
   assert.throws(() => migrate({ ...old, version: 8 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message));
+  assert.throws(() => migrate({ ...old, version: 9 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message));
   assert.throws(() => migrate({ version: SIM_VERSION + 1 }), /newer version/);
   const b = migrate(JSON.parse(JSON.stringify(a)));
   assert.equal(b.version, SIM_VERSION);
@@ -455,6 +456,7 @@ test('roads: villagers walk 1.4x faster on them and their paths prefer them; rai
   const plainTown = testTown(6);
   const roadTown = testTown(6);
   step(roadTown, [{ t: 'road', x0: 2, y0: 2, x1: 2, y1: GRID - 3 }]);
+  step(plainTown, []); // 7c: the same tick count (gates open and shut on a 15-tick beat)
   step(plainTown, [{ t: 'raid', size: 10, edge: 3 }]);
   step(roadTown, [{ t: 'raid', size: 10, edge: 3 }]);
   run(plainTown, 60 * TICK_HZ);

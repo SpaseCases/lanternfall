@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
-/** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). */
-export const SIM_VERSION = 9;
+/** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
+export const SIM_VERSION = 10;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -52,7 +52,9 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   /** 6e: plants saplings on free forest ground round it (FORESTER). */
   forester: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
   quarry: { size: 2, hp: 150, wood: 20, stone: 0, workers: 2, build: 16 },
-  wall: { size: 1, hp: 400, wood: 2, stone: 0, workers: 0, build: 3 },
+  /** 7c: a log palisade (grade 0); dragged as stone, or upgraded, it's a stone wall (STONE_GRADE). */
+  wall: { size: 1, hp: 250, wood: 2, stone: 0, workers: 0, build: 3 },
+
   gate: { size: 1, hp: 600, wood: 8, stone: 0, workers: 0, build: 8 },
   tower: { size: 1, hp: 500, wood: 20, stone: 10, workers: 0, build: 20 },
   farm: { size: 3, hp: 100, wood: 20, stone: 0, workers: 2, build: 14 },
@@ -66,7 +68,26 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
 };
 
+/**
+ * 7c (owner, 2026-12-19: "Go with all four"): walls and gates come in two grades. Grade 0 is the
+ * BUILDINGS row (a log palisade, a timber gate); grade 1 is stone, built straight away or as an
+ * upgrade in place (the stone is paid, the wood isn't given back; damage stays): a stone wall, a
+ * gatehouse (no archers of its own, so M8's raid balance isn't moved here).
+ */
+export const STONE_GRADE: Record<'wall' | 'gate', { stone: number; hp: number; build: number }> = {
+  wall: { stone: 3, hp: 600, build: 6 },
+  gate: { stone: 12, hp: 1000, build: 12 },
+};
+/**
+ * 7c: gates stand open in peace (raiders too may walk through an open one) and shut by
+ * themselves when a raider or ram comes within `shut` metres; they open again once none is within
+ * `open` metres. Checked every `every` ticks. A gate never shuts on a raider standing in it.
+ * The player can hold one open or shut (`Building.hold`).
+ */
+export const GATE = { shut: 64, open: 80, every: 15 };
+
 /** What the player can place (the keep is there from the start). */
+
 export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
