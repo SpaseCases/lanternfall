@@ -41,7 +41,8 @@ function colourAt(x: number, z: number, h: number): RGB {
   const nz = terrainHeight(x, z + 1) - terrainHeight(x, z - 1);
   const l = Math.hypot(nx, 2, nz);
   const slope = 1 - 2 / l;
-  let c = terrainColour(x, z, h, slope, SEASON, [0, 0, 0]) as RGB;
+  let c: RGB = [0, 0, 0];
+  terrainColour(x, z, h, slope, SEASON, c);
   if (flags && edgeDistance(x, z) === 0) {
     const t = Math.floor(z / TILE) * GRID + Math.floor(x / TILE);
     if (flags[t]! & (WATER | CREEK)) c = WATER_C;

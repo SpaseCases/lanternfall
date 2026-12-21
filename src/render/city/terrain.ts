@@ -9,6 +9,7 @@
 // tools/terrain-preview.ts. M5: the pure land functions moved to src/sim/land.ts, so the sim places its trees and stone on the same land; this file re-exports them and builds the mesh.
 
 import * as THREE from 'three';
+import { turf } from './turf.ts';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
 import { edgeDistance, edgeMountain, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
 
@@ -34,8 +35,8 @@ const SNOW: RGB = [0.93, 0.95, 0.96];
 /** Bare rock and scree on steep slopes and high ridges. */
 const ROCK: Record<Season, number> = { spring: 0x7a7468, summer: 0x7f7869, autumn: 0x786f63, winter: 0xb8bcbd };
 
-/** Ground colour (sRGB 0..1) for a terrain vertex. */
-export function terrainColour(x: number, z: number, h: number, slope: number, season: Season, out: RGB): RGB {
+/** Ground colour (sRGB 0..1) for a terrain vertex; returns how much of it is grass (for turf.ts). */
+export function terrainColour(x: number, z: number, h: number, slope: number, season: Season, out: RGB): number {
   const g = hex(SEASON_GRASS[season]);
   const dry = hex(SEASON_DRY[season]);
   const floor = hex(FOREST_FLOOR[season]);
@@ -57,7 +58,7 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
     c += (SNOW[i]! - c) * wSnow;
     out[i] = c * k;
   }
-  return out;
+  return (1 - wRock) * (1 - wSnow) * (1 - wForest * 0.4) * (season === 'winter' ? 0.45 : 1);
 }
 
 // ---------- the mesh ----------
@@ -86,7 +87,7 @@ export function createTerrain(): Terrain {
   const xs = axisLines();
   const n = xs.length;
   const pos = new Float32Array(n * n * 3);
-  const col = new Float32Array(n * n * 3);
+  const col = new Float32Array(n * n * 4);
   const slope = new Float32Array(n * n);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
@@ -114,14 +115,14 @@ export function createTerrain(): Terrain {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const nor = geo.getAttribute('normal');
   for (let k = 0; k < n * n; k++) slope[k] = 1 - nor.getY(k);
   geo.computeBoundingSphere();
 
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = turf(new THREE.MeshLambertMaterial({ vertexColors: true }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   const c = new THREE.Color();
@@ -130,12 +131,12 @@ export function createTerrain(): Terrain {
     mesh,
     setSeason(season) {
       for (let k = 0; k < n * n; k++) {
-        terrainColour(pos[k * 3]!, pos[k * 3 + 2]!, pos[k * 3 + 1]!, slope[k]!, season, rgb);
+        col[k * 4 + 3] = terrainColour(pos[k * 3]!, pos[k * 3 + 2]!, pos[k * 3 + 1]!, slope[k]!, season, rgb);
         // Vertex colours are linear; the palette above is sRGB.
         c.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
-        col[k * 3] = c.r;
-        col[k * 3 + 1] = c.g;
-        col[k * 3 + 2] = c.b;
+        col[k * 4] = c.r;
+        col[k * 4 + 1] = c.g;
+        col[k * 4 + 2] = c.b;
       }
       geo.getAttribute('color').needsUpdate = true;
     },

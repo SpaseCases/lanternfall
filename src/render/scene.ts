@@ -10,6 +10,7 @@ import { QUALITY, type Quality } from './quality.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
+import { turf } from './city/turf.ts';
 import { createForest } from './city/forest.ts';
 import { createTerrain, resetGroundTable, splitAD, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
@@ -209,7 +210,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // patches and the worn paths (src/render/city/ground.ts).
   let floor!: ReturnType<typeof createGround>;
   let floorObjs = added(scene, () => (floor = createGround(scene)));
-  const groundMat = new THREE.MeshLambertMaterial({ map: floor.texture });
+  const groundMat = turf(new THREE.MeshLambertMaterial({ map: floor.texture }));
   // Round 2: the floor follows the land (1 m quads), so the build area has its knolls and dips.
   const ground = new THREE.Mesh(valleyFloorGeometry(), groundMat);
   ground.receiveShadow = true;
@@ -351,8 +352,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       focus.set(fx, terrainHeight(fx, fz), fz);
       sun.target.position.copy(focus);
       sun.target.updateMatrixWorld();
-      forest.setView(camera.position.x, camera.position.z, dist);
-      floor.setView(x, z);
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      const above = Math.max(0, camera.position.y - terrainHeight(cx, cz));
+      forest.setView(cx, cz, above, fx, fz, half * 1.45);
+      floor.setView(x, z, cx, cz, above);
     },
     obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {

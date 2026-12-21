@@ -13,8 +13,8 @@ import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, type Season } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
-import { buildGeometry, type Kit } from '../props.ts';
-import { flower, rock, tuft } from './nature.ts';
+import { buildGeometry, type Kit, type Part } from '../props.ts';
+import { flower, rock, tuft, turfTuft } from './nature.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
@@ -37,6 +37,15 @@ const STONY: Record<Season, number> = { spring: 0x857f70, summer: 0x8a8371, autu
 // 6d: placed round the camera now (a 240 m window), not over the whole valley.
 const TUFTS = 12600;
 const FLOWERS = 3600;
+/** Short grass at eye level: how far it reaches (m), a cell's size (m), tufts a cell, and the most drawn. */
+const TURF_R = 17;
+const TURF_CELL = 2;
+const TURF_PER = 13;
+const TURFS = 4000;
+/** Not drawn with the camera this high over the ground (m): it would be under a pixel. */
+const TURF_UP = 14;
+/** Blade colours are a little under white: this brings them back to the ground's own brightness. */
+const BLADE = 1.3;
 /** Wildflower colours by season ([colour, weight]); autumn has a few late ones, winter none. */
 const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
   spring: [[0xf2e8d8, 3], [0xe8c94a, 3], [0xb7a6e0, 2], [0xe7a3b8, 2]],
@@ -71,14 +80,17 @@ export interface Ground {
   setKit(kit: Kit): void;
   /** Round 4: thins grass and flowers by the quality setting. */
   setQuality(q: QualityDef): void;
-  /** 6d: grass and flowers follow the camera's look-at point. */
-  setView(x: number, z: number): void;
+  /** 6d: grass and flowers follow the camera's look-at point; short grass the eye (and its height over the ground). */
+  setView(x: number, z: number, eyeX: number, eyeZ: number, eyeUp: number): void;
 }
 
 export function createGround(scene: THREE.Scene): Ground {
   const data = new Uint8Array(N * N * 4);
   const texture = new THREE.DataTexture(data, N, N);
-  texture.magFilter = THREE.NearestFilter;
+  // Nature look: read smoothly, so no half-metre squares show; turf.ts draws the fine part.
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
   texture.colorSpace = THREE.SRGBColorSpace;
   const wear = new Float32Array(N * N);
   const paved = new Float32Array(N * N);
@@ -97,7 +109,7 @@ export function createGround(scene: THREE.Scene): Ground {
       const wx = ((x + 0.5) / TEX) * TILE;
       const wz = ((y + 0.5) / TEX) * TILE;
       // Per texel and a soft lush/dark swell over ~10 m (no per-tile checker: no build-plate look).
-      bright[i] = 0.94 + (hash2(i, 13) - 0.5) * 0.06 + (valueNoise(wx / 9, wz / 9, 19) - 0.5) * 0.13 + (valueNoise(wx / 2.5, wz / 2.5, 23) - 0.5) * 0.05;
+      bright[i] = 0.94 + (hash2(i, 13) - 0.5) * 0.03 + (valueNoise(wx / 9, wz / 9, 19) - 0.5) * 0.13 + (valueNoise(wx / 2.5, wz / 2.5, 23) - 0.5) * 0.05;
       grit[i] = 0.85 + hash2(i, 17) * 0.15;
       dryness[i] = meadowDry(wx, wz);
       litter[i] = Math.min(1, forestDensity(wx, wz) * 1.25) * 0.8;
@@ -143,17 +155,29 @@ export function createGround(scene: THREE.Scene): Ground {
   }
 
   // Grass normals point up, so tufts light like the ground they stand on (no dark sides).
-  const tuftGeometry = (kit: Kit): THREE.BufferGeometry => {
-    const g = buildGeometry(tuft(), kit, 0.12);
+  const upright = (parts: Part[], kit: Kit): THREE.BufferGeometry => {
+    const g = buildGeometry(parts, kit, 0.12);
     const n = g.getAttribute('position').count;
     const up = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) up[i * 3 + 1] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
     return g;
   };
+  // Blades are single sheets: drawn from both sides, and lit the same from both.
+  const sheet = (mat: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial => {
+    const before = mat.onBeforeCompile;
+    const key = mat.customProgramCacheKey.bind(mat);
+    mat.side = THREE.DoubleSide;
+    mat.onBeforeCompile = (shader, renderer) => {
+      before.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    };
+    mat.customProgramCacheKey = () => `${key()}|sheet`;
+    return mat;
+  };
   // Round 3: grass and flowers bend a little in the wind (vertex shader).
-  const tuftMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07);
-  const tufts = new THREE.InstancedMesh(tuftGeometry('smooth'), tuftMat, TUFTS);
+  const tuftMat = sheet(sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07));
+  const tufts = new THREE.InstancedMesh(upright(tuft(), 'smooth'), tuftMat, TUFTS);
   tufts.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TUFTS * 3), 3);
   tufts.receiveShadow = true;
   tufts.frustumCulled = false;
@@ -161,21 +185,35 @@ export function createGround(scene: THREE.Scene): Ground {
   // outlined read as dark speckle from above. Drawn after the ground so it can't cover them.
   tuftMat.depthWrite = false;
   tufts.renderOrder = 1;
-  const flowerMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07);
+  const flowerMat = sheet(sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07));
   flowerMat.depthWrite = false;
-  const flowerGeometry = (kit: Kit): THREE.BufferGeometry => {
-    const g = buildGeometry(flower(), kit, 0.12);
-    const n = g.getAttribute('position').count;
-    const up = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) up[i * 3 + 1] = 1;
-    g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
-    return g;
-  };
-  const flowers = new THREE.InstancedMesh(flowerGeometry('smooth'), flowerMat, FLOWERS);
+  const flowers = new THREE.InstancedMesh(upright(flower(), 'smooth'), flowerMat, FLOWERS);
   flowers.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLOWERS * 3), 3);
   flowers.frustumCulled = false;
   flowers.renderOrder = 2;
   flowers.count = 0;
+  // Nature look: short grass all round the camera at eye level. It grows out of the ground over the
+  // last metres of its reach (vertex shader), so none pops in, and overhead it isn't drawn at all.
+  const turfMat = sheet(sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.1));
+  {
+    const before = turfMat.onBeforeCompile;
+    const key = turfMat.customProgramCacheKey.bind(turfMat);
+    turfMat.onBeforeCompile = (shader, renderer) => {
+      before.call(turfMat, shader, renderer);
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\ntransformed *= 1.0 - smoothstep(${(TURF_R * 0.6).toFixed(1)}, ${TURF_R.toFixed(1)}, distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz));`,
+      );
+    };
+    turfMat.customProgramCacheKey = () => `${key()}|turf-near`;
+  }
+  turfMat.depthWrite = false;
+  const turfs = new THREE.InstancedMesh(upright(turfTuft(), 'smooth'), turfMat, TURFS);
+  turfs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TURFS * 3), 3);
+  turfs.receiveShadow = true;
+  turfs.frustumCulled = false;
+  turfs.renderOrder = 1;
+  turfs.count = 0;
   // Round 4: tufts and flowers are placed in hash order, so drawing the first share of them
   // thins the meadow evenly.
   let quality: QualityDef = QUALITY.high;
@@ -192,7 +230,7 @@ export function createGround(scene: THREE.Scene): Ground {
   rocks.castShadow = true;
   rocks.receiveShadow = true;
   rocks.frustumCulled = false;
-  scene.add(tufts, flowers, rocks);
+  scene.add(tufts, flowers, turfs, rocks);
 
   /** Soft disc of wear at texel (u, v). */
   const stamp = (u: number, v: number, r: number, k: number): void => {
@@ -220,13 +258,18 @@ export function createGround(scene: THREE.Scene): Ground {
   const tuftC = new THREE.Color();
   const dryC = new THREE.Color();
 
-  const paint = (state: SimState, season: Season): void => {
-    // Footprints, for keeping tufts and rocks off buildings.
+  /** Footprints, for keeping tufts and rocks off buildings. */
+  const solidTiles = (state: SimState): Uint8Array => {
     const solid = new Uint8Array(GRID * GRID);
     for (const b of state.buildings) {
       const s = BUILDINGS[b.kind].size;
       for (let y = b.y; y < b.y + s; y++) for (let x = b.x; x < b.x + s; x++) if (x >= 0 && y >= 0 && x < GRID && y < GRID) solid[y * GRID + x] = 1;
     }
+    return solid;
+  };
+
+  const paint = (state: SimState, season: Season): void => {
+    const solid = solidTiles(state);
     // 7c (owner's notes): no painted dirt paths any more, only the roads the player draws; just
     // a trodden square in front of the keep's door (its +z face).
     wear.fill(0);
@@ -305,6 +348,8 @@ export function createGround(scene: THREE.Scene): Ground {
         gr += (sr - gr) * ts;
         gg += (sg - gg) * ts;
         gb += (sb - gb) * ts;
+        /** How much of this spot is grass (the texture's alpha; turf.ts reads it). */
+        let grassy = 1 - ts * 0.8;
         let r = gr * k;
         let gch = gg * k;
         let b = gb * k;
@@ -313,6 +358,7 @@ export function createGround(scene: THREE.Scene): Ground {
           r += (dr - r) * t;
           gch += (dg - gch) * t;
           b += (db - b) * t;
+          grassy *= 1 - t;
         }
         const pv = paved[i]!;
         if (pv > 0) {
@@ -321,6 +367,7 @@ export function createGround(scene: THREE.Scene): Ground {
           r += (rr * kk - r) * pv;
           gch += (rg * kk - gch) * pv;
           b += (rb * kk - b) * pv;
+          grassy *= 1 - pv;
         }
         // 6d: the land: rock on steep faces and mountain cores (strata by height), scree at
         // their feet, snow above the season's line, mud and sand on the banks, gravel fords,
@@ -350,6 +397,7 @@ export function createGround(scene: THREE.Scene): Ground {
             r = (((BED_C >> 16) & 255) + ((((GRAVEL_C >> 16) & 255) - ((BED_C >> 16) & 255)) * gravel)) * kk;
             gch = (((BED_C >> 8) & 255) + ((((GRAVEL_C >> 8) & 255) - ((BED_C >> 8) & 255)) * gravel)) * kk;
             b = ((BED_C & 255) + (((GRAVEL_C & 255) - (BED_C & 255)) * gravel)) * kk;
+            grassy = 0;
           } else {
             const wd = wetD[lt]!;
             if (wd < 6 && pv === 0) {
@@ -372,6 +420,7 @@ export function createGround(scene: THREE.Scene): Ground {
               r += (((mc >> 16) & 255) * kk - r) * mud;
               gch += (((mc >> 8) & 255) * kk - gch) * mud;
               b += ((mc & 255) * kk - b) * mud;
+              grassy *= (1 - mud) * (1 - sand * 0.7);
             }
             const n1 = valueNoise(wx / 5, wz / 5, 63);
             const wRock = Math.min(1, Math.max(smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25), smoothB(0.45, 0.75, mtn) * 0.85, f & CORE ? 0.9 : 0));
@@ -382,6 +431,7 @@ export function createGround(scene: THREE.Scene): Ground {
               r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
               gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
               b += ((c & 255) * kk - b) * wScree * 0.8;
+              grassy *= 1 - wScree * 0.8;
             }
             if (wRock > 0) {
               const c = ROCK_C[season];
@@ -393,6 +443,7 @@ export function createGround(scene: THREE.Scene): Ground {
               r += (((c >> 16) & 255) * kk - r) * wRock;
               gch += (((c >> 8) & 255) * kk - gch) * wRock;
               b += ((c & 255) * kk - b) * wRock;
+              grassy *= 1 - wRock;
             }
             const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 12;
             // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
@@ -404,13 +455,14 @@ export function createGround(scene: THREE.Scene): Ground {
               r += (((SNOW_C >> 16) & 255) * kk - r) * wSnow;
               gch += (((SNOW_C >> 8) & 255) * kk - gch) * wSnow;
               b += ((SNOW_C & 255) * kk - b) * wSnow;
+              grassy *= 1 - wSnow;
             }
           }
         }
         data[o] = Math.min(255, r);
         data[o + 1] = Math.min(255, gch);
         data[o + 2] = Math.min(255, b);
-        data[o + 3] = 255;
+        data[o + 3] = Math.round((season === 'winter' ? grassy * 0.45 : grassy) * 255);
       }
     }
     texture.needsUpdate = true;
@@ -421,7 +473,9 @@ export function createGround(scene: THREE.Scene): Ground {
     paintSeason = season;
     paintLand = land;
     cells.clear();
+    turfCells.clear();
     placeGrass(view.x, view.z);
+    placeTurf(true);
 
     // Rocks just outside the valley, among the trees (the valley's own boulders are in forest.ts).
     let n = 0;
@@ -487,7 +541,7 @@ export function createGround(scene: THREE.Scene): Ground {
       // Each tuft takes its patch's colour (lush or straw), a little lighter or darker.
       const t0 = meadowDry(x, z);
       const k = (season === 'winter' ? 0.8 : 0.88) * (0.85 + hash2(i, 36) * 0.3);
-      tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k);
+      tuftC.setHex(SEASON_GRASS[season]).lerp(dryC.setHex(SEASON_DRY[season]), t0).multiplyScalar(k * BLADE);
       tc.push(tuftC.r, tuftC.g, tuftC.b);
       m.compose(pos.set(x, terrainHeight(x, z), z), q, scl.set(sz, sz * (0.8 + hash2(i, 35) * 0.5), sz));
       for (const e of m.elements) tm.push(e);
@@ -552,14 +606,94 @@ export function createGround(scene: THREE.Scene): Ground {
     flowers.instanceColor!.needsUpdate = true;
   };
 
+  // ---- short grass at eye level ----
+  // Its colour and where it grows come from the painted ground itself, so it always matches: none on
+  // roads, mud, rock or under water, thin where the ground is only partly grass.
+  const turfCells = new Map<number, Float32Array>();
+  const eye = { x: -1e9, z: -1e9, up: 1e9, cx: -1e9, cz: -1e9 };
+  /** One cell's tufts: x, y, z, turn, size, r, g, b each. */
+  const turfCell = (cx: number, cz: number): Float32Array => {
+    const key = cz * 4096 + cx;
+    const hit = turfCells.get(key);
+    if (hit) return hit;
+    const out: number[] = [];
+    for (let j = 0; j < TURF_PER; j++) {
+      const i = key * 16 + j;
+      const x = (cx + hash2(i, 81)) * TURF_CELL;
+      const z = (cz + hash2(i, 82)) * TURF_CELL;
+      if (x <= 0.3 || z <= 0.3 || x >= SPAN - 0.3 || z >= SPAN - 0.3) continue;
+      const t = Math.floor(z / TILE) * GRID + Math.floor(x / TILE);
+      if (paintSolid[t]) continue;
+      const o = ((N - 1 - Math.floor((z / TILE) * TEX)) * N + Math.floor((x / TILE) * TEX)) * 4;
+      if (data[o + 3]! < 60 + hash2(i, 83) * 150 * (paintSeason === 'winter' ? 0.6 : 1)) continue;
+      const k = 0.82 + hash2(i, 84) * 0.4;
+      const lean = (hash2(i, 85) - 0.5) * 0.12;
+      tuftC.setRGB(Math.min(1, (data[o]! / 255) * k * (1 + lean)), Math.min(1, (data[o + 1]! / 255) * k), Math.min(1, (data[o + 2]! / 255) * k * (1 - lean)), THREE.SRGBColorSpace).multiplyScalar(BLADE);
+      out.push(x, terrainHeight(x, z), z, hash2(i, 86) * Math.PI * 2, 0.7 + hash2(i, 87) * 0.75, tuftC.r, tuftC.g, tuftC.b);
+    }
+    if (turfCells.size > 4000) turfCells.clear();
+    const cell = new Float32Array(out);
+    turfCells.set(key, cell);
+    return cell;
+  };
+  const placeTurf = (force: boolean): void => {
+    const on = eye.up < TURF_UP && quality.grass > 0;
+    turfs.visible = on;
+    if (!on) return;
+    const cx0 = Math.round(eye.x / TURF_CELL);
+    const cz0 = Math.round(eye.z / TURF_CELL);
+    if (!force && cx0 === eye.cx && cz0 === eye.cz) return;
+    eye.cx = cx0;
+    eye.cz = cz0;
+    const R = Math.ceil(TURF_R / TURF_CELL);
+    let n = 0;
+    for (let dz = -R; dz < R; dz++) {
+      for (let dx = -R; dx < R; dx++) {
+        const cx = cx0 + dx;
+        const cz = cz0 + dz;
+        if (cx < 0 || cz < 0 || (dx + 0.5) ** 2 + (dz + 0.5) ** 2 > (R + 0.5) ** 2) continue;
+        const g = turfCell(cx, cz);
+        const most = Math.ceil((g.length / 8) * quality.grass);
+        for (let i = 0; i < most && n < TURFS; i++, n++) {
+          const o = i * 8;
+          const s = g[o + 4]!;
+          q.setFromAxisAngle(up, g[o + 3]!);
+          turfs.setMatrixAt(n, m.compose(pos.set(g[o]!, g[o + 1]!, g[o + 2]!), q, scl.set(s, s, s)));
+          turfs.instanceColor!.setXYZ(n, g[o + 5]!, g[o + 6]!, g[o + 7]!);
+        }
+      }
+    }
+    turfs.count = n;
+    turfs.instanceMatrix.needsUpdate = true;
+    turfs.instanceColor!.needsUpdate = true;
+  };
+
+  /** Walls and towers come and go without a repaint: grass must not stand up through a new one. */
+  const restand = (state: SimState): void => {
+    const solid = solidTiles(state);
+    let moved = false;
+    for (let t = 0; t < solid.length; t++) {
+      if (solid[t] === paintSolid[t]) continue;
+      moved = true;
+      const x = t % GRID;
+      const y = (t - x) / GRID;
+      cells.delete(Math.floor((y * TILE) / CELL) * 1024 + Math.floor((x * TILE) / CELL));
+      turfCells.delete(y * 4096 + x);
+    }
+    if (!moved) return;
+    paintSolid = solid;
+    placeGrass(view.x, view.z);
+    placeTurf(true);
+  };
+
   const ground: Ground = {
     texture,
     bare,
     bareRev: 0,
     update(state, season) {
       // Repaint only when a path's end (home, work site, gate, keep) or the season changed.
-      // Walls and towers come and go in a siege (every breach bumps gridRev); a tuft under a
-      // new wall is hidden inside it, and a broken wall's tile just stays bare.
+      // Walls and towers come and go in a siege (every breach bumps gridRev): only the grass on
+      // their tiles is placed again (restand).
       if (state === lastState && state.gridRev === lastRev && state.roadRev === lastRoadRev && season === lastSeason && state.territoryRev === lastTerr) return;
       lastState = state;
       lastRev = state.gridRev;
@@ -569,24 +703,34 @@ export function createGround(scene: THREE.Scene): Ground {
       // 6d: the fog is the veil now (src/render/veil.ts), so revealing a region needs no repaint.
       let key = `${season}|${state.roadRev}|${state.seed}`;
       for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
-      if (key === lastKey) return;
+      if (key === lastKey) {
+        restand(state);
+        return;
+      }
       lastKey = key;
       paint(state, season);
     },
     setQuality(q) {
       quality = q;
       applyQuality();
+      placeTurf(true);
     },
-    setView(x, z) {
+    setView(x, z, ex, ez, up) {
+      eye.x = ex;
+      eye.z = ez;
+      eye.up = up;
+      if (lastState) placeTurf(false);
       if ((x - view.x) ** 2 + (z - view.z) ** 2 < 16 * 16 || !lastState) return;
       placeGrass(x, z);
     },
     setKit(kit) {
       tufts.geometry.dispose();
       rocks.geometry.dispose();
-      tufts.geometry = tuftGeometry(kit);
+      tufts.geometry = upright(tuft(), kit);
+      turfs.geometry.dispose();
+      turfs.geometry = upright(turfTuft(), kit);
       flowers.geometry.dispose();
-      flowers.geometry = flowerGeometry(kit);
+      flowers.geometry = upright(flower(), kit);
       rocks.geometry = buildGeometry(rock(5), kit, 0.18);
     },
   };

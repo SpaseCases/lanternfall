@@ -9,8 +9,8 @@ export type Kit = 'smooth' | 'voxel';
 
 /** One part. x, z: centre; y: base; w along x, d along z, h up. Rotations in radians. */
 export interface Part {
-  /** ico: an ellipsoid blob w × h × d (tree crowns, bushes, rocks). */
-  s: 'box' | 'cyl' | 'cone' | 'roof' | 'ico';
+  /** ico: an ellipsoid blob w × h × d (bushes, rocks). mesh: its own triangles in `v` (leaves and limbs, city/foliage.ts). */
+  s: 'box' | 'cyl' | 'cone' | 'roof' | 'ico' | 'mesh';
   x: number;
   y: number;
   z: number;
@@ -24,11 +24,33 @@ export interface Part {
   rx?: number;
   ry?: number;
   rz?: number;
+  /** mesh: nine numbers a triangle (added to x, y, z), a colour a triangle, and plain shapes for the voxel look. */
+  v?: number[];
+  vc?: number[];
+  vox?: Part[];
 }
 
 const tmpC = new THREE.Color();
 
+/** A `mesh` part: its triangles as given, each its own colour. */
+function meshGeometry(p: Part): THREE.BufferGeometry {
+  const pos = new Float32Array(p.v!);
+  const col = new Float32Array(pos.length);
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i]! += p.x;
+    pos[i + 1]! += p.y;
+    pos[i + 2]! += p.z;
+    if (i % 9 === 0) tmpC.setHex(p.vc?.[i / 9] ?? p.c);
+    tmpC.toArray(col, i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 function partGeometry(p: Part): THREE.BufferGeometry {
+  if (p.s === 'mesh') return meshGeometry(p);
   let g: THREE.BufferGeometry;
   if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d);
   else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8);
@@ -123,7 +145,9 @@ function jitter(x: number, y: number, z: number): number {
 }
 
 /** Voxel: every part filled at `size`, later parts win, exposed faces only, a little colour noise per voxel. */
-export function voxelGeometry(parts: Part[], size = 0.25): THREE.BufferGeometry {
+export function voxelGeometry(list: Part[], size = 0.25): THREE.BufferGeometry {
+  const parts = list.flatMap((p) => (p.s === 'mesh' ? (p.vox ?? []) : [p]));
+  if (parts.length === 0) return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)).setAttribute('color', new THREE.Float32BufferAttribute([], 3));
   const box3 = new THREE.Box3();
   for (const p of parts) {
     const r = Math.max(p.w, p.d, p.s === 'cyl' && p.rz ? p.h : 0) / 2 + 0.01;
