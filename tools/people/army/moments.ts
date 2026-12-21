@@ -85,7 +85,7 @@ export function shieldTo(p: Pose, w: V3, pole: V3, d: V3): void {
   face(p, d);
 }
 /** Hand in line with the forearm, as in the bind pose. */
-function straight(p: Pose, s: number): void {
+export function straight(p: Pose, s: number): void {
   const e = s > 0 ? 'l' : 'r';
   const b = bones(p);
   const m = carried(b, `lowerarm_${e}`);
@@ -134,7 +134,9 @@ export function clearArm(p: Pose, s: number, hip: number): void {
   const e = s > 0 ? 'l' : 'r';
   const b = bones(p), f = fwdOf(b), l = cross([0, 1, 0], f), at = sub(org(b, `hand_${e}`), org(b, 'pelvis'));
   const near = Math.max(dot(at, l) * s, 0.01), want = hip + 0.13;
-  if (at[1] < 0.12 && near < want) turn(p, `upperarm_${e}`, qaxis(f, Math.asin(clamp((want - near) / 0.5, 0, 0.6)) * s));
+  // Fading in as the hand comes down past his hips, so that nothing jumps.
+  const k = clamp((0.2 - at[1]) / 0.12);
+  if (k > 0 && near < want) turn(p, `upperarm_${e}`, qaxis(f, Math.asin(clamp((want - near) / 0.5, 0, 0.6)) * s * k * k * (3 - 2 * k)));
 }
 
 /** Every moment of a fighter by name. */
@@ -174,7 +176,7 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
     }
     else {
       const { C, d } = bend();
-      o = C([-0.2, 1.06, big.front + 0.2]); y = d([0.56, 0.8, 0.14]); l = 0.27;
+      o = C([-0.2, 1.06, big.front + 0.23]); y = d([0.56, 0.8, 0.14]); l = 0.27;
       pr = d([-1, -0.2, -0.3]); pl = d([1, -0.25, 0.2]);
     }
     hold(p, -1, o, y, R, pr, x, 15);

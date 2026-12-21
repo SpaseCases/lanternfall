@@ -327,7 +327,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
     const flex: SkinFn = (p) => {
       const d = sub(p, g.o), y = dot(d, g.y), x = dot(d, g.x), limb = y > 0 ? 'limb_u' : 'limb_d';
       if (Math.abs(y) < 0.05 && x < STRING_X * 0.7) return [['nock', 1]];
-      const k = smooth(0.08, 0.34, Math.abs(y));
+      const k = smooth(0.05, 0.46, Math.abs(y));
       return [[limb, k], ['hand_l', 1 - k]];
     };
     give(f.left, g, 'gear_l', o.rig ? flex : RIDE('hand_l'), { nock: o.nock, rigged: o.rig });
