@@ -167,17 +167,19 @@ interface Key {
   b: [number, number, number];
 }
 
-const SWORD_REST: Key = { p: [0.3, -0.32, -0.6], b: [-0.03, 1, 0.03] };
+const SWORD_REST: Key = { p: [0.3, -0.39, -0.64], b: [-0.1, 0.98, -0.17] };
 const AXE_REST: Key = { p: [0.24, -0.3, -0.6], b: [0.05, 1, 0.45] };
 /**
  * [wind-up, strike, follow-through] for the forehand (combo 0, right to left) and backhand
- * (combo 1). The sword cuts diagonally across; its forehand finishes low and out in front,
- * past the tucked shield rather than into it. The axe chops down from over each shoulder.
+ * (combo 1). The sword (7b sword pass, found arm-first by tools/sword-keys.ts) loads high over
+ * the shoulder with the blade back, sweeps its whole length across the view, and carries on low
+ * past the middle; the arm never locks and the wrist stays inside 85% of its range at every key.
+ * The axe chops down from over each shoulder.
  */
 export const SWINGS: Record<'sword' | 'axe', [Key, Key, Key][]> = {
   sword: [
-    [{ p: [0.28, -0.23, -0.49], b: [0.15, 0.26, 0.2] }, { p: [-0.28, -0.23, -0.67], b: [-0.38, 0.46, -0.44] }, { p: [-0.04, -0.45, -0.8], b: [-1, 0.35, -0.98] }],
-    [{ p: [-0.06, -0.12, -0.58], b: [-0.3, 0.82, 0.41] }, { p: [0.32, -0.39, -0.77], b: [-0.51, 0.35, -0.62] }, { p: [0.53, -0.39, -0.78], b: [-0.33, -0.28, -0.56] }],
+    [{ p: [0.4, -0.1, -0.56], b: [0.53, 0.77, 0.37] }, { p: [0.06, -0.3, -0.6], b: [-0.71, 0.71, 0.05] }, { p: [-0.06, -0.38, -0.66], b: [-0.82, 0.57, -0.09] }],
+    [{ p: [-0.16, -0.08, -0.48], b: [-0.11, 0.92, 0.38] }, { p: [0.12, -0.19, -0.56], b: [0.86, 0.43, -0.27] }, { p: [0.3, -0.32, -0.64], b: [0.82, -0.51, -0.26] }],
   ],
   axe: [
     [{ p: [0.3, -0.05, -0.44], b: [0.58, 0.68, 0.45] }, { p: [0.1, -0.25, -0.73], b: [0.14, 0.89, -0.44] }, { p: [-0.03, -0.52, -0.67], b: [0.13, 0.64, -0.76] }],
@@ -189,15 +191,17 @@ export const SWINGS: Record<'sword' | 'axe', [Key, Key, Key][]> = {
  * each stroke's keys. Each is set so the back of the fist faces square off the cut (the blade
  * sweeps flat in its edge's plane) and stays well inside `TWIST`; the arm turns smoothly between.
  */
-export const SWORD_TWIST = { rest: -0.69, strokes: [[-1.01, -1.02, -1.22], [0.73, 1.02, 1.05]] as [number, number, number][] };
+export const SWORD_TWIST = { rest: -1.3, strokes: [[-1.23, -1.02, -0.95], [-0.67, -1.3, -1.3]] as [number, number, number][] };
 /** Where the sword arm's elbow points (round the shoulder-to-fist line) at rest and at each key. */
 export const SWORD_POLE: { rest: [number, number, number]; strokes: [number, number, number][][] } = {
-  rest: [0.6, -0.75, -0.27],
+  rest: [0.97, -0.21, 0.11],
   strokes: [
-    [[0.68, -0.78, -0.22], [1, 0.08, -0.09], [0.3, 1, -0.27]],
-    [[-0.12, -0.5, 0.14], [-0.39, -1, 0.08], [0.4, -1, 0.37]],
+    [[0.56, -0.81, -0.17], [0.97, 0, -0.22], [0.89, 0.31, -0.34]],
+    [[0.48, -0.62, -0.62], [-0.24, -0.95, -0.21], [-0.91, -0.41, -0.12]],
   ],
 };
+/** 7b sword pass: the sword wrist's bend (radians: flex toward the back +, tilt toward the little finger +) at rest and at each key. */
+export const SWORD_BEND: { rest: [number, number]; strokes: [number, number][][] } = { rest: [0.28, 0.32], strokes: [[[0.14, 0.32], [-0.55, 0.64], [0.55, 0.64]], [[-0.55, 0.64], [-0.55, 0.64], [-0.55, 0.64]]] };
 /** The axe's guard: the haft across the body, head to the right, both hands on it. */
 const AXE_BLOCK: Key = { p: [0.08, -0.22, -0.52], b: [0.8, 0.57, 0.2] };
 /**
@@ -365,6 +369,16 @@ export function swordFist(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Ve
   return out;
 }
 const _wo = new THREE.Vector3();
+/** 7b sword pass (tools/sword-keys.ts): like `swordFist`, but with the wrist bent as given (radians), not toward a blade. */
+export function swordFistBent(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vector3, tw: number, flex: number, tilt: number, out: THREE.Quaternion): THREE.Quaternion {
+  _bent = { flex, tilt };
+  try {
+    return swordFist(hand, elbow, s, tw, _wz, out);
+  } finally {
+    _bent = null;
+  }
+}
+let _bent: { flex: number; tilt: number } | null = null;
 function swordFistFrom(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vector3, tw: number, b: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   _tf.copy(elbow).sub(hand).normalize();
   _tn.copy(s).sub(elbow).normalize().cross(_tf);
@@ -379,7 +393,11 @@ function swordFistFrom(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vecto
   let bt = 0.3;
   let best = -Infinity;
   const fLo = -SWORD_WRIST.flex + 0.02, fHi = SWORD_WRIST.flex - 0.02, tLo = -SWORD_WRIST.up + 0.02, tHi = SWORD_WRIST.down - 0.02;
-  for (let pass = 0, span = 1; pass < 3; pass++, span /= 4) {
+  if (_bent) {
+    bf = _bent.flex;
+    bt = _bent.tilt;
+    best = 1;
+  } else for (let pass = 0, span = 1; pass < 3; pass++, span /= 4) {
     const cf = bf, ct = bt;
     for (let i = -4; i <= 4; i++)
       for (let j = -4; j <= 4; j++) {
@@ -410,31 +428,64 @@ function wristTurn(flex: number, tilt: number, out: THREE.Quaternion): THREE.Qua
 }
 const _pa = new THREE.Vector3();
 /**
- * The sword arm `t` ticks into stroke `combo` (or at rest, `combo` < 0), on the same timing as the
- * fist's keys: its forearm turn (returned) and where its elbow points (`pole`).
+ * 7b sword pass (owner: "no weight, too stiff"): the sword's timing, in ticks round the sim's hit
+ * tick (the wind-up). The fist eases out into the load `lead` ticks before the hit, speeds up
+ * through the cut and crosses the middle (the strike key) `mid` after it, then slows through the
+ * follow-through until `through` after it, and comes back to rest over what is left.
  */
-export function swordArm(combo: number, t: number, pole: THREE.Vector3): number {
-  const r = SWORD_TWIST.rest;
-  const rp = SWORD_POLE.rest;
-  if (combo < 0) {
-    pole.set(...rp).normalize();
-    return r;
-  }
+export const SWORD_TIME = { lead: 1, mid: 0.4, through: 2.4 } as const;
+/**
+ * Where `t` ticks into sword stroke `combo` falls among its keys: [from, to, u], -1 being rest.
+ * The fist's place, its blade, and (without a table) its arm all blend on this one clock.
+ */
+export function swordPhase(combo: number, t: number): [number, number, number] {
   const wu = MELEE.sword.windup[combo]!;
   const tot = MELEE.sword.total[combo]!;
+  const load = wu - SWORD_TIME.lead;
+  const hit = wu + SWORD_TIME.mid;
+  const end = wu + SWORD_TIME.through;
+  const cl = (x: number): number => THREE.MathUtils.clamp(x, 0, 1);
+  if (t < load) return [-1, 0, 1 - (1 - cl(t / load)) ** 2];
+  if (t < hit) return [0, 1, cl((t - load) / (hit - load)) ** 2];
+  if (t < end) return [1, 2, 1 - (1 - cl((t - hit) / (end - hit))) ** 2];
+  return [2, -1, ease(cl((t - end) / Math.max(1, tot - end)))];
+}
+/** The sword fist's place `p` and blade `b`, `t` ticks into stroke `combo` (at rest when `combo` < 0). */
+export function swordPose(combo: number, t: number, p: THREE.Vector3, b: THREE.Vector3): void {
+  if (combo < 0) return blend(SWORD_REST, SWORD_REST, 0, p, b);
+  const [i0, i1, u] = swordPhase(combo, t);
+  const k = SWINGS.sword[combo]!;
+  blend(i0 < 0 ? SWORD_REST : k[i0]!, i1 < 0 ? SWORD_REST : k[i1]!, u, p, b);
+}
+/**
+ * The sword arm `t` ticks into stroke `combo` (or at rest, `combo` < 0): its forearm turn
+ * (returned), where its elbow points (`pole`) and (7b sword pass) its wrist's bend (`wrist`),
+ * blended between the keys on the fist's clock. The arm is blended, not the blade: the blade
+ * follows the fist, so between keys the wrist stays inside its limits as it is at the keys.
+ */
+export function swordArm(combo: number, t: number, pole: THREE.Vector3, wrist?: { flex: number; tilt: number }): number {
+  const r = SWORD_TWIST.rest;
+  const rp = SWORD_POLE.rest;
+  const rw = SWORD_BEND.rest;
+  if (combo < 0) {
+    pole.set(...rp).normalize();
+    if (wrist) [wrist.flex, wrist.tilt] = rw;
+    return r;
+  }
   const tw = SWORD_TWIST.strokes[combo]!;
   const pl = SWORD_POLE.strokes[combo]!;
-  let i0: number, i1: number, u: number;
-  if (t < wu) [i0, i1, u] = [-1, 0, ease(t / wu)];
-  else if (t < wu + 2) {
-    const v = ease((t - wu) / 2) * 2;
-    [i0, i1, u] = v < 1 ? [0, 1, v] : [1, 2, v - 1];
-  } else [i0, i1, u] = [2, -1, ease(Math.min(1, (t - wu - 2) / Math.max(1, tot - wu - 2)))];
+  const [i0, i1, u] = swordPhase(combo, t);
   const t0 = i0 < 0 ? r : tw[i0]!;
   const t1 = i1 < 0 ? r : tw[i1]!;
   pole.set(...(i0 < 0 ? rp : pl[i0]!)).normalize();
   _pa.set(...(i1 < 0 ? rp : pl[i1]!)).normalize();
   pole.lerp(_pa, u).normalize();
+  if (wrist) {
+    const w0 = i0 < 0 ? rw : SWORD_BEND.strokes[combo]![i0]!;
+    const w1 = i1 < 0 ? rw : SWORD_BEND.strokes[combo]![i1]!;
+    wrist.flex = w0[0] + (w1[0] - w0[0]) * u;
+    wrist.tilt = w0[1] + (w1[1] - w0[1]) * u;
+  }
   return t0 + (t1 - t0) * u;
 }
 
@@ -878,7 +929,8 @@ export function createViewModel(): ViewModel {
   const _cz = new THREE.Vector3();
   /** Hand position and blade direction `t` ticks into a swing. */
   const swingPose = (w: 'sword' | 'axe', combo: number, t: number, p: THREE.Vector3, b: THREE.Vector3): void => {
-    const rest = w === 'sword' ? SWORD_REST : AXE_REST;
+    if (w === 'sword') return swordPose(combo, t, p, b);
+    const rest = AXE_REST;
     const def = MELEE[w];
     const wu = def.windup[combo]!;
     const tot = def.total[combo]!;
@@ -892,6 +944,58 @@ export function createViewModel(): ViewModel {
   };
   const elbowAt = { r: new THREE.Vector3(), l: new THREE.Vector3() };
   const swordPole = new THREE.Vector3();
+  const swordBend = { flex: 0, tilt: 0 };
+  /**
+   * 7b sword pass (owner: "the combo"): with the next stroke queued, the recovery carries the arm
+   * on to the next stroke's load instead of back to rest, and that stroke's wind-up starts from
+   * wherever the last one left the arm. Arm blends only (fist place, forearm turn, elbow, wrist),
+   * so the wrist stays inside its limits; `last` is the arm as last drawn.
+   */
+  const chain = {
+    combo: -1,
+    t: 0,
+    going: false,
+    from: null as null | { p: THREE.Vector3; tw: number; pole: THREE.Vector3; flex: number; tilt: number },
+    last: { p: new THREE.Vector3(), tw: 0, pole: new THREE.Vector3(), flex: 0, tilt: 0 },
+  };
+  const _cp = new THREE.Vector3();
+  const _cq = new THREE.Vector3();
+  /** Moves the arm at `p` (and `swordPole`, `swordBend`, the returned turn) by `k` of (`to` - rest). */
+  const shiftArm = (p: THREE.Vector3, tw: number, to: { p: THREE.Vector3; tw: number; pole: THREE.Vector3; flex: number; tilt: number }, k: number): number => {
+    p.addScaledVector(_cp.set(...SWORD_REST.p).negate().add(to.p), k);
+    _cq.copy(swordPole).addScaledVector(to.pole, k).addScaledVector(_cp.set(...SWORD_POLE.rest).normalize(), -k);
+    if (_cq.lengthSq() > 1e-6) swordPole.copy(_cq).normalize();
+    swordBend.flex += (to.flex - SWORD_BEND.rest[0]) * k;
+    swordBend.tilt += (to.tilt - SWORD_BEND.rest[1]) * k;
+    return tw + (to.tw - SWORD_TWIST.rest) * k;
+  };
+  const bobAt = new THREE.Vector3();
+  const nextLoad = { p: new THREE.Vector3(), tw: 0, pole: new THREE.Vector3(), flex: 0, tilt: 0 };
+  const chainSword = (combo: number, t: number, queued: boolean, p: THREE.Vector3, tw: number): number => {
+    if (combo !== chain.combo || t < chain.t) {
+      // A new stroke: chained on from the last one's recovery, or from rest.
+      chain.from = chain.going ? { p: chain.last.p.clone(), tw: chain.last.tw, pole: chain.last.pole.clone(), flex: chain.last.flex, tilt: chain.last.tilt } : null;
+      chain.going = false;
+    }
+    const [i0, , u] = swordPhase(combo, t);
+    if (i0 < 0 && chain.from) tw = shiftArm(p, tw, chain.from, 1 - u);
+    chain.going = i0 === 2 && queued;
+    if (chain.going) {
+      const n = 1 - combo;
+      nextLoad.p.set(...SWINGS.sword[n]![0]!.p);
+      nextLoad.tw = SWORD_TWIST.strokes[n]![0]!;
+      nextLoad.pole.set(...SWORD_POLE.strokes[n]![0]!).normalize();
+      [nextLoad.flex, nextLoad.tilt] = SWORD_BEND.strokes[n]![0]!;
+      tw = shiftArm(p, tw, nextLoad, u);
+    }
+    // Kept without the walk's bob, which the next frame adds again.
+    chain.last.p.copy(p).sub(bobAt);
+    chain.last.tw = tw;
+    chain.last.pole.copy(swordPole);
+    chain.last.flex = swordBend.flex;
+    chain.last.tilt = swordBend.tilt;
+    return tw;
+  };
   /**
    * Points a weapon hand along `along` at `at`, finds its elbow from its shoulder, and turns the
    * fist so its back faces that elbow.
@@ -988,11 +1092,17 @@ export function createViewModel(): ViewModel {
         p.y += by - dip;
         if (w === 'sword') {
           // The sword arm is posed from the shoulder out: elbow, then the forearm's turn, then the
-          // wrist bends the blade toward the stroke's way within its limits.
+          // wrist's bend (7b sword pass: all blended between keys; the blade follows the fist).
+          const combo = g.swing >= 0 ? g.combo : -1;
+          bobAt.set(bx, by - dip, 0);
+          let tw = swordArm(combo, swingT, swordPole, swordBend);
+          if (combo >= 0) tw = chainSword(combo, swingT, g.queued, p, tw);
+          else chain.going = false;
+          chain.combo = combo;
+          chain.t = swingT;
           rHand.position.copy(p);
-          const tw = swordArm(g.swing >= 0 ? g.combo : -1, swingT, swordPole);
           elbowFor(shoulderAt.r, p, swordPole, elbowAt.r);
-          swordFist(p, elbowAt.r, shoulderAt.r, tw, b, rHand.quaternion);
+          swordFistBent(p, elbowAt.r, shoulderAt.r, tw, swordBend.flex, swordBend.tilt, rHand.quaternion);
         } else holdAt('r', rHand, p, b, POLE.r, cut);
         if (w === 'sword') {
           // 7b C: the shield's place is blended (quaternions turn the short way), then the arm is

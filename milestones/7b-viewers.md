@@ -250,3 +250,23 @@ Done except the owner's part. The shield is strapped on: fist on a 25 mm bar, fo
 **After the owner saves:** `npm test` will go red on purpose: `sockets: the committed file is empty and valid`, and maybe the shield test's `turn === 0` and block-within-20° asserts on a hand-placed key. Next step, with the owner's OK only: copy the saved keys into `SHIELD_KEYS`, return `sockets.json` to empty, re-run the tests and re-take the `fp-sword`/`fp-grips` sums.
 
 - **2026-12-20, the owner tuned the block key** in the socket viewer. The saved place was 34.7° beyond what the arm reaches, so the solver turned it about the bar. `SHIELD_KEYS.block` is now the place as reached (what the owner saw), `sockets.json` empty again; the block-face test limit is 30° (the tuned block faces 28° off ahead). `fp-sword` sum re-taken; tests, typecheck, shield-measure (0 failing frames) and baseline-check pass.
+
+### Sword pass (2026-12-20, PC, Opus; side session of C): done except the owner's look
+The owner said the sword strokes "need some work". The question round (with the old strip, `milestones/7b-sword/before/strokes.png`) asked what looks wrong: **the elbow, the strike itself, rest and the combo**; how: **no weight, too stiff; edge or angle; wrist or arm**. The shield: **leave it as it is** (untouched: `SHIELD_GRIP`, `SHIELD_KEYS`, `strapArm`, `sockets.json`).
+
+**Before, measured** (`tools/sword-strip.ts --numbers`): the arm locked straight through every strike (elbow bent 4–15°, the fist up to 0.93 m from the shoulder), the wrist pinned at its limit (36/43°) for most of each stroke, the blade up to 23° off its key, the wind-up moving the fist only 11 cm, even timing (no speed-up into the hit), and the combo going back to rest between strokes.
+
+**What changed** (`src/render/general/viewModel.ts`):
+- Keys are found arm-first by `tools/sword-keys.ts` (holds.md: pose the arm, the blade follows): per key the fist place, forearm turn, elbow pole and wrist bend; elbow bent ≥ 40°, wrist within 85%, nothing cut by the near plane. `--write` puts them into `SWORD_REST`, `SWINGS.sword`, `SWORD_TWIST`, `SWORD_POLE`, `SWORD_BEND`.
+- Between keys the joints blend, not the blade (slerping the blade passed through places the hand can't reach), so every frame stays reachable.
+- Timing on the sim's hit tick (`SWORD_TIME`): ease up into a bigger load (the fist rises 22 cm, blade back over the shoulder), speed up (u²) into the strike, which lands at the hit tick, then slow through a follow-through and ease back.
+- Rest sits a little forward with the wrist relaxed (43% of its limit).
+- A queued stroke flows: the follow-through carries the arm to the next stroke's load instead of rest (`chainSword`).
+
+**After:** elbow bent 52–77° (forehand) and 61–80° (backhand) at every 0.1 tick; the wrist at most 86% of its limit, nothing pinned; the blade on its key (miss 0).
+
+**Checks added** (`src/dev/holdChecks.ts`, used by the test and the tools): `swordProblems` in `frameProblems` (elbow bent ≥ 28°, no wrist number pinned at its limit); `strokeProblems` (edge leads the cut, no fist roll or elbow jump > 5 cm between 0.1 ticks, fist and blade in view at the strike); a new test runs forehand, backhand, forehand chained with the next one queued. All pass at every 0.1 tick; `shield-measure` 0 failing frames; `npm test`, `npm run typecheck` green; `baseline-check` PASS with the `fp-sword` and `fp-grips` sums re-taken (rest pose changed on purpose).
+
+**A limit of the grip:** with the hammer grip the blade sits at ≥ ~47° to the forearm, so with the fist in front of the chest it can't point ahead. The forehand therefore reads as a sweep across the view (back over the right shoulder, across and up to the left) rather than a cut down; ending it blade-down hits with the flat (edge 80–88° off). The backhand rises on the left and cuts right and down. A downward forehand would need a different grip on the model.
+
+**Not checked:** the feel at real speed in the game, and how it reads against a raider. **Owner look:** `milestones/7b-sword/after/strokes.png` (rows: forehand from his eyes and from outside, backhand from his eyes and from outside); then in game, F, swing at a raider, hold the button for the combo. Report: weight, whether the forehand sweep is OK, the rest pose.
