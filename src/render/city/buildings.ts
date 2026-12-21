@@ -27,7 +27,9 @@ export interface Model {
 // ---------- grim: keep, walls, gate, tower ----------
 
 function keep(): Model {
-  return { parts: keepParts(), lights: [[-1.35, 1.95, 2.87], [1.35, 1.95, 2.87]] };
+  return { parts: keepParts(), lights: [[-1.35, 1.95, 2.87], [1.35, 1.95, 2.87]],
+    // Only the chimney the flag doesn't fly over.
+    fx: [-0.2, 0.2].map((z) => ({ k: 'smoke', p: [-1.52, 11.5, z], when: 'hearth' })) };
 }
 
 const WALL_H = 2.7;

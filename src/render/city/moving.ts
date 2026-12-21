@@ -46,7 +46,7 @@ export function puffAt(k: Fx['k'], age: number, seed: number, s: number): Puff {
     return { x: DRIFT[0] * lean + curl * Math.sin(age * 7 + t), y: s * (0.12 + 2.5 * age), z: DRIFT[1] * lean + curl * Math.cos(age * 6 + t), r: s * (0.1 + 0.4 * age ** 0.8), a: Math.min(1, age * 9) * (1 - age) ** 1.4 };
   }
   if (k === 'fire') return { x: 0.09 * s * Math.sin(age * 5 + t), y: s * 0.75 * age, z: 0.09 * s * Math.cos(age * 5 + t), r: s * (0.17 * (1 - age) + 0.015), a: 1 - age };
-  return { x: Math.cos(t) * 0.55 * s * age, y: s * (1.5 * age - 1.55 * age * age), z: Math.sin(t) * 0.55 * s * age, r: 0.022 * s, a: 1 - age * age };
+  return { x: Math.cos(t) * 0.55 * s * age, y: s * (0.5 + seed) * (1.5 * age - 1.55 * age * age), z: Math.sin(t) * 0.55 * s * age, r: 0.022 * s, a: 1 - age * age };
 }
 export const PUFF_GLSL = /* glsl */ `
   // xyz: from the source, w: radius. alpha comes out by itself.
@@ -63,7 +63,7 @@ export const PUFF_GLSL = /* glsl */ `
       return vec4(0.09 * s * sin(age * 5.0 + t), s * 0.75 * age, 0.09 * s * cos(age * 5.0 + t), s * (0.17 * (1.0 - age) + 0.015));
     }
     alpha = 1.0 - age * age;
-    return vec4(cos(t) * 0.55 * s * age, s * (1.5 * age - 1.55 * age * age), sin(t) * 0.55 * s * age, 0.022 * s);
+    return vec4(cos(t) * 0.55 * s * age, s * (0.5 + seed) * (1.5 * age - 1.55 * age * age), sin(t) * 0.55 * s * age, 0.022 * s);
   }
 `;
 

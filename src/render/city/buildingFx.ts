@@ -93,7 +93,7 @@ export function createBuildingFx(scene: THREE.Scene, puffs = 7): BuildingFx {
         float a;
         float cover;
         if (vPuff.x < 0.5) {
-          a = smoothstep(1.0, 0.35, d) * vA * 0.62;
+          a = smoothstep(1.0, 0.35, d) * vA * 0.78;
           col = uSmoke * mix(1.0, 0.36, vPuff.w * (1.0 - 0.5 * vAge)) * (0.86 + 0.2 * vPuff.z);
           cover = 1.0;
         } else {
