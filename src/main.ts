@@ -81,7 +81,7 @@ function setQuality(q: Quality): void {
 void units.setKit(LOOKS[look].kit);
 /** 7d: the hour always-daylight draws, and how much the night glow shows under it. */
 const DAY_HOUR = 13;
-const DAY_GLOW = 0.35;
+const DAY_GLOW = 0.5;
 /** Render-only overrides for look screenshots: the clock shown, without stepping the sim. */
 let viewHour: number | null = null;
 /** Render-only season override (screenshots and look checks). */
@@ -137,6 +137,14 @@ tool.onChange = () => {
 };
 
 // ---- The army (M7; 7d: several squads, box select, lines): orders.ts does the mouse ----
+/** 7d: a building a soldier can't stand on (a gate he can). */
+function blockedAt(x: number, z: number): boolean {
+  const tx = Math.floor(x / TILE);
+  const ty = Math.floor(z / TILE);
+  if (!inGrid(tx, ty)) return true;
+  const b = buildingAt(state, tx, ty);
+  return !!b && b.kind !== 'gate';
+}
 /** 7c: the gate whose panel is open (a click on a gate), or null. */
 let selectedGate: number | null = null;
 const marks = createSquadMarks(world.scene);
@@ -146,6 +154,7 @@ const orders = new OrderInput({
   camera: world.camera,
   state: () => state,
   hover: () => tool.point,
+  blocked: (x, z) => blockedAt(x, z),
   ground: (x, y) => tool.pointAt(x, y),
   queue,
   busy: () => tool.tool !== null || fp.active,
@@ -323,13 +332,15 @@ startLoop(
     tool.update();
     world.setGridFocus(tool.gridFocus);
 
-    town.update(state, world.daylight);
+    // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
+    const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;
+    town.update(state, fireLight);
     territory.update(state);
     territory.group.visible = !fp.active;
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
-    units.update(state, paused ? 1 : alpha, world.daylight, animTime);
+    units.update(state, paused ? 1 : alpha, fireLight, animTime);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
     if (g.hitTick !== lastHit) {
@@ -351,7 +362,7 @@ startLoop(
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
     // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
-    const night = Math.min(1, Math.max(0, (0.6 - (dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight)) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
+    const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
     glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], night);
     nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier'], night, animTime);
     gpu.begin();
@@ -527,7 +538,7 @@ window.__lanternfall = {
   lineOrder(a: [number, number], b: [number, number] | null) {
     const men = new Map<number, number>();
     for (const u of state.units) if (u.kind === 'soldier' && u.hp > 0) men.set(u.squad, (men.get(u.squad) ?? 0) + 1);
-    const places = layLine(state.squads.filter((q) => orders.chosen.includes(q.id)).map((q) => lineSquad(q, men.get(q.id) ?? 0)), a, b);
+    const places = layLine(state.squads.filter((q) => orders.chosen.includes(q.id)).map((q) => lineSquad(q, men.get(q.id) ?? 0)), a, b, blockedAt);
     for (const c of lineCommands(places)) queue(c);
     return lineDots(places).map((v) => +v.toFixed(2));
   },

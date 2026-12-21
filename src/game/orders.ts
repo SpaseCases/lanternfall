@@ -32,6 +32,8 @@ export interface OrderHooks {
   queue(c: Command): void;
   /** True while a build tool or first person owns the mouse. */
   busy(): boolean;
+  /** Is this spot (metres) a building a soldier can't stand on? */
+  blocked(x: number, z: number): boolean;
   /** A plain left-click that picked no soldier (main.ts opens a gate's panel). */
   clickGround(p: [number, number]): void;
 }
@@ -168,6 +170,7 @@ export class OrderInput {
       qs.map((q) => lineSquad(q, men.get(q.id) ?? 0)),
       a,
       b,
+      this.h.blocked,
     );
   }
 

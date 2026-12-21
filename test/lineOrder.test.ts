@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formation, groupPace } from '../src/sim/army.ts';
-import { SIM_VERSION, SOLDIER, TICK_HZ } from '../src/sim/config.ts';
+import { SIM_VERSION, SOLDIER, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { tileIndex, tileOfMetres } from '../src/sim/grid.ts';
+import { OUTER_RING, siegeTown } from '../src/sim/town.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { createState } from '../src/sim/state.ts';
 import { step } from '../src/sim/sim.ts';
@@ -26,8 +28,14 @@ function three(seed: number): { s: SimState; qs: Squad[]; a: [number, number]; b
   return { s, qs, a: [kx + 44, kz - 16], b: [kx + 44, kz + 20] };
 }
 
+/** A building a soldier can't stand on (a gate he can), as main.ts's blockedAt. */
+const blocked = (s: SimState) => (x: number, z: number): boolean => {
+  const id = s.grid[tileIndex(tileOfMetres(x), tileOfMetres(z))]!;
+  return !!id && s.buildings.find((b) => b.id === id)?.kind !== 'gate';
+};
+
 function place(s: SimState, qs: Squad[], a: [number, number], b: [number, number] | null) {
-  const places = layLine(qs.map((q) => lineSquad(q, live(s, q).length)), a, b);
+  const places = layLine(qs.map((q) => lineSquad(q, live(s, q).length)), a, b, blocked(s));
   return { places, dots: lineDots(places), cmds: lineCommands(places) };
 }
 
@@ -130,4 +138,47 @@ test('7d: a v13 save loads with plain squads', () => {
   assert.equal(m.version, SIM_VERSION);
   assert.ok(m.squads.every((q) => q.cols === 0 && q.group === 0 && q.placed === false));
   assert.equal(createState(1).version, 14);
+});
+
+test('7d line behind a wall (the owner playtest): squads inside a ring face the wall, arrive together, stand on their dots, no dot on a wall; drawn on the wall, it steps back inside', () => {
+  for (const [seed, inset] of [[1, 3], [2, 3], [1, -1], [2, -1]] as const) {
+    const s = siegeTown('closed', seed);
+    const o = OUTER_RING.closed;
+    const [kx, kz] = keepCentre(s);
+    const qs = [
+      squadOut(s, 'spear', 12, kx - 2, kz - 10, 0, -1),
+      squadOut(s, 'archer', 8, kx - 10, kz + 6, 0, 1),
+      squadOut(s, 'sword', 10, kx - 6, kz + 11, 0, 1), // west and south of the keep: its way bends round it
+    ];
+    for (let i = 0; i < 3 * TICK_HZ; i++) step(s);
+    const wallX = o.max * TILE; // the east wall's inner face (metres)
+    const a: [number, number] = [wallX - inset, (o.min + 2) * TILE];
+    const b: [number, number] = [wallX - inset, (o.max - 1) * TILE];
+    const { places, dots, cmds } = place(s, qs, a, b);
+    for (const p of places) assert.ok(p.fx > 0.99, `seed ${seed}: faces the wall (${p.fx}, ${p.fz})`);
+    for (let k = 0; k < dots.length; k += 2) {
+      const id = s.grid[tileIndex(tileOfMetres(dots[k]!), tileOfMetres(dots[k + 1]!))]!;
+      assert.ok(!id, `seed ${seed} inset ${inset}: dot ${k / 2} on a building`);
+      assert.ok(dots[k]! < wallX, 'inside the ring');
+    }
+    const arrived = new Map<number, number>();
+    step(s, cmds);
+    for (let t = 0; t < 90 * TICK_HZ && arrived.size < 3; t++) {
+      step(s);
+      for (const q of qs) if (q.order === 'hold' && !arrived.has(q.id)) arrived.set(q.id, s.tick);
+    }
+    assert.equal(arrived.size, 3, `seed ${seed}: all arrive`);
+    const ticks = [...arrived.values()];
+    const spread = (Math.max(...ticks) - Math.min(...ticks)) / TICK_HZ;
+    assert.ok(spread <= 2, `seed ${seed}: arrived ${spread.toFixed(1)} s apart`);
+    for (let t = 0; t < 8 * TICK_HZ; t++) step(s);
+    let off = 0;
+    let worst = 0;
+    for (const p of places) {
+      const q = qs.find((x) => x.id === p.squad)!;
+      for (const m of live(s, q)) worst = Math.max(worst, Math.hypot(m.x - dots[(off + m.slot) * 2]!, m.z - dots[(off + m.slot) * 2 + 1]!));
+      off += p.n;
+    }
+    assert.ok(worst < 0.6, `seed ${seed}: worst man ${worst.toFixed(2)} m from his dot`);
+  }
 });

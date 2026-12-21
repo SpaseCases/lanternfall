@@ -100,8 +100,8 @@ export class OverheadCamera {
   }
 
   /** Where the camera looks and how far out it is (6d: haze, far plane, shadows and tree detail follow it). */
-  view(): { tx: number; tz: number; dist: number } {
-    return { tx: this.tx, tz: this.tz, dist: this.dist };
+  view(): { tx: number; tz: number; dist: number; yaw: number } {
+    return { tx: this.tx, tz: this.tz, dist: this.dist, yaw: this.yaw };
   }
 
   /** Drops any right-drag that built up while the overhead camera wasn't in use (M4: first person). */

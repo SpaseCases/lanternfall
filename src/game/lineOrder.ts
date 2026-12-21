@@ -36,6 +36,8 @@ export interface LinePlace {
 export const SQUAD_GAP = 1.6;
 /** A drag shorter than this (m) is a click. */
 export const MIN_LINE = 1.5;
+/** How far (m) a line drawn over buildings steps back to find open ground for every man. */
+export const STEP_BACK = 8;
 
 export const lineSquad = (q: Squad, n: number): LineSquad => ({ id: q.id, type: q.type, n, ax: q.ax, az: q.az, fx: q.fx, fz: q.fz, cols: q.cols });
 
@@ -45,9 +47,32 @@ export const lineSquad = (q: Squad, n: number): LineSquad => ({ id: q.id, type: 
  * line (by men × spacing), all facing across it, away from where they stand now (they march up to
  * the line and stop facing on). A click at a (b null, or a drag under MIN_LINE): they keep their
  * widths, side by side round the point, facing the way they walk to it (or as they face now when
- * they're already there).
+ * they're already there). With `blocked` (is this spot a building a man can't stand on?), a line
+ * drawn on a wall or a house steps back, away from its facing, until every man has open ground
+ * (or as near as STEP_BACK allows): "behind the wall" even when drawn on it.
  */
-export function layLine(squads: LineSquad[], a: [number, number], b: [number, number] | null): LinePlace[] {
+export function layLine(squads: LineSquad[], a: [number, number], b: [number, number] | null, blocked?: (x: number, z: number) => boolean): LinePlace[] {
+  const places = layFront(squads, a, b);
+  if (!blocked || !places.length) return places;
+  const fx = places[0]!.fx;
+  const fz = places[0]!.fz;
+  let best = places;
+  let fewest = Infinity;
+  for (let back = 0; back <= STEP_BACK; back += 0.5) {
+    const moved = places.map((p) => ({ ...p, x: p.x - fx * back, z: p.z - fz * back }));
+    const dots = lineDots(moved);
+    let n = 0;
+    for (let k = 0; k < dots.length; k += 2) if (blocked(dots[k]!, dots[k + 1]!)) n++;
+    if (n < fewest) {
+      fewest = n;
+      best = moved;
+    }
+    if (n === 0) break;
+  }
+  return best;
+}
+
+function layFront(squads: LineSquad[], a: [number, number], b: [number, number] | null): LinePlace[] {
   const live = squads.filter((q) => q.n > 0);
   if (!live.length) return [];
   let cx = 0;
