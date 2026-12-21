@@ -11,7 +11,7 @@ import { FPS } from './skeleton.ts';
 export interface Skinned extends Corner { a: number; b: number; w: number }
 
 /** Parts that something else covers at rest but that show when they move. */
-const KEEP = new Set(['leg', 'shaft', 'wraps', 'shoe', 'sleeve', 'forearm', 'palm', 'finger', 'thumb', 'undersleeve', 'skirt', 'cape', 'neck', 'nape']);
+const KEEP = new Set(['torso', 'leg', 'shaft', 'wraps', 'shoe', 'sleeve', 'forearm', 'palm', 'finger', 'thumb', 'undersleeve', 'skirt', 'cape', 'neck', 'nape']);
 
 /** The villager in the rig's rest, with the things they carry, every corner on its bones. */
 export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
@@ -23,7 +23,7 @@ export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
   const bone = (n: string): number => { const i = at.get(n); if (i === undefined) throw new Error(`no bone ${n} in ${g.name}`); return i; };
   const basket = look.prop === 'basket';
   const on = (c: Corner, w: Weight): Skinned => ({ ...c, a: bone(w.a), b: bone(w.b), w: w.w });
-  const out = v.mesh.corners({ dirs, keep: KEEP }).map((c) => on(c, weigh(c, rest, v.body, basket)));
+  const out = bare(v.mesh.corners({ dirs, keep: KEEP })).map((c) => on(c, weigh(c, rest, v.body, basket)));
   const thing = (n: string, make: (m: Mesh) => void): void => {
     const m = new Mesh();
     make(m);
@@ -33,6 +33,16 @@ export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
   if (basket) thing('basket', (m) => basketAt(m, [0, 0.05, 0], rng(look.seed)));
   if (g.name === 'elder') thing('staff', staffAt);
   return out;
+}
+
+/** Leaves out the skirt that an apron always covers, so it can't poke through when the cloth moves. */
+function bare(cs: Corner[]): Corner[] {
+  const angle = (p: V3): number => Math.abs(Math.atan2(p[0], p[2] + 0.022));
+  let half = 0, low = 9;
+  for (const c of cs) if (c.part === 'apron') (half = Math.max(half, angle(c.pos))), (low = Math.min(low, c.pos[1]));
+  if (!half) return cs;
+  const under = (c: Corner): boolean => c.part === 'skirt' && c.pos[2] > -0.022 && angle(c.pos) < half - 0.03 && c.pos[1] > low + 0.05;
+  return cs.filter((_, i) => { const t = i - (i % 3); return !(under(cs[t]!) && under(cs[t + 1]!) && under(cs[t + 2]!)); });
 }
 
 export interface Packed {
