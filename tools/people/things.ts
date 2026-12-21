@@ -1,6 +1,6 @@
 // Pictures of villagers without a browser: the game's part lists (buildings, trees, props) as
-// triangles for soft.ts, and the crate and cart in their hands (src/render/carts.ts draws the game's).
-import { CRATE, SHAFT } from '../../src/data/villagerHold.ts';
+// triangles for soft.ts, and the crate and cart in their hands (src/render/haulModels.ts, the game's own).
+import { cartGoods, cartParts, crateGoods, crateParts, WHEEL, wheelParts, type Goods } from '../../src/render/haulModels.ts';
 import type { Part } from '../../src/render/props.ts';
 import { cross, norm, sub, toLin, type Soup, type V3 } from './mesh.ts';
 
@@ -51,15 +51,14 @@ export function soup(parts: Part[]): Soup {
   return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col) };
 }
 
-const CRATE_BOX = soup([{ s: 'box', x: CRATE.at[0]!, y: CRATE.at[1]! - CRATE.size[1]! / 2, z: CRATE.at[2]!, w: CRATE.size[0]!, h: CRATE.size[1]!, d: CRATE.size[2]!, c: 0x8a6a42 }]);
-const bar = (s: number): Part => ({ s: 'box', x: s * SHAFT.x, y: SHAFT.y - 0.35 * SHAFT.slope - 0.025, z: SHAFT.z - 0.35, w: 0.05, h: 1.04, d: 0.05, c: 0x8a5f36, rx: Math.PI / 2 - Math.atan(SHAFT.slope) });
-const wheel = (s: number): Part => ({ s: 'cyl', x: s * 0.53, y: 0.38 - 0.38, z: -1.25, w: 0.76, h: 0.08, d: 0.76, c: 0x3e2c1c, n: 10, rz: Math.PI / 2 });
-const plank = (x: number, y: number, z: number, w: number, h: number, d: number, c = 0x8a5f36): Part => ({ s: 'box', x, y: y - h / 2, z, w, h, d, c });
-const CART = soup([
-  plank(0, 0.55, -1.25, 0.95, 0.12, 1.1), plank(-0.45, 0.72, -1.25, 0.06, 0.28, 1.1), plank(0.45, 0.72, -1.25, 0.06, 0.28, 1.1), plank(0, 0.72, -1.78, 0.95, 0.28, 0.06),
-  plank(0, 0.84, -1.25, 0.8, 0.46, 0.9, 0xb58a52), bar(1), bar(-1), wheel(1), wheel(-1),
-]);
-
-
-/** What a clip's hands are on, if anything. */
-export const loadFor = (clip: string): Soup | null => (clip.startsWith('pull') ? CART : clip === 'carry' || clip === 'carryrun' || clip === 'hold' ? CRATE_BOX : null);
+const moved = (parts: Part[], x: number, y: number, z: number): Part[] => parts.map((p) => ({ ...p, x: p.x + x, y: p.y + y, z: p.z + z }));
+const made = new Map<string, Soup>();
+const keep = (k: string, f: () => Part[]): Soup => { let s = made.get(k); if (!s) made.set(k, (s = soup(f()))); return s; };
+/** The crate or the cart in a clip's hands, if anything; `roll` turns the cart's wheels (radians). */
+export function loadFor(clip: string, goods: Goods = 'food', roll = 0): Soup | null {
+  if (clip.startsWith('pull')) {
+    const turn = Math.round((roll % (Math.PI / 3)) / 0.05) * 0.05; // a wheel looks the same every sixth of a turn
+    return keep(`cart-${goods}-${turn.toFixed(2)}`, () => [...cartParts(), ...cartGoods(goods), ...[-1, 1].flatMap((s) => moved(wheelParts(turn), s * WHEEL.x, WHEEL.y, WHEEL.z))]);
+  }
+  return clip === 'carry' || clip === 'carryrun' || clip === 'hold' ? keep(`crate-${goods}`, () => [...crateParts(), ...crateGoods(goods)]) : null;
+}

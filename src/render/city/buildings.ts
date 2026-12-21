@@ -866,7 +866,7 @@ function storehouse(): Model {
 function farm(): Model {
   const p: Part[] = [box(0, 0, 0, 5.6, 0.05, 5.6, C.SOIL)];
   for (let i = 0; i < 9; i++) p.push(box(-2.4 + i * 0.6, 0.05, 0.2, 0.22, 0.06, 4.6, shade(C.SOIL, 0.82)));
-  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, 2.8, 2.8));
+  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, -0.7, 2.8), ...fence(0.7, 2.8, 2.8)); // the way in is in the front fence (villagerLife.ts)
   p.push(...at(fence(-2.8, 2.8, 0), -2.8, 0, Math.PI / 2), ...at(fence(-2.8, 1.2, 0), 2.8, 0, Math.PI / 2));
   // Shed in the back corner, a hay pile, a scarecrow.
   p.push(box(2.05, 0, -2.0, 1.1, 1.1, 1.1, C.TIMBER_L), roof(2.05, 1.1, -2.0, 1.4, 0.55, 1.4, C.THATCH), box(2.05, 0, -1.43, 0.45, 0.85, 0.04, C.DOOR));

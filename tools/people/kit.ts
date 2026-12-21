@@ -115,7 +115,17 @@ function peg(m: Mesh): void {
 }
 
 /** Every loose thing by the bone it hangs on. */
-export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg } as const;
+/** A boulder being broken up, half in the ground, its struck place at the middle of the top. */
+export const ROCK = { h: 0.4 };
+function rock(m: Mesh): void {
+  m.part('toolload', 35);
+  const ring = (y: number, a: number, b: number, k: number): V3[] => Array.from({ length: 7 }, (_, j) => { const t = (j / 7) * Math.PI * 2, w = 0.86 + 0.2 * Math.abs(Math.sin(j * 2.3 + k)); return [Math.sin(t) * a * w, y - 0.03 * Math.abs(Math.sin(j * 1.7 + k)), Math.cos(t) * b * w]; });
+  const c = plain('#837e74');
+  m.loft([ring(-0.03, 0.44, 0.33, 0), ring(0.2, 0.42, 0.32, 1), ring(0.35, 0.3, 0.23, 2), ring(ROCK.h, 0.13, 0.1, 3)], (i, j) => shade(c, 0.78 + 0.09 * i + 0.1 * ((j * 3) % 4) * 0.4), { cap0: c, cap1: plain('#a29c90') });
+  m.ball([-0.42, 0.03, 0.06], [0.1, 0.07, 0.09], shade(c, 0.9), 2, 5);
+  m.ball([0.36, 0.02, -0.2], [0.08, 0.055, 0.07], c, 2, 5);
+}
+export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg, rock } as const;
 export type Thing = keyof typeof THINGS;
 export const THING_NAMES = Object.keys(THINGS) as Thing[];
 /** Where hands may close on each tool: lines through its handle (and a crossbar), with their radius. */

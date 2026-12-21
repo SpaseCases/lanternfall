@@ -184,6 +184,7 @@ export const ACTS = {
       { t: 0.74, ease: 'line', p: [0, 0.8, 0.01], tilt: 23, bend: 50, yaw: 0, twist: 7, tip: [-0.02, 0.44, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], r: 0.24, hr: 12 },
       { t: 0.8, ease: 'line', bend: 48 },
     ],
+    things: () => [['rock', still([-0.02, 0, 1.0])]],
   },
   /** The smith: tongs hold the bar on the anvil, the hammer comes down on it. */
   smith: {
