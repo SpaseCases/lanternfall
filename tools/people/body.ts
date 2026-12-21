@@ -149,7 +149,7 @@ export class Body {
       const k = 1 + 0.045 * this.fold[j % this.cols]!;
       const d = dirt * smooth(0.72, 1, v) * (0.7 + 0.3 * this.fold[(j * 3) % 24]!);
       return shade(col, [k * (1 - 0.32 * d), k * (1 - 0.38 * d), k * (1 - 0.42 * d)]);
-    }, { inner: shade(col, 0.28), ...(o.trim ? {} : {}) });
+    }, { inner: shade(col, 0.42), ...(o.trim ? {} : {}) });
     if (o.trim) {
       m.part('trim', 38);
       const last = rows[rows.length - 1]!, prev = rows[rows.length - 2]!;

@@ -2,7 +2,7 @@
 // format as tools/bake/crowdFile.ts (read by src/render/crowd.ts), written without dependencies.
 
 import fs from 'node:fs';
-import { clamp, Mesh, rng, type Corner, type V3 } from './mesh.ts';
+import { clamp, Mesh, rng, smooth, type Corner, type V3 } from './mesh.ts';
 import { basketAt, buildVillager, hatchetAt, staffAt, type Look } from './villager.ts';
 import { boneNames, weigh, type ClipOut, type Rest, type Weight } from './rig.ts';
 import { FPS } from './skeleton.ts';
@@ -23,7 +23,7 @@ export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
   const bone = (n: string): number => { const i = at.get(n); if (i === undefined) throw new Error(`no bone ${n} in ${g.name}`); return i; };
   const basket = look.prop === 'basket';
   const on = (c: Corner, w: Weight): Skinned => ({ ...c, a: bone(w.a), b: bone(w.b), w: w.w });
-  const out = bare(v.mesh.corners({ dirs, keep: KEEP })).map((c) => on(c, weigh(c, rest, v.body, basket)));
+  const out = bare(v.mesh.corners({ dirs, keep: KEEP })).map(slim).map((c) => on(c, weigh(c, rest, v.body, basket)));
   const thing = (n: string, make: (m: Mesh) => void): void => {
     const m = new Mesh();
     make(m);
@@ -33,6 +33,13 @@ export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
   if (basket) thing('basket', (m) => basketAt(m, [0, 0.05, 0], rng(look.seed)));
   if (g.name === 'elder') thing('staff', staffAt);
   return out;
+}
+
+/** Thighs thin out where cloth always covers them, so a raised knee can't push them through it. */
+function slim(c: Corner): Corner {
+  if (c.part !== 'leg') return c;
+  const k = 1 - 0.45 * smooth(0.62, 0.78, c.pos[1]), x = c.pos[0] > 0 ? 0.08 : -0.08;
+  return { ...c, pos: [x + (c.pos[0] - x) * k, c.pos[1], -0.027 + (c.pos[2] + 0.027) * k] };
 }
 
 /** Leaves out the skirt that an apron always covers, so it can't poke through when the cloth moves. */
