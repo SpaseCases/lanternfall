@@ -242,7 +242,7 @@ export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: numbe
   m.warp = (p) => body.bend(add(headAt, rot(p)));
   const h = new Head(k.face);
   const ears = !['coif', 'kerchief', 'veil', 'hood'].includes(k.hat) && !['loose', 'shoulder', 'bowl'].includes(k.hairStyle);
-  h.build(m, S, H, { stubble: k.woman ? 0 : k.beard === 'none' ? 0.12 : 0.6, ears, browW: k.woman ? 0.62 : 1.05, age: k.age });
+  h.build(m, S, H, { stubble: k.woman ? 0 : k.beard === 'none' ? 0.12 : 0.6, ears, lash: k.woman, browW: k.woman ? 0.62 : 1.05, age: k.age });
   if (['straw', 'felt', 'bycocket'].includes(k.hat)) h.flat = 0.05;
   buildHair(h, m, k.hairStyle, H, r);
   buildBeard(h, m, k.beard, H, r);

@@ -1,7 +1,7 @@
 // Villager look study: heads. A face is one sculpted skin (brow, sockets, nose, cheeks, lips,
 // jaw as soft bumps on a skull), and hair, beards and cloth are shells that follow that same
 // surface, so every hair style and hat fits every face. Head space: origin at the skull's
-// middle, +Y up, +Z out of the face, metres. Eyes are plain dark almonds (no whites, no
+// middle, +Y up, +Z out of the face, metres. Eyes are plain dark ovals (no whites, no
 // pupils): the owner found detailed faces uncanny in an earlier game.
 
 import { add, aim, clamp, curve, len, lerp, mad, mix3, mul, norm, plain, shade, slot, smooth, sub, type Col, type Mesh, type V3 } from './mesh.ts';
@@ -42,8 +42,8 @@ export class Head {
     this.f = f;
     const j = f.jaw, w = f.wide;
     this.W = curve([[-0.116, 0.02 * j], [-0.105, 0.034 * j], [-0.085, 0.049 * j], [-0.062, 0.058 * lerp(1, j, 0.8)], [-0.04, 0.0635 * w], [-0.015, 0.0685 * w], [0.004, 0.07 * w], [0.03, 0.0735 * w], [0.055, 0.0755 * w], [0.08, 0.07 * w], [0.1, 0.055 * w], [0.114, 0.034 * w], [0.123, 0.001]]);
-    this.F = curve([[-0.116, 0.066], [-0.105, 0.077], [-0.085, 0.08], [-0.062, 0.081], [-0.04, 0.083], [-0.015, 0.085], [0.004, 0.084], [0.03, 0.088], [0.055, 0.0885], [0.08, 0.079], [0.1, 0.057], [0.114, 0.032], [0.123, 0.001]]);
-    this.B = curve([[-0.116, -0.035], [-0.105, -0.022], [-0.085, 0.0], [-0.062, 0.03], [-0.04, 0.062], [-0.015, 0.084], [0.004, 0.093], [0.03, 0.1], [0.055, 0.1], [0.08, 0.088], [0.1, 0.066], [0.114, 0.038], [0.123, 0.001]]);
+    this.F = curve([[-0.116, 0.028], [-0.105, 0.07], [-0.085, 0.08], [-0.062, 0.081], [-0.04, 0.083], [-0.015, 0.085], [0.004, 0.084], [0.03, 0.088], [0.055, 0.0885], [0.08, 0.079], [0.1, 0.057], [0.114, 0.032], [0.123, 0.001]]);
+    this.B = curve([[-0.116, 0.01], [-0.105, 0.005], [-0.085, 0.012], [-0.062, 0.03], [-0.04, 0.062], [-0.015, 0.084], [0.004, 0.093], [0.03, 0.1], [0.055, 0.1], [0.08, 0.088], [0.1, 0.066], [0.114, 0.038], [0.123, 0.001]]);
   }
   /** The plain skull at angle a (0 = front, +90° = the head's left) and height y. */
   skull(a: number, y: number): V3 {
@@ -65,17 +65,16 @@ export class Head {
     z += 0.005 * f.noseW * g2(x, y, 0.0105 * f.noseW, -0.034 * f.nose, 0.006, 0.008);
     z += f.hook * 0.005 * g2(x, y, 0, 0.0, 0.006, 0.01);
     // Eye sockets, brow, cheekbones, hollows.
-    z -= 0.0115 * g2(x, y, 0.029, 0.006, 0.0155, 0.0125);
+    z -= 0.0075 * g2(x, y, 0.029, 0.006, 0.017, 0.0125);
     z += 0.0062 * f.brow * g2(x, y, 0.027, 0.029, 0.024, 0.009);
     z += 0.0055 * f.cheek * g2(x, y, 0.045, -0.018, 0.016, 0.013);
     z -= (0.002 + 0.0055 * f.gaunt) * g2(x, y, 0.046, -0.052, 0.014, 0.018);
     // Muzzle, lips, chin.
     z += 0.0045 * (1 - 0.6 * f.soft) * g2(x, y, 0, -0.056, 0.026, 0.018);
     z += 0.006 * f.soft * g2(x, y, 0.038, -0.046, 0.02, 0.026);
-    z += 0.0035 * f.lips * g2(x, y, 0, -0.0535, 0.019, 0.0045);
-    z += 0.0035 * f.lips * g2(x, y, 0, -0.0655, 0.016, 0.005);
-    z -= 0.003 * g2(x, y, 0, -0.077, 0.02, 0.006);
-    z += 0.0075 * f.chin * (1 - 0.35 * f.soft) * g2(x, y, 0, -0.097, 0.018 + 0.01 * f.soft, 0.012);
+    z += 0.002 * f.lips * g2(x, y, 0, -0.0585, 0.021, 0.009);
+    z -= 0.0012 * g2(x, y, 0, -0.077, 0.026, 0.008);
+    z += 0.0075 * f.chin * (1 - 0.5 * f.soft) * g2(x, y, 0, -0.097, 0.024 + 0.012 * f.soft, 0.015);
     // Softer faces are shorter from nose to chin.
     const py = y > -0.034 ? y : -0.034 + (y + 0.034) * (1 - 0.13 * f.soft);
     return [p[0] * (1 + 0.05 * f.cheek * g2(x, y, 0.06, -0.012, 0.02, 0.014) - 0.05 * f.gaunt * g2(x, y, 0.055, -0.055, 0.02, 0.02)), py, p[2] + z];
@@ -87,25 +86,22 @@ export class Head {
   }
 
   /** Skin, ears, eyes, brows. `beardShade`: a shaved or stubbled jaw. */
-  build(m: Mesh, skin: Col, hair: Col, o: { stubble?: number; age?: number; ears?: boolean; browW?: number; eye?: Col } = {}): void {
+  build(m: Mesh, skin: Col, hair: Col, o: { stubble?: number; age?: number; ears?: boolean; browW?: number; eye?: Col; lash?: boolean } = {}): void {
     const A = [0, 6.5, 14, 25, 38, 55, 76, 100, 128, 155, 180];
     const phis = [...A, ...A.slice(1, -1).reverse().map((a) => -a)].map((a) => a * D);
-    const ys = [0.123, 0.108, 0.082, 0.056, 0.034, 0.021, 0.006, -0.012, -0.03, -0.04, -0.0475, -0.0535, -0.0595, -0.0655, -0.077, -0.095, -0.108, -0.116];
+    const ys = [0.123, 0.108, 0.082, 0.056, 0.034, 0.021, 0.006, -0.012, -0.03, -0.04, -0.0475, -0.0535, -0.0595, -0.0655, -0.077, -0.088, -0.099, -0.109, -0.116];
     const f = this.f;
-    m.part('face', 62);
+    m.part('face', 62, false, 0.45);
     const rows = ys.map((y) => phis.map((a) => this.at(a, y)));
     m.loft(rows, (i, j) => {
       const p = rows[i]![j]!;
       const x = Math.abs(p[0]), y = p[1];
       const front = p[2] > 0.02 ? 1 : 0;
       const flush = front * (0.55 * g2(x, y, 0.04, -0.028, 0.02, 0.016) + 0.6 * g2(x, y, 0, -0.03, 0.012, 0.012));
-      const lip = front * (g2(x, y, 0, -0.0535, 0.021, 0.0042) + g2(x, y, 0, -0.0655, 0.017, 0.0045)) * (0.7 + 0.35 * f.soft);
-      const line = front * g2(x, y, 0, -0.0595, 0.02, 0.0032);
-      const sock = front * g2(x, y, 0.028, 0.008, 0.017, 0.012);
-      let c: V3 = [1 - 0.1 * lip - 0.3 * line - 0.14 * sock, 1 - 0.16 * flush - 0.3 * lip - 0.42 * line - 0.2 * sock, 1 - 0.2 * flush - 0.28 * lip - 0.42 * line - 0.2 * sock];
+      let c: V3 = [1, 1 - 0.14 * flush, 1 - 0.17 * flush];
       const st = o.stubble ?? 0;
       if (st) {
-        const s = st * smooth(-0.03, -0.055, y) * (1 - 0.8 * Math.min(1, lip)) * (p[2] > -0.01 ? 1 : 0.3);
+        const s = st * smooth(-0.03, -0.055, y) * (p[2] > -0.01 ? 1 : 0.3);
         c = [c[0] * (1 - 0.42 * s), c[1] * (1 - 0.4 * s), c[2] * (1 - 0.34 * s)];
       }
       return shade(skin, c);
@@ -120,34 +116,55 @@ export class Head {
         m.part('ear', 50);
         m.loft([root, rim], () => shade(skin, [0.98, 0.84, 0.82]), { cap1: shade(skin, [0.8, 0.6, 0.57]) });
       }
-    const eye = o.eye ?? plain('#442f27');
+    const eye = o.eye ?? plain('#33241e');
     for (const s of [1, -1]) {
-      // Eye: a flat almond on the socket.
-      const P = (x0: number, y0: number, k = 0.0034): V3 => {
-        const x = 0.0285 + (x0 - 0.0285) * (y0 < 0.0125 ? f.eye : 1), y = y0 < 0.0125 ? 0.0035 + (y0 - 0.0035) * f.eye : y0;
+      const P = (x: number, y: number, k = 0.002): V3 => {
         const p = this.on(s * x, y);
         return [p[0], p[1], p[2] + k];
       };
-      m.part('eye', 20, true);
-      const top = [P(0.0175, 0.003), P(0.024, 0.0083), P(0.0318, 0.009), P(0.0395, 0.0046)];
-      const bot = [P(0.0175, 0.003), P(0.024, -0.0006), P(0.0318, -0.0008), P(0.0395, 0.0046)];
-      m.loft([top, bot], () => eye, { closed: false, out: [0, 0, 1] });
-      // Upper lid: a thin fold over it.
-      m.part('lid', 30, true);
-      const lid = top.map((p): V3 => [p[0], p[1] + 0.0036, p[2] - 0.0012]);
-      const lid2 = top.map((p, i): V3 => [p[0], p[1] - 0.0004, p[2] + (i === 0 || i === 3 ? 0.0006 : 0.0026)]);
-      m.loft([lid, lid2], () => shade(skin, [0.86, 0.7, 0.66]), { closed: false, out: [0, 0, 1] });
+      // Eye: one small dark oval lying on the face, not sunk in a socket, so it never reads as a hole.
+      const ex = 0.0285 * lerp(1, f.wide, 0.7), ey = 0.0045, rx = 0.0062 * f.eye, ry = 0.0074 * f.eye;
+      const arc = [-1, -0.78, -0.3, 0.3, 0.78, 1];
+      const flat = P(ex, ey, 0)[2];
+      const E = (u: number, w: number, k: number): V3 => {
+        const p = P(ex + u * rx, ey + w * ry, 0);
+        return [p[0], p[1], lerp(p[2], flat, 0.3) + k];
+      };
+      m.part('eye', 20, true, 0);
+      m.loft([arc.map((u) => E(u, Math.sqrt(1 - u * u), 0.0036)), arc.map((u) => E(u, -Math.sqrt(1 - u * u), 0.0036))], () => eye, { closed: false, out: [0, 0, 1] });
+      if (o.lash) {
+        // The upper lashes: one thin line, a little past the outer corner.
+        const L = [-1.05, -0.5, 0.2, 0.9, 1.55];
+        const ly = (u: number): number => (u > 1 ? 0.35 : Math.sqrt(1 - Math.min(1, u * u)) * 0.95 + 0.12);
+        m.part('lash', 20, true, 0);
+        m.loft([L.map((u) => E(u, ly(u) + 0.24 * (u > 1 ? 0.3 : 1), 0.0042)), L.map((u) => E(u, ly(u) - 0.12, 0.0042))], () => eye, { closed: false, out: [0, 0, 1] });
+      }
       // Brow: a tapering strip of hair.
       const bw = (o.browW ?? 1) * 0.0048;
       const lady = o.browW !== undefined && o.browW < 0.8 ? 1 : 0;
       const by = 0.0225 + 0.001 * f.brow + 0.0018 * lady;
-      m.part('brow', 30, true);
-      const line: [number, number, number][] = [[0.0135, by + 0.0025 * lady - 0.0005, 0.75], [0.0245, by + 0.004, 1.05], [0.0365, by + 0.0045, 0.8], [0.0475, by - 0.001, 0.25]];
+      m.part('brow', 30, true, 0.3);
+      const line: [number, number, number][] = [[0.0135, by + 0.0026, 0.75], [0.0245, by + 0.0042, 0.95], [0.0365, by + 0.0045, 0.8], [0.0475, by - 0.001, 0.25]];
       const up = line.map(([x, y, t]) => P(x, y + bw * t, 0.0012));
       const mid = line.map(([x, y, t]) => P(x, y, 0.0045 * t + 0.001));
       const dn = line.map(([x, y, t]) => P(x, y - bw * t, 0.0008));
       m.loft([up, mid, dn], () => shade(hair, 0.8), { closed: false, out: [0, 0, 1] });
     }
+    // Mouth: one soft shape a shade under the skin, darker along the top. No teeth, no line drawn round it.
+    const mw = 0.0205 * lerp(1, f.jaw, 0.5) * (0.9 + 0.1 * f.lips), my = -0.0585;
+    const full = f.lips > 1 ? 0.0034 * f.lips : 0.0036;
+    const M = (x: number, y: number, k: number): V3 => {
+      const p = this.on(x, y);
+      return [p[0], p[1], p[2] + k];
+    };
+    const us = [-1, -0.62, -0.22, 0, 0.22, 0.62, 1];
+    const bow = (u: number): number => (1 - u * u) ** 0.7 * (Math.abs(u) < 0.1 ? 0.8 : 1);
+    const lift = (u: number): number => 0.0012 * u * u;
+    const upper = shade(skin, f.lips > 1 ? [0.72, 0.4, 0.43] : [0.5, 0.31, 0.29]);
+    const lower = shade(skin, f.lips > 1 ? [0.9, 0.55, 0.57] : [0.9, 0.74, 0.7]);
+    m.part('mouth', 20, true, 0);
+    m.loft([us.map((u) => M(u * mw, my + lift(u) + full * bow(u), 0.0014)), us.map((u) => M(u * mw, my + lift(u) - 0.0006, 0.0018))], () => upper, { closed: false, out: [0, 0, 1] });
+    if (f.lips > 1) m.loft([us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006, 0.0018)), us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006 - full * 1.25 * Math.sqrt(1 - u * u), 0.0016))], () => lower, { closed: false, out: [0, 0, 1] });
   }
   /** The face surface under a point (x, y) seen from the front. */
   on(x: number, y: number): V3 {
@@ -178,13 +195,15 @@ export class Head {
       const h = o.hang?.(a, d) ?? [0, 0, 0];
       return [p[0] + h[0], y + h[1], p[2] + h[2]];
     };
+    // One height at the crown, or uneven hair leaves a pinhole there.
+    const crown = phis.reduce((s, a) => s + o.thick(a, 0), 0) / n;
     for (let i = 0; i <= o.rows; i++) {
       const v = i / o.rows;
       rows.push(phis.map((a) => {
         const top = o.top?.(a) ?? 0.123;
         const e = o.edge(a);
         const y = lerp(top, e, o.top ? v : v ** 1.55);
-        return mad(surf(a, y), this.out(a, y), o.thick(a, v) * (name === 'hair' ? lerp(1, 0.18, smooth(this.flat - 0.02, this.flat + 0.006, y)) : 1));
+        return mad(surf(a, y), this.out(a, y), (i === 0 && !o.top ? crown : o.thick(a, v)) * (name === 'hair' ? lerp(1, 0.18, smooth(this.flat - 0.02, this.flat + 0.006, y)) : 1));
       }));
     }
     // Turn the edge under, back to the head.

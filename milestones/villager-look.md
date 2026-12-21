@@ -9,10 +9,15 @@ Owner: "The villager models could be way better ... Make varieties of villagers,
 - `tools/people/`: a small modeller, heads, bodies, clothes, a software renderer. `node tools/people-preview.ts` draws every picture (no browser, no packages).
 - Ten outfits (farmer, labourer, smith, trader, hooded, elder, kirtle, maid, goodwife, widow), 9 hair styles, 6 beards, 9 hats, 14 faded dye pairs each for men and women.
 - `roll(seed)`: skin first (about 80% fair to ruddy, the rest tanned, olive or dark), then a hair colour that fits the skin, then grey by age.
-- Faces stay plain: dark almond eyes with no whites or pupils, no drawn mouth. The owner had detailed faces removed from an earlier game as uncanny.
+- Faces stay plain: small dark oval eyes with no whites or pupils, one soft mouth shape. The owner had detailed faces removed from an earlier game as uncanny.
+
+## Faces round (2026-12-21, "Fix the faces first")
+- Cause: the eyes were flat almonds in dark-tinted sockets under a fold; the mouth was only a faint tint; the chin's underside took the baked corner shade.
+- Now: shallow sockets with no tint, an oval eye lying on the face, a thin lash line on women, rose lips on women and a darker line on men, the jaw's underside running back into the neck, brows less angry, a smooth crown.
+- Still weak: in the pixel look mouths are only a pixel or two at talking distance and fade on clean-shaven men; everyone wears the same neutral look; a straw hat's shade hides the eyes at midday.
 
 ## Numbers
-- 3,046 to 3,655 triangles each over 40 rolls, middle 3,346, props included. Today's four: 2,368 to 3,012, hatchet included.
+- 3,112 to 3,703 triangles each over 40 rolls, middle 3,347, props included. Today's four: 2,368 to 3,012, hatchet included.
 - At the overhead camera's starting distance (70 m) a person is about 10 to 15 pixels tall in the pixel look: only colour reads there. The new shapes show when zoomed in and in first person.
 
 ## Plan for the game (after his okay)
