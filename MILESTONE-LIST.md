@@ -1,4 +1,4 @@
-# Lanternfall: build order (2026-12-17)
+# Lanternfall: build order (2026-12-21)
 
 **Where:**
 - ☁ **Duet:** Duet builds it, checks its own work, and you merge the pull request on GitHub.
@@ -20,72 +20,80 @@
 | 6b | Land generator | 🖥 PC |
 | 6c | Rules on the new land | 🖥 PC |
 | 6d | Look of the land | 🖥 PC |
+| 6e | Forester | ☁ Duet |
 | 7 | Army and squads (still needs a play test: raise a squad, clear a bandit camp, claim the region) | ☁ Duet |
+| 7b | Asset and socket viewers, shield fix | 🖥 PC |
+| 7c | Placing grid, walls, gates, roads | ☁ Duet |
+| 7d | Trackpad and troop controls | 🖥 PC |
+| 7e | Hills, creeks, bigger trees, clearer ore | ☁ Duet |
+| 7f | Camp start, slower claiming, battle spoils | ☁ Duet |
+| 7i | Lights and night defence | ☁ Duet |
+| 7j | Standing on towers and stone walls | ☁ Duet |
 
 ## To do
 
-| Order | # | What | Where | Model |
-|---|---|---|---|---|
-| 1 | 6e | Forester | ☁ Duet | Duet's own |
-| 2 | 7b | Asset and socket viewers, shield fix | 🖥 PC | Opus 5.5 high |
-| 3 | 7c | Placing grid, walls, gates, roads | ☁ Duet 📷 | Duet's own |
-| 4 | 7d | Trackpad and troop controls | 🖥 PC | Opus 5.5 medium |
-| 5 | 7e | Hills, creeks, bigger trees, clearer ore | ☁ Duet 📷 | Duet's own |
-| 6 | 7f | Camp start, slower claiming, battle spoils | ☁ Duet | Duet's own |
-| 7 | 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.5 high |
-| 8 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁ Duet, then a PC look check (Opus 5.5 medium) | Duet's own |
-| 9 | 7i | Lights and night defence | ☁ Duet 📷 | Duet's own |
-| 10 | 8 | Raids and the siege | ☁ Duet | Duet's own |
-| 11 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.5 high |
-| 12 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.5 high |
-| 13 | 9b | Crops, windmill, bread, berries | ☁ Duet | Duet's own |
-| 14 | 9c | Wells, church, tavern, happiness | ☁ Duet | Duet's own |
-| 15 | 9d | Hunting, fishing, livestock | ☁ Duet | Duet's own |
-| 16 | 9e | New ores and forges | ☁ Duet | Duet's own |
-| 17 | 9f | Market and trade | ☁ Duet | Duet's own |
-| 18 | 9g | Building upgrades | ☁ Duet | Duet's own |
-| 19 | 9h | Weather | ☁ Duet 📷 | Duet's own |
-| 20 | 9i | Working and building animations | 🖥 PC | Opus 5.5 high |
-| 21 | 9j | Noble houses and crests | ☁ Duet 📷 | Duet's own |
-| 22 | 9k | Balancing the whole game | ☁ Duet | Duet's own |
-| 23 | 10 | Saves, menus, settings | ☁ Duet | Duet's own |
-| 24 | 11 | Art pass | 🖥 PC | Opus 5.5 high |
-| 25 | 12 | Sound | 🖥 PC | Opus 5.5 medium |
-| 26 | 13 | Optimization and release | 🖥 PC | Opus 5.5 medium |
-| Later | – | Conquest mode (needs its own planning) | Not set | Opus 5.5 high |
+**Next:** 9b on Duet (then 9c), 7g on the PC. 7h and 8 wait for 7g's horses.
 
-**Totals:** 17 on Duet, 9 on the PC.
+| # | What | Where | Model and effort |
+|---|---|---|---|
+| 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
+| 7h | Pikemen, knights, archers, cavalry, scouts | ☁ Duet, then a PC look check | Opus 5.6 medium, both |
+| 8 | Raids and the siege | ☁ Duet | Opus 5.6 high |
+| 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
+| 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
+| 9b | Crops, windmill, bread, berries | ☁ Duet | Opus 5.6 medium |
+| 9c | Wells, church, tavern, happiness | ☁ Duet | Opus 5.6 medium |
+| 9d | Hunting, fishing, livestock | ☁ Duet | Opus 5.6 medium |
+| 9e | New ores and forges | ☁ Duet | Sonnet 5.6 medium |
+| 9f | Market and trade | ☁ Duet | Opus 5.6 medium |
+| 9g | Building upgrades | ☁ Duet | Sonnet 5.6 medium |
+| 9h | Weather | ☁ Duet 📷 | Opus 5.6 medium |
+| 9i | Working and building animations | 🖥 PC | Opus 5.6 medium |
+| 9j | Noble houses and crests | ☁ Duet 📷 | Opus 5.6 medium |
+| 9k | Balancing the whole game | ☁ Duet | Opus 5.6 high |
+| 10 | Saves, menus, settings | ☁ Duet | Sonnet 5.6 medium |
+| 11 | Art pass | 🖥 PC | Opus 5.6 medium |
+| 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
+| 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
+| Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
+
+**Totals:** 12 on Duet, 7 on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Running two at once
 
 These pairs can run at the same time:
-- 6e and 7b
-- 7e and 7d
-- 7f and 7g
+- 9b or 9c on Duet, and 7g on the PC
 - 8 and 8b
 
 Give Duet one milestone at a time, and merge each one before starting the next, because most of them change the same files.
 
 ## Prompts
 
-**Duet, for 6e:**
+**Duet, for 9b (Opus 5.6 medium):**
 ```text
-Build Milestone 6e of Lanternfall from milestones/6e-forester.md. Load the game-design and working-efficiently skills. Work on branch m6e-forester, open a PR to main, and follow game-design workflow.md section 3.
+Build Milestone 9b of Lanternfall from milestones/9b-fields.md. Use the recommended answers to its questions. Work on branch m9b-fields, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
-**PC, for 7b (fresh session, Opus 5.5 high):**
+**Duet, for 9c (after 9b is merged, Opus 5.6 medium):**
 ```text
-Start Milestone 7b from milestones/7b-viewers.md
+Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Use the recommended answers to its questions. Work on branch m9c-water-happiness, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
-**Duet, for 7c (after 6e is merged):**
+**PC, for 7g (fresh session, Opus 5.6 high):**
 ```text
-Build Milestone 7c of Lanternfall from its row in GAME_DESIGN.md. Write its notes file first, using DECISIONS.md (2026-12-16) and the recommended answers. Load the game-design and working-efficiently skills. Work on branch m7c-walls-and-placing, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Start Milestone 7g from milestones/7g-animals.md
 ```
 
-**PC, for the 7h look check (Opus 5.5 medium):**
+**PC, for the 7h look check (Opus 5.6 medium):**
 ```text
 Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
+```
+
+To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
+
+For a milestone about looks (7g, 9h, 9i, 9j, 11), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
+```text
+Make the visuals look better than a first pass: polished and detailed, in the game's look.
 ```
 
 The full plan is in GAME_DESIGN.md.

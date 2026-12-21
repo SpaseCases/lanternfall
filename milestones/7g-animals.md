@@ -1,6 +1,6 @@
 # Milestone 7g: Spike: animals and riders
 
-🖥 PC only · Opus 5.5 high. Notes started at the end of 7d (2026-12-20); the question round happens when 7g starts.
+🖥 PC only · Opus 5.6 high. Notes started at the end of 7d (2026-12-20); the question round happens when 7g starts.
 
 ## Goal (from `GAME_DESIGN.md`)
 **We make the horse and the deer ourselves** (owner, 2026-12-16: "Maybe make the deer and horse"), in code like the rest of the cast: one four-legged skeleton with adjustable proportions, and walk, trot, gallop, graze, rear and fall motions made in code. **Horse first, shown to the owner before the rest**; then the deer (stag and doe) from the same skeleton, and a rider on the horse. Cow, pig and sheep try the same skeleton; fish and chickens are small and simple.
