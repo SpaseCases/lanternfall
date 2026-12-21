@@ -24,4 +24,17 @@ Owner: "The mountain is way too steep and the multiple mountains like the first 
 - **Haze** is thinner (`scene.ts`), so the range shows its woods and rock from the keep.
 - **Leftovers of stage 1:** flower stems are green (marked in `blossoms`, coloured in the flower shader). Winter blades are few and straw-coloured; they also kept the last season's colour after an overhead season change, because the blades weren't placed again when the camera came down.
 
-## Stage 3: water
+His answer: "I like the new mountain height, just make them look better." (stage 4 below).
+
+## Stage 3: worn paths and road types (built, waiting for his okay on the pictures)
+Owner: "Also make paths that form in between the houses and farms and such", "Also make more road types, from worn paths to cobblestone and maybe a third type if you want."
+- **Worn path** (`paths.ts`, `pathView.ts`): nobody lays it. Each step wears 4% of the grass left in that metre; an unused path fades to a third in 6 days. Look only: no speed, no pathing, not in the sim's state or hash. Not on roads (they carry the walking). This isn't the painted dirt 7c took out: it shows only where people really walk.
+- **Gravel road:** the road as it was (free, 1.4x walking speed), now drawn with pebbles up close.
+- **Cobblestone** (key C): 1 stone a tile, 1.6x, dragged like a road or over gravel to pave it. Sim version 16; a v15 save loads with all its roads as gravel. No refund on demolish.
+- **Drawn** in the ground's shader from one 768² map (2.3 MB, 3.1 MB with mipmaps): no triangles, no extra draw calls. The map is remade when a road changes (about 30 ms for 1,000 road tiles).
+- **For M10:** paths live beside the state; the save file has to carry `packPaths` and give it to `unpackPaths`.
+- **Not measured:** fps on a MacBook. PC check: first person over cobbles on Medium at 4x slowdown.
+
+## Stage 4: mountains that look better
+
+## Stage 5: water

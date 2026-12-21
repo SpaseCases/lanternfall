@@ -3,9 +3,13 @@
 // narrow dirt track with ragged edges, trodden slush in winter. The map is refreshed with the ground's
 // own look-over (once a game hour), never repainting the big ground texture. `trodden` marks the tiles
 // too busy for what the renderer strews about (bushes, ferns, logs, yard props); trees the sim uses stay.
+// The map's second and third channels are the drawn roads, cobblestone and gravel: how far inside the
+// road's edge a spot is (0.5 on the edge), so the shader can lay whole stones up to a smooth line along
+// straight, slanting and joining roads, and strew pebbles on the gravel.
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
+import { COBBLE, GRAVEL, roadMask } from '../../sim/roads.ts';
 import type { SimState } from '../../sim/types.ts';
 import { PATH_N, pathShape, pathsOf, type Paths } from '../paths.ts';
 import type { TurfPaths } from './turf.ts';
@@ -13,6 +17,15 @@ import type { TurfPaths } from './turf.ts';
 /** Dry, flattened grass beside a path, and the earth of the path itself (sRGB). */
 const THIN: Record<Season, number> = { spring: 0x86804c, summer: 0x9a8a50, autumn: 0x91774a, winter: 0xb4b2a8 };
 const EARTH: Record<Season, number> = { spring: 0x685848, summer: 0x78664f, autumn: 0x625241, winter: 0x847b6e };
+/** Cobblestone: the stones, the earth and moss (or snow) between them, and how much snow lies on top. */
+const STONE: Record<Season, number> = { spring: 0x8b8a84, summer: 0x94918a, autumn: 0x89857d, winter: 0x8f9294 };
+const JOINT: Record<Season, number> = { spring: 0x4d5238, summer: 0x585640, autumn: 0x51472f, winter: 0xd9dfe4 };
+const SNOW: Record<Season, number> = { spring: 0, summer: 0, autumn: 0, winter: 1 };
+/** Half the width of a road (m), and the metres from its edge that the map's 0..1 covers each way. */
+const ROAD_HALF = 1.15;
+const ROAD_REACH = 2;
+/** Bytes a cell of the map. */
+const CH = 4;
 /** A tile counts as trodden from the first level and stays so down to the second. */
 const TROD = 0.4;
 const REGROWN = 0.18;
@@ -30,9 +43,52 @@ export interface PathView {
   at(x: number, z: number): number;
 }
 
+/** The roads of one kind near each cell of the map: 0..255, 128 on the road's edge, more inside it. */
+export function roadField(state: SimState, want: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const road = roadMask(state);
+  const kind = (x: number, y: number): number => (x < 0 || y < 0 || x >= GRID || y >= GRID ? 0 : road[y * GRID + x]!);
+  for (const t of state.roads) {
+    if (road[t] !== want) continue;
+    const tx = t % GRID;
+    const ty = (t - tx) / GRID;
+    const cx = (tx + 0.5) * TILE;
+    const cz = (ty + 0.5) * TILE;
+    // Strips from the tile's middle: all the way to a neighbour of its kind, half-way to one of the other.
+    const arms: [number, number][] = [[0, 0]];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = dx || dy ? kind(tx + dx, ty + dy) : 0;
+        // A diagonal only where no tile beside it already joins the two (as the gravel is drawn).
+        if (!k || (dx && dy && (kind(tx + dx, ty) || kind(tx, ty + dy)))) continue;
+        const reach = k === want ? 1 : 0.5;
+        arms.push([dx * TILE * reach, dy * TILE * reach]);
+      }
+    }
+    const r = TILE + ROAD_HALF + ROAD_REACH;
+    for (let z = Math.max(0, Math.floor(cz - r)); z < Math.min(PATH_N, cz + r); z++) {
+      for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(PATH_N, cx + r); x++) {
+        const px = x + 0.5 - cx;
+        const pz = z + 0.5 - cz;
+        let d = Infinity;
+        for (const [ax, az] of arms) {
+          const l = ax * ax + az * az;
+          const u = l ? Math.max(0, Math.min(1, (px * ax + pz * az) / l)) : 0;
+          d = Math.min(d, Math.hypot(px - ax * u, pz - az * u));
+        }
+        const v = Math.round(255 * Math.min(1, 0.5 + (ROAD_HALF - d) / (2 * ROAD_REACH)));
+        const k = z * PATH_N + x;
+        if (v > (out.get(k) ?? 0)) out.set(k, v);
+      }
+    }
+  }
+  return out;
+}
+
 export function createPathView(): PathView {
-  const data = new Uint8Array(PATH_N * PATH_N);
-  const texture = new THREE.DataTexture(data, PATH_N, PATH_N, THREE.RedFormat);
+  /** Four bytes a cell: the wear, the cobblestone, the gravel, and one spare. */
+  const data = new Uint8Array(PATH_N * PATH_N * CH);
+  const texture = new THREE.DataTexture(data, PATH_N, PATH_N, THREE.RGBAFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
@@ -42,10 +98,16 @@ export function createPathView(): PathView {
     uPathSpan: { value: GRID * TILE },
     uPathThin: { value: new THREE.Color() },
     uPathEarth: { value: new THREE.Color() },
+    uCobStone: { value: new THREE.Color() },
+    uCobJoint: { value: new THREE.Color() },
+    uCobSnow: { value: 0 },
   };
   let last: Paths | null = null;
   let lastRev = -1;
   let drawn = new Map<number, number>();
+  let laidOf: SimState | null = null;
+  let laidRev = -1;
+  let laid: Map<number, number>[] = [new Map(), new Map()];
   const view: PathView = {
     uniforms,
     trodden: new Uint8Array(GRID * GRID),
@@ -53,6 +115,20 @@ export function createPathView(): PathView {
     update(state, season) {
       uniforms.uPathThin.value.setHex(THIN[season]);
       uniforms.uPathEarth.value.setHex(EARTH[season]);
+      uniforms.uCobStone.value.setHex(STONE[season]);
+      uniforms.uCobJoint.value.setHex(JOINT[season]);
+      uniforms.uCobSnow.value = SNOW[season];
+      if (state !== laidOf || state.roadRev !== laidRev) {
+        laidOf = state;
+        laidRev = state.roadRev;
+        const next = [roadField(state, COBBLE), roadField(state, GRAVEL)];
+        next.forEach((field, i) => {
+          for (const k of laid[i]!.keys()) data[k * CH + 1 + i] = 0;
+          for (const [k, v] of field) data[k * CH + 1 + i] = v;
+          if (field.size || laid[i]!.size) texture.needsUpdate = true;
+        });
+        laid = next;
+      }
       const p = pathsOf(state);
       if (p === last && p.rev === lastRev) return null;
       last = p;
@@ -61,8 +137,8 @@ export function createPathView(): PathView {
       const moved = new Set<number>();
       const most = new Map<number, number>();
       const put = (k: number, v: number): void => {
-        if (Math.floor((v * STEPS) / 256) !== Math.floor((data[k]! * STEPS) / 256)) moved.add(k);
-        data[k] = v;
+        if (Math.floor((v * STEPS) / 256) !== Math.floor((data[k * CH]! * STEPS) / 256)) moved.add(k);
+        data[k * CH] = v;
         const t = Math.floor(Math.floor(k / PATH_N) / TILE) * GRID + Math.floor((k % PATH_N) / TILE);
         most.set(t, Math.max(most.get(t) ?? 0, v / 255));
       };
@@ -87,8 +163,9 @@ export function createPathView(): PathView {
       const j = Math.floor(fz);
       const u = fx - i;
       const v = fz - j;
-      const k = j * PATH_N + i;
-      return ((data[k]! * (1 - u) + data[k + 1]! * u) * (1 - v) + (data[k + PATH_N]! * (1 - u) + data[k + PATH_N + 1]! * u) * v) / 255;
+      const k = (j * PATH_N + i) * CH;
+      const row = PATH_N * CH;
+      return ((data[k]! * (1 - u) + data[k + CH]! * u) * (1 - v) + (data[k + row]! * (1 - u) + data[k + row + CH]! * u) * v) / 255;
     },
   };
   return view;

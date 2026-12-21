@@ -293,3 +293,8 @@ The owner asked for a review of "the models assigned to them with a new 5.6 both
 - **Not tested here:** neither model was run on a sample milestone at two levels. 9e is the first Sonnet one, and it shows whether the other three should follow.
 - **Instructions:** nothing added to make up for a model's habits, since Anthropic advises adding such lines only once the habit shows up. Fixed instead: rules that contradicted each other for Duet, skills Duet can't load, stale lists.
 - **Left for later:** the code map is about two thirds of `CLAUDE.md` and loads into every session. Anthropic advises keeping file layouts out of that file. Moving it to its own file waits for open branches to merge, since each adds rows.
+
+## 2026-12-21 · Nature look (Duet): worn paths and cobblestone
+- **Worn paths are look only** and kept out of the sim's state: they follow the villagers, so they can't change what a raid or a save hash does. 7c's "no automatic roads" stands: a worn path isn't a road and gives no speed.
+- **Cobblestone is a second list beside `roads`** (`cobbles`, always among them), so everything that asks "is this a road" (gates, lamps, forester, woods) works unchanged. 1 stone a tile and 1.6x are first picks (`ROAD` in `config.ts`).
+- **Stone runs out mid-drag:** it paves from the start of the drag as far as the stone goes, and says so, like walls.

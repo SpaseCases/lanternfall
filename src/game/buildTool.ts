@@ -9,7 +9,7 @@
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
 import * as THREE from 'three';
-import { BUILDINGS, LIGHT, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
@@ -22,8 +22,8 @@ import { buildGeometry } from '../render/props.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'cobble' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -45,6 +45,7 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   torch: { code: 'KeyK', label: 'K' },
   brazier: { code: 'KeyJ', label: 'J' },
   road: { code: 'KeyR', label: 'R' },
+  cobble: { code: 'KeyC', label: 'C' },
   demolish: { code: 'KeyX', label: 'X' },
 };
 /** 7c: the key that turns the ghost by 90°. */
@@ -55,9 +56,9 @@ export function toolForKey(code: string): Tool | null {
   return null;
 }
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble']);
 /** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower', 'lamp', 'torch', 'brazier']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'lamp', 'torch', 'brazier']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -175,6 +176,7 @@ export class BuildTool {
       const end = this.hover ?? this.dragStart;
       const line = { x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] };
       if (this.tool === 'road') this.queue({ t: 'road', ...line });
+      else if (this.tool === 'cobble') this.queue({ t: 'road', ...line, cobble: true });
       else this.queue({ t: 'wall', ...line, grade: this.tool === 'stonewall' ? 1 : 0 });
       this.dragStart = null;
     });
@@ -343,9 +345,12 @@ export class BuildTool {
       mesh.setMatrixAt(mesh.count, m);
       mesh.setColorAt(mesh.count++, col);
     };
-    if (this.tool === 'road') {
-      const plan = roadPlan(s, from[0], from[1], hover[0], hover[1]);
-      for (const [x, y] of plan) put('slab', x, y, 0, OK);
+    if (this.tool === 'road' || this.tool === 'cobble') {
+      const cobble = this.tool === 'cobble';
+      const plan = roadPlan(s, from[0], from[1], hover[0], hover[1], cobble);
+      // Cobblestone goes as far as the stone does.
+      const reach = cobble ? Math.floor(s.stone / ROAD.cobbleStone) : Infinity;
+      plan.forEach(([x, y], i) => put('slab', x, y, 0, i < reach ? OK : BAD));
       // Each wall the road crosses becomes a timber gate, paid for in wood.
       let wood = s.wood;
       let short = false;
@@ -357,6 +362,7 @@ export class BuildTool {
       }
       if (short) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the wall stays there`;
       else if (wood < s.wood) this.problem = `A gate in the wall costs ${BUILDINGS.gate.wood} wood`;
+      else if (plan.length > reach) this.problem = reach ? `Stone for ${reach} of ${plan.length} tiles` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile`;
       if (!plan.length && wood === s.wood) put('slab', hover[0], hover[1], 0, BAD);
       this.flushLines();
       return;

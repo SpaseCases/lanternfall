@@ -6,7 +6,7 @@ import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SOLDIER_SPEED, TI
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
-import { isRoad } from './roads.ts';
+import { COBBLE, roadMask } from './roads.ts';
 import { isOpenGate } from './walls.ts';
 import { deckUnder } from './walks.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -188,7 +188,8 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
 /** The one place a unit moves and attacks, whoever drives it. */
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
-  const speed = u.kind === 'villager' && isRoad(s, tileOf(u)) ? SPEED.villager * ROAD.villagerSpeed : SPEED[u.kind];
+  const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
+  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : SPEED[u.kind];
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);
