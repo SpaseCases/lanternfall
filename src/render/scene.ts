@@ -85,6 +85,11 @@ function freeAll(scene: THREE.Scene, objs: THREE.Object3D[]): void {
   }
 }
 
+/** 0 at full night, 1 at full day, by the hour (the sun's height eased); 7d: also used for the glow under always-daylight. */
+export function daylightAt(hour: number): number {
+  return THREE.MathUtils.smoothstep(Math.sin(((hour - 6) / 12) * Math.PI), -0.12, 0.22);
+}
+
 export function createWorld(canvas: HTMLCanvasElement): World {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -280,7 +285,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       tickWind(now);
       // Sun height: +1 at noon, -1 at midnight.
       const elev = Math.sin(((hour - 6) / 12) * Math.PI);
-      const day = THREE.MathUtils.smoothstep(elev, -0.12, 0.22);
+      const day = daylightAt(hour);
       const dusk = Math.max(0, 1 - Math.abs(elev) / 0.25);
       world.daylight = day;
       const ang = ((hour - 6) / 12) * Math.PI;

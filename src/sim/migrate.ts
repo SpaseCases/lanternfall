@@ -23,6 +23,15 @@ const STEPS: Record<number, Step> = {
     s.lightsOut = false;
     return s;
   },
+  /** 7d: squads' line width, march group and placed flag. */
+  13: (s) => {
+    for (const q of s.squads as Obj[]) {
+      q.cols = 0;
+      q.group = 0;
+      q.placed = false;
+    }
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

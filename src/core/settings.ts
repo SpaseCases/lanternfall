@@ -6,6 +6,7 @@
 
 import { readStored, writeStored } from './storage.ts';
 import { DEFAULT_QUALITY, isQuality, type Quality } from '../render/quality.ts';
+import { isScrollMode, type ScrollMode } from '../game/wheel.ts';
 
 export interface Settings {
   /** The frame-rate readout in the corner. */
@@ -16,12 +17,16 @@ export interface Settings {
   invertOrbit: boolean;
   /** Graphics quality (round 4): low, medium or high. */
   quality: Quality;
+  /** 7d: what two-finger scrolling / the wheel does: auto (pan once a trackpad shows itself), pan, or zoom. */
+  scrollMode: ScrollMode;
+  /** 7d: draw the day's light at every hour (night still counts in the game). */
+  alwaysDay: boolean;
 }
 
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: true, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY };
+  return { showFps: true, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false };
 }
 
 export function loadSettings(): Settings {
@@ -38,6 +43,8 @@ export function loadSettings(): Settings {
   if (typeof saved.cameraSpeed === 'number' && Number.isFinite(saved.cameraSpeed)) out.cameraSpeed = Math.min(3, Math.max(0.25, saved.cameraSpeed));
   if (typeof saved.invertOrbit === 'boolean') out.invertOrbit = saved.invertOrbit;
   if (isQuality(saved.quality)) out.quality = saved.quality;
+  if (isScrollMode(saved.scrollMode)) out.scrollMode = saved.scrollMode;
+  if (typeof saved.alwaysDay === 'boolean') out.alwaysDay = saved.alwaysDay;
   return out;
 }
 

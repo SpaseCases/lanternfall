@@ -14,6 +14,7 @@ import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territ
 import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
+import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
@@ -52,6 +53,11 @@ export interface HudHandlers {
   /** Round 4: the settings menu's graphics quality. */
   setQuality(q: Quality): void;
   quality(): Quality;
+  /** 7d: the controls and light settings (saved by the caller). */
+  scrollMode(): ScrollMode;
+  setScrollMode(m: ScrollMode): void;
+  alwaysDay(): boolean;
+  setAlwaysDay(on: boolean): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   setReserve(n: number): void;
   /** 7f: raise the main building a level. */
@@ -93,7 +99,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   seat.append(seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
-  div('help', left, 'WASD / arrows pan · right-drag or Q/E turn · wheel zoom · 1–9 0 T O B R X build · Esc put down · click a soldier to pick his squad · Space pause · - = speed');
+  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
   for (const r of RESOURCES) {
@@ -157,10 +163,42 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     medium: 'Less grass and fewer flowers than High.',
     high: 'Everything: full grass, flowers, ferns and the forest floor.',
   };
+  // 7d: controls and light.
+  div('settings-title', menu, 'Scrolling');
+  const sRow = div('settings-row', menu);
+  const sBtns = new Map<ScrollMode, HTMLButtonElement>();
+  const S_LABEL: Record<ScrollMode, string> = { auto: 'Auto', pan: 'Pans', zoom: 'Zooms' };
+  const S_TIP: Record<ScrollMode, string> = {
+    auto: 'A mouse wheel zooms; on a trackpad two fingers pan, once it pinches or scrolls sideways',
+    pan: 'Scrolling always pans the view (trackpad); pinch or Ctrl + wheel zooms',
+    zoom: 'Scrolling always zooms (mouse wheel)',
+  };
+  for (const m of SCROLL_MODES) {
+    const b = document.createElement('button');
+    b.textContent = S_LABEL[m];
+    b.title = S_TIP[m];
+    b.addEventListener('click', () => {
+      h.setScrollMode(m);
+      showQuality();
+    });
+    sRow.appendChild(b);
+    sBtns.set(m, b);
+  }
+  const dayRow = div('settings-row', menu);
+  const day = document.createElement('button');
+  day.title = 'Show daylight at every hour. Night still counts: raiders are harder to see, so towers and archers need light. The clock still shows the moon.';
+  day.addEventListener('click', () => {
+    h.setAlwaysDay(!h.alwaysDay());
+    showQuality();
+  });
+  dayRow.appendChild(day);
   const showQuality = (): void => {
     const cur = h.quality();
     for (const [q, b] of qBtns) b.classList.toggle('on', q === cur);
     qNote.textContent = Q_NOTE[cur];
+    for (const [m, b] of sBtns) b.classList.toggle('on', m === h.scrollMode());
+    day.textContent = h.alwaysDay() ? 'Always daylight: on' : 'Always daylight: off';
+    day.classList.toggle('on', h.alwaysDay());
   };
   gear.addEventListener('click', () => {
     menu.hidden = !menu.hidden;
