@@ -46,6 +46,24 @@ const BODY = `
   // Lit blades lean yellow, the ones in shade blue-green.
   vec3 blades = 1.0 + (patches + s * 0.34) * vec3(1.12, 0.95, 0.8);
   diffuseColor.rgb *= mix(vec3(1.0 + grit + patches * 0.4), blades, grassy);
+  // Bare mountainsides: ledges and cracks. How steep the face is comes from the surface itself.
+  vec3 fn = normalize(cross(dFdx(vTurf), dFdy(vTurf)));
+  float crag = (1.0 - grassy) * smoothstep(0.12, 0.3, 1.0 - abs(fn.y));
+  if (crag > 0.01) {
+    vec2 side = vec2(-fn.z, fn.x) / max(0.05, length(fn.xz));
+    float along = dot(vTurf.xz, side);
+    float up = vTurf.y + (turfNoise(vTurf.xz * 0.11) - 0.5) * 7.0;
+    vec2 r1 = vec2(along * 0.10, up * 0.34);
+    vec2 r2 = vec2(along * 0.33 + 40.0, up * 0.95);
+    vec2 r3 = vec2(along * 1.1 + 90.0, up * 2.6);
+    // Ledges: a lit top edge over a dark undercut. Cracks: thin dark lines running down the face.
+    float l1 = turfNoise(r1) - turfNoise(r1 + vec2(0.0, 0.45));
+    float l2 = (turfNoise(r2) - turfNoise(r2 + vec2(0.0, 0.45))) * grainFade(vec3(r2, 0.0) * 0.5);
+    float l3 = (turfNoise(r3) - turfNoise(r3 + vec2(0.0, 0.5))) * grainFade(vec3(r3, 0.0) * 0.5);
+    float cr = abs(turfNoise(vec2(along * 0.21 + 7.0, vTurf.y * 0.055)) - 0.5) * 2.0;
+    float crack = (1.0 - smoothstep(0.0, 0.16, cr)) * 0.3;
+    diffuseColor.rgb *= 1.0 + crag * (l1 * 0.75 + l2 * 0.55 + l3 * 0.4 - crack);
+  }
 }`;
 
 /** Adds the ground's fine detail to a material (its map or vertex colours carry grassiness in alpha). */

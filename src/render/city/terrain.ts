@@ -11,9 +11,9 @@
 import * as THREE from 'three';
 import { turf } from './turf.ts';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
-import { edgeDistance, edgeMountain, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
+import { currentValley, edgeDistance, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
 
-export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
+export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
 
 const SPAN = GRID * TILE;
 
@@ -33,7 +33,16 @@ const FOREST_FLOOR: Record<Season, number> = { spring: 0x45502f, summer: 0x444d2
 export const SNOW_LINE: Record<Season, number> = { spring: 42, summer: 52, autumn: 47, winter: 24 };
 const SNOW: RGB = [0.93, 0.95, 0.96];
 /** Bare rock and scree on steep slopes and high ridges. */
-const ROCK: Record<Season, number> = { spring: 0x7a7468, summer: 0x7f7869, autumn: 0x786f63, winter: 0xb8bcbd };
+const ROCK: Record<Season, number> = { spring: 0x7a7870, summer: 0x807c72, autumn: 0x79746b, winter: 0xb8bcbd };
+
+/** Loose stone on the mountains' lower slopes (shared with ground.ts). */
+export const SCREE: Record<Season, number> = { spring: 0x8c8676, summer: 0x918a77, autumn: 0x8a8170, winter: 0xb4b7b6 };
+
+/** Nature look: how bare a mountainside is at height h (m) and slope (rise over run), 0 pasture and woods .. 1 rock: a ragged treeline, lower where it is steep. One rule for the valley's mountains and the range round it. */
+export function mountainBare(x: number, z: number, h: number, sl: number): number {
+  const n = (valueNoise(x / 34, z / 34, 243) - 0.5) * 22 + (valueNoise(x / 9, z / 9, 245) - 0.5) * 12;
+  return smooth(27, 41, h + n + 12 * smooth(0.55, 1.1, sl));
+}
 
 /** Ground colour (sRGB 0..1) for a terrain vertex; returns how much of it is grass (for turf.ts). */
 export function terrainColour(x: number, z: number, h: number, slope: number, season: Season, out: RGB): number {
@@ -45,8 +54,23 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
   const wForest = forestDensity(x, z);
   // Rock shows on steep faces and on the ridge crests.
   // 6d fix: and on the far side of a mountain standing on the valley's edge (no grassy back).
-  const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7 + rockiness(x, z) * 0.55 + smooth(3, 18, edgeMountain(x, z)) * 0.85);
+  // Nature look: the range's treeline stands higher than on the valley's own mountains (it is taller).
+  const sl = Math.sqrt(Math.max(0, 1 / ((1 - slope) * (1 - slope)) - 1));
+  const lift = 18 * smooth(0, 60, edgeDistance(x, z));
+  const wRock = Math.min(1, mountainBare(x, z, h - lift, sl) * 0.95 + smooth(0.75, 1.15, sl) * 0.5 + rockiness(x, z) * 0.55);
   const k = 0.93 + valueNoise(x / 6, z / 6, 229) * 0.12;
+  // Nature look: the back of a mountain on the valley's edge is the same broken scree as its front (ground.ts), fading out with it.
+  const land = currentValley();
+  const d = edgeDistance(x, z);
+  let wScree = 0;
+  if (land && d < 60) {
+    const t = (v: number): number => Math.max(0, Math.min(land.w - 1, Math.floor(v / TILE)));
+    const n1 = valueNoise(x / 5, z / 5, 63);
+    const n2 = valueNoise(x / 17, z / 17, 65);
+    const mtn = land.mountain[t(z) * land.w + t(x)]! * (1 - smooth(0, 45, d));
+    wScree = Math.min(1, smooth(0.2, 0.55, mtn + (n1 - 0.5) * 0.3) * (0.3 + 0.7 * smooth(0.42, 0.7, n1 * 0.55 + n2 * 0.45))) * (1 - wRock) * 0.8;
+  }
+  const scree = hex(SCREE[season]);
   // 6d: snow above the season's line (as on the valley's own mountains), thin on cliffs.
   // 7e: on the ring of peaks past the edge, snow only on its tops (else the whole ring is a white wall).
   const line = (edgeDistance(x, z) > 0 && ringHeight(x, z, edgeDistance(x, z)) > 0 ? Math.max(SNOW_LINE[season], ringSnowLine(x, z)) : SNOW_LINE[season]) + (valueNoise(x / 40, z / 40, 231) - 0.5) * 12;
@@ -54,11 +78,12 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
   for (let i = 0; i < 3; i++) {
     let c = g[i]! + (dry[i]! - g[i]!) * wDry;
     c += (floor[i]! - c) * wForest * 0.85;
+    c += (scree[i]! * 0.85 - c) * wScree;
     c += (rock[i]! - c) * wRock;
     c += (SNOW[i]! - c) * wSnow;
     out[i] = c * k;
   }
-  return (1 - wRock) * (1 - wSnow) * (1 - wForest * 0.4) * (season === 'winter' ? 0.45 : 1);
+  return (1 - wRock) * (1 - wScree) * (1 - wSnow) * (1 - wForest * 0.4) * (season === 'winter' ? 0.45 : 1);
 }
 
 // ---------- the mesh ----------
@@ -70,7 +95,7 @@ function axisLines(): number[] {
   const out: number[] = [];
   let d = 0;
   while (d < TERRAIN_REACH) {
-    d += 3 + d * 0.06;
+    d += 3 + d * 0.04;
     out.push(Math.min(d, TERRAIN_REACH));
   }
   return [...out.map((o) => -o).reverse(), ...inside, ...out.map((o) => SPAN + o)];
@@ -79,6 +104,20 @@ function axisLines(): number[] {
 export interface Terrain {
   mesh: THREE.Mesh;
   setSeason(season: Season): void;
+}
+
+/** The valley floor and the land round it are two meshes: along their seam both take the land's own normals, so no line of light shows there. */
+export function seamNormals(geo: THREE.BufferGeometry): void {
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const v = new THREE.Vector3();
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k);
+    const z = pos.getZ(k);
+    if (x < 0 || z < 0 || x > SPAN || z > SPAN || (x > 0 && z > 0 && x < SPAN && z < SPAN)) continue;
+    v.set(terrainHeight(x - TILE, z) - terrainHeight(x + TILE, z), 2 * TILE, terrainHeight(x, z - TILE) - terrainHeight(x, z + TILE)).normalize();
+    nor.setXYZ(k, v.x, v.y, v.z);
+  }
 }
 
 /** One displaced grid around the valley (no quads over the valley itself, which the floor covers). */
@@ -118,6 +157,7 @@ export function createTerrain(): Terrain {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  seamNormals(geo);
   const nor = geo.getAttribute('normal');
   for (let k = 0; k < n * n; k++) slope[k] = 1 - nor.getY(k);
   geo.computeBoundingSphere();

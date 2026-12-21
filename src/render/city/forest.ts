@@ -25,7 +25,7 @@ import {
 import { grain, type Grain } from './grain.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
-import { edgeDistance, forestDensity, rockiness, terrainHeight, valueNoise } from './terrain.ts';
+import { edgeDistance, forestDensity, mountainBare, rockiness, smooth, terrainHeight, valueNoise } from './terrain.ts';
 
 /** 7e: drawn tree sizes: every tree this much bigger than the sim's size; giants this much (one in about 15 overall). */
 export const TREE_GROW = 1.25;
@@ -43,7 +43,9 @@ const SPAN = GRID * TILE;
 const NEAR_REACH = 55;
 const FAR_REACH = 220;
 const NEAR_TREES = 700;
-const FAR_TREES = 1300;
+const FAR_TREES = 2400;
+/** Nature look: conifers on the lower flanks of the valley's mountains, where nobody walks or builds (render only). */
+const MOUNTAIN_TREES = 800;
 const BUSHES = 700;
 /** Inside the valley (round 2): at most this many trees, bushes and boulders. */
 /** The sim's tree nodes are these placements (src/sim/nodes.ts, same hashes): draw every one. */
@@ -240,7 +242,7 @@ export function createForest(scene: THREE.Scene): Forest {
   const barkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'bark');
   const birchBarkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'birch');
   const saplingMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.03);
-  const near = NEAR_TREES + VALLEY_TREES + PLANTED;
+  const near = NEAR_TREES + VALLEY_TREES + MOUNTAIN_TREES + PLANTED;
   // [parts, material, cap, casts shadow, voxel size]
   const kinds: [() => Part[], THREE.Material, number, boolean, number][] = [
     [pineCrown, pineMat, near, true, 0.3], // 0
@@ -502,6 +504,23 @@ export function createForest(scene: THREE.Scene): Forest {
     const lt = lodTree(i, x, z, s, 708, sp);
     items.push({ parts: PARTS[sp], matrix: lt.near, tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i, lod: lt });
     valleyTrees++;
+  }
+  // Nature look: the woods climb the mountains to the ragged treeline that the rock starts at. Well
+  // inside the cores only, so what the player can reach and cut is still exactly the sim's trees.
+  for (let i = 0, n = 0; valley && n < MOUNTAIN_TREES && i < 60000; i++) {
+    const [x, z] = inValley(i, 1901);
+    if (!(valley.flags[tileOfMetres(z) * GRID + tileOfMetres(x)]! & CORE)) continue;
+    const under = tilesUnder(x, z, 4.5);
+    if (!under.every((t) => valley.flags[t]! & CORE)) continue;
+    const h = terrainHeight(x, z);
+    const sl = Math.hypot(terrainHeight(x + 2, z) - terrainHeight(x - 2, z), terrainHeight(x, z + 2) - terrainHeight(x, z - 2)) / 4;
+    const stand = valueNoise(x / 26, z / 26, 247);
+    if (hash2(i, 1903) > (1 - mountainBare(x, z, h + 4, sl)) * (0.05 + 0.95 * smooth(0.42, 0.62, stand))) continue;
+    const s = (0.55 + hash2(i, 1904) * 0.5) * (1.1 - 0.4 * smooth(14, 36, h));
+    const sp: Species = hash2(i, 1906) < 0.62 ? 'spruce' : hash2(i, 1906) < 0.97 ? 'pine' : 'snag';
+    const lt = lodTree(i, x, z, s, 1905, sp);
+    items.push({ parts: PARTS[sp], matrix: lt.near, tiles: under, block: [], lod: lt });
+    n++;
   }
   for (let i = 0, n = 0; n < VALLEY_BUSHES && i < VALLEY_BUSHES * 30; i++) {
     const [x, z] = inValley(i, 801);

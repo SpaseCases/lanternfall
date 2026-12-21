@@ -355,7 +355,7 @@ export function grassBlades(n: number, h: number, spread: number, seg: number, s
   return out.part(LEAF, [cone(0, 0, 0, spread + 0.06, h * 0.8, shade(LEAF, 0.9), 4)]);
 }
 
-/** Wildflowers: open heads on thin stems ([x, z, height, size]); white for the season's tint, darker in the middle. */
+/** Wildflowers: open heads on thin stems ([x, z, height, size]); white for the season's tint, darker in the middle; the stems pure green, which ground.ts swaps for the stem colour untinted. */
 export function blossoms(heads: readonly (readonly [number, number, number, number])[]): Part {
   const out = new Soup();
   heads.forEach(([x, z, h, s], j) => {
@@ -370,7 +370,7 @@ export function blossoms(heads: readonly (readonly [number, number, number, numb
       out.tri(rim(i + 1), rim(i), mid, i % 2 ? 0xffffff : 0xe6e6e6);
       out.tri(rim(i), rim(i + 1), lo, 0xd0d0d0);
     }
-    out.tri([x - 0.008, 0, z], [x + 0.008, 0, z], lo, 0x384030);
+    out.tri([x - 0.008, 0, z], [x + 0.008, 0, z], lo, 0x00ff00);
   });
   return out.part(0xffffff, heads.map(([x, z, h, s]) => blob(x, h - s / 2, z, s, s * 0.7, s, 0xffffff, 0)));
 }

@@ -21,7 +21,7 @@ import { roadMask } from '../../sim/roads.ts';
 import { CORE, CREEK, FORD, WATER } from '../../sim/landgen.ts';
 import { valleyFor } from '../../sim/valley.ts';
 import { currentValley } from '../../sim/land.ts';
-import { edgeDistance, forestDensity, landSurface, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, SNOW_LINE, terrainHeight, valueNoise } from './terrain.ts';
+import { edgeDistance, forestDensity, landSurface, meadowDry, mountainBare, rockiness, SCREE, SEASON_DRY, SEASON_GRASS, SNOW_LINE, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
 const N = GRID * TEX;
@@ -46,6 +46,10 @@ const TURFS = 4000;
 const TURF_UP = 14;
 /** Blade colours are a little under white: this brings them back to the ground's own brightness. */
 const BLADE = 1.3;
+/** Flower stems. */
+const STEM = 0x71904a;
+/** Dead stalks standing out of the snow. */
+const DEAD_GRASS = 0x9a8a64;
 /** Wildflower colours by season ([colour, weight]); autumn has a few late ones, winter none. */
 const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
   spring: [[0xf2e8d8, 3], [0xe8c94a, 3], [0xb7a6e0, 2], [0xe7a3b8, 2]],
@@ -56,8 +60,7 @@ const FLOWER_C: Record<Season, readonly (readonly [number, number])[]> = {
 const FLOWER_SHARE: Record<Season, number> = { spring: 0.5, summer: 0.55, autumn: 0.12, winter: 0 };
 const ROCKS = 210;
 /** 6d: the land's ground (sRGB): mountain rock by season, the river bed under the water, wet mud and dry sand on the banks, ford gravel. */
-const ROCK_C: Record<Season, number> = { spring: 0x76716a, summer: 0x7b7568, autumn: 0x746c62, winter: 0x8f9192 };
-const SCREE_C: Record<Season, number> = { spring: 0x8c8676, summer: 0x918a77, autumn: 0x8a8170, winter: 0xb4b7b6 };
+const ROCK_C: Record<Season, number> = { spring: 0x7a7870, summer: 0x807c72, autumn: 0x79746b, winter: 0x8f9192 };
 const SNOW_C = 0xeef2f5;
 const BED_C = 0x4b4a36;
 const MUD_C: Record<Season, number> = { spring: 0x5f5540, summer: 0x6a5d44, autumn: 0x5c4f3a, winter: 0x8a8580 };
@@ -186,6 +189,17 @@ export function createGround(scene: THREE.Scene): Ground {
   tuftMat.depthWrite = false;
   tufts.renderOrder = 1;
   const flowerMat = sheet(sway(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07));
+  {
+    // The season's colour tints the petals only: stems are marked pure green in the model (`blossoms`) and keep their own.
+    const before = flowerMat.onBeforeCompile;
+    const key = flowerMat.customProgramCacheKey.bind(flowerMat);
+    flowerMat.onBeforeCompile = (shader, renderer) => {
+      before.call(flowerMat, shader, renderer);
+      const g = dryC.setHex(STEM);
+      shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\nif (color.r < 0.02 && color.g > 0.9) vColor.rgb = vec3(${g.r.toFixed(4)}, ${g.g.toFixed(4)}, ${g.b.toFixed(4)});`);
+    };
+    flowerMat.customProgramCacheKey = () => `${key()}|stems`;
+  }
   flowerMat.depthWrite = false;
   const flowers = new THREE.InstancedMesh(upright(flower(), 'smooth'), flowerMat, FLOWERS);
   flowers.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(FLOWERS * 3), 3);
@@ -374,7 +388,6 @@ export function createGround(scene: THREE.Scene): Ground {
         // the dark bed under the water. (The fog of war is drawn by src/render/veil.ts.)
         if (land) {
           const lt = (y >> 2) * GRID + (x >> 2);
-          const f = land.flags[lt]!;
           const h = texH[i]!;
           const sl = tileSlope[lt]!;
           const mtn = land.mountain[lt]!;
@@ -423,10 +436,16 @@ export function createGround(scene: THREE.Scene): Ground {
               grassy *= (1 - mud) * (1 - sand * 0.7);
             }
             const n1 = valueNoise(wx / 5, wz / 5, 63);
-            const wRock = Math.min(1, Math.max(smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25), smoothB(0.45, 0.75, mtn) * 0.85, f & CORE ? 0.9 : 0));
-            const wScree = Math.min(1, smoothB(0.12, 0.4, mtn + (n1 - 0.5) * 0.15) * (1 - wRock));
+            // Nature look: bare rock above a ragged treeline and on the steepest faces; below it the
+            // mountain is rough pasture broken by scree, so it grows out of the land instead of
+            // standing on it in a hard brown outline. Its feet stay stony: that's where building stops.
+            const n2 = valueNoise(wx / 17, wz / 17, 65);
+            const inM = smoothB(0.2, 0.55, mtn + (n1 - 0.5) * 0.3);
+            const bare = mountainBare(wx, wz, h, sl);
+            const wRock = Math.min(1, Math.max(smoothB(0.62, 1.0, sl + (n1 - 0.5) * 0.5) * (0.35 + 0.65 * bare), inM * bare, (1 - inM) * smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25)));
+            const wScree = Math.min(1, inM * (0.3 + 0.7 * smoothB(0.42, 0.7, n1 * 0.55 + n2 * 0.45))) * (1 - wRock);
             if (wScree > 0) {
-              const c = SCREE_C[season];
+              const c = SCREE[season];
               const kk = 0.82 + (grit[i]! - 0.85) * 2;
               r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
               gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
@@ -437,9 +456,9 @@ export function createGround(scene: THREE.Scene): Ground {
               const c = ROCK_C[season];
               // Strata: bands across the face, broken up by noise. The steepest rock is paler: a shaded cliff
               // only gets the sky's fill light and read near-black at eye level (6d QA).
-              const band = 0.9 + 0.035 * Math.sin(h * 1.3 + valueNoise(wx / 7, wz / 7, 67) * 9) + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.9;
+              const band = 0.93 + (n2 - 0.5) * 0.16 + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.5;
               // (Side session: × 0.25, was 0.6: on the Sawtooth faces 0.6 bleached whole peaks near white.)
-              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.25);
+              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.2);
               r += (((c >> 16) & 255) * kk - r) * wRock;
               gch += (((c >> 8) & 255) * kk - gch) * wRock;
               b += ((c & 255) * kk - b) * wRock;
@@ -448,7 +467,7 @@ export function createGround(scene: THREE.Scene): Ground {
             const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 12;
             // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
             // noise, so it breaks into couloirs and patches), more of it lower down in winter.
-            const ledge = 1 - smoothB(1.6, 3.6, sl + (valueNoise(wx / 3, wz / 3, 73) - 0.5) * 2.4);
+            const ledge = 1 - smoothB(0.75, 1.35, sl + (valueNoise(wx / 4, wz / 4, 73) - 0.5) * 1.1) * (season === 'winter' ? 0.75 : 1);
             const wSnow = smoothB(line, line + 6, h) * ledge * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
             if (wSnow > 0) {
               const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
@@ -626,9 +645,13 @@ export function createGround(scene: THREE.Scene): Ground {
       if (paintSolid[t]) continue;
       const o = ((N - 1 - Math.floor((z / TILE) * TEX)) * N + Math.floor((x / TILE) * TEX)) * 4;
       if (data[o + 3]! < 60 + hash2(i, 83) * 150 * (paintSeason === 'winter' ? 0.6 : 1)) continue;
+      // Winter: only a few dead stalks stand out of the snow.
+      const winter = paintSeason === 'winter';
+      if (winter && hash2(i, 88) < 0.6) continue;
       const k = 0.82 + hash2(i, 84) * 0.4;
       const lean = (hash2(i, 85) - 0.5) * 0.12;
       tuftC.setRGB(Math.min(1, (data[o]! / 255) * k * (1 + lean)), Math.min(1, (data[o + 1]! / 255) * k), Math.min(1, (data[o + 2]! / 255) * k * (1 - lean)), THREE.SRGBColorSpace).multiplyScalar(BLADE);
+      if (winter) tuftC.lerp(dryC.setHex(DEAD_GRASS), 0.35 + hash2(i, 89) * 0.45);
       out.push(x, terrainHeight(x, z), z, hash2(i, 86) * Math.PI * 2, 0.7 + hash2(i, 87) * 0.75, tuftC.r, tuftC.g, tuftC.b);
     }
     if (turfCells.size > 4000) turfCells.clear();
@@ -639,7 +662,11 @@ export function createGround(scene: THREE.Scene): Ground {
   const placeTurf = (force: boolean): void => {
     const on = eye.up < TURF_UP && quality.grass > 0;
     turfs.visible = on;
-    if (!on) return;
+    if (!on) {
+      // Placed afresh when the eye comes back down: a repaint (a new season) may have passed it by.
+      eye.cx = -1e9;
+      return;
+    }
     const cx0 = Math.round(eye.x / TURF_CELL);
     const cz0 = Math.round(eye.z / TURF_CELL);
     if (!force && cx0 === eye.cx && cz0 === eye.cz) return;

@@ -12,7 +12,7 @@ import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
 import { turf } from './city/turf.ts';
 import { createForest } from './city/forest.ts';
-import { createTerrain, resetGroundTable, splitAD, terrainHeight } from './city/terrain.ts';
+import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { veilScene } from './veil.ts';
@@ -336,8 +336,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         camera.updateProjectionMatrix();
       }
       skyDome.scale.setScalar(far * 0.85);
-      // Haze thins as the camera pulls back, so the whole valley still reads (0.0021 at the default 70 m).
-      (scene.fog as THREE.FogExp2).density = 0.6 / (Math.max(dist, 5) + 220);
+      // Haze thins as the camera pulls back, so the whole valley still reads (0.00125 at the default 70 m and at eye level).
+      // Nature look: clearer than before (0.6), so the range shows its woods and rock and isn't a flat pale wall.
+      (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220));
       const half = Math.min(260, Math.max(80, dist * 0.8));
       if (half !== shadowHalf) {
         shadowHalf = half;
@@ -471,6 +472,7 @@ function valleyFloorGeometry(): THREE.BufferGeometry {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
+  seamNormals(geo);
   geo.computeBoundingSphere();
   return geo;
 }

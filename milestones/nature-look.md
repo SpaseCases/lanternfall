@@ -14,5 +14,14 @@ Triangles, all passes, seed 1, summer (before, after): High: meadow 3.76M, 3.37M
 **Not measured:** fps on a MacBook (no real GPU here). PC check: birch wood and meadow on Medium and High at 4x slowdown; the wind on the new leaves.
 **Known:** right under a giant conifer its lowest bough still looks large and plain.
 
-## Stage 2: mountains
+## Stage 2: mountains (built, waiting for his okay on the pictures)
+Owner: "The mountain is way too steep and the multiple mountains like the first ring and the ones behind it are weird."
+- **Valley mountains** (`mountainLift` in `landgen.ts`, `mtnClimb`, `mtnTop`, `mtnSteep` in `config.ts`): typical slope 45° → 35°, steepest tenth 68° → 45°, peaks 70 to 123 m → 38 to 61 m (seeds 1 to 8).
+- **Nothing the sim reads moved:** creeks are still planned on the old shape (`planLift`), so flags, regions, rivers, creeks and trees are the same tile for tile, and `headless-raid` gives the same hashes. No save change.
+- **The ring is one range** (`ringHeight` in `land.ts`): wooded foothills steepen to a crest about 215 m out (was 140), and behind it the land only falls. `rim-check` passes on seeds 1 to 8 and from the overhead camera.
+- **Paint:** one treeline rule, `mountainBare` in `terrain.ts`, for both; ledges and cracks in `turf.ts`; scree and up to 800 render-only conifers inside the unbuildable cores; 2,400 far trees (was 1,300).
+- **Seam:** the valley floor and the land round it share normals and scree where they meet (`seamNormals`), so no straight line shows at the map's edge.
+- **Haze** is thinner (`scene.ts`), so the range shows its woods and rock from the keep.
+- **Leftovers of stage 1:** flower stems are green (marked in `blossoms`, coloured in the flower shader). Winter blades are few and straw-coloured; they also kept the last season's colour after an overhead season change, because the blades weren't placed again when the camera came down.
+
 ## Stage 3: water

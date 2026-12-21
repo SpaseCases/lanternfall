@@ -199,11 +199,12 @@ export const LAND = {
   core: 0.6,
   foot: 0.15,
   peak: 58,
-  /** 6d fix (owner: "slope up then slope down", no "giant grassy back"; then "dramatic, like the idaho sawtooths"): after the flags, a mountain's height is redrawn from the distance inside it: foothills climbing `mtnSlope` m per tile, then from about `treeline` tiles in a steep climb of up to `mtnClimb` m per tile into serrated peaks, soft-capped toward `mtnTop` m; the grid's edge counts as a foot `ridgeEdge` tiles out. `peak` still sets the mask's lift, which decides cores, steep ground and regions. */
+  /** 6d fix (owner: "slope up then slope down", no "giant grassy back"; then "dramatic, like the idaho sawtooths"): after the flags, a mountain's height is redrawn from the distance inside it: foothills climbing `mtnSlope` m per tile, then from about `treeline` tiles in a further climb of about `mtnClimb` m per tile, soft-capped toward `mtnTop` m; nature look (owner: "way too steep"): no face much over `mtnSteep` m per tile (it had 6 and more); the grid's edge counts as a foot `ridgeEdge` tiles out. `peak` still sets the mask's lift, which decides cores, steep ground and regions. */
   mtnSlope: 1.0,
   treeline: 9,
-  mtnClimb: 3.2,
-  mtnTop: 150,
+  mtnClimb: 1.1,
+  mtnTop: 110,
+  mtnSteep: 1.8,
   ridgeEdge: 6,
   steep: 0.6,
   /** 7e (owner: "small hills ... shifting levels"): rolling ground up to `hillAmp` m, terraced into ledges `hillStep` m apart whose banks take `hillBank` of each step; none within `hillFrom` tiles of the keep (the vale stays gentle), full strength from `hillFull`. */

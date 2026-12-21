@@ -402,29 +402,28 @@ function surfaceAt(s: Surface, x: number, z: number): number {
 
 /** 6d fix: edge height (m) up to which the land past the edge fades slowly; above it is mountain, which falls away fast. */
 const EDGE_LOW = 6;
-/** The mountain left at `d` m past an edge `edgeH` high: down its far side over 20 m + 1.1 m per m of height. */
+/** The mountain left at `d` m past an edge `edgeH` high: down its far side over 20 m + 2.4 m per m of height. */
 function edgeMountainOf(edgeH: number, d: number): number {
   const high = Math.max(0, edgeH - EDGE_LOW);
-  return high > 0 ? high * (1 - smooth(0, 20 + 1.1 * high, d)) : 0;
+  return high > 0 ? high * (1 - smooth(0, 20 + 2.4 * high, d)) : 0;
 }
 /**
- * 7e (owner: "I don't like how it's flat for miles, contain it"): a ring of peaks round the
- * valley. Past the edge the ground climbs to a crest about RING_CREST m out (it wanders; 230 m
- * at first, pulled in to 120 at the owner's word "Pull", then 140 when the owner found them "a
- * little too tall and dramatic"): a ridge 55–85 m high (was 90–140) with rounded tops up to
- * RING_PEAK m more along it (was 80, sharp), forested up its shoulders, then sinks only a little and
- * stays high to the end of the terrain, so no spot in the valley sees open land beyond. Where a
- * river leaves the valley it runs out through a gorge that bends away and closes behind the crest,
- * so even down the gorge the view ends on a mountain side.
+ * 7e (owner: "I don't like how it's flat for miles, contain it"): mountains all round the valley.
+ * Nature look (owner: "way too steep and the multiple mountains like the first ring and the ones
+ * behind it are weird"): one range, not a ring with a second one behind it. From the valley's edge
+ * wooded foothills climb slowly, then steeper, to a crest about RING_CREST m out (it wanders;
+ * 140 m before, and as high, so twice as steep), and spurs with gullies between them run down from
+ * it. Its summits and saddles are read at the crest straight out from each point (`outAt`), and the
+ * far side only falls away, so nothing behind can ever stand up over the skyline. Where a river
+ * leaves the valley it runs out through a gorge that bends away and closes before the crest.
  */
-const RING_CREST = 140;
-const RING_LOW = 55;
-const RING_HIGH = 85;
-const RING_PEAK = 30;
-/** The lower part of the ring (m) keeps its woods; above it is bare rock (edgeMountain). */
-const RING_WOODS = 72;
-/** How much higher than the near ridge the far range behind it stands (× the ridge). */
-const FAR_RANGE = 0.35;
+const RING_CREST = 215;
+/** The crest's height (m): saddles about RING_LOW, broad heights up to RING_HIGH, summits up to RING_PEAK more. */
+const RING_LOW = 86;
+const RING_HIGH = 106;
+const RING_PEAK = 32;
+/** The lower part of the range (m) keeps its woods; above it is bare rock (edgeMountain). */
+const RING_WOODS = 58;
 export interface Gorge {
   ex: number;
   ez: number;
@@ -500,48 +499,61 @@ function passAt(v: Valley, x: number, z: number, cd: number): { cut: number; rub
   for (const p of ringPasses(v)) {
     const along = (x - p.ex) * p.nx + (z - p.ez) * p.nz;
     if (along < -10) continue;
-    const across = Math.abs((x - p.ex) * -p.nz + (z - p.ez) * p.nx);
-    const half = 34 + 0.08 * along;
-    const width = 1 - smooth(half, half + 55, across);
-    if (width <= 0) continue;
-    // Deep at the crest, closing again past it, so the view through ends on a mountain side.
-    const c = 0.75 * width * smooth(-10, 50, along) * (1 - smooth(cd + 30, cd + 150, along));
-    cut = Math.max(cut, c);
-    // The rockfall: a heap of broken rock across the saddle, highest just behind the crest.
-    const heap = 1 - smooth(18, 42, Math.abs(along - cd - 6));
+    const across = Math.abs((x - p.ex) * -p.nz + (z - p.ez) * p.nx + (valueNoise(along / 70, p.ex + p.ez, 4523) - 0.5) * 36 * smooth(0, 60, along));
+    // A saddle between two shoulders: a narrow floor, then sides that lean back to the range.
+    const k = Math.max(0, 1 - across / (95 + 0.12 * along));
+    if (k <= 0) continue;
+    const width = k * k * (3 - 2 * k);
+    cut = Math.max(cut, 0.42 * width * smooth(-10, 50, along) * (1 - 0.6 * smooth(cd + 40, cd + 140, along)));
+    // The rockfall: a heap of broken rock across the saddle, on the way up to the crest.
+    const heap = 1 - smooth(14, 40, Math.abs(along - cd * 0.72));
     const lumps = 0.6 + 0.4 * eroded(x * 1.7, z * 1.7, 18, 3, 4521);
-    rubble = Math.max(rubble, 20 * width * width * heap * lumps);
+    rubble = Math.max(rubble, 13 * width * width * heap * lumps);
   }
   return { cut, rubble };
 }
-/** How far past the edge the ring's crest stands at x, z (m): it wanders ±25 m. */
+const outQ: [number, number] = [0, 0];
+/** The point `r` m straight out from the valley's edge through x, z (which stands `d` m out). */
+function outAt(x: number, z: number, d: number, r: number): [number, number] {
+  const px = Math.min(SPAN, Math.max(0, x));
+  const pz = Math.min(SPAN, Math.max(0, z));
+  const k = d > 0.001 ? r / d : 0;
+  outQ[0] = px + (x - px) * k;
+  outQ[1] = pz + (z - pz) * k;
+  return outQ;
+}
+/** How far past the edge the range's crest stands at x, z (m): it wanders ±25 m. */
 export function crestAt(x: number, z: number): number {
-  return RING_CREST + (valueNoise(x / 260, z / 260, 4401) - 0.5) * 50;
+  const [qx, qz] = outAt(x, z, edgeDistance(x, z), RING_CREST);
+  return RING_CREST + (valueNoise(qx / 190, qz / 190, 4401) - 0.5) * 50;
 }
-/** The ring's ridge height (m) at x, z, before its peaks: the snow starts a little under it. */
-function ringRidge(x: number, z: number): number {
-  return RING_LOW + (RING_HIGH - RING_LOW) * valueNoise(x / 210, z / 210, 4403);
-}
-/** Where the snow starts on the ring at x, z (m). */
+/** Where the snow starts on the range at x, z (m): only its summits keep any in summer. */
 export function ringSnowLine(x: number, z: number): number {
-  return ringRidge(x, z) * (1 + FAR_RANGE) + 45;
+  return 100 + (valueNoise(x / 55, z / 55, 4411) - 0.5) * 14;
 }
-/** The ring's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
+/** The range's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
 export function ringHeight(x: number, z: number, d: number): number {
   if (!valley || d <= 0) return 0;
-  // The crest's distance and height wander slowly round the valley; rounded tops along the ridge.
   const cd = crestAt(x, z);
-  // Past the crest: a shallow dip, then a farther, higher range (hazed by distance) that tops out
-  // near the end of the drawn land and falls away behind, so every view ends on a ridge line.
-  const rise = d < cd ? smooth(0, cd, d) : 0.82 + FAR_RANGE * smooth(cd + 70, TERRAIN_REACH - 70, d) - 0.9 * smooth(TERRAIN_REACH - 50, TERRAIN_REACH + 10, d);
-  // Round-topped (1 - t², not 1 - |t|): shoulders, not knife edges.
-  const t1 = 2 * valueNoise(x / 95, z / 95, 4405) - 1;
-  const t2 = 2 * valueNoise(x / 38, z / 38, 4407) - 1;
-  const r1 = 1 - t1 * t1;
-  const r2 = 1 - t2 * t2;
-  const peaks = RING_PEAK * (r1 * r1 * 0.8 + r2 * 0.2);
-  const knobs = (eroded(x + 97, z - 41, 55, 4, 4409) * 0.5 + 0.5) * 14;
-  let h = ringRidge(x, z) * rise + peaks * rise * rise + knobs * rise;
+  const [qx, qz] = outAt(x, z, d, RING_CREST);
+  // The skyline: broad heights and saddles, summits on them, a little raggedness.
+  const n1 = valueNoise(qx / 210, qz / 210, 4403);
+  const n2 = 1 - Math.abs(2 * valueNoise(qx / 88, qz / 88, 4405) - 1);
+  const n3 = 1 - Math.abs(2 * valueNoise(qx / 31, qz / 31, 4407) - 1);
+  const crest = RING_LOW + (RING_HIGH - RING_LOW) * n1 + RING_PEAK * n2 * (0.45 + 0.55 * n1) + 7 * n3;
+  // Slow foothills steepening to the crest; past it only down, so the skyline hides what's behind.
+  const t = d / cd;
+  const rise = t < 1 ? t * (0.42 + 0.58 * t) : 1 - 0.5 * (t - 1) - 0.12 * smooth(0, 0.3, t - 1);
+  let h = crest * (t < 1 ? rise : Math.max(0.1, rise));
+  // Spurs and gullies down the slope: the gullies are cut in, deepest half way up, gone at the
+  // foot and the crest; they wander as they go down.
+  const w = t < 1 ? 4 * t * (1 - t) : 0;
+  const bend = (valueNoise(x / 60, z / 60, 4413) - 0.5) * 46;
+  const g1 = valueNoise((qx + bend) / 58, (qz + bend) / 58, 4415);
+  const g2 = valueNoise((qx + bend) / 23, (qz + bend) / 23, 4417);
+  h *= 1 - w * (0.42 * smooth(0.35, 0.8, g1) + 0.16 * smooth(0.4, 0.85, g2));
+  // Weathering, more of it higher up; never above the skyline's own line.
+  h += (eroded(x + 97, z - 41, 46, 4, 4409) - 0.35) * 9 * smooth(0, 60, d) * (t < 1 ? 1 : 0.6);
   const pass = passAt(valley, x, z, cd);
   h = h * (1 - pass.cut) + pass.rubble;
   for (const g of riverGorges(valley)) {
@@ -550,12 +562,12 @@ export function ringHeight(x: number, z: number, d: number): number {
     const a = Math.max(0, along);
     // The gorge's middle bends off to one side as it goes, so it never opens a straight view out.
     const across = (x - g.ex) * -g.nz + (z - g.ez) * g.nx - g.bend * 0.0035 * a * a;
-    const half = 18 + 0.12 * a;
-    // Open (0.12 of the ring) in its bed; it closes up again past the crest, out of sight round its bend.
-    const cut = 0.88 * (1 - smooth(half, half + 45, Math.abs(across))) * (1 - smooth(150, 250, a));
+    const half = 16 + 0.08 * a;
+    // Open in its bed; it closes up short of the crest, out of sight round its bend.
+    const cut = 0.9 * (1 - smooth(half, half + 60, Math.abs(across))) * (1 - smooth(90, 200, a));
     h *= 1 - cut;
   }
-  return h;
+  return Math.max(0, h);
 }
 
 /** 6d fix: how much of a valley-edge mountain stands at x, z past the edge (m; 0 inside the valley or off a land); the outside terrain paints it rock. 7e: the ring's high ground too. */
@@ -564,7 +576,7 @@ export function edgeMountain(x: number, z: number): number {
   const d = edgeDistance(x, z);
   if (!s || d <= 0) return 0;
   const cd = crestAt(x, z);
-  return edgeMountainOf(surfaceAt(s, x, z), d) + Math.max(0, ringHeight(x, z, d) - RING_WOODS) + passAt(valley!, x, z, cd).rubble * 2;
+  return edgeMountainOf(surfaceAt(s, x, z), d) * 0.6 + Math.max(0, ringHeight(x, z, d) - RING_WOODS) + passAt(valley!, x, z, cd).rubble * 2;
 }
 
 /** Ground height (m) at world x, z: the valley's relief, and the hills rising beyond its edge. */
@@ -579,10 +591,13 @@ export function terrainHeight(x: number, z: number): number {
   if (s) {
     const edgeH = surfaceAt(s, x, z);
     const low = Math.min(edgeH, EDGE_LOW);
-    base = low * (1 - fadeOut) + base * fadeOut + edgeMountainOf(edgeH, d);
+    // A mountain standing on the edge runs out into the range as a spur of it: the higher of the
+    // two, eased together, so no dip is left between them.
+    const m = edgeMountainOf(edgeH, d);
+    const r = ringHeight(x, z, d);
+    const k = Math.max(0, 1 - Math.abs(m - r) / 14) * smooth(0, 20, d);
+    return low * (1 - fadeOut) + base * fadeOut + Math.max(m, r) + k * k * 3.5 * Math.min(1, Math.min(m, r) / 6);
   }
-  // 7e: the ring of peaks round a land.
-  base += ringHeight(x, z, d);
   if (d <= FLAT_BAND) return base;
   // The hills' foot wanders between 6 and 12 m out.
   const foot = FLAT_BAND + 6 * valueNoise(x / 45, z / 45, 101);
