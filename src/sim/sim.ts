@@ -7,7 +7,7 @@ import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
-import { setTorch, stepLights } from './lights.ts';
+import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { spawnRaid, stepSchedule } from './raids.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
@@ -48,6 +48,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
 
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
+      case 'brazier': setBrazier(s, c.x, c.y, c.on); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);

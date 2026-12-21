@@ -9,7 +9,7 @@ import { stepTowers } from '../src/sim/combat.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { keepOf, tileIndex } from '../src/sim/grid.ts';
 import { buildable } from '../src/sim/landgen.ts';
-import { canSee, carriesTorch, isDusk, isLit, lampsWanted, lightSources, lightUp, litMask, paidLights, planLamps, setTorch } from '../src/sim/lights.ts';
+import { canSee, carriesTorch, isDusk, isLit, lampsWanted, lightSources, lightUp, litMask, paidLights, planLamps, setBrazier, setTorch } from '../src/sim/lights.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
 import { capacity } from '../src/sim/stores.ts';
@@ -275,12 +275,12 @@ test('7i: a v12 save loads with no torches and the lamps lit', () => {
   old.version = 12;
   delete old.lightRev;
   delete old.lightsOut;
-  for (const b of old.buildings) delete b.torch;
+  for (const b of old.buildings) { delete b.torch; delete b.brazier; }
   const b = migrate(old);
   assert.equal(b.version, SIM_VERSION);
   assert.equal(b.lightRev, 0);
   assert.equal(b.lightsOut, false);
-  assert.ok(b.buildings.every((x) => x.torch === false));
+  assert.ok(b.buildings.every((x) => x.torch === false && x.brazier === false));
 });
 
 test('7i: a lamp post gives way to a building, a wall or a road put over it', () => {
@@ -302,4 +302,85 @@ test('7i: a lamp post gives way to a building, a wall or a road put over it', ()
   step(s, [{ t: 'road', x0: x - 2, y0: y + 6, x1: x + 3, y1: y + 6 }]);
   assert.equal(lamps(), 0);
   assert.ok(s.roads.includes(tileIndex(x, y + 6)), 'no gap in the road');
+});
+
+test('7i: a brazier goes on a wall or a tower, costs wood and stone, and swaps with a wall torch', () => {
+  const s = bare();
+  const keep = keepOf(s)!;
+  const wall = addBuilding(s, 'wall', keep.x + 30, keep.y, true);
+  const tower = addBuilding(s, 'tower', keep.x - 30, keep.y, true);
+  const wood = s.wood, stone = s.stone;
+  step(s, [{ t: 'brazier', x: wall.x, y: wall.y, on: true }]);
+  assert.equal(wall.brazier, true);
+  assert.equal(s.wood, wood - LIGHT.brazier.wood);
+  assert.equal(s.stone, stone - LIGHT.brazier.stone);
+  assert.ok(setBrazier(s, tower.x, tower.y, true));
+  step(s, [{ t: 'brazier', x: keep.x + 60, y: keep.y + 60, on: true }]);
+  assert.ok(s.events.some((e) => /wall or a tower/.test(e.msg)), 'not on bare ground');
+  const house = addBuilding(s, 'house', keep.x + 60, keep.y - 40, true);
+  assert.equal(setBrazier(s, house.x, house.y, true), false, 'not on a house');
+  // A torch and a brazier take each other's place on a wall.
+  assert.ok(setTorch(s, wall.x, wall.y, true));
+  assert.equal(wall.brazier, false);
+  assert.ok(setBrazier(s, wall.x, wall.y, true));
+  assert.equal(wall.torch, false);
+  // Short of stone, no brazier.
+  const w2 = addBuilding(s, 'wall', keep.x + 31, keep.y, true);
+  s.stone = LIGHT.brazier.stone - 1;
+  assert.equal(setBrazier(s, w2.x, w2.y, true), false);
+  assert.equal(w2.brazier, false);
+  // Taken off: dark again.
+  assert.ok(setBrazier(s, tower.x, tower.y, false));
+  assert.equal(tower.brazier, false);
+});
+
+test('7i: a brazier lights far round itself, so its tower sees a raider at night well past the dark range', () => {
+  const s = bare();
+  const keep = keepOf(s)!;
+  const tower = addBuilding(s, 'tower', keep.x + 60, keep.y + 60, true);
+  const cx = (tower.x + 0.5) * TILE;
+  const cz = (tower.y + 0.5) * TILE;
+  const far = TOWER.range - 2; // 18 m
+  const u = darkRaider(s, cx + far, cz);
+  s.tick = NIGHT;
+  assert.ok(!canSee(s, cx, cz, u), 'the tower torch alone does not reach 18 m');
+  assert.ok(setBrazier(s, tower.x, tower.y, true));
+  assert.ok(isLit(s, u.x, u.z), 'lit by the brazier');
+  stepTowers(s);
+  assert.equal(s.arrows.length, 1, 'shot at 18 m in the dark');
+  const mask = litMask(s);
+  const r = LIGHT.radius.brazier;
+  assert.ok(r > 2 * LIGHT.radius.torch, 'much bigger than a torch');
+  assert.ok(mask[tileIndex(tower.x + r - 1, tower.y)] === 1);
+  assert.ok(mask[tileIndex(tower.x + r + 1, tower.y)] === 0);
+});
+
+test('7i: a brazier burns as much firewood as LIGHT.brazierBurn lamps, and goes out with the rest', () => {
+  const s = bare();
+  const keep = keepOf(s)!;
+  for (let i = 0; i < 2; i++) {
+    const t = addBuilding(s, 'tower', keep.x + 30 + i * 4, keep.y + 30, true);
+    assert.ok(setBrazier(s, t.x, t.y, true));
+  }
+  assert.equal(paidLights(s), 2);
+  s.wood = 10;
+  lightUp(s);
+  assert.equal(s.wood, 10 - Math.ceil((2 * LIGHT.brazierBurn) / LIGHT.burnPer), 'two braziers burn 1');
+  s.wood = 0;
+  lightUp(s);
+  assert.equal(s.lightsOut, true);
+  assert.ok(!lightSources(s).some((l) => l.r === LIGHT.radius.brazier), 'the braziers are out');
+  // Out for the night, a brazier tower still has its own free torch.
+  assert.ok(lightSources(s).some((l) => l.r === LIGHT.radius.torch));
+});
+
+test('7i: a tower clipped onto a wall keeps the wall brazier', () => {
+  const s = bare();
+  const keep = keepOf(s)!;
+  const wall = addBuilding(s, 'wall', keep.x + 30, keep.y, true);
+  assert.ok(setBrazier(s, wall.x, wall.y, true));
+  step(s, [{ t: 'build', kind: 'tower', x: wall.x, y: wall.y }]);
+  const t = s.buildings.find((b) => b.x === wall.x && b.y === wall.y);
+  assert.equal(t?.kind, 'tower');
+  assert.equal(t?.brazier, true);
 });

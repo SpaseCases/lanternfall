@@ -62,10 +62,15 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
     emit(s, 'denied', problem === 'locked' && need !== null ? lockedSay(kind, need) : PROBLEM_SAY[problem]);
     return false;
   }
+  // 7i: a tower clipped onto a wall keeps that wall's brazier.
+  let brazier = false;
   if (kind === 'gate' || kind === 'tower') {
     // It takes the wall segment's place (a tower clipped onto a wall: 7c round 3).
     const old = buildingAt(s, x, y);
-    if (old) removeBuilding(s, old);
+    if (old) {
+      brazier = kind === 'tower' && old.brazier;
+      removeBuilding(s, old);
+    }
   }
   // 7i: lamp posts under it give way (the villagers put them up again elsewhere).
   if (kind !== 'lamp') {
@@ -79,6 +84,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
   s.wood -= cost.wood;
   s.stone -= cost.stone;
   const b = addBuilding(s, kind, x, y, false, turn);
+  b.brazier = brazier;
   addToStores(s, 'wood', clearUnder(s, b));
   onPlaced(s, b);
   return true;

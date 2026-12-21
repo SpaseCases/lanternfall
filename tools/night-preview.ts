@@ -9,6 +9,10 @@
 //   night-raid.png     the same night raid with the ring dark and with torches: the scene (top) and
 //                      the sim's sight map (bottom: lit ground amber, towers' 20 m reach, raiders red
 //                      when no tower can see them, yellow when one can)
+//   night-braziers-above/street.png  torches only (left) and with braziers on both towers and
+//                      every 10th ring wall (right)
+//   night-braziers-close.png  a tower without and with its brazier, and a brazier on the wall
+//   night-braziers-raid.png   the raid with torches and with braziers, scene and sight map
 //
 //   node tools/night-preview.ts [outDir=milestones/7i-shots] [seed=1]
 
@@ -39,15 +43,28 @@ const SS = 2;
 const MOON = new THREE.Color(0.075, 0.09, 0.16);
 const WARM = new THREE.Color(1.0, 0.6, 0.28);
 const POOL = 9; // metres a lantern's pool reaches in these renders
+const BRAZIER_POOL = 20; // a brazier's: about its 10 tiles of lit ground
+/** A light's place, and how far its pool reaches (a brazier's is wider). */
+type Light = THREE.Vector3 & { pool?: number };
 
-/** The test town, settled, at night; `lit` adds a torch on every 4th ring wall and lamp posts by the houses. */
-function town(lit: boolean): SimState {
+/** The test town, settled, at night; `lit` adds a torch on every 4th ring wall and lamp posts by the houses, `fires` braziers too. */
+function town(lit: boolean, fires = false): SimState {
   const s = testTown(seed);
   s.nextRaid = 1e9;
   for (let i = 0; i < 5 * TICK_HZ; i++) step(s);
   while (!isNight(s.tick)) step(s);
   if (lit) torchUp(s);
+  if (fires) brazierUp(s);
   return s;
+}
+
+/** 7i: a brazier on each tower and on every 10th ring wall. */
+function brazierUp(s: SimState): void {
+  const ring = s.buildings.filter((b) => b.kind === 'wall').sort((a, b) => a.id - b.id);
+  const spots = [...s.buildings.filter((b) => b.kind === 'tower'), ...ring.filter((_, i) => i % 10 === 5)];
+  s.wood += 1000;
+  s.stone += 1000;
+  step(s, spots.map((b) => ({ t: 'brazier' as const, x: b.x, y: b.y, on: true })));
 }
 
 function torchUp(s: SimState): void {
@@ -61,20 +78,22 @@ function torchUp(s: SimState): void {
 }
 
 /** World positions of every light: the town view's lanterns and the raiders' torches. */
-function lightsOf(s: SimState, view: ReturnType<typeof createTownView>, near: THREE.Vector3, r: number): THREE.Vector3[] {
-  const pts = view.lanternPoints.map((p) => p.clone());
+function lightsOf(s: SimState, view: ReturnType<typeof createTownView>, near: THREE.Vector3, r: number): Light[] {
+  const pts: Light[] = view.lanternPoints.map((p) => p.clone());
+  for (const p of view.brazierPoints) pts.push(Object.assign(p.clone(), { pool: BRAZIER_POOL }));
   // A raider's torch: its pool is smaller (w = 1 marks it).
   for (const u of s.units) if (carriesTorch(s, u)) pts.push(new THREE.Vector3(u.x + 0.38, terrainHeight(u.x, u.z) + 1.9, u.z));
   return pts.filter((p) => Math.hypot(p.x - near.x, p.z - near.z) <= r);
 }
 
-function lightAt(p: THREE.Vector3, lights: THREE.Vector3[], c: THREE.Color): THREE.Color {
+function lightAt(p: THREE.Vector3, lights: Light[], c: THREE.Color): THREE.Color {
   c.copy(MOON);
   for (const l of lights) {
     const d = l.distanceTo(p);
-    if (d < 0.5) return c.setRGB(3, 2.2, 1.2); // the flame itself
-    if (d > POOL) continue;
-    const f = (1 - d / POOL) ** 2 * 1.5;
+    const pool = l.pool ?? POOL;
+    if (d < (l.pool ? 0.8 : 0.5)) return c.setRGB(3, 2.2, 1.2); // the flame itself
+    if (d > pool) continue;
+    const f = (1 - d / pool) ** 2 * (l.pool ? 1.9 : 1.5);
     c.r += WARM.r * f;
     c.g += WARM.g * f;
     c.b += WARM.b * f;
@@ -84,7 +103,7 @@ function lightAt(p: THREE.Vector3, lights: THREE.Vector3[], c: THREE.Color): THR
 }
 
 /** `root`'s meshes as one non-indexed mesh, every triangle coloured base × the light at its middle. */
-function nightLit(root: THREE.Object3D, lights: THREE.Vector3[]): THREE.Mesh {
+function nightLit(root: THREE.Object3D, lights: Light[]): THREE.Mesh {
   root.updateMatrixWorld(true);
   const pos: number[] = [];
   const cols: number[] = [];
@@ -229,7 +248,7 @@ function nightShot(s: SimState, cam: Cam, withRaiders = false): Img {
 }
 
 /** Additive warm halos at each light the camera sees (not behind something). */
-function glow(cv: Canvas, v: { view: THREE.Matrix4; fov: number }, lights: THREE.Vector3[]): void {
+function glow(cv: Canvas, v: { view: THREE.Matrix4; fov: number }, lights: Light[]): void {
   const f = 1 / Math.tan((v.fov * Math.PI) / 360);
   const asp = cv.w / cv.h;
   const p = new THREE.Vector3();
@@ -242,7 +261,7 @@ function glow(cv: Canvas, v: { view: THREE.Matrix4; fov: number }, lights: THREE
     if (xi < 0 || yi < 0 || xi >= cv.w || yi >= cv.h) continue;
     const dz = cv.depth[yi * cv.w + xi]!;
     if (dz > 1 / -p.z * 1.08) continue; // something in front of it
-    const rad = Math.max(6, Math.min(110, (1.6 * cv.h * f) / -p.z / 2));
+    const rad = Math.max(l.pool ? 10 : 6, Math.min(l.pool ? 170 : 110, ((l.pool ? 3 : 1.6) * cv.h * f) / -p.z / 2));
     for (let y = Math.floor(sy - rad); y <= sy + rad; y++)
       for (let x = Math.floor(sx - rad); x <= sx + rad; x++) {
         if (x < 0 || y < 0 || x >= cv.w || y >= cv.h) continue;
@@ -280,7 +299,7 @@ function sightMap(s: SimState, cx: number, cz: number, span: number): Img {
       const id = s.grid[t]!;
       const b = id ? s.buildings.find((o) => o.id === id) : undefined;
       let c: [number, number, number] = mask[t] ? [150, 110, 40] : [22, 28, 46];
-      if (b) c = b.kind === 'tower' ? [230, 230, 230] : b.kind === 'wall' || b.kind === 'gate' ? (b.torch ? [255, 180, 70] : [110, 110, 120]) : mask[t] ? [120, 95, 60] : [60, 60, 70];
+      if (b) c = b.kind === 'tower' ? (b.brazier ? [255, 110, 30] : [230, 230, 230]) : b.kind === 'wall' || b.kind === 'gate' ? (b.brazier ? [255, 110, 30] : b.torch ? [255, 180, 70] : [110, 110, 120]) : mask[t] ? [120, 95, 60] : [60, 60, 70];
       // Towers' reach by day (20 m) and in the dark (8 m): thin rings.
       for (const tw of towers) {
         const tcx = (tw.x + 0.5) * TILE, tcz = (tw.y + 0.5) * TILE;
@@ -342,12 +361,13 @@ write('night-close.png', [
 
 // The same raid, dark and torch-lit: run the dark one until a raider is within reach of a tower,
 // then the lit one to the same tick (both raids march the same way until the towers shoot).
-function raidTown(withTorches: boolean): SimState {
+function raidTown(withTorches: boolean, withFires = false): SimState {
   const s = testTown(seed);
   s.nextRaid = 1e9;
   for (let i = 0; i < 5 * TICK_HZ; i++) step(s);
   while (!isNight(s.tick)) step(s);
   if (withTorches) torchUp(s);
+  if (withFires) brazierUp(s);
   step(s, [{ t: 'raid', size: 14 }]);
   return s;
 }
@@ -359,9 +379,11 @@ function nearestToTower(s: SimState): number {
 }
 const rd = raidTown(false);
 const rl = raidTown(true);
+const rb = raidTown(true, true);
 const start = rd.tick;
 while (nearestToTower(rd) > TOWER.range - 3 && rd.tick - start < 200 * TICK_HZ) step(rd);
 while (rl.tick < rd.tick) step(rl);
+while (rb.tick < rd.tick) step(rb);
 // Look at the raiders' middle.
 let sx = 0, sz = 0, n = 0;
 for (const u of rd.units) if (u.kind === 'raider' && u.hp > 0) { sx += u.x; sz += u.z; n++; }
@@ -391,5 +413,27 @@ const count = (s: SimState) => {
   }
   return `${inRange} raiders in a tower's reach, ${seenN} seen`;
 };
-console.log(`raid at tick ${rd.tick}: dark: ${count(rd)}; lit: ${count(rl)}`);
+console.log(`raid at tick ${rd.tick}: dark: ${count(rd)}; lit: ${count(rl)}; braziers: ${count(rb)}`);
+
+// 7i braziers: torches only (before) and torches plus braziers on the towers and every 10th ring wall (after).
+const fires = town(true, true);
+write('night-braziers-above.png', [nightShot(lit, { at: centre, from: [0.3, 1, 0.55], dist: 70 }), nightShot(fires, { at: centre, from: [0.3, 1, 0.55], dist: 70 })]);
+write('night-braziers-street.png', [nightShot(lit, streetCam), nightShot(fires, streetCam)]);
+const fireWall = fires.buildings.find((b) => b.kind === 'wall' && b.brazier)!;
+const fw = new THREE.Vector3((fireWall.x + 0.5) * TILE, 0, (fireWall.y + 0.5) * TILE);
+fw.y = terrainHeight(fw.x, fw.z) + 2.6;
+const fireTower = fires.buildings.find((b) => b.kind === 'tower' && b.brazier)!;
+const ft = new THREE.Vector3((fireTower.x + 0.5) * TILE, 0, (fireTower.y + 0.5) * TILE);
+ft.y = terrainHeight(ft.x, ft.z) + 5.5;
+write('night-braziers-close.png', [
+  nightShot(lit, { at: ft, from: [-0.8, 0.4, -1], dist: 16 }),
+  nightShot(fires, { at: ft, from: [-0.8, 0.4, -1], dist: 16 }),
+  nightShot(fires, { at: fw, from: [0.5, 0.35, -1], dist: 9 }),
+], 3);
+write('night-braziers-raid.png', [
+  nightShot(rl, { at: focus, from: [0.2, 1, 0.6], dist: 48 }, true),
+  nightShot(rb, { at: focus, from: [0.2, 1, 0.6], dist: 48 }, true),
+  sightMap(rl, focus.x, focus.z, 90),
+  sightMap(rb, focus.x, focus.z, 90),
+]);
 void BUILDINGS;

@@ -105,13 +105,19 @@ export const SEAT = {
  * posts and wall torches burn `burnPer` of them a firewood a night (paid at dusk from the stores;
  * a night it can't be paid they stay dark). Villagers put up a lamp post for every `perHouses`
  * houses and every `perRoad` road tiles in your land, beside a house or a road.
+ * Braziers (owner, 2026-12-21: "tower braziers that you can place that merge with the wall or go
+ * on the current towers that emit a lot of lite"): on a wall or a tower, `brazier` wood and stone,
+ * lighting `radius.brazier` tiles (about a tower's day reach); each burns like `brazierBurn` lights.
  */
 export const LIGHT = {
-  radius: { torch: 4, lamp: 5, house: 2, seat: 6 },
+  radius: { torch: 4, lamp: 5, house: 2, seat: 6, brazier: 10 },
   /** A raider's own torch lights this many metres round him. */
   raiderTorch: 4,
   darkRange: 8,
   wallTorch: 1,
+  brazier: { wood: 6, stone: 4 },
+  /** A brazier burns as much firewood as this many lamps or torches (so two burn a firewood a night). */
+  brazierBurn: 5,
   burnPer: 10,
   perHouses: 4,
   perRoad: 12,

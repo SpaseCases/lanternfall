@@ -1321,6 +1321,38 @@ function wallTorch(): Model {
   return { parts: p, lights: [[0, top + 0.35, 0]] };
 }
 
+/** 7i: a brazier's fire bowl: a wide iron cauldron with a lip and a band, on three splayed legs, heaped with burning logs and a tall fire. Base at y = 0. */
+function brazierBowl(y0: number): Part[] {
+  const p: Part[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3;
+    p.push(box(Math.sin(a) * 0.32, y0, Math.cos(a) * 0.32, 0.07, 0.5, 0.07, C.IRON, a));
+  }
+  p.push(cyl(0, y0 + 0.42, 0, 0.36, 0.14, C.IRON, 10, 1.35), cyl(0, y0 + 0.56, 0, 0.5, 0.06, shade(C.IRON, 1.2), 10), cyl(0, y0 + 0.48, 0, 0.47, 0.03, 0x6b4a2a, 10));
+  // Logs across the bowl, then the fire: a wide red-orange body and a yellow heart.
+  for (const a of [0.2, 1.3, 2.4]) p.push(box(0, y0 + 0.62, 0, 0.75, 0.1, 0.1, 0x3a2414, a));
+  p.push(cone(0, y0 + 0.6, 0, 0.42, 1.0, 0xff6a1a, 6), cone(0.12, y0 + 0.6, -0.08, 0.28, 0.75, 0xff9a30, 5), cone(-0.08, y0 + 0.62, 0.1, 0.18, 0.55, 0xffd860, 5));
+  return p;
+}
+
+/** 7i: a brazier on a wall: a squat stone pillar rising through the wall's top, its fire bowl on a capstone. */
+function brazierWall(): Model {
+  const top = 3.45;
+  const p: Part[] = [cyl(0, 0, 0, 0.42, top - 0.15, C.STONE_D, 8, 0.86), cyl(0, top - 0.18, 0, 0.44, 0.18, C.STONE, 8)];
+  p.push(...brazierBowl(top));
+  return { parts: p, lights: [[0, top + 1.0, 0]] };
+}
+
+/** 7i: a brazier on top of a tower (placed at `BRAZIER_LIFT` for the tower's model): an iron cradle and the fire bowl. */
+function brazierTop(): Model {
+  const p: Part[] = [cyl(0, 0, 0, 0.3, 0.12, C.IRON, 6)];
+  p.push(...brazierBowl(0.1));
+  return { parts: p, lights: [[0, 1.1, 0]] };
+}
+
+/** 7i: how high a brazier stands on each tower model: on the stone tower's open fighting floor, on the roof's peak of the timber ones (a beacon above the shingles). */
+export const BRAZIER_LIFT: Record<string, number> = { towerWall: 5.62, towerTimber: 6.3, towerLookout: 8.25, tower: 9.0 };
+
 export const MODELS = {
   keep: keep(),
   seatCamp: seatCamp(),
@@ -1373,6 +1405,8 @@ export const MODELS = {
   outpost: outpost(),
   lamp: lampPost(),
   wallTorch: wallTorch(),
+  brazierWall: brazierWall(),
+  brazierTop: brazierTop(),
   camp: camp(),
   campRuin: campRuin(),
 } satisfies Record<string, Model>;

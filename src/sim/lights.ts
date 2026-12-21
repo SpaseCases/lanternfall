@@ -1,8 +1,9 @@
 // 7i: light and night sight. By day everyone sees as far as they shoot. At night a tower or an
 // archer hits a raider only close by (LIGHT.darkRange) unless the raider stands on lit ground or
 // carries a torch. Lit ground is a mask of tiles round the town's lights: the main building, houses,
-// gates and towers (their own torches), lamp posts and torches on walls. Lamp posts and wall
-// torches are paid for in firewood at dusk; a night the town can't pay, they stay dark. Villagers
+// gates and towers (their own torches), lamp posts, torches on walls and braziers on walls and
+// towers (a big fire: about a tower's reach). Lamp posts, wall torches and braziers are paid for
+// in firewood at dusk; a night the town can't pay, they stay dark. Villagers
 // put up lamp posts by houses and roads by themselves (`planLamps`), inside your land only.
 
 import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, TILE } from './config.ts';
@@ -68,10 +69,10 @@ function radiusOf(b: Building): { r: number; paid: boolean } {
   switch (b.kind) {
     case 'keep': return { r: LIGHT.radius.seat, paid: false };
     case 'house': return { r: LIGHT.radius.house, paid: false };
-    case 'gate':
-    case 'tower': return { r: LIGHT.radius.torch, paid: false };
+    case 'gate': return { r: LIGHT.radius.torch, paid: false };
+    case 'tower': return b.brazier ? { r: LIGHT.radius.brazier, paid: true } : { r: LIGHT.radius.torch, paid: false };
     case 'lamp': return { r: LIGHT.radius.lamp, paid: true };
-    case 'wall': return b.torch ? { r: LIGHT.radius.torch, paid: true } : { r: 0, paid: false };
+    case 'wall': return b.brazier ? { r: LIGHT.radius.brazier, paid: true } : b.torch ? { r: LIGHT.radius.torch, paid: true } : { r: 0, paid: false };
     default: return { r: 0, paid: false };
   }
 }
@@ -80,18 +81,31 @@ function radiusOf(b: Building): { r: number; paid: boolean } {
 export function lightSources(s: SimState): LightSource[] {
   const out: LightSource[] = [];
   for (const b of s.buildings) {
-    const { r, paid } = radiusOf(b);
-    if (r <= 0 || (paid && s.lightsOut)) continue;
+    let { r, paid } = radiusOf(b);
+    // Out of firewood, a brazier tower still has its own free torch.
+    if (paid && s.lightsOut) ({ r, paid } = b.kind === 'tower' ? { r: LIGHT.radius.torch, paid: false } : { r: 0, paid: false });
+    if (r <= 0) continue;
     const half = BUILDINGS[b.kind].size / 2;
     out.push({ x: b.x + half, y: b.y + half, r, paid });
   }
   return out;
 }
 
-/** Lamp posts and wall torches: what the town pays firewood for. */
+/** Lamp posts, wall torches and braziers: the lights the town pays firewood for. */
 export function paidLights(s: SimState): number {
   let n = 0;
-  for (const b of s.buildings) if (b.work === 0 && (b.kind === 'lamp' || (b.kind === 'wall' && b.torch))) n++;
+  for (const b of s.buildings) if (b.work === 0 && (b.kind === 'lamp' || b.brazier || (b.kind === 'wall' && b.torch))) n++;
+  return n;
+}
+
+/** What tonight's paid lights burn, counted in lamps (a brazier burns LIGHT.brazierBurn). */
+function burnUnits(s: SimState): number {
+  let n = 0;
+  for (const b of s.buildings) {
+    if (b.work > 0) continue;
+    if (b.brazier) n += LIGHT.brazierBurn;
+    else if (b.kind === 'lamp' || (b.kind === 'wall' && b.torch)) n++;
+  }
   return n;
 }
 
@@ -181,17 +195,17 @@ export function isDusk(tick: number): boolean {
   return tick % DAY_TICKS === DUSK;
 }
 
-/** At dusk the town burns a firewood for every LIGHT.burnPer lamp posts and wall torches (rounded up); short of it, they stay dark tonight. */
+/** At dusk the town burns a firewood for every LIGHT.burnPer lamp posts and wall torches (a brazier counts LIGHT.brazierBurn), rounded up; short of it, they stay dark tonight. */
 export function lightUp(s: SimState): void {
   const n = paidLights(s);
-  const need = Math.ceil(n / LIGHT.burnPer);
+  const need = Math.ceil(burnUnits(s) / LIGHT.burnPer);
   const was = s.lightsOut;
   if (s.wood >= need) {
     s.wood -= need;
     s.lightsOut = false;
   } else {
     s.lightsOut = true;
-    if (!was) emit(s, 'dark', `No firewood for the lamps tonight: ${n} lamp post${n === 1 ? '' : 's'} and torches stay dark.`);
+    if (!was) emit(s, 'dark', `No firewood for the lights tonight: ${n} lamp post${n === 1 ? '' : 's'}, torches and braziers stay dark.`);
   }
 }
 
@@ -214,6 +228,31 @@ export function setTorch(s: SimState, x: number, y: number, on: boolean): boolea
     s.wood -= LIGHT.wallTorch;
   }
   b.torch = on;
+  if (on) b.brazier = false; // a torch takes the brazier's place
+  s.lightRev++;
+  return true;
+}
+
+// ---- Braziers ----
+
+/** 7i: put a brazier on the wall or tower at tile (x, y) (paying LIGHT.brazier) or take it off; on a wall it takes the torch's place. */
+export function setBrazier(s: SimState, x: number, y: number, on: boolean): boolean {
+  const b = buildingAt(s, x, y);
+  if (!b || (b.kind !== 'wall' && b.kind !== 'tower')) {
+    emit(s, 'denied', 'A brazier goes on a wall or a tower.');
+    return false;
+  }
+  if (b.brazier === on) return false;
+  if (on) {
+    if (s.wood < LIGHT.brazier.wood || s.stone < LIGHT.brazier.stone) {
+      emit(s, 'denied', `A brazier needs ${LIGHT.brazier.wood} wood and ${LIGHT.brazier.stone} stone.`);
+      return false;
+    }
+    s.wood -= LIGHT.brazier.wood;
+    s.stone -= LIGHT.brazier.stone;
+    b.torch = false;
+  }
+  b.brazier = on;
   s.lightRev++;
   return true;
 }

@@ -16,9 +16,9 @@ export const OLDEST = 12;
 
 /** STEPS[v] turns a version-v state into version v + 1. */
 const STEPS: Record<number, Step> = {
-  /** 7i: wall torches, and the lights' paid-for flag. */
+  /** 7i: wall torches and braziers, and the lights' paid-for flag. */
   12: (s) => {
-    for (const b of s.buildings as Obj[]) b.torch = false;
+    for (const b of s.buildings as Obj[]) b.torch = b.brazier = false;
     s.lightRev = 0;
     s.lightsOut = false;
     return s;

@@ -355,8 +355,8 @@ startLoop(
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
     const night = Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35));
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], ['lantern', 'lantern', 'torch', 'torch'], night, animTime);
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
