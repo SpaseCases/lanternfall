@@ -50,6 +50,34 @@ uniform vec3 uCobJoint;
 uniform float uCobSnow;
 vec2 cobPoint(vec2 cell) {
   return cell + 0.5 + (vec2(grainHash(vec3(cell, 21.0)), grainHash(vec3(cell, 22.0))) - 0.5) * 0.62;
+}
+// One size of loose gravel: at most one chip a cell, anywhere in it, its own size, shape (a cut-off
+// block turned its own way) and grey; laid over what is there, with a dark edge on its low side.
+void chip(vec2 at, float size, float amount, float seed, vec3 bed, inout vec3 col, inout vec2 tilt, inout float cover) {
+  vec2 p = at * size;
+  float w = sqrt(length(dFdx(p)) * length(dFdy(p)));
+  float close = clamp(1.6 - w * 1.8, 0.0, 1.0);
+  if (close <= 0.0) return;
+  vec2 cell = floor(p);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = cell + vec2(float(i), float(j));
+    float h = grainHash(vec3(c, 40.0 + seed));
+    if (h > amount) continue;
+    float a = grainHash(vec3(c, 50.0 + seed));
+    float b = grainHash(vec3(c, 60.0 + seed));
+    float e = grainHash(vec3(c, 70.0 + seed));
+    vec2 d = p - c - vec2(a, b);
+    float t = e * 6.283;
+    vec2 q = vec2(d.x * cos(t) + d.y * sin(t), d.y * cos(t) - d.x * sin(t)) * vec2(1.0, 1.15 + 0.7 * a);
+    float r = 0.2 + 0.3 * b * b;
+    float reach = max(max(abs(q.x), abs(q.y)), abs(q.x * 0.72 + q.y * (0.5 + 0.35 * b)) * 1.05) / r;
+    float on = smoothstep(1.0 + w * 1.4, 1.0 - w * 1.4 - 0.05, reach) * close;
+    if (on <= 0.0) continue;
+    vec3 stone = mix(bed, vec3(dot(bed, vec3(0.34))) * mix(vec3(1.1, 1.0, 0.86), vec3(0.92, 0.99, 1.08), e), 0.75) * (0.62 + 0.85 * fract(h * 57.0 / max(amount, 0.01)));
+    col = mix(col * (1.0 - 0.2 * smoothstep(1.5, 1.0, reach) * close), stone * (0.8 + 0.25 * smoothstep(1.0, 0.6, reach)), on);
+    tilt = mix(tilt, d / r * 0.55, on);
+    cover = max(cover, on);
+  }
 }`;
 // Only grass wears: roads, rock, fords and the keep's square have none (grassy is 0 there). The noise
 // eats into the edges, so a path is never a clean band: tongues of grass, bare spots beside it.
@@ -72,12 +100,18 @@ const PATH_BODY = `
     float stone = smoothstep(0.86, 0.93, turfNoise(gp * 5.3 + 17.0)) * grainFade(vec3(gp * 5.3, 0.0) * 0.5);
     lumps = (turfNoise(gp * 2.3 + 41.0) - 0.5) * 0.2 + (turfNoise(gp * 8.1 + 3.0) - 0.5) * 0.2 * grainFade(vec3(gp * 8.1, 0.0) * 0.5) + stone * 0.22;
   }
+  // Winter: snow lies on a worn path too, thinned to patches where feet pass (the middle).
+  if (uCobSnow > 0.0 && soilAmt > 0.0) {
+    float drift = smoothstep(0.42, 0.66, turfNoise(gp * 0.8 + 23.0) * 0.5 + turfNoise(gp * 2.9 + 9.0) * 0.5 + (0.72 - trod) * 1.2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.73, 0.735, 0.74), soilAmt * drift * uCobSnow * 0.85);
+    lumps *= 1.0 - drift * 0.7;
+  }
   // Drawn roads. Cobblestone: rounded stones of uneven size, set in earth; each stone is there whole or
-  // not at all (asked at its middle), so the road's edge is a row of stones and not a cut. Gravel: the
-  // same sum with pebbles, strewn thinner towards the edge.
+  // not at all (asked at its middle), so the road's edge is a row of stones and not a cut. Gravel: loose
+  // chips of three sizes scattered over packed earth, never fitted together, thinner towards the edge.
   if (max(ways.g, ways.b) > 0.25) {
     float cob = step(ways.b * step(ways.g, 0.5), ways.g);
-    float size = mix(9.5, 3.7, cob);
+    float size = 3.7;
     vec2 cp = vTurf.xz * size;
     vec2 cell = floor(cp);
     float f1 = 9.0;
@@ -113,15 +147,25 @@ const PATH_BODY = `
       // Domed: the light catches one side of each stone.
       cobTilt = (cp - mid) * 0.8 * smoothstep(0.34, 0.04, gap) * on * close * (1.0 - drift * 0.7);
     } else {
-      // How many of the pebbles lie here: nearly all in the wheel tracks, few at the edge.
-      float on = step(h2, smoothstep(0.42, 0.62, there.y) * 0.85);
-      float face = smoothstep(0.04 - w * 0.4, 0.14 + w * 0.4, gap) * on * close;
-      vec3 pebble = diffuseColor.rgb * (0.72 + 0.72 * h1) * mix(vec3(1.0), tone, 0.8);
+      // Bare trodden streaks and thicker drifts of chips, so it is never one even layer.
       float road = smoothstep(0.42, 0.56, ways.b);
-      diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.14 * road * close), pebble, face) * mix(1.0, swell, road);
+      float thick = smoothstep(0.42, 0.7, ways.b) * (0.3 + 0.75 * smoothstep(0.3, 0.68, turfNoise(gp * 1.1 + 13.0) * 0.6 + turfNoise(gp * 3.1 + 29.0) * 0.4));
+      vec3 bed = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.06, 1.0, 0.9), 0.55), road);
+      vec3 chips = bed;
+      vec2 tilt = vec2(0.0);
+      float cover = 0.0;
+      chip(vTurf.xz, 23.0, thick * 0.8, 1.0, bed, chips, tilt, cover);
+      chip(vTurf.xz + 31.7, 13.0, thick * 0.5, 2.0, bed, chips, tilt, cover);
+      chip(vTurf.xz + 67.3, 7.5, thick * 0.16, 3.0, bed, chips, tilt, cover);
+      // Too small to draw: the same stones as a mean tone.
+      chips *= mix(1.0, swell, road);
+      float fine = grainFade(vec3(vTurf.xz * 11.0, 0.0) * 0.5);
+      // Snow lies along the edges and in patches; the middle is worn through to the stones.
+      float drift = uCobSnow * smoothstep(0.4, 0.66, turfNoise(gp * 0.6 + 23.0) * 0.45 + turfNoise(gp * 2.6 + 9.0) * 0.4 + turfNoise(gp * 7.0 + 3.0) * 0.15 * fine + (0.62 - ways.b) * 1.3);
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, chips, max(road, cover)), vec3(0.73, 0.735, 0.74), road * drift * (0.9 - 0.35 * cover));
       soilAmt = mix(soilAmt, 1.0, road);
-      lumps = mix(lumps, (turfNoise(gp * 3.3 + 7.0) - 0.5) * 0.16 * (1.0 - face), road);
-      cobTilt = (cp - mid) * 0.6 * face;
+      lumps = mix(lumps, ((turfNoise(gp * 3.3 + 7.0) - 0.5) * 0.2 + (grainHash(floor(vec3(gp * 38.0, 5.0))) - 0.5) * 0.26 * grainFade(vec3(gp * 38.0, 0.0)) * (1.0 - cover)) * (1.0 - drift * 0.7) + (turfNoise(gp * 5.7 + 3.0) - 0.5) * 0.18 * (1.0 - fine), road);
+      cobTilt = tilt * (1.0 - drift * 0.6);
     }
   }
 `;
