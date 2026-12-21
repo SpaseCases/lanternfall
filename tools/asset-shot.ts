@@ -182,7 +182,8 @@ function crowdShot(id: string, name: string, clip: string, phase: number, units:
   const order = ['idle', 'walk', 'run', 'chop', 'death', 'interact'];
   // 7g: animal motion names map onto the same slots.
   clip = ({ gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as Record<string, string>)[clip] ?? clip;
-  const k = c.clips[order.indexOf(clip)] ?? c.clips.find((x) => x.name.startsWith(names[clip] ?? 'Idle')) ?? c.clips[0]!;
+  // A villager's clips are named as the game names them.
+  const k = c.clips.find((x) => x.name === clip) ?? c.clips[order.indexOf(clip)] ?? c.clips.find((x) => x.name.startsWith(names[clip] ?? 'Idle')) ?? c.clips[0]!;
   const mesh = skinnedMesh(c, k.start + Math.min(k.count - 1, Math.round(k.count * phase)));
   return { id, root: mesh, ground: true, tris: c.index.length / 3, parts: `${k.name} frame ${Math.round(k.count * phase)} of ${k.count}`, checks: [] };
 }
@@ -219,8 +220,9 @@ async function gearShot(id: string, kind: string, on: string): Promise<Shot> {
   const { CAST } = await import('./bake/cast.ts');
   const { bakeQuaternius } = await import('./bake/quaternius.ts');
   const { buildGear } = await import('./bake/gear.ts');
-  const cast = CAST.find((c) => c.name === on)!;
-  const spec = cast.gear.find((g) => g.kind === kind) ?? { kind: kind as 'helm', joint: 'Head' as const };
+  // The hatchet's holder is a villager, baked elsewhere: any cast hand will do for its picture.
+  const cast = CAST.find((c) => c.name === on) ?? CAST.find((c) => c.name === 'raider')!;
+  const spec = cast.gear.find((g) => g.kind === kind) ?? (kind === 'hatchet' ? { kind: 'hatchet' as const, joint: 'hand_r' as const } : { kind: kind as 'helm', joint: 'Head' as const });
   const { frame } = bakeQuaternius(cast);
   const gp = buildGear(spec, frame);
   if (gp.pos.some((x) => !Number.isFinite(x)))

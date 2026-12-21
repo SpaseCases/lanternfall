@@ -25,17 +25,17 @@ function compare(label: string, want: Map<string, string>, dir: string, files: s
 }
 
 execFileSync(process.execPath, ['tools/bake-characters.ts'], { stdio: 'ignore' });
-// 7g: the animals (tools/bake-animals.ts) aren't the people's bake: leave their files and frames out.
-const animalFiles = new Set<string>();
-for (const a of ANIMALS) {
-  const f = path.join('public/units', `${a}.bin`);
-  if (!fs.existsSync(f)) continue;
-  animalFiles.add(`${a}.bin`);
-  const buf = fs.readFileSync(f);
+// 7g: the animals (tools/bake-animals.ts) and the villagers (tools/bake-villagers.ts, checked by test/villagers.test.ts)
+// have bakes of their own: leave their files and frames out.
+const own = new Set<string>();
+for (const f of fs.readdirSync('public/units')) {
+  if (!f.startsWith('villager-') && !(ANIMALS as readonly string[]).includes(f.replace(/\.bin$/, ''))) continue;
+  own.add(f);
+  const buf = fs.readFileSync(path.join('public/units', f));
   const h = JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString()) as { frames?: { file: string } };
-  if (h.frames) animalFiles.add(h.frames.file);
+  if (h.frames) own.add(h.frames.file);
 }
-let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units').filter((f) => !animalFiles.has(f)));
+let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units').filter((f) => !own.has(f)));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-'));
 execFileSync(process.execPath, ['tools/weapon-preview.ts', tmp], { stdio: 'ignore' });
 bad += compare('weapon sheets', sums('weapon-preview.sha256'), tmp, fs.readdirSync(tmp).filter((f) => f.endsWith('.png')));

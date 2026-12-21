@@ -340,7 +340,7 @@ startLoop(
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
-    units.update(state, paused ? 1 : alpha, fireLight, animTime);
+    units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
     if (g.hitTick !== lastHit) {

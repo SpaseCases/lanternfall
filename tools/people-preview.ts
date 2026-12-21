@@ -55,7 +55,7 @@ const old = (i: number): Soup => oldPerson(OLD[i % 4]!, [hex('#fff'), hex(OLD_A[
 const far = ground(-400, 400, -700, 20, 10);
 for (let i = 1; i < far.pos.length; i += 3) far.pos[i] = -0.03;
 const field = join([ground(-20, 20, -30, 3.2), far]);
-if (want('old-new')) {
+if (fs.existsSync('public/units/villager.bin') && want('old-new')) {
   const L = OLD.map((_, i) => place(old(i), [-2.95 + i * 0.86, 0, 0], 0.3));
   const N = [0, 1, 4, 3].map((c, i) => place(make(CAST[c]!), [0.62 + i * 0.86, 0, 0], 0.3));
   const all = join([...L, ...N]);

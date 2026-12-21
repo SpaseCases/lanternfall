@@ -6,7 +6,7 @@ import { GEAR_KINDS } from '../tools/bake/gear.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { MODELS as YARD } from '../src/render/city/townProps.ts';
 import fs from 'node:fs';
-import { ANIMALS, CATALOG, closestIds, findEntry, HOLDS, PEOPLE } from '../src/dev/catalog.ts';
+import { ANIMALS, CATALOG, closestIds, findEntry, HOLDS, PEOPLE, VILLAGERS } from '../src/dev/catalog.ts';
 
 test('catalog: every building, yard prop, gear kind, person and weapon set is listed once', () => {
   const ids = CATALOG.map((e) => e.id);
@@ -15,7 +15,7 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   for (const k of Object.keys(YARD)) assert.ok(findEntry(`prop:${k}`), `prop ${k}`);
   for (const k of GEAR_KINDS) assert.ok(findEntry(`gear:${k}`), `gear ${k}`);
   assert.deepEqual([...PEOPLE].sort(), CAST.map((c) => c.name).sort(), 'PEOPLE must match CAST');
-  for (const n of PEOPLE) assert.ok(findEntry(`unit:${n}`), `person ${n}`);
+  for (const n of [...PEOPLE, ...VILLAGERS]) assert.ok(findEntry(`unit:${n}`), `person ${n}`);
   for (const w of ['sword', 'axe', 'bow']) assert.ok(findEntry(`fp:${w}`), `general ${w}`);
   // 7g: every baked animal file is listed.
   for (const n of ANIMALS) assert.ok(findEntry(`animal:${n}`), `animal ${n}`);
@@ -28,7 +28,8 @@ test('catalog: every part-built entry builds parts, and gear is shown on someone
   for (const e of CATALOG) {
     const s = e.build();
     if (s.kind === 'parts') assert.ok(s.pieces.some((p) => p.parts.length > 0), e.id);
-    if (s.kind === 'gear' && s.gear !== 'helm') {
+    if (s.kind === 'gear' && s.gear === 'hatchet') assert.ok(VILLAGERS.includes(s.on), `${e.id} on ${s.on}`); // the villagers' own bake
+    else if (s.kind === 'gear' && s.gear !== 'helm') {
       const c = CAST.find((x) => x.name === s.on);
       assert.ok(c?.gear.some((g) => g.kind === s.gear), `${e.id} on ${s.on}`);
     }

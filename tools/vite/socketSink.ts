@@ -18,11 +18,11 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 export const SOCKETS_FILE = path.join(ROOT, 'src/data/sockets.json');
 const UNITS = path.join(ROOT, 'public/units');
 /**
- * Known names: the crowd's characters are the baked files (one `<name>.bin` per CAST entry; not
+ * Known names: the crowd's characters are the baked files (one `<name>.bin` per CAST entry, the villagers' left out; not
  * read from tools/bake/cast.ts, whose imports reach sockets.json and would make Vite restart on
  * every save), the items the gear kinds.
  */
-export const NAMES = { crowd: fs.readdirSync(UNITS).filter((f) => f.endsWith('.bin') && !f.startsWith('frames-') && !f.startsWith('_')).map((f) => f.slice(0, -4)).filter((n) => !(ANIMALS as readonly string[]).includes(n)), items: GEAR_KINDS };
+export const NAMES = { crowd: fs.readdirSync(UNITS).filter((f) => f.endsWith('.bin') && !f.startsWith('frames-') && !f.startsWith('villager') && !f.startsWith('_')).map((f) => f.slice(0, -4)).filter((n) => !(ANIMALS as readonly string[]).includes(n)), items: GEAR_KINDS };
 
 /** Why a request is refused before its body is read, or null. */
 export function requestProblem(r: { method?: string; origin?: string; host?: string; type?: string; length?: number }): { status: number; why: string } | null {

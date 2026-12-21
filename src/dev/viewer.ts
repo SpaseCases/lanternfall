@@ -7,7 +7,7 @@
 //   yaw, pitch, dist    the camera, in degrees and metres (tx, ty, tz: where it looks)
 //   look=lowpoly|pixel|pixel-fine|voxel   season=spring|summer|autumn|winter   night=1   wire=1
 //   spin=1  grid=0  figure=0 (the 1.8 m person for scale)
-//   people: clip=idle|walk|run|chop|death|interact  phase=0..1  play=1
+//   people: clip=idle|walk|run|chop|death|interact (villagers: src/data/villagerClips.ts)  phase=0..1  play=1
 //           clips=idle,run,chop (a gallery: each clip a row)  ang=0,45,90,180 (degrees, a column each)
 //           tint=N (the colours unit id N wears)  crest=22408c,dec460
 //   general: pose=rest|block|swing0|swing1|half|full   eye=1 (his own view: fov 72, near 0.3)
@@ -19,7 +19,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { tintFor } from '../render/castLooks.ts';
 import { SEASON_GRASS } from '../render/city/terrain.ts';
 import { setCrest } from '../render/crest.ts';
-import { CLIP, createCrowd, loadCrowd, type ClipName } from '../render/crowd.ts';
+import { createCrowd, loadCrowd } from '../render/crowd.ts';
+import { VCLIP, VILLAGER_CLIPS, type VillagerClip as ClipName } from '../data/villagerClips.ts';
 import { createViewModel, VIEW_LAYER } from '../render/general/viewModel.ts';
 import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '../render/look.ts';
 import { buildGeometry } from '../render/props.ts';
@@ -49,7 +50,7 @@ const S = {
   spin: flag('spin', false),
   grid: flag('grid', true),
   figure: flag('figure', true),
-  clip: (q.get('clip') && slotOf(q.get('clip')!) in CLIP ? slotOf(q.get('clip')!) : 'idle') as ClipName,
+  clip: (q.get('clip') && slotOf(q.get('clip')!) in VCLIP ? slotOf(q.get('clip')!) : 'idle') as ClipName,
   phase: num('phase', 0.35),
   play: flag('play', false),
   clips: q.get('clips') ?? '',
@@ -212,10 +213,10 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
 
 async function buildCrowd(name: string, note?: string): Promise<Built> {
   const data = await loadCrowd(`./units/${name}.bin`);
-  const clips = (S.clips ? S.clips.split(',').map(slotOf) : [S.clip]).filter((c): c is ClipName => c in CLIP);
+  const clips = (S.clips ? S.clips.split(',').map(slotOf) : [S.clip]).filter((c): c is ClipName => c in VCLIP);
   const angs = S.ang ? S.ang.split(',').map((a) => THREE.MathUtils.degToRad(Number(a))) : [0];
-  const tint = tintFor(name.replace(/-torch$/, ''), S.tint);
-  const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true);
+  const tint = tintFor(name.replace(/-(torch|far)$/, ''), S.tint);
+  const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true, { smooth: name.startsWith('villager') });
   const m = new THREE.Matrix4();
   const box = new THREE.Box3();
   data.geometry.computeBoundingBox();
@@ -225,12 +226,12 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   const CELL = Math.max(2.3, Math.max(sz.x, sz.z) + 0.6);
   let i = 0;
   clips.forEach((clip, r) => {
-    const info = data.clips[CLIP[clip]]!;
+    const info = data.clips[VCLIP[clip]] ?? data.clips[0]!;
     angs.forEach((yaw, c) => {
       // As cast.html did: each clip a row, stacked downward; each angle a column.
       m.makeRotationY(yaw).setPosition(c * CELL, -r * CELL, 0);
       // The crowd's clock runs from 0; a start of -t shows time t into the clip.
-      crowd.set(i++, m, CLIP[clip], -S.phase * info.seconds, true, 1, tint);
+      crowd.set(i++, m, VCLIP[clip], -S.phase * info.seconds, true, 1, tint);
       box.union(one.clone().applyMatrix4(m));
     });
   });
@@ -542,8 +543,8 @@ function drawBar(kind: Source['kind']): void {
   );
   if (kind === 'crowd' || kind === 'gear') {
     bar.append(
-      select('clip', Object.keys(CLIP) as ClipName[], S.clip, (v) => ((S.clip = v), (S.clips = ''), rebuild())),
-      check('all clips', !!S.clips, (v) => ((S.clips = v ? Object.keys(CLIP).join(',') : ''), (S.ang = v ? '0,45,90,180' : ''), rebuild())),
+      select('clip', [...VILLAGER_CLIPS] as ClipName[], S.clip, (v) => ((S.clip = v), (S.clips = ''), rebuild())),
+      check('all clips', !!S.clips, (v) => ((S.clips = v ? VILLAGER_CLIPS.slice(0, 6).join(',') : ''), (S.ang = v ? '0,45,90,180' : ''), rebuild())),
       check('play', S.play, (v) => ((S.play = v), syncUrl())),
     );
     const l = document.createElement('label');

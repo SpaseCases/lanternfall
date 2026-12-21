@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HAUL_LOAD } from '../sim/config.ts';
+import { SHAFT } from '../data/villagerHold.ts';
 
 export interface Carts {
   /** Draw a cart for a villager standing at `m` (their position and facing) carrying `carry`; false if it's too small a load. */
@@ -21,15 +22,17 @@ export function createCarts(scene: THREE.Scene): Carts {
   // Local frame: the villager faces +z; the cart's bed sits behind (-z), shafts reach their hands.
   const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry =>
     new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const shaft = (s: number): THREE.BufferGeometry =>
+    new THREE.BoxGeometry(0.05, 0.05, 1.04).rotateX(-Math.atan(SHAFT.slope)).translate(s * SHAFT.x, SHAFT.y - 0.35 * SHAFT.slope, SHAFT.z - 0.35);
   const body = mergeGeometries([
     box(0.95, 0.12, 1.1, 0, 0.55, -1.25), // bed
     box(0.06, 0.28, 1.1, -0.45, 0.72, -1.25), // sides
     box(0.06, 0.28, 1.1, 0.45, 0.72, -1.25),
     box(0.95, 0.28, 0.06, 0, 0.72, -1.78), // back board
-    box(0.05, 0.05, 1.0, -0.3, 0.68, -0.35), // shafts to the hands
-    box(0.05, 0.05, 1.0, 0.3, 0.68, -0.35),
+    shaft(-1), // from the bed up to the hands (tools/people/rig.ts closes them there)
+    shaft(1),
   ])!;
-  const load = box(0.8, 0.3, 0.9, 0, 0.95, -1.25);
+  const load = box(0.8, 0.46, 0.9, 0, 0.84, -1.25); // stands on the bed (it hung 19 cm over it)
   const wheel = mergeGeometries([
     new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(-0.53, 0.38, -1.25),
     new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(0.53, 0.38, -1.25),

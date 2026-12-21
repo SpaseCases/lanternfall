@@ -4,6 +4,7 @@
 
 import { Body, type Arm, type Build } from './body.ts';
 import { buildBeard, buildHair, buildHat, Head, PLAIN_FACE, plait, type BeardStyle, type Face, type HairStyle, type HatStyle } from './head.ts';
+import { GREYS as GREY, MEN_DYES as MEN, SKINS as SKIN, WOMEN_DYES as WOMEN } from '../../src/render/villagerLooks.ts';
 import { clamp, add, hex, lerp, mad, Mesh, plain, put, rng, shade, slot, type Col, type Soup, type V3 } from './mesh.ts';
 
 export type Outfit = 'farmer' | 'labourer' | 'smith' | 'trader' | 'hooded' | 'elder' | 'kirtle' | 'maid' | 'goodwife' | 'widow';
@@ -30,38 +31,12 @@ export interface Look {
   headTurn: number;
   tilt: number;
   prop?: 'staff' | 'basket' | 'none';
+  /** Built for the rig (tools/people/rig.ts), with the heights its cloth bends at: stockings under a long skirt, a cloak that hangs behind the arms. */
+  rig?: number[];
 }
 
 const LINEN = '#cfc3a6';
 const LEATHER = ['#5a3b26', '#6b4a2f', '#4a3022', '#755436'];
-
-// Dyes a village could afford, a little faded.
-const C = {
-  madder: '#8f3f2e', brick: '#a0583a', rust: '#9c6236', weld: '#b8944a', mustard: '#a5803a', straw: '#bfa872',
-  woad: '#4f6b84', dusk: '#3f5468', slate: '#6b7a80', moss: '#66703f', olive: '#757245', forest: '#47573f', sage: '#8a9070',
-  walnut: '#6a4c34', bark: '#54402f', oat: '#b5a384', wool: '#9c8c70', grey: '#7d776c', plum: '#6b4350', rose: '#a86a5c', cream: '#c9bb9a',
-};
-const MEN: [string, string][] = [
-  [C.madder, C.walnut], [C.woad, C.wool], [C.moss, C.bark], [C.mustard, C.dusk], [C.oat, C.walnut], [C.forest, C.oat], [C.rust, C.grey],
-  [C.slate, C.bark], [C.wool, C.madder], [C.olive, C.walnut], [C.dusk, C.oat], [C.brick, C.dusk], [C.walnut, C.sage], [C.grey, C.moss],
-];
-const WOMEN: [string, string][] = [
-  [C.madder, C.cream], [C.woad, C.weld], [C.moss, C.straw], [C.weld, C.woad], [C.rose, C.forest], [C.dusk, C.oat], [C.plum, C.sage],
-  [C.brick, C.slate], [C.olive, C.madder], [C.sage, C.plum], [C.slate, C.rust], [C.oat, C.madder], [C.forest, C.mustard], [C.walnut, C.woad],
-];
-// Skin, with the hair that goes with it: [skin, weight, hair colours].
-const FAIR_HAIR = ['#b08a52', '#c2a068', '#8f6a3c', '#a07844'], RED = ['#93451f', '#a3582c', '#7c3a1f'], BROWN = ['#4d3220', '#5f4029', '#3b271b', '#6d4c30', '#7a5636'], DARK = ['#241914', '#2e2019', '#1b1411'];
-const SKIN: { c: string; w: number; hair: [string[], number][] }[] = [
-  { c: '#ecc4a6', w: 22, hair: [[FAIR_HAIR, 4], [RED, 2.4], [BROWN, 4]] },
-  { c: '#e4b794', w: 26, hair: [[FAIR_HAIR, 3], [RED, 1], [BROWN, 6], [DARK, 1]] },
-  { c: '#e0a888', w: 16, hair: [[FAIR_HAIR, 2.5], [RED, 1.6], [BROWN, 5]] },
-  { c: '#d6a27a', w: 14, hair: [[FAIR_HAIR, 1.2], [BROWN, 6], [DARK, 1.5]] },
-  { c: '#c98f68', w: 9, hair: [[BROWN, 4], [DARK, 2]] },
-  { c: '#b9825a', w: 7, hair: [[DARK, 5], [BROWN, 2]] },
-  { c: '#8f5f40', w: 3, hair: [[DARK, 1]] },
-  { c: '#6a432e', w: 2, hair: [[DARK, 1]] },
-];
-const GREY = ['#a8a196', '#c4beb2', '#8b857b', '#b5aa9a'];
 
 export function roll(seed: number, force: Partial<Look> = {}): Look {
   const r = rng(seed * 7919 + 17);
@@ -117,7 +92,7 @@ export function roll(seed: number, force: Partial<Look> = {}): Look {
   };
 }
 
-export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: number } {
+export function buildVillager(k: Look): { mesh: Mesh; body: Body; tints: V3[]; height: number } {
   const r = rng(k.seed * 131 + 5);
   const m = new Mesh();
   const A = slot(1), B = slot(2), H = slot(3), S = slot(4);
@@ -128,7 +103,7 @@ export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: numbe
   const o = k.outfit;
   const long = k.woman || o === 'elder';
   const hem = k.woman ? 0.075 : o === 'elder' ? 0.2 : o === 'trader' ? 0.5 : o === 'labourer' || o === 'smith' ? 0.8 : 0.6;
-  const body = new Body(m, k.build, { hem, flare: k.woman ? 1 : o === 'trader' ? 1.25 : o === 'elder' ? 0.72 : 1, folds: k.woman ? 1.05 : o === 'labourer' || o === 'smith' ? 0.55 : 0.95 }, r);
+  const body = new Body(m, k.build, { hem, flare: k.woman ? 1 : o === 'trader' ? 1.25 : o === 'elder' ? 0.72 : 1, folds: k.woman ? 1.05 : o === 'labourer' || o === 'smith' ? 0.55 : 0.95, rows: k.rig }, r);
   const up = (): void => { m.warp = body.bend; };
   const flat = (): void => { m.warp = (p) => p; };
 
@@ -136,6 +111,7 @@ export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: numbe
   flat();
   const shoe = o === 'trader' || o === 'smith' ? 'boot' : o === 'widow' ? 'clog' : 'shoe';
   if (!k.woman) body.legs(o === 'labourer' ? shade(B, 0.95) : B, { from: long ? 0.8 : o === 'labourer' || o === 'smith' ? 0.12 : 0.35, wraps: o === 'farmer' || o === 'hooded' || (o === 'labourer' && r() < 0.6) ? shade(linen, [0.82, 0.76, 0.66]) : undefined, loose: o === 'labourer' ? 0.7 : 0 });
+  else if (k.rig) body.stockings(shade(linen, 0.8));
   body.shoes(shoe, shoe === 'clog' ? plain('#a07a4e') : leather);
 
   // ---- Clothes
@@ -180,7 +156,7 @@ export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: numbe
     body.panel('placket', -5, 7, [1.47, 1.38, 1.28, 1.18, 1.09], 3, 0.006, () => shade(A, 0.82));
     for (let i = 0; i < 7; i++) m.part('button', 40).ball(body.torso(0.02, 1.45 - i * 0.052, 0.01), [0.0085, 0.0085, 0.006], brass, 2, 6);
     body.belt(belt, { buckle: brass, tail: true, pouch: shade(leather, 0.9), knife: true });
-    body.cloak(shade(B, 0.95), 0.34, brass);
+    body.cloak(shade(B, 0.95), 0.34, brass, k.rig ? 104 : 74);
     sleeves = { kind: 'long', c: A, cuff: trim };
   } else if (o === 'elder') {
     body.buildTorso(A, { low: 0.03, edge: shade(B, 1) });
@@ -259,7 +235,7 @@ export function buildVillager(k: Look): { mesh: Mesh; tints: V3[]; height: numbe
   void iron;
   void lerp;
   void mad;
-  return { mesh: m, tints: [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)], height: k.height };
+  return { mesh: m, body, tints: [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)], height: k.height };
 }
 
 /** Faded: the game's warm sun and film curve push colours hard, so cloth starts greyer. */
@@ -329,9 +305,10 @@ function strap(b: Body, m: Mesh, s: number, col: Col, x = 0.1): void {
   m.loft([pts.map((p): V3 => [p[0] - s * w, p[1], p[2]]), pts.map((p, i): V3 => [p[0] + s * w, p[1] - fall[i]!, p[2]])], () => shade(col, 0.95), { closed: false, out: [0, 1, 0.1], inner: shade(col, 0.9) });
 }
 function apronSkirt(b: Body, m: Mesh, c: Col, hem: number, half: number, off: number, col: (v: number, u: number) => Col): void {
-  const n = 15;
+  if (b.s.rows) half = Math.round(half / 7.5) * 7.5; // columns on the skirt's own
+  const n = b.s.rows ? Math.round((half * 2) / 7.5) + 1 : 15;
   const w = b.waist;
-  const ys = [0, 0.12, 0.5, 1].map((v) => lerp(w, hem, v));
+  const ys = b.s.rows ? b.bends(hem) : [0, 0.12, 0.5, 1].map((v) => lerp(w, hem, v));
   b.panel('apron', -half, half, ys, n, (v, a) => 0.009 + off * v ** 0.6 + (0.004 + 0.012 * v) * Math.cos(a * 15 + 0.6), col, { inner: shade(c, 0.35), bottom: (u) => 0.02 * (2 * u - 1) ** 2 });
   void m;
 }
@@ -350,7 +327,10 @@ function fringe(h: Head, m: Mesh, c: Col): void {
 }
 function basket(m: Mesh, h: { W: V3; f: import('./mesh.ts').Frame }, r: () => number): void {
   const c = put(h.f, [0, 0.03, 0.0]);
-  const o: V3 = [c[0] + 0.03, c[1] - 0.2, c[2] - 0.05];
+  basketAt(m, [c[0] + 0.03, c[1] - 0.2, c[2] - 0.05], r);
+}
+/** A market basket, its long side along Z; `o` is 5 cm above its base. */
+export function basketAt(m: Mesh, o: V3, r: () => number): void {
   const w = plain('#9b7a4a'), d = plain('#7d5f38');
   const ring = (y: number, a: number, b: number): V3[] => Array.from({ length: 12 }, (_, j) => { const t = (j / 12) * Math.PI * 2; return [o[0] + Math.sin(t) * a, o[1] + y, o[2] + Math.cos(t) * b]; });
   m.part('basket', 40);
@@ -363,4 +343,22 @@ function basket(m: Mesh, h: { W: V3; f: import('./mesh.ts').Frame }, r: () => nu
   m.part('load', 45);
   m.ball([o[0] + 0.01, o[1] + 0.06, o[2] + 0.055], [0.055, 0.04, 0.075], plain('#b0793e'), 4, 8);
   for (let i = 0; i < 5; i++) m.ball([o[0] - 0.05 + 0.05 * (i % 3), o[1] + 0.058 + r() * 0.012, o[2] - 0.035 - 0.05 * Math.floor(i / 3)], [0.028, 0.026, 0.028], plain(i % 2 ? '#9c3a26' : '#a8923e'), 3, 7);
+}
+
+/** The staff, standing up from its tip at 0. */
+export function staffAt(m: Mesh): void {
+  const p = (y: number, dx = 0): V3 => [dx, y, 0];
+  m.part('staff', 45);
+  m.tube([p(0.0), p(0.5, 0.006), p(0.95, -0.004), p(1.3, 0.004), p(1.46), p(1.5, 0.004)], [0.012, 0.014, 0.0145, 0.0155, 0.02, 0.012], 6, (i) => plain('#7a5c3c', 0.92 + 0.06 * (i % 2)), { cap0: plain('#4d3a28'), cap1: plain('#8d6d48') });
+}
+/** A hatchet: the grip at 0, the handle up +Y, the edge towards +Z. */
+export function hatchetAt(m: Mesh): void {
+  const wood = plain('#8a6a42'), iron = plain('#77756f'), edge = plain('#b9b7b0');
+  m.part('haft', 45);
+  m.tube([[0, -0.085, 0.012], [0, -0.05, 0.004], [0, 0.12, 0], [0, 0.345, 0]], [[0.011, 0.016], [0.01, 0.014], [0.0095, 0.0125], [0.0095, 0.0125]], 6, (i) => shade(wood, i ? 1 : 0.8), { cap0: shade(wood, 0.7), cap1: shade(wood, 1.15) });
+  const row = (z: number, w: number, y0: number, y1: number): V3[] => [[-w, y0, z], [w, y0, z], [w, y1, z], [-w, y1, z]];
+  m.part('axehead', 25);
+  m.loft([row(-0.034, 0.011, 0.278, 0.318), row(0.018, 0.0145, 0.275, 0.32), row(0.06, 0.009, 0.262, 0.326)], () => iron, { cap0: iron });
+  m.part('axeedge', 15);
+  m.loft([row(0.06, 0.009, 0.262, 0.326), row(0.096, 0.0015, 0.238, 0.334)], () => edge, { cap1: edge });
 }

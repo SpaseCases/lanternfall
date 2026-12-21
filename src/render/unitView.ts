@@ -14,6 +14,10 @@ import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
+import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
+import { haulOf, villagerGait } from './villagerActs.ts';
+import { VCLIP } from '../data/villagerClips.ts';
+import { CRATE } from '../data/villagerHold.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
 import { plantSpot, treePos } from '../sim/nodes.ts';
@@ -33,8 +37,8 @@ export interface Extra {
 export interface UnitView {
   /** Call just before each sim step: remembers where everything was. */
   beforeStep(state: SimState): void;
-  /** animTime: seconds of animation (render clock times game speed). */
-  update(state: SimState, alpha: number, daylight: number, animTime: number): void;
+  /** animTime: seconds of animation (render clock times game speed). `eye`: the camera, for the villagers' light bodies. */
+  update(state: SimState, alpha: number, daylight: number, animTime: number, eye?: THREE.Vector3): void;
   /** 4c: every look draws the low-poly people (the voxel look keeps only the world as voxels). */
   setKit(kit: Kit): Promise<void>;
   extras: Extra[];
@@ -57,7 +61,6 @@ export interface UnitView {
 const CHARS = [
   'raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-torch', 'raider-scout-torch',
   'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
-  'villager', 'villager-woman', 'villager-old', 'villager-girl',
   'general', 'general-axe', 'general-bow',
   // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`), until 7h puts them in the sim.
   'horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull',
@@ -65,10 +68,14 @@ const CHARS = [
 const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull']);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
+/** The villagers (villagerLooks.ts): each body, and its light version for far away. */
+const VILLAGERS = VILLAGER_BODIES.map((b) => `villager-${b.name}`);
+const FILES: string[] = [...CHARS, ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
-const REQUIRED = new Set<string>(['raider', 'knight', 'villager', 'general', 'general-axe', 'general-bow']);
+const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
-export type Char = (typeof CHARS)[number];
+/** A body's file name; 'villager' on its own is the role, a mix of its bodies. */
+export type Char = (typeof CHARS)[number] | 'villager' | `villager-${string}`;
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 
@@ -96,18 +103,26 @@ function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number,
 
 export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
-  const loads = boxMesh(scene, 0.5, 0.35, 0.5, 1.95, new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
+  const loads = boxMesh(scene, ...CRATE.size, CRATE.at[1], new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
+  loads.geometry.translate(CRATE.at[0], 0, CRATE.at[2]);
   const carts = createCarts(scene); // M5
-  const crowds = new Map<Char, Crowd>();
+  const crowds = new Map<string, Crowd>();
   const cache = new Map<string, CrowdData>();
-  const counts = Object.fromEntries(CHARS.map((c) => [c, 0])) as Record<Char, number>;
+  const counts: Record<string, number> = Object.fromEntries(FILES.map((c) => [c, 0]));
+  const people = new Map<number, Person>();
+  /** The villager with this id (worked out once). */
+  const personFor = (id: number): Person => {
+    let p = people.get(id);
+    if (!p) people.set(id, (p = personOf(id)));
+    return p;
+  };
   let lastSwing = -1;
   /** False until raider-torch.bin is baked: torch-bearers then fall back to the plain raider and a loose torch box. */
   let torchModel = false;
   const tint: number[] = [0, 0, 0, 0];
   const size = new THREE.Vector3();
   /** The body to draw: the wanted one if its file loaded, else the role's first body. */
-  const have = (ch: string): Char => (crowds.has(ch as Char) ? (ch as Char) : ((ch.startsWith('raider') ? 'raider' : ch.startsWith('knight') ? 'knight' : ch.startsWith('villager') ? 'villager' : ch) as Char));
+  const have = (ch: string): string => (crowds.has(ch) ? ch : ch.startsWith('raider') ? 'raider' : ch.startsWith('knight') ? 'knight' : ch.startsWith('villager') ? VILLAGER_FALLBACK : ch);
   /** Compose a unit's matrix with its body's render-only size. */
   const place = (ch: string): void => {
     const k = BODY_SCALE[ch] ?? 1;
@@ -137,18 +152,22 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const dir = new THREE.Vector3();
   const Z = new THREE.Vector3(0, 0, 1);
 
-  const put = (ch: Char, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, rate = 1, tints?: number[]): void => {
+  const put = (ch: string, m4: THREE.Matrix4, clip: number, start: number, loop: boolean, rate = 1, tints?: number[], fadeFrom = -1, fadeAt = 0): void => {
     const c = crowds.get(ch);
-    if (!c || counts[ch] >= CAP) return;
-    c.set(counts[ch]++, m4, clip, start, loop, rate, tints);
+    const n = counts[ch]!;
+    if (!c || n >= c.mesh.instanceMatrix.count) return;
+    counts[ch] = n + 1;
+    c.set(n, m4, clip, start, loop, rate, tints, fadeFrom, fadeAt);
   };
+  /** A villager's full body near the camera, the light one far off (with a little slack, so nobody flickers). */
+  const lodOf = (body: string, d2: number, near: boolean): string => (d2 < (near ? NEAR_OUT : NEAR_IN) ** 2 || !crowds.has(`${body}-far`) ? body : `${body}-far`);
   let loading: Promise<void> | null = null;
   /** Loads every character file (4c: the same files in every look) and makes its crowd. */
   const wanted = new Set<string>();
   const loadCast = async (): Promise<void> => {
     const base = import.meta.env.BASE_URL;
     const datas = await Promise.all(
-      CHARS.map(async (ch) => {
+      FILES.map(async (ch) => {
         if (LAZY.has(ch) && !wanted.has(ch)) return null;
         const url = `${base}units/${ch}.bin`;
         let d = cache.get(url);
@@ -164,13 +183,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         return d;
       }),
     );
-    torchModel = datas[CHARS.indexOf('raider-torch')] !== null;
-    CHARS.forEach((ch, i) => {
+    torchModel = datas[FILES.indexOf('raider-torch')] !== null;
+    FILES.forEach((ch, i) => {
       crowds.get(ch)?.dispose();
       crowds.delete(ch);
       const d = datas[i];
       if (!d) return;
-      crowds.set(ch, createCrowd(scene, d, CAP, true));
+      const folk = ch.startsWith('villager');
+      crowds.set(ch, createCrowd(scene, d, folk ? VILLAGER_CAP : CAP, true, { smooth: folk && !ch.endsWith('-far') }));
       crowds.get(ch)!.mesh.castShadow = shadows;
     });
   };
@@ -186,6 +206,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
+  /** The ground speeds a villager's clips were baked at. */
+  const pacesOf = (body: string): { walk: number; run: number } => {
+    const clips = crowds.get(have(body))?.data.clips;
+    return { walk: clips?.[VCLIP.walk]?.speed ?? 1.1, run: clips?.[VCLIP.run]?.speed ?? 3 };
+  };
   const byId = new Map<number, Building>();
   let lastAnim = 0;
 
@@ -211,7 +236,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     },
     crowdTriangles() {
       let n = 0;
-      for (const ch of CHARS) n += (crowds.get(ch)?.data.triangles ?? 0) * counts[ch];
+      for (const ch of FILES) n += (crowds.get(ch)?.data.triangles ?? 0) * counts[ch]!;
       return n;
     },
     setKit(_kit) {
@@ -240,10 +265,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       spare = prev;
       prev = next;
     },
-    update(state, alpha, daylight, animTime) {
+    update(state, alpha, daylight, animTime, eye) {
       let nl = 0;
       let nt = 0;
-      for (const ch of CHARS) counts[ch] = 0;
+      for (const ch of FILES) counts[ch] = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
       const dt = Math.min(0.1, Math.max(0, animTime - lastAnim));
@@ -298,18 +323,23 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           // M5: building a site and felling a tree use the same swing; face what they work on.
           // 6e: a forester's worker planting kneels to the ground (the interact clip), facing the spot.
           if (u.task === 'work' && u.plant >= 0) {
-            motion.play(b, CLIP.interact, 1, true, animTime, false);
+            motion.play(b, VCLIP.interact, 1, true, animTime, false, animTime - phase(u.id));
             const t = plantSpot(u.plant);
             face = Math.atan2(t.x - x, t.z - z);
           } else if (u.task === 'work' || u.task === 'build') {
-            motion.play(b, CLIP.chop, 1, true, animTime, false);
+            motion.play(b, VCLIP.chop, 1, true, animTime, false, animTime - phase(u.id));
             const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
             const at = byId.get(u.task === 'build' ? u.dest : u.job);
             if (node?.kind === 'tree') {
               const t = treePos(node); // position only
               face = Math.atan2(t.x - x, t.z - z);
             } else if (at) face = faceBuilding(at, x, z);
-          } else loopGait();
+          } else {
+            const who = personFor(u.id);
+            const g = villagerGait(speed, b.clip, haulOf(u.carry), pacesOf(who.body), who.size);
+            motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
+            if (g.moving) face = Math.atan2(b.vx, b.vz);
+          }
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
         } else if (u.kind === 'soldier') {
@@ -357,11 +387,26 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (gen) {
           put(GENERAL_CHAR[gen.weapon], m, b.clip, b.start, b.loop, b.rate);
         } else if (u.kind === 'villager') {
-          const body = have(bodyFor('villager', u.id));
-          // The cart and load sit on the unit's own spot, before its body's size goes in the matrix.
-          if (u.carry > 0 && !carts.add(m, u.carry)) loads.setMatrixAt(nl++, m);
-          place(body);
-          put(body, m, b.clip, b.start, b.loop, b.rate, tintFor(body, u.id, tint));
+          const who = personFor(u.id);
+          const full = have(who.body);
+          const d2 = eye ? eye.distanceToSquared(pos) : 0;
+          const body = lodOf(full, d2, b.near);
+          b.near = body === full;
+          m.compose(pos, q, size.set(who.size, who.size, who.size));
+          // The crate and the cart are where the baked hands are, so they take the body's size too.
+          const haul = b.clip === VCLIP.chop || b.clip === VCLIP.interact ? '' : haulOf(u.carry);
+          if (haul === 'cart') carts.add(m, u.carry);
+          else if (haul === 'crate') loads.setMatrixAt(nl++, m);
+          const c = crowds.get(body);
+          if (c) {
+            if (b.shown !== b.clip) {
+              b.fadeFrom = b.shown < 0 ? -1 : b.frame;
+              b.fadeAt = animTime;
+              b.shown = b.clip;
+            }
+            b.frame = c.frameAt(b.clip, b.start, b.loop, b.rate, animTime);
+            put(body, m, b.clip, b.start, b.loop, b.rate, who.tints, b.fadeFrom, b.fadeAt);
+          }
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           rams.setMatrixAt(nm++, m);
@@ -412,17 +457,21 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         q.setFromEuler(e.set(0, ex.yaw, 0));
         pos.set(ex.x, groundAt(ex.x, ex.z), ex.z);
         const id = i + 7919;
-        const body = have(!ex.exact && ROLES.has(ex.kind) ? bodyFor(ex.kind as Role, id) : ex.kind);
-        place(body);
-        put(body, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(id), ex.clip !== 'death', 1, tintFor(body.replace(/-torch$/, ''), id, tint));
+        let body = have(!ex.exact && ROLES.has(ex.kind) ? bodyFor(ex.kind as Role, id) : ex.kind);
+        if (body.startsWith('villager')) {
+          const k = personOf(id, body).size;
+          body = lodOf(body, eye ? eye.distanceToSquared(pos) : 0, false);
+          m.compose(pos, q, size.set(k, k, k));
+        } else place(body);
+        put(body, m, CLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(id), ex.clip !== 'death', 1, tintFor(body.replace(/-(torch|far)$/, ''), id, tint));
         // Line-up checks: a torch-bearer extra glows at its tip at night, like a raid's.
         const tipAt = TORCH_TIP[body];
         if (tipAt && torchModel && torchesOn) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.copy(tipAt).multiplyScalar(BODY_SCALE[body] ?? 1).applyQuaternion(q)).add(pos);
       });
-      for (const ch of CHARS) {
+      for (const ch of FILES) {
         const c = crowds.get(ch);
         if (!c) continue;
-        c.finish(counts[ch]);
+        c.finish(counts[ch]!);
         c.setTime(animTime);
       }
       loads.count = nl;
@@ -436,6 +485,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     },
   };
 }
+
+/** Villagers nearer than this (m) get their full body; past NEAR_OUT they go back to the light one. */
+const NEAR_IN = 24;
+const NEAR_OUT = 28;
+/** Room for this many of each villager body. */
+const VILLAGER_CAP = 1024;
 
 /** M7: how long a soldier's strike or shot plays before he goes back to his gait (s). */
 const STRIKE_SECONDS = 0.9;
