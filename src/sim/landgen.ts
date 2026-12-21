@@ -16,6 +16,7 @@ import { LAND, TILE, type RegionKind } from './config.ts';
 import { MinHeap } from './field.ts';
 import { eroded, smooth, valueNoise } from './land.ts';
 import { cutRegions } from './landRegions.ts';
+import { blurOn, carve } from './ridges.ts';
 import { hash2 } from './rng.ts';
 
 /** Tile flags. */
@@ -406,11 +407,30 @@ export function makeLand(seed: number, w = LAND.size): Land {
     }
   };
   settle(planned, planLift(w, inside, sn2));
-  settle(height, mountainLift(w, inside, sn2));
+  const range = mountainLift(w, inside, sn2);
+  settle(height, range.lift);
 
   // ---- 6b. 7e: creeks (owner: "small little creeks"; walls may cross them, nothing else is built on them) ----
   const creekPaths = makeCreeks(seed, w, mid, planned, mountain, flags, rd.dist, cut.regions.map((r) => r.hy * w + r.hx));
   for (const p of creekPaths) sinkCreek(w, p, height, flags);
+  // Nature look, stage 4: ridges and gullies, last, so the rivers and creeks keep their beds; none on their banks.
+  const cutBy = carvedLift(w, inside, sn2, range.lift, range.step);
+  const dry = new Float32Array(n).fill(1);
+  for (const p of creekPaths)
+    for (const t of p)
+      for (let dy = -5; dy <= 5; dy++)
+        for (let dx = -5; dx <= 5; dx++) {
+          const x = (t % w) + dx;
+          const y = Math.floor(t / w) + dy;
+          if (x >= 0 && y >= 0 && x < w && y < w) dry[y * w + x] = Math.min(dry[y * w + x]!, smooth(1, 5, Math.max(Math.abs(dx), Math.abs(dy))));
+        }
+  for (let t = 0; t < n; t++) {
+    if (inside[t]! <= 0) continue;
+    const which = rd.which[t]!;
+    const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths);
+    const k = which < 0 ? 1 : smooth(half + 1, half + LAND.bank + 4, rd.dist[t]!);
+    height[t] = height[t]! + (cutBy[t]! - range.lift[t]!) * k * dry[t]!;
+  }
 
   // ---- 7. turn and mirror into the seed's frame ----
   const map = (x: number, y: number): number => {
@@ -663,13 +683,13 @@ function planLift(w: number, depth: Float32Array, sn: number): Float32Array {
  * ease in at the foot, climb about LAND.mtnSlope m per tile, then above the treeline at a rate that
  * changes along the range (no two summits alike) with broad spurs and gullies, no spires; soft-capped
  * toward LAND.mtnTop. Then no face stands steeper than loose rock lies: each tile at most about
- * LAND.mtnSteep m above its neighbours.
+ * LAND.mtnSteep m above its neighbours. Stage 4: that is only how high the range stands; its
+ * ridges, gullies and rock steps are then carved into it (`carvedLift`).
  */
-function mountainLift(w: number, depth: Float32Array, sn: number): Float32Array {
+function mountainLift(w: number, depth: Float32Array, sn: number): { lift: Float32Array; step: Float32Array } {
   const n = w * w;
   const now = new Float32Array(n);
   const step = new Float32Array(n);
-  const D = 1.41421356;
   for (let t = 0; t < n; t++) {
     const v = depth[t]!;
     if (v <= 0) continue;
@@ -683,7 +703,42 @@ function mountainLift(w: number, depth: Float32Array, sn: number): Float32Array 
     now[t] = softCap(LAND.mtnSlope * ((u * u) / (u + 4)) + LAND.mtnClimb * ((up * up) / (up + 5)) * field * (0.5 + 0.7 * r1 + 0.2 * r2), LAND.mtnTop);
     step[t] = LAND.mtnSteep * (0.75 + 0.5 * valueNoise(x / 11, y / 11, sn + 12));
   }
-  // Swept both ways, twice.
+  slack(w, depth, step, now);
+  return { lift: now, step };
+}
+
+/** The mountains' drawn shape: gullies and sharp ribs carved to the height `env`, then rock steps that hold ledges, nowhere steeper than `step` allows (a third more on the bare rock). */
+function carvedLift(w: number, depth: Float32Array, sn: number, env: Float32Array, step: Float32Array): Float32Array {
+  const cut = carve({ w, h: w, cell: TILE, env, steep: LAND.mtnRib, rill: LAND.mtnRill, reach: LAND.mtnReach, seed: sn, rounds: 14 });
+  const now = new Float32Array(w * w);
+  const on = new Uint8Array(w * w);
+  for (let t = 0; t < now.length; t++) on[t] = depth[t]! > 0 ? 1 : 0;
+  const soft = blurOn(cut, on, w, w, 3);
+  for (let t = 0; t < now.length; t++) {
+    if (depth[t]! <= 0) continue;
+    const x = t % w;
+    const y = (t - x) / w;
+    // The ribs stand out more than water alone leaves them.
+    const h = Math.max(0, cut[t]! * 1.06 + 0.4 * (cut[t]! - soft[t]!));
+    // Bands of harder rock: a step up, then a ledge; tilted, broken along the face, none on the grassy foot.
+    const rise = 7;
+    const at = h / rise + (x * 0.035 + y * 0.02) + 1.6 * valueNoise(x / 9, y / 9, sn + 13);
+    const f = at - Math.floor(at);
+    const hard = smooth(0.4, 0.62, valueNoise(x / 12, y / 12, sn + 14)) * smooth(14, 26, h);
+    // Outcrops: small knobs and notches in the bare rock, so its ridges are never a smooth line.
+    const knob = 1 - Math.abs(2 * valueNoise(x / 4.2, y / 4.2, sn + 15) - 1);
+    const rough = (knob * knob - 0.4) * 3.4 * smooth(13, 30, h);
+    now[t] = Math.max(0, h + rise * (smooth(0.3, 0.8, f) - f) * 0.7 * hard + rough);
+    step[t] = step[t]! * (1 + 0.35 * smooth(16, 30, h));
+  }
+  slack(w, depth, step, now);
+  return now;
+}
+
+/** No tile more than `step` above its neighbours: swept both ways, twice. */
+function slack(w: number, depth: Float32Array, step: Float32Array, now: Float32Array): void {
+  const n = w * w;
+  const D = 1.41421356;
   for (let pass = 0; pass < 4; pass++) {
     const f = pass & 1 ? -1 : 1;
     for (let k = 0; k < n; k++) {
@@ -704,7 +759,6 @@ function mountainLift(w: number, depth: Float32Array, sn: number): Float32Array 
       now[t] = h;
     }
   }
-  return now;
 }
 
 /** Half the river's width at path index `along` (the tributary narrower, both widening downstream). */

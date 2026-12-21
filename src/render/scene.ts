@@ -225,6 +225,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // The land beyond: rolling hills to a ridged skyline (src/render/city/terrain.ts) and the
   // woods on them (src/render/city/forest.ts).
   let terrain = createTerrain();
+  /** The land outside has its season's colours, but not yet the floor's along the edge. */
+  let edgeOpen = false;
   scene.add(terrain.mesh);
   let forest!: ReturnType<typeof createForest>;
   let forestObjs = added(scene, () => (forest = createForest(scene)));
@@ -326,6 +328,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         season_ = season;
         forest.setSeason(season);
         terrain.setSeason(season);
+        edgeOpen = true;
       }
     },
     setGridFocus(p) {
@@ -375,6 +378,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     setTown(state) {
       floor.update(state, season_);
+      if (edgeOpen) {
+        edgeOpen = false;
+        terrain.matchEdge(floor.colourAt);
+      }
       const worn = paths.update(state, season_);
       if (worn) floor.rewear(worn);
       forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);

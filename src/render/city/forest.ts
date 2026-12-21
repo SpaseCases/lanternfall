@@ -25,7 +25,7 @@ import {
 import { grain, type Grain } from './grain.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
-import { edgeDistance, forestDensity, mountainBare, rockiness, smooth, terrainHeight, valueNoise } from './terrain.ts';
+import { edgeDistance, forestDensity, mountainBare, mountainShape, rockiness, smooth, terrainHeight, valueNoise } from './terrain.ts';
 
 /** 7e: drawn tree sizes: every tree this much bigger than the sim's size; giants this much (one in about 15 overall). */
 export const TREE_GROW = 1.25;
@@ -45,7 +45,7 @@ const FAR_REACH = 220;
 const NEAR_TREES = 700;
 const FAR_TREES = 2400;
 /** Nature look: conifers on the lower flanks of the valley's mountains, where nobody walks or builds (render only). */
-const MOUNTAIN_TREES = 800;
+const MOUNTAIN_TREES = 1400;
 const BUSHES = 700;
 /** Inside the valley (round 2): at most this many trees, bushes and boulders. */
 /** The sim's tree nodes are these placements (src/sim/nodes.ts, same hashes): draw every one. */
@@ -515,9 +515,14 @@ export function createForest(scene: THREE.Scene): Forest {
     if (!under.every((t) => valley.flags[t]! & CORE)) continue;
     const h = terrainHeight(x, z);
     const sl = Math.hypot(terrainHeight(x + 2, z) - terrainHeight(x - 2, z), terrainHeight(x, z + 2) - terrainHeight(x, z - 2)) / 4;
-    const stand = valueNoise(x / 26, z / 26, 247);
-    if (hash2(i, 1903) > (1 - mountainBare(x, z, h + 4, sl)) * (0.05 + 0.95 * smooth(0.42, 0.62, stand))) continue;
-    const s = (0.55 + hash2(i, 1904) * 0.5) * (1.1 - 0.4 * smooth(14, 36, h));
+    // Stage 4: they stand in tight clumps on the shoulders and low ribs, few on steep ground or in the
+    // gullies (loose stone), thinner and smaller towards the treeline.
+    const stand = valueNoise(x / 15, z / 15, 247) * 0.65 + valueNoise(x / 42, z / 42, 249) * 0.35;
+    const rib = mountainShape(x, z);
+    const thin = 1 - smooth(10, 34, h);
+    const holds = (1 - mountainBare(x, z, h + 4, sl)) * (1 - 0.85 * smooth(0.6, 0.95, sl)) * (1 - 0.8 * smooth(0.2, 0.55, -rib));
+    if (hash2(i, 1903) > holds * (0.02 + 0.98 * smooth(0.6 - 0.12 * thin, 0.68 - 0.12 * thin, stand))) continue;
+    const s = (0.5 + hash2(i, 1904) * 0.55) * (1.15 - 0.5 * smooth(12, 34, h)) * (0.8 + 0.3 * smooth(0.5, 0.75, stand));
     const sp: Species = hash2(i, 1906) < 0.62 ? 'spruce' : hash2(i, 1906) < 0.97 ? 'pine' : 'snag';
     const lt = lodTree(i, x, z, s, 1905, sp);
     items.push({ parts: PARTS[sp], matrix: lt.near, tiles: under, block: [], lod: lt });

@@ -27,6 +27,42 @@ float strokes(vec2 p, vec2 dir, vec2 size, float seed) {
   float row = floor(q.y);
   q.x += grainHash(vec3(row, seed, 1.0)) * 7.0;
   return (grainHash(vec3(floor(q.x), row, seed)) - 0.5) * grainFade(vec3(q, 0.0));
+}
+// Broken rock: how the surface at p leans, and in w how high it stands (0..1). Folded noise: sharp ribs between hollows.
+vec4 rockLean(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  vec3 du = 6.0 * f * (1.0 - f);
+  float a = grainHash(i);
+  float b = grainHash(i + vec3(1.0, 0.0, 0.0));
+  float c = grainHash(i + vec3(0.0, 1.0, 0.0));
+  float d = grainHash(i + vec3(1.0, 1.0, 0.0));
+  float e = grainHash(i + vec3(0.0, 0.0, 1.0));
+  float g = grainHash(i + vec3(1.0, 0.0, 1.0));
+  float h = grainHash(i + vec3(0.0, 1.0, 1.0));
+  float k = grainHash(i + vec3(1.0, 1.0, 1.0));
+  float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = b + c + e + k - a - d - g - h;
+  float n = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
+  vec3 dn = du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+  float s = 2.0 * n - 1.0;
+  return vec4(sign(s) * 2.0 * dn, 1.0 - abs(s));
+}
+// A rock face seen square on. Ledges: a lit top edge over a dark undercut. Cracks: thin dark lines running down it.
+float cragCut(float along, float up) {
+  // The beds lie tilted and bent, and come and go along the face, or they'd ring a hill like contour lines.
+  float bend = turfNoise(vec2(along, up) * 0.045 + 17.0);
+  up += along * 0.16 + bend * 9.0;
+  float show = 0.25 + 0.95 * smoothstep(0.35, 0.7, turfNoise(vec2(along * 0.07 + 3.0, up * 0.11)));
+  vec2 r1 = vec2(along * 0.10, up * 0.34);
+  vec2 r2 = vec2(along * 0.33 + 40.0, up * 0.95);
+  vec2 r3 = vec2(along * 1.1 + 90.0, up * 2.6);
+  float l1 = turfNoise(r1) - turfNoise(r1 + vec2(0.0, 0.45));
+  float l2 = (turfNoise(r2) - turfNoise(r2 + vec2(0.0, 0.45))) * grainFade(vec3(r2, 0.0) * 0.5);
+  float l3 = (turfNoise(r3) - turfNoise(r3 + vec2(0.0, 0.5))) * grainFade(vec3(r3, 0.0) * 0.5);
+  float cr = abs(turfNoise(vec2(along * 0.17 + bend * 2.5, up * 0.06)) - 0.5) * 2.0;
+  float block = turfNoise(vec2(along * 0.3 + 60.0, up * 0.26)) - 0.5;
+  return (l1 * 0.28 + l2 * 0.4 + l3 * 0.35) * show + block * 0.26 - (1.0 - smoothstep(0.0, 0.14, cr)) * 0.24 * show;
 }`;
 
 /** Worn paths (pathView.ts): the wear map over the valley and its two colours. */
@@ -171,6 +207,7 @@ const PATH_BODY = `
 `;
 
 const BODY = (paths: string): string => `
+vec3 rockTurn = vec3(0.0);
 ${paths ? 'vec2 cobTilt = vec2(0.0);\n' : ''}{
   float grassy = clamp(diffuseColor.a, 0.0, 1.0);
   diffuseColor.a = 1.0;
@@ -187,23 +224,37 @@ ${paths}  // Bent a little by a slow noise, so the strokes never line up into a 
 ${paths ? '  grit = mix(grit, lumps, soilAmt);\n' : ''}  // Lit blades lean yellow, the ones in shade blue-green.
   vec3 blades = 1.0 + (patches + s * 0.34) * vec3(1.12, 0.95, 0.8);
   diffuseColor.rgb *= mix(vec3(1.0 + grit + patches * 0.4), blades, grassy);
-  // Bare mountainsides: ledges and cracks. How steep the face is comes from the surface itself.
-  vec3 fn = normalize(cross(dFdx(vTurf), dFdy(vTurf)));
-  float crag = (1.0 - grassy) * smoothstep(0.12, 0.3, 1.0 - abs(fn.y));
+  // Bare mountainsides: ledges and cracks. How steep the face is comes from the smoothed surface (the
+  // flat triangles' own slopes broke the rock into a patchwork).
+  vec3 fn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+  float crag = (1.0 - smoothstep(0.05, 0.42, grassy)) * smoothstep(0.05, 0.2, 1.0 - abs(fn.y));
   if (crag > 0.01) {
-    vec2 side = vec2(-fn.z, fn.x) / max(0.05, length(fn.xz));
-    float along = dot(vTurf.xz, side);
+    // Seen from the side it faces most, east or south, eased over where it turns.
+    float ew = smoothstep(0.35, 0.65, fn.x * fn.x / max(0.001, fn.x * fn.x + fn.z * fn.z));
     float up = vTurf.y + (turfNoise(vTurf.xz * 0.11) - 0.5) * 7.0;
-    vec2 r1 = vec2(along * 0.10, up * 0.34);
-    vec2 r2 = vec2(along * 0.33 + 40.0, up * 0.95);
-    vec2 r3 = vec2(along * 1.1 + 90.0, up * 2.6);
-    // Ledges: a lit top edge over a dark undercut. Cracks: thin dark lines running down the face.
-    float l1 = turfNoise(r1) - turfNoise(r1 + vec2(0.0, 0.45));
-    float l2 = (turfNoise(r2) - turfNoise(r2 + vec2(0.0, 0.45))) * grainFade(vec3(r2, 0.0) * 0.5);
-    float l3 = (turfNoise(r3) - turfNoise(r3 + vec2(0.0, 0.5))) * grainFade(vec3(r3, 0.0) * 0.5);
-    float cr = abs(turfNoise(vec2(along * 0.21 + 7.0, vTurf.y * 0.055)) - 0.5) * 2.0;
-    float crack = (1.0 - smoothstep(0.0, 0.16, cr)) * 0.3;
-    diffuseColor.rgb *= 1.0 + crag * (l1 * 0.75 + l2 * 0.55 + l3 * 0.4 - crack);
+    float cut = 0.0;
+    if (ew < 1.0) cut += (1.0 - ew) * cragCut(vTurf.x, up);
+    if (ew > 0.0) cut += ew * cragCut(vTurf.z + 300.0, up);
+    diffuseColor.rgb *= 1.0 + crag * cut;
+    // Ribs and hollows in the face, big, middling and (near by) small, that catch the light their own way.
+    vec3 at = vTurf + (turfNoise(vTurf.xz * 0.05) - 0.5) * 12.0;
+    vec3 stretch = vec3(1.0, 0.6, 1.0);
+    float dry = 1.0 - smoothstep(0.6, 0.78, diffuseColor.g);
+    float size = 0.085;
+    float amp = 0.24;
+    for (int k = 0; k < 3; k++) {
+      vec3 q = at * stretch * size + float(k) * 19.0;
+      vec3 wide = fwidth(q);
+      float seen = clamp(1.6 - 1.6 * max(wide.x, max(wide.y, wide.z)), 0.0, 1.0);
+      if (seen > 0.0) {
+        vec4 lean = rockLean(q);
+        rockTurn += lean.xyz * amp * seen;
+        diffuseColor.rgb *= 1.0 + crag * dry * seen * (lean.w - 0.62) * 0.42;
+      }
+      size *= 2.7;
+      amp *= 0.95;
+    }
+    rockTurn *= crag * (0.25 + 0.75 * dry);
   }
 }`;
 
@@ -218,7 +269,7 @@ export function turf<M extends THREE.Material>(mat: M, paths?: TurfPaths): M {
       .replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurf = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}${paths ? PATH_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>${BODY(paths ? PATH_BODY : '')}`);
-    if (paths) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * vec3(cobTilt.x, 0.0, cobTilt.y));');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (rockTurn${paths ? ' + vec3(cobTilt.x, 0.0, cobTilt.y)' : ''}));`);
   };
   mat.customProgramCacheKey = () => `${key()}|turf${paths ? '|paths' : ''}`;
   return mat;

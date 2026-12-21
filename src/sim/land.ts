@@ -7,6 +7,7 @@
 // sim only reads the land at founding, and a save keeps the nodes it placed.)
 
 import { GRID, TILE } from './config.ts';
+import { blurOn, carve } from './ridges.ts';
 import { hash2 } from './rng.ts';
 import type { Valley } from './valley.ts';
 
@@ -531,9 +532,8 @@ export function crestAt(x: number, z: number): number {
 export function ringSnowLine(x: number, z: number): number {
   return 100 + (valueNoise(x / 55, z / 55, 4411) - 0.5) * 14;
 }
-/** The range's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
-export function ringHeight(x: number, z: number, d: number): number {
-  if (!valley || d <= 0) return 0;
+/** How high the range stands (m) at x, z, `d` m past the edge, before its ridges and gullies are carved. */
+function ringEnvelope(valley: Valley, x: number, z: number, d: number): number {
   const cd = crestAt(x, z);
   const [qx, qz] = outAt(x, z, d, RING_CREST);
   // The skyline: broad heights and saddles, summits on them, a little raggedness.
@@ -545,15 +545,10 @@ export function ringHeight(x: number, z: number, d: number): number {
   const t = d / cd;
   const rise = t < 1 ? t * (0.42 + 0.58 * t) : 1 - 0.5 * (t - 1) - 0.12 * smooth(0, 0.3, t - 1);
   let h = crest * (t < 1 ? rise : Math.max(0.1, rise));
-  // Spurs and gullies down the slope: the gullies are cut in, deepest half way up, gone at the
-  // foot and the crest; they wander as they go down.
+  // Broad spurs, wandering as they go down; the gullies between them are carved after (`ringTable`).
   const w = t < 1 ? 4 * t * (1 - t) : 0;
   const bend = (valueNoise(x / 60, z / 60, 4413) - 0.5) * 46;
-  const g1 = valueNoise((qx + bend) / 58, (qz + bend) / 58, 4415);
-  const g2 = valueNoise((qx + bend) / 23, (qz + bend) / 23, 4417);
-  h *= 1 - w * (0.42 * smooth(0.35, 0.8, g1) + 0.16 * smooth(0.4, 0.85, g2));
-  // Weathering, more of it higher up; never above the skyline's own line.
-  h += (eroded(x + 97, z - 41, 46, 4, 4409) - 0.35) * 9 * smooth(0, 60, d) * (t < 1 ? 1 : 0.6);
+  h *= 1 - w * 0.3 * smooth(0.35, 0.8, valueNoise((qx + bend) / 58, (qz + bend) / 58, 4415));
   const pass = passAt(valley, x, z, cd);
   h = h * (1 - pass.cut) + pass.rubble;
   for (const g of riverGorges(valley)) {
@@ -568,6 +563,113 @@ export function ringHeight(x: number, z: number, d: number): number {
     h *= 1 - cut;
   }
   return Math.max(0, h);
+}
+
+/** Nature look, stage 4: the range is carved once per land (`ridges.ts`) on a grid of RING_CELL m that the outside mesh is laid on too, so what is planted on it stands on it. */
+export const RING_CELL = 6;
+const RING_N = (SPAN + 2 * TERRAIN_REACH) / RING_CELL + 1;
+/** Slope of rock no stream has worn, the catchment (m²) a gully starts from, and how far round (cells) the old height is kept. */
+const RING_RIB = 0.9;
+const RING_RILL = 1100;
+const RING_KEEP = 7;
+interface Ring {
+  height: Float32Array;
+  /** How far a spot stands over (a rib) or under (a gully) the ground round it, m. */
+  shape: Float32Array;
+}
+let ring: Ring | null = null;
+let ringFor: Valley | null = null;
+function ringTable(v: Valley): Ring {
+  if (ring && ringFor === v) return ring;
+  const n = RING_N * RING_N;
+  const plain = new Float32Array(n);
+  const env = new Float32Array(n);
+  for (let j = 0; j < RING_N; j++) {
+    for (let i = 0; i < RING_N; i++) {
+      const x = i * RING_CELL - TERRAIN_REACH;
+      const z = j * RING_CELL - TERRAIN_REACH;
+      const d = edgeDistance(x, z);
+      if (d <= 0) continue;
+      const k = j * RING_N + i;
+      const h = ringEnvelope(v, x, z, d);
+      plain[k] = h;
+      // Water runs back to the valley, or off the far side: twice as far out as the crest, so the divide is the crest.
+      if (d < 2 * crestAt(x, z)) env[k] = Math.max(0.5, h);
+    }
+  }
+  const cut = carve({ w: RING_N, h: RING_N, cell: RING_CELL, env, steep: RING_RIB, rill: RING_RILL, reach: RING_KEEP, seed: v.seed + 4421, rounds: 14 });
+  const on = new Uint8Array(n);
+  for (let j = 0; j < RING_N; j++) {
+    for (let i = 0; i < RING_N; i++) {
+      const k = j * RING_N + i;
+      if (env[k]! <= 0) continue;
+      on[k] = 1;
+      const x = i * RING_CELL - TERRAIN_REACH;
+      const z = j * RING_CELL - TERRAIN_REACH;
+      const d = edgeDistance(x, z);
+      const cd = crestAt(x, z);
+      // Past the crest the plain shape comes back: it only falls, so nothing stands up behind the skyline.
+      const back = smooth(cd + 20, cd + 90, d);
+      cut[k] = Math.max(0, cut[k]! * (1 - back) + plain[k]! * back);
+    }
+  }
+  for (let k = 0; k < n; k++) if (!on[k]) cut[k] = plain[k]!;
+  const low = blurOn(cut, on, RING_N, RING_N, 4);
+  const shape = new Float32Array(n);
+  for (let k = 0; k < n; k++) if (on[k]) shape[k] = cut[k]! - low[k]!;
+  ring = { height: cut, shape };
+  ringFor = v;
+  return ring;
+}
+/** A ring field at x, z: on the same two triangles as the outside mesh, split by the heights. */
+function ringAt(f: Float32Array, x: number, z: number): number {
+  const gx = Math.min(RING_N - 1.000001, Math.max(0, (x + TERRAIN_REACH) / RING_CELL));
+  const gz = Math.min(RING_N - 1.000001, Math.max(0, (z + TERRAIN_REACH) / RING_CELL));
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const fx = gx - i;
+  const fz = gz - j;
+  const k = j * RING_N + i;
+  const g = ring!.height;
+  const a = f[k]!;
+  const b = f[k + 1]!;
+  const c = f[k + RING_N]!;
+  const d = f[k + RING_N + 1]!;
+  if (splitAD(g[k]!, g[k + 1]!, g[k + RING_N]!, g[k + RING_N + 1]!)) return fx >= fz ? a + (b - a) * fx + (d - b) * fz : a + (c - a) * fz + (d - c) * fx;
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+/** The range's height (m) at x, z, `d` m past the edge (0 inside the valley or off a land). */
+export function ringHeight(x: number, z: number, d: number): number {
+  if (!valley || d <= 0) return 0;
+  return ringAt(ringTable(valley).height, x, z);
+}
+
+let valleyShape: Float32Array | null = null;
+let shapeFor: Valley | null = null;
+/** How far the mountainside at x, z stands over (a rib, > 0) or under (a gully, < 0) the slope round it, about -1..1; 0 off the mountains. What the snow, the scree, the rock's light and the trees follow. */
+export function mountainShape(x: number, z: number): number {
+  if (!valley) return 0;
+  const d = edgeDistance(x, z);
+  const past = d > 0 ? Math.max(-1, Math.min(1, ringAt(ringTable(valley).shape, x, z) / 7)) : 0;
+  if (d > 40) return past;
+  const w = valley.w;
+  if (shapeFor !== valley || !valleyShape) {
+    const on = new Uint8Array(w * w);
+    for (let t = 0; t < w * w; t++) on[t] = valley.mountain[t]! > 0.08 ? 1 : 0;
+    const low = blurOn(valley.height, on, w, w, 4);
+    valleyShape = new Float32Array(w * w);
+    for (let t = 0; t < w * w; t++) if (on[t]) valleyShape[t] = Math.max(-1, Math.min(1, (valley.height[t]! - low[t]!) / 3));
+    shapeFor = valley;
+  }
+  const s = valleyShape;
+  const gx = Math.min(w - 1.0001, Math.max(0, x / TILE - 0.5));
+  const gz = Math.min(w - 1.0001, Math.max(0, z / TILE - 0.5));
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const k = j * w + i;
+  const top = s[k]! + (s[k + 1]! - s[k]!) * (gx - i);
+  const low = s[k + w]! + (s[k + w + 1]! - s[k + w]!) * (gx - i);
+  return (top + (low - top) * (gz - j)) * (1 - d / 40) + past * (d / 40);
 }
 
 /** 6d fix: how much of a valley-edge mountain stands at x, z past the edge (m; 0 inside the valley or off a land); the outside terrain paints it rock. 7e: the ring's high ground too. */

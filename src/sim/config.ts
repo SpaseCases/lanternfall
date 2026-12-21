@@ -213,6 +213,10 @@ export const LAND = {
   mtnClimb: 1.1,
   mtnTop: 110,
   mtnSteep: 1.8,
+  /** Nature look, stage 4 (owner: "just make them look better"): gullies carved into the mountains (`ridges.ts`): how steep rock no stream has worn stands (rise over run), the catchment (m²) from which a stream wears it, and how far round (tiles) the carved shape keeps the old height. Drawing only. */
+  mtnRib: 0.95,
+  mtnRill: 90,
+  mtnReach: 7,
   ridgeEdge: 6,
   steep: 0.6,
   /** 7e (owner: "small hills ... shifting levels"): rolling ground up to `hillAmp` m, terraced into ledges `hillStep` m apart whose banks take `hillBank` of each step; none within `hillFrom` tiles of the keep (the vale stays gentle), full strength from `hillFull`. */

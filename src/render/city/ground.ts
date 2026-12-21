@@ -22,7 +22,7 @@ import { roadMask } from '../../sim/roads.ts';
 import { CORE, CREEK, FORD, WATER } from '../../sim/landgen.ts';
 import { valleyFor } from '../../sim/valley.ts';
 import { currentValley } from '../../sim/land.ts';
-import { edgeDistance, forestDensity, landSurface, meadowDry, mountainBare, rockiness, SCREE, SEASON_DRY, SEASON_GRASS, SNOW_LINE, terrainHeight, valueNoise } from './terrain.ts';
+import { edgeDistance, forestDensity, landSurface, meadowDry, mountainBare, mountainScree, mountainShape, rockiness, SCREE, SEASON_DRY, SEASON_GRASS, SNOW_LINE, snowShift, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
 const N = GRID * TEX;
@@ -79,6 +79,8 @@ export interface Ground {
   bare: Uint8Array;
   /** Bumped on every repaint of `bare`. */
   bareRev: number;
+  /** Stage 4: the painted colour round a spot of the valley (sRGB 0..1 and grassiness), a couple of metres' mean: the land outside takes it along the edge. */
+  colourAt(x: number, z: number, out: [number, number, number, number]): void;
   /** Repaints when the state, its grid or the season changed. */
   update(state: SimState, season: Season): void;
   setKit(kit: Kit): void;
@@ -392,7 +394,13 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
         if (land) {
           const lt = (y >> 2) * GRID + (x >> 2);
           const h = texH[i]!;
-          const sl = tileSlope[lt]!;
+          // Between tile centres (stage 4: read per tile, the snow and the rock ended in steps).
+          const sx = Math.min(GRID - 1.001, Math.max(0, (x + 0.5) / TEX - 0.5));
+          const sy = Math.min(GRID - 1.001, Math.max(0, (y + 0.5) / TEX - 0.5));
+          const st = Math.floor(sy) * GRID + Math.floor(sx);
+          const su = sx - Math.floor(sx);
+          const sv = sy - Math.floor(sy);
+          const sl = (tileSlope[st]! * (1 - su) + tileSlope[st + 1]! * su) * (1 - sv) + (tileSlope[st + GRID]! * (1 - su) + tileSlope[st + GRID + 1]! * su) * sv;
           const mtn = land.mountain[lt]!;
           const wx = ((x + 0.5) / TEX) * TILE;
           const wz = ((y + 0.5) / TEX) * TILE;
@@ -444,12 +452,14 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
             // standing on it in a hard brown outline. Its feet stay stony: that's where building stops.
             const n2 = valueNoise(wx / 17, wz / 17, 65);
             const inM = smoothB(0.2, 0.55, mtn + (n1 - 0.5) * 0.3);
-            const bare = mountainBare(wx, wz, h, sl);
+            // Stage 4: ribs of bare rock, scree lying in the gullies between them and fanning out below.
+            const rib = mtn > 0.08 ? mountainShape(wx, wz) : 0;
+            const bare = mountainBare(wx, wz, h + rib * 9, sl);
             const wRock = Math.min(1, Math.max(smoothB(0.62, 1.0, sl + (n1 - 0.5) * 0.5) * (0.35 + 0.65 * bare), inM * bare, (1 - inM) * smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25)));
-            const wScree = Math.min(1, inM * (0.3 + 0.7 * smoothB(0.42, 0.7, n1 * 0.55 + n2 * 0.45))) * (1 - wRock);
+            const wScree = mountainScree(wx, wz, mtn, rib, wRock);
             if (wScree > 0) {
               const c = SCREE[season];
-              const kk = 0.82 + (grit[i]! - 0.85) * 2;
+              const kk = 0.86 + (grit[i]! - 0.85) * 2;
               r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
               gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
               b += ((c & 255) * kk - b) * wScree * 0.8;
@@ -461,16 +471,17 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
               // only gets the sky's fill light and read near-black at eye level (6d QA).
               const band = 0.93 + (n2 - 0.5) * 0.16 + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.5;
               // (Side session: × 0.25, was 0.6: on the Sawtooth faces 0.6 bleached whole peaks near white.)
-              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.2);
+              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.2 + rib * 0.16);
               r += (((c >> 16) & 255) * kk - r) * wRock;
               gch += (((c >> 8) & 255) * kk - gch) * wRock;
               b += ((c & 255) * kk - b) * wRock;
               grassy *= 1 - wRock;
             }
-            const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 12;
+            // It reaches far down the gullies and lies thin on the ribs.
+            const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 8 + snowShift(rib);
             // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
             // noise, so it breaks into couloirs and patches), more of it lower down in winter.
-            const ledge = 1 - smoothB(0.75, 1.35, sl + (valueNoise(wx / 4, wz / 4, 73) - 0.5) * 1.1) * (season === 'winter' ? 0.75 : 1);
+            const ledge = 1 - smoothB(0.62, 1.05, sl + rib * 0.3 + (valueNoise(wx / 4, wz / 4, 73) - 0.5) * 0.7 - (season === 'winter' ? 0.1 : 0.45) * smoothB(line + 2, line + 16, h)) * (season === 'winter' ? 0.85 : 1);
             const wSnow = smoothB(line, line + 6, h) * ledge * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
             if (wSnow > 0) {
               const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
@@ -742,6 +753,17 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       }
       lastKey = key;
       paint(state, season);
+    },
+    colourAt(x, z, out) {
+      const u = Math.round((x / TILE) * TEX);
+      const v = Math.round((z / TILE) * TEX);
+      out[0] = out[1] = out[2] = out[3] = 0;
+      for (let j = -2; j < 2; j++) {
+        for (let i = -2; i < 2; i++) {
+          const o = ((N - 1 - Math.min(N - 1, Math.max(0, v + j))) * N + Math.min(N - 1, Math.max(0, u + i))) * 4;
+          for (let c = 0; c < 4; c++) out[c]! += data[o + c]! / (255 * 16);
+        }
+      }
     },
     rewear(worn) {
       if (!lastState) return;
