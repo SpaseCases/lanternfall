@@ -15,12 +15,13 @@ const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
-import { haulOf, villagerGait } from './villagerActs.ts';
+import { actRate, villagerGait, type Haul } from './villagerActs.ts';
+import { createLife, type Life } from './villagerLife.ts';
+import { createHearth } from './hearth.ts';
 import { VCLIP } from '../data/villagerClips.ts';
-import { CRATE } from '../data/villagerHold.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
-import { plantSpot, treePos } from '../sim/nodes.ts';
+import { hash2 } from '../sim/rng.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
@@ -55,6 +56,8 @@ export interface UnitView {
   hideGeneral: boolean;
   /** Round 5: bodies, obstacles and gaits (render only). */
   motion: Motion;
+  /** What the villagers are seen doing, and where their hearth is (render only). */
+  life: Life;
 }
 
 // 4b part 2: the code-built cast, several bodies per role (src/render/castLooks.ts picks one per unit).
@@ -103,9 +106,8 @@ function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number,
 
 export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
-  const loads = boxMesh(scene, ...CRATE.size, CRATE.at[1], new THREE.MeshLambertMaterial({ color: 0x9a6a3a }), CAP);
-  loads.geometry.translate(CRATE.at[0], 0, CRATE.at[2]);
   const carts = createCarts(scene); // M5
+  const hearth = createHearth(scene);
   const crowds = new Map<string, Crowd>();
   const cache = new Map<string, CrowdData>();
   const counts: Record<string, number> = Object.fromEntries(FILES.map((c) => [c, 0]));
@@ -206,6 +208,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
+  /** What the villagers are seen doing: walking the sim's trail, working, resting, running for shelter. */
+  const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev);
   /** The ground speeds a villager's clips were baked at. */
   const pacesOf = (body: string): { walk: number; run: number } => {
     const clips = crowds.get(have(body))?.data.clips;
@@ -220,6 +224,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     torchPoints,
     hideGeneral: false,
     motion,
+    life,
     lerpPosition(id, x, z, alpha, simOnly = false) {
       const p = prev.get(id);
       const lx = p ? p[0]! + (x - p[0]!) * alpha : x;
@@ -233,6 +238,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       shadows = on;
       for (const c of crowds.values()) c.mesh.castShadow = on;
       carts.setShadows(on);
+      hearth.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -250,6 +256,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     },
     beforeStep(state) {
       motion.tick(state);
+      life.tick(state);
+      motion.obstacles.fire = life.hearth();
       const next = spare;
       next.clear();
       for (const u of state.units) {
@@ -266,12 +274,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       prev = next;
     },
     update(state, alpha, daylight, animTime, eye) {
-      let nl = 0;
       let nt = 0;
       for (const ch of FILES) counts[ch] = 0;
       let nm = 0;
       const torchesOn = daylight < 0.6;
-      const dt = Math.min(0.1, Math.max(0, animTime - lastAnim));
+      const gone = Math.max(0, animTime - lastAnim);
+      const dt = Math.min(0.1, gone);
       lastAnim = animTime;
       byId.clear();
       for (const b of state.buildings) byId.set(b.id, b);
@@ -286,10 +294,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (o.kind === 'soldier') soldiers.push(o);
         else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
       }
-      motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt);
+      life.move(state, Math.min(1, gone));
+      motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
       const turn = ease(dt, 0.09);
       for (const u of state.units) {
-        if (u.task === 'sheltered') continue;
+        const own = u.kind === 'villager' ? life.at(u.id) : undefined;
+        if (own ? own.hidden : u.task === 'sheltered') continue;
         const gen = u.kind === 'general' ? state.general : null;
         if (gen && this.hideGeneral) continue;
         // 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too).
@@ -320,26 +330,17 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           face = Math.atan2(gen.fx, gen.fz);
           b.yaw = face; // the player's facing, exactly
         } else if (u.kind === 'villager') {
-          // M5: building a site and felling a tree use the same swing; face what they work on.
-          // 6e: a forester's worker planting kneels to the ground (the interact clip), facing the spot.
-          if (u.task === 'work' && u.plant >= 0) {
-            motion.play(b, VCLIP.interact, 1, true, animTime, false, animTime - phase(u.id));
-            const t = plantSpot(u.plant);
-            face = Math.atan2(t.x - x, t.z - z);
-          } else if (u.task === 'work' || u.task === 'build') {
-            motion.play(b, VCLIP.chop, 1, true, animTime, false, animTime - phase(u.id));
-            const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
-            const at = byId.get(u.task === 'build' ? u.dest : u.job);
-            if (node?.kind === 'tree') {
-              const t = treePos(node); // position only
-              face = Math.atan2(t.x - x, t.z - z);
-            } else if (at) face = faceBuilding(at, x, z);
-          } else {
+          // Where they are and what they're at comes from villagerLife.ts, which follows the sim's villager.
+          if (own?.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
+          else {
             const who = personFor(u.id);
-            const g = villagerGait(speed, b.clip, haulOf(u.carry), pacesOf(who.body), who.size);
+            const g = villagerGait(own?.speed ?? 0, b.clip, HAULS[own?.load ?? 0], pacesOf(who.body), who.size, own?.scared);
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
-            if (g.moving) face = Math.atan2(b.vx, b.vz);
           }
+          face = own?.face ?? NaN;
+          // A walker takes a corner in a step or so, not on the spot.
+          if (!Number.isNaN(b.yaw)) b.yaw += wrap(face - b.yaw) * ease(dt, own?.scared ? 0.1 : 0.2);
+          if (!Number.isNaN(b.yaw)) face = NaN;
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
         } else if (u.kind === 'soldier') {
@@ -394,9 +395,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.near = body === full;
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           // The crate and the cart are where the baked hands are, so they take the body's size too.
-          const haul = b.clip === VCLIP.chop || b.clip === VCLIP.interact ? '' : haulOf(u.carry);
-          if (haul === 'cart') carts.add(m, u.carry);
-          else if (haul === 'crate') loads.setMatrixAt(nl++, m);
+          if (own && !own.act && own.load === 2) carts.cart(m, own.goods, own.roll / who.size);
+          else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
           const c = crowds.get(body);
           if (c) {
             if (b.shown !== b.clip) {
@@ -474,13 +474,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         c.finish(counts[ch]!);
         c.setTime(animTime);
       }
-      loads.count = nl;
       carts.finish();
+      const fire = life.hearth();
+      hearth.update(fire, fire ? groundAt(fire.x, fire.z) : 0, animTime);
+      if (fire) (torchPoints[nt] ??= new THREE.Vector3()).copy(hearth.light);
       torches.count = torchModel ? 0 : nt;
-      torchPoints.length = nt;
+      torchPoints.length = nt + (fire ? 1 : 0);
       arrows.count = na;
       rams.count = nm;
-      for (const mesh of [loads, torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
+      for (const mesh of [torches, rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
       torchMat.opacity = Math.min(1, (0.6 - daylight) / 0.3);
     },
   };
@@ -489,6 +491,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
 /** Villagers nearer than this (m) get their full body; past NEAR_OUT they go back to the light one. */
 const NEAR_IN = 24;
 const NEAR_OUT = 28;
+const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
 /** Room for this many of each villager body. */
 const VILLAGER_CAP = 1024;
 

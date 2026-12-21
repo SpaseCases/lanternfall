@@ -7,14 +7,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
-import { haulOf, villagerGait } from '../src/render/villagerActs.ts';
+import { actRate, villagerGait } from '../src/render/villagerActs.ts';
+import { createLife } from '../src/render/villagerLife.ts';
+import { hearthFlame, hearthParts } from '../src/render/haulModels.ts';
+import { hash2 } from '../src/sim/rng.ts';
 import { personOf } from '../src/render/villagerLooks.ts';
 import { HOUSES, MODELS, SEAT_MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { birchCrown, birchTrunk, oakCrown, oakTrunk, pineCrown, pineTrunk } from '../src/render/city/nature.ts';
 import type { Part } from '../src/render/props.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { BUILDINGS, DAY_TICKS, TICK_HZ, TILE } from '../src/sim/config.ts';
-import { plantSpot, treePos } from '../src/sim/nodes.ts';
+import { treePos } from '../src/sim/nodes.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { seatLevel } from '../src/sim/seat.ts';
 import { step } from '../src/sim/sim.ts';
@@ -91,52 +94,46 @@ const town = join(still);
 const files = new Map<string, { clips: { name: string; start: number; count: number; seconds: number; speed?: number }[] }>();
 const head = (f: string) => {
   let h = files.get(f);
-  if (!h) { const b = fs.readFileSync(`public/units/${f}.bin`); files.set(f, (h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()))); }
+  if (!h) { const b = fs.readFileSync(`${units}/${f}.bin`); files.set(f, (h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()))); }
   return h!;
 };
 const lin = (n: number): V3 => [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLin(v / 255)) as V3;
-interface Seen { x: number; z: number; vx: number; vz: number; yaw: number; clip: number; start: number; rate: number }
+const units = opt('units', 'public/units'); // where the baked people are
+interface Seen { yaw: number; clip: number; start: number; rate: number }
 const seen = new Map<number, Seen>();
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
-/** Moves everyone on by a sim tick, as motion.ts and unitView.ts do. */
+const trunks = state.nodes.filter((n) => n.kind === 'tree').map((n) => ({ n, ...treePos(n) })).filter((t) => near(t.x, t.z, R + 20));
+const foe = oldPerson('raider', [[1, 1, 1], [0.3, 0.2, 0.15], [0.35, 0.1, 0.08], [0.1, 0.07, 0.05], [0.6, 0.42, 0.33]], 0); // stands where the raider is
+/** What the game's own layer has them doing (trees by their nodes, no yard props here). */
+const life = createLife((x, z, r) => trunks.every((t) => t.n.left <= 0 || Math.hypot(t.x - x, t.z - z) > r + 0.25));
+/** Clips and facing, as unitView.ts does them. */
 function watch(t: number, dt: number): void {
-  for (const u of folk()) {
+  for (const u of state.units) {
+    const a = u.kind === 'villager' ? life.at(u.id) : undefined;
+    if (!a || a.hidden) continue;
     let b = seen.get(u.id);
-    if (!b) seen.set(u.id, (b = { x: u.x, z: u.z, vx: 0, vz: 0, yaw: (u.id * 2.4) % 6.28, clip: 0, start: -u.id * 0.37, rate: 1 }));
-    const k = 1 - Math.exp(-dt / 0.09), x = b.x + (u.x - b.x) * k, z = b.z + (u.z - b.z) * k, q = 1 - Math.exp(-dt / 0.12);
-    b.vx += ((x - b.x) / dt - b.vx) * q; b.vz += ((z - b.z) / dt - b.vz) * q;
-    b.x = x; b.z = z;
-    const who = personOf(u.id), h = head(who.body);
-    const speed = Math.hypot(b.vx, b.vz), of = (n: string): number => h.clips.find((c) => c.name === n)!.speed!;
-    const a = act(u, b, speed, { walk: of('walk'), run: of('run') }, who.size);
-    if (a.clip !== b.clip) { b.clip = a.clip; b.start = t - ((u.id * 0.37) % 1) * h.clips[a.clip]!.seconds / a.rate; } else if (a.rate !== b.rate) b.start = t - ((t - b.start) * b.rate) / a.rate;
-    b.rate = a.rate;
-    if (!Number.isNaN(a.face)) b.yaw += wrap(a.face - b.yaw) * (1 - Math.exp(-dt / 0.09));
+    if (!b) seen.set(u.id, (b = { yaw: a.face, clip: 0, start: -u.id * 0.37, rate: 1 }));
+    const who = personOf(u.id), h = head(who.body), of = (n: string): number => h.clips.find((c) => c.name === n)!.speed!;
+    const g = a.act ? { clip: VCLIP[a.act], rate: actRate(a.act, hash2(u.id, 3)) } : villagerGait(a.speed, b.clip, (['', 'crate', 'cart'] as const)[a.load], { walk: of('walk'), run: of('run') }, who.size, a.scared);
+    if (g.clip !== b.clip) { b.clip = g.clip; b.start = t - ((u.id * 0.37) % 1) * h.clips[g.clip]!.seconds / g.rate; } else if (g.rate !== b.rate) b.start = t - ((t - b.start) * b.rate) / g.rate;
+    b.rate = g.rate;
+    b.yaw += wrap(a.face - b.yaw) * (1 - Math.exp(-dt / (a.scared ? 0.1 : 0.2)));
   }
-}
-function act(u: Unit, b: Seen, speed: number, paces: { walk: number; run: number }, size: number): { clip: number; rate: number; face: number } {
-  const to = (x: number, z: number): number => Math.atan2(x - b.x, z - b.z);
-  if (u.task === 'work' && u.plant >= 0) { const p = plantSpot(u.plant); return { clip: VCLIP.interact, rate: 1, face: to(p.x, p.z) }; }
-  if (u.task === 'work' || u.task === 'build') {
-    const node = u.task === 'work' && u.node >= 0 ? state.nodes[u.node] : undefined;
-    const t = node?.kind === 'tree' ? treePos(node) : undefined, w = state.buildings.find((o) => o.id === (u.task === 'build' ? u.dest : u.job));
-    return { clip: VCLIP.chop, rate: 1, face: t ? to(t.x, t.z) : w ? to(...mid(w)) : NaN };
-  }
-  const g = villagerGait(speed, b.clip, haulOf(u.carry), paces, size);
-  return { clip: g.clip, rate: g.rate, face: g.moving ? Math.atan2(b.vx, b.vz) : NaN };
 }
 function people(t: number): Soup[] {
   const list: Soup[] = [];
-  for (const u of folk()) {
-    const b = seen.get(u.id);
-    if (!b || !near(b.x, b.z)) continue;
-    const who = personOf(u.id), far = Math.hypot(b.x - eye[0], eye[1], b.z - eye[2]) > 26 ? '-far' : '';
+  const fire = life.hearth();
+  if (fire && near(fire.x, fire.z)) list.push(place(soup([...hearthParts(), ...hearthFlame()]), [fire.x, 0, fire.z]));
+  for (const u of state.units) {
+    const a = u.kind === 'villager' ? life.at(u.id) : undefined, b = seen.get(u.id);
+    if (u.kind === 'raider' && near(u.x, u.z)) list.push(place(foe, [u.x, 0, u.z]));
+    if (!a || !b || a.hidden || !near(a.x, a.z)) continue;
+    const who = personOf(u.id), far = Math.hypot(a.x - eye[0], eye[1], a.z - eye[2]) > 26 ? '-far' : '';
     const c = head(who.body + far).clips[b.clip]!;
     const fr = Math.floor((((((t - b.start) * b.rate) / c.seconds) % 1) + 1) % 1 * c.count);
-    const p = oldPerson(who.body + far, [[1, 1, 1], ...who.tints.map(lin)] as V3[], c.start + fr);
-    const name = VILLAGER_CLIPS[b.clip]!;
-    const load = loadFor(name);
-    list.push(place(load ? join([p, load]) : p, [b.x, 0, b.z], b.yaw, who.size));
+    const p = oldPerson(who.body + far, [[1, 1, 1], ...who.tints.map(lin)] as V3[], c.start + fr, units);
+    const load = loadFor(VILLAGER_CLIPS[b.clip]!, a.goods, a.roll / who.size);
+    list.push(place(load ? join([p, load]) : p, [a.x, 0, a.z], b.yaw, who.size));
   }
   return list;
 }
@@ -145,8 +142,20 @@ function people(t: number): Soup[] {
 const frames = Number(opt('frames', '1')), fps = Number(opt('fps', '15')), [part, parts] = opt('part', '0/1').split('/').map(Number) as [number, number];
 const dt = 1 / TICK_HZ;
 let now = 0;
-const tick = (): void => { now += dt; step(state, state.tick % BOT_EVERY === 0 ? botCommands(state) : []); watch(now, dt); };
-for (let i = 0; i < TICK_HZ * 3; i++) tick();
+const tick = (): void => {
+  now += dt;
+  life.tick(state);
+  step(state, state.tick % BOT_EVERY === 0 ? botCommands(state) : []);
+  life.move(state, dt);
+  watch(now, dt);
+};
+for (let i = 0; i < TICK_HZ * Number(opt('settle', '40')); i++) tick();
+if (has('raid')) { step(state, [{ t: 'raid', size: Number(opt('size-of-raid', '12')) }]); for (let i = 0; i < TICK_HZ * Number(opt('after', '3')); i++) tick(); }
+if (opt('track', '')) {
+  // Prints who's doing what, to choose where to look.
+  for (const u of state.units) { const a = u.kind === 'villager' ? life.at(u.id) : undefined; if (a) console.log(`${u.id} ${personOf(u.id).body} ${a.x.toFixed(0)},${a.z.toFixed(0)} ${a.hidden ? 'inside' : (a.act ?? `${a.speed.toFixed(1)} m/s`)} load ${a.load} ${a.load ? a.goods : ''}`); }
+  console.log('hearth', life.hearth());
+}
 const t0 = now;
 for (let f = 0; f < frames; f++) {
   while (now < t0 + f / fps - 1e-9) tick();

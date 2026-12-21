@@ -131,3 +131,25 @@ export function cartGoods(g: Goods): Part[] {
     lump(0.13, y + 0.2, -1.12, 0.16, 0.14, 0.16, 0xc0603a), lump(0.27, y + 0.2, -1.13, 0.15, 0.13, 0.15, 0x7d9a42, 1), lump(0.2, y + 0.21, -1.0, 0.17, 0.14, 0.15, 0xc97b3c, 2),
   ];
 }
+
+/** The hearth's still part: a ring of stones on scorched ground, burning logs, a pot on a tripod. */
+export function hearthParts(): Part[] {
+  const p: Part[] = [mid('cyl', 0, 0.012, 0, 1.5, 0.024, 1.5, 0x4a3f34, { n: 12 }), mid('cyl', 0, 0.03, 0, 0.72, 0.03, 0.72, 0x241d19, { n: 10 })];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, k = 0.85 + 0.3 * ((i * 7) % 5) / 4;
+    p.push(lump(Math.sin(a) * 0.45, -0.03, Math.cos(a) * 0.45, 0.26 * k, 0.24 * k, 0.21, [0x8a857b, 0x77736b, 0x9a958a][i % 3]!, a));
+  }
+  for (const [a, y] of [[0.3, 0.09], [1.35, 0.13], [2.4, 0.17]] as const) p.push(mid('cyl', 0, y, 0, 0.1, 0.62, 0.1, 0x3b271a, { n: 6, rz: Math.PI / 2, ry: a }));
+  // Three poles meet over the fire; the pot hangs from them on a chain.
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.55, r = 0.62, h = 1.34, tilt = Math.atan2(r, h);
+    p.push(mid('cyl', (Math.sin(a) * r) / 2, h / 2, (Math.cos(a) * r) / 2, 0.045, Math.hypot(r, h) + 0.16, 0.045, OAK_D, { n: 5, rx: -tilt, ry: a }));
+  }
+  p.push(mid('cyl', 0, 1.02, 0, 0.018, 0.5, 0.018, IRON, { n: 4 }), mid('cyl', 0, 0.66, 0, 0.36, 0.24, 0.36, 0x2b2b30, { n: 9, t: 0.86 }), mid('cyl', 0, 0.79, 0, 0.35, 0.035, 0.35, 0x3a3b40, { n: 9 }), mid('cyl', 0, 0.805, 0, 0.28, 0.02, 0.28, 0x8f6a3a, { n: 9 }));
+  return p;
+}
+/** Its flame, from the ground up. */
+export function hearthFlame(): Part[] {
+  const f = (x: number, z: number, w: number, h: number, c: number, n = 5): Part => ({ s: 'cone', x, y: 0, z, w, h, d: w, c, n });
+  return [f(0, 0, 0.4, 0.4, 0xff6a1a, 6), f(0.1, -0.07, 0.24, 0.46, 0xff8f2a), f(-0.09, 0.08, 0.22, 0.34, 0xffb040), f(0.02, 0.05, 0.16, 0.3, 0xffd860)];
+}

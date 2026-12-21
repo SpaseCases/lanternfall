@@ -1,17 +1,17 @@
-// M5 (owner's ask): goods go by handcart. Render-only: a villager carrying a full load (a
-// harvest, a pantry or firewood run, HAUL_LOAD or more) pulls a small cart behind them; a
-// smaller load is the box on their back, as before. The sim's haulers already prefer roads, so
-// the carts keep to the roads. The cart sits a step behind the villager, turned with them.
+// M5 (owner's ask): goods go by handcart, or in a crate for a small load. Render-only: the models
+// are parts (haulModels.ts) with what the villager really carries in them, held where the baked
+// hands are (src/data/villagerHold.ts). The cart's wheels turn with the ground it covers.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HAUL_LOAD } from '../sim/config.ts';
-import { SHAFT } from '../data/villagerHold.ts';
+import { cartGoods, cartParts, crateGoods, crateParts, GOODS, WHEEL, wheelParts, type Goods } from './haulModels.ts';
+import { smoothGeometry, type Part } from './props.ts';
 
 export interface Carts {
-  /** Draw a cart for a villager standing at `m` (their position and facing) carrying `carry`; false if it's too small a load. */
-  add(m: THREE.Matrix4, carry: number): boolean;
-  /** After the units: how many were drawn this frame. */
+  /** A handcart behind a villager standing at `m` (their position, facing and size); `roll`: how far its wheels have turned. */
+  cart(m: THREE.Matrix4, goods: Goods, roll: number): void;
+  /** A crate in the arms of a villager at `m`. */
+  crate(m: THREE.Matrix4, goods: Goods): void;
+  /** After the units: draws this frame's. */
   finish(): void;
   setShadows(on: boolean): void;
 }
@@ -19,52 +19,58 @@ export interface Carts {
 const CAP = 1024;
 
 export function createCarts(scene: THREE.Scene): Carts {
-  // Local frame: the villager faces +z; the cart's bed sits behind (-z), shafts reach their hands.
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry =>
-    new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-  const shaft = (s: number): THREE.BufferGeometry =>
-    new THREE.BoxGeometry(0.05, 0.05, 1.04).rotateX(-Math.atan(SHAFT.slope)).translate(s * SHAFT.x, SHAFT.y - 0.35 * SHAFT.slope, SHAFT.z - 0.35);
-  const body = mergeGeometries([
-    box(0.95, 0.12, 1.1, 0, 0.55, -1.25), // bed
-    box(0.06, 0.28, 1.1, -0.45, 0.72, -1.25), // sides
-    box(0.06, 0.28, 1.1, 0.45, 0.72, -1.25),
-    box(0.95, 0.28, 0.06, 0, 0.72, -1.78), // back board
-    shaft(-1), // from the bed up to the hands (tools/people/rig.ts closes them there)
-    shaft(1),
-  ])!;
-  const load = box(0.8, 0.46, 0.9, 0, 0.84, -1.25); // stands on the bed (it hung 19 cm over it)
-  const wheel = mergeGeometries([
-    new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(-0.53, 0.38, -1.25),
-    new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(0.53, 0.38, -1.25),
-  ])!;
-  const mk = (g: THREE.BufferGeometry, color: number): THREE.InstancedMesh => {
-    const mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color }), CAP);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const all: THREE.InstancedMesh[] = [];
+  const mk = (parts: Part[], cap = CAP): THREE.InstancedMesh => {
+    const mesh = new THREE.InstancedMesh(smoothGeometry(parts), mat, cap);
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.count = 0;
+    mesh.visible = false;
     scene.add(mesh);
+    all.push(mesh);
     return mesh;
   };
-  const meshes = [mk(body, 0x8a5f36), mk(wheel, 0x3e2c1c), mk(load, 0xb58a52)];
-  let n = 0;
+  const each = (f: (g: Goods) => Part[]): Record<Goods, THREE.InstancedMesh> => Object.fromEntries(GOODS.map((g) => [g, mk(f(g))])) as Record<Goods, THREE.InstancedMesh>;
+  const body = mk(cartParts());
+  const wheel = mk(wheelParts(), CAP * 2);
+  const inCart = each(cartGoods);
+  const box = mk(crateParts());
+  const inBox = each(crateGoods);
+  const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4): void => {
+    if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, m);
+  };
+  const w = new THREE.Matrix4();
+  let fresh = true;
+  /** The counts start again with the first one of a frame. */
+  const begin = (): void => {
+    if (!fresh) return;
+    fresh = false;
+    for (const mesh of all) mesh.count = 0;
+  };
   return {
-    add(m, carry) {
-      if (carry < HAUL_LOAD) return false;
-      if (n >= CAP) return true;
-      for (const mesh of meshes) mesh.setMatrixAt(n, m);
-      n++;
-      return true;
+    cart(m, goods, roll) {
+      begin();
+      put(body, m);
+      put(inCart[goods], m);
+      for (const s of [-1, 1]) put(wheel, w.makeRotationX(roll).setPosition(s * WHEEL.x, WHEEL.y, WHEEL.z).premultiply(m));
+    },
+    crate(m, goods) {
+      begin();
+      put(box, m);
+      put(inBox[goods], m);
     },
     finish() {
-      for (const mesh of meshes) {
-        mesh.count = n;
-        mesh.instanceMatrix.needsUpdate = true;
+      begin();
+      fresh = true;
+      for (const mesh of all) {
+        mesh.visible = mesh.count > 0;
+        if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
       }
-      n = 0;
     },
     setShadows(on) {
-      for (const mesh of meshes) mesh.castShadow = on;
+      for (const mesh of all) mesh.castShadow = on;
     },
   };
 }

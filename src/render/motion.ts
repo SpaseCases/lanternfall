@@ -7,7 +7,7 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
-import { BUILDINGS, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
+import { BUILDINGS, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { CLIP } from './crowd.ts';
 
@@ -61,19 +61,27 @@ export interface Obstacles {
   setBuildings(state: SimState): void;
   /** Pushes (x, z) out of everything static; returns through `out`. */
   resolve(x: number, z: number, r: number, gatesOpen: boolean, out: [number, number]): void;
+  /** Whether a circle at (x, z) touches none of the trees and yard props. */
+  clear(x: number, z: number, r: number): boolean;
+  /** Goes up when the circles change. */
+  rev: number;
+  /** The town's hearth: one more circle to keep out of (`clear` doesn't count it). */
+  fire: { x: number; z: number } | null;
 }
+/** The hearth's stones reach this far (m). */
+const FIRE_R = 0.55;
 
 const CELL = 4;
-const SPAN = 64 * TILE;
+const SPAN = GRID * TILE; // it was 64 tiles, M1's map: on the 768 m land nothing pushed anyone out of trees or props
 const CELLS = Math.ceil(SPAN / CELL);
 
 export function createObstacles(): Obstacles {
   let circles = new Float32Array(0);
   /** Per cell: indices (into circles / 3) of circles overlapping it. */
-  let grid: number[][] = [];
+  let grid: Array<number[] | undefined> = [];
   /** x0, z0, x1, z1, gate (1/0). */
   let rects: number[] = [];
-  let rectGrid: number[][] = [];
+  let rectGrid: Array<number[] | undefined> = [];
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, cb: (c: number) => void): void => {
     const a = Math.max(0, Math.floor(x0 / CELL));
     const b = Math.min(CELLS - 1, Math.floor(x1 / CELL));
@@ -82,7 +90,10 @@ export function createObstacles(): Obstacles {
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) cb(j * CELLS + i);
   };
   return {
+    rev: 0,
+    fire: null,
     setCircles(lists) {
+      this.rev++;
       let n = 0;
       for (const l of lists) n += l.length;
       circles = new Float32Array(n);
@@ -91,17 +102,17 @@ export function createObstacles(): Obstacles {
         circles.set(l, o);
         o += l.length;
       }
-      grid = Array.from({ length: CELLS * CELLS }, () => []);
+      grid = new Array<number[] | undefined>(CELLS * CELLS);
       for (let i = 0; i < circles.length / 3; i++) {
         const x = circles[i * 3]!;
         const z = circles[i * 3 + 1]!;
         const r = circles[i * 3 + 2]!;
-        cellsOf(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, (c) => grid[c]!.push(i));
+        cellsOf(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, (c) => (grid[c] ??= []).push(i));
       }
     },
     setBuildings(state) {
       rects = [];
-      rectGrid = Array.from({ length: CELLS * CELLS }, () => []);
+      rectGrid = new Array<number[] | undefined>(CELLS * CELLS);
       for (const b of state.buildings) {
         const size = BUILDINGS[b.kind].size;
         const inset = INSET[b.kind] ?? 0;
@@ -111,7 +122,7 @@ export function createObstacles(): Obstacles {
         const z1 = (b.y + size) * TILE - inset;
         const i = rects.length / 5;
         rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : 0);
-        cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => rectGrid[c]!.push(i));
+        cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => (rectGrid[c] ??= []).push(i));
       }
     },
     resolve(x, z, r, gatesOpen, out) {
@@ -133,6 +144,14 @@ export function createObstacles(): Obstacles {
         }
         x = cx + (dx / d) * rr;
         z = cz + (dz / d) * rr;
+      }
+      const f = this.fire;
+      if (f) {
+        const d = Math.hypot(x - f.x, z - f.z);
+        if (d < FIRE_R + r && d > 1e-4) {
+          x = f.x + ((x - f.x) / d) * (FIRE_R + r);
+          z = f.z + ((z - f.z) / d) * (FIRE_R + r);
+        }
       }
       for (const i of rectGrid[cell] ?? []) {
         if (gatesOpen && rects[i * 5 + 4]) continue;
@@ -166,6 +185,13 @@ export function createObstacles(): Obstacles {
       out[0] = x;
       out[1] = z;
     },
+    clear(x, z, r) {
+      let ok = true;
+      cellsOf(x - r, z - r, x + r, z + r, (c) => {
+        for (const i of grid[c] ?? []) if ((circles[i * 3]! - x) ** 2 + (circles[i * 3 + 1]! - z) ** 2 < (circles[i * 3 + 2]! + r) ** 2) ok = false;
+      });
+      return ok;
+    },
   };
 }
 
@@ -180,11 +206,14 @@ export function gait(speed: number, wasMoving: boolean, runAbove: number): { cli
   return { clip: CLIP.walk, rate: Math.min(2.1, Math.max(0.6, speed / CLIP_SPEED.walk)) };
 }
 
+/** A villager as villagerLife.ts moves them: they go by this, not by the sim's place. */
+export interface Walker { x: number; z: number; hidden: boolean; fixed: boolean }
+
 export interface Motion {
   /** Once a tick, before the sim steps: the unit's velocity over the last ticks. */
   tick(state: SimState): void;
   /** Once a frame: where each unit is drawn and how it faces. `dt` is game seconds since the last frame. */
-  place(state: SimState, lerp: (u: Unit) => [number, number], dt: number): void;
+  place(state: SimState, lerp: (u: Unit) => [number, number], dt: number, folk?: (id: number) => Walker | undefined): void;
   body(id: number): Body | undefined;
   /** Sets a body's clip, keeping its phase when only the rate changes. */
   play(b: Body, clip: number, rate: number, loop: boolean, t: number, restart: boolean, sync?: number): void;
@@ -210,7 +239,7 @@ export function createMotion(): Motion {
       for (const u of state.units) {
         const p = last.get(u.id);
         const b = bodies.get(u.id);
-        if (p && b) {
+        if (p && b && u.kind !== 'villager') {
           const vx = (u.x - p[0]) * TICK_HZ;
           const vz = (u.z - p[1]) * TICK_HZ;
           // A jump (respawn, the keep) isn't a velocity.
@@ -229,7 +258,7 @@ export function createMotion(): Motion {
         for (const id of [...last.keys()]) if (!live.has(id)) last.delete(id);
       }
     },
-    place(state, lerp, dt) {
+    place(state, lerp, dt, folk) {
       near.clear();
       for (const [id, b] of bodies) {
         const k = key(b.x, b.z);
@@ -242,14 +271,17 @@ export function createMotion(): Motion {
       const kOff = ease(dt, 0.12);
       const relax = Math.exp(-dt / 0.6);
       for (const u of state.units) {
-        if (u.task === 'sheltered') continue;
-        const [bx, bz] = lerp(u);
+        const own = u.kind === 'villager' ? folk?.(u.id) : undefined;
+        if (own ? own.hidden : u.task === 'sheltered') continue;
+        const [bx, bz] = own ? [own.x, own.z] : lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
           b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false };
           bodies.set(u.id, b);
         }
         b.seen = stamp;
+        const px = b.sx;
+        const pz = b.sz;
         const player = u.kind === 'general' && u.ctrl === 'player';
         // The player's general isn't smoothed: the first-person camera rides him.
         if (player || (bx - b.sx) ** 2 + (bz - b.sz) ** 2 > 9) {
@@ -258,6 +290,20 @@ export function createMotion(): Motion {
         } else {
           b.sx += (bx - b.sx) * kSmooth;
           b.sz += (bz - b.sz) * kSmooth;
+        }
+        if (own && dt > 0) {
+          const k = ease(dt, 0.15);
+          b.vx += ((b.sx - px) / dt - b.vx) * k;
+          b.vz += ((b.sz - pz) / dt - b.vz) * k;
+        }
+        if (own?.fixed) {
+          // At work or at rest: exactly there, their tool on what it strikes.
+          b.hi = false;
+          b.ox -= b.ox * kOff;
+          b.oz -= b.oz * kOff;
+          b.x = b.sx + b.ox;
+          b.z = b.sz + b.oz;
+          continue;
         }
         const r = RADIUS[u.kind];
         b.hi = u.up || u.climbTo >= 0;
