@@ -32,13 +32,14 @@ export function handFrame(s: number): Frame {
 }
 /**
  * Where a held thing goes (bind pose): Y up the handle toward the thumb, X toward the knuckles
- * (an axe's edge, a bow's back), Z the third, right-handed. `r` the handle's radius.
+ * (an axe's edge, a bow's back), Z the third, right-handed. `r` the handle's radius. `aslant`: a
+ * thing resting on the open palm, turned that many degrees toward the fingers.
  */
-export function gripFrame(s: number, r: number): Frame {
-  const f = handFrame(s);
+export function gripFrame(s: number, r: number, aslant = 0): Frame {
+  const f = handFrame(s), c = Math.cos(aslant * D), n = Math.sin(aslant * D);
   const dir = (v: V3): V3 => norm(sub(put(f, v), f.o));
-  const o = put(f, add(mul(ACROSS, U0), [-0.004, 0, PALM + r]));
-  const y = dir(AXIS), x = dir(ACROSS);
+  const o = put(f, add(mul(ACROSS, aslant ? 0.058 : U0), [-0.004, 0, PALM + r]));
+  const y = dir(add(mul(AXIS, c), mul(ACROSS, n))), x = dir(add(mul(ACROSS, c), mul(AXIS, -n)));
   return { o, x, y, z: cross(x, y) };
 }
 
@@ -50,6 +51,8 @@ export interface HandLook {
   k?: number;
   /** Plates over the back of the hand and the fingers. */
   plate?: Col;
+  /** An open palm under something that lies `aslant` across it, `half` wide each way: the fingers rise past its far side. */
+  cup?: { aslant: number; half: number };
   /** Mitten: fingers as one. */
   mitten?: boolean;
 }
@@ -84,7 +87,18 @@ export function buildHand(m: RigMesh, s: number, look: HandLook, r: number, open
   knuckle.forEach(([x, y], i) => {
     const k: V3 = [x, y, 0.0005];
     const pts: V3[] = [];
-    if (open > 0) {
+    if (look.cup) {
+      // Flat under the load, then up beside it.
+      const q = look.cup, n: V3 = [-Math.sin(q.aslant * D), Math.cos(q.aslant * D), 0];
+      let p = k, a = 0.1;
+      pts.push(p);
+      for (const l of [0.3, 0.25, 0.23, 0.22]) {
+        const past = dot(sub(p, [-0.004, 0.058, 0]), n) - q.half - fr;
+        a = Math.min(1.15, Math.max(a, 0.1 + Math.max(0, past) / 0.022));
+        p = add(p, [0, Math.cos(a) * long[i]! * l, Math.sin(a) * long[i]! * l]);
+        pts.push(p);
+      }
+    } else if (open > 0) {
       // Loose: three bones, each bending on a little further.
       const b = lerp(62, 20, open) * D;
       let p = k, a = b * (0.62 + 0.1 * i);
@@ -121,7 +135,8 @@ export function buildHand(m: RigMesh, s: number, look: HandLook, r: number, open
   // Thumb.
   m.part('thumb', 62);
   const tr = 0.0108 * g;
-  if (open > 0) m.tube([[0.016, 0.004, 0.004], [0.032, 0.03, 0.012], [0.038, 0.062, 0.02], [0.034, 0.088, 0.028]].map((p) => P(p as V3)), [0.0165 * g, 0.0145 * g, tr, tr * 0.72], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
+  if (look.cup) m.tube([[0.012, 0.0, 0.002], [0.034, 0.014, 0.006], [0.056, 0.03, 0.014], [0.07, 0.044, 0.024]].map((p) => P(p as V3)), [0.0165 * g, 0.0145 * g, tr, tr * 0.74], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
+  else if (open > 0) m.tube([[0.016, 0.004, 0.004], [0.032, 0.03, 0.012], [0.038, 0.062, 0.02], [0.034, 0.088, 0.028]].map((p) => P(p as V3)), [0.0165 * g, 0.0145 * g, tr, tr * 0.72], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
   else {
     const R = r + tr + 0.0006;
     const at = (th: number, t: number, k = 1): V3 => add(mul(AXIS, t), add(mul(ACROSS, U0 + Math.cos(th * D) * R * k), [0, 0, zc + Math.sin(th * D) * R * k]));

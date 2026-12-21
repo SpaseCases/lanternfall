@@ -6,7 +6,7 @@
 import { clamp, hex, lerp, mad, norm, plain, rng, shade, slot, sub, type Col, type V3 } from '../mesh.ts';
 import { buildBeard, buildHair, Head, type BeardStyle, type Face, type HairStyle } from '../head.ts';
 import { dye } from '../villager.ts';
-import { brim, BRASS, BRIGHT, cowl, dome, Fig, GOLD, GOLD_D, IRON, IRON_D, LEATHER, LEATHER_D, MAIL, MAIL_D, mask, nasal, onDome, ringmail, STEEL, STEEL_D, wolf, type Dome } from './figure.ts';
+import { brim, BRASS, BRIGHT, cowl, dome, Fig, GOLD, GOLD_D, IRON, IRON_D, LEATHER, LEATHER_D, MAIL, MAIL_D, mask, nasal, onDome, ringmail, STEEL, STEEL_D, warpaint, wolf, type Dome } from './figure.ts';
 import { buildHand, gripFrame, type HandLook } from './hand.ts';
 import { finishRig, HANG, HEAD, NECK, RIDE, RigMesh, TORSO, type Rigged } from './skin.ts';
 import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, HOLD, quiverFrame, shieldFrame, type Held, type Shield } from './weapons.ts';
@@ -78,7 +78,7 @@ export const GRIP = (f: Fighter, s: number): number => { const h = s < 0 ? f.rig
 
 export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean } = {}): Rigged {
   const m = new RigMesh();
-  m.under = f.role === 'chief' || f.role === 'captain' || f.role === 'general' ? /^(skirt|leg|body)$/ : f.role === 'brute' ? /^(mantle|body)$/ : /^body$/;
+  m.under = f.role === 'chief' || f.role === 'captain' || f.role === 'general' ? /^(skirt|leg|body)$/ : f.role === 'brute' ? (f.kit === 2 ? /^(skirt|leg|body|mantle)$/ : /^(mantle|body)$/) : /^body$/;
   const r = rng(f.seed * 97 + f.role.length * 13 + 3);
   for (let i = 0; i < 3; i++) r();
   const A = slot(1), B = slot(2), H = slot(3), S = slot(4), CR = slot(5), CH = slot(6);
@@ -149,14 +149,37 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
       fig.throat(S);
       for (const s of [1, -1]) { fig.clothArm(s, kit === 1 ? shade(linen, 0.62) : A); fig.bracer(s, leather, leatherD, { from: 1.35, bare: false, off: 0.004 }); }
       fig.collar((v, j) => shade(kit === 2 ? A : B, [0.7, 0.85, 1, 0.95, 0.85][Math.round(v * 4)]! * (0.94 + 0.12 * ragged[j]!)), 1.525, 1.35, { point: 0.05, dag: kit === 0 ? 0.03 : 0, off: 0.002 });
-    } else if (role === 'brute') {
-      fig.trunk((y, a) => (y > 1.12 ? shade(kit === 1 ? leather : A, 0.92 + 0.08 * Math.sin(a * 5 + y * 24)) : shade(leather, 0.8)), { low: 0.09, edge: fur });
+    } else if (role === 'brute' && kit === 0) {
+      // The bear: bare arms under a great fur mantle, a fur kilt.
+      fig.trunk((y, a) => shade(y > 1.12 ? A : leather, y > 1.12 ? 0.92 + 0.08 * Math.sin(a * 5 + y * 24) : 0.8), { low: 0.09, edge: fur });
       fig.tail(hem, 0, (v, j) => shade(B, [0.9, 0.9, 0.88, 0.8, 0.7][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.06 * ragged[(j * 5) % 24]! });
       fig.tail(0.8, 0.02, (v, j) => shade(fur, 0.6 + 0.65 * ragged[(j * 3 + Math.round(v * 9)) % 24]!), { cut: (j) => (j % 2 ? 0 : 0.05), name: 'kilt', rows: 3, strip: true });
       fig.throat(S, 0.1);
       fig.tuck = 0.34;
-      for (const s of [1, -1]) { fig.bareArm(s, S); fig.bracer(s, leather, IRON_D, { from: 1.25, off: 0.007 }); fig.furCuff(s, 1.24, fur); }
+      for (const s of [1, -1]) { fig.bareArm(s, S); fig.bracer(s, leather, IRON_D, { from: 1.25, off: 0.007 }); }
       fig.pelt([1.52, 1.45, 1.36, 1.27], fur, { back: 0.12, open: 14 });
+    } else if (role === 'brute' && kit === 1) {
+      // The butcher: shaved head, bare chest crossed with straps, one iron shoulder, a long hide apron.
+      fig.trunk((y, a) => { const c = Math.cos(a), chest = c > 0 ? 0.05 * Math.cos((y - 1.31) * 34) * c : 0, mid = c > 0.96 ? -0.07 : 0; return y < 1.075 ? shade(leatherD, 1.1) : shade(S, 0.95 + chest + mid); }, { low: 0.012, edge: S });
+      fig.tail(hem, 0, (v, j) => shade(B, [0.8, 0.8, 0.76, 0.7, 0.6][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.05 * ragged[(j * 5) % 24]! });
+      fig.tail(0.58, 0.018, (v, j) => shade(leather, (0.95 - 0.25 * v) * (0.9 + 0.2 * ragged[(j * 3 + Math.round(v * 5)) % 24]!)), { cut: (j) => { const a = Math.abs((((j + 0) / 24) * 360 + 180) % 360 - 180); return a > 50 ? 0.33 : 0.03 * ragged[j]!; }, name: 'apron', rows: 5 });
+      fig.throat(S, 0.02);
+      for (const s of [1, -1]) fig.bareArm(s, S);
+      fig.bracer(1, IRON_D, IRON, { from: 1.2, off: 0.009 });
+      fig.bracer(-1, leather, leatherD, { from: 1.45, off: 0.006 });
+      fig.strapOver(1, leatherD, { off: 0.013, w: 0.024 });
+      fig.strapOver(-1, leatherD, { off: 0.0175, w: 0.024, buckle: IRON });
+      fig.spaulder(1, IRON, { trim: IRON_D, lames: 3, size: 1.14 });
+    } else if (role === 'brute') {
+      // The wolf: a wolf's head and skin down his back over dark mail.
+      const dark = plain('#5b5d63');
+      fig.trunk((_y, _a, k) => shade(dark, 0.9 + 0.25 * k), { top: 1.44 });
+      fig.tail(hem, 0, (v, j) => (v > 0.86 ? shade(IRON_D, 1) : ringmail(dark, Math.round(v * 12) >> 1, j)), { cut: (j) => (j % 2 ? 0.0 : 0.03), rows: 5, strip: true });
+      fig.tail(0.8, 0.018, (v, j) => shade(B, (1 - 0.25 * v) * (0.9 + 0.2 * ragged[(j * 3 + Math.round(v * 7)) % 24]!)), { cut: (j) => (j % 3 ? 0.05 * ragged[j]! : 0), name: 'sash', rows: 3 });
+      fig.throat(S);
+      for (const s of [1, -1]) { fig.bareArm(s, S); fig.mailArm(s, 0.72, dark); fig.bracer(s, leather, IRON_D, { from: 1.25, off: 0.007 }); }
+      fig.drape(fur, 0.62, { fur: true, wide: 0.98 });
+      fig.pelt([1.52, 1.45, 1.38], fur, { back: 0.05 });
     } else {
       // Chief: mail to the knee under a wolf pelt.
       fig.trunk((_y, _a, k) => shade(plain('#6d7077'), 0.95 + 0.2 * k), { top: 1.44 });
@@ -167,7 +190,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
       fig.drape(shade(fur, 0.8), 0.42, { fur: true, wide: 1.02 });
       fig.pelt([1.52, 1.45, 1.36, 1.28], fur, { back: 0.08 });
     }
-    fig.waistBelt(role === 'chief' ? leather : leatherD, { tail: role !== 'chief', plate: role === 'brute' ? IRON : role === 'chief' ? BRASS : undefined, buckle: role === 'reaver' || role === 'scout' ? IRON : undefined, pouch: role === 'scout' || kit === 2 ? leather : undefined });
+    fig.waistBelt(role === 'chief' ? leather : leatherD, { tail: role !== 'chief', plate: role === 'brute' ? (kit === 1 ? BRASS : IRON) : role === 'chief' ? BRASS : undefined, buckle: role === 'reaver' || role === 'scout' ? IRON : undefined, pouch: role === 'scout' || kit === 2 ? leather : undefined });
     hands(() => (role === 'chief' ? glove(leatherD) : bare()));
     // ---- Heads
     if (role === 'reaver' && kit === 2) {
@@ -200,7 +223,9 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
         face({ hair: null, ears: false });
         inHead(() => { cowl(m, (i, j) => shade(fur, (0.8 + 0.4 * ragged[(i * 7 + j * 3) % 24]!)), { peak: 0.6, k: 1.02, strip: true, inner: shade(fur, 0.3) }); wolf(m, fur); }, HANG, 'cowl');
       } else {
-        face({ ears: !['shoulder', 'bowl'].includes(f.hairStyle) });
+        const shaved = role === 'brute' && kit === 1;
+        face({ ears: !['shoulder', 'bowl'].includes(f.hairStyle) || shaved, ...(shaved ? { hair: null, stubble: 1 } : {}) });
+        if (shaved) inHead(() => warpaint(h, m, plain('#2b2a2c')), HEAD, 'head');
       }
     }
   } else if (role === 'general') general(fig, m, h, H, S, face, inHead, hands, glove, r, f.quiver);

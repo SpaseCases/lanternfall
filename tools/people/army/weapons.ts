@@ -10,9 +10,11 @@ import { add, clamp, cross, dot, lerp, mix3, mul, norm, plain, put, shade, slot,
 import { gripFrame, handFrame } from './hand.ts';
 import { joint, RIDE, type RigMesh } from './skin.ts';
 
-export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'arrow';
+export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow';
 /** Handle radius under the hand (m). */
-export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, arrow: 0.004 };
+export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004 };
+/** Two-handed things whose far hand holds another thickness, and how far it lies aslant the handle (degrees). */
+export const FAR: Partial<Record<Held, { r: number; aslant: number }>> = { 'general-crossbow': { r: 0.012, aslant: 48 } };
 
 const STEEL = plain('#a4abb6'), BRIGHT = plain('#d3d8e0'), DARKSTEEL = plain('#7b828e');
 const IRON = plain('#5d5f66'), IRON_D = plain('#404248'), IRON_E = plain('#9ea3ab');
@@ -268,6 +270,147 @@ function torch(m: RigMesh): void {
   for (const s of [-1, 1]) m.tube([[s * 0.018, 0.4, 0.008 * s], [s * 0.032, 0.44, 0.012 * s], [s * 0.026, 0.5, 0.008 * s]], [0.013, 0.012, 0.001], 4, (i) => [plain('#ffb52e', 1.5), plain('#ff7a18', 1.3), plain('#e8420f', 1.1)][i]!);
 }
 
+// ---- Second set: the general's mace and crossbow, the cavalry's lance
+
+/** A flanged mace, as long as the axes: steel haft in red leather, six flanges, gold where the general's things have it. */
+function mace(m: RigMesh): void {
+  const r = HOLD['general-mace'];
+  m.part('haft', 50);
+  stick(m, [[0, -0.108, 0], [0, -0.06, 0], [0, 0.07, 0], [0, 0.26, 0], [0, 0.42, 0]], [0.0135, r * 0.86, r * 0.86, 0.0125, 0.0135], 8, (i) => shade(STEEL, [0.7, 0.8, 0.85, 0.95, 1][i]!));
+  wrap(m, -0.075, 0.075, r, REDLEATHER, 8);
+  // A stop disc over the hand, a round pommel under it.
+  m.part('guard', 30);
+  m.loft([[0.08, 0.015], [0.084, 0.031], [0.091, 0.031], [0.096, 0.015]].map(([y, k]) => RING.map(([a, b]) => [a * k!, y!, b * k!] as V3)), (i) => (i % 3 ? GOLD : GOLD_D), { cap0: GOLD_D, cap1: GOLD_D });
+  m.part('pommel', 40);
+  m.loft([[-0.082, 0.014], [-0.09, 0.022], [-0.106, 0.026], [-0.121, 0.019], [-0.127, 0.008]].map(([y, k]) => RING.map(([a, b]) => [a * k!, y!, b * k!] as V3)), (i) => (i === 2 ? GOLD : GOLD_D), { cap1: REDLEATHER });
+  band(m, 0.25, 0.014, 0.0155, GOLD);
+  band(m, 0.392, 0.018, 0.0185, GOLD);
+  // The head's core and finial.
+  m.part('head', 35);
+  stick(m, [[0, 0.395, 0], [0, 0.42, 0], [0, 0.535, 0], [0, 0.553, 0], [0, 0.566, 0], [0, 0.592, 0]], [0.0165, 0.0205, 0.0205, 0.013, 0.0145, 0.003], 8, (i) => [STEEL, DARKSTEEL, DARKSTEEL, GOLD_D, GOLD, GOLD][i]!, { cap0: DARKSTEEL, cap1: GOLD });
+  // Flanges: thick at the core, a bright worn edge, a point in the middle of each.
+  const side: [number, number][] = [[0.412, 0.018], [0.43, 0.04], [0.462, 0.0515], [0.484, 0.0635], [0.502, 0.053], [0.53, 0.043], [0.548, 0.018]];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
+    const P = (x: number, y: number, z: number): V3 => [x * c - z * n, y, x * n + z * c];
+    m.part('flange', 25);
+    for (const s of [1, -1]) m.loft(side.map(([y, x]) => [P(0.012, y, s * 0.0062), P(lerp(0.014, x, 0.72), y, s * 0.0048), P(x, y, 0)]), (_, j) => (j === 2 ? BRIGHT : j === 1 ? STEEL : DARKSTEEL), { closed: false, out: [-n * s, 0, c * s] });
+  }
+}
+
+/**
+ * The crossbow, in its rear hand's space: Y up the dropped grip, X ahead. The stock runs along
+ * `STOCK` (level when the grip leans 20° back); `CROSS.fore` is where the other hand lies under it.
+ */
+const LEAN = (20 * Math.PI) / 180;
+const F_: V3 = [Math.cos(LEAN), Math.sin(LEAN), 0], U_: V3 = [-Math.sin(LEAN), Math.cos(LEAN), 0];
+/** A point of the stock: `f` ahead of the grip, `u` above it, `z` to his right. */
+const stockAt = (f: number, u: number, z = 0): V3 => [F_[0] * f + U_[0] * u, F_[1] * f + U_[1] * u, z];
+export const CROSS = { f: F_, u: U_, at: stockAt, /** Under the fore-end, where the left palm lies. */ fore: stockAt(0.335, 0.052), top: 0.098, nut: 0.09, prod: 0.47, butt: -0.2 };
+function crossbow(m: RigMesh, span: boolean): void {
+  const r = HOLD['general-crossbow'];
+  const wood = DARKWOOD;
+  // The stock: rows along it of [ahead, underside, top, half width].
+  const T = CROSS.top;
+  const rows: [number, number, number, number][] = [[CROSS.butt, 0.02, 0.098, 0.0165], [-0.17, 0.018, 0.101, 0.019], [-0.09, 0.052, 0.1, 0.0175], [-0.03, 0.058, T, 0.0175], [0.05, 0.052, T, 0.02], [0.14, 0.047, T, 0.0215], [0.24, 0.052, T, 0.0195], [0.42, 0.053, T, 0.0185], [0.5, 0.055, T - 0.004, 0.0165]];
+  const ring = ([f, a, b, w]: [number, number, number, number]): V3[] => {
+    const d = Math.min(0.012, (b - a) * 0.3);
+    return ([[w, a + d], [w, b - d * 0.45], [w * 0.72, b], [-w * 0.72, b], [-w, b - d * 0.45], [-w, a + d], [-w * 0.55, a], [w * 0.55, a]] as P2[]).map(([z, u]) => stockAt(f, u, z));
+  };
+  m.part('stock', 40);
+  m.loft(rows.map(ring), (i, j) => shade(wood, (j === 2 || j === 3 ? 1.35 : j >= 5 ? 0.85 : 1.05) * [0.8, 1, 1, 1, 1, 1.05, 1.05, 1.05, 1][i]!), { cap0: GOLD_D, cap1: shade(wood, 1.2) });
+  // The dropped grip his fist closes on.
+  m.part('grip', 50);
+  stick(m, [[-0.012, -0.072, 0], [-0.004, -0.055, 0], [0, -0.03, 0], [0, 0.045, 0], [0.004, 0.085, 0]], [[0.016, 0.02], [0.0165, 0.0195], r * 0.88, r * 0.88, 0.0165], 8, () => shade(wood, 0.95), { cap0: GOLD_D });
+  wrap(m, -0.052, 0.05, r, REDLEATHER, 6);
+  // Bone nut in the lock plate, gold bands, the release lever ahead of his fingers.
+  m.part('lock', 30);
+  for (const s of [1, -1]) m.loft([[[0.045, 0.066], [0.045, 0.09]], [[0.075, 0.06], [0.075, 0.092]], [[0.125, 0.063], [0.125, 0.09]]].map((q) => q.map(([f, u]) => stockAt(f!, u!, s * 0.0228))), (_, j) => (j ? STEEL : DARKSTEEL), { closed: false, out: [0, 0, s] });
+  m.part('nut', 40);
+  const nut = (z: number): V3[] => RING.map(([a, b]) => stockAt(CROSS.nut + a * 0.0125, T - 0.003 + b * 0.0125, z));
+  m.loft([nut(-0.0075), nut(0.0075)], () => HORN, { cap0: HORN, cap1: HORN });
+  for (const [f, w, a] of [[0.2, 0.0225, 0.048], [0.445, 0.0205, 0.051]] as const) {
+    m.part('band', 35);
+    const q = (ff: number): V3[] => ([[w, a], [w, T + 0.0015], [w * 0.45, T + 0.003], [0, T - 0.001], [-w * 0.45, T + 0.003], [-w, T + 0.0015], [-w, a], [0, a - 0.003]] as P2[]).map(([z, u]) => stockAt(ff, u, z));
+    m.loft([q(f - 0.008), q(f + 0.008)], () => GOLD, { cap0: GOLD_D, cap1: GOLD_D });
+  }
+  m.part('lever', 45);
+  m.tube([stockAt(0.15, 0.054), stockAt(0.146, 0.034), stockAt(0.112, 0.022), stockAt(0.085, 0.004), stockAt(0.088, -0.022)], [0.005, 0.0055, 0.005, 0.0048, 0.0042], 6, () => DARKSTEEL, { face: [0, 0, 1], cap1: DARKSTEEL });
+  // The steel prod, thick at the middle; bent further when spanned.
+  const bend = span ? 0.088 : 0.045;
+  const U = 0.078;
+  const N = 6;
+  const tips: V3[] = [];
+  for (const s of [1, -1]) {
+    m.part('prod', 45);
+    const pts: V3[] = [], rr: P2[] = [];
+    for (let i = 0; i <= N; i++) { const t = i / N, z = 0.31 * t * (1 - (span ? 0.055 : 0.015) * t); pts.push(stockAt(CROSS.prod - bend * t * t, U, s * z)); rr.push([lerp(0.0155, 0.0085, t), lerp(0.0072, 0.0048, t)]); }
+    m.tube(pts, rr, 6, (i) => shade(STEEL, [0.8, 0.92, 1, 1.05, 1.05, 1.1, 1.15][i]!), { face: U_ });
+    m.part('nock', 40);
+    const e = pts[N]!, d = norm(sub(e, pts[N - 1]!));
+    m.tube([add(e, mul(d, -0.012)), add(e, mul(d, 0.008)), add(add(e, mul(d, 0.024)), mul(F_, 0.012))], [0.0098, 0.0092, 0.0035], 6, () => GOLD, { face: U_, cap0: GOLD, cap1: GOLD });
+    tips.push(add(e, mul(F_, -0.007)));
+  }
+  // Cord lashing over the middle.
+  m.part('lashing', 50);
+  for (const s of [1, -1]) m.tube([stockAt(CROSS.prod - 0.022, T - 0.012, s * 0.02), stockAt(CROSS.prod + 0.012, U - 0.018, s * 0.021), stockAt(CROSS.prod - 0.02, 0.058, s * 0.02)], [0.006, 0.0075, 0.006], 5, () => shade(STRING, 0.7));
+  // A stirrup to hold it down with a foot while it is spanned.
+  m.part('stirrup', 45);
+  const st: P2[] = [[0.016, 0.0], [0.034, 0.014], [0.042, 0.05], [0.03, 0.082], [0, 0.09], [-0.03, 0.082], [-0.042, 0.05], [-0.034, 0.014], [-0.016, 0.0]];
+  m.tube(st.map(([z, f]) => stockAt(CROSS.prod + 0.022 + f, U - 0.002, z)), st.map(() => 0.0048), 5, () => DARKSTEEL, { face: U_ });
+  // The string: across the front at rest, over the nut when spanned; then a bolt lies in the groove.
+  const mid = span ? stockAt(CROSS.nut + 0.014, T + 0.004) : stockAt(CROSS.prod - 0.105, T + 0.003);
+  m.part('string', 60, true);
+  for (const t of tips) {
+    const s = Math.sign(t[2]);
+    // It comes up over the stock's edge to the groove.
+    const edge: V3 = add(mid, [0, 0, s * 0.017]);
+    m.tube([t, edge, mid], [0.0022, 0.0028, 0.0028], 4, () => STRING, { face: U_ });
+  }
+  if (span) {
+    m.part('bolt', 60);
+    const u = T + 0.0052, a = CROSS.nut + 0.02;
+    m.tube([stockAt(a, u), stockAt(a + 0.37, u)], [0.0046, 0.0046], 5, () => shade(ASH, 1.15), { face: U_, cap0: HORN });
+    m.part('bolthead', 25);
+    const q = (f: number, w: number, h: number): V3[] => [stockAt(f, u, w), stockAt(f, u + h), stockAt(f, u, -w), stockAt(f, u - h)];
+    m.loft([q(a + 0.36, 0.006, 0.0055), q(a + 0.378, 0.0105, 0.0065), q(a + 0.425, 0.0004, 0.0004)], (i) => [DARKSTEEL, STEEL, BRIGHT][i]!, { cap0: DARKSTEEL });
+    // Two leather vanes, flat, clear of the groove.
+    m.part('vane', 60, true);
+    for (const s of [1, -1]) m.loft([[stockAt(a + 0.012, u + 0.001, s * 0.004), stockAt(a + 0.006, u + 0.0025, s * 0.015)], [stockAt(a + 0.05, u + 0.001, s * 0.004), stockAt(a + 0.046, u + 0.0025, s * 0.015)], [stockAt(a + 0.085, u + 0.001, s * 0.004), stockAt(a + 0.085, u + 0.0015, s * 0.005)]], () => FEATHER_R, { closed: false, out: U_, inner: shade(FEATHER_R, 0.8) });
+  }
+}
+
+/** The cavalry's lance, 2.9 m: held a quarter up, a steel hand guard, a two-tailed pennon in the crest's colours. */
+export const LANCE = { butt: -0.66, tip: 2.24 };
+function lance(m: RigMesh, sway = 0): void {
+  const r = HOLD.lance;
+  wrap(m, -0.075, 0.07, r, LEATHER, 7);
+  m.part('haft', 50);
+  stick(m, [[0, LANCE.butt, 0], [0, -0.6, 0], [0, -0.17, 0], [0, -0.1, 0], [0, -0.07, 0], [0, 0.075, 0]], [0.019, 0.0245, 0.0265, 0.0245, r * 0.86, r * 0.86], 8, (i) => shade(ASH, [0.75, 0.9, 1, 0.95, 0.9, 0.9][i]!), { cap0: IRON_D });
+  m.part('shaft', 50);
+  stick(m, [[0, 0.075, 0], [0, 0.135, 0], [0, 0.3, 0], [0, 1.2, 0], [0, 1.98, 0]], [r * 0.86, 0.0265, 0.0265, 0.0215, 0.0145], 8, (i) => shade(ASH, [0.9, 1, 1, 1.06, 1.1][i]!));
+  band(m, -0.63, 0.05, 0.0262, IRON);
+  // The hand guard: a shallow steel cone round the shaft, open toward the hand.
+  m.part('vamplate', 28);
+  const N = 12, ring = (y: number, k: number): V3[] => Array.from({ length: N }, (_, i) => [Math.cos((i / N) * Math.PI * 2) * k, y, Math.sin((i / N) * Math.PI * 2) * k]);
+  m.loft([ring(0.108, 0.082), ring(0.112, 0.086), ring(0.142, 0.062), ring(0.176, 0.036), ring(0.196, 0.0275)], (i) => [DARKSTEEL, STEEL, STEEL, BRIGHT, BRASS][i]!, { inner: shade(IRON, 0.7), cap1: BRASS });
+  // Two painted bands, crest colours.
+  for (const [y, k, c] of [[0.36, 0.0275, 5], [0.41, 0.0272, 6], [0.46, 0.0268, 5]] as const) { m.part('paint', 35); m.tube([[0, y - 0.022, 0], [0, y + 0.022, 0]], [k, k], 8, () => slot(c), { face: [1, 0, 0], cap0: slot(c, 0.8), cap1: slot(c, 0.8) }); }
+  // Socket and a narrow leaf head.
+  m.part('socket', 35);
+  stick(m, [[0, 1.945, 0], [0, 1.99, 0], [0, 2.07, 0]], [0.0195, 0.0185, 0.0115], 8, (i) => [IRON, DARKSTEEL, STEEL][i]!, { cap0: IRON_D });
+  blade(m, [[2.05, -0.009, 0.009, 0.009], [2.09, -0.026, 0.026, 0.0095], [2.13, -0.0295, 0.0295, 0.0085], [2.19, -0.018, 0.018, 0.006]], 0.5, STEEL, BRIGHT, [0, LANCE.tip, 0]);
+  // The pennon flies back from the shaft, away from his knuckles' side.
+  m.part('pennon', 60, true);
+  const hang = (t: number, v: number): V3 => { const w = 0.115 * (1 - 0.35 * t); return [-0.018 - t * 0.36, 1.77 + (v - 0.5) * 2 * w - 0.05 * t * t - sway * t, 0.024 * Math.sin(t * 7) * t]; };
+  const ts = [0, 0.2, 0.4, 0.6];
+  const stripe = (a: number, b: number, c: Col): void => m.loft(ts.map((t) => [hang(t, a), hang(t, b)]), () => c, { closed: false, out: [0, 0, 1], inner: shade(c, 0.85) });
+  stripe(0, 0.36, slot(5)); stripe(0.36, 0.64, slot(6)); stripe(0.64, 1, slot(5));
+  for (const [a, b, e] of [[0, 0.36, -0.08], [0.64, 1, 1.08]] as const) m.loft([[hang(0.6, a), hang(0.6, b)], [hang(0.8, lerp(a, e, 0.45)), hang(0.8, lerp(b, e, 0.55))], [hang(1, e), hang(1, e + 0.02)]], () => slot(5), { closed: false, out: [0, 0, 1], inner: slot(5, 0.85) });
+  m.loft([[hang(0.6, 0.36), hang(0.6, 0.64)], [hang(0.66, 0.45), hang(0.66, 0.55)]], () => slot(6), { closed: false, out: [0, 0, 1], inner: slot(6, 0.85) });
+  for (const y of [1.675, 1.865]) band(m, y, 0.012, 0.0205, LEATHER, 8);
+}
+
 /** Builds a held thing in weapon space (picture sheets), or in a hand (`f` = its grip frame). */
 export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3 } = {}): void {
   m.kind = 'gear';
@@ -278,6 +421,9 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3 } = {
     else if (kind === 'spear') spear(m);
     else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock);
     else if (kind === 'torch') torch(m);
+    else if (kind === 'general-mace') mace(m);
+    else if (kind === 'general-crossbow') crossbow(m, !!o.nock);
+    else if (kind === 'lance') lance(m);
     else if (kind === 'arrow') arrow(m);
     else axe(m, kind);
   });

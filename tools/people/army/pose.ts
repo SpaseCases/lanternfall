@@ -13,7 +13,7 @@ const E = (s: number): 'l' | 'r' => (s > 0 ? 'l' : 'r');
 export const carried = (b: Bones, bone: string): M => mm(b.get(bone)!, BINV.get(bone)!);
 /** The held handle's axis now, thumb side up. */
 export const fistAxis = (b: Bones, s: number): V3 => norm(mv(carried(b, `hand_${E(s)}`), gripFrame(s, 0.0165).y));
-export const gripNow = (b: Bones, s: number, r: number): { o: V3; x: V3; y: V3; z: V3 } => { const m = carried(b, `hand_${E(s)}`), g = gripFrame(s, r); return { o: mp(m, g.o), x: mv(m, g.x), y: mv(m, g.y), z: mv(m, g.z) }; };
+export const gripNow = (b: Bones, s: number, r: number, aslant = 0): { o: V3; x: V3; y: V3; z: V3 } => { const m = carried(b, `hand_${E(s)}`), g = gripFrame(s, r, aslant); return { o: mp(m, g.o), x: mv(m, g.x), y: mv(m, g.y), z: mv(m, g.z) }; };
 /** Turn the wrist by the smallest turn that points the handle along `d`. */
 export function aimFist(p: Pose, s: number, d: V3): void { turn(p, `hand_${E(s)}`, qfrom(fistAxis(bones(p), s), norm(d))); }
 /** Roll the hand about the handle. */
@@ -39,8 +39,8 @@ export function reach(p: Pose, s: number, to: V3, pole: V3): number {
   return miss;
 }
 /** Full hand placement: the grip's middle at `o`, the handle along `y`, knuckles toward `x`. */
-export function grab(p: Pose, s: number, o: V3, y: V3, x: V3, r: number, pole: V3): number {
-  const g = gripFrame(s, r);
+export function grab(p: Pose, s: number, o: V3, y: V3, x: V3, r: number, pole: V3, aslant = 0): number {
+  const g = gripFrame(s, r, aslant);
   y = norm(y);
   x = norm(mad(x, y, -dot(x, y)));
   const z = cross(x, y);

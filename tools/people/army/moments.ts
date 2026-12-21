@@ -39,13 +39,13 @@ const strain = (f: Fit): number => f.miss * 900 + f.also + Math.max(0, f.wrist -
 /** Put a fist on a handle, choosing how the hand turns round it and where the elbow swings by what
  *  suits the arm best. `x` (where the edge should look) keeps the turn within 35° of it, `slack` lets
  *  the handle lean that many degrees off `y`, `swing` is the elbow's. */
-export function hold(p: Pose, s: number, o: V3, y: V3, r: number, pole: V3, x?: V3, slack = 0, swing = 30, also?: (b: Bones) => number): Fit {
+export function hold(p: Pose, s: number, o: V3, y: V3, r: number, pole: V3, x?: V3, slack = 0, swing = 30, also?: (b: Bones) => number, aslant = 0): Fit {
   const keep = p.r.map((q) => [...q]) as Pose['r'];
   y = norm(y);
   const S = org(bones(p), `upperarm_${s > 0 ? 'l' : 'r'}`), line = norm(sub(o, S));
   const go = (yy: V3, xx: V3, pp: V3): Fit => {
     p.r = keep.map((q) => [...q]) as Pose['r'];
-    const miss = grab(p, s, o, yy, xx, r, pp);
+    const miss = grab(p, s, o, yy, xx, r, pp, aslant);
     const b = bones(p);
     return { miss, wrist: wristBend(b, s), roll: forearmRoll(b, s), also: also?.(b) ?? 0 };
   };
@@ -201,7 +201,7 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
       const S = org(b, 'upperarm_l');
       const o = add(add(S, mul(aimAt, 0.545)), [0, 0.0, 0]);
       const rL = HOLD[f.left!];
-      hold(p, 1, o, norm([-0.1, 1, 0]), rL, [0.7, -0.8, -0.1], aimAt, 6);
+      hold(p, 1, o, norm([f.role === 'general' ? -0.3 : -0.12, 1, 0]), rL, [0.7, -0.8, -0.1], aimAt, 6);
       const g = gripNow(bones(p), 1, rL);
       // The great helm keeps the general's hand off his cheek: he draws to the chin.
       const helm = f.role === 'general', ch = mp(carried(bones(p), 'Head'), helm ? [-0.14, 1.44, 0.24] : [-0.09, 1.52, 0.165]);
@@ -223,7 +223,7 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
       return Math.max(0, 0.06 - worst) * 1500;
     };
     const { C, d } = bend();
-    if (name === 'run') hold(p, 1, f.role === 'general' ? C([0.46 + wide, 1.06, 0.32]) : C([0.34 + wide, 1.02, 0.16]), d([0.02, f.role === 'general' ? 0.45 : 0.1, 1]), HOLD[f.left!], d([0.6, 0, -1]), undefined, 10, 30, beside);
+    if (name === 'run') hold(p, 1, f.role === 'general' ? C([0.5 + wide, 1.08, 0.37]) : C([0.34 + wide, 1.02, 0.16]), d([0.02, f.role === 'general' ? 0.45 : 0.1, 1]), HOLD[f.left!], d([0.6, 0, -1]), undefined, 10, 30, beside);
     else hold(p, 1, C([0.33 + wide + (f.role === 'general' ? 0.04 : 0), 0.95, 0.12]), d([0.06, 0.5, 0.85]), HOLD[f.left!], d([0.6, 0, -1]), undefined, 10, 30, beside);
     return { name, pose: p, on };
   }
