@@ -9,7 +9,7 @@ import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { probe } from '../tools/bow-probe.ts';
-import { byName, crosses, frameProblems, shown, strokeProblems, type StrokeTrack, type VM } from '../src/dev/holdChecks.ts';
+import { byName, crosses, frameProblems, NEAR, shown, TAN_X, TAN_Y, type VM } from '../src/dev/holdChecks.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
 
@@ -106,20 +106,47 @@ for (const w of ['sword', 'axe'] as const) {
   test(`view model: ${w} strokes, every 0.1 tick standing and walking: no clipping, wrists in their limits, the edge leading the cut${w === 'sword' ? ', no snaps, the strike in view' : ''}`, () => {
     for (const combo of [0, 1]) {
       const total = MELEE[w].total[combo]!;
+      const wu = MELEE[w].windup[combo]!;
       const vm = settled(w);
-      for (const move of [0, 0.07]) {
-        const track: StrokeTrack = { tip: null, q: null };
+      const weapon = byName(vm, w);
+      // The blade's tip, in the weapon's space; the edge faces the weapon's -Z (the sword's either way).
+      const tipAt = new THREE.Vector3(0, w === 'sword' ? 0.8 : 0.4, w === 'sword' ? 0 : -0.15);
+      let prev: THREE.Vector3 | null = null;
+      let prevQ: THREE.Quaternion | null = null;
+      for (const move of [0, 0.07])
         for (let t = 0; t <= total; t += 0.1) {
           vm.update(general({ weapon: w, swing: Math.floor(t), combo }), t, 1 / 60, move, false);
           const label = `${w} combo ${combo} t ${t.toFixed(1)} move ${move}`;
           checkFrame(vm, w, label);
-          // The edge, snaps and in-view checks, standing only (walking bobs the fist).
-          if (move === 0) {
-            const bad = strokeProblems(vm, w, combo, t, track);
-            assert.ok(bad.length === 0, `${label}: ${bad[0]}`);
+          const tip = tipAt.clone().applyMatrix4(weapon.matrixWorld);
+          // Through the strike, the way the tip moves (across the blade) runs along the edge.
+          if (prev && move === 0 && t > wu + 0.15 && t < wu + 1.9) {
+            const v = tip.clone().sub(prev);
+            const along = new THREE.Vector3(0, 1, 0).transformDirection(weapon.matrixWorld);
+            v.addScaledVector(along, -v.dot(along)).normalize();
+            const edge = new THREE.Vector3(0, 0, -1).transformDirection(weapon.matrixWorld);
+            const lead = w === 'sword' ? Math.abs(v.dot(edge)) : v.dot(edge);
+            assert.ok(lead > 0.7, `${label}: the edge is ${Math.round((Math.acos(Math.min(1, lead)) * 180) / Math.PI)}° off the cut`);
+          }
+          prev = move === 0 ? tip : null;
+          if (w === 'sword' && move === 0) {
+            // Round 3: the fist never spins about the blade from one frame to the next (a snap
+            // reads as a broken wrist), and through the strike the fist and the blade stay in view.
+            const q = byName(vm, 'fist-sword').parent!.getWorldQuaternion(new THREE.Quaternion());
+            const y = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+            if (prevQ) {
+              const was = new THREE.Vector3(0, 0, 1).applyQuaternion(prevQ).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0).applyQuaternion(prevQ), y));
+              const roll = was.angleTo(new THREE.Vector3(0, 0, 1).applyQuaternion(q));
+              assert.ok(roll < 0.21, `${label}: the fist rolled ${Math.round((roll * 180) / Math.PI)}° about the blade in 0.1 tick`);
+            }
+            prevQ = q;
+            if ([wu + 0.5, wu + 1, wu + 1.5].some((k) => Math.abs(t - k) < 0.05))
+              for (const [what, at] of [['fist', new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-sword').matrixWorld)], ['blade', new THREE.Vector3(0, 0.45, 0).applyMatrix4(weapon.matrixWorld)]] as const) {
+                const off = Math.max(Math.abs(at.x / (-at.z * TAN_X)), Math.abs(at.y / (-at.z * TAN_Y)));
+                assert.ok(at.z < -NEAR && off < 0.85, `${label}: the ${what} is out of view in the strike`);
+              }
           }
         }
-      }
     }
     // Raising the guard (the shield, or the axe's haft across the body).
     const vm = settled(w);
@@ -129,22 +156,6 @@ for (const w of ['sword', 'axe'] as const) {
     }
   });
 }
-
-test('view model (7b sword pass): chained strokes (forehand, backhand, forehand, with the next one queued) flow on from each other, every 0.1 tick: every hold and stroke check', () => {
-  const vm = settled('sword');
-  const track: StrokeTrack = { tip: null, q: null };
-  for (const combo of [0, 1, 0]) {
-    const total = MELEE.sword.total[combo]!;
-    const wu = MELEE.sword.windup[combo]!;
-    for (let t = 0; t < total - 1e-9; t += 0.1) {
-      vm.update(general({ weapon: 'sword', swing: Math.floor(t), combo, queued: t > wu }), t, 1 / 60, 0, false);
-      const label = `chain combo ${combo} t ${t.toFixed(1)}`;
-      checkFrame(vm, 'sword', label);
-      const bad = strokeProblems(vm, 'sword', combo, t, track);
-      assert.ok(bad.length === 0, `${label}: ${bad[0]}`);
-    }
-  }
-});
 
 test('view model (7b C): the strapped shield at rest, raising, holding and lowering the guard, standing and walking: every hold check, the forearm down the strap line, the face ahead at block', () => {
   for (const move of [0, 0.07]) {

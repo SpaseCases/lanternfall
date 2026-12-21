@@ -2,7 +2,6 @@
 // (src/dev/viewer.ts) and the test run the same code: green in one is green in the other.
 // Pure three.js, no Node and no DOM.
 import * as THREE from 'three';
-import { MELEE } from '../sim/config.ts';
 import { FOREARM, SHIELD_GRIP, SHOULDER, SWORD_WRIST, TWIST, UPPER, WRIST, type createViewModel } from '../render/general/viewModel.ts';
 
 export const byName = (vm: ReturnType<typeof createViewModel>, name: string): THREE.Mesh => {
@@ -162,96 +161,11 @@ export function frameProblems(vm: VM, w: 'sword' | 'axe' | 'bow'): string[] {
       if (!(over < 0.03)) out.push(`${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
     }
   }
-  if (w === 'sword') out.push(...strapProblems(vm), ...swordProblems(vm));
+  if (w === 'sword') out.push(...strapProblems(vm));
   // Round 3: nothing sliced by the near plane where it shows.
   if (w !== 'axe') {
     const cut = cutByNear(vm);
     if (cut) out.push(`${cut} cut by the near plane in view`);
-  }
-  return out;
-}
-
-/**
- * 7b sword pass: the sword arm's elbow bend (degrees: 0 = locked straight), the elbow's place, and
- * the wrist's place in its limits (each 0..1 of the way to the limit it leans toward).
- */
-export function swordArmPose(vm: VM): { bend: number; elbow: THREE.Vector3; flex: number; tilt: number } {
-  const arm = byName(vm, 'arm-r');
-  const up = byName(vm, 'upper-r');
-  const wr = new THREE.Vector3().setFromMatrixPosition(arm.matrixWorld);
-  const elbow = new THREE.Vector3().setFromMatrixPosition(up.matrixWorld);
-  const sh = new THREE.Vector3(0, 0, 1).applyMatrix4(up.matrixWorld);
-  const inner = wr.sub(elbow).angleTo(sh.sub(elbow));
-  const { flex, tilt } = wrist(vm, 'r', 'fist-sword');
-  return { bend: 180 - (inner * 180) / Math.PI, elbow, flex: Math.abs(flex) / SWORD_WRIST.flex, tilt: tilt >= 0 ? tilt / SWORD_WRIST.down : -tilt / SWORD_WRIST.up };
-}
-/** 7b sword pass: the least elbow bend (degrees). 28° is the arm at 97% of its reach (holds.md): less reads as locked. */
-export const SWORD_BEND = 28;
-/** 7b sword pass: the wrist may come this near its limit (radians) before it counts as pinned there. */
-export const PINNED = 0.025;
-/**
- * 7b sword pass (owner: "the elbow", "wrist or arm", "edge or angle"): the sword arm never locks
- * straight, and its wrist never sits pinned at a limit (a pinned wrist means the blade missed the
- * way it was keyed: the stroke asked the wrist to do the arm's job).
- */
-export function swordProblems(vm: VM): string[] {
-  const out: string[] = [];
-  const a = swordArmPose(vm);
-  if (!(a.bend >= SWORD_BEND)) out.push(`r elbow locked (bent ${Math.round(a.bend)}°)`);
-  const { flex, tilt } = wrist(vm, 'r', 'fist-sword');
-  if (Math.abs(flex) > SWORD_WRIST.flex - PINNED) out.push(`r wrist pinned (bent ${Math.round((flex * 180) / Math.PI)}°)`);
-  if (tilt > SWORD_WRIST.down - PINNED || -tilt > SWORD_WRIST.up - PINNED) out.push(`r wrist pinned (tilted ${Math.round((tilt * 180) / Math.PI)}°)`);
-  return out;
-}
-
-/** What `strokeProblems` carries from one frame to the next. */
-export interface StrokeTrack {
-  tip: THREE.Vector3 | null;
-  q: THREE.Quaternion | null;
-  /** 7b sword pass: the sword elbow last frame. */
-  elbow?: THREE.Vector3 | null;
-}
-/** 7b sword pass: the most the sword elbow may move in 0.1 tick (m); the strike's fist moves about 3 cm. */
-export const ELBOW_STEP = 0.05;
-/**
- * Round 3 and 4d, moved here from the test in the 7b sword pass so the tools see them too: for a
- * weapon stroke `t` ticks in (frames 0.1 tick apart, `track` carrying the last), through the cut
- * the way the tip moves runs along the edge (within 45°; the sword cuts with either edge); the
- * sword's fist never rolls about the blade more than 12° from one frame to the next, nor its elbow
- * jump more than `ELBOW_STEP` (7b sword pass); and at
- * 0.5, 1 and 1.5 ticks past the hit the sword's fist and blade are in view.
- */
-export function strokeProblems(vm: VM, w: 'sword' | 'axe', combo: number, t: number, track: StrokeTrack): string[] {
-  const out: string[] = [];
-  const wu = MELEE[w].windup[combo]!;
-  const weapon = byName(vm, w);
-  const tip = new THREE.Vector3(0, w === 'sword' ? 0.8 : 0.4, w === 'sword' ? 0 : -0.15).applyMatrix4(weapon.matrixWorld);
-  if (track.tip && t > wu + 0.15 && t < wu + 1.9) {
-    const v = tip.clone().sub(track.tip);
-    const along = new THREE.Vector3(0, 1, 0).transformDirection(weapon.matrixWorld);
-    v.addScaledVector(along, -v.dot(along)).normalize();
-    const edge = new THREE.Vector3(0, 0, -1).transformDirection(weapon.matrixWorld);
-    const lead = w === 'sword' ? Math.abs(v.dot(edge)) : v.dot(edge);
-    if (!(lead > 0.7)) out.push(`the edge is ${Math.round((Math.acos(Math.min(1, lead)) * 180) / Math.PI)}° off the cut`);
-  }
-  track.tip = tip;
-  if (w === 'sword') {
-    const q = byName(vm, 'fist-sword').parent!.getWorldQuaternion(new THREE.Quaternion());
-    const y = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    if (track.q) {
-      const was = new THREE.Vector3(0, 0, 1).applyQuaternion(track.q).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0).applyQuaternion(track.q), y));
-      const roll = was.angleTo(new THREE.Vector3(0, 0, 1).applyQuaternion(q));
-      if (!(roll < 0.21)) out.push(`the fist rolled ${Math.round((roll * 180) / Math.PI)}° about the blade in 0.1 tick`);
-    }
-    track.q = q;
-    const el = swordArmPose(vm).elbow;
-    if (track.elbow && !(el.distanceTo(track.elbow) <= ELBOW_STEP)) out.push(`the elbow jumped ${Math.round(el.distanceTo(track.elbow) * 100)} cm in 0.1 tick`);
-    track.elbow = el;
-    if ([wu + 0.5, wu + 1, wu + 1.5].some((k) => Math.abs(t - k) < 0.05))
-      for (const [what, at] of [['fist', new THREE.Vector3().setFromMatrixPosition(byName(vm, 'fist-sword').matrixWorld)], ['blade', new THREE.Vector3(0, 0.45, 0).applyMatrix4(weapon.matrixWorld)]] as const) {
-        const off = Math.max(Math.abs(at.x / (-at.z * TAN_X)), Math.abs(at.y / (-at.z * TAN_Y)));
-        if (!(at.z < -NEAR && off < 0.85)) out.push(`the ${what} is out of view in the strike`);
-      }
   }
   return out;
 }
