@@ -1,21 +1,24 @@
 // M7: the army panel. Raise squads at a finished barracks, see each squad's men
 // and state, and give orders. Hold acts at once; the other orders wait for a
-// click on the ground (main.ts does the click). Writes the DOM only on change.
+// click on the ground (orders.ts does the click). Writes the DOM only on change.
+// 7d: several squads may be chosen (Shift + click a card adds one); orders go to all of
+// them, men and disband only to one.
 
 import { SOLDIER, SQUAD, SQUAD_TYPES, type SquadType } from '../sim/config.ts';
 import type { SimState, SquadOrder } from '../sim/types.ts';
 
 export interface ArmyHandlers {
   recruit(type: SquadType, size: number): void;
-  /** Hold is sent at once; the others start a ground click. */
-  order(squad: number, order: SquadOrder): void;
+  /** For the chosen squads: hold is sent at once; the others start a ground click (Move: a drag lays the line). */
+  order(order: SquadOrder): void;
   resize(squad: number, size: number): void;
   disband(squad: number): void;
-  select(squad: number | null): void;
+  /** A card clicked: choose that squad (again: none), or with Shift add or take it away. */
+  select(squad: number | null, add: boolean): void;
 }
 
 export interface ArmyPanel {
-  update(s: SimState, ui: { selected: number | null; pending: SquadOrder | null }): void;
+  update(s: SimState, ui: { selected: readonly number[]; pending: SquadOrder | null }): void;
 }
 
 const TYPE_NAME: Record<SquadType, string> = { spear: 'Spears', sword: 'Swords', archer: 'Archers' };
@@ -26,7 +29,7 @@ const TYPE_TIP: Record<SquadType, string> = {
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
   { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near' },
-  { order: 'move', label: 'Move', tip: 'Click the ground; drag to set which way they face' },
+  { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once. Key M' },
   { order: 'charge', label: 'Charge', tip: 'Click near raiders: march there and attack, round the side if another squad holds them' },
   { order: 'walls', label: 'Walls', tip: 'Click a wall: man it and strike over it' },
   { order: 'gate', label: 'Gate', tip: 'Click a gate: stand inside it' },
@@ -70,11 +73,13 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   const list = el('div', 'army-list', panel);
   const orders = el('div', 'army-orders', panel);
   const orderBtns = new Map<SquadOrder, HTMLButtonElement>();
+  /** The one chosen squad (men, disband), or null when none or several are chosen. */
   let selected: number | null = null;
+  let chosen: number[] = [];
   for (const o of ORDERS) {
     const b = el('button', '', orders, o.label);
     b.title = o.tip;
-    b.addEventListener('click', () => selected !== null && h.order(selected, o.order));
+    b.addEventListener('click', () => chosen.length > 0 && h.order(o.order));
     orderBtns.set(o.order, b);
   }
   const manage = el('div', 'army-row', panel);
@@ -89,7 +94,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   more.addEventListener('click', () => selected !== null && h.resize(selected, want + 1));
   home.addEventListener('click', () => {
     if (selected !== null) h.disband(selected);
-    h.select(null);
+    h.select(null, false);
   });
 
   const cards = new Map<number, HTMLButtonElement>();
@@ -110,7 +115,8 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       set(sizeText, ` ${size} `);
       const room = done.length * SQUAD.perBarracks - s.squads.filter((q) => q.barracks >= 0).length;
       raise.hidden = room <= 0;
-      set(note, ui.pending ? 'Click the ground for the order · Esc cancels' : room <= 0 && done.length ? 'Barracks full: build another to raise more squads' : '');
+      const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · right-drag (or Move) lays their line` : '';
+      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: build another to raise more squads' : ''));
       note.hidden = !note.textContent;
 
       const men = new Map<number, number>();
@@ -122,13 +128,13 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         if (!c) {
           c = el('button', 'army-card', list);
           const id = q.id;
-          c.addEventListener('click', () => h.select(selected === id ? null : id));
+          c.addEventListener('click', (e) => h.select(id, e.shiftKey));
           cards.set(q.id, c);
         }
         const st = STATE_NAME[q.state];
         const what = q.state === 'ready' ? q.order : st;
         set(c, `${q.name}  ${men.get(q.id) ?? 0}/${q.want}  ${what}`);
-        c.classList.toggle('on', ui.selected === q.id);
+        c.classList.toggle('on', ui.selected.includes(q.id));
         c.classList.toggle('bad', q.state === 'broken');
       }
       for (const [id, c] of cards)
@@ -136,15 +142,21 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
           c.remove();
           cards.delete(id);
         }
-      selected = ui.selected !== null && seen.has(ui.selected) ? ui.selected : null;
-      const q = selected !== null ? s.squads.find((o) => o.id === selected) : undefined;
-      orders.hidden = manage.hidden = !q;
+      chosen = ui.selected.filter((id) => seen.has(id));
+      selected = chosen.length === 1 ? chosen[0]! : null;
+      const qs = s.squads.filter((o) => chosen.includes(o.id));
+      orders.hidden = !qs.length;
+      manage.hidden = selected === null;
+      if (qs.length) {
+        const all = qs.every((o) => o.state === 'broken');
+        for (const [o, b] of orderBtns) {
+          b.classList.toggle('on', ui.pending ? ui.pending === o : qs.every((x) => x.order === o));
+          b.disabled = all || (o === 'camp' && !s.territory);
+        }
+      }
+      const q = qs.length === 1 ? qs[0]! : undefined;
       if (q) {
         want = q.want;
-        for (const [o, b] of orderBtns) {
-          b.classList.toggle('on', ui.pending ? ui.pending === o : q.order === o);
-          b.disabled = q.state === 'broken' || (o === 'camp' && !s.territory);
-        }
         fewer.disabled = q.want <= SQUAD.size[0];
         more.disabled = q.want >= SQUAD.size[1];
       }

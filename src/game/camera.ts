@@ -1,6 +1,8 @@
 // The overhead camera: WASD or arrows pan, Q/E or a right-drag turn, a
 // right-drag up and down tilts, the wheel zooms from high overhead down to
 // street level. It eases toward its targets so it never jumps.
+// 7d: a trackpad: two fingers pan, a pinch zooms, Option + two fingers turn
+// and tilt (`wheel.ts`); the middle button turns too.
 
 import type * as THREE from 'three';
 import { PointerOrbit } from '../core/pointerOrbit.ts';
@@ -9,6 +11,7 @@ import { groundAt, terrainHeight } from '../render/city/terrain.ts';
 import { SPAN } from '../render/scene.ts';
 import { MAX_DIST, minPitchFor, panInsetFor } from './cameraLimits.ts';
 import type { Keys } from './keys.ts';
+import { readWheel, type WheelSeen } from './wheel.ts';
 
 export { MAX_DIST };
 
@@ -24,6 +27,8 @@ export class OverheadCamera {
   private gyReady = false;
   private goal = { tx: this.tx, tz: this.tz, yaw: this.yaw, pitch: this.pitch, dist: this.dist };
   private orbit = new PointerOrbit();
+  /** 7d: has this visit shown a trackpad yet (a pinch or a sideways scroll)? */
+  readonly seen: WheelSeen = { trackpad: false };
   private drag = { x: 0, y: 0 };
   private camera: THREE.PerspectiveCamera;
   private keys: Keys;
@@ -38,12 +43,49 @@ export class OverheadCamera {
       'wheel',
       (e) => {
         e.preventDefault();
+        const a = readWheel(e, this.settings.scrollMode, this.seen);
         const g = this.goal;
+        const speed = this.settings.cameraSpeed;
         // 6d: a little quicker than before (0.0012), for the much longer reach.
-        g.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, g.dist * Math.exp(e.deltaY * 0.0015)));
+        if (a.kind === 'zoom') this.zoomBy(a.factor);
+        else if (a.kind === 'pan') this.panBy(-a.dy, a.dx, Math.max(10, g.dist) * 0.0016 * speed);
+        else {
+          g.yaw -= a.dx * 0.004 * speed * (this.settings.invertOrbit ? -1 : 1);
+          g.pitch += a.dy * 0.003 * speed;
+        }
       },
       { passive: false },
     );
+    // Safari sends a trackpad pinch as gesture events (with a scale) instead of ctrl + wheel.
+    let scale = 1;
+    const gesture = (e: Event & { scale?: number }, start: boolean): void => {
+      e.preventDefault();
+      const now = e.scale ?? 1;
+      if (!start && now > 0) this.zoomBy(scale / now);
+      scale = now;
+      this.seen.trackpad = true;
+    };
+    el.addEventListener('gesturestart', (e) => gesture(e, true), { passive: false });
+    el.addEventListener('gesturechange', (e) => gesture(e, false), { passive: false });
+  }
+
+  /** 7d: does a right-drag starting now turn the camera? (main.ts: not while squads are chosen.) */
+  set rightOrbits(f: (e: PointerEvent) => boolean) {
+    this.orbit.rightOrbits = f;
+  }
+
+  private zoomBy(factor: number): void {
+    const g = this.goal;
+    g.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, g.dist * factor));
+  }
+
+  /** Moves the look-at point forward f and right r, times `m` metres, as the camera faces. */
+  private panBy(f: number, r: number, m: number): void {
+    const g = this.goal;
+    const sy = Math.sin(g.yaw);
+    const cy = Math.cos(g.yaw);
+    g.tx += (-sy * f + cy * r) * m;
+    g.tz += (-cy * f - sy * r) * m;
   }
 
   /** Jumps straight to a pose (dev hook camera presets for look screenshots). */

@@ -99,3 +99,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .gate-panel[hidden] { display: none; }
 .gate-panel button { padding: 2px 7px; }
 .gate-panel button.on { border-color: #d6aa46; color: #ffe6a8; }
+/* 7d */
+.settings .settings-title:not(:first-child) { margin-top: 10px; }
+.settings-row + .settings-row { margin-top: 4px; }
+.select-box { position: absolute; border: 1px solid #ffe6a8; background: rgba(255, 230, 168, 0.12); pointer-events: none; }
+.select-box[hidden] { display: none; }

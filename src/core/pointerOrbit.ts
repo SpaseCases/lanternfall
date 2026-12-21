@@ -1,6 +1,7 @@
 // From ski-game (Park Laps) src/core/pointerOrbit.ts (2026-12-13), adapted for Lanternfall:
 // it orbits on the right button (the left one builds), and the right-click
-// menu is turned off on the game view.
+// menu is turned off on the game view. 7d: the middle button orbits too, and the right one only
+// when `rightOrbits` says so (with squads chosen, a right-drag lays their line instead).
 
 /**
  * Right-drag on the game view to swing the camera. There is no pointer
@@ -13,11 +14,16 @@ export class PointerOrbit {
   private lastX = 0;
   private lastY = 0;
 
+  /** 7d: does a right-drag starting now orbit? */
+  rightOrbits: (e: PointerEvent) => boolean = () => true;
+
   attach(el: HTMLElement): void {
     el.style.touchAction = 'none';
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 2 || this.pointer !== null) return;
+      if (this.pointer !== null) return;
+      if (e.button === 1) e.preventDefault(); // no autoscroll
+      else if (e.button !== 2 || !this.rightOrbits(e)) return;
       this.pointer = e.pointerId;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
