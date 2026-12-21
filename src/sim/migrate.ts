@@ -23,8 +23,17 @@ const STEPS: Record<number, Step> = {
     s.lightsOut = false;
     return s;
   },
-  /** 7j: everyone starts on the ground. */
+  /** 7d: squads' line width, march group and placed flag. */
   13: (s) => {
+    for (const q of s.squads as Obj[]) {
+      q.cols = 0;
+      q.group = 0;
+      q.placed = false;
+    }
+    return s;
+  },
+  /** 7j: everyone starts on the ground. */
+  14: (s) => {
     for (const u of s.units as Obj[]) {
       u.up = false;
       u.climb = 0;

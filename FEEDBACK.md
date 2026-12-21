@@ -12,7 +12,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Make different types of troops being Archer pikemen Knights and Calvalry" | M7 has spear, sword, archer; no horses | 7h (horses: 7g) |
 | 2026-12-16 | Owner | "choose either wood or stone walls, fix the walls connecting" | One wall kind, costs wood but is drawn as stone; angled drags only join to straight neighbours | 7c |
 | 2026-12-16 | Owner | "Be able to build gates" | Exists (key 0) but the owner never found it; can't be closed | 7c |
-| 2026-12-16 | Owner | "RCS drag people ... units being able to move together and going to little dots" | Orders go one squad at a time through a panel; no box select, no dots | 7d |
+| 2026-12-16 | Owner | "RCS drag people ... units being able to move together and going to little dots" | Orders go one squad at a time through a panel; no box select, no dots | 7d ✅ (box select, right-drag lines with a dot per man, squads arrive together) |
 | 2026-12-16 | Owner | "choose what crops to build and how much of them" | One fixed 3×3 farm, one crop | 9b |
 | 2026-12-16 | Owner | "Make happiness be a factor ... churches and taverns" | New | 9c |
 | 2026-12-16 | Owner | "Make roads not automatic" | Render-only dirt paths painted from every building to the keep | 7c |
@@ -27,8 +27,8 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Have scouts that you can send out" | Fog lifts only by claiming or walking there | 7h |
 | 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f |
 | 2026-12-16 | Owner | "Weather cycles with storms and clouds and rain" | New | 9h |
-| 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d (day/night), 9h (weather) |
-| 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d |
+| 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d ✅ (day/night: always daylight setting), 9h (weather) |
+| 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d ✅ (N, nearest the keep first, again for the next band) |
 | 2026-12-16 | Owner | "build lights and villagers will auto build lights" · "buildings should come lit with torches, like walls" | Lantern posts are drawn props only | 7i |
 | 2026-12-16 | Owner | "some buildings can be upgraded like houses" | New | 9g (main building 7f, walls and gates 7c) |
 | 2026-12-16 | Owner | "the general can help build" | New | 8b |
@@ -42,7 +42,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Fix the placing grid, it's very confusing" | Lines over the whole valley, a plain box for a ghost, no turning | 7c |
 | 2026-12-16 | Owner | "Make ore nodes more obvious" | Stone and ore share one rock shape in dull grey and brown (`depositRocks`), specks from above | 7e |
 | 2026-12-16 | Owner | "can't see the other side of the border mountains" | Past the edge the rim falls away into open hills | 7e |
-| 2026-12-16 | Owner | "Add trackpad controls" | Wheel only zooms; panning needs keys; turning needs a right-drag | 7d |
+| 2026-12-16 | Owner | "Add trackpad controls" | Wheel only zooms; panning needs keys; turning needs a right-drag | 7d ✅ (two fingers pan, pinch zooms, Option + two fingers turn, Move then drag for lines) |
 | 2026-12-16 | Owner | "Have an optimization pass at the end" | Planned | 13 |
 | 2026-12-16 | Owner | "isolated asset viewer ... to save tokens, also add to the game skill" | `cast.html` shows baked people only, one at a time | 7b |
 | 2026-12-16 | Owner | "socket viewer that I can tune by hand for weapon holding, hat placement ... also add to skill" | Holds are numbers in code (`grip()` in `tools/bake/gear.ts`, poses in `viewModel.ts`) | 7b (hats later) |

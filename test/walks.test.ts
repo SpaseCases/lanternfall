@@ -204,17 +204,17 @@ test('7j an archer up top shoots a third further than one on the ground', () => 
   assert.ok(far > range && far < range * WALK.rangeUp);
 });
 
-test('7j saves: version 13 loads with everyone on the ground', () => {
+test('7j saves: version 14 loads with everyone on the ground', () => {
   const s = plain();
   const raw = JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
-  raw.version = 13;
+  raw.version = 14;
   for (const u of raw.units as Record<string, unknown>[]) {
     delete u.up;
     delete u.climb;
     delete u.climbTo;
   }
   const m = migrate(raw);
-  assert.equal(m.version, 14);
+  assert.equal(m.version, 15);
   for (const u of m.units) {
     assert.equal(u.up, false);
     assert.equal(u.climb, 0);

@@ -11,7 +11,7 @@ import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
-import { createWorld, SPAN } from './render/scene.ts';
+import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
 import { createUnitView, feetAt } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
@@ -37,6 +37,9 @@ import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
 import { mountGatePanel } from './ui/gatePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
+import { OrderInput } from './game/orders.ts';
+import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
+import { raidBands } from './game/raidBands.ts';
 import { FirstPerson } from './game/firstPerson.ts';
 import { createViewModel } from './render/general/viewModel.ts';
 import { createBlood } from './render/general/blood.ts';
@@ -76,6 +79,9 @@ function setQuality(q: Quality): void {
   saveSettings(settings);
 }
 void units.setKit(LOOKS[look].kit);
+/** 7d: the hour always-daylight draws, and how much the night glow shows under it. */
+const DAY_HOUR = 13;
+const DAY_GLOW = 0.5;
 /** Render-only overrides for look screenshots: the clock shown, without stepping the sim. */
 let viewHour: number | null = null;
 /** Render-only season override (screenshots and look checks). */
@@ -105,14 +111,20 @@ const keys = new Keys((code) => {
   const picked = toolForKey(code);
   if (code === TURN_KEY) tool.rotate();
   else if (picked) {
-    pendingOrder = null;
+    orders.pending = null;
     tool.select(picked);
   } else if (code === 'Escape') {
-    if (pendingOrder) pendingOrder = null;
+    if (orders.laying) orders.cancel();
+    else if (orders.pending) orders.pending = null;
     else if (selectedGate !== null) selectedGate = null;
     else if (tool.tool) tool.select(null);
-    else selectedSquad = null;
+    else orders.chosen = [];
   }
+  // 7d: M lays the chosen squads' line with a drag (the trackpad's right-drag); N looks at raiders.
+  else if (code === 'KeyM' && orders.chosen.length) {
+    tool.select(null);
+    orders.pending = orders.pending === 'move' ? null : 'move';
+  } else if (code === 'KeyN') nextBand();
   else if (code === 'Space') paused = !paused;
   else if (code === 'Equal' || code === 'NumpadAdd') setSpeed(Math.min(3, speed + 1));
   else if (code === 'Minus' || code === 'NumpadSubtract') setSpeed(Math.max(1, speed - 1));
@@ -121,62 +133,40 @@ const camera = new OverheadCamera(world.camera, canvas, keys, settings);
 const tool = new BuildTool(world.scene, world.camera, canvas, () => state, queue);
 tool.onChange = () => {
   world.grid.visible = tool.tool !== null;
-  if (tool.tool) pendingOrder = null;
+  if (tool.tool) orders.pending = null;
 };
 
-// ---- The army (M7): the chosen squad, an order waiting for a ground click ----
-let selectedSquad: number | null = null;
+// ---- The army (M7; 7d: several squads, box select, lines): orders.ts does the mouse ----
+/** 7d: a building a soldier can't stand on (a gate he can). */
+function blockedAt(x: number, z: number): boolean {
+  const tx = Math.floor(x / TILE);
+  const ty = Math.floor(z / TILE);
+  if (!inGrid(tx, ty)) return true;
+  const b = buildingAt(state, tx, ty);
+  return !!b && b.kind !== 'gate';
+}
 /** 7c: the gate whose panel is open (a click on a gate), or null. */
 let selectedGate: number | null = null;
-let pendingOrder: SquadOrder | null = null;
 const marks = createSquadMarks(world.scene);
-/** Where a ground click for an order began (a drag from there sets which way they face). */
-let orderStart: [number, number] | null = null;
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || tool.tool || fp.active) return;
-  const p = tool.point;
-  if (!p) return;
-  if (pendingOrder !== null) {
-    orderStart = p;
-    canvas.setPointerCapture(e.pointerId);
-    return;
-  }
-  // A click on a soldier picks his squad; a click elsewhere leaves the choice as it is.
-  let best = 1.6;
-  let pick: number | null = null;
-  for (const u of state.units) {
-    if (u.kind !== 'soldier' || u.hp <= 0) continue;
-    const d = Math.hypot(u.x - p[0], u.z - p[1]);
-    if (d < best) {
-      best = d;
-      pick = u.squad;
-    }
-  }
-  if (pick !== null) {
-    selectedSquad = pick;
-    return;
-  }
-  // 7c: a click on a gate opens its panel (hold it open or shut); a click elsewhere closes it.
-  const tx = Math.floor(p[0] / TILE);
-  const ty = Math.floor(p[1] / TILE);
-  const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
-  selectedGate = g && g.kind === 'gate' ? g.id : null;
+const orders = new OrderInput({
+  canvas,
+  hud: hudEl,
+  camera: world.camera,
+  state: () => state,
+  hover: () => tool.point,
+  blocked: (x, z) => blockedAt(x, z),
+  ground: (x, y) => tool.pointAt(x, y),
+  queue,
+  busy: () => tool.tool !== null || fp.active,
+  clickGround: (p) => {
+    // 7c: a click on a gate opens its panel (hold it open or shut); a click elsewhere closes it.
+    const tx = Math.floor(p[0] / TILE);
+    const ty = Math.floor(p[1] / TILE);
+    const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
+    selectedGate = g && g.kind === 'gate' ? g.id : null;
+  },
 });
-canvas.addEventListener('pointerup', (e) => {
-  if (e.button !== 0 || !orderStart || pendingOrder === null || selectedSquad === null) return;
-  const end = tool.point ?? orderStart;
-  const [x, z] = orderStart;
-  const dx = end[0] - x;
-  const dz = end[1] - z;
-  const c: Command = { t: 'order', squad: selectedSquad, order: pendingOrder, x, z };
-  if (Math.hypot(dx, dz) > 1.5) {
-    c.fx = dx;
-    c.fz = dz;
-  }
-  queue(c);
-  orderStart = null;
-  pendingOrder = null;
-});
+camera.rightOrbits = orders.rightOrbits;
 
 function setSpeed(n: number): void {
   speed = fp.active ? 1 : n; // first person runs at 1×
@@ -213,16 +203,18 @@ function leaveFirstPerson(release: boolean): void {
   camera.setPose({ tx: g ? g.x : world.camera.position.x, tz: g ? g.z : world.camera.position.z, dist: 30, pitch: 0.75 });
 }
 
-function focusRaid(): void {
-  const r = state.units.filter((u) => u.kind !== 'villager');
-  if (!r.length) return;
-  let x = 0;
-  let z = 0;
-  for (const u of r) {
-    x += u.x;
-    z += u.z;
-  }
-  camera.focus(x / r.length, z / r.length);
+/** 7d: the raider bands, nearest the keep first; N again within BAND_AGAIN seconds looks at the next. */
+let bandAt = -1;
+let bandTime = -1e9;
+const BAND_AGAIN = 8;
+function nextBand(first = false): void {
+  const k = state.buildings.find((b) => b.kind === 'keep');
+  const bands = raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2);
+  if (!bands.length) return;
+  const now = performance.now() / 1000;
+  bandAt = first || now - bandTime > BAND_AGAIN ? 0 : (bandAt + 1) % bands.length;
+  bandTime = now;
+  camera.focus(bands[bandAt]!.x, bands[bandAt]!.z);
 }
 
 const hud = mountHud(hudEl, {
@@ -233,9 +225,19 @@ const hud = mountHud(hudEl, {
     state = createState(newSeed());
     pending.length = 0;
   },
-  focusRaid,
+  focusRaid: () => nextBand(true),
   setQuality,
   quality: () => quality,
+  scrollMode: () => settings.scrollMode,
+  setScrollMode: (m) => {
+    settings.scrollMode = m;
+    saveSettings(settings);
+  },
+  alwaysDay: () => settings.alwaysDay,
+  setAlwaysDay: (on) => {
+    settings.alwaysDay = on;
+    saveSettings(settings);
+  },
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
@@ -246,18 +248,20 @@ const gates = mountGatePanel(
 );
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
-  order: (squad, order) => {
+  order: (order) => {
     tool.select(null);
     if (order === 'hold') {
-      pendingOrder = null;
-      queue({ t: 'order', squad, order });
-    } else pendingOrder = pendingOrder === order ? null : order;
+      orders.pending = null;
+      for (const squad of orders.chosen) queue({ t: 'order', squad, order });
+    } else orders.pending = orders.pending === order ? null : order;
   },
   resize: (squad, size) => queue({ t: 'resize', squad, size }),
   disband: (squad) => queue({ t: 'disband', squad }),
-  select: (squad) => {
-    selectedSquad = squad;
-    pendingOrder = null;
+  select: (squad, add) => {
+    if (squad === null) orders.chosen = [];
+    else if (!add) orders.chosen = orders.chosen.length === 1 && orders.chosen[0] === squad ? [] : [squad];
+    else orders.chosen = orders.chosen.includes(squad) ? orders.chosen.filter((id) => id !== squad) : [...orders.chosen, squad];
+    orders.pending = null;
   },
 });
 const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
@@ -314,7 +318,9 @@ startLoop(
     lastFrame = now;
     units.hideGeneral = fp.active && !showGen;
     if (!paused) animTime += dt * speed;
-    world.setClock(viewHour ?? hourOf(state.tick), viewSeason ?? seasonOf(state.tick));
+    // 7d: always daylight draws midday's light; night still counts in the sim.
+    const dayOnly = settings.alwaysDay && viewHour === null;
+    world.setClock(viewHour ?? (dayOnly ? DAY_HOUR : hourOf(state.tick)), viewSeason ?? seasonOf(state.tick));
     if (state.seed !== landSeed) {
       landSeed = state.seed;
       useValley(valleyFor(state.seed));
@@ -326,14 +332,15 @@ startLoop(
     tool.update();
     world.setGridFocus(tool.gridFocus);
 
-    town.update(state, world.daylight);
+    // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
+    const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;
+    town.update(state, fireLight);
     territory.update(state);
     territory.group.visible = !fp.active;
-    if (selectedSquad !== null && !state.squads.some((q) => q.id === selectedSquad)) selectedSquad = null;
-    if (selectedSquad === null) pendingOrder = null;
+    orders.prune(state);
     marks.group.visible = !fp.active;
-    marks.update(state, { selected: selectedSquad, cursor: pendingOrder !== null && !fp.active ? (orderStart ?? tool.point) : null }, dt);
-    units.update(state, paused ? 1 : alpha, world.daylight, animTime);
+    marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
+    units.update(state, paused ? 1 : alpha, fireLight, animTime);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
     if (g.hitTick !== lastHit) {
@@ -354,14 +361,15 @@ startLoop(
       viewModel.group.quaternion.copy(world.camera.quaternion);
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
-    const night = Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35));
+    // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
+    const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
     glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], night);
     nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
-    army.update(state, { selected: selectedSquad, pending: pendingOrder });
+    army.update(state, { selected: orders.chosen, pending: orders.pending });
     gates.update(state, fp.active ? null : selectedGate);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
@@ -523,7 +531,28 @@ window.__lanternfall = {
     queue({ t: 'squad', type, size, x: x ?? kx, z: z ?? kz });
   },
   /** M7: the squad the panel has chosen (render and UI only). */
-  selectSquad: (id: number | null) => (selectedSquad = id),
+  selectSquad: (id: number | null) => (orders.chosen = id === null ? [] : [id]),
+  /** 7d: choose several squads at once. */
+  selectSquads: (ids: number[]) => (orders.chosen = [...ids]),
+  /** 7d: lay the chosen squads' line from a to b (metres) as a right-drag would; returns every man's dot. */
+  lineOrder(a: [number, number], b: [number, number] | null) {
+    const men = new Map<number, number>();
+    for (const u of state.units) if (u.kind === 'soldier' && u.hp > 0) men.set(u.squad, (men.get(u.squad) ?? 0) + 1);
+    const places = layLine(state.squads.filter((q) => orders.chosen.includes(q.id)).map((q) => lineSquad(q, men.get(q.id) ?? 0)), a, b, blockedAt);
+    for (const c of lineCommands(places)) queue(c);
+    return lineDots(places).map((v) => +v.toFixed(2));
+  },
+  /** 7d: where the overhead camera looks and how far out (eased), and whether a trackpad has shown itself. */
+  cam: () => ({ ...camera.view(), trackpad: camera.seen.trackpad }),
+  /** 7d: the dots shown while a line is being laid (null when none). */
+  dots: () => orders.dots,
+  /** 7d: every live soldier's place: squad, slot, x, z. */
+  soldiers: () => state.units.filter((u) => u.kind === 'soldier' && u.hp > 0).map((u) => ({ squad: u.squad, slot: u.slot, x: +u.x.toFixed(2), z: +u.z.toFixed(2) })),
+  /** 7d: the raider bands, nearest the keep first. */
+  bands: () => {
+    const k = state.buildings.find((b) => b.kind === 'keep');
+    return raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2);
+  },
   newTown: (seed?: number) => {
     state = createState(seed ?? newSeed());
   },

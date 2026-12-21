@@ -38,8 +38,10 @@ interface Ctx {
   soldiers: Unit[];
   keepX: number;
   keepZ: number;
+  /** 7d: march speed share per squad id, for squads marching in a group. */
+  pace: Map<number, number>;
 }
-const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], soldiers: [], keepX: 0, keepZ: 0 };
+const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], soldiers: [], keepX: 0, keepZ: 0, pace: new Map() };
 let ctx: Ctx = EMPTY;
 
 /** Any soldiers on the field this tick? (sim.ts skips the army's work for raiders when not.) */
@@ -47,15 +49,23 @@ export const armyOut = (): boolean => ctx.soldiers.length > 0;
 
 // ---- Formation ----
 
-/** Ranks and files for n men of a type: at most the type's ranks, and at least six abreast (a line wide enough to bar a road). */
-export function formation(type: SquadType, n: number): { ranks: number; cols: number } {
+/**
+ * Ranks and files for n men of a type: at most the type's ranks, and at least six abreast (a line
+ * wide enough to bar a road). 7d: `width` (men abreast, from a line the player drew) overrides the
+ * six, kept between 1 and n and never so narrow that it needs more than the type's ranks.
+ */
+export function formation(type: SquadType, n: number, width = 0): { ranks: number; cols: number } {
+  if (width > 0 && n > 0) {
+    const cols = Math.max(Math.ceil(n / SOLDIER[type].ranks), Math.min(n, Math.floor(width)));
+    return { ranks: Math.ceil(n / cols), cols };
+  }
   const ranks = Math.max(1, Math.min(SOLDIER[type].ranks, Math.ceil(n / 6)));
   return { ranks, cols: Math.max(1, Math.ceil(n / ranks)) };
 }
 
 /** A slot's offset from the banner: side (to the right, m) and back (behind the front rank, m). */
-export function slotOffset(type: SquadType, n: number, slot: number): [number, number] {
-  const { ranks, cols } = formation(type, n);
+export function slotOffset(type: SquadType, n: number, slot: number, width = 0): [number, number] {
+  const { ranks, cols } = formation(type, n, width);
   const rank = Math.floor(slot / cols);
   const inRank = rank < ranks - 1 ? cols : Math.max(1, n - cols * (ranks - 1));
   const col = slot - rank * cols;
@@ -65,7 +75,7 @@ export function slotOffset(type: SquadType, n: number, slot: number): [number, n
 /** Rank of a slot (0 = the front). */
 export function rankOf(q: Squad, n: number, slot: number): number {
   if (q.order === 'walls' && q.posts.length) return 0;
-  return Math.floor(slot / formation(q.type, n).cols);
+  return Math.floor(slot / formation(q.type, n, q.cols).cols);
 }
 
 /** Where a slot stands now, in metres. */
@@ -86,7 +96,7 @@ export function slotPos(q: Squad, n: number, slot: number, keepX = ctx.keepX, ke
     }
     return [x, z];
   }
-  const [side, back] = slotOffset(q.type, n, slot);
+  const [side, back] = slotOffset(q.type, n, slot, q.cols);
   // Right of the facing (fx, fz) is (-fz, fx).
   return [q.ax - q.fz * side - q.fx * back, q.az + q.fx * side - q.fz * back];
 }
@@ -103,7 +113,7 @@ export function fillSlots(q: Squad, men: Unit[]): void {
     if (m.slot >= 0 && m.slot < n && !taken[m.slot]) taken[m.slot] = m;
     else free.push(m);
   }
-  const cols = q.order === 'walls' && q.posts.length ? n : formation(q.type, n).cols;
+  const cols = q.order === 'walls' && q.posts.length ? n : formation(q.type, n, q.cols).cols;
   for (let k = 0; k < n; k++) {
     if (taken[k]) continue;
     let src: Unit | null = null;
@@ -137,7 +147,7 @@ export function newSquad(s: SimState, type: SquadType, x: number, z: number, wan
   const q: Squad = {
     id: s.nextId++, type, name: `${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`, barracks,
     want: clampSize(want), order: 'hold', ax: x, az: z, gx: x, gz: z, fx: 0, fz: 1, ofx: 0, ofz: 0,
-    target: -1, posts: [], state: 'ready', timer: 0, peak: 0, flankX: -1, flankZ: 0, flanking: false, lost: 0,
+    target: -1, posts: [], state: 'ready', timer: 0, peak: 0, flankX: -1, flankZ: 0, flanking: false, lost: 0, cols: 0, group: 0, placed: false,
   };
   s.squads.push(q);
   return q;
@@ -290,6 +300,15 @@ export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): vo
   q.posts = posts;
   q.flanking = false;
   q.flankX = -1;
+  // 7d: a line's width, marching together, and archers staying where they're put.
+  if (c.cols !== undefined) q.cols = Math.max(0, Math.min(SQUAD.size[1], Math.floor(c.cols) || 0));
+  if (order !== 'hold') q.placed = false;
+  const group = order === 'move' ? Math.floor(c.group ?? 0) : 0;
+  if (group > 0 && group === q.id) {
+    // The lead of a new group: squads left in an older group under its id march on their own.
+    for (const o of s.squads) if (o.group === group) o.group = 0;
+  }
+  q.group = group > 0 ? group : 0;
   if (q.state === 'rally') {
     q.state = 'ready';
     q.timer = 0;
@@ -437,6 +456,7 @@ export function stepArmy(s: SimState): void {
     soldiers: [],
     keepX: keep ? (keep.x + 1.5) * TILE : (GRID * TILE) / 2,
     keepZ: keep ? (keep.y + 1.5) * TILE : (GRID * TILE) / 2,
+    pace: new Map(),
   };
   for (const u of s.units) {
     if (u.hp <= 0) continue;
@@ -445,6 +465,7 @@ export function stepArmy(s: SimState): void {
       c.men.get(u.squad)?.push(u);
     } else if (isFoe(u)) c.foes.push(u);
   }
+  c.pace = groupPace(s.squads);
   ctx = c;
   train(s, c);
   for (const q of s.squads) stepSquad(s, q, c.men.get(q.id)!, c);
@@ -563,6 +584,8 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
     if (q.state === 'fighting' && q.peak >= 4 && n <= q.peak * SQUAD.breakShare) {
       q.state = 'broken';
       q.flanking = false;
+      q.placed = false;
+      q.group = 0;
       emit(s, 'squadBroken', `${q.name} broke and is falling back to the keep.`);
       return;
     }
@@ -610,7 +633,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       straight = true;
       planFlank(q, band, c);
     }
-  } else if (q.order === 'hold' && q.type === 'archer' && q.state !== 'rally') {
+  } else if (q.order === 'hold' && q.type === 'archer' && q.state !== 'rally' && !q.placed) {
     // Archers stand behind the nearest friendly line.
     const ally = screenAlly(q, c);
     if (ally) {
@@ -641,7 +664,11 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       q.posts = [];
     }
   }
-  if (arrived && q.order === 'move') q.order = 'hold';
+  if (arrived && q.order === 'move') {
+    q.order = 'hold';
+    q.placed = true;
+    q.group = 0;
+  }
 }
 
 function setHold(q: Squad): void {
@@ -704,7 +731,7 @@ function planFlank(q: Squad, band: { x: number; z: number }, c: Ctx): void {
   }
   // Wide enough to clear both the friendly line and the band.
   const am = c.men.get(ally.id)!;
-  let wide = (formation(ally.type, am.length).cols * SOLDIER[ally.type].gap) / 2;
+  let wide = (formation(ally.type, am.length, ally.cols).cols * SOLDIER[ally.type].gap) / 2;
   for (const e of near) wide = Math.max(wide, Math.abs((e.x - band.x) * px + (e.z - band.z) * pz));
   const out = Math.max(SQUAD.flank, wide + 3);
   q.flankX = r4(clampMetres(band.x + px * out));
@@ -782,7 +809,7 @@ function marchBanner(s: SimState, q: Squad, men: Unit[], hx: number, hz: number,
     return true;
   }
   const k = Math.max(0.2, Math.min(1, 1.6 - lag / SQUAD.cohesion));
-  const stepLen = SOLDIER[q.type].speed * 0.85 * DT * k;
+  const stepLen = SOLDIER[q.type].speed * 0.85 * DT * k * (ctx.pace.get(q.id) ?? 1);
   let tx = hx;
   let tz = hz;
   if (!straight && d > 3) {
@@ -806,6 +833,26 @@ function marchBanner(s: SimState, q: Squad, men: Unit[], hx: number, hz: number,
     if (e > 0.3) turnTo(q, ex / e, ez / e, 0.08);
   }
   return false;
+}
+
+/**
+ * 7d: squads sent together arrive together. Each squad on a move in a group walks at the share of
+ * its speed that brings it in when the group's slowest does: its time to go over the group's
+ * longest (straight line over its speed). A squad left behind by its men (`k` in marchBanner)
+ * makes that longest grow, so the others slow for it too.
+ */
+export function groupPace(squads: Squad[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const longest = new Map<number, number>();
+  const time = (q: Squad): number => Math.sqrt((q.gx - q.ax) ** 2 + (q.gz - q.az) ** 2) / SOLDIER[q.type].speed;
+  const marching = (q: Squad): boolean => q.group > 0 && q.order === 'move' && q.state !== 'broken' && q.state !== 'rally';
+  for (const q of squads) if (marching(q)) longest.set(q.group, Math.max(longest.get(q.group) ?? 0, time(q)));
+  for (const q of squads) {
+    if (!marching(q)) continue;
+    const t = longest.get(q.group)!;
+    if (t > 1e-6) out.set(q.id, Math.max(0.15, time(q) / t));
+  }
+  return out;
 }
 
 /** Eases the facing toward (dx, dz) (a unit direction); no trig. */

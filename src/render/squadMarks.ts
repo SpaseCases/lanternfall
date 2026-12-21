@@ -1,5 +1,6 @@
 // M7, render-only: a banner over each squad, a ring under the chosen one, where
 // it's heading, and the spot under the mouse while an order waits for a click.
+// 7d: a ring and goal for every chosen squad, and a dot for each man's place while a line is laid.
 
 import * as THREE from 'three';
 import type { SquadType } from '../sim/config.ts';
@@ -10,7 +11,7 @@ const FLAG: Record<SquadType, number> = { spear: 0x2f5d8a, sword: 0x8c1e1e, arch
 
 export interface SquadMarks {
   group: THREE.Group;
-  update(s: SimState, ui: { selected: number | null; cursor: [number, number] | null }, dt: number): void;
+  update(s: SimState, ui: { selected: readonly number[]; cursor: [number, number] | null; dots: readonly number[] | null }, dt: number): void;
 }
 
 export function createSquadMarks(scene: THREE.Scene): SquadMarks {
@@ -25,14 +26,35 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   for (const [t, c] of Object.entries(FLAG) as [SquadType, number][]) flagMats.set(t, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const goalMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2), ringMat);
-  const goal = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 24).rotateX(-Math.PI / 2), goalMat);
+  const ringGeo = new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2);
+  const goalGeo = new THREE.RingGeometry(0.5, 0.7, 24).rotateX(-Math.PI / 2);
   const cursor = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.8, 24).rotateX(-Math.PI / 2), goalMat);
-  for (const m of [ring, goal, cursor]) {
-    m.renderOrder = 2;
-    m.visible = false;
-    group.add(m);
-  }
+  cursor.renderOrder = 2;
+  cursor.visible = false;
+  group.add(cursor);
+  // One ring and one goal mark per chosen squad, made as needed.
+  const rings: THREE.Mesh[] = [];
+  const goals: THREE.Mesh[] = [];
+  const mark = (pool: THREE.Mesh[], i: number, geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => {
+    let m = pool[i];
+    if (!m) {
+      m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 2;
+      group.add(m);
+      pool[i] = m;
+    }
+    m.visible = true;
+    return m;
+  };
+  // 7d: the men's places while a line is laid, one small disc each.
+  const DOTS = 400;
+  const dotMat = new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.3, 10).rotateX(-Math.PI / 2), dotMat, DOTS);
+  dots.renderOrder = 3;
+  dots.frustumCulled = false;
+  dots.count = 0;
+  group.add(dots);
+  const m4 = new THREE.Matrix4();
   const banners = new Map<number, { g: THREE.Group; flag: THREE.Mesh; x: number; z: number; yaw: number }>();
   let time = 0;
 
@@ -40,6 +62,8 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
     group,
     update(s, ui, dt) {
       time += dt;
+      let nRing = 0;
+      let nGoal = 0;
       const live = new Set<number>();
       // Where each squad's men stand (centre and spread), for the banner and the ring.
       const sum = new Map<number, [number, number, number, number]>();
@@ -83,17 +107,24 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
         b.g.rotation.y = b.yaw + Math.PI / 2;
         b.flag.rotation.y = Math.sin(time * 2.3 + q.id) * 0.25;
         b.flag.scale.y = q.state === 'broken' ? 0.4 : 1;
-        if (q.id === ui.selected) {
+        if (ui.selected.includes(q.id)) {
           const r = Math.max(2, a[3] + 1);
-          ring.visible = true;
+          const ring = mark(rings, nRing++, ringGeo, ringMat);
           ring.scale.set(r, 1, r);
           ring.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
-          const far = Math.hypot(q.gx - cx, q.gz - cz) > 2.5;
-          goal.visible = far;
-          if (far) goal.position.set(q.gx, groundAt(q.gx, q.gz) + 0.05, q.gz);
+          if (Math.hypot(q.gx - cx, q.gz - cz) > 2.5) mark(goals, nGoal++, goalGeo, goalMat).position.set(q.gx, groundAt(q.gx, q.gz) + 0.05, q.gz);
         }
       }
-      if (ui.selected === null || !live.has(ui.selected)) ring.visible = goal.visible = false;
+      for (let i = nRing; i < rings.length; i++) rings[i]!.visible = false;
+      for (let i = nGoal; i < goals.length; i++) goals[i]!.visible = false;
+      const d = ui.dots ?? [];
+      dots.count = Math.min(DOTS, d.length / 2);
+      for (let i = 0; i < dots.count; i++) {
+        const x = d[i * 2]!;
+        const z = d[i * 2 + 1]!;
+        dots.setMatrixAt(i, m4.makeTranslation(x, groundAt(x, z) + 0.06, z));
+      }
+      if (dots.count) dots.instanceMatrix.needsUpdate = true;
       for (const [id, b] of banners)
         if (!live.has(id)) {
           group.remove(b.g);

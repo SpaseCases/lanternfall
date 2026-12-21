@@ -283,6 +283,12 @@ export interface Squad {
   flanking: boolean;
   /** Men lost in all its fights. */
   lost: number;
+  /** 7d: men abreast in its line, from a line the player drew (0: the type's usual six or more). */
+  cols: number;
+  /** 7d: squads sent off together share a group (the first one's id) and pace their march to arrive together; 0: none. */
+  group: number;
+  /** 7d: it was moved to where it stands, so archers stay put instead of stepping behind a friendly line. */
+  placed: boolean;
 }
 
 export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark';
@@ -384,7 +390,7 @@ export type Command =
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */
-  | { t: 'order'; squad: number; order: SquadOrder; x?: number; z?: number; fx?: number; fz?: number; target?: number }
+  | { t: 'order'; squad: number; order: SquadOrder; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
   /** M7: a squad's wanted size. */
   | { t: 'resize'; squad: number; size: number }
   /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */

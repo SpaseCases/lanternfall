@@ -38,7 +38,7 @@ That touches pathing, combat, the general and the save, so it is a milestone of 
 - **Costs (answer 5):** a lookout or log tower 30 wood and no stone (`WALK.woodTower`); the stone tower 20 wood + 10 stone as before (`costOf(s, kind, x, y)` reads the tower's kind where it goes). The build bar shows both.
 - **The general (first person):** walk into a ladder or the steps from the inside and he climbs; at the edge of the walk or the tower's floor, walk on at a way down and he climbs down; elsewhere the parapet holds him. Up top his blade doesn't reach the ground; his bow shoots from the floor, and his arrows clear the parapet. The camera sits on the floor (`feetAt` in `unitView.ts`). Let go of him and he climbs down and walks home.
 - **Drawn:** people up top stand on the floor over the building's footing and ease up and down a climb; stone walls get stone steps against the inside face every 4th tile (`wallStairs` in `buildings.ts`). The towers' models are 7c's.
-- **Save v14** (`up`, `climb`, `climbTo` on units); v13 → v14 migration with a test.
+- **Save v15** (`up`, `climb`, `climbTo` on units); v14 → v15 migration with a test (7d took v14).
 - `tools/walks-preview.ts`: software renders into `milestones/7j-shots/`.
 
 ## Results
