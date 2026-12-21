@@ -14,6 +14,8 @@ interface ClipInfo {
   start: number;
   count: number;
   seconds: number;
+  /** Villagers: the ground speed (m/s) its feet are planted at, at rate 1 and size 1. */
+  speed?: number;
 }
 
 export interface CrowdData {
@@ -119,6 +121,9 @@ export async function loadCrowd(url: string): Promise<CrowdData> {
   return readCrowdFile(buf, await tex);
 }
 
+/** How long a smooth crowd's fade between two clips takes (s). */
+export const FADE_SECONDS = 0.22;
+
 const PARS = /* glsl */ `
 attribute vec2 skinBone;
 attribute vec2 skinW;
@@ -134,6 +139,30 @@ mat4 crowdBone(float b, int f) {
   vec4 r2 = texelFetch(crowdBones, ivec2(x + 2, f), 0);
   return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
 }
+#ifdef CROWD_SMOOTH
+// Villagers: halfway between the two nearest frames, and a short fade out of the pose they were
+// in when the clip changed (fade.x: that frame, or below 0 for none; fade.y: when).
+attribute vec2 fade;
+mat4 crowdAt(float f) {
+  int fr = int(f + 0.5);
+  mat4 m = crowdBone(skinBone.x, fr) * skinW.x;
+  if (skinW.y > 0.0) m += crowdBone(skinBone.y, fr) * skinW.y;
+  return m;
+}
+mat4 crowdSkinMat() {
+  float t = max(0.0, crowdTime - anim.z) * crowdFps * abs(anim.w);
+  float f = floor(t);
+  float k = t - f;
+  vec2 g = anim.w > 0.0 ? mod(vec2(f, f + 1.0), anim.y) : min(vec2(f, f + 1.0), anim.y - 1.0);
+  mat4 m = crowdAt(anim.x + g.x) * (1.0 - k) + crowdAt(anim.x + g.y) * k;
+  float s = (crowdTime - fade.y) / FADE_SECONDS;
+  if (fade.x >= 0.0 && s < 1.0) {
+    s = smoothstep(0.0, 1.0, s);
+    m = m * s + crowdAt(fade.x) * (1.0 - s);
+  }
+  return m;
+}
+#else
 mat4 crowdSkinMat() {
   float f = floor(max(0.0, crowdTime - anim.z) * crowdFps * abs(anim.w));
   f = anim.w > 0.0 ? mod(f, anim.y) : min(f, anim.y - 1.0);
@@ -142,6 +171,7 @@ mat4 crowdSkinMat() {
   if (skinW.y > 0.0) m += crowdBone(skinBone.y, fr) * skinW.y;
   return m;
 }
+#endif
 `;
 
 // 4b part 2: per-person colours. A slotted vertex holds a grey shade; it is multiplied by the
@@ -179,7 +209,8 @@ interface Uniforms {
   crowdFps: { value: number };
 }
 
-function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean): void {
+function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean, smooth: boolean): void {
+  if (smooth) mat.defines = { ...mat.defines, CROWD_SMOOTH: '', FADE_SECONDS: FADE_SECONDS.toFixed(2) };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`);
@@ -195,7 +226,7 @@ function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean): void {
       s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 transformed = (crowdSkin * vec4(position, 1.0)).xyz;');
     }
   };
-  mat.customProgramCacheKey = () => (withNormals ? 'crowd-n' : 'crowd-d');
+  mat.customProgramCacheKey = () => `crowd-${withNormals ? 'n' : 'd'}${smooth ? '-s' : ''}`;
 }
 
 export interface Crowd {
@@ -203,15 +234,20 @@ export interface Crowd {
   data: CrowdData;
   /**
    * Set instance i: world matrix, clip, start time (s), loop, playback rate (round 5: matched to
-   * ground speed) and (4b part 2) its four packed tint colours.
+   * ground speed) and (4b part 2) its four packed tint colours. A clip the file lacks draws its
+   * idle. A smooth crowd also takes the frame to fade from (-1 for none) and when the fade began.
    */
-  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean, rate?: number, tints?: ArrayLike<number>): void;
+  set(i: number, m: THREE.Matrix4, clip: number, start: number, loop: boolean, rate?: number, tints?: ArrayLike<number>, fadeFrom?: number, fadeAt?: number): void;
+  /** The frame (counted through the whole file) a clip shows at time `t`. */
+  frameAt(clip: number, start: number, loop: boolean, rate: number, t: number): number;
   finish(count: number): void;
   setTime(t: number): void;
   dispose(): void;
 }
 
-export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, shadows: boolean): Crowd {
+/** `smooth`: blend between frames and fade between clips (villagers), at twice the bone reads per vertex. */
+export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, shadows: boolean, opts: { smooth?: boolean } = {}): Crowd {
+  const smooth = opts.smooth ?? false;
   const u: Uniforms = { crowdBones: { value: data.boneTex }, crowdTime: { value: 0 }, crowdFps: { value: data.fps } };
   const geo = data.geometry.clone();
   const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -221,8 +257,13 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   tints.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('tints', tints);
   const ta = tints.array as Float32Array;
+  const fade = smooth ? new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2) : null;
+  if (fade) {
+    fade.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('fade', fade);
+  }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  patch(mat, u, true);
+  patch(mat, u, true, smooth);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
@@ -231,7 +272,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   mesh.receiveShadow = true;
   if (shadows) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    patch(depth, u, false);
+    patch(depth, u, false, smooth);
     mesh.customDepthMaterial = depth;
   }
   scene.add(mesh);
@@ -239,15 +280,24 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   return {
     mesh,
     data,
-    set(i, m, clip, start, loop, rate = 1, tint) {
+    set(i, m, clip, start, loop, rate = 1, tint, fadeFrom = -1, fadeAt = 0) {
       if (tint) for (let k = 0; k < 4; k++) ta[i * 4 + k] = tint[k]!;
       mesh.setMatrixAt(i, m);
-      const c = data.clips[clip]!;
+      const c = data.clips[clip] ?? data.clips[CLIP.idle]!;
       a[i * 4] = c.start;
       a[i * 4 + 1] = c.count;
       a[i * 4 + 2] = start;
       const r = Math.max(0.05, rate);
       a[i * 4 + 3] = loop ? r : -r;
+      if (fade) {
+        fade.array[i * 2] = fadeFrom;
+        fade.array[i * 2 + 1] = fadeAt;
+      }
+    },
+    frameAt(clip, start, loop, rate, t) {
+      const c = data.clips[clip] ?? data.clips[CLIP.idle]!;
+      const f = Math.floor(Math.max(0, t - start) * data.fps * Math.max(0.05, rate));
+      return c.start + (loop ? f % c.count : Math.min(f, c.count - 1));
     },
     finish(count) {
       mesh.count = count;
@@ -256,14 +306,17 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
       mesh.instanceMatrix.needsUpdate = true;
       anim.needsUpdate = true;
       tints.needsUpdate = true;
+      if (fade) fade.needsUpdate = true;
       // Upload only the live part of the buffers.
       mesh.instanceMatrix.clearUpdateRanges();
       anim.clearUpdateRanges();
       tints.clearUpdateRanges();
+      fade?.clearUpdateRanges();
       if (count) {
         mesh.instanceMatrix.addUpdateRange(0, count * 16);
         anim.addUpdateRange(0, count * 4);
         tints.addUpdateRange(0, count * 4);
+        fade?.addUpdateRange(0, count * 2);
       }
     },
     setTime(t) {

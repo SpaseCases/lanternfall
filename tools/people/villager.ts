@@ -4,6 +4,7 @@
 
 import { Body, type Arm, type Build } from './body.ts';
 import { buildBeard, buildHair, buildHat, Head, PLAIN_FACE, plait, type BeardStyle, type Face, type HairStyle, type HatStyle } from './head.ts';
+import { GREYS as GREY, MEN_DYES as MEN, SKINS as SKIN, WOMEN_DYES as WOMEN } from '../../src/render/villagerLooks.ts';
 import { clamp, add, hex, lerp, mad, Mesh, plain, put, rng, shade, slot, type Col, type Soup, type V3 } from './mesh.ts';
 
 export type Outfit = 'farmer' | 'labourer' | 'smith' | 'trader' | 'hooded' | 'elder' | 'kirtle' | 'maid' | 'goodwife' | 'widow';
@@ -36,34 +37,6 @@ export interface Look {
 
 const LINEN = '#cfc3a6';
 const LEATHER = ['#5a3b26', '#6b4a2f', '#4a3022', '#755436'];
-
-// Dyes a village could afford, a little faded.
-const C = {
-  madder: '#8f3f2e', brick: '#a0583a', rust: '#9c6236', weld: '#b8944a', mustard: '#a5803a', straw: '#bfa872',
-  woad: '#4f6b84', dusk: '#3f5468', slate: '#6b7a80', moss: '#66703f', olive: '#757245', forest: '#47573f', sage: '#8a9070',
-  walnut: '#6a4c34', bark: '#54402f', oat: '#b5a384', wool: '#9c8c70', grey: '#7d776c', plum: '#6b4350', rose: '#a86a5c', cream: '#c9bb9a',
-};
-const MEN: [string, string][] = [
-  [C.madder, C.walnut], [C.woad, C.wool], [C.moss, C.bark], [C.mustard, C.dusk], [C.oat, C.walnut], [C.forest, C.oat], [C.rust, C.grey],
-  [C.slate, C.bark], [C.wool, C.madder], [C.olive, C.walnut], [C.dusk, C.oat], [C.brick, C.dusk], [C.walnut, C.sage], [C.grey, C.moss],
-];
-const WOMEN: [string, string][] = [
-  [C.madder, C.cream], [C.woad, C.weld], [C.moss, C.straw], [C.weld, C.woad], [C.rose, C.forest], [C.dusk, C.oat], [C.plum, C.sage],
-  [C.brick, C.slate], [C.olive, C.madder], [C.sage, C.plum], [C.slate, C.rust], [C.oat, C.madder], [C.forest, C.mustard], [C.walnut, C.woad],
-];
-// Skin, with the hair that goes with it: [skin, weight, hair colours].
-const FAIR_HAIR = ['#b08a52', '#c2a068', '#8f6a3c', '#a07844'], RED = ['#93451f', '#a3582c', '#7c3a1f'], BROWN = ['#4d3220', '#5f4029', '#3b271b', '#6d4c30', '#7a5636'], DARK = ['#241914', '#2e2019', '#1b1411'];
-const SKIN: { c: string; w: number; hair: [string[], number][] }[] = [
-  { c: '#ecc4a6', w: 22, hair: [[FAIR_HAIR, 4], [RED, 2.4], [BROWN, 4]] },
-  { c: '#e4b794', w: 26, hair: [[FAIR_HAIR, 3], [RED, 1], [BROWN, 6], [DARK, 1]] },
-  { c: '#e0a888', w: 16, hair: [[FAIR_HAIR, 2.5], [RED, 1.6], [BROWN, 5]] },
-  { c: '#d6a27a', w: 14, hair: [[FAIR_HAIR, 1.2], [BROWN, 6], [DARK, 1.5]] },
-  { c: '#c98f68', w: 9, hair: [[BROWN, 4], [DARK, 2]] },
-  { c: '#b9825a', w: 7, hair: [[DARK, 5], [BROWN, 2]] },
-  { c: '#8f5f40', w: 3, hair: [[DARK, 1]] },
-  { c: '#6a432e', w: 2, hair: [[DARK, 1]] },
-];
-const GREY = ['#a8a196', '#c4beb2', '#8b857b', '#b5aa9a'];
 
 export function roll(seed: number, force: Partial<Look> = {}): Look {
   const r = rng(seed * 7919 + 17);

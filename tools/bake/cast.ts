@@ -13,15 +13,14 @@ const RANGER = RANGER_SKELETON;
 
 const AXE: GearSpec = { kind: 'axe', joint: 'hand_r' };
 const TORCH: GearSpec = { kind: 'torch', joint: 'hand_l' };
-const HATCHET: GearSpec = { kind: 'hatchet', joint: 'hand_r' };
 const SWORD: GearSpec = { kind: 'sword', joint: 'hand_r' };
 /** The knights' shields wear the player's crest (src/render/crest.ts). */
 const CREST_SHIELD: GearSpec = { kind: 'shield', joint: 'lowerarm_l', colours: { field: T(SLOT.field), cross: T(SLOT.charge) } };
 
 /**
  * One code-built character. `carryAim`: the held weapon points this many degrees below level in
- * idle, walk and run. 4c (owner): 45° read as dangling, so raiders and knights carry at 30° and
- * villagers at 40° (the general has none: his clips aim his weapons).
+ * idle, walk and run. 4c (owner): 45° read as dangling, so raiders and knights carry at 30°
+ * (the general has none: his clips aim his weapons).
  */
 const cast = (name: string, body: QuaterniusBake['body'], gear: GearSpec[], extra: Partial<QuaterniusBake> = {}): QuaterniusBake => ({ name, skeleton: RANGER, parts: [], body, gear, carryAim: 30, ...extra });
 
@@ -40,10 +39,7 @@ export const CAST: QuaterniusBake[] = [
   // (carried low and forward) and thrusts with a jab; the archer holds the bow in his left fist.
   cast('knight-spear', 'sergeant', [{ kind: 'spear', joint: 'hand_r' }, CREST_SHIELD], { carryAim: -30, clips: { chop: 'Punch_Jab' } }),
   cast('knight-archer', 'sergeant', [{ kind: 'bow', joint: 'hand_l' }, { kind: 'quiver', joint: 'spine_03' }], { clips: { chop: 'Spell_Simple_Shoot' } }),
-  cast('villager', 'man', [HATCHET], { carryAim: 40 }),
-  cast('villager-woman', 'woman', [HATCHET], { carryAim: 40 }),
-  cast('villager-old', 'old', [HATCHET], { carryAim: 40, stoop: 14 }),
-  cast('villager-girl', 'girl', [HATCHET], { carryAim: 40 }),
+  // The villagers have a bake of their own: tools/bake-villagers.ts.
 ];
 
 // M4: the general, built in code on the knight's skeleton (owner: "a look of his own",

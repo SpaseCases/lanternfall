@@ -99,34 +99,6 @@
   clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 18 (deepest 1.4 cm, gear:bow → Head), Spell_Simple_Shoot 0, Death01 527 (deepest 5.6 cm, hand@hand_l → thigh_l), Interact 40 (deepest 1.6 cm, hand@hand_l → thigh_l)
        worst pairs: hand@hand_l → thigh_l 5.6, gear:bow → thigh_l 5.2, gear:bow → calf_l 3.4, gear:bow → Head 1.4, skirt@pelvis → lowerarm_l 1.0, skirt@pelvis → upperarm_r 0.8, hood@Head → upperarm_r 0.8, skirt@pelvis → lowerarm_r 0.7
 
-== villager: 2504 tris
-  open edges: hair@Head 8
-  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
-       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
-  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
-       worst pairs: hand@hand_l → thigh_l 4.4
-
-== villager-woman: 2416 tris
-  open edges: hair@Head 8
-  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
-       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
-  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
-       worst pairs: hand@hand_l → thigh_l 4.4
-
-== villager-old: 2368 tris
-  open edges: hair@Head 6
-  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
-       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 8° (-40..58), Death01 17° (-21..70), Interact 13° (11..16)
-  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 85 (deepest 2.5 cm, hand@hand_l → thigh_l)
-       worst pairs: hand@hand_l → thigh_l 4.4
-
-== villager-girl: 3012 tris
-  open edges: none
-  grip hatchet hand_r (fist from Sword_Idle): handle r 1.8 cm, nearest hand point 1.8 cm from the axis, 0 hand points inside the handle, wraps 5/8 sides
-       points: Idle -39° (-39..-39), Walk -39° (-39..-39), Jog -39° (-39..-39), Sword_Attack 20° (-27..70), Death01 17° (-21..70), Interact 27° (25..30)
-  clearance (vertex-frames > 0.5 cm into the core of a bone 3+ steps away): Idle 0, Walk 0, Jog 0, Sword_Attack 0, Death01 334 (deepest 4.4 cm, hand@hand_l → thigh_l), Interact 0
-       worst pairs: hand@hand_l → thigh_l 4.4
-
 == general: 2506 tris
   open edges: body:upperarm_l 8, body:upperarm_r 8, body:Head 10
   grip sword   hand_r (fist from Sword_Idle): handle r 1.6 cm, nearest hand point 1.6 cm from the axis, 0 hand points inside the handle, wraps 7/8 sides
