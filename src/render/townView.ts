@@ -143,6 +143,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const crops: { b: Building; x: number; y: number; z: number; ry: number }[] = [];
   let depositRev = -1;
   let lights: THREE.Vector3[] = [];
+  /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
+  let paidLights: THREE.Vector3[] = [];
   let lastRev = -1;
   let lastState: SimState | null = null;
   const lanternPoints: THREE.Vector3[] = [];
@@ -160,6 +162,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
+    paidLights = [];
     crops.length = 0;
     let y = 0;
     let nf = 0;
@@ -167,7 +170,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const put = (model: ModelName, b: Building, cx: number, cz: number, ry: number): void => {
       const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, y, cz);
       placed.push({ model, matrix: m, building: b });
-      for (const l of MODELS[model].lights ?? []) lights.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
+      // 7i: lamp posts and wall torches burn only on nights the town paid for them (state.lightsOut).
+      const into = model === 'lamp' || model === 'wallTorch' ? paidLights : lights;
+      for (const l of MODELS[model].lights ?? []) into.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
     };
     for (const b of state.buildings) {
       const size = BUILDINGS[b.kind].size * TILE;
@@ -236,7 +241,11 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           break;
         }
         case 'wall':
-          // 7c round 2: drawn as straight runs, below.
+          // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
+          if (b.torch) put('wallTorch', b, cx, cz, 0);
+          break;
+        case 'lamp':
+          put('lamp', b, cx, cz, (turn * Math.PI) / 2);
           break;
       }
     }
@@ -401,7 +410,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
       let stone = 0;
       for (const b of state.buildings) stone += b.grade;
-      const rev = (state.gridRev * 4096 + finished) * 8192 + stone;
+      const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64);
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
@@ -450,6 +459,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       lanternMat.opacity = Math.min(1, (0.7 - daylight) / 0.4);
       lanternPoints.length = 0;
       if (on) for (const l of lights) lanternPoints.push(v.copy(l).clone());
+      if (on && !state.lightsOut) for (const l of paidLights) lanternPoints.push(v.copy(l).clone());
     },
   };
 }

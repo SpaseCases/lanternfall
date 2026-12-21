@@ -5,7 +5,7 @@
 
 import { BUILDINGS, REFUND, STONE_GRADE, type BuildableKind } from './config.ts';
 import { addToStores } from './stores.ts';
-import { buildingAt, inGrid, tileIndex } from './grid.ts';
+import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { buildRoad, removeRoad } from './roads.ts';
@@ -24,7 +24,8 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
     for (let dx = 0; dx < def.size; dx++) {
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
-      if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
+      // 7i: a lamp post gives way to anything but another lamp.
+      if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall') && !(kind !== 'lamp' && lampAt(s, x + dx, y + dy))) return 'blocked';
     }
   }
   // 7f: the main building's level unlocks buildings.
@@ -65,6 +66,14 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
     // It takes the wall segment's place (a tower clipped onto a wall: 7c round 3).
     const old = buildingAt(s, x, y);
     if (old) removeBuilding(s, old);
+  }
+  // 7i: lamp posts under it give way (the villagers put them up again elsewhere).
+  if (kind !== 'lamp') {
+    const size = BUILDINGS[kind].size;
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const l = lampAt(s, x + dx, y + dy);
+      if (l) removeBuilding(s, l);
+    }
   }
   const cost = costOf(s, kind);
   s.wood -= cost.wood;
@@ -124,6 +133,8 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
     if (step.what === 'upgrade') {
       toStone(buildingAt(s, step.x, step.y)!, false);
     } else {
+      const lamp = lampAt(s, step.x, step.y);
+      if (lamp) removeBuilding(s, lamp);
       const b = addBuilding(s, step.what, step.x, step.y);
       if (g === 1 && step.what === 'wall') toStone(b, true);
       addToStores(s, 'wood', clearUnder(s, b));

@@ -1,6 +1,6 @@
 // Runs the scripted test town through one raid per seed, headless, and
 // prints what happened. Usage: node tools/headless-raid.ts [seeds=20] [size=12]
-//   [--night] (wait for night before the raid)
+//   [--night] (wait for night before the raid) [--lit] (7i: a torch on every 4th wall tile of the ring)
 
 import { TICK_HZ } from '../src/sim/config.ts';
 import { isNight } from '../src/sim/clock.ts';
@@ -13,6 +13,7 @@ const nums = args.filter((a) => !a.startsWith('--')).map(Number);
 const seeds = nums[0] ?? 20;
 const size = nums[1] ?? 12;
 const night = args.includes('--night');
+const lit = args.includes('--lit');
 const LIMIT = 240 * TICK_HZ;
 
 export interface RaidResult {
@@ -29,8 +30,14 @@ export interface RaidResult {
   hash: string;
 }
 
-export function runRaid(seed: number, raidSize: number, atNight: boolean): RaidResult {
+export function runRaid(seed: number, raidSize: number, atNight: boolean, withTorches = false): RaidResult {
   const s = testTown(seed);
+  // 7i: torches round the ring, every 4th wall tile (paid in wood like a player would).
+  if (withTorches) {
+    const ring = s.buildings.filter((b) => b.kind === 'wall').sort((a, b) => a.id - b.id);
+    s.wood += ring.length;
+    step(s, ring.filter((_, i) => i % 4 === 0).map((b) => ({ t: 'torch' as const, x: b.x, y: b.y, on: true })));
+  }
   // The tool runs its own raid: the schedule's raids never start.
   s.nextRaid = 1e6;
   // Let the town settle, then wait for night if asked.
@@ -69,11 +76,11 @@ export function runRaid(seed: number, raidSize: number, atNight: boolean): RaidR
 
 if (import.meta.main) {
   const EDGE = ['N', 'E', 'S', 'W'];
-  console.log(`Test town (ring ${RING.min}..${RING.max}, 2 towers), raid of ${size}, ${night ? 'night' : 'day'}, ${seeds} seeds`);
+  console.log(`Test town (ring ${RING.min}..${RING.max}, 2 towers), raid of ${size}, ${night ? 'night' : 'day'}${lit ? ', torches on the ring' : ''}, ${seeds} seeds`);
   console.log('seed edge time  wallsHit dmg  lost killed keepHp secs outcome   hash');
   const rows: RaidResult[] = [];
   for (let seed = 1; seed <= seeds; seed++) {
-    const r = runRaid(seed, size, night);
+    const r = runRaid(seed, size, night, lit);
     rows.push(r);
     console.log(
       `${String(seed).padStart(4)} ${EDGE[r.edge]!.padEnd(4)} ${(r.night ? 'night' : 'day').padEnd(5)} ${String(r.wallsHit).padStart(8)} ${String(r.wallDamage).padStart(4)} ${String(r.wallsLost).padStart(5)} ${String(r.killed).padStart(6)} ${String(r.keepHp).padStart(6)} ${String(r.seconds).padStart(4)} ${r.outcome.padEnd(9)} ${r.hash}`,

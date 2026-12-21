@@ -1298,6 +1298,29 @@ function raiseScaffold(): Model {
   return { parts: p };
 }
 
+/** 7i: a lamp post (1 tile): an iron post on a stone foot with a lantern under a little hood, a bracket arm and a second lamp on it. */
+function lampPost(): Model {
+  const p: Part[] = [];
+  p.push(cyl(0, 0, 0, 0.26, 0.22, C.STONE_D, 8), cyl(0, 0.22, 0, 0.17, 0.08, 0x6a665e, 8));
+  p.push(...lanternPost(0, 0, 2.3));
+  // A bracket arm out to the front with a hanging lamp.
+  p.push(box(0, 2.05, 0.28, 0.05, 0.05, 0.56, C.IRON), box(0, 1.82, 0.52, 0.03, 0.22, 0.03, C.IRON));
+  p.push(box(0, 1.56, 0.52, 0.18, 0.24, 0.18, C.LAMP), box(0, 1.78, 0.52, 0.22, 0.05, 0.22, C.IRON), box(0, 1.52, 0.52, 0.22, 0.04, 0.22, C.IRON));
+  return { parts: p, lights: [[0, 2.13, 0], [0, 1.68, 0.52]] };
+}
+
+/** 7i: a torch on a wall: an iron cresset (a basket of burning pitch) on a pole standing up through the wall's top. */
+function wallTorch(): Model {
+  const p: Part[] = [];
+  const top = 3.35;
+  p.push(cyl(0, 0, 0, 0.07, top, 0x3a2a1c, 6));
+  // The basket: four iron staves round a ring, and the flame in it.
+  p.push(cyl(0, top, 0, 0.2, 0.05, C.IRON, 8), cyl(0, top + 0.28, 0, 0.24, 0.04, C.IRON, 8));
+  for (const [dx, dz] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const) p.push(box(dx, top, dz, 0.04, 0.32, 0.04, C.IRON));
+  p.push(cone(0, top + 0.08, 0, 0.18, 0.5, 0xff8a2a, 5), cone(0.04, top + 0.08, -0.03, 0.1, 0.36, 0xffd060, 5));
+  return { parts: p, lights: [[0, top + 0.35, 0]] };
+}
+
 export const MODELS = {
   keep: keep(),
   seatCamp: seatCamp(),
@@ -1348,6 +1371,8 @@ export const MODELS = {
   stoneRocks: depositRocks(false),
   oreRocks: depositRocks(true),
   outpost: outpost(),
+  lamp: lampPost(),
+  wallTorch: wallTorch(),
   camp: camp(),
   campRuin: campRuin(),
 } satisfies Record<string, Model>;

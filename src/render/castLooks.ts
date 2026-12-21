@@ -4,17 +4,14 @@
 // cloth B, hair, skin. Knights also wear the player's crest (src/render/crest.ts).
 
 import { packTint } from './crowd.ts';
+import { bodyHash, RAIDER_BODIES } from '../sim/lights.ts';
 
 export type Role = 'raider' | 'knight' | 'villager';
 
 /** Bodies per role and how often each is picked (weights). */
 export const BODIES: Record<Role, [string, number][]> = {
-  raider: [
-    ['raider', 5],
-    ['raider-brute', 3],
-    ['raider-scout', 4],
-    ['raider-chief', 1],
-  ],
+  // 7i: the sim decides who carries a torch at night (a lit raider is easier to shoot), so the raiders' bodies live there.
+  raider: RAIDER_BODIES,
   knight: [
     ['knight', 4],
     ['knight-sergeant', 4],
@@ -47,10 +44,8 @@ const HAIR = ['#1c1612', '#2e1e14', '#4a2e1a', '#6a3a1c', '#8a6a3a', '#3a3430', 
 const GREY = ['#b8b4ac', '#d8d4cc', '#8a8680', '#a8a098'];
 const SKIN = ['#e8bc98', '#d4a07a', '#b07a56', '#f2caa8', '#8e5c40', '#c48c64'];
 
-/** Small integer hash (the same one unitView uses for clip phase), salted. */
-function hash(id: number, salt: number): number {
-  return Math.imul(id ^ Math.imul(salt, 0x9e3779b1), 2654435761) >>> 0;
-}
+/** Small integer hash (the same one unitView uses for clip phase), salted; the sim's, so bodies agree with `carriesTorch`. */
+const hash = bodyHash;
 const pick = <T>(xs: T[], id: number, salt: number): T => xs[hash(id, salt) % xs.length]!;
 
 /** The body a unit of this role wears (independent of the torch rule `id % 3`). */

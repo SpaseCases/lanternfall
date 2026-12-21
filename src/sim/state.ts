@@ -32,6 +32,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     pathRev: 0,
     roads: [],
     roadRev: 0,
+    lightRev: 0,
+    lightsOut: false,
     wood: START.wood,
     stone: START.stone,
     food: START.food,
@@ -99,7 +101,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0,
+    grade: 0, open: false, hold: 0, torch: false,
   };
 
 

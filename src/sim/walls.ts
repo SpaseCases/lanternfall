@@ -162,8 +162,9 @@ export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: n
   const out: WallStep[] = [];
   for (const [x, y] of line) {
     const id = s.grid[tileIndex(x, y)]!;
-    if (id) {
-      const b = buildingAt(s, x, y);
+    const b = id ? buildingAt(s, x, y) : null;
+    // 7i: a lamp post gives way to the wall.
+    if (id && b?.kind !== 'lamp') {
       if (grade === 1 && b && b.kind === 'wall' && b.grade === 0) out.push({ x, y, what: 'upgrade' });
       continue;
     }

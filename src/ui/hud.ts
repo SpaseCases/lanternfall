@@ -2,7 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { SEAT, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { LIGHT, SEAT, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
@@ -17,7 +17,7 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', road: 'Road', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', road: 'Road', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -32,9 +32,11 @@ const TIPS: Record<Tool, string> = {
   wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
   gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
-  tower: 'Shoots raiders in range',
+  tower: 'Shoots raiders in range; at night only those close by or in light. Carries its own torch',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
+  lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
+  torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',
   road: 'Drag a line; free; villagers walk faster on it',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
@@ -180,6 +182,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'demolish') return { text: '\u00a0', locked: false };
+    if (t === 'torch') return { text: `${LIGHT.wallTorch} wood`, locked: false };
     const need = t === 'stonewall' ? (stoneLocked(s) ? SEAT.stoneWall : null) : lockedBy(s, t as BuildableKind);
     if (need !== null) return { text: `needs a ${seatName(need)}`, locked: true };
     const c = t === 'stonewall' ? { wood: 0, stone: STONE_GRADE.wall.stone } : costOf(s, t as BuildableKind);

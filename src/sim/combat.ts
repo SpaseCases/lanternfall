@@ -1,6 +1,8 @@
 // Damage to buildings, archer towers and their arrows.
 
 import { DT, SEAT, TOWER } from './config.ts';
+import { isNight } from './clock.ts';
+import { canSee } from './lights.ts';
 import { buildingCentre } from './grid.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
@@ -8,7 +10,7 @@ import type { Building, SimState, Unit } from './types.ts';
 const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
 
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {
@@ -28,9 +30,14 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
 }
 
-/** Towers pick the nearest attacker (raider or ram; never the general or a soldier) in range (ties go to the lower id) and loose an arrow. */
+/**
+ * Towers pick the nearest attacker (raider or ram; never the general or a soldier) in range (ties
+ * go to the lower id) and loose an arrow. 7i: at night only one they can see (`canSee`: close by,
+ * on lit ground or carrying a torch).
+ */
 export function stepTowers(s: SimState): void {
   const r2 = TOWER.range * TOWER.range;
+  const night = isNight(s.tick);
   for (const b of s.buildings) {
     if (b.kind !== 'tower' || b.work > 0) continue; // M5: a tower site shoots once it's built
     if (b.cooldown > 0) {
@@ -45,7 +52,7 @@ export function stepTowers(s: SimState): void {
       const dx = u.x - c.x;
       const dz = u.z - c.z;
       const d = dx * dx + dz * dz;
-      if (d < bestD || (d === bestD && best && u.id < best.id)) {
+      if ((d < bestD || (d === bestD && best && u.id < best.id)) && (!night || canSee(s, c.x, c.z, u, true))) {
         bestD = d;
         best = u;
       }

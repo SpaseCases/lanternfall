@@ -9,7 +9,7 @@
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
 import * as THREE from 'three';
-import { BUILDINGS, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
@@ -22,8 +22,8 @@ import { buildGeometry } from '../render/props.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'road' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'outpost', 'barracks', 'road', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -41,6 +41,8 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   tower: { code: 'KeyT', label: 'T' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
+  lamp: { code: 'KeyL', label: 'L' },
+  torch: { code: 'KeyK', label: 'K' },
   road: { code: 'KeyR', label: 'R' },
   demolish: { code: 'KeyX', label: 'X' },
 };
@@ -54,7 +56,7 @@ export function toolForKey(code: string): Tool | null {
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road']);
 /** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower', 'lamp', 'torch']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -144,6 +146,10 @@ export class BuildTool {
       }
       const [x, y] = this.anchor(this.hover);
       if (this.tool === 'demolish') this.queue({ t: 'demolish', x: this.hover[0], y: this.hover[1] });
+      else if (this.tool === 'torch') {
+        const b = buildingAt(this.getState(), this.hover[0], this.hover[1]);
+        this.queue({ t: 'torch', x: this.hover[0], y: this.hover[1], on: !(b?.kind === 'wall' && b.torch) });
+      }
       else if (this.tool === 'gate' && this.timberGateAt(this.hover)) this.queue({ t: 'upgrade', x: this.hover[0], y: this.hover[1] });
       else this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, turn: this.turn });
     });
@@ -246,6 +252,19 @@ export class BuildTool {
       }
       if (!b || b.kind === 'keep') return;
       this.placeBox(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
+      return;
+    }
+    if (this.tool === 'torch') {
+      // 7i: a torch goes on a wall; on one that has a torch, the click takes it off.
+      const b = buildingAt(s, this.hover[0], this.hover[1]);
+      if (!b || b.kind !== 'wall') {
+        this.problem = 'A torch goes on a wall';
+        this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
+        return;
+      }
+      const short = !b.torch && s.wood < LIGHT.wallTorch;
+      this.problem = b.torch ? 'Click to take the torch off' : short ? 'Not enough wood' : null;
+      this.placeModel('wallTorch', b.x, b.y, 1, 0, b.torch || short ? BAD : OK);
       return;
     }
     const kind = this.tool as BuildableKind;
