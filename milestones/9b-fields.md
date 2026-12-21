@@ -1,6 +1,6 @@
 # Milestone 9b: Fields, bread and berries (☁ Duet)
 
-Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j has its own notes and waits on the owner's five answers; M8 waits for 7h (horses from 7g), so 9b is the next ☁ milestone that needs nothing else first.
+Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b is the next ☁ milestone that needs nothing else first.
 
 ## Where things stand
 - **A farm is one 3×3 building** (`BUILDINGS.farm`: 20 wood, 2 workers). Its crop is `held` on the building: tended by its workers up to `CROP.max` (160) from spring to summer, harvested into `food` in autumn, nothing in winter (`economy.ts`, the villager brain). The town view draws crop rows that turn gold in autumn and vanish in winter.

@@ -6,7 +6,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `GAME_DESIGN.md`: the design, hard limits, risks, and the **milestone list with ☁/🖥 flags and status**. Use `grep -n` to find a section, then read that range.
 - The current milestone's notes: `milestones/<n>-<name>.md`.
 - `DECISIONS.md` headings (why things are the way they are), and the newest entries in `FEEDBACK.md`.
-- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`.
+- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`. They live on the owner's PC, not in this repo; a session without them (Duet) follows this file, "Who builds" in `GAME_DESIGN.md` and the milestone's notes.
 
 ## Stack
 - TypeScript, Vite, Three.js. Node tests (set up in M1).
@@ -48,7 +48,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Git, pushing and deploys
 - Commit at the end of each milestone. **Ask the owner before any push or deploy.** A push to `main` deploys to the public GitHub Pages site (https://spasecases.github.io/lanternfall/).
-- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). Never build a milestone that `GAME_DESIGN.md` marks "☁ Duet". **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
+- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). A session on the PC leaves milestones marked "☁ Duet" in `GAME_DESIGN.md` to Duet, because two builds in the sim at once collide. **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
 
 ## Code map
 (add a row per file as the code grows; mark any file over ~400 lines "read by range")
@@ -152,4 +152,4 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing |
 
 # Compact instructions
-When compacting, keep: the current milestone number and its notes file path, the files being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.
+When compacting, keep: the current milestone number and its notes file path, the full path of every file changed or being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.
