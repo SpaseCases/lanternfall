@@ -16,8 +16,8 @@ import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
 import type { Season } from '../sim/config.ts';
 
-export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'general';
-export const GROUPS: Group[] = ['building', 'prop', 'nature', 'gear', 'person', 'general'];
+export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'animal' | 'general';
+export const GROUPS: Group[] = ['building', 'prop', 'nature', 'gear', 'person', 'animal', 'general'];
 
 /** Forest palettes a crown can take. */
 export type TintKey = 'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom';
@@ -66,6 +66,12 @@ export const PEOPLE = [
   'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
   'villager', 'villager-woman', 'villager-old', 'villager-girl', 'general', 'general-axe', 'general-bow',
 ] as const;
+
+/** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES and RIDER_BAKES). Clip slots: idle, walk,
+ *  run = gallop, chop = graze, death = fall, interact = rear (ANIMAL_CLIPS). */
+export const ANIMALS = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull'] as const;
+/** 7g: animal motion names → the crowd's clip slots. */
+export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as const;
 
 /** Who carries each gear kind (the page shows the gear on them). */
 export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number]> = {
@@ -129,6 +135,7 @@ function entries(): Entry[] {
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k as GearKind, on }) });
   for (const name of PEOPLE) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
+  for (const name of ANIMALS) out.push({ id: `animal:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
   for (const weapon of ['sword', 'axe', 'bow'] as const) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
   return out;
 }

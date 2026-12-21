@@ -10,6 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { checkSockets, MAX_BYTES, type SocketFile } from '../../src/data/socketCheck.ts';
+import { ANIMALS } from '../../src/dev/catalog.ts';
 import { GEAR_KINDS } from '../bake/gear.ts';
 
 export const SINK_URL = '/__sockets';
@@ -21,7 +22,7 @@ const UNITS = path.join(ROOT, 'public/units');
  * read from tools/bake/cast.ts, whose imports reach sockets.json and would make Vite restart on
  * every save), the items the gear kinds.
  */
-export const NAMES = { crowd: fs.readdirSync(UNITS).filter((f) => f.endsWith('.bin') && !f.startsWith('frames-') && !f.startsWith('_')).map((f) => f.slice(0, -4)), items: GEAR_KINDS };
+export const NAMES = { crowd: fs.readdirSync(UNITS).filter((f) => f.endsWith('.bin') && !f.startsWith('frames-') && !f.startsWith('_')).map((f) => f.slice(0, -4)).filter((n) => !(ANIMALS as readonly string[]).includes(n)), items: GEAR_KINDS };
 
 /** Why a request is refused before its body is read, or null. */
 export function requestProblem(r: { method?: string; origin?: string; host?: string; type?: string; length?: number }): { status: number; why: string } | null {
