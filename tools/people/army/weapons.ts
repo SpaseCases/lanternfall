@@ -202,7 +202,7 @@ function spear(m: RigMesh): void {
 /** How far back the string sits (the limb tips' setback) at rest. */
 export const STRING_X = -0.13;
 /** `nock`: where the string is held (bow space), when drawn. The limbs bend to it. */
-function bow(m: RigMesh, kind: 'bow' | 'bow-fine' | 'general-bow', nock?: V3): void {
+function bow(m: RigMesh, kind: 'bow' | 'bow-fine' | 'general-bow', nock?: V3, rigged = false): void {
   const g = kind === 'general-bow';
   const r = HOLD[kind];
   wrap(m, -0.062, 0.062, r, g ? REDLEATHER : LEATHER_D, 6);
@@ -225,7 +225,7 @@ function bow(m: RigMesh, kind: 'bow' | 'bow-fine' | 'general-bow', nock?: V3): v
   m.part('string', 60, true);
   const mid: V3 = nock ?? [(tips[0]![0] + tips[1]![0]) / 2, 0, 0];
   for (const t of tips) m.tube([t, mid], [0.0016, 0.0016], 3, () => STRING, { face: [1, 0, 0] });
-  m.tube([add(mid, mul(norm(sub(tips[0]!, mid)), 0.035)), mid, add(mid, mul(norm(sub(tips[1]!, mid)), 0.035))], [0.0026, 0.0026, 0.0026], 4, () => (g ? REDLEATHER : LEATHER), { face: [1, 0, 0] });
+  if (!rigged) m.tube([add(mid, mul(norm(sub(tips[0]!, mid)), 0.035)), mid, add(mid, mul(norm(sub(tips[1]!, mid)), 0.035))], [0.0026, 0.0026, 0.0026], 4, () => (g ? REDLEATHER : LEATHER), { face: [1, 0, 0] });
 }
 /** An arrow up Y: nock at the origin, 0.74 m to the point. */
 export const ARROW_LEN = 0.74;
@@ -412,14 +412,14 @@ function lance(m: RigMesh, sway = 0): void {
 }
 
 /** Builds a held thing in weapon space (picture sheets), or in a hand (`f` = its grip frame). */
-export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3 } = {}): void {
+export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean } = {}): void {
   m.kind = 'gear';
   inFrame(m, f, () => {
     if (kind === 'greataxe') greataxe(m);
     else if (kind === 'seax' || kind === 'cleaver') seax(m, kind);
     else if (kind === 'sword' || kind === 'sword-fine' || kind === 'general-sword') sword(m, kind);
     else if (kind === 'spear') spear(m);
-    else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock);
+    else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock, o.rigged);
     else if (kind === 'torch') torch(m);
     else if (kind === 'general-mace') mace(m);
     else if (kind === 'general-crossbow') crossbow(m, !!o.nock);

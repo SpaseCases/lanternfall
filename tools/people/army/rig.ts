@@ -188,5 +188,10 @@ export function setRot(p: Pose, bone: string, q: Q): void {
   const now = mq(bones(p).get(bone)!);
   turn(p, bone, qmul(q, qinv(now)));
 }
+/** Move the hips by `v` metres in output space, in place (everything rides along). */
+export function shift(p: Pose, v: V3): void {
+  const i = at('pelvis'), par = mm(FIX, world(p)[parent[i]!]!), d = mv(minv(par), v);
+  p.t[i] = add(p.t[i]!, d);
+}
 export const rotOf = mq;
 export { at as nodeOf };

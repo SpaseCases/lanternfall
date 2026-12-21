@@ -53,6 +53,9 @@ export interface Rigged {
   part: string[];
   kind: string[];
   tris: number;
+  /** Per corner: the dye slot, and the colour before its dye (what the game's files hold). */
+  slot: Uint8Array;
+  raw: Float32Array;
 }
 
 const two = (l: Inf): [string, string, number] => {
@@ -64,7 +67,8 @@ const two = (l: Inf): [string, string, number] => {
 
 /** Shade, drop unseen faces, and keep which bones each corner rides. */
 export function finishRig(m: RigMesh, tints: V3[], o: { dirs?: number; ao?: number; all?: boolean } = {}): Rigged {
-  const soup = m.finish(tints, { dirs: o.dirs ?? 72, ao: o.ao });
+  const cs = m.corners({ dirs: o.dirs ?? 72, ao: o.ao });
+  const soup = { pos: Float32Array.from(cs.flatMap((c) => c.pos)), nor: Float32Array.from(cs.flatMap((c) => c.nor)), col: Float32Array.from(cs.flatMap((c) => (c.slot ? [0, 1, 2].map((k) => c.c[k]! * tints[c.slot]![k]!) : c.c))), tris: cs.length / 3 };
   // `finish` keeps the order and only leaves faces out: walk both lists together.
   const b0: string[] = [], b1: string[] = [], w0: number[] = [], part: string[] = [], kind: string[] = [];
   let t = 0;
@@ -85,13 +89,13 @@ export function finishRig(m: RigMesh, tints: V3[], o: { dirs?: number; ao?: numb
     }
   });
   if (t !== soup.tris) throw new Error(`skin: matched ${t} of ${soup.tris} faces`);
-  return { pos: soup.pos, nor: soup.nor, col: soup.col, b0, b1, w0: new Float32Array(w0), part, kind, tris: soup.tris };
+  return { pos: soup.pos, nor: soup.nor, col: soup.col, b0, b1, w0: new Float32Array(w0), part, kind, tris: soup.tris, slot: Uint8Array.from(cs.map((c) => c.slot)), raw: Float32Array.from(cs.flatMap((c) => c.c)) };
 }
 
 const CLOAKED = /^(leg|skirt|belt|body)$/;
 /** How the cloak hangs in a pose: straight down from the shoulders, swung back until the heels, the
  *  back of the skirts and the seat are all in front of it. */
-function cloakBone(r: Rigged, now: Bones, at: (corner: number) => V3): M {
+export function cloakAngle(r: Rigged, now: Bones, at: (corner: number) => V3 = corners(r, now)): number {
   // Under a quiver the upper half is held against the back, so it hinges below it.
   const H = r.kind.includes('quiver') ? LOW : HINGE;
   const c = mm(now.get('spine_03')!, BINV.get('spine_03')!), h = mp(c, H);
@@ -121,9 +125,27 @@ function cloakBone(r: Rigged, now: Bones, at: (corner: number) => V3): M {
     const a = rest[col(x)]![b]!;
     if (a < 9) turnBy = Math.max(turnBy, Math.atan2(z + 0.02, y) - a);
   }
+  return turnBy;
+}
+/** The corners' places in a pose, cloak aside. */
+const corners = (r: Rigged, now: Bones): ((i: number) => V3) => {
+  const mats = new Map<string, M>(), mat = (n: string): M => { let m = mats.get(n); if (!m) mats.set(n, (m = mm(now.get(n)!, BINV.get(n)!))); return m; };
+  return (i) => {
+    const p: V3 = [r.pos[i * 3]!, r.pos[i * 3 + 1]!, r.pos[i * 3 + 2]!], w = r.w0[i]!, q = mp(mat(r.b0[i]!), p), q2 = mp(mat(r.b1[i]!), p);
+    return [lerp(q2[0], q[0], w), lerp(q2[1], q[1], w), lerp(q2[2], q[2], w)];
+  };
+};
+/** The cloak's bone swung back by an angle. */
+export function cloakAt(r: Rigged, now: Bones, turnBy: number): M {
+  const H = r.kind.includes('quiver') ? LOW : HINGE;
+  const c = mm(now.get('spine_03')!, BINV.get('spine_03')!), h = mp(c, H);
+  const f = mv(c, [0, 0, 1]), g = mv(mm(now.get('pelvis')!, BINV.get('pelvis')!), [0, 0, 1]);
+  const F = norm([lerp(f[0], g[0], 0.5), 0, lerp(f[2], g[2], 0.5)]), L: V3 = [F[2], 0, -F[0]];
   const s = Math.sin(turnBy), k = Math.cos(turnBy), up: V3 = [F[0] * s, k, F[2] * s], fwd: V3 = [F[0] * k, -s, F[2] * k];
   return mm([L[0], up[0], fwd[0], h[0], L[1], up[1], fwd[1], h[1], L[2], up[2], fwd[2], h[2]], [1, 0, 0, -H[0], 0, 1, 0, -H[1], 0, 0, 1, -H[2]]);
 }
+
+const cloakBone = (r: Rigged, now: Bones, at: (corner: number) => V3): M => cloakAt(r, now, cloakAngle(r, now, at));
 
 /** The figure bent into a pose. */
 export function pose(r: Rigged, now: Bones): Soup {
@@ -140,6 +162,10 @@ export function pose(r: Rigged, now: Bones): Soup {
     };
     mats.set('cloak', cloakBone(r, now, at));
   }
+  return bend(r, mat);
+}
+/** The figure bent by each bone's skin matrix (posed × inverse bind), as the game does it. */
+export function bend(r: Rigged, mat: (bone: string) => M): Soup {
   const pos = new Float32Array(r.pos.length), nor = new Float32Array(r.pos.length);
   for (let i = 0; i < r.b0.length; i++) {
     const p: V3 = [r.pos[i * 3]!, r.pos[i * 3 + 1]!, r.pos[i * 3 + 2]!], n: V3 = [r.nor[i * 3]!, r.nor[i * 3 + 1]!, r.nor[i * 3 + 2]!];
@@ -164,7 +190,7 @@ export function merge(l: Rigged[]): Rigged {
     for (const r of l) (o.set(f(r), k), (k += f(r).length));
     return o;
   };
-  return { pos: cat((r) => r.pos), nor: cat((r) => r.nor), col: cat((r) => r.col), w0: cat((r) => r.w0), b0: l.flatMap((r) => r.b0), b1: l.flatMap((r) => r.b1), part: l.flatMap((r) => r.part), kind: l.flatMap((r) => r.kind), tris: l.reduce((n, r) => n + r.tris, 0) };
+  return { pos: cat((r) => r.pos), nor: cat((r) => r.nor), col: cat((r) => r.col), w0: cat((r) => r.w0), b0: l.flatMap((r) => r.b0), b1: l.flatMap((r) => r.b1), part: l.flatMap((r) => r.part), kind: l.flatMap((r) => r.kind), tris: l.reduce((n, r) => n + r.tris, 0), raw: cat((r) => r.raw), slot: Uint8Array.from(l.flatMap((r) => [...r.slot])) };
 }
 
 // ---- Weights ---------------------------------------------------------------------------------

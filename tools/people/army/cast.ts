@@ -3,13 +3,13 @@
 // dark hide, fur and rust red; soldiers the town's crest over mail or padded cloth; the general
 // has one fixed look.
 
-import { clamp, hex, lerp, mad, norm, plain, rng, shade, slot, sub, type Col, type V3 } from '../mesh.ts';
+import { clamp, dot, hex, lerp, mad, norm, plain, rng, shade, slot, smooth, sub, type Col, type Frame, type V3 } from '../mesh.ts';
 import { buildBeard, buildHair, Head, type BeardStyle, type Face, type HairStyle } from '../head.ts';
 import { dye } from '../villager.ts';
 import { brim, BRASS, BRIGHT, cowl, dome, Fig, GOLD, GOLD_D, IRON, IRON_D, LEATHER, LEATHER_D, MAIL, MAIL_D, mask, nasal, onDome, ringmail, STEEL, STEEL_D, warpaint, wolf, type Dome } from './figure.ts';
 import { buildHand, gripFrame, type HandLook } from './hand.ts';
-import { finishRig, HANG, HEAD, NECK, RIDE, RigMesh, TORSO, type Rigged } from './skin.ts';
-import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, HOLD, quiverFrame, shieldFrame, type Held, type Shield } from './weapons.ts';
+import { finishRig, HANG, HEAD, NECK, RIDE, RigMesh, TORSO, type Rigged, type SkinFn } from './skin.ts';
+import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, HOLD, quiverFrame, shieldFrame, STRING_X, type Held, type Shield } from './weapons.ts';
 
 export type Role = 'reaver' | 'scout' | 'brute' | 'chief' | 'knight' | 'sergeant' | 'captain' | 'spearman' | 'archer' | 'general';
 export interface Fighter {
@@ -76,7 +76,7 @@ const LOOSE = 0.017;
 const TWO = new Set(['greataxe', 'general-axe']);
 export const GRIP = (f: Fighter, s: number): number => { const h = s < 0 ? f.right : f.shield ? 'sword' : f.right && TWO.has(f.right) ? f.right : f.left; return h ? HOLD[h] : LOOSE; };
 
-export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean } = {}): Rigged {
+export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean; /** For the game's files: torch, bowstring, limbs and arrow on bones of their own. */ rig?: boolean } = {}): Rigged {
   const m = new RigMesh();
   m.under = f.role === 'chief' || f.role === 'captain' || f.role === 'general' ? /^(skirt|leg|body)$/ : f.role === 'brute' ? (f.kit === 2 ? /^(skirt|leg|body|mantle)$/ : /^(mantle|body)$/) : /^body$/;
   const r = rng(f.seed * 97 + f.role.length * 13 + 3);
@@ -102,8 +102,9 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   const hands = (look: (s: number) => HandLook): void => {
     for (const s of [1, -1]) {
       const holds = s < 0 ? f.right : f.left ?? (o.one ? null : f.right && TWO.has(f.right) ? f.right : null);
-      const fist = holds || (s > 0 && f.shield) || (role === 'archer' && s < 0);
-      buildHand(m, s, look(s), o.arrow && s < 0 ? DRAWN : fist ? GRIP(f, s) : LOOSE, fist ? 0 : 0.35);
+      const fist = holds || (s > 0 && f.shield) || (role === 'archer' && s < 0) || (o.rig && f.quiver);
+      const lit = o.rig && s > 0 && (role === 'reaver' || role === 'scout'), string = s < 0 && (o.arrow || (o.rig && f.quiver));
+      buildHand(m, s, look(s), string ? DRAWN : lit ? HOLD.torch : fist ? GRIP(f, s) : LOOSE, fist || lit ? 0 : 0.35);
     }
   };
   const bare = (): HandLook => ({ skin: S, bare: true });
@@ -314,9 +315,25 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   }
   // ---- What he carries
   m.warp = (p) => p;
-  if (f.right) { m.skin = RIDE('hand_r'); buildHeld(m, f.right, gripFrame(-1, HOLD[f.right])); m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === m.skin) m.kinds[i] = 'gear_r'; }); }
-  if (f.left) { m.skin = RIDE('hand_l'); buildHeld(m, f.left, gripFrame(1, HOLD[f.left]), { nock: o.nock }); m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === m.skin) m.kinds[i] = 'gear_l'; }); }
-  if (o.arrow) { m.skin = RIDE('hand_r'); buildHeld(m, 'arrow', arrowFrame()); m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === m.skin) m.kinds[i] = 'arrow'; }); }
+  const give = (what: Held, frame: Frame, kind: string, skin: SkinFn, how: { nock?: V3; rigged?: boolean } = {}): void => {
+    m.skin = skin;
+    buildHeld(m, what, frame, how);
+    m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === skin) m.kinds[i] = kind; });
+  };
+  if (f.right) give(f.right, gripFrame(-1, HOLD[f.right]), 'gear_r', RIDE('hand_r'));
+  if (f.left) {
+    const g = gripFrame(1, HOLD[f.left]);
+    // The string's middle rides the drawing hand, its ends the limbs, and the limbs bend from near the grip.
+    const flex: SkinFn = (p) => {
+      const d = sub(p, g.o), y = dot(d, g.y), x = dot(d, g.x), limb = y > 0 ? 'limb_u' : 'limb_d';
+      if (Math.abs(y) < 0.05 && x < STRING_X * 0.7) return [['nock', 1]];
+      const k = smooth(0.08, 0.34, Math.abs(y));
+      return [[limb, k], ['hand_l', 1 - k]];
+    };
+    give(f.left, g, 'gear_l', o.rig ? flex : RIDE('hand_l'), { nock: o.nock, rigged: o.rig });
+  }
+  if (o.rig && (role === 'reaver' || role === 'scout')) give('torch', gripFrame(1, HOLD.torch), 'torch', RIDE('torch'));
+  if (o.arrow || (o.rig && f.quiver)) give('arrow', arrowFrame(), 'arrow', RIDE(o.rig ? 'arrow' : 'hand_r'));
   if (f.shield) { m.skin = RIDE('lowerarm_l'); const rf = plain('#7a2f22'), rc = plain('#2f2c29'); buildShield(m, f.shield, f.role === 'general' ? { field: plain('#80141a'), charge: plain('#d6aa46') } : raider ? { field: rf, charge: rc } : { field: CR, charge: CH }, shieldFrame(0.8, role === 'general' ? 0.084 : 0.074)); }
   if (f.quiver) { buildQuiver(m, quiverFrame(role === 'general' ? 0.28 : 0.236), { col: role === 'general' ? plain('#6e231e') : leather, trim: role === 'general' ? GOLD : leatherD }); m.kinds.forEach((k, i) => { if (k === 'gear') m.kinds[i] = 'quiver'; }); }
   const tints: V3[] = [[1, 1, 1], dye(f.a, raider ? 0.3 : 0.12), dye(f.b, raider ? 0.36 : 0.12), dye(f.hair, 0.16), dye(f.skin, hex(f.skin)[1] < 0.3 ? 0.24 : 0.12), dye('#22408c', 0.2), dye('#dec460', 0.15)];

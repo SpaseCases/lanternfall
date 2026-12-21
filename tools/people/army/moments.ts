@@ -16,9 +16,9 @@ const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] +
 export interface Moment { name: string; pose: Pose; nock?: V3; arrow?: boolean; one?: boolean; /** Which hands should be on a handle: hand → the hand whose weapon it holds. */ on: [number, number][] }
 
 /** A point given on the chest in the bind pose (metres from the ground between the feet; his left +x). */
-const chest = (b: Bones, p: V3): V3 => mp(carried(b, 'spine_03'), p);
+export const chest = (b: Bones, p: V3): V3 => mp(carried(b, 'spine_03'), p);
 /** Directions by where the chest faces, kept level: x his left, y up, z ahead. */
-const dirs = (b: Bones) => { const f = fwdOf(b); const l = cross([0, 1, 0], f); return (v: V3): V3 => norm(add(add(mul(l, v[0]), [0, v[1], 0]), mul(f, v[2]))); };
+export const dirs = (b: Bones) => { const f = fwdOf(b); const l = cross([0, 1, 0], f); return (v: V3): V3 => norm(add(add(mul(l, v[0]), [0, v[1], 0]), mul(f, v[2]))); };
 
 /** How far the forearm is rolled from neutral (thumb up, elbow bent): + palm down, − palm up. */
 export function forearmRoll(b: Bones, s: number): number {
@@ -79,7 +79,7 @@ function face(p: Pose, d: V3): void {
   turn(p, 'lowerarm_l', qaxis(ax, Math.atan2(dot(cross(A, B), ax), dot(A, B))));
 }
 /** Bring the shield arm to a wrist place, face looking along `d`; the hand stays straight on the forearm. */
-function shieldTo(p: Pose, w: V3, pole: V3, d: V3): void {
+export function shieldTo(p: Pose, w: V3, pole: V3, d: V3): void {
   reach(p, 1, w, pole);
   straight(p, 1);
   face(p, d);
@@ -95,18 +95,18 @@ const mulBind = (m: M, bone: string): M => mm(m, BIND.get(bone)!);
 
 const blank = (p: Pose): Pose => ({ t: p.t, r: p.r.map((q) => [...q]) as Pose['r'] });
 /** Turn the whole back by `deg` to his left (+) and the head back again. */
-function twist(p: Pose, deg: number, head = 1): void {
+export function twist(p: Pose, deg: number, head = 1): void {
   for (const n of ['spine_01', 'spine_02', 'spine_03']) turn(p, n, qaxis([0, 1, 0], (deg / 3) * D));
   if (head) { turn(p, 'neck_01', qaxis([0, 1, 0], -deg * 0.4 * head * D)); turn(p, 'Head', qaxis([0, 1, 0], -deg * 0.6 * head * D)); }
 }
-const lean = (p: Pose, deg: number): void => { const f = fwdOf(bones(p)); turn(p, 'spine_01', qaxis(cross([0, 1, 0], f), deg * D)); turn(p, 'neck_01', qaxis(cross([0, 1, 0], f), -deg * 0.8 * D)); };
+export const lean = (p: Pose, deg: number): void => { const f = fwdOf(bones(p)); turn(p, 'spine_01', qaxis(cross([0, 1, 0], f), deg * D)); turn(p, 'neck_01', qaxis(cross([0, 1, 0], f), -deg * 0.8 * D)); };
 
 export type Kit = 'sword' | 'spear' | 'greataxe' | 'bow' | 'onehand';
-const kitOf = (f: Fighter): Kit => (f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
+export const kitOf = (f: Fighter): Kit => (f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
 
 /** How far his body and clothes stand out from the spine's line at hand height (bind pose, metres). */
 const sizes = new WeakMap<Fighter, { front: number; side: number; hip: number }>();
-function bulk(f: Fighter): { front: number; side: number; hip: number } {
+export function bulk(f: Fighter): { front: number; side: number; hip: number } {
   let b = sizes.get(f);
   if (b) return b;
   const r = buildFighter(f, { dirs: 1 });
@@ -123,8 +123,14 @@ function bulk(f: Fighter): { front: number; side: number; hip: number } {
   sizes.set(f, b);
   return b;
 }
+/** Pose `f` as if he were as broad as the stoutest of `l`: one set of frames serves them all. */
+export function asBroadAs(f: Fighter, l: Fighter[]): Fighter {
+  const b = l.map(bulk);
+  sizes.set(f, { front: Math.max(...b.map((x) => x.front)), side: Math.max(...b.map((x) => x.side)), hip: Math.max(...b.map((x) => x.hip)) });
+  return f;
+}
 /** An empty arm hangs clear of the skirts: swing it out from the shoulder until the hand is. */
-function clearArm(p: Pose, s: number, hip: number): void {
+export function clearArm(p: Pose, s: number, hip: number): void {
   const e = s > 0 ? 'l' : 'r';
   const b = bones(p), f = fwdOf(b), l = cross([0, 1, 0], f), at = sub(org(b, `hand_${e}`), org(b, 'pelvis'));
   const near = Math.max(dot(at, l) * s, 0.01), want = hip + 0.13;
