@@ -10,12 +10,13 @@
 // is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
 // loose homing arrows like the towers'. No trig: facings are directions.
 
-import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, type SquadType } from './config.ts';
+import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, WALK, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
+import { deckNext, deckTile, heightOf, isHigh, offGround, startClimb, wayDown, wayUp } from './walks.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
@@ -317,6 +318,9 @@ export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): vo
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const clampMetres = (m: number): number => Math.min(GRID * TILE - 0.5, Math.max(0.5, m));
 
+/** 7j: archers' posts on a tower's floor (metres from its middle). */
+const TOWER_POSTS: readonly (readonly [number, number])[] = [[0, -0.5], [-0.45, 0.35], [0.45, 0.35]].slice(0, WALK.perTower) as [number, number][];
+
 /** Man the walls: open tiles just inside the walls within reach of the click; archers a tile further in. */
 function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number[]; cx: number; cz: number; fx: number; fz: number } | null {
   const keep = keepOf(s);
@@ -363,9 +367,29 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
       }
     }
   }
-  if (!out.length) return null;
-  out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  const keepN = out.slice(0, Math.max(q.want, 1));
+  // 7j: archers go up first: posts on the floors of towers and stone wall walks in reach, then the ground.
+  const high: [number, number, number][] = [];
+  if (q.type === 'archer') {
+    for (let y = Math.floor(ty - R); y <= Math.ceil(ty + R); y++) {
+      for (let x2 = Math.floor(tx - R); x2 <= Math.ceil(tx + R); x2++) {
+        if (x2 < 1 || y < 1 || x2 >= GRID - 1 || y >= GRID - 1) continue;
+        if ((x2 + 0.5 - tx) ** 2 + (y + 0.5 - ty) ** 2 > R * R) continue;
+        const t = tileIndex(x2, y);
+        if (!isHigh(s, t) || !wayUp(s, t, x, z)) continue;
+        const tower = findBuilding(s, s.grid[t]!)?.kind === 'tower';
+        for (const [ox, oz] of tower ? TOWER_POSTS : [[0, 0] as const]) {
+          const mx = (x2 + 0.5) * TILE + ox;
+          const mz = (y + 0.5) * TILE + oz;
+          high.push([(mx - x) ** 2 + (mz - z) ** 2, mx, mz]);
+        }
+      }
+    }
+  }
+  if (!out.length && !high.length) return null;
+  const order = (a: [number, number, number], b: [number, number, number]): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  out.sort(order);
+  high.sort(order);
+  const keepN = [...high, ...out].slice(0, Math.max(q.want, 1));
   const posts: number[] = [];
   let cx = 0;
   let cz = 0;
@@ -863,6 +887,51 @@ function soldierLine(s: SimState, ax: number, az: number, bx: number, bz: number
 
 /** Toward (x, z): straight when the way is clear, else along the squad's path field. */
 function goTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
+  // 7j: archers go up and down by the ladders and steps; nobody moves on a ladder.
+  if (u.climbTo >= 0) return IDLE;
+  const here = u.up ? deckTile(s, u.x, u.z) : tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+  const goal = tileIndex(tileOfMetres(x), tileOfMetres(z));
+  const goalUp = q.type === 'archer' && q.state !== 'broken' && isHigh(s, goal);
+  if (u.up) {
+    if (goalUp) {
+      if (goal === here) return toward(u, x, z);
+      const next = deckNext(s, here, goal);
+      if (next !== null) return next === goal ? toward(u, x, z) : toward(u, tileMid(next), tileMid(next, true));
+    }
+    const way = wayDown(s, here);
+    if (!way) return IDLE;
+    if (way.foot >= 0) {
+      startClimb(s, u, way.foot);
+      return IDLE;
+    }
+    return toward(u, tileMid(way.next), tileMid(way.next, true));
+  }
+  if (goalUp) {
+    const way = wayUp(s, goal, u.x, u.z);
+    if (way) {
+      if (here === way.foot) {
+        startClimb(s, u, way.high);
+        return IDLE;
+      }
+      return groundTo(s, u, q, tileMid(way.foot), tileMid(way.foot, true));
+    }
+  }
+  return groundTo(s, u, q, x, z);
+}
+
+const tileMid = (t: number, z = false): number => ((z ? Math.floor(t / GRID) : t % GRID) + 0.5) * TILE;
+
+/** Straight toward (x, z), easing in over the last 0.6 m. */
+function toward(u: Unit, x: number, z: number): UnitInput {
+  const dx = x - u.x;
+  const dz = z - u.z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (d < 0.12) return IDLE;
+  const k = d < 0.6 ? d / 0.6 : 1;
+  return { mx: (dx / d) * k, mz: (dz / d) * k, attack: -1 };
+}
+
+function groundTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
   const dx = x - u.x;
   const dz = z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -922,7 +991,8 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
 
   if (q.type === 'archer') {
     // Keep out of melee: step away from a foe that comes too close (a dagger if cornered).
-    const threat = nearestFoe(u.x, u.z, SQUAD.shy, ctx.foes);
+    // 7j: up top no raider can come at him, so he stands and shoots.
+    const threat = offGround(u) ? null : nearestFoe(u.x, u.z, SQUAD.shy, ctx.foes);
     if (threat) {
       const dx = u.x - threat.x;
       const dz = u.z - threat.z;
@@ -930,10 +1000,12 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       if (d <= def.reach && u.attackCd === 0) strike(u, threat, def.damage, def.cooldown);
       return out({ mx: dx / d, mz: dz / d, attack: -1 });
     }
-    if (u.timer === 0) {
-      const t = nearestFoe(u.x, u.z, def.range, ctx.foes, s);
+    if (u.timer === 0 && u.climbTo < 0) {
+      // 7j: up top he shoots a third further.
+      const range = def.range * (u.up ? WALK.rangeUp : 1);
+      const t = nearestFoe(u.x, u.z, range, ctx.foes, s);
       if (t) {
-        s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5, z: u.z, target: t.id, ttl: Math.ceil((def.range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
+        s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5 + heightOf(s, u), z: u.z, target: t.id, ttl: Math.ceil((range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
         u.timer = def.reload;
       }
     }
@@ -993,7 +1065,8 @@ export function raiderFoe(s: SimState, r: Unit): Unit | null {
   let best: Unit | null = null;
   let bd = RAIDER_VS_SOLDIER.aggro ** 2;
   for (const m of ctx.soldiers) {
-    if (m.hp <= 0) continue;
+    // 7j: up top (or on the ladder) a raider's sword can't reach him.
+    if (m.hp <= 0 || offGround(m)) continue;
     const d = (m.x - r.x) ** 2 + (m.z - r.z) ** 2;
     if (d < bd && clearLine(s, r.x, r.z, m.x, m.z)) {
       bd = d;

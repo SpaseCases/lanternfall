@@ -2,7 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { LIGHT, SEAT, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
@@ -223,6 +223,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     if (t === 'demolish') return { text: '\u00a0', locked: false };
     if (t === 'torch') return { text: `${LIGHT.wallTorch} wood`, locked: false };
     if (t === 'brazier') return { text: `${LIGHT.brazier.wood} wood, ${LIGHT.brazier.stone} stone`, locked: false };
+    // 7j: a lookout or log tower is wood only; one among stone walls is the stone tower.
+    if (t === 'tower' && lockedBy(s, 'tower') === null) return { text: `${WALK.woodTower.wood} wood (by stone ${BUILDINGS.tower.wood}w ${BUILDINGS.tower.stone}s)`, locked: false };
     const need = t === 'stonewall' ? (stoneLocked(s) ? SEAT.stoneWall : null) : lockedBy(s, t as BuildableKind);
     if (need !== null) return { text: `needs a ${seatName(need)}`, locked: true };
     const c = t === 'stonewall' ? { wood: 0, stone: STONE_GRADE.wall.stone } : costOf(s, t as BuildableKind);

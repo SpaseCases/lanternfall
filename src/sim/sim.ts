@@ -3,6 +3,7 @@
 
 import { BUILDINGS } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
+import { stepWalks } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
@@ -90,6 +91,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   // 7c: gates open in peace and shut when raiders come near.
   stepGates(s);
   // M7: training, the squads' states and banners (before anyone moves).
+  stepWalks(s);
   stepArmy(s);
   const army = armyOut();
   const raidOn = s.raids.some((r) => !r.done);

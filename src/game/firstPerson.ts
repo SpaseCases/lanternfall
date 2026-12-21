@@ -165,8 +165,9 @@ export class FirstPerson {
    * Puts the camera in his head: his position between the last two ticks, on the land, plus
    * the eye height; a small kick when he's hurt or lands a blow. Returns metres moved (for the bob).
    */
-  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number): number {
-    const y = groundAt(x, z) + GENERAL.eye;
+  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number): number {
+    // 7j: `feet`: up on a wall walk or a tower's floor (or on its ladder), where he stands.
+    const y = (feet ?? groundAt(x, z)) + GENERAL.eye;
     const moved = Math.hypot(x - this.prev.x, z - this.prev.z);
     this.prev = { x, z, y };
     camera.position.set(x, y, z);

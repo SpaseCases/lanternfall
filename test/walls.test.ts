@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, GATE, GRID, STEP_COST, STONE_GRADE, TICK_HZ } from '../src/sim/config.ts';
+import { BUILDINGS, GATE, GRID, STEP_COST, STONE_GRADE, TICK_HZ, WALK } from '../src/sim/config.ts';
 import { buildingAt, lineTiles, tileIndex } from '../src/sim/grid.ts';
 import { step } from '../src/sim/sim.ts';
 import { addRaider, createState, defaultTurn } from '../src/sim/state.ts';
@@ -372,8 +372,9 @@ test('a tower clips onto a wall: on a straight run and on a corner it takes the 
   ]);
   for (const [x, y] of [[MID + 4, MID], [MID + 8, MID], [MID + 3, MID + 13]] as const) assert.equal(at(s, x, y)?.kind, 'tower', `a tower at ${x},${y}`);
   assert.equal(s.buildings.filter((b) => b.kind === 'wall').length, walls - 3);
-  assert.equal(s.wood, wood - 3 * BUILDINGS.tower.wood);
-  assert.equal(s.stone, stone - 3 * BUILDINGS.tower.stone);
+  // 7j: towers among palisades are log towers: timber only.
+  assert.equal(s.wood, wood - 3 * WALK.woodTower.wood);
+  assert.equal(s.stone, stone);
   // Not on a house, or on a gate.
   step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }, { t: 'build', kind: 'gate', x: MID + 2, y: MID }]);
   const n = s.buildings.length;

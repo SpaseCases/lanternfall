@@ -8,6 +8,7 @@
 // Render-only and pure (no THREE, no DOM): townView, the build tool's ghost and the preview tool
 // all draw from it.
 
+import { towerKindAt } from '../sim/towerKind.ts';
 import { TILE } from '../sim/config.ts';
 import type { ModelName } from './city/buildings.ts';
 
@@ -258,18 +259,6 @@ export function wallPieces(tiles: RunTile[]): WallPiece[] {
  * (round 4). `ry`: a quarter turn when its walls meet it only on the diagonals, so it faces the run.
  */
 export function towerLook(at: (x: number, y: number) => { kind: string; grade: number } | undefined, x: number, y: number): { model: 'towerWall' | 'towerTimber' | 'towerLookout'; ry: number } {
-  let logs = 0;
-  let stones = 0;
-  let straight = 0;
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const n = at(x + dx, y + dy);
-      if (!n || (n.kind !== 'wall' && n.kind !== 'gate')) continue;
-      n.grade === 1 ? stones++ : logs++;
-      if (!dx || !dy) straight++;
-    }
-  }
-  const ry = logs + stones > 0 && straight === 0 ? Math.PI / 4 : 0;
-  return { model: logs + stones === 0 ? 'towerLookout' : stones === 0 ? 'towerTimber' : 'towerWall', ry };
+  const t = towerKindAt(at, x, y);
+  return { model: t.kind === 'lookout' ? 'towerLookout' : t.kind === 'log' ? 'towerTimber' : 'towerWall', ry: t.diagonal ? Math.PI / 4 : 0 };
 }

@@ -274,3 +274,13 @@ Owner's answers (question round, all the recommended ones): trackpad scrolling g
 - **A line drawn on a wall steps back** toward the squads (up to 8 m; gates count as open ground) until every man has open ground, so drawing on the wall lines them up just inside it, and the dots stay true.
 - **Under always daylight the fires keep the real clock:** the views show flames and glow by the sim's hour while the sky shows midday (the views had hidden them by day).
 - **The order input raycasts from each pointer event** instead of reading the build tool's once-a-frame point, so a fast drag (or a slow frame) never lays a line from a stale spot.
+
+## 2026-12-21 · 7j (Duet): standing on walls and towers
+Owner's answers: "Go with all five" (archers and the general only go up; a third more range and out of sword reach up top; stone walls get a walk with steps from inside, log walls only at their towers; empty towers still shoot; lookout and log tower 30 wood, stone tower 20 wood + 10 stone).
+- **Height is a flag and a floor, not a third axis.** A unit is `up` or not, and its floor comes from the tile it stands on (`deckAt`), so pathing up top is a small search over joined high tiles (`deckNext`), not a second flow field, and the ground's fields and costs don't change. A climb is a timer on the unit, so saves and the hash stay plain.
+- **Only finished stone walls and finished towers are high.** A palisade has no room to stand on (answer 3); a gate isn't high, so a walk is broken at a gate.
+- **Climbing only from the inside.** A wall's foot is the open tile on the keep's side; a tower alone can be climbed from any side, since it has no inside. M8's ladders and siege towers will be the outside's way up.
+- **A 0.35 m edge** lets a man up top stand just past his tile, so a diagonal run's corners join; past it he falls. The general settles 1 s after a climb, so walking on doesn't carry him straight back down.
+- **Up top is out of the ground's melee both ways:** raiders' swords don't reach him and his blade doesn't reach them; the crowd doesn't push across. Raiders can still break the wall or tower under him, and then he falls.
+- **Tower kind moved into the sim** (`towerKind.ts`), since it now sets both the floor's height and the cost; the render's `towerLook` reads the same function.
+- **Test towns don't change:** their towers shoot by themselves and nobody climbs, so `headless-raid` and `siege-check` keep their outcomes; height is checked by `test/walks.test.ts` and squad-check's J and I.

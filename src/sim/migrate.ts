@@ -32,6 +32,15 @@ const STEPS: Record<number, Step> = {
     }
     return s;
   },
+  /** 7j: everyone starts on the ground. */
+  14: (s) => {
+    for (const u of s.units as Obj[]) {
+      u.up = false;
+      u.climb = 0;
+      u.climbTo = -1;
+    }
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

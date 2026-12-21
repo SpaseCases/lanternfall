@@ -137,7 +137,7 @@ test('7d: a v13 save loads with plain squads', () => {
   const m = migrate(old);
   assert.equal(m.version, SIM_VERSION);
   assert.ok(m.squads.every((q) => q.cols === 0 && q.group === 0 && q.placed === false));
-  assert.equal(createState(1).version, 14);
+  assert.equal(createState(1).version, SIM_VERSION);
 });
 
 test('7d line behind a wall (the owner playtest): squads inside a ring face the wall, arrive together, stand on their dots, no dot on a wall; drawn on the wall, it steps back inside', () => {

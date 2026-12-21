@@ -3,8 +3,9 @@
 // The main building is the `keep` kind with its level in `grade` (like 7c's wall grades), so
 // pathing, raids, the stores and the loss rule work at every level.
 
-import { BUILDINGS, SEAT, SPOILS, TICK_HZ, type BuildableKind } from './config.ts';
+import { BUILDINGS, SEAT, SPOILS, TICK_HZ, WALK, type BuildableKind } from './config.ts';
 import { keepOf } from './grid.ts';
+import { towerKind } from './walks.ts';
 import { emit } from './state.ts';
 import { valleyOf } from './territory.ts';
 import type { Building, SimState } from './types.ts';
@@ -52,8 +53,10 @@ export function stoneLocked(s: SimState): boolean {
 }
 
 /** What a building costs to place now: its BUILDINGS row, but each outpost after the first costs more. */
-export function costOf(s: SimState, kind: BuildableKind): { wood: number; stone: number } {
+export function costOf(s: SimState, kind: BuildableKind, x?: number, y?: number): { wood: number; stone: number } {
   const def = BUILDINGS[kind];
+  // 7j: a fire lookout or a log tower is all timber; the stone tower (beside stone) keeps its row.
+  if (kind === 'tower' && x !== undefined && y !== undefined && towerKind(s, x, y) !== 'stone') return { ...WALK.woodTower };
   if (kind !== 'outpost' || !s.territory) return { wood: def.wood, stone: def.stone };
   // Outposts already held or being built beyond the home region (start outposts count: they hold land).
   const k = Math.max(0, regionsHeld(s) - 1);

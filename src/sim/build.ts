@@ -36,7 +36,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
   if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
-  const cost = costOf(s, kind);
+  const cost = costOf(s, kind, x, y);
   if (s.wood < cost.wood) return 'wood';
   if (s.stone < cost.stone) return 'stone';
   return null;
@@ -80,7 +80,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
       if (l) removeBuilding(s, l);
     }
   }
-  const cost = costOf(s, kind);
+  const cost = costOf(s, kind, x, y);
   s.wood -= cost.wood;
   s.stone -= cost.stone;
   const b = addBuilding(s, kind, x, y, false, turn);

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 14;
+export const SIM_VERSION = 15;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -417,6 +417,30 @@ export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house:
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
+
+/**
+ * 7j: standing up top. deck: the floor's height (m) by what stands on the tile (the models' own:
+ * the stone wall's walk, the fire lookout's catwalk, the log tower's platform, the stone tower's
+ * fighting floor). climbTower/climbWall: ticks up or down a tower's ladder or a stone wall's steps.
+ * rangeUp: an archer up top shoots this much further. fall: hp lost when the floor goes from under
+ * him. edge: how far off the floor (m) a man may stand (across the corner of a diagonal walk).
+ * woodTower: what a fire lookout or a log tower costs (the stone tower keeps the BUILDINGS row).
+ * perTower: archers' posts on a tower's floor (one on each tile of a wall walk).
+ */
+export const WALK = {
+  deck: { wall: 2.2, lookout: 5.4, log: 4.1, stone: 5.6 },
+  climbTower: Math.round(2 * TICK_HZ),
+  climbWall: Math.round(1 * TICK_HZ),
+  rangeUp: 4 / 3,
+  fall: 15,
+  edge: 0.35,
+  /** Ticks after a climb before the general's next one starts (so walking on doesn't carry him straight back down). */
+  settle: Math.round(1 * TICK_HZ),
+  /** Up top only the parapet stops an arrow: this high over the floor (m). */
+  parapet: 1.0,
+  woodTower: { wood: 30, stone: 0 },
+  perTower: 3,
+} as const;
 
 // ---- Raids ----
 /** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
