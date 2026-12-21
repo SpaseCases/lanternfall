@@ -122,7 +122,12 @@ export function weigh(c: Corner, rest: Rest, body: Body, basket: boolean): Weigh
     const a = rest.arm[s];
     const u = norm(sub(a.E, a.S)), f = norm(sub(a.W, a.E));
     const t = dot(sub(p, a.S), u);
-    if (t < 0.055) return two('spine_03', `clav_${s}`, smooth(0.09, 0.14, Math.abs(p[0]))).b === 'spine_03' && t < -0.02 ? one('spine_03') : two(`clav_${s}`, L('ua'), smooth(-0.045, 0.05, t));
+    // The sleeve's open end stays inside the chest whichever way the arm goes.
+    if (t < 0.075) {
+      const x = Math.abs(p[0]) / Math.abs(a.S[0]);
+      if (x < 0.62) return one('spine_03');
+      return two(x < 0.8 ? 'spine_03' : `clav_${s}`, L('ua'), smooth(-0.05, 0.05, t) * smooth(0.62, 0.98, x));
+    }
     const e = dot(sub(p, a.E), norm(add(u, f)));
     return two(L('ua'), L('fa'), smooth(-0.05, 0.05, e));
   }
@@ -239,6 +244,7 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
     if (standing) root = [c0[0] * 0.5, 0.908 + (c0[1] - 0.874) * 0.4 + 0.002 * Math.sin(u * w2), -0.04 - lean * 0.0012];
     if (id === 'interact') root = [0.01 * Math.sin(u * w2), 0.8 + 0.012 * Math.sin(u * w2 * 2), -0.2];
     if (id === 'chop' ) root = [c0[0] * 0.8, lerp(0.9, c0[1], CHOP_DROP[g.name]), lerp(-0.05, c0[2], 0.7)];
+    if (run) root[1] = 0.86 + (root[1] - 0.845) * (g.name === 'men' ? 0.55 : 0.38); // less of a bound than the clip's
     if (gaitClip && lean) root = [root[0], root[1], root[2] - lean * 0.0016];
     P.set('pelvis', root);
     const kid = (c: string, p: string): void => { P.set(c, add(P.get(p)!, dirM(R.get(p)!, sub(J[c]!, J[p]!)))); };
@@ -349,8 +355,8 @@ function ease(v: number[], loop: boolean, n: number): number[] {
 /** The foot in the air against the clip's: how high, how far past the step, how much it tips. */
 const SWING: Record<GroupName, Record<'walk' | 'run', { lift: number; reach: number; turn: number }>> = {
   men: { walk: { lift: 0.85, reach: 1, turn: 0.9 }, run: { lift: 0.62, reach: 0.45, turn: 0.75 } },
-  women: { walk: { lift: 0.6, reach: 0.5, turn: 0.7 }, run: { lift: 0.36, reach: 0.12, turn: 0.5 } },
-  elder: { walk: { lift: 0.55, reach: 0.4, turn: 0.65 }, run: { lift: 0.34, reach: 0.12, turn: 0.5 } },
+  women: { walk: { lift: 0.6, reach: 0.5, turn: 0.7 }, run: { lift: 0.24, reach: 0.05, turn: 0.35 } },
+  elder: { walk: { lift: 0.55, reach: 0.4, turn: 0.65 }, run: { lift: 0.24, reach: 0.05, turn: 0.35 } },
 };
 
 /** Sole points from the ankle: heel, ball, toe. */
@@ -495,7 +501,7 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
     const [, y, z] = CRATE.at, [w, h, d] = CRATE.size;
     for (const [k, s] of [['l', 1], ['r', -1]] as const) {
       // Flat hands on the sides, fingers under the bottom edge.
-      setArm(rest, q, k, [s * (w / 2 + 0.022), y - h / 2 + 0.045, z - d / 2 - 0.02], [-s * 0.05, -0.3, 1], [-s, 0.25, 0.1], [s * 0.75, -0.9, -0.35]);
+      setArm(rest, q, k, [s * (w / 2 + 0.02), y - h / 2 + 0.06, z - d / 2 + 0.035], [-s * 0.05, -0.34, 1], [-s, 0.25, 0.1], [s * 0.75, -0.9, -0.35]);
       close[k] = -0.12;
     }
   }
@@ -635,7 +641,6 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): Map<string
   const R = g.rows.length;
   const y0 = g.rows[0]!;
   const dirs = Array.from({ length: DIRS }, (_, d): [number, number] => [Math.sin((d / DIRS) * Math.PI * 2), Math.cos((d / DIRS) * Math.PI * 2)]);
-  const base = g.rows.map((y) => dirs.map((_, d) => body.skirt((d / DIRS) * Math.PI * 2, y)));
   // skirt() bends its angles a little: take the radius along each direction instead.
   const rad0 = g.rows.map((y) => dirs.map(([sx, sz]) => {
     let best = 0;
@@ -647,10 +652,9 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): Map<string
     }
     return best;
   }));
-  void base;
   const restAt = (r: number, d: number): V3 => [dirs[d]![0] * rad0[r]![d]!, g.rows[r]!, dirs[d]![1] * rad0[r]![d]! - 0.022];
   const n = poses.length;
-  interface Fr { o: V3; u: V3; side: V3; fwd: V3; k: number; need: number[][]; top: V3[] }
+  interface Fr { o: V3; u: V3; side: V3; fwd: V3; k: number; need: number[][]; top: V3[]; base: number[][] }
   const M = 0.016;
   const frames: Fr[] = poses.map((q) => {
     const Rp = q.R.get('pelvis')!;
@@ -674,7 +678,9 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): Map<string
       for (let i = 1; i <= 7; i++) push(mix3(kn, a, i / 7), lerp(0.068, 0.044, i / 7));
     }
     const depth = g.rows.map((y) => (y0 - y) * k);
-    const rho = rad0.map((r) => [...r]);
+    // Someone lying down: the cloth falls flat over the legs.
+    const base = rad0.map((r, i) => r.map((v, d) => v * (1 - (i ? 0.72 : 0) * lying * dirs[d]![1] ** 2)));
+    const rho = base.map((r) => [...r]);
     for (let it = 0; it < 30; it++)
       for (const b of balls) {
         let r = 0;
@@ -713,22 +719,23 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): Map<string
       for (let it = 0; it < 6; it++)
         for (let d = 0; d < DIRS; d++) {
           const a = rho[r]![(d + 1) % DIRS]!, b = rho[r]![(d + DIRS - 1) % DIRS]!;
-          rho[r]![d] = Math.max(rho[r]![d]!, ((2 * a * b) / (a + b)) * 0.78, 0.6 * Math.max(a, b));
+          const k = 1 - 0.75 * lying * dirs[d]![1] ** 2;
+          rho[r]![d] = Math.max(rho[r]![d]!, ((2 * a * b) / (a + b)) * 0.78 * k, 0.6 * Math.max(a, b) * k);
         }
     // Cloth doesn't tuck back in under a push: each row at least hangs from the one above.
-    for (let r = 2; r < R; r++) for (let d = 0; d < DIRS; d++) rho[r]![d] = Math.max(rho[r]![d]!, rho[r - 1]![d]! + (rad0[r]![d]! - rad0[r - 1]![d]!) * 0.6);
-    return { o, u, side, fwd, k, need: rho, top: dirs.map((_, d) => add(q.P.get('pelvis')!, dirM(Rp, sub(restAt(0, d), J.pelvis!)))) };
+    for (let r = 2; r < R; r++) for (let d = 0; d < DIRS; d++) rho[r]![d] = Math.max(rho[r]![d]!, rho[r - 1]![d]! + (rad0[r]![d]! - rad0[r - 1]![d]!) * 0.6 * (1 - lying));
+    return { o, u, side, fwd, k, need: rho, base, top: dirs.map((_, d) => add(q.P.get('pelvis')!, dirM(Rp, sub(restAt(0, d), J.pelvis!)))) };
   });
   // In time: pushed out at once, falling back over a few frames; the cloth's girth is shared, so
   // where legs push it front and back it draws in at the sides.
   const rho = frames.map((f) => f.need.map((r) => [...r]));
-  const fall = 0.16;
+  const fall = id === 'death' ? 0.3 : 0.16;
   for (let r = 1; r < R; r++)
     for (let d = 0; d < DIRS; d++) {
       let v = rad0[r]![d]!;
       for (let i = 0; i < n * (loop ? 3 : 1); i++) {
         const f = i % n;
-        v = Math.max(frames[f]!.need[r]![d]!, v + (rad0[r]![d]! - v) * fall);
+        v = Math.max(frames[f]!.need[r]![d]!, v + (frames[f]!.base[r]![d]! - v) * fall);
         rho[f]![r]![d] = v;
       }
       const e = ease(rho.map((x) => x[r]![d]!), loop, 2);
