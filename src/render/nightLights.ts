@@ -4,12 +4,14 @@
 // 12) follows the sources nearest the camera, fading in and out as they change hands, so the
 // shader never recompiles; torches flicker. Every other source gets a cheap pool of warm light
 // on the ground (one instanced, additive disc each), so a far street still reads as lit.
+// 7i: braziers are a third kind, bright with a long reach, and take the real lights first (PICK);
+// with more braziers in view than real lights, the rest get a wide ground pool and their glow.
 
 import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
 
-/** Which kind each source list is: lanterns burn steady, torches flicker. */
-export type LightKind = 'lantern' | 'torch';
+/** Which kind each source list is: lanterns burn steady, torches flicker; 7i braziers flicker and throw light far. */
+export type LightKind = 'lantern' | 'torch' | 'brazier';
 
 export interface NightLights {
   /** `lists` and `kinds` line up; `night` 0..1; `t` seconds (render clock). */
@@ -21,10 +23,12 @@ export interface NightLights {
 }
 
 const MAX = 12;
-const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33) };
-const POWER = { lantern: 9, torch: 13 };
-const RANGE = { lantern: 9, torch: 11 };
-const POOL_R = { lantern: 3.2, torch: 3.8 };
+const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33), brazier: new THREE.Color(0xff7a28) };
+const POWER = { lantern: 9, torch: 13, brazier: 60 };
+const RANGE = { lantern: 9, torch: 11, brazier: 26 };
+const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15 };
+/** 7i: a brazier takes a real light first: its distance counts as this fraction of the true one when the pool picks. */
+const PICK = { lantern: 1, torch: 1, brazier: 0.25 };
 
 interface Slot {
   light: THREE.PointLight;
@@ -124,7 +128,7 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
           for (const p of list) {
             sphere.set(p, RANGE[kind]);
             if (!frustum.intersectsSphere(sphere)) continue;
-            cand.push({ p, kind, d: p.distanceToSquared(camPos), taken: false });
+            cand.push({ p, kind, d: p.distanceToSquared(camPos) * PICK[kind] ** 2, taken: false });
           }
         });
       }
@@ -171,12 +175,12 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
           L.intensity = 0;
           continue;
         }
-        const f = s.kind === 'torch' ? 1 + 0.22 * flick(t, s.seed) : 1 + 0.05 * flick(t * 0.6, s.seed);
+        const f = s.kind === 'lantern' ? 1 + 0.05 * flick(t * 0.6, s.seed) : 1 + (s.kind === 'brazier' ? 0.14 : 0.22) * flick(t, s.seed);
         L.color.copy(COLOR[s.kind]);
         L.distance = RANGE[s.kind];
         L.intensity = POWER[s.kind] * night * s.w * f;
         L.position.copy(s.at);
-        if (s.kind === 'torch') L.position.y += 0.05 * flick(t * 1.3, s.seed + 4);
+        if (s.kind !== 'lantern') L.position.y += 0.05 * flick(t * 1.3, s.seed + 4);
         if (L.intensity > 0.01) litNow++;
       }
       // Ground pools for every lit source a real light isn't on (fully), fading as one takes it.
@@ -192,7 +196,7 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
           const y = groundAt(c.p.x, c.p.z) + 0.06;
           m.makeScale(r, 1, r).setPosition(c.p.x, y, c.p.z);
           pools.setMatrixAt(n, m);
-          const f = c.kind === 'torch' ? 1 + 0.2 * flick(t, c.p.x * 0.7 + c.p.z) : 1;
+          const f = c.kind !== 'lantern' ? 1 + 0.2 * flick(t, c.p.x * 0.7 + c.p.z) : 1;
           col.copy(COLOR[c.kind]).multiplyScalar(0.32 * k * f);
           pools.setColorAt(n, col);
           n++;

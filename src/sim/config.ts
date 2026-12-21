@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 10;
+export const SIM_VERSION = 13;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -66,6 +66,77 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
   barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
+  /** 7i: a lamp post: lights the ground round it at night (LIGHT). Villagers put them up too. */
+  lamp: { size: 1, hp: 60, wood: 4, stone: 0, workers: 0, build: 3 },
+};
+
+/**
+ * 7f: the main building (the `keep` kind) has a level in its `grade`: 0 camp, 1 hall, 2 manor,
+ * 3 keep (owner, 2026-12-16: "Start with something smaller ... maybe just a house or a camp").
+ * It is raised in place: the next level's cost is paid, the builders put it up, and the old level
+ * stands and works till it's done. A new town starts as a camp; the scripted test towns as a keep.
+ * Its level caps the regions you may hold and unlocks buildings. Numbers are 7f's recommended
+ * answers, all approved by the owner (2026-12-20); towers unlock at the camp so a palisade and one
+ * tower can hold the first autumn raid.
+ */
+export const SEAT = {
+  names: ['camp', 'hall', 'manor', 'keep'] as const,
+  hp: [300, 500, 750, 1000] as const,
+  /** Regions you may hold (claimed or being claimed) at each level. */
+  regions: [1, 3, 7, Infinity] as const,
+  /** What raising to each level costs (index = the new level; 0 is never raised to); build in builder-seconds. */
+  raise: [
+    { wood: 0, stone: 0, gold: 0, build: 0 },
+    { wood: 80, stone: 40, gold: 0, build: 120 },
+    { wood: 200, stone: 150, gold: 0, build: 300 },
+    { wood: 400, stone: 400, gold: 50, build: 900 },
+  ] as const,
+  /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
+  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  stoneWall: 1,
+  /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
+  outpostRise: 0.5,
+};
+
+/**
+ * 7i: light and night sight (owner, 2026-12-20: "Go with all four"). Radii are in tiles round the
+ * light's centre. At night towers and archers hit a raider only within `darkRange` metres, unless
+ * it stands on lit ground or carries a torch. A torch on a wall costs `wallTorch` wood; lamp
+ * posts and wall torches burn `burnPer` of them a firewood a night (paid at dusk from the stores;
+ * a night it can't be paid they stay dark). Villagers put up a lamp post for every `perHouses`
+ * houses and every `perRoad` road tiles in your land, beside a house or a road.
+ * Braziers (owner, 2026-12-21: "tower braziers that you can place that merge with the wall or go
+ * on the current towers that emit a lot of lite"): on a wall or a tower, `brazier` wood and stone,
+ * lighting `radius.brazier` tiles (about a tower's day reach); each burns like `brazierBurn` lights.
+ */
+export const LIGHT = {
+  radius: { torch: 4, lamp: 5, house: 2, seat: 6, brazier: 10 },
+  /** A raider's own torch lights this many metres round him. */
+  raiderTorch: 4,
+  darkRange: 8,
+  wallTorch: 1,
+  brazier: { wood: 6, stone: 4 },
+  /** A brazier burns as much firewood as this many lamps or torches (so two burn a firewood a night). */
+  brazierBurn: 5,
+  burnPer: 10,
+  perHouses: 4,
+  perRoad: 12,
+  /** How often (ticks) villagers look for a spot for the next lamp post. */
+  planEvery: 300,
+};
+
+/**
+ * 7f: spoils (owner: "make spoils of battle from camps and such be a thing"). A cleared bandit
+ * camp pays gold and food, more the farther out it lies (by its ring from the home region); a
+ * beaten raid pays gold for each raider and a weapon for every fifth.
+ */
+export const SPOILS = {
+  campGold: [30, 80] as const,
+  campFood: [40, 100] as const,
+  /** Rings out from the home region at which a camp pays the most. */
+  farRing: 4,
+  raidGold: 3,
+  raidWeaponEvery: 5,
 };
 
 /**
@@ -88,7 +159,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -135,6 +206,19 @@ export const LAND = {
   mtnTop: 150,
   ridgeEdge: 6,
   steep: 0.6,
+  /** 7e (owner: "small hills ... shifting levels"): rolling ground up to `hillAmp` m, terraced into ledges `hillStep` m apart whose banks take `hillBank` of each step; none within `hillFrom` tiles of the keep (the vale stays gentle), full strength from `hillFull`. */
+  hillAmp: 14,
+  hillStep: 1.6,
+  hillBank: 0.3,
+  hillFrom: 34,
+  hillFull: 100,
+  /** 7e (owner: "some slight change in elevation near the keep just for appearance"): soft rises up to `nearAmp` m in the vale, gentle enough that no tile turns steep, gone at the yard. */
+  nearAmp: 1.6,
+  /** 7e: creeks per valley, springs at least `creekGap` tiles apart, at least `creekMin` tiles long, their beds cut at most `creekCut` m into the ground. */
+  creeks: [2, 4] as const,
+  creekGap: 70,
+  creekMin: 30,
+  creekCut: 1.6,
   riverDist: [62, 100] as const,
   riverTilt: 26,
   riverBow: 36,
@@ -154,9 +238,12 @@ export const LAND = {
   blur: 4,
   outcropR: 10,
   defend: 0.35,
-  /** The start land (keep's region and the pair) must hold at least this much wood (sum of woods) and this many stone tiles. */
+  /** The start pair is picked for at least this much wood (sum of woods) and this many stone tiles over it and the keep's region (it stays camp-free: the first claims). */
   startWood: 900,
   startStone: 40,
+  /** 7f: the home region alone (all you hold at the start) must hold this much wood (sum of woods; about 2,000 wood in trees on the poorest of 40 seeds) and this much stone in its outcrops (NODES.homeStone; 2,520 on every seed). */
+  homeWood: 900,
+  homeStone: 1200,
 };
 
 /** Bandit camps: bandits per camp (inner ring, outer ring); they guard within `leash` tiles and go for the general within `aggro`; nothing is built within `keepOut` of a held camp; no trees or rocks within `clearing` of a camp's heart. */
@@ -326,21 +413,29 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
 
 // ---- Raids ----
+/** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
+export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
+export const FIRST_RAID_SIZE = 5;
+/** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching, half a day. */
+export const RAID_APPROACH = 60;
+
 /**
  * The raid schedule: raid i arrives on `day` (0 = the first day) at `hour`.
- * The first two are the playtest's day raid and night raid; after that one
- * comes every day, alternating day and night, a little bigger each time.
+ * 7f: a small day raid in the first autumn; after that the old schedule, moved
+ * on to follow it: a night raid the next day, then one every day, alternating
+ * day and night, a little bigger each time.
  */
 export function raidPlan(i: number): { day: number; hour: number; size: number } {
-  if (i === 0) return { day: 1, hour: 11, size: 8 };
-  if (i === 1) return { day: 2, hour: 22, size: 10 };
-  return { day: 1 + i, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
+  const later = FIRST_RAID_DAY - 1;
+  if (i === 0) return { day: FIRST_RAID_DAY, hour: 11, size: FIRST_RAID_SIZE };
+  if (i === 1) return { day: 2 + later, hour: 22, size: 10 };
+  return { day: 1 + i + later, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
 }
 
 /** The test ram (M2; M8 adds the real siege engines): slow, tough, and it only hits gates. */

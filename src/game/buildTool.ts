@@ -9,20 +9,21 @@
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
 import * as THREE from 'three';
-import { BUILDINGS, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
+import { gateGround } from '../sim/territory.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
-import { HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
+import { BRAZIER_LIFT, HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { buildGeometry } from '../render/props.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'road' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'outpost', 'barracks', 'road', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -40,6 +41,9 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   tower: { code: 'KeyT', label: 'T' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
+  lamp: { code: 'KeyL', label: 'L' },
+  torch: { code: 'KeyK', label: 'K' },
+  brazier: { code: 'KeyJ', label: 'J' },
   road: { code: 'KeyR', label: 'R' },
   demolish: { code: 'KeyX', label: 'X' },
 };
@@ -53,7 +57,7 @@ export function toolForKey(code: string): Tool | null {
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road']);
 /** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'demolish', 'gate', 'tower', 'lamp', 'torch', 'brazier']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -143,6 +147,14 @@ export class BuildTool {
       }
       const [x, y] = this.anchor(this.hover);
       if (this.tool === 'demolish') this.queue({ t: 'demolish', x: this.hover[0], y: this.hover[1] });
+      else if (this.tool === 'torch') {
+        const b = buildingAt(this.getState(), this.hover[0], this.hover[1]);
+        this.queue({ t: 'torch', x: this.hover[0], y: this.hover[1], on: !(b?.kind === 'wall' && b.torch) });
+      }
+      else if (this.tool === 'brazier') {
+        const b = buildingAt(this.getState(), this.hover[0], this.hover[1]);
+        this.queue({ t: 'brazier', x: this.hover[0], y: this.hover[1], on: !b?.brazier });
+      }
       else if (this.tool === 'gate' && this.timberGateAt(this.hover)) this.queue({ t: 'upgrade', x: this.hover[0], y: this.hover[1] });
       else this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, turn: this.turn });
     });
@@ -247,6 +259,37 @@ export class BuildTool {
       this.placeBox(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
       return;
     }
+    if (this.tool === 'torch') {
+      // 7i: a torch goes on a wall; on one that has a torch, the click takes it off.
+      const b = buildingAt(s, this.hover[0], this.hover[1]);
+      if (!b || b.kind !== 'wall') {
+        this.problem = 'A torch goes on a wall';
+        this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
+        return;
+      }
+      const short = !b.torch && s.wood < LIGHT.wallTorch;
+      this.problem = b.torch ? 'Click to take the torch off' : short ? 'Not enough wood' : null;
+      this.placeModel('wallTorch', b.x, b.y, 1, 0, b.torch || short ? BAD : OK);
+      return;
+    }
+    if (this.tool === 'brazier') {
+      // 7i: a brazier goes on a wall (a stone pillar through it) or on a tower's top; on one that has a brazier, the click takes it off.
+      const b = buildingAt(s, this.hover[0], this.hover[1]);
+      if (!b || (b.kind !== 'wall' && b.kind !== 'tower')) {
+        this.problem = 'A brazier goes on a wall or a tower';
+        this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
+        return;
+      }
+      const short = !b.brazier && (s.wood < LIGHT.brazier.wood || s.stone < LIGHT.brazier.stone);
+      this.problem = b.brazier ? 'Click to take the brazier off' : short ? 'Not enough wood or stone' : null;
+      const colour = b.brazier || short ? BAD : OK;
+      if (b.kind === 'wall') this.placeModel('brazierWall', b.x, b.y, 1, 0, colour);
+      else {
+        const look = towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), b.x, b.y);
+        this.placeModel('brazierTop', b.x, b.y, 1, 0, colour, 0, BRAZIER_LIFT[look.model] ?? 6);
+      }
+      return;
+    }
     const kind = this.tool as BuildableKind;
     // The gate tool on a timber gate: build it up into a stone gatehouse.
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
@@ -295,7 +338,7 @@ export class BuildTool {
       // Each wall the road crosses becomes a timber gate, paid for in wood.
       let wood = s.wood;
       let short = false;
-      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1])) {
+      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1], (x, y) => gateGround(s, x, y))) {
         const ok = wood >= BUILDINGS.gate.wood;
         if (ok) wood -= BUILDINGS.gate.wood;
         else short = true;
@@ -359,11 +402,11 @@ export class BuildTool {
   }
 
   /** The see-through model ghost of one building, turned by `turn` quarter turns. */
-  private placeModel(name: ModelName, x: number, y: number, size: number, turn: number, color: THREE.Color, ry = 0): void {
+  private placeModel(name: ModelName, x: number, y: number, size: number, turn: number, color: THREE.Color, ry = 0, lift = 0): void {
     const w = size * TILE;
     this.modelGhost.geometry = this.geo(name);
     this.modelGhost.rotation.y = (turn * Math.PI) / 2 + ry;
-    this.modelGhost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02, y * TILE + w / 2);
+    this.modelGhost.position.set(x * TILE + w / 2, footingSpan(x * TILE, y * TILE, w)[0] + 0.02 + lift, y * TILE + w / 2);
     this.modelMat.color.copy(color);
     this.modelGhost.visible = true;
   }

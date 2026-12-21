@@ -14,7 +14,6 @@ import { buildable } from '../src/sim/landgen.ts';
 import { clearTrees, depositAt, fell, plantTree, treePos, treeStands, treesOn } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
-import { startRegions } from '../src/sim/territory.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 
@@ -25,7 +24,7 @@ function run(s: SimState, ticks: number): void {
 /** A forest region beside the start land, claimed for the test (as an outpost would). */
 function claimForest(s: SimState): number {
   const v = valleyFor(s.seed);
-  const start = startRegions(v);
+  const start = [0, ...v.start]; // 7f: the land's start pair, claimed or not
   const near = new Set(start.flatMap((r) => v.regions[r]!.neighbours));
   const r = v.regions.find((g) => g.kind === 'forest' && (s.regions[g.id]!.claimed || near.has(g.id)) && s.regions[g.id]!.camp !== 'held');
   assert.ok(r, `seed ${s.seed}: no forest region beside the start land`);

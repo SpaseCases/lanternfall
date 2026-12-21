@@ -12,10 +12,13 @@
 // revealed once it is claimed, borders claimed land, or the general or a squad banner stands in
 // it, and stays revealed. Mountain cores belong to no region (NO_REGION).
 
-import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER, TILE, type BuildableKind } from './config.ts';
+import { BUILDINGS, CAMP, CROWD, DT, GRID, LAND, RAIDER, SEAT, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
-import { CORE, STEEP, WATER, walkable } from './landgen.ts';
-import { addRaider, emit } from './state.ts';
+import { CORE, CREEK, STEEP, WATER, walkable } from './landgen.ts';
+import { addBuilding, addRaider, emit } from './state.ts';
+import { clearUnder as clearUnderNodes } from './nodes.ts';
+import { campSpoils, regionCap, regionsHeld } from './seat.ts';
+import { addToStores } from './stores.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
 
@@ -34,8 +37,10 @@ export function claimedAt(s: SimState, x: number, y: number): boolean {
 }
 
 /** The start land: the keep's region (0) and the land's start pair. */
-export function startRegions(v: Valley): number[] {
-  return [0, v.start[0], v.start[1]];
+export function startRegions(_v: Valley): number[] {
+  // 7f: you start with the home region alone (the camp holds one); the land's start pair stays
+  // camp-free, so it makes the first, easy claims.
+  return [0];
 }
 
 /** Fresh region records for a new town: the start land claimed (its outposts come in state.ts), camps held, the start land and its neighbours revealed. */
@@ -105,12 +110,20 @@ export function claimProblem(s: SimState, r: number): 'claimed' | 'pending' | 'c
   return null;
 }
 
-export type LandProblem = 'water' | 'mountain' | 'steep' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | null;
+export type LandProblem = 'water' | 'mountain' | 'steep' | 'creek' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'nearCamp' | 'cap' | null;
 
-/** 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep slope), or null. */
-export function groundProblem(v: Valley, t: number): 'water' | 'mountain' | 'steep' | null {
+/**
+ * 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep
+ * slope), or null. 7e: a creek takes walls only (owner: "you can build walls over them but nothing else").
+ */
+export function groundProblem(v: Valley, t: number, kind?: BuildableKind): 'water' | 'mountain' | 'steep' | 'creek' | null {
   const f = v.flags[t]!;
-  return f & CORE ? 'mountain' : f & WATER ? 'water' : f & STEEP ? 'steep' : null;
+  return f & CORE ? 'mountain' : f & WATER ? 'water' : f & STEEP ? 'steep' : f & CREEK && kind !== 'wall' ? 'creek' : null;
+}
+
+/** 7e: may a road turn the wall at (x, y) into a gate (not on a creek)? */
+export function gateGround(s: SimState, x: number, y: number): boolean {
+  return !s.territory || groundProblem(valleyOf(s), tileIndex(x, y), 'gate') === null;
 }
 
 /** Territory rules for placing `kind` with its corner at (x, y) (in the grid; other checks are build.ts's). */
@@ -120,7 +133,7 @@ export function landProblem(s: SimState, kind: BuildableKind, x: number, y: numb
   const v = valleyOf(s);
   for (let dy = 0; dy < size; dy++) {
     for (let dx = 0; dx < size; dx++) {
-      const g = groundProblem(v, tileIndex(x + dx, y + dy));
+      const g = groundProblem(v, tileIndex(x + dx, y + dy), kind);
       if (g) return g;
     }
   }
@@ -134,6 +147,8 @@ export function landProblem(s: SimState, kind: BuildableKind, x: number, y: numb
   if (kind === 'outpost') {
     const p = claimProblem(s, r0);
     if (p) return p;
+    // 7f: the main building's level caps the regions you hold.
+    if (regionsHeld(s) >= regionCap(s)) return 'cap';
   }
   // Nobody builds in a held camp's yard.
   for (const reg of v.regions) {
@@ -147,6 +162,7 @@ export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
   water: 'Nothing can be built on the river or its fords.',
   mountain: 'Nothing can be built on the mountain.',
   steep: 'The ground is too steep to build on.',
+  creek: 'Only walls can be built across a creek.',
   unclaimed: 'That land is not yours yet: build an outpost to claim the region first.',
   straddle: 'An outpost has to stand inside one region.',
   claimed: 'This region is already yours.',
@@ -154,6 +170,7 @@ export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
   camp: 'Bandits hold this region: clear their camp first.',
   far: 'You can only claim a region next to your land.',
   nearCamp: 'Too close to the bandit camp.',
+  cap: 'Your main building can hold no more regions: raise it a level to hold more.',
 };
 
 /** A building is placed: an outpost marks its region as being claimed. */
@@ -215,9 +232,34 @@ export function startOutpostSpot(v: Valley, r: number): [number, number] {
   return best;
 }
 
-/** Bandits in a camp: the smaller band next to the start land, the bigger one further out. */
+/**
+ * 7f: for tests and tools that want 6c's start (the home region plus the land's start pair, each
+ * with a finished outpost) and a main building raised to `level` (default the keep).
+ */
+export function claimStartPair(s: SimState, level = 3): void {
+  const v = valleyOf(s);
+  const k = s.buildings.find((b) => b.kind === 'keep');
+  if (k) {
+    k.grade = level;
+    k.work = 0;
+    k.hp = k.pathHp = SEAT.hp[level]!;
+  }
+  for (const r of v.start) {
+    const st = s.regions[r]!;
+    if (st.claimed) continue;
+    const [x, y] = startOutpostSpot(v, r);
+    const b = addBuilding(s, 'outpost', x, y, true);
+    clearUnderNodes(s, b);
+    st.outpost = b.id;
+    st.claimed = true;
+    revealAround(v, s.regions, r);
+  }
+  s.territoryRev++;
+}
+
+/** Bandits in a camp: the smaller band next to the land's start pair (or home), the bigger one further out. */
 export function campBandits(v: Valley, r: number): number {
-  const start = startRegions(v);
+  const start = [0, v.start[0], v.start[1]];
   return CAMP.bandits[v.regions[r]!.neighbours.some((n) => start.includes(n)) ? 0 : 1];
 }
 
@@ -255,7 +297,11 @@ export function checkCamps(s: SimState): void {
     if (s.units.some((u) => u.camp === r && u.hp > 0)) continue;
     st.camp = 'cleared';
     s.territoryRev++;
-    emit(s, 'campCleared', `The bandit camp in ${valleyOf(s).regions[r]!.name} is cleared: an outpost can claim it.`);
+    // 7f: the camp's spoils.
+    const sp = campSpoils(s, r);
+    const gold = addToStores(s, 'gold', sp.gold);
+    const food = addToStores(s, 'food', sp.food);
+    emit(s, 'campCleared', `The bandit camp in ${valleyOf(s).regions[r]!.name} is cleared: an outpost can claim it. Spoils: ${gold} gold, ${food} food.`);
   }
 }
 
@@ -320,6 +366,10 @@ export function townChecks(s: SimState): string[] {
       else if (regionAt(s, b.x, b.y) !== r) out.push(`start region ${r}'s outpost stands outside it`);
     }
   }
+  // 7f: the home region's own stone (its outcrops) is enough to raise the main building to the keep.
+  let homeStone = 0;
+  for (const nd of s.nodes) if (nd.kind === 'stone' && v.regionOf[nd.t] === 0) homeStone += nd.left;
+  if (homeStone < LAND.homeStone) out.push(`home region has ${homeStone} stone (want ≥ ${LAND.homeStone})`);
   const near = new Set(start.flatMap((r) => [r, ...v.regions[r]!.neighbours]));
   for (let r = 0; r < s.regions.length; r++) if (s.regions[r]!.revealed !== near.has(r)) out.push(`region ${r} revealed ${s.regions[r]!.revealed}, want ${near.has(r)}`);
   // The first claim needs no fight: some camp-free unclaimed region beside the start land with room for an outpost.
@@ -327,11 +377,12 @@ export function townChecks(s: SimState): string[] {
     for (let y = 0; y < GRID - 1; y++) {
       for (let x = 0; x < GRID - 1; x++) {
         if (v.regionOf[tileIndex(x, y)] !== r || s.grid[tileIndex(x, y)] || s.grid[tileIndex(x + 1, y)] || s.grid[tileIndex(x, y + 1)] || s.grid[tileIndex(x + 1, y + 1)]) continue;
-        if (landProblem(s, 'outpost', x, y) === null) return true;
+        const lp = landProblem(s, 'outpost', x, y);
+        if (lp === null || lp === 'cap') return true; // 7f: room for it once the main building is raised
       }
     }
     return false;
   };
-  if (!v.regions.some((r) => !s.regions[r.id]!.claimed && s.regions[r.id]!.camp === 'none' && claimProblem(s, r.id) === null && spot(r.id))) out.push('no camp-free region beside the start land with room for an outpost');
+  if (!v.regions.some((r) => !s.regions[r.id]!.claimed && s.regions[r.id]!.camp === 'none' && claimProblem(s, r.id) === null && spot(r.id))) out.push('no camp-free region beside the home region with room for an outpost');
   return out;
 }

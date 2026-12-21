@@ -11,11 +11,19 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; same rule). */
-export const OLDEST = 10;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule). */
+export const OLDEST = 12;
 
-/** STEPS[v] turns a version-v state into version v + 1 (none yet past OLDEST). */
-const STEPS: Record<number, Step> = {};
+/** STEPS[v] turns a version-v state into version v + 1. */
+const STEPS: Record<number, Step> = {
+  /** 7i: wall torches and braziers, and the lights' paid-for flag. */
+  12: (s) => {
+    for (const b of s.buildings as Obj[]) b.torch = b.brazier = false;
+    s.lightRev = 0;
+    s.lightsOut = false;
+    return s;
+  },
+};
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */
 export class OldSaveError extends Error {}

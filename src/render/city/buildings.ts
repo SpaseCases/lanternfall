@@ -960,16 +960,57 @@ function site(n: number): Model {
   return { parts: p };
 }
 
-/** The ground marks of a stone or ore deposit tile (townView scales the rocks by what's left). */
+/** A deposit tile (townView scales it by what's left). 7e: told apart by shape, not only colour, so
+ *  each reads from the overhead camera. Stone: pale boulders with flat cut faces and a split slab.
+ *  Iron ore: dark jagged spires with rust-red veins and stains, and a few bright glints. */
 function depositRocks(ore: boolean): Model {
   const r = rng(ore ? 71 : 72);
   const p: Part[] = [];
-  const base = ore ? 0x7b5d4e : C.ROCK;
-  for (let i = 0; i < 4; i++) {
-    const w = 0.5 + r() * 0.55;
-    p.push(blob(-0.6 + r() * 1.2, -0.05, -0.6 + r() * 1.2, w, 0.3 + r() * 0.45, w * (0.7 + r() * 0.4), shade(base, 0.85 + r() * 0.3), 1));
+  if (!ore) {
+    const pale = 0xb9b5aa;
+    // A big squared block with a cut top, a split slab leaning on it, then rounded pale boulders.
+    p.push(box(0.1, 0, -0.05, 1.0, 0.85, 0.8, shade(pale, 0.92), 0.35), box(0.1, 0.85, -0.05, 0.92, 0.05, 0.72, C.CUT, 0.35));
+    p.push(box(0.12, 0.6, -0.08, 0.5, 0.3, 0.45, shade(pale, 1.02), 0.6), box(0.12, 0.9, -0.08, 0.44, 0.04, 0.4, shade(C.CUT, 1.05), 0.6));
+    p.push(box(-0.55, 0, 0.45, 0.62, 0.48, 0.5, shade(pale, 0.97), -0.5), box(-0.55, 0.48, 0.45, 0.56, 0.04, 0.44, C.CUT, -0.5));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + r() * 0.8;
+      const d = 0.55 + r() * 0.25;
+      const w = 0.32 + r() * 0.25;
+      p.push(blob(Math.cos(a) * d, -0.04, Math.sin(a) * d, w, 0.28 + r() * 0.25, w * (0.8 + r() * 0.3), shade(pale, 0.85 + r() * 0.2), 1));
+    }
+    // Chips and a few cut blocks lying about.
+    for (let i = 0; i < 6; i++) p.push(box(-0.85 + r() * 1.7, 0, -0.85 + r() * 1.7, 0.12 + r() * 0.1, 0.08 + r() * 0.06, 0.1 + r() * 0.1, shade(C.CUT, 0.9 + r() * 0.2), r() * 3));
+    return { parts: p };
   }
-  if (ore) for (let i = 0; i < 5; i++) p.push(blob(-0.6 + r() * 1.2, 0.05 + r() * 0.2, -0.6 + r() * 1.2, 0.16, 0.12, 0.16, shade(0xa4542e, 0.85 + r() * 0.3)));
+  const dark = 0x3f3a3b;
+  const rust = 0xb2471f;
+  // A dark base mound, then four or five jagged spires leaning from it.
+  p.push(blob(0, -0.1, 0, 1.45, 0.45, 1.3, shade(dark, 1.05), 1));
+  const spires: [number, number, number, number][] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r() * 0.7;
+    const d = i === 0 ? 0 : 0.35 + r() * 0.3;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const rad = i === 0 ? 0.42 : 0.24 + r() * 0.12;
+    const h = i === 0 ? 1.9 : 0.9 + r() * 0.7;
+    spires.push([x, z, rad, h]);
+    p.push(cone(x, 0, z, rad, h, shade(dark, 0.85 + r() * 0.25), 5, r() * 3));
+  }
+  // Rust veins up the spires' sides and rust stains on the ground round them (read from above).
+  for (const [x, z, rad, h] of spires) {
+    for (let k = 0; k < 2; k++) {
+      const a = r() * Math.PI * 2;
+      p.push(cone(x + Math.cos(a) * rad * 0.62, 0, z + Math.sin(a) * rad * 0.62, rad * 0.42, h * (0.55 + r() * 0.2), shade(rust, 0.85 + r() * 0.3), 4, a));
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 0.6 + r() * 0.3;
+    p.push(blob(Math.cos(a) * d, -0.02, Math.sin(a) * d, 0.35 + r() * 0.2, 0.07, 0.28 + r() * 0.15, shade(rust, 0.8 + r() * 0.25)));
+  }
+  // Glints: small bright crystals near the tips.
+  for (const [x, z, rad, h] of spires.slice(0, 4)) p.push(box(x + rad * 0.2, h * 0.55, z + rad * 0.25, 0.09, 0.12, 0.09, 0xe9dcae, r() * 3));
   return { parts: p };
 }
 
@@ -1088,8 +1129,285 @@ function barracks(): Model {
   return { parts: p, lights: [[0.8, 1.65, -0.05]] };
 }
 
+
+// ---------- 7f: the main building's first three levels (the keep is the fourth) ----------
+// Each fills the keep's 3 × 3 footprint (±3 m), door or open side toward +z.
+
+const CANVAS = 0xd9ccb0;
+const CANVAS_D = 0xb9aa8a;
+
+/** A ridge tent: canvas over a ridge pole on two uprights, its door flap at the +x end. */
+function ridgeTent(x: number, z: number, len: number, wid: number, h: number, ry: number, c: number): Part[] {
+  const q: Part[] = [
+    roof(0, 0, 0, len, h, wid, c),
+    roof(0, h - 0.18, 0, len + 0.06, 0.2, 0.3, shade(c, 0.86)), // the ridge seam
+    cyl(len / 2 + 0.02, 0, 0, 0.035, h + 0.25, C.TIMBER, 4),
+    cyl(-len / 2 - 0.02, 0, 0, 0.035, h + 0.25, C.TIMBER, 4),
+    roof(len / 2 + 0.01, 0, 0, 0.03, h * 0.7, wid * 0.42, C.WINDOW), // the open door
+    box(len / 2 + 0.06, 0, wid * 0.16, 0.04, h * 0.62, 0.26, shade(c, 0.92), 0.5), // a flap tied back
+  ];
+  // Guy ropes and pegs at the corners.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) q.push(box(sx * (len / 2 + 0.25), 0, sz * (wid / 2 + 0.35), 0.06, 0.18, 0.06, C.LOG));
+  return at(q, x, z, ry);
+}
+
+/** The banner pole: the town's colours on a crossbar, a gilt finial. */
+function bannerPole(x: number, z: number, h: number): Part[] {
+  return [
+    box(x, 0, z, 0.5, 0.18, 0.5, C.STONE_D),
+    cyl(x, 0.18, z, 0.07, h, C.TIMBER, 6),
+    box(x + 0.42, h - 0.12, z, 0.9, 0.06, 0.06, C.TIMBER),
+    box(x + 0.42, h - 1.35, z, 0.78, 1.2, 0.04, C.BANNER),
+    box(x + 0.42, h - 0.82, z + 0.03, 0.3, 0.3, 0.02, C.GOLD),
+    cone(x, h + 0.18, z, 0.1, 0.28, C.GOLD, 5),
+  ];
+}
+
+/** Level 0: the camp. Canvas tents and a pavilion round a fire pit and the banner pole, stores under a lean-to. */
+function seatCamp(): Model {
+  const r = rng(91);
+  const p: Part[] = [cyl(0, 0, 0, 2.95, 0.03, shade(C.SOIL, 0.9), 14), cyl(0, 0.02, 0.4, 1.4, 0.02, shade(C.SOIL, 0.75), 10)];
+  // The pavilion at the back: a round tent with a scalloped valance and a pennant.
+  p.push(cyl(0, 0, -1.55, 1.15, 1.25, CANVAS, 10), cone(0, 1.25, -1.55, 1.3, 1.25, CANVAS, 10), cyl(0, 1.2, -1.55, 1.32, 0.2, C.BANNER, 10));
+  p.push(box(0, 0, -0.42, 0.75, 1.05, 0.04, C.WINDOW), box(-0.42, 0, -0.38, 0.12, 1.1, 0.08, CANVAS_D, -0.4), box(0.42, 0, -0.38, 0.12, 1.1, 0.08, CANVAS_D, 0.4));
+  p.push(cyl(0, 2.4, -1.55, 0.03, 0.7, C.TIMBER, 4), box(0.2, 2.85, -1.55, 0.36, 0.16, 0.02, C.BANNER));
+  // Two ridge tents either side, doors toward the fire.
+  p.push(...ridgeTent(-2.0, 0.55, 1.7, 1.35, 1.25, Math.PI / 2 + 0.25, CANVAS), ...ridgeTent(2.0, 0.6, 1.6, 1.3, 1.2, Math.PI / 2 - 0.25, shade(CANVAS, 0.95)));
+  // The fire pit: a ring of stones, embers, a spit on two forks, logs to sit on.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    p.push(box(Math.cos(a) * 0.46, 0, 0.6 + Math.sin(a) * 0.46, 0.2, 0.15 + r() * 0.05, 0.18, shade(C.STONE_D, 0.9 + r() * 0.2), a));
+  }
+  p.push(cyl(0, 0.02, 0.6, 0.34, 0.05, 0x2a2420, 8), cone(0, 0.05, 0.6, 0.26, 0.46, 0xff8a2a, 5), cone(0.07, 0.05, 0.55, 0.15, 0.32, 0xffd060, 5));
+  for (const x of [-0.55, 0.55]) p.push(cyl(x, 0, 0.6, 0.03, 0.75, C.TIMBER, 4));
+  p.push(log(0, 0.72, 0.6, 0.025, 1.2, C.IRON, 0, 4));
+  p.push(log(0, 0.12, 1.55, 0.13, 1.3, C.LOG, 0.15), log(-1.05, 0.12, 1.25, 0.12, 0.9, C.LOG, -0.9));
+  // The banner pole, front left.
+  p.push(...bannerPole(-1.15, 2.1, 3.6));
+  // Stores under a lean-to, front right: crates, barrels, sacks, a woodpile.
+  p.push(box(1.75, 0, 2.05, 1.5, 0.04, 0.95, C.TIMBER_L));
+  for (const x of [1.05, 2.45]) p.push(cyl(x, 0, 2.45, 0.04, 1.25, C.TIMBER, 4));
+  p.push({ s: 'box', x: 1.75, y: 1.2 - 0.48, z: 2.05, w: 1.6, h: 0.05, d: 1.05, c: CANVAS_D, rx: -0.45 } as Part);
+  p.push(...crate(1.3, 1.85, 0.45, 0.2), ...crate(1.3, 1.85, 0.36, 0.5, 0.45), ...barrel(2.05, 1.8, 0.55), blob(2.35, 0.18, 2.25, 0.4, 0.36, 0.32, 0xb8a072), blob(1.85, 0.16, 2.35, 0.36, 0.32, 0.3, 0xa89062));
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) p.push(log(2.75, 0.1 + row * 0.18, -0.4 + i * 0.18 + (row % 2) * 0.09, 0.085, 0.8, shade(C.LOG, 0.9 + r() * 0.2), Math.PI / 2, 6));
+  // A hurdle fence round the back, gaps at the front.
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (1.05 + (i / 8) * 0.9);
+    const x = Math.cos(a) * 2.85;
+    const z = Math.sin(a) * 2.85;
+    p.push(box(x, 0, z, 0.9, 0.7, 0.06, shade(C.LOG, 0.95 + r() * 0.1), -a + Math.PI / 2));
+  }
+  p.push(...lanternPost(0.55, 2.6, 1.8));
+  return { parts: p, lights: [[0, 0.5, 0.6], [0.55, 1.55, 2.6]] };
+}
+
+/** Level 1: the hall. A long timber hall on a stone sill under a steep thatch, crossed gable horns, a porch. */
+function seatHall(): Model {
+  const r = rng(92);
+  const L = 5.0; // along x
+  const D = 3.0;
+  const SILL = 0.35;
+  const H = 2.05; // eaves
+  const p: Part[] = [box(0, 0, 0, L + 0.25, SILL, D + 0.25, C.STONE_D)];
+  for (const ry of [0, Math.PI]) p.push(...at(stones(r, -L / 2, L / 2, 0.03, SILL - 0.08, (D + 0.25) / 2, C.STONE, 7), 0, 0, ry));
+  // Plank walls between posts.
+  p.push(box(0, SILL, 0, L, H - SILL, D, C.TIMBER_L));
+  const posts = 7;
+  for (let i = 0; i < posts; i++) {
+    const x = -L / 2 + 0.08 + (i * (L - 0.16)) / (posts - 1);
+    for (const sz of [-1, 1]) p.push(box(x, SILL, sz * (D / 2 + 0.03), 0.2, H - SILL, 0.12, C.TIMBER));
+  }
+  for (const sx of [-1, 1]) for (const z of [-D / 2 + 0.08, 0, D / 2 - 0.08]) p.push(box(sx * (L / 2 + 0.03), SILL, z, 0.12, H - SILL, 0.2, C.TIMBER));
+  // Planks: thin dark seams on the long faces.
+  for (let i = 0; i < 24; i++) {
+    const x = -L / 2 + 0.2 + i * ((L - 0.4) / 23);
+    for (const sz of [-1, 1]) p.push(box(x, SILL + 0.05, sz * (D / 2 + 0.008), 0.02, H - SILL - 0.15, 0.01, shade(C.TIMBER, 0.8)));
+  }
+  p.push(box(0, H - 0.12, 0, L + 0.1, 0.14, D + 0.1, C.TIMBER)); // wall plate
+  // Steep thatch, ridge along x, in courses, with a capped ridge and smoke holes.
+  const RH = 2.3;
+  const RW = L + 0.7;
+  const RD = D + 1.3;
+  for (let k = 0; k < 3; k++) {
+    const f = k / 3;
+    p.push(roof(0, H - 0.05 + f * RH, 0, RW + 0.06 - k * 0.02, RH * (1 - f) + 0.1, RD * (1 - f) + 0.18, shade(C.THATCH, k % 2 ? 0.9 : 1.0 + r() * 0.04)));
+  }
+  p.push(roof(0, H + RH - 0.5, 0, RW + 0.12, 0.55, 0.95, C.THATCH_D), roof(0, H - 0.12, 0, RW + 0.1, 0.24, RD + 0.18, C.THATCH_D));
+  for (const x of [-1.2, 1.2]) p.push(box(x, H + RH - 0.06, 0, 0.5, 0.2, 0.5, 0x3a2e24));
+  // Gable ends: planked triangles with crossed horns over the verge.
+  for (const sx of [-1, 1]) {
+    const gx = sx * (RW / 2 + 0.03);
+    p.push(roof(gx, H - 0.05, 0, 0.04, RH * 0.82, RD * 0.82, C.TIMBER_L));
+    const top = H + RH;
+    for (const s of [-1, 1]) p.push({ s: 'box', x: gx, y: top - 0.55, z: s * 0.18, w: 0.1, h: 1.25, d: 0.1, c: C.TIMBER, rx: s * 0.62 } as Part);
+  }
+  // The porch: a little gabled roof on two posts over the double doors, steps up.
+  p.push(box(0, SILL, D / 2 + 0.02, 1.3, 1.55, 0.08, C.DOOR), box(0, SILL, D / 2 + 0.07, 0.04, 1.55, 0.02, shade(C.DOOR, 0.7)));
+  for (const y of [0.85, 1.55]) p.push(box(0, y, D / 2 + 0.08, 1.2, 0.05, 0.02, C.IRON));
+  for (const x of [-0.85, 0.85]) p.push(cyl(x, 0, D / 2 + 0.95, 0.09, 2.0, C.TIMBER, 6));
+  p.push(roof(0, 1.95, D / 2 + 0.55, 1.1, 0.85, 2.1, C.THATCH, Math.PI / 2), roof(0, 1.92, D / 2 + 0.55, 1.18, 0.25, 2.2, C.THATCH_D, Math.PI / 2));
+  p.push(box(0, 0, D / 2 + 0.45, 1.6, 0.18, 0.9, C.STONE_L), box(0, 0.18, D / 2 + 0.3, 1.6, 0.17, 0.6, shade(C.STONE_L, 0.95)));
+  // Small shuttered windows on the long front.
+  for (const x of [-1.7, 1.7]) p.push(box(x, 1.05, D / 2 + 0.05, 0.5, 0.42, 0.05, C.WINDOW), box(x - 0.33, 1.02, D / 2 + 0.07, 0.16, 0.48, 0.04, C.SHUTTER), box(x + 0.33, 1.02, D / 2 + 0.07, 0.16, 0.48, 0.04, C.SHUTTER));
+  // The banner pole, a woodpile at the end, barrels and lanterns by the porch.
+  p.push(...bannerPole(-2.55, 2.35, 4.1));
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) p.push(log(L / 2 + 0.3, 0.1 + row * 0.18, -1.0 + i * 0.18 + (row % 2) * 0.09, 0.085, 0.5, shade(C.LOG, 0.9 + r() * 0.2), 0, 6));
+  p.push(...barrel(1.55, 2.3, 0.6), ...barrel(1.95, 2.45, 0.5), ...crate(-1.55, 2.45, 0.42, 0.3));
+  p.push(...lanternPost(-1.05, 2.55, 1.9), ...lanternPost(1.05, 2.55, 1.9));
+  return { parts: p, lights: [[-1.05, 1.65, 2.55], [1.05, 1.65, 2.55]] };
+}
+
+/** Level 2: the manor. A stone ground floor with a jettied timber-framed upper storey, a tile roof, a stair tower. */
+function seatManor(): Model {
+  const r = rng(93);
+  const W = 4.6; // along x
+  const D = 3.4;
+  const G = 2.5; // stone ground floor
+  const U = 2.0; // timber upper storey
+  const T = C.TIMBER;
+  const PL = 0xe6d8b6;
+  const p: Part[] = [box(0, 0, 0, W + 0.3, 0.4, D + 0.3, C.STONE_D), box(0, 0.4, 0, W, G - 0.4, D, C.STONE), box(0, 0.4, 0, W + 0.04, 0.3, D + 0.04, C.MOSS)];
+  // Quoins at the corners and ashlar on the faces.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) p.push(box(sx * (W / 2 - 0.12), 0.55 + k * 0.48, sz * (D / 2 + 0.01), k % 2 ? 0.42 : 0.3, 0.26, 0.04, C.STONE_L));
+  p.push(...ashlar(94, -W / 2 + 0.3, W / 2 - 0.3, 0.75, G - 0.15, D / 2), ...at(ashlar(95, -W / 2 + 0.3, W / 2 - 0.3, 0.75, G - 0.15, D / 2), 0, 0, Math.PI));
+  // The jetty: joist ends under the overhanging upper floor.
+  p.push(box(0, G, 0, W + 0.36, 0.16, D + 0.36, T));
+  for (let i = 0; i < 9; i++) for (const sz of [-1, 1]) p.push(box(-W / 2 + 0.2 + i * ((W - 0.4) / 8), G - 0.1, sz * (D / 2 + 0.1), 0.1, 0.1, 0.2, T));
+  // Upper storey: plaster in a frame of posts, a mid rail and braces.
+  const uw = W + 0.3;
+  const ud = D + 0.3;
+  const y0 = G + 0.16;
+  const y1 = y0 + U;
+  p.push(box(0, y0, 0, uw, U, ud, PL), box(0, y1 - 0.13, 0, uw + 0.06, 0.14, ud + 0.06, T), box(0, y0, 0, uw + 0.05, 0.12, ud + 0.05, T));
+  for (const sz of [-1, 1]) {
+    const z = sz * (ud / 2 + 0.015);
+    p.push(box(0, y0 + 0.9, z, uw, 0.1, 0.05, T));
+    for (let i = 0; i < 6; i++) p.push(box(-uw / 2 + 0.06 + i * ((uw - 0.12) / 5), y0, z, 0.13, U, 0.05, T));
+    for (let i = 0; i < 5; i++) {
+      const xa = -uw / 2 + 0.06 + i * ((uw - 0.12) / 5);
+      const xb = xa + (uw - 0.12) / 5;
+      p.push(i % 2 ? brace(xa + 0.08, y0 + 0.98, xb - 0.08, y1 - 0.14, z, T) : brace(xb - 0.08, y0 + 0.98, xa + 0.08, y1 - 0.14, z, T));
+    }
+  }
+  for (const sx of [-1, 1]) {
+    const parts: Part[] = [box(0, y0 + 0.9, 0, ud, 0.1, 0.05, T), box(0, y0, 0, 0.13, U, 0.05, T)];
+    parts.push(brace(-ud / 2 + 0.1, y0 + 0.98, -0.1, y1 - 0.14, 0, T), brace(ud / 2 - 0.1, y0 + 0.98, 0.1, y1 - 0.14, 0, T));
+    p.push(...at(parts.map((q) => ({ ...q, z: q.z + uw / 2 + 0.015 })), 0, 0, (sx * Math.PI) / 2));
+  }
+  // Windows: arched slits below, leaded casements above.
+  for (const x of [-1.4, 1.4]) p.push(box(x, 1.2, D / 2 + 0.02, 0.32, 0.8, 0.04, C.WINDOW), box(x, 1.12, D / 2 + 0.04, 0.46, 0.08, 0.08, C.STONE_L));
+  for (const x of [-1.6, -0.5, 0.6, 1.7]) p.push(box(x, y0 + 0.95, ud / 2 + 0.04, 0.5, 0.62, 0.04, C.WINDOW), box(x, y0 + 0.95, ud / 2 + 0.06, 0.04, 0.62, 0.02, T), box(x, y0 + 0.9, ud / 2 + 0.08, 0.6, 0.06, 0.12, T));
+  for (const x of [-1.2, 1.2]) p.push(box(x, y0 + 0.95, -ud / 2 - 0.04, 0.5, 0.62, 0.04, C.WINDOW));
+  // Tile roof, ridge along x, with a dormer front and back, and a chimney.
+  const RH = 1.9;
+  const RW = uw + 0.4;
+  const RD = ud + 0.9;
+  for (let k = 0; k < 6; k++) {
+    const f = k / 6;
+    p.push(roof(0, y1 - 0.04 + f * RH, 0, RW, RH * (1 - f) + 0.05, RD * (1 - f) + 0.08, shade(C.TILE, k % 2 ? 0.92 : 1.0 + r() * 0.04)));
+  }
+  p.push(roof(0, y1 + RH - 0.26, 0, RW + 0.04, 0.32, 0.46, C.TILE_D), box(0, y1 - 0.08, 0, RW, 0.08, RD, C.TILE_D));
+  for (const sx of [-1, 1]) p.push(roof(sx * (RW / 2 + 0.02), y1 - 0.02, 0, 0.03, RH * 0.74, RD * 0.74, PL));
+  p.push(box(-0.3, y1 + 0.5, RD / 2 * 0.42, 0.9, 0.8, 0.7, PL), box(-0.3, y1 + 0.75, RD / 2 * 0.42 + 0.36, 0.44, 0.44, 0.04, C.WINDOW), roof(-0.3, y1 + 1.3, RD / 2 * 0.42 - 0.05, 1.15, 0.55, 1.05, C.TILE, Math.PI / 2));
+  p.push(box(1.55, G, -0.6, 0.6, U + RH + 0.6, 0.6, C.STONE), box(1.55, G + U + RH + 0.6, -0.6, 0.72, 0.12, 0.72, C.STONE_L), cyl(1.62, G + U + RH + 0.72, -0.6, 0.09, 0.28, C.TILE_D, 6));
+  // A round stair tower at the front left corner, slate cap and a banner.
+  const tx = -W / 2 - 0.1;
+  const tz = D / 2 - 0.2;
+  p.push(cyl(tx, 0, tz, 0.85, 0.5, C.STONE_D, 10, 0.92), cyl(tx, 0.5, tz, 0.75, y1 + 0.3, C.STONE, 10, 0.97), cyl(tx, y1 + 0.75, tz, 0.86, 0.2, C.STONE_D, 10));
+  p.push(cone(tx, y1 + 0.95, tz, 0.95, 1.9, C.SLATE, 10), cyl(tx, y1 + 2.8, tz, 0.04, 0.95, C.TIMBER, 4), box(tx + 0.3, y1 + 3.35, tz, 0.55, 0.36, 0.03, C.BANNER));
+  for (const y of [1.3, 3.1]) p.push(box(tx - 0.35, y, tz + 0.66, 0.14, 0.5, 0.08, C.WINDOW, -0.5));
+  // Door under a stone arch, steps, lanterns, a cart and barrels.
+  p.push(box(0.2, 0.4, D / 2 + 0.01, 1.4, 1.95, 0.06, C.STONE_L), box(0.2, 0.4, D / 2 + 0.04, 1.05, 1.7, 0.08, C.DOOR));
+  for (const y of [0.9, 1.6]) p.push(box(0.2, y, D / 2 + 0.09, 0.95, 0.05, 0.02, C.IRON));
+  p.push(box(0.2, 0, D / 2 + 0.4, 1.6, 0.2, 0.8, C.STONE_L), box(0.2, 0.2, D / 2 + 0.28, 1.6, 0.2, 0.5, shade(C.STONE_L, 0.95)));
+  p.push(...lanternPost(-0.8, 2.6, 2.0), ...lanternPost(1.2, 2.6, 2.0), ...barrel(2.35, 2.3, 0.6), ...barrel(2.6, 1.85, 0.5), ...crate(2.4, -1.9, 0.45, 0.4), ...crate(2.4, -2.4, 0.4, 0.1));
+  return { parts: p, lights: [[-0.8, 1.75, 2.6], [1.2, 1.75, 2.6]] };
+}
+
+/** A raise under way: scaffold poles and planks round the old level, a ladder, a hoist, stacked stone and timber. */
+function raiseScaffold(): Model {
+  const r = rng(96);
+  const p: Part[] = [];
+  const S = 2.75;
+  const H = 5.2;
+  for (const x of [-S, -S / 3, S / 3, S]) for (const z of [-S, S]) p.push(cyl(x, 0, z, 0.06, H, C.TIMBER_L, 5));
+  for (const z of [-S / 3, S / 3]) for (const x of [-S, S]) p.push(cyl(x, 0, z, 0.06, H, C.TIMBER_L, 5));
+  for (const y of [1.6, 3.2, 4.8]) {
+    for (const z of [-S, S]) p.push(box(0, y, z, 2 * S + 0.2, 0.06, 0.45, shade(C.TIMBER_L, 1.1)), box(0, y + 0.9, z, 2 * S, 0.05, 0.05, C.TIMBER_L));
+    for (const x of [-S, S]) p.push(box(x, y, 0, 0.45, 0.06, 2 * S + 0.2, shade(C.TIMBER_L, 1.1)), box(x, y + 0.9, 0, 0.05, 0.05, 2 * S, C.TIMBER_L));
+  }
+  // Cross braces on the long faces.
+  for (const z of [-S - 0.04, S + 0.04]) for (const [a, b] of [[-S, -S / 3], [S / 3, S]] as const) p.push(brace(a, 0.1, b, 1.6, z, C.TIMBER_L, 0.07), brace(a, 1.7, b, 3.2, z, C.TIMBER_L, 0.07));
+  // A ladder up the front, a hoist with a rope, materials on the ground.
+  for (const x of [1.2, 1.55]) p.push({ s: 'box', x, y: 0, z: S + 0.3, w: 0.06, h: 3.4, d: 0.06, c: C.LOG, rx: -0.12 } as Part);
+  for (let i = 0; i < 9; i++) p.push(box(1.375, 0.25 + i * 0.36, S + 0.28 - i * 0.043, 0.38, 0.04, 0.04, C.LOG));
+  p.push(cyl(-S, H, -S, 0.05, 1.0, C.TIMBER, 4), box(-S + 0.6, H + 0.9, -S, 1.3, 0.1, 0.1, C.TIMBER), cyl(-S + 1.2, H + 0.2, -S, 0.015, 0.7, C.ROPE, 3), box(-S + 1.2, H + 0.05, -S, 0.3, 0.2, 0.3, C.CUT));
+  for (let i = 0; i < 5; i++) p.push(box(-2.2 + (i % 3) * 0.42, Math.floor(i / 3) * 0.3, S + 0.55, 0.38, 0.28, 0.32, shade(C.CUT, 0.9 + r() * 0.2)));
+  for (let i = 0; i < 5; i++) p.push(log(-0.6, 0.1 + (i % 2) * 0.17, S + 0.5 + Math.floor(i / 2) * 0.17, 0.08, 1.6, shade(C.LOG, 0.95 + r() * 0.15), 0, 6));
+  return { parts: p };
+}
+
+/** 7i: a lamp post (1 tile): an iron post on a stone foot with a lantern under a little hood, a bracket arm and a second lamp on it. */
+function lampPost(): Model {
+  const p: Part[] = [];
+  p.push(cyl(0, 0, 0, 0.26, 0.22, C.STONE_D, 8), cyl(0, 0.22, 0, 0.17, 0.08, 0x6a665e, 8));
+  p.push(...lanternPost(0, 0, 2.3));
+  // A bracket arm out to the front with a hanging lamp.
+  p.push(box(0, 2.05, 0.28, 0.05, 0.05, 0.56, C.IRON), box(0, 1.82, 0.52, 0.03, 0.22, 0.03, C.IRON));
+  p.push(box(0, 1.56, 0.52, 0.18, 0.24, 0.18, C.LAMP), box(0, 1.78, 0.52, 0.22, 0.05, 0.22, C.IRON), box(0, 1.52, 0.52, 0.22, 0.04, 0.22, C.IRON));
+  return { parts: p, lights: [[0, 2.13, 0], [0, 1.68, 0.52]] };
+}
+
+/** 7i: a torch on a wall: an iron cresset (a basket of burning pitch) on a pole standing up through the wall's top. */
+function wallTorch(): Model {
+  const p: Part[] = [];
+  const top = 3.35;
+  p.push(cyl(0, 0, 0, 0.07, top, 0x3a2a1c, 6));
+  // The basket: four iron staves round a ring, and the flame in it.
+  p.push(cyl(0, top, 0, 0.2, 0.05, C.IRON, 8), cyl(0, top + 0.28, 0, 0.24, 0.04, C.IRON, 8));
+  for (const [dx, dz] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const) p.push(box(dx, top, dz, 0.04, 0.32, 0.04, C.IRON));
+  p.push(cone(0, top + 0.08, 0, 0.18, 0.5, 0xff8a2a, 5), cone(0.04, top + 0.08, -0.03, 0.1, 0.36, 0xffd060, 5));
+  return { parts: p, lights: [[0, top + 0.35, 0]] };
+}
+
+/** 7i: a brazier's fire bowl: a wide iron cauldron with a lip and a band, on three splayed legs, heaped with burning logs and a tall fire. Base at y = 0. */
+function brazierBowl(y0: number): Part[] {
+  const p: Part[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i * Math.PI * 2) / 3;
+    p.push(box(Math.sin(a) * 0.32, y0, Math.cos(a) * 0.32, 0.07, 0.5, 0.07, C.IRON, a));
+  }
+  p.push(cyl(0, y0 + 0.42, 0, 0.36, 0.14, C.IRON, 10, 1.35), cyl(0, y0 + 0.56, 0, 0.5, 0.06, shade(C.IRON, 1.2), 10), cyl(0, y0 + 0.48, 0, 0.47, 0.03, 0x6b4a2a, 10));
+  // Logs across the bowl, then the fire: a wide red-orange body and a yellow heart.
+  for (const a of [0.2, 1.3, 2.4]) p.push(box(0, y0 + 0.62, 0, 0.75, 0.1, 0.1, 0x3a2414, a));
+  p.push(cone(0, y0 + 0.6, 0, 0.42, 1.0, 0xff6a1a, 6), cone(0.12, y0 + 0.6, -0.08, 0.28, 0.75, 0xff9a30, 5), cone(-0.08, y0 + 0.62, 0.1, 0.18, 0.55, 0xffd860, 5));
+  return p;
+}
+
+/** 7i: a brazier on a wall: a squat stone pillar rising through the wall's top, its fire bowl on a capstone. */
+function brazierWall(): Model {
+  const top = 3.45;
+  const p: Part[] = [cyl(0, 0, 0, 0.42, top - 0.15, C.STONE_D, 8, 0.86), cyl(0, top - 0.18, 0, 0.44, 0.18, C.STONE, 8)];
+  p.push(...brazierBowl(top));
+  return { parts: p, lights: [[0, top + 1.0, 0]] };
+}
+
+/** 7i: a brazier on top of a tower (placed at `BRAZIER_LIFT` for the tower's model): an iron cradle and the fire bowl. */
+function brazierTop(): Model {
+  const p: Part[] = [cyl(0, 0, 0, 0.3, 0.12, C.IRON, 6)];
+  p.push(...brazierBowl(0.1));
+  return { parts: p, lights: [[0, 1.1, 0]] };
+}
+
+/** 7i: how high a brazier stands on each tower model: on the stone tower's open fighting floor, on the roof's peak of the timber ones (a beacon above the shingles). */
+export const BRAZIER_LIFT: Record<string, number> = { towerWall: 5.62, towerTimber: 6.3, towerLookout: 8.25, tower: 9.0 };
+
 export const MODELS = {
   keep: keep(),
+  seatCamp: seatCamp(),
+  seatHall: seatHall(),
+  seatManor: seatManor(),
+  raiseScaffold: raiseScaffold(),
   wallCore: wallCore(),
   wallArm: wallArm(),
   wallPier: wallPier(),
@@ -1134,9 +1452,15 @@ export const MODELS = {
   stoneRocks: depositRocks(false),
   oreRocks: depositRocks(true),
   outpost: outpost(),
+  lamp: lampPost(),
+  wallTorch: wallTorch(),
+  brazierWall: brazierWall(),
+  brazierTop: brazierTop(),
   camp: camp(),
   campRuin: campRuin(),
 } satisfies Record<string, Model>;
 
 export type ModelName = keyof typeof MODELS;
 export const HOUSES: ModelName[] = ['houseA', 'houseB', 'houseC', 'houseD'];
+/** 7f: the main building's model at each level (camp, hall, manor, keep). */
+export const SEAT_MODELS: ModelName[] = ['seatCamp', 'seatHall', 'seatManor', 'keep'];

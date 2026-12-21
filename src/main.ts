@@ -42,6 +42,7 @@ import { createViewModel } from './render/general/viewModel.ts';
 import { createBlood } from './render/general/blood.ts';
 import { mountGeneralHud } from './ui/generalHud.ts';
 import { generalUnit } from './sim/general.ts';
+import { lightSources, litMask, paidLights } from './sim/lights.ts';
 
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
@@ -236,6 +237,7 @@ const hud = mountHud(hudEl, {
   setQuality,
   quality: () => quality,
   setReserve: (n) => queue({ t: 'reserve', n }),
+  raise: () => queue({ t: 'raise' }),
 });
 const gates = mountGatePanel(
   hudEl,
@@ -353,8 +355,8 @@ startLoop(
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
     const night = Math.min(1, Math.max(0, (0.6 - world.daylight) / 0.35));
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires], ['lantern', 'lantern', 'torch', 'torch'], night, animTime);
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
@@ -459,6 +461,13 @@ window.__lanternfall = {
   setQuality: (q: Quality) => (setQuality(q), quality),
   /** Round 5: point lights lit and ground pools drawn. */
   nightLights: () => nightLights.stats(),
+  // 7i: the sim's lights: sources, the paid ones (lamp posts, wall torches), out for want of firewood, lit tiles.
+  lights: () => {
+    const mask = litMask(state);
+    let lit = 0;
+    for (const v of mask) lit += v;
+    return { sources: lightSources(state).length, paid: paidLights(state), out: state.lightsOut, litTiles: lit };
+  },
   propCount: () => world.propCount(),
   /** M6: live geometries and textures (leak checks across land rebuilds). */
   memory: () => ({ ...world.renderer.info.memory, heap: (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0 }),

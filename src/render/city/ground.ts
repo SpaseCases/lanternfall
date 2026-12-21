@@ -18,7 +18,7 @@ import { flower, rock, tuft } from './nature.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
-import { CORE, FORD, WATER } from '../../sim/landgen.ts';
+import { CORE, CREEK, FORD, WATER } from '../../sim/landgen.ts';
 import { valleyFor } from '../../sim/valley.ts';
 import { currentValley } from '../../sim/land.ts';
 import { edgeDistance, forestDensity, landSurface, meadowDry, rockiness, SEASON_DRY, SEASON_GRASS, SNOW_LINE, terrainHeight, valueNoise } from './terrain.ts';
@@ -125,7 +125,7 @@ export function createGround(scene: THREE.Scene): Ground {
     }
     wetD.fill(6);
     let ring: number[] = [];
-    for (let t = 0; t < GRID * GRID; t++) if (land0.flags[t]! & WATER) { wetD[t] = 0; wetLevel[t] = surf.water[t]!; ring.push(t); }
+    for (let t = 0; t < GRID * GRID; t++) if (land0.flags[t]! & (WATER | CREEK)) { wetD[t] = 0; wetLevel[t] = surf.water[t]!; ring.push(t); }
     for (let dist = 1; dist < 6; dist++) {
       const next: number[] = [];
       for (const t of ring) {
@@ -478,7 +478,7 @@ export function createGround(scene: THREE.Scene): Ground {
       const tx = Math.floor(x / TILE);
       const tz = Math.floor(z / TILE);
       if (paintSolid[tz * GRID + tx] || paintRoad[tz * GRID + tx]) continue;
-      if (land && (land.flags[tz * GRID + tx]! & (WATER | CORE) || wetD[tz * GRID + tx]! < 2 || tileSlope[tz * GRID + tx]! > 0.7)) continue;
+      if (land && (land.flags[tz * GRID + tx]! & (WATER | CORE | CREEK) || wetD[tz * GRID + tx]! < 2 || tileSlope[tz * GRID + tx]! > 0.7)) continue;
       if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
       // Fewer tufts on stony ground.
       if (rockiness(x, z) > 0.5 && hash2(i, 37) < 0.6) continue;

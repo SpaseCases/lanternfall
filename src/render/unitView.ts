@@ -15,6 +15,7 @@ import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
 import { plantSpot, treePos } from '../sim/nodes.ts';
+import { carriesTorch } from '../sim/lights.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
 
 export interface Extra {
@@ -352,7 +353,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           // or chief keeps his own body and goes without (before, he switched to the reaver's).
           let body = have(bodyFor('raider', u.id));
           const torchBody = TORCH_BODY[body];
-          const bearer = torchesOn && u.id % 3 === 0 && torchBody !== undefined && (!torchModel || crowds.has(torchBody as Char));
+          // 7i: the sim's rule (`carriesTorch`), so what's lit on screen is what the towers can see.
+          const bearer = carriesTorch(state, u) && torchBody !== undefined && (!torchModel || crowds.has(torchBody as Char));
           if (bearer && torchModel) body = torchBody as Char;
           place(body);
           put(body, m, b.clip, b.start, b.loop, b.rate, tintFor(body.replace(/-torch$/, ''), u.id, tint));

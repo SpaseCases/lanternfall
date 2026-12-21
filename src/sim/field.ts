@@ -478,7 +478,9 @@ function walkBase(s: SimState, c: Cache): NonNullable<Cache['walk']> {
   const land = landBlocked(s);
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
-    const pass = !land[t] && (id === 0 || c.byId.get(id)?.kind === 'gate');
+    // 7i: villagers walk round a lamp post's foot, so its tile doesn't block their way.
+    const kind = id === 0 ? null : c.byId.get(id)?.kind;
+    const pass = !land[t] && (id === 0 || kind === 'gate' || kind === 'lamp');
     cost[t] = pass ? (road[t] ? ROAD.stepCost : STEP_COST) : -1;
     solid[t] = pass ? 0 : 1;
   }

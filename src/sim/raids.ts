@@ -5,9 +5,9 @@
 // come in at an edge of the old 64-tile valley, now in the middle of the bigger one, and march
 // on the keep as before, so the M2 checks stay comparable.
 
-import { GRID, RAIDER, RAM, TILE, raidPlan } from './config.ts';
+import { GRID, RAID_APPROACH, RAIDER, RAM, TILE, raidPlan } from './config.ts';
 import { isNight, tickAt } from './clock.ts';
-import { buildingById } from './field.ts';
+import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
 import { keepOf } from './grid.ts';
 import { randInt, randRange } from './rng.ts';
 import { addRaider, emit } from './state.ts';
@@ -118,15 +118,41 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number): void {
     const dz = e === 0 ? depth : e === 2 ? -depth : 0;
     return [(e === 3 ? 0 : e === 1 ? span : (fx + 0.5) * TILE) + dx, (e === 0 ? 0 : e === 2 ? span : (fy + 0.5) * TILE) + dz];
   };
+  // 7f: a band making for the main building itself (no outpost on the way) would walk half the
+  // valley to reach it; it comes out of the wild nearer, along its own path in, RAID_APPROACH out.
+  const near = out < 0 && target >= 0 ? approach(s, from, target) : -1;
   for (let k = 0; k < size; k++) {
-    const [x, z] = place(k, size, 1.6, randRange(s, 0.5, 3.5));
+    const [x, z] = near >= 0 ? scatter(s, near, 2.5) : place(k, size, 1.6, randRange(s, 0.5, 3.5));
     addRaider(s, x, z, RAIDER.hp, raid.id);
   }
   for (let k = 0; k < rams; k++) {
-    const [x, z] = place(k, rams - 1, 4, 1);
+    const [x, z] = near >= 0 ? scatter(s, near, 1) : place(k, rams - 1, 4, 1);
     addRaider(s, x, z, RAM.hp, raid.id, 'ram');
   }
   say(s, size, rams, EDGES[e]!, night, `, making for ${reg.name}`);
+}
+
+/** 7f: the tile on the band's path from edge tile `from` to building `target` that is RAID_APPROACH tiles from its end (or `from` if the path is shorter, -1 if there's none). */
+function approach(s: SimState, from: number, target: number): number {
+  const f = raiderField(s, target, from);
+  if (!f) return -1;
+  const path = [from];
+  for (let i = 0; i < GRID * 4 && distAt(f, path[path.length - 1]!) > 0; i++) {
+    const n = nextAt(f, path[path.length - 1]!);
+    if (n < 0) break;
+    path.push(n);
+  }
+  return path[Math.max(0, path.length - 1 - RAID_APPROACH)]!;
+}
+
+/** A raider's spot round tile t: within `r` m, on open ground. */
+function scatter(s: SimState, t: number, r: number): [number, number] {
+  const tx = t % GRID;
+  const ty = (t - tx) / GRID;
+  const x = (tx + 0.5) * TILE + randRange(s, -r, r);
+  const z = (ty + 0.5) * TILE + randRange(s, -r, r);
+  const o = walkableNear(s, Math.floor(z / TILE) * GRID + Math.floor(x / TILE));
+  return o === Math.floor(z / TILE) * GRID + Math.floor(x / TILE) ? [x, z] : [((o % GRID) + 0.5) * TILE, (Math.floor(o / GRID) + 0.5) * TILE];
 }
 
 /** M6: a band whose target fell turns for home; raiders who reach the wild leave the map. */

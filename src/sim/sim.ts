@@ -7,6 +7,7 @@ import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
+import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { spawnRaid, stepSchedule } from './raids.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
@@ -16,6 +17,8 @@ import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { raise, raidSpoils } from './seat.ts';
+import { addToStores } from './stores.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -40,9 +43,12 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
       case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1); break;
       case 'upgrade': upgrade(s, c.x, c.y); break;
+      case 'raise': raise(s); break;
       case 'gate': setGateHold(s, c.id, c.hold); break;
 
       case 'demolish': demolish(s, c.x, c.y); break;
+      case 'torch': setTorch(s, c.x, c.y, c.on); break;
+      case 'brazier': setBrazier(s, c.x, c.y, c.on); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
@@ -77,6 +83,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
 
   // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
   stepEconomy(s);
+  // 7i: lamps lit at dusk (paid in firewood), villagers' lamp posts.
+  stepLights(s);
 
   refreshPathCosts(s);
   // 7c: gates open in peace and shut when raiders come near.
@@ -142,7 +150,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (r && --r.alive <= 0 && !r.done) {
         r.done = true;
         s.stats.raidsSurvived++;
-        emit(s, 'raidSurvived', `Raid survived: all ${r.size} raiders are down.`);
+        // 7f: spoils of a beaten raid.
+        const sp = raidSpoils(r.size);
+        const gold = addToStores(s, 'gold', sp.gold);
+        const weapons = addToStores(s, 'weapons', sp.weapons);
+        emit(s, 'raidSurvived', `Raid survived: all ${r.size} raiders are down. Spoils: ${gold} gold${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
       }
     }
     s.units = s.units.filter((u) => u.hp > 0);

@@ -13,7 +13,7 @@ import { reachFrom } from '../src/sim/landRegions.ts';
 import { spawnRaid } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState, removeBuilding } from '../src/sim/state.ts';
-import { campBandits, claimProblem, frontierRegions, isFrontier, landProblem, startRegions, townChecks, valleyOf } from '../src/sim/territory.ts';
+import { campBandits, claimProblem, claimStartPair, frontierRegions, isFrontier, landProblem, townChecks, valleyOf } from '../src/sim/territory.ts';
 import { buildProblem, wallPlan } from '../src/sim/build.ts';
 import { roadPlan } from '../src/sim/roads.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
@@ -25,9 +25,10 @@ function run(s: SimState, ticks: number): SimState {
   return s;
 }
 
-/** A town with territory on, raids pushed far off, and plenty of wood and stone. */
+/** A town with territory on, raids pushed far off, plenty of wood and stone, and (7f) 6c's start: the start pair claimed and a full keep, so the claim rules aren't capped. */
 function frontierTown(seed: number): SimState {
   const s = createState(seed);
+  claimStartPair(s); // 7f: 6c's start (home plus the land's start pair) and a full keep
   s.nextRaid = 1e12;
   s.wood = 5000;
   s.stone = 5000;
@@ -98,10 +99,10 @@ test('6c nodes: about 10,000 trees, never on water, fords, mountain cores or a c
   }
 });
 
-test('6c start: the keep\'s region and the start pair are yours, each neighbour with a finished outpost; camps are manned', () => {
+test('6c start (7f: as claimStartPair sets it up): the keep\'s region and the start pair are yours, each neighbour with a finished outpost; camps are manned', () => {
   const s = frontierTown(7);
   const v = valleyOf(s);
-  const start = startRegions(v);
+  const start = [0, ...v.start];
   assert.equal(s.territory, true);
   assert.equal(s.regions.length, v.regions.length);
   assert.deepEqual(s.regions.map((r, i) => (r.claimed ? i : -1)).filter((i) => i >= 0), [...start].sort((a, b) => a - b));
@@ -126,7 +127,7 @@ test('6c start: the keep\'s region and the start pair are yours, each neighbour 
 test('6c fog: the start land and its neighbours are revealed; the general and a squad banner reveal where they stand, for good', () => {
   const s = frontierTown(4);
   const v = valleyOf(s);
-  const seen = new Set(startRegions(v).flatMap((r) => [r, ...v.regions[r]!.neighbours]));
+  const seen = new Set([0, ...v.start].flatMap((r) => [r, ...v.regions[r]!.neighbours]));
   for (let r = 0; r < v.regions.length; r++) assert.equal(s.regions[r]!.revealed, seen.has(r), `region ${r}`);
   const fogged = v.regions.filter((r) => !seen.has(r.id));
   assert.ok(fogged.length >= 2, 'some regions start in the fog');
@@ -250,7 +251,7 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
   assert.deepEqual(wallPlan(s, reg.hx, reg.hy, reg.hx, reg.hy), [], 'no walls on unclaimed land');
   assert.equal(claimProblem(s, 0), 'claimed');
   // A camp holds its region; a region far from yours is too far even with its camp gone.
-  const start = startRegions(v);
+  const start = [0, ...v.start];
   const held = v.regions.find((g) => s.regions[g.id]!.camp === 'held')!;
   assert.equal(claimProblem(s, held.id), 'camp');
   const far = v.regions.find((g) => !start.includes(g.id) && !g.neighbours.some((n) => start.includes(n)) && g.camp)!;
@@ -263,7 +264,9 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
     const x = t % GRID;
     const y = (t - x) / GRID;
     if (x + 1 >= GRID || y + 1 >= GRID) continue;
-    if (v.regionOf[t] === free && v.regionOf[t + 1] !== free) straddle = landProblem(s, 'outpost', x, y) === 'straddle';
+    // Any 2×2 corner whose tiles are partly in the free region (7e: its east side may be all hillside).
+    const four = [t, t + 1, t + GRID, t + GRID + 1].map((o) => v.regionOf[o]);
+    if (four.includes(free) && four.some((r) => r !== free)) straddle = landProblem(s, 'outpost', x, y) === 'straddle';
   }
   assert.ok(straddle, 'an outpost across a border is refused');
   // The free region takes one outpost; a second waits.
@@ -391,3 +394,40 @@ test('M6 raids: a frontier raid marches on its region\'s outpost, and goes home 
   assert.equal(s.stats.raidsSurvived, survived + 1);
 });
 
+test('7e creeks: two to four per valley; walls may cross one, nothing else may stand on it; roads cross, a road over a walled creek leaves no gate; no trees or rock on it', () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 12 && checked < 3; seed++) {
+    const s = frontierTown(seed);
+    const v = valleyOf(s);
+    assert.ok(v.creeks.length >= LAND.creeks[0] && v.creeks.length <= LAND.creeks[1], `seed ${seed}: ${v.creeks.length} creeks`);
+    for (const p of v.creeks) for (const t of p) assert.ok(walkable(v, t), 'a creek can be waded');
+    const onCreek = new Set(v.creeks.flat());
+    for (const n of s.nodes) {
+      assert.ok(!onCreek.has(n.t), `seed ${seed}: a ${n.kind} on a creek`);
+    }
+    // A creek tile whose row runs dry for two tiles each side, and whose column carries a road.
+    const t = [...onCreek].find((c) => {
+      const x = c % GRID;
+      const y = (c - x) / GRID;
+      if (x < 3 || y < 3 || x > GRID - 4 || y > GRID - 4) return false;
+      for (const d of [-2, -1, 1, 2]) if (onCreek.has(c + d) || landProblem(s, 'wall', x + d, y) === 'water' || !walkable(v, c + d * GRID)) return false;
+      return true;
+    });
+    if (t === undefined) continue;
+    const x = t % GRID;
+    const y = (t - x) / GRID;
+    // Its land is yours for the test.
+    for (const d of [-2, -1, 0, 1, 2]) for (const e of [-2, -1, 0, 1, 2]) s.regions[v.regionOf[tileIndex(x + d, y + e)]!]!.claimed = true;
+    for (const kind of ['house', 'gate', 'tower', 'storehouse', 'farm'] as BuildableKind[]) {
+      assert.equal(landProblem(s, kind, x, y), 'creek', `seed ${seed}: no ${kind} on a creek`);
+    }
+    assert.equal(landProblem(s, 'wall', x, y), null, `seed ${seed}: a wall may cross a creek`);
+    assert.ok(roadPlan(s, x, y - 2, x, y + 2).some(([rx, ry]) => rx === x && ry === y), 'a road crosses a creek');
+    step(s, [{ t: 'road', x0: x, y0: y - 2, x1: x, y1: y + 2 }]);
+    // A wall dragged across the road: where it crosses on the creek it stays a wall (no gate there).
+    const plan = wallPlan(s, x - 2, y, x + 2, y);
+    assert.equal(plan.find((p) => p.x === x && p.y === y)?.what, 'wall', `seed ${seed}: no gate on a creek`);
+    checked++;
+  }
+  assert.ok(checked >= 2, `creek tiles to test on ${checked}`);
+});

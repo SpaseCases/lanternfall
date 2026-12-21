@@ -263,19 +263,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
         n++;
       }
     }
-    // Lantern posts along the roads: about one road tile in five, on a free tile beside it.
-    for (let t = 0; t < road.length; t++) {
-      if (!road[t]) continue;
-      const tx = t % GRID;
-      const ty = Math.floor(t / GRID);
-      if (hash2(tx, ty + 9201) > 0.25) continue;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        if (!free(tx + dx, ty + dy)) continue;
-        // At the edge of that tile next to the road.
-        put('post', tx + dx, ty + dy, 0, -dx * 0.75, -dy * 0.75);
-        break;
-      }
-    }
+    // 7i: the road lantern posts went: the villagers' lamp posts are real lights now (the towers see by them).
     for (const mesh of meshes.values()) {
       mesh.instanceMatrix.needsUpdate = true;
       // An empty instanced mesh would still cost a draw call (and one in the shadow pass).

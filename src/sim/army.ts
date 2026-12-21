@@ -11,9 +11,11 @@
 // loose homing arrows like the towers'. No trig: facings are directions.
 
 import { BUILDINGS, CAMP, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, type SquadType } from './config.ts';
+import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
+import { canSee } from './lights.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
@@ -834,13 +836,15 @@ function goTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
   return { mx: ex / e, mz: ez / e, attack: -1 };
 }
 
-function nearestFoe(x: number, z: number, r: number, foes: Unit[]): Unit | null {
+function nearestFoe(x: number, z: number, r: number, foes: Unit[], sight?: SimState): Unit | null {
   let best: Unit | null = null;
   let bd = r * r;
+  const night = sight ? isNight(sight.tick) : false;
   for (const e of foes) {
     if (e.hp <= 0) continue;
     const d = (e.x - x) ** 2 + (e.z - z) ** 2;
-    if (d < bd) {
+    // 7i: an archer's arrows need to see their mark: at night only close by or in light.
+    if (d < bd && (!night || canSee(sight!, x, z, e, true))) {
       bd = d;
       best = e;
     }
@@ -880,7 +884,7 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       return out({ mx: dx / d, mz: dz / d, attack: -1 });
     }
     if (u.timer === 0) {
-      const t = nearestFoe(u.x, u.z, def.range, ctx.foes);
+      const t = nearestFoe(u.x, u.z, def.range, ctx.foes, s);
       if (t) {
         s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5, z: u.z, target: t.id, ttl: Math.ceil((def.range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
         u.timer = def.reload;

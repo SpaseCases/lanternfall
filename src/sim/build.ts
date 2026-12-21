@@ -5,16 +5,17 @@
 
 import { BUILDINGS, REFUND, STONE_GRADE, type BuildableKind } from './config.ts';
 import { addToStores } from './stores.ts';
-import { buildingAt, inGrid, tileIndex } from './grid.ts';
+import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { buildRoad, removeRoad } from './roads.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
-import { LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
+import { gateGround, LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
 import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
+import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -23,23 +24,28 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
     for (let dx = 0; dx < def.size; dx++) {
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
-      if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall')) return 'blocked';
+      // 7i: a lamp post gives way to anything but another lamp.
+      if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall') && !(kind !== 'lamp' && lampAt(s, x + dx, y + dy))) return 'blocked';
     }
   }
+  // 7f: the main building's level unlocks buildings.
+  if (lockedBy(s, kind) !== null) return 'locked';
   const land = landProblem(s, kind, x, y);
   if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
   if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
-  if (s.wood < def.wood) return 'wood';
-  if (s.stone < def.stone) return 'stone';
+  const cost = costOf(s, kind);
+  if (s.wood < cost.wood) return 'wood';
+  if (s.stone < cost.stone) return 'stone';
   return null;
 }
 
 export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   outside: 'That is outside the valley.',
   blocked: 'Something is already there.',
+  locked: 'Your main building is too low for that: raise it first.',
   wood: 'Not enough wood.',
   stone: 'Not enough stone.',
   deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
@@ -52,17 +58,33 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
 export function build(s: SimState, kind: BuildableKind, x: number, y: number, turn?: number): boolean {
   const problem = buildProblem(s, kind, x, y);
   if (problem) {
-    emit(s, 'denied', PROBLEM_SAY[problem]);
+    const need = lockedBy(s, kind);
+    emit(s, 'denied', problem === 'locked' && need !== null ? lockedSay(kind, need) : PROBLEM_SAY[problem]);
     return false;
   }
+  // 7i: a tower clipped onto a wall keeps that wall's brazier.
+  let brazier = false;
   if (kind === 'gate' || kind === 'tower') {
     // It takes the wall segment's place (a tower clipped onto a wall: 7c round 3).
     const old = buildingAt(s, x, y);
-    if (old) removeBuilding(s, old);
+    if (old) {
+      brazier = kind === 'tower' && old.brazier;
+      removeBuilding(s, old);
+    }
   }
-  s.wood -= BUILDINGS[kind].wood;
-  s.stone -= BUILDINGS[kind].stone;
+  // 7i: lamp posts under it give way (the villagers put them up again elsewhere).
+  if (kind !== 'lamp') {
+    const size = BUILDINGS[kind].size;
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const l = lampAt(s, x + dx, y + dy);
+      if (l) removeBuilding(s, l);
+    }
+  }
+  const cost = costOf(s, kind);
+  s.wood -= cost.wood;
+  s.stone -= cost.stone;
   const b = addBuilding(s, kind, x, y, false, turn);
+  b.brazier = brazier;
   addToStores(s, 'wood', clearUnder(s, b));
   onPlaced(s, b);
   return true;
@@ -75,7 +97,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
  * palisades it passes over. The ghost and buildWall both read it.
  */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, grade = 0): WallStep[] {
-  return wallSteps(s, x0, y0, x1, y1, grade, (x, y) => !landProblem(s, 'wall', x, y));
+  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !landProblem(s, kind, x, y));
 }
 
 /** What one step of a wall drag costs. */
@@ -91,12 +113,19 @@ export function stepCost(step: WallStep, grade: number): { wood: number; stone: 
  */
 export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: number, grade = 0): number {
   const g = grade === 1 ? 1 : 0;
+  if (g === 1 && stoneLocked(s)) {
+    emit(s, 'denied', 'Stone walls need a hall: raise your camp first.');
+    return 0;
+  }
   const plan = wallPlan(s, x0, y0, x1, y1, g);
   let placed = 0;
   let short = false;
   for (const step of plan) {
     let cost = stepCost(step, g);
-    if (step.what === 'gate' && s.wood < cost.wood) {
+    if (step.what === 'gate' && lockedBy(s, 'gate') !== null) {
+      step.what = 'wall';
+      cost = stepCost(step, g);
+    } else if (step.what === 'gate' && s.wood < cost.wood) {
       step.what = 'wall';
       cost = stepCost(step, g);
       emit(s, 'denied', 'Not enough wood for a gate where the wall crosses the road: it is wall there.');
@@ -110,6 +139,8 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
     if (step.what === 'upgrade') {
       toStone(buildingAt(s, step.x, step.y)!, false);
     } else {
+      const lamp = lampAt(s, step.x, step.y);
+      if (lamp) removeBuilding(s, lamp);
       const b = addBuilding(s, step.what, step.x, step.y);
       if (g === 1 && step.what === 'wall') toStone(b, true);
       addToStores(s, 'wood', clearUnder(s, b));
@@ -126,7 +157,7 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
  */
 export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number, y1: number): number {
   let gates = 0;
-  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1)) {
+  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1, (x, y) => gateGround(s, x, y) && lockedBy(s, 'gate') === null)) {
     if (s.wood < BUILDINGS.gate.wood) {
       emit(s, 'denied', 'Not enough wood for a gate where the road crosses the wall: the wall stays.');
       continue;

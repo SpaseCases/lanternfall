@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
-import { edgeDistance, edgeMountain, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
+import { edgeDistance, edgeMountain, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
 
 export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
 
@@ -47,7 +47,8 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
   const wRock = Math.min(1, smooth(0.45, 0.85, slope) + smooth(46, 62, h) * 0.7 + rockiness(x, z) * 0.55 + smooth(3, 18, edgeMountain(x, z)) * 0.85);
   const k = 0.93 + valueNoise(x / 6, z / 6, 229) * 0.12;
   // 6d: snow above the season's line (as on the valley's own mountains), thin on cliffs.
-  const line = SNOW_LINE[season] + (valueNoise(x / 40, z / 40, 231) - 0.5) * 12;
+  // 7e: on the ring of peaks past the edge, snow only on its tops (else the whole ring is a white wall).
+  const line = (edgeDistance(x, z) > 0 && ringHeight(x, z, edgeDistance(x, z)) > 0 ? Math.max(SNOW_LINE[season], ringSnowLine(x, z)) : SNOW_LINE[season]) + (valueNoise(x / 40, z / 40, 231) - 0.5) * 12;
   const wSnow = season === 'winter' ? 0 : smooth(line, line + 8, h) * (1 - smooth(0.6, 0.9, slope) * 0.7);
   for (let i = 0; i < 3; i++) {
     let c = g[i]! + (dry[i]! - g[i]!) * wDry;

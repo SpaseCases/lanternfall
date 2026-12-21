@@ -2,7 +2,7 @@
 // tests. Each returns a problem string; an empty list means the land is good.
 
 import { LAND, type RegionKind } from './config.ts';
-import { CORE, FORD, NO_REGION, STEEP, WATER, buildable, type Land } from './landgen.ts';
+import { CORE, CREEK, FORD, NO_REGION, STEEP, WATER, buildable, type Land } from './landgen.ts';
 import { reachFrom } from './landRegions.ts';
 
 export interface LandStats {
@@ -194,16 +194,11 @@ export function landChecks(land: Land): string[] {
   if (!ra || !rb || a === b || !land.regions[0]!.neighbours.includes(a) || !land.regions[0]!.neighbours.includes(b)) out.push(`start pair ${a},${b} are not both neighbours of the keep's`);
   else {
     if (ra.camp || rb.camp) out.push('a start region has a camp');
+    // 7f: you start with the keep's region alone, so it must hold the wood by itself (its stone
+    // comes from its own outcrops, NODES.homeStone, checked by townChecks).
     let wood = 0;
-    let stone = 0;
-    for (let t = 0; t < n; t++) {
-      const r = regionOf[t];
-      if (r !== 0 && r !== a && r !== b) continue;
-      wood += land.woods[t]!;
-      if (land.rocks[t]! >= 0.8) stone++;
-    }
-    if (wood < LAND.startWood) out.push(`start land has wood ${Math.round(wood)} (want ≥ ${LAND.startWood})`);
-    if (stone < LAND.startStone) out.push(`start land has ${stone} stone tiles (want ≥ ${LAND.startStone})`);
+    for (let t = 0; t < n; t++) if (regionOf[t] === 0) wood += land.woods[t]!;
+    if (wood < LAND.homeWood) out.push(`home region has wood ${Math.round(wood)} (want ≥ ${LAND.homeWood})`);
     const nx = land.regions[land.next];
     const startSet = new Set([0, a, b]);
     if (!nx || nx.camp || startSet.has(land.next) || ![...startSet].some((r) => land.regions[r]!.neighbours.includes(land.next))) out.push(`no camp-free region to claim next (${land.next})`);
@@ -222,6 +217,44 @@ export function landChecks(land: Land): string[] {
 
   // A river you can defend: with fords blocked, it cuts this much of the wild edge off from the keep.
   if (st.defended < LAND.defend) out.push(`the river cuts off ${(st.defended * 100).toFixed(0)}% of the wild edge (want ≥ ${LAND.defend * 100}%)`);
+  out.push(...creekChecks(land));
+  return out;
+}
+
+/** 7e: creeks run down to the river (or into another creek), one tile wide, shallow, and stay out of the vale. */
+export function creekChecks(land: Land): string[] {
+  const { w, flags } = land;
+  const n = w * w;
+  const mid = w / 2;
+  const out: string[] = [];
+  if (land.creeks.length < LAND.creeks[0] || land.creeks.length > LAND.creeks[1]) out.push(`${land.creeks.length} creeks (want ${LAND.creeks[0]}–${LAND.creeks[1]})`);
+  let tiles = 0;
+  for (let t = 0; t < n; t++) if (flags[t]! & CREEK) tiles++;
+  const all = new Set<number>();
+  land.creeks.forEach((p, i) => {
+    if (p.length < LAND.creekMin) out.push(`creek ${i} is short (${p.length} tiles)`);
+    for (let j = 0; j < p.length; j++) {
+      const t = p[j]!;
+      all.add(t);
+      if (!(flags[t]! & CREEK) || flags[t]! & (WATER | CORE | STEEP)) out.push(`creek ${i} tile ${j} has the wrong flags (${flags[t]})`);
+      const x = t % w;
+      const y = (t - x) / w;
+      const dx = x + 0.5 - mid;
+      const dy = y + 0.5 - mid;
+      if (dx * dx + dy * dy < (LAND.vale + 14) * (LAND.vale + 14)) out.push(`creek ${i} comes into the vale`);
+      if (j > 0) {
+        const q = p[j - 1]!;
+        if (Math.abs((q % w) - x) + Math.abs(Math.floor(q / w) - y) !== 1) out.push(`creek ${i} breaks at tile ${j}`);
+        if (land.height[t]! > land.height[q]! + 0.01) out.push(`creek ${i} runs uphill at tile ${j}`);
+      }
+    }
+    // Its mouth: the last tile touches the river or another creek.
+    const e = p[p.length - 1]!;
+    const ex = e % w;
+    const mouth = [ex > 0 ? e - 1 : -1, ex < w - 1 ? e + 1 : -1, e - w, e + w].some((o) => o >= 0 && o < n && (flags[o]! & WATER || (flags[o]! & CREEK && !p.includes(o))));
+    if (!mouth) out.push(`creek ${i} doesn't reach the river`);
+  });
+  if (all.size !== tiles) out.push(`${tiles} creek tiles flagged, ${all.size} on the creeks`);
   return out;
 }
 
