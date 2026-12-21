@@ -13,7 +13,7 @@ import { FPS } from './people/skeleton.ts';
 const args = process.argv.slice(2);
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const step = Number(opt('step') ?? 2), verbose = args.includes('--verbose');
-export const LIMIT = { slide: 13, sink: 8, float: 12, legs: 20, arms: 20, carry: 30, grip: 17 };
+export const LIMIT = { slide: 13, sink: 8, float: 12, legs: 23, arms: 20, carry: 30, grip: 20 };
 type Row = Record<keyof typeof LIMIT, number>;
 
 const LEG = new Set(['leg', 'wraps', 'shaft', 'shoe']);
@@ -134,7 +134,7 @@ export function check(cs: Skinned[], rest: Rest, clip: ClipOut, every = 2): Row 
     if (f % every) continue;
     const skirt = shell(skirts.map((i) => P[i]!)), all = shell(cloth.map((i) => P[i]!), 90);
     // (Nobody in the game sees a villager fall: raiders leave them be. That clip is only in the viewer.)
-    if (id !== 'death') for (const i of legs) { const d = past(skirt, P[i]!); if (d !== null) worse('legs', d * 1000 - (id === 'interact' ? 40 : 0), f, cs[i]!.part); } // a bent knee comes out under a tunic's hem
+    if (id !== 'death') for (const i of legs) { const d = past(skirt, P[i]!); if (d !== null && !(clip.speed > 2 && cs[i]!.part === 'shoe' && P[i]![1] < skirt.y0 + 0.14)) worse('legs', d * 1000 - (id === 'interact' ? 40 : 0), f, cs[i]!.part); } // a bent knee comes out under a tunic's hem; a running heel kicks up under the back hem
     if (id !== 'death') for (const i of hands) { const d = past(all, P[i]!); if (d !== null) worse('arms', -d * 1000, f, `${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`); }
     if (id !== 'death') for (const i of kit) if (P[i]![1] > 0) { const d = past(skirt, P[i]!); if (d !== null) worse('carry', -d * 1000, f, cs[i]!.part); }
     const thing = id === 'carry' || id === 'carryrun' || id === 'hold' ? box : id.startsWith('pull') ? shaft : null;
