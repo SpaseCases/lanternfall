@@ -7,6 +7,7 @@
 
 import type { Part } from '../props.ts';
 import { at, barrel, box, C, cone, crate, cyl, lanternPost, roof, shade } from './kit.ts';
+import { flag, hung } from './moving.ts';
 import { archHole, archWindow, ashlar, centred, courseRoof, disc, drumStones, loop, loopHole, merlons, onDrum, type Hole } from './masonry.ts';
 
 const B = 2.2; // the body's half width
@@ -103,12 +104,15 @@ function portal(): Part[] {
 
 /** The banners either side of the hall windows: a rod, cloth with a gilt band, two tails. */
 function banner(x: number, y: number, z: number, h: number): Part[] {
-  return [
-    box(x, y, z + 0.09, 0.56, 0.05, 0.05, C.TIMBER),
+  const cloth = [
     box(x, y - h, z + 0.09, 0.44, h, 0.03, C.BANNER),
     box(x, y - 0.34, z + 0.09, 0.448, 0.08, 0.045, C.GOLD),
     box(x, y - h * 0.72, z + 0.09, 0.16, 0.24, 0.045, C.GOLD),
     ...[-1, 1].map((s) => box(x + s * 0.14, y - h - 0.2, z + 0.09, 0.16, 0.2, 0.03, C.BANNER)),
+  ];
+  return [
+    box(x, y, z + 0.09, 0.56, 0.05, 0.05, C.TIMBER),
+    ...hung(cloth, y, h + 0.2, 0.025, x),
     ...[-1, 1].map((s) => box(x + s * 0.24, y - 0.02, z + 0.03, 0.05, 0.09, 0.12, C.IRON)),
   ];
 }
@@ -119,13 +123,13 @@ export function keepParts(): Part[] {
     box(0, 0, 0, 4.92, 0.36, 4.92, C.STONE_D),
     box(0, 0.36, 0, 4.72, 0.36, 4.72, shade(C.STONE_D, 1.12)),
     box(0, FOOT, 0, B * 2, PAR - FOOT, B * 2, BODY),
-    box(0, FOOT, 0, B * 2 + 0.05, 0.2, B * 2 + 0.05, C.MOSS),
+    box(0, FOOT, 0, B * 2 + 0.05, 0.2, B * 2 + 0.05, C.DAMP),
     box(0, 3.2, 0, B * 2 + 0.12, 0.12, B * 2 + 0.12, TRIM),
     box(0, PAR - 0.02, 0, B * 2 - 0.1, 0.06, B * 2 - 0.1, C.STONE_D),
   ];
   for (const [i, [sx, sz]] of ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).entries()) p.push(...turret(sx, sz, 301 + i, i === 3 ? 9.1 : 7.35));
   // The banner on the tall stair turret.
-  p.push(cyl(-T, 12.4, -T, 0.045, 1.9, C.TIMBER, 5), box(-T + 0.5, 13.45, -T, 0.92, 0.6, 0.04, C.BANNER), box(-T + 0.5, 13.68, -T, 0.926, 0.12, 0.055, C.GOLD), cone(-T, 14.3, -T, 0.09, 0.18, C.GOLD, 5));
+  p.push(cyl(-T, 12.4, -T, 0.045, 1.9, C.TIMBER, 5), ...flag(-T + 0.03, 13.4, -T, 1.1, 0.7), cone(-T, 14.3, -T, 0.09, 0.18, C.GOLD, 5));
 
   // Four faces between the turrets: 3 m of wall each.
   const HALF = 1.5;
@@ -142,11 +146,12 @@ export function keepParts(): Part[] {
   const hallHole = (x: number): Hole => archHole(x, 3.98, 0.5, 0.95);
   // Front: the gate, two hall windows, the banners.
   face(0, 311, [...portal(), ...hall(-0.42), ...hall(0.42), ...banner(-1.16, 5.5, B, 1.5), ...banner(1.16, 5.5, B, 1.5)], [[-1.2, 1.2, 0, 4.2], hallHole(-0.42), hallHole(0.42), [-1.46, -0.86, 3.6, 5.62], [0.86, 1.46, 3.6, 5.62]]);
-  // Right: a chimney breast between two windows, stores against its foot.
-  const breast: Part[] = [box(0, FOOT, B + 0.14, 0.86, 4.9, 0.32, BODY), box(0, 0.3, B + 0.17, 0.98, 0.72, 0.4, C.STONE_D), box(0, 3.18, B + 0.16, 0.94, 0.16, 0.34, TRIM)];
-  breast.push(...ashlar(371, -0.4, 0.4, 1.1, 3.1, B + 0.3, [], 0.5, 0.42), ...ashlar(372, -0.4, 0.4, 3.45, 5.5, B + 0.3, [], 0.5, 0.42));
-  const breastHole: Hole = [-0.52, 0.52, 0, 6];
-  face(Math.PI / 2, 312, [...breast, ...hall(-1.0), ...hall(1.0), ...loop(-1.0, 1.7, B, 0.7, TRIM), ...loop(1.0, 1.7, B, 0.7, TRIM)], [breastHole, hallHole(-1.0), hallHole(1.0), loopHole(-1.0, 1.7, 0.7), loopHole(1.0, 1.7, 0.7)]);
+  // Right: three hall windows over a store under a slate lean-to, so the side reads even from straight on.
+  const store: Part[] = [];
+  const lean = 0.42;
+  store.push(centred({ s: 'box', x: 0, z: B + 0.37, w: 2.5, h: 0.08, d: 0.9, c: C.SLATE, rx: lean }, 2.12), box(0, 2.3, B + 0.05, 2.44, 0.1, 0.14, C.TIMBER), box(0, 1.76, B + 0.68, 2.36, 0.12, 0.12, C.TIMBER));
+  for (const s of [-1, 1]) store.push(box(s * 1.1, 0, B + 0.68, 0.13, 1.78, 0.13, C.TIMBER), box(s * 1.1, 1.78, B + 0.34, 0.1, 0.1, 0.68, C.TIMBER));
+  face(Math.PI / 2, 312, [...store, ...hall(-0.95), ...hall(0), ...hall(0.95)], [[-1.32, 1.32, 1.7, 2.5], hallHole(-0.95), hallHole(0), hallHole(0.95)]);
   // Back: one great window over two loops.
   face(Math.PI, 313, [...archWindow(0, 3.85, B, 0.8, 0.95, TRIM), ...loop(-0.95, 4.0, B, 0.8, TRIM, true), ...loop(0.95, 4.0, B, 0.8, TRIM, true), ...loop(-0.6, 1.6, B, 0.8, TRIM), ...loop(0.6, 1.6, B, 0.8, TRIM)], [archHole(0, 3.85, 0.8, 0.95), loopHole(-0.95, 4.0, 0.8, true), loopHole(0.95, 4.0, 0.8, true), loopHole(-0.6, 1.6, 0.8), loopHole(0.6, 1.6, 0.8)]);
   // Left: a small timber closet carried on beams, a window beside it, loops below.
@@ -179,10 +184,12 @@ export function keepParts(): Part[] {
       p.push(box(x, y, 0, 0.26, RISE / STEPS + 0.14, w, shade(BODY, 1.08)), box(x, y + RISE / STEPS + 0.14, 0, 0.32, 0.05, w + 0.05, TRIM));
     }
     p.push(...at(archWindow(0, 8.1, 0, 0.34, 0.5, TRIM), x + sx * 0.13, 0, (sx * Math.PI) / 2));
-    // A chimney riding each gable's back half.
-    p.push(box(x, EAVE + 0.4, -0.62, 0.44, 2.3, 0.5, C.STONE_D), box(x, EAVE + 2.7, -0.62, 0.56, 0.1, 0.62, TRIM));
-    for (const dz of [-0.13, 0.13]) p.push(cyl(x, EAVE + 2.8, -0.62 + dz, 0.09, 0.26, C.TILE_D, 6));
+    // A chimney standing on each gable's top step, in the middle, so both ends read even.
+    p.push(box(x, EAVE + RISE + 0.12, 0, 0.42, 0.98, 0.78, BODY), box(x, EAVE + RISE + 0.34, 0, 0.5, 0.08, 0.86, TRIM), box(x, EAVE + RISE + 1.06, 0, 0.54, 0.12, 0.9, TRIM));
+    for (const dz of [-0.2, 0.2]) p.push(cyl(x, EAVE + RISE + 1.17, dz, 0.1, 0.28, C.TILE_D, 6));
   }
+  // The town's flag over the hall, on the middle of the ridge.
+  p.push(box(0, EAVE + RISE - 0.02, 0, 0.3, 0.3, 0.3, TRIM), cyl(0, EAVE + RISE + 0.2, 0, 0.05, 2.7, C.TIMBER, 6), ...flag(0.04, EAVE + RISE + 1.86, 0, 1.4, 0.9), cone(0, EAVE + RISE + 2.88, 0, 0.1, 0.22, C.GOLD, 5));
   // Dormers, front and back.
   for (const ry of [0, Math.PI]) {
     const q: Part[] = [];
@@ -192,8 +199,8 @@ export function keepParts(): Part[] {
     }
     p.push(...at(q, 0, 0, ry));
   }
-  // At the door: the lantern posts where they were; stores along the right-hand wall.
+  // At the door: the lantern posts where they were; stores under the lean-to.
   p.push(...lanternPost(-1.35, 2.87), ...lanternPost(1.35, 2.87));
-  p.push(...barrel(2.76, 0.98), ...barrel(2.77, -1.24, 0.55), ...crate(2.78, -0.76, 0.42, 0.1));
+  p.push(...barrel(2.73, 0.72), ...barrel(2.73, 0.2, 0.55), ...crate(2.72, -0.42, 0.44, 0.1), ...crate(2.72, -0.42, 0.32, 0.5, 0.44));
   return p;
 }

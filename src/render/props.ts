@@ -30,13 +30,38 @@ export interface Part {
   door?: boolean;
   /** cyl: no end faces, for an end that is always buried (a model drawn hundreds of times). */
   open?: boolean;
+  /** Moves in the shader (src/render/city/moving.ts): cloth in the wind, flames, hoists. The part is drawn at rest here. */
+  mv?: Motion;
+  /** A window pane that may light up at night: its own number, 0 to 1 (exclusive of 0), which decides on which nights. */
+  lit?: number;
+}
+
+/**
+ * How a part moves: every point slides along `by` (metres, in the part's own frame) on a slow wave,
+ * by the share u it lies away from its fixed edge: 0 at `from`, 1 at `from + len` along `ax`,
+ * both measured from the part's centre. `len` 0: the whole part moves as one.
+ */
+export interface Motion {
+  ax: 'x' | 'y';
+  from: number;
+  len: number;
+  by: [number, number, number];
+  /** Radians per second, and how far the wave lags at u = 1 (a ripple running out along a flag). */
+  speed: number;
+  lag?: number;
+  phase?: number;
+  /** Only while somebody works there (else it moves with the wind setting). */
+  work?: boolean;
+  /** Cuts along `ax`, so cloth bends. */
+  cuts?: number;
 }
 
 const tmpC = new THREE.Color();
 
-function partGeometry(p: Part): THREE.BufferGeometry {
+function partGeometry(p: Part, extra = false): THREE.BufferGeometry {
   let g: THREE.BufferGeometry;
-  if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d);
+  const cuts = p.mv?.cuts ?? 1;
+  if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d, p.mv?.ax === 'x' ? cuts : 1, p.mv?.ax === 'y' ? cuts : 1);
   else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8, 1, p.open);
   else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8);
   else if (p.s === 'ico') g = new THREE.IcosahedronGeometry(0.5, p.n ?? 0).scale(p.w, p.h, p.d);
@@ -64,6 +89,7 @@ function partGeometry(p: Part): THREE.BufferGeometry {
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute('uv');
   g.deleteAttribute('normal');
+  if (extra) motionAttributes(g, p);
   g.rotateX(p.rx ?? 0);
   g.rotateZ(p.rz ?? 0);
   g.rotateY(p.ry ?? 0);
@@ -78,9 +104,30 @@ function partGeometry(p: Part): THREE.BufferGeometry {
   return g;
 }
 
-/** Low-poly: merged, flat-shaded, vertex-coloured. */
+/** `mv`: how far and which way each point moves, and its phase; `mw`: the speed (below 0: only while working) and the pane's number. */
+function motionAttributes(g: THREE.BufferGeometry, p: Part): void {
+  const pos = g.getAttribute('position');
+  const mv = new Float32Array(pos.count * 4);
+  const mw = new Float32Array(pos.count * 2);
+  const m = p.mv;
+  const by = new THREE.Vector3();
+  if (m) by.set(...m.by).applyMatrix4(new THREE.Matrix4().makeRotationY(p.ry ?? 0).multiply(new THREE.Matrix4().makeRotationZ(p.rz ?? 0)).multiply(new THREE.Matrix4().makeRotationX(p.rx ?? 0)));
+  for (let i = 0; i < pos.count; i++) {
+    if (m) {
+      const u = m.len === 0 ? 1 : Math.max(0, ((m.ax === 'x' ? pos.getX(i) : pos.getY(i)) - m.from) / m.len);
+      mv.set([by.x * u, by.y * u, by.z * u, (m.phase ?? 0) - (m.lag ?? 0) * u], i * 4);
+      mw[i * 2] = m.work ? -m.speed : m.speed;
+    }
+    mw[i * 2 + 1] = p.lit ?? 0;
+  }
+  g.setAttribute('mv', new THREE.BufferAttribute(mv, 4));
+  g.setAttribute('mw', new THREE.BufferAttribute(mw, 2));
+}
+
+/** Low-poly: merged, flat-shaded, vertex-coloured. Models with nothing moving and no panes carry no extra data. */
 export function smoothGeometry(parts: Part[]): THREE.BufferGeometry {
-  const g = mergeGeometries(parts.map(partGeometry))!;
+  const extra = parts.some((p) => p.mv || p.lit);
+  const g = mergeGeometries(parts.map((p) => partGeometry(p, extra)))!;
   g.computeVertexNormals();
   return g;
 }

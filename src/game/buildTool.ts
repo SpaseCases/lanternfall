@@ -18,7 +18,7 @@ import { gateGround } from '../sim/territory.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
-import { buildGeometry } from '../render/props.ts';
+import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
@@ -225,7 +225,7 @@ export class BuildTool {
   private geo(name: ModelName): THREE.BufferGeometry {
     let g = this.geos.get(name);
     if (!g) {
-      g = buildGeometry(MODELS[name].parts, 'smooth');
+      g = visibleGeometry(MODELS[name].parts);
       this.geos.set(name, g);
     }
     return g;

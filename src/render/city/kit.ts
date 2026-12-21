@@ -11,7 +11,8 @@ export const C = {
   STONE: 0x88857e,
   STONE_D: 0x66635d,
   STONE_L: 0xa6a298,
-  MOSS: 0x56603f,
+  /** The damp course at the foot of a wall: dark stone (it was moss green, which read as grass showing through a gap). */
+  DAMP: 0x716e67,
   SLATE: 0x414856,
   SLATE_D: 0x30353f,
   // cozy

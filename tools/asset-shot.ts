@@ -16,7 +16,8 @@ import * as THREE from 'three';
 import { CATALOG, closestIds, findEntry, tintOf, type Piece, type Source } from '../src/dev/catalog.ts';
 import { clipProblems, line } from '../src/dev/clipChecks.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
-import { smoothGeometry, type Part } from '../src/render/props.ts';
+import { visibleGeometry } from '../src/render/hidden.ts';
+import type { Part } from '../src/render/props.ts';
 import { BOW, MELEE, type Season } from '../src/sim/config.ts';
 import { Canvas, drawObject, FP_VIEW, fakeGeneral, readCrowd, sheet, skinnedMesh, toBytes, writePng, type View } from './weapon-preview.ts';
 
@@ -53,7 +54,7 @@ function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: 
     if (p.only && p.only !== season) continue;
     const tint = tintOf(p, season);
     if (tint === 0) continue;
-    const g = smoothGeometry(p.parts);
+    const g = visibleGeometry(p.parts);
     if (tint !== 0xffffff) {
       const t = linear(tint);
       const col = g.getAttribute('color') as THREE.BufferAttribute;

@@ -17,7 +17,8 @@ import type { Building, SimState } from '../sim/types.ts';
 import { treePos, treesOn, treeStands } from '../sim/nodes.ts';
 import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
-import { buildGeometry, type Kit } from './props.ts';
+import { modelGeometry } from './hidden.ts';
+import type { Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { valleyFor, type Valley } from '../sim/valley.ts';
 import { maxHp } from '../sim/walls.ts';
@@ -170,7 +171,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const geoFor = (k: ModelName): THREE.BufferGeometry => {
     let g = geos.get(k);
     if (!g) {
-      g = buildGeometry(MODELS[k].parts, kit);
+      g = modelGeometry(MODELS[k].parts, kit);
       geos.set(k, g);
     }
     return g;

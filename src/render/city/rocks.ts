@@ -78,8 +78,8 @@ function scree(r: () => number, count: number, from: number, to: number, c: numb
 }
 
 /**
- * A stone pile: pale limestone standing in broken ledges, a dark bedding line through each, a
- * slab split off and leaning, and broken boulders at the foot. Low and wide, with pale flat
+ * A stone pile: pale limestone standing in broken ledges, a dark bedding line through each, and
+ * rough boulders broken off round the foot. Low and wide, with pale flat
  * tops, so it can't be taken for ore from overhead. A valley holds 500 to 900 of these, all drawn
  * at once: keep it under 464 triangles, what the pile before it cost.
  */
@@ -100,10 +100,8 @@ export function stonePile(): Part[] {
     if (h > 0.5) p.push({ ...slice(s, h * 0.45, h * 0.45 + 0.03, 0.006 + i * 0.001, shade(tone, 0.68)), open: true });
     if (h > 0.55) p.push(slice(s, h * 0.45 + 0.03, h * 0.45 + 0.13, 0.022, shade(tone, 1.05)));
   }
-  // A split slab leaning on the ledges.
-  p.push(centred({ s: 'box', x: 0.62, z: 0.54, w: 0.42, h: 0.62, d: 0.12, c: shade(pale, 1.06), rx: -0.42, ry: 0.88 }, 0.22));
   // Broken boulders, sunk a little, and chips.
-  for (const [x, z, s] of [[-0.6, -0.42, 0.52], [0.62, -0.38, 0.46], [-0.4, 0.6, 0.44]] as const) p.push(lump(r, x, z, s, s * 0.62, s * 0.86, shade(pale, 0.88 + r() * 0.16)));
+  for (const [x, z, s] of [[-0.6, -0.42, 0.52], [0.62, -0.38, 0.46], [-0.4, 0.6, 0.44], [0.52, 0.5, 0.56]] as const) p.push(lump(r, x, z, s, s * 0.62, s * 0.86, shade(pale, 0.88 + r() * 0.16)));
   p.push(...scree(r, 5, 0.72, 0.84, pale));
   return p;
 }

@@ -22,7 +22,7 @@ import { setCrest } from '../render/crest.ts';
 import { CLIP, createCrowd, loadCrowd, type ClipName } from '../render/crowd.ts';
 import { createViewModel, VIEW_LAYER } from '../render/general/viewModel.ts';
 import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '../render/look.ts';
-import { buildGeometry } from '../render/props.ts';
+import { modelGeometry } from '../render/hidden.ts';
 import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
 import { CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
@@ -185,7 +185,7 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
       hidden++;
       continue;
     }
-    const geo = buildGeometry(p.parts, LOOKS[S.look].kit);
+    const geo = modelGeometry(p.parts, LOOKS[S.look].kit);
     // The game's building and forest material: flat-shaded Lambert over vertex colours, the
     // season tint as the material colour (townView.ts, forest.ts).
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: colour }));

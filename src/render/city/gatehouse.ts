@@ -47,7 +47,7 @@ export function gatehouseParts(): Part[] {
   for (const s of [-1, 1]) {
     // A pier: a stepped foot that keeps the passage clear, a damp band, the body.
     p.push(box(s * (HALF + 0.235), 0, 0, 0.47, 0.42, 1.78, C.STONE_D), box(s * (HALF + 0.228), 0.42, 0, 0.456, 0.18, 1.68, shade(C.STONE_D, 1.1)), box(s * (HALF + 0.22), 0.6, 0, 0.44, 3.28, FACE * 2, C.STONE));
-    p.push(box(s * (HALF + 0.22), 0.6, 0, 0.45, 0.1, FACE * 2 + 0.03, C.MOSS));
+    p.push(box(s * (HALF + 0.22), 0.6, 0, 0.45, 0.1, FACE * 2 + 0.03, C.DAMP));
     p.push(...at(ashlar(171 + s, -0.76, 0.76, 0.72, 3.62, 1.0, [], 0.55, 0.36), 0, 0, (s * Math.PI) / 2));
   }
   // The block over the passage, the course all round, the floor behind the parapet.
