@@ -43,6 +43,8 @@ export interface Body {
   seen: number;
   /** Body radius (m). */
   r: number;
+  /** 7j: up top or on a ladder (no pushes from the ground, none out of the building it stands on). */
+  hi: boolean;
 }
 
 export interface Obstacles {
@@ -237,7 +239,7 @@ export function createMotion(): Motion {
         const [bx, bz] = lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
-          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind] };
+          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false };
           bodies.set(u.id, b);
         }
         b.seen = stamp;
@@ -251,7 +253,8 @@ export function createMotion(): Motion {
           b.sz += (bz - b.sz) * kSmooth;
         }
         const r = RADIUS[u.kind];
-        if (u.kind === 'ram') {
+        b.hi = u.up || u.climbTo >= 0;
+        if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;
           b.z = b.sz;
           continue;
@@ -269,7 +272,7 @@ export function createMotion(): Motion {
             for (const id of l) {
               if (id === u.id) continue;
               const o = bodies.get(id)!;
-              if (stamp - o.seen > 1) continue;
+              if (stamp - o.seen > 1 || o.hi) continue;
               const orad = o.r;
               const rr = r + orad;
               const dx = cx - o.x;

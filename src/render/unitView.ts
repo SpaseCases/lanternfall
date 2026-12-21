@@ -6,6 +6,8 @@
 
 import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
+import { footingSpan } from './townView.ts';
+import { deckTile, heightOf } from '../sim/walks.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { BUILDINGS, GRID, RAIDER_MELEE, TICK_HZ, TILE } from '../sim/config.ts';
 
@@ -250,8 +252,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (!b) continue;
         const x = b.x;
         const z = b.z;
-        // Round 2: feet on the land.
-        const bob = groundAt(x, z);
+        // Round 2: feet on the land. 7j: up top, on the floor (over the building's footing).
+        const bob = feetAt(state, u, x, z);
         const speed = Math.hypot(b.vx, b.vz);
         const moving = b.clip === CLIP.walk || b.clip === CLIP.run;
         /** Where it wants to face; NaN keeps the last facing. */
@@ -473,4 +475,15 @@ function nearestBuilding(state: SimState, x: number, z: number, byId: Map<number
     }
   }
   return best;
+}
+
+/** 7j: where a unit's feet are: the land, or a wall walk's or a tower's floor over its footing (eased on a ladder). */
+export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
+  const g = groundAt(x, z);
+  const h = heightOf(state, u);
+  if (h <= 0) return g;
+  const t = u.climbTo >= 0 && !u.up ? u.climbTo : deckTile(state, u.x, u.z);
+  if (t < 0) return g + h;
+  const base = footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
+  return Math.max(g, base) + h;
 }

@@ -9,6 +9,9 @@
 //   F  Guard the gate: swords inside the gate against a band with a ram.
 //   G  Clear a camp: a sword squad clears the nearest bandit camp; the region can then be claimed.
 //   H  Recruit: a barracks turns villagers into a squad, paying its kit, never below the reserve.
+//   J  7j archers on a stone wall walk: the closed ring's north wall in stone with a stone tower;
+//      archers manning it go up and shoot over it, vs the same archers behind the palisade.
+//   I  7j archers in towers: two fire lookouts in the open; archers up them vs the same archers on the ground beside them.
 //   Determinism: scenario A twice gives the same hash.
 
 import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/config.ts';
@@ -18,6 +21,8 @@ import { step } from '../src/sim/sim.ts';
 import { addBuilding, addRaider, addVillager, createState } from '../src/sim/state.ts';
 import { claimProblem } from '../src/sim/territory.ts';
 import { siegeTown, OUTER_RING } from '../src/sim/town.ts';
+import { finishAll } from '../src/sim/economy.ts';
+import { toStone } from '../src/sim/walls.ts';
 import type { Command, Raid, SimState, Squad, Unit } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 
@@ -385,13 +390,97 @@ function scenarioH(seeds: number): Row[] {
   }];
 }
 
+/** J (7j): 10 archers man the closed ring's north wall: in stone (with a stone tower) they stand up on the walk; behind the palisade, on the ground. */
+function scenarioJ(seeds: number): Row[] {
+  const got = { stone: { killed: 0, lost: 0, dmg: 0, up: 0, n: 0 }, palisade: { killed: 0, lost: 0, dmg: 0, up: 0, n: 0 } };
+  for (let seed = 1; seed <= seeds; seed++) {
+    for (const kind of ['palisade', 'stone'] as const) {
+      const s = siegeTown('closed', seed);
+      const o = OUTER_RING.closed;
+      const [kx] = keepCentre(s);
+      const mx = Math.floor(kx / TILE);
+      if (kind === 'stone') {
+        for (const b of s.buildings) if (b.kind === 'wall' && b.y === o.min) toStone(b, true);
+        s.stone += 100;
+        step(s, [{ t: 'build', kind: 'tower', x: mx, y: o.min }]);
+        finishAll(s);
+      }
+      const wall0 = new Map(s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate').map((b) => [b.id, b.hp]));
+      const q = squadOut(s, 'archer', 10, kx, (o.min + 5) * TILE, 0, -1);
+      step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
+      runFor(s, 25);
+      band(s, 12, kx, (o.min - 16) * TILE);
+      const g = got[kind];
+      runFor(s, 90, (st) => {
+        if (st.tick % 15) return;
+        for (const m of menOf(st, q)) {
+          g.n++;
+          if (m.up) g.up++;
+        }
+      });
+      for (const [id, hp0] of wall0) g.dmg += hp0 - (s.buildings.find((b) => b.id === id)?.hp ?? 0);
+      g.killed += 12 - s.units.filter((u) => u.kind === 'raider').length;
+      g.lost += q.lost;
+    }
+  }
+  const st = got.stone;
+  const pa = got.palisade;
+  return [{
+    name: 'J archers on a stone wall walk',
+    expect: 'archers on the stone wall stand up on it (80%+ of the time), kill at least as many as behind the palisade, and lose nobody',
+    pass: st.up / Math.max(1, st.n) > 0.8 && st.killed >= pa.killed && st.lost === 0,
+    got: `up top ${((st.up / Math.max(1, st.n)) * 100).toFixed(0)}% (palisade ${((pa.up / Math.max(1, pa.n)) * 100).toFixed(0)}%), killed ${(st.killed / seeds).toFixed(1)} vs ${(pa.killed / seeds).toFixed(1)}, lost ${st.lost} vs ${pa.lost}, wall damage ${(st.dmg / seeds).toFixed(0)} vs ${(pa.dmg / seeds).toFixed(0)}`,
+  }];
+}
+
+/** I (7j): two fire lookouts 20 m north of the keep and a band of 40; 6 archers up them (walls order) vs the same 6 holding on the ground between them. */
+function scenarioI(seeds: number): Row[] {
+  const got = { up: { killed: 0, lost: 0, upShare: 0, n: 0, keep: 0 }, ground: { killed: 0, lost: 0, upShare: 0, n: 0, keep: 0 } };
+  for (let seed = 1; seed <= seeds; seed++) {
+    for (const where of ['ground', 'up'] as const) {
+      const s = field(seed);
+      const [kx, kz] = keepCentre(s);
+      const tx = Math.floor(kx / TILE);
+      const ty = Math.floor(kz / TILE) - 10;
+      s.wood += 200;
+      step(s, [{ t: 'build', kind: 'tower', x: tx - 3, y: ty }, { t: 'build', kind: 'tower', x: tx + 3, y: ty }]);
+      finishAll(s);
+      const q = squadOut(s, 'archer', 6, kx, (ty + 3) * TILE, 0, -1);
+      if (where === 'up') step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: (ty + 0.5) * TILE }]);
+      else step(s, [{ t: 'order', squad: q.id, order: 'hold', x: kx, z: (ty + 1.5) * TILE, fx: 0, fz: -1 }]);
+      runFor(s, 25);
+      const keep0 = keepOf(s)!.hp;
+      band(s, 40, kx, (ty - 12) * TILE);
+      const g = got[where];
+      runFor(s, 90, (st) => {
+        if (st.tick % 15) return;
+        for (const m of menOf(st, q)) {
+          g.n++;
+          if (m.up) g.upShare++;
+        }
+      });
+      g.killed += 40 - s.units.filter((u) => u.kind === 'raider').length;
+      g.lost += q.lost;
+      g.keep += keep0 - (keepOf(s)?.hp ?? 0);
+    }
+  }
+  const u = got.up;
+  const gr = got.ground;
+  return [{
+    name: 'I archers in towers',
+    expect: 'archers go up the lookouts (all of them, 3 a tower), lose fewer than on the ground, and kill at least as many',
+    pass: u.upShare / Math.max(1, u.n) > 0.9 && u.lost < gr.lost && u.killed >= gr.killed,
+    got: `up top ${((u.upShare / Math.max(1, u.n)) * 100).toFixed(0)}%, killed ${(u.killed / seeds).toFixed(1)} vs ${(gr.killed / seeds).toFixed(1)} on the ground, archers lost ${u.lost} vs ${gr.lost}, keep damage ${(u.keep / seeds).toFixed(0)} vs ${(gr.keep / seeds).toFixed(0)}`,
+  }];
+}
+
 function determinism(): Row[] {
   const a = holdLine(3, true).hash;
   const b = holdLine(3, true).hash;
   return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
 }
 
-const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH };
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI };
 
 if (import.meta.main) {
   const args = process.argv.slice(2);

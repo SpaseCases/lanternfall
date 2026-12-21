@@ -8,6 +8,7 @@ import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } fro
 import { damageBuilding } from './combat.ts';
 import { isRoad } from './roads.ts';
 import { isOpenGate } from './walls.ts';
+import { deckUnder } from './walks.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
@@ -165,6 +166,17 @@ function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boole
 
 /** Moves a unit by (dx, dz) metres, one axis at a time so it slides along a wall instead of entering it. */
 export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
+  // 7j: on a ladder nobody moves; up top a man keeps to the floor (both axes at once, so he can
+  // walk a diagonal walk through its corners), else slides along it.
+  if (u.climbTo >= 0) return;
+  if (u.up) {
+    if (deckUnder(s, u.x + dx, u.z + dz) >= 0) {
+      u.x += dx;
+      u.z += dz;
+    } else if (deckUnder(s, u.x + dx, u.z) >= 0) u.x += dx;
+    else if (deckUnder(s, u.x, u.z + dz) >= 0) u.z += dz;
+    return;
+  }
   const max = GRID * TILE - 0.01;
   const from = tileOf(u);
   const x = Math.min(max, Math.max(0, u.x + dx));

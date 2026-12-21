@@ -110,6 +110,13 @@ export interface Unit {
   /** His place in the squad's formation (0 = front rank, left), or -1. */
   slot: number;
   // (Soldiers use `attackCd` for melee and `timer` for an archer's reload.)
+  // 7j: up top (the general and archers)
+  /** On a wall walk or a tower's floor (still true while climbing down). */
+  up: boolean;
+  /** Ticks left on a ladder or steps. */
+  climb: number;
+  /** The tile a climb ends on (the high tile going up, the ground tile going down), or -1. */
+  climbTo: number;
 }
 
 /** One tick's intent for a unit. Brains and the player produce the same shape. */

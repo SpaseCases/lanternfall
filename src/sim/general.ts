@@ -3,7 +3,8 @@
 // Taking and letting go of him are commands; the camera switch itself sends nothing.
 // No trig here: facing arrives as a direction and arcs are cosines.
 
-import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, STAGGER_SPEED, TILE } from './config.ts';
+import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { deckAt, deckTile, deckUnder, heightOf, isFoot, isHigh, offGround, startClimb, wayDown } from './walks.ts';
 import { buildingById } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
 import { emit } from './state.ts';
@@ -40,7 +41,7 @@ export function commandGeneral(s: SimState, on: boolean): void {
     u = {
       id: GENERAL_ID, kind: 'general', ctrl: 'player', x: (keep.x + 1.5) * TILE, z: (keep.y + 3.3) * TILE, hp: GENERAL.hp,
       ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
-      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1,
+      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1,
     };
     s.units.push(u);
     g.unit = u.id;
@@ -94,6 +95,20 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.draw = 0;
     const keep = keepOf(s);
     if (!keep) return;
+    // 7j: up top, he climbs down first.
+    if (u.climbTo >= 0) return;
+    if (u.up) {
+      const way = wayDown(s, deckTile(s, u.x, u.z));
+      if (!way) return;
+      if (way.foot >= 0) startClimb(s, u, way.foot);
+      else {
+        const tx = ((way.next % GRID) + 0.5) * TILE - u.x;
+        const tz = (Math.floor(way.next / GRID) + 0.5) * TILE - u.z;
+        const d = Math.sqrt(tx * tx + tz * tz) || 1;
+        moveBy(s, u, (tx / d) * GENERAL.walk * DT, (tz / d) * GENERAL.walk * DT);
+      }
+      return;
+    }
     if (distToBuilding(keep, u.x, u.z) <= 0.6) {
       // Inside: off the field without a fall.
       g.unit = -1;
@@ -172,9 +187,13 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     speed = GENERAL.sprint;
     spend(g, GENERAL.sprintCost * DT);
   }
+  // 7j: walking into a tower's ladder or a stone wall's steps from its foot climbs up; walking off
+  // the keep's side of the floor up top climbs down. Every other edge up top is a parapet.
+  if (u.climbTo < 0 && len > 0.3) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
   moveBy(s, u, mx * speed * DT, mz * speed * DT);
   // His body: step out of any raider standing in him.
   const r = GENERAL.radius + 0.3;
+  if (offGround(u)) return;
   for (const o of s.units) {
     if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram')) continue;
     const rr = o.kind === 'ram' ? r + 0.6 : r;
@@ -185,6 +204,23 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     const d = Math.sqrt(d2);
     moveBy(s, u, (dx / d) * (rr - d), (dz / d) * (rr - d));
   }
+}
+
+/** 7j: the general presses toward (dx, dz): start a climb if that's into a ladder from its foot, or off the floor onto one. */
+function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
+  if (u.climb < 0) return;
+  if (!u.up) {
+    const here = tileIndex(Math.floor(u.x / TILE), Math.floor(u.z / TILE));
+    const ahead = tileIndex(Math.floor((u.x + dx * 0.7) / TILE), Math.floor((u.z + dz * 0.7) / TILE));
+    if (ahead !== here && isHigh(s, ahead) && isFoot(s, ahead, here)) startClimb(s, u, ahead);
+    return;
+  }
+  // Up top: off the floor's edge, onto the tile beside his own the way he presses hardest.
+  if (deckUnder(s, u.x + dx * 0.45, u.z + dz * 0.45) >= 0) return;
+  const h = deckTile(s, u.x, u.z);
+  if (h < 0) return;
+  const foot = Math.abs(dx) >= Math.abs(dz) ? h + Math.sign(dx) : h + Math.sign(dz) * GRID;
+  if (isFoot(s, h, foot)) startClimb(s, u, foot);
 }
 
 function startSwing(s: SimState, g: General, combo: number): void {
@@ -200,6 +236,8 @@ function startSwing(s: SimState, g: General, combo: number): void {
 /** The strike tick: every attacker within reach and inside the arc in front of him takes the hit. */
 function strike(s: SimState, u: Unit, g: General): void {
   const w = MELEE[g.weapon as 'sword' | 'axe'];
+  // 7j: up top his blade doesn't reach the ground.
+  if (offGround(u)) return;
   for (const o of s.units) {
     if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram')) continue;
     const dx = o.x - u.x;
@@ -229,7 +267,7 @@ function loose(s: SimState, u: Unit, g: General): void {
   s.bolts.push({
     id: s.nextId++,
     x: u.x + g.fx * 0.3,
-    y: GENERAL.eye,
+    y: GENERAL.eye + heightOf(s, u),
     z: u.z + g.fz * 0.3,
     vx: g.fx * cp * speed,
     vy: g.fy * speed,
@@ -263,7 +301,9 @@ export function stepBolts(s: SimState): void {
       const id = s.grid[tileIndex(Math.floor(b.x / TILE), Math.floor(b.z / TILE))]!;
       if (id) {
         const bd = buildingById(s, id);
-        if (bd && b.y < ARROW_STOP_HEIGHT[bd.kind]) {
+        // 7j: over a floor up top only its parapet stops an arrow (he shoots from up there).
+        const deck = bd ? deckAt(s, bd.x, bd.y) : -1;
+        if (bd && b.y < (deck >= 0 ? deck + WALK.parapet : ARROW_STOP_HEIGHT[bd.kind])) {
           alive = false;
           break;
         }
@@ -310,6 +350,11 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d > 1e-6) moveBy(s, r, (dx / d) * STAGGER_SPEED * DT, (dz / d) * STAGGER_SPEED * DT);
     return IDLE;
+  }
+  // 7j: a raider's sword can't reach him up top.
+  if (offGround(gu)) {
+    r.timer = 0;
+    return null;
   }
   const dx = gu.x - r.x;
   const dz = gu.z - r.z;

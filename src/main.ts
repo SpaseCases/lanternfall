@@ -13,7 +13,7 @@ import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
-import { createUnitView } from './render/unitView.ts';
+import { createUnitView, feetAt } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
@@ -304,7 +304,7 @@ startLoop(
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
-      move = fp.updateCamera(world.camera, p[0], p[1], dt);
+      move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]));
     } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();

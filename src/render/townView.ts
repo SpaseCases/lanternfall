@@ -20,6 +20,7 @@ import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { maxHp } from '../sim/walls.ts';
+import { isFoot } from '../sim/walks.ts';
 
 /** Highest and lowest ground (m) under a footprint, sampled at its corners, edges and middle. */
 export function footingSpan(x0: number, z0: number, size: number): [number, number] {
@@ -257,6 +258,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
           if (b.brazier) put('brazierWall', b, cx, cz, 0);
           else if (b.torch) put('wallTorch', b, cx, cz, 0);
+          // 7j: steps up the inside of a stone wall every few tiles (it can be climbed from any tile's foot).
+          if (b.grade === 1 && b.work === 0 && (b.x + b.y) % 4 === 0) {
+            const h = b.y * GRID + b.x;
+            for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+              if (!isFoot(state, h, h + dx + dy * GRID)) continue;
+              put('wallStairs', b, cx, cz, Math.atan2(dx, dy));
+              break;
+            }
+          }
           break;
         case 'lamp':
           put('lamp', b, cx, cz, (turn * Math.PI) / 2);
