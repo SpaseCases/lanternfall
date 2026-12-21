@@ -180,6 +180,8 @@ function crowdShot(id: string, name: string, clip: string, phase: number, units:
   const c = readCrowd(path.join(units, `${name}.bin`));
   const names: Record<string, string> = { idle: 'Idle', walk: 'Walk', run: 'Jog', chop: '', death: 'Death', interact: 'Interact' };
   const order = ['idle', 'walk', 'run', 'chop', 'death', 'interact'];
+  // 7g: animal motion names map onto the same slots.
+  clip = ({ gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as Record<string, string>)[clip] ?? clip;
   // A villager's clips are named as the game names them.
   const k = c.clips.find((x) => x.name === clip) ?? c.clips[order.indexOf(clip)] ?? c.clips.find((x) => x.name.startsWith(names[clip] ?? 'Idle')) ?? c.clips[0]!;
   const mesh = skinnedMesh(c, k.start + Math.min(k.count - 1, Math.round(k.count * phase)));
@@ -279,7 +281,7 @@ export function visibleBox(root: THREE.Object3D): THREE.Box3 {
 }
 
 /** A 2 m checkerboard (game tiles) under the box, as triangles. */
-function groundUnder(box: THREE.Box3): THREE.Mesh {
+export function groundUnder(box: THREE.Box3): THREE.Mesh {
   const x0 = Math.floor((box.min.x - 2) / 2) * 2;
   const x1 = Math.ceil((box.max.x + 2) / 2) * 2;
   const z0 = Math.floor((box.min.z - 2) / 2) * 2;

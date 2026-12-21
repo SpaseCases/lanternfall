@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ANIMALS, VILLAGERS } from '../src/dev/catalog.ts';
 
 const BASE = 'milestones/7b-baseline';
 const sums = (file: string): Map<string, string> => new Map(fs.readFileSync(path.join(BASE, file), 'utf8').trim().split(/\r?\n/).map((l) => { const [h, n] = l.split(/\s+\*?/); return [n!.replace(/^\*/, ''), h!]; }));
@@ -24,9 +25,17 @@ function compare(label: string, want: Map<string, string>, dir: string, files: s
 }
 
 execFileSync(process.execPath, ['tools/bake-characters.ts'], { stdio: 'ignore' });
-// The villagers have a bake of their own (tools/bake-villagers.ts, checked by test/villagers.test.ts).
-const own = new Set(fs.readdirSync('public/units').filter((f) => f.startsWith('villager-')).flatMap((f) => { const b = fs.readFileSync(path.join('public/units', f)); return [f, (JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()) as { frames: { file: string } }).frames.file]; }));
-let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units').filter((f) => !own.has(f)));
+// 7g: the animals (tools/bake-animals.ts) and the villagers (tools/bake-villagers.ts) aren't the cast's bake: leave their files and frames out.
+const animalFiles = new Set<string>();
+for (const a of [...ANIMALS, ...VILLAGERS]) {
+  const f = path.join('public/units', `${a}.bin`);
+  if (!fs.existsSync(f)) continue;
+  animalFiles.add(`${a}.bin`);
+  const buf = fs.readFileSync(f);
+  const h = JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString()) as { frames?: { file: string } };
+  if (h.frames) animalFiles.add(h.frames.file);
+}
+let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units').filter((f) => !animalFiles.has(f)));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-'));
 execFileSync(process.execPath, ['tools/weapon-preview.ts', tmp], { stdio: 'ignore' });
 bad += compare('weapon sheets', sums('weapon-preview.sha256'), tmp, fs.readdirSync(tmp).filter((f) => f.endsWith('.png')));

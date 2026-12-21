@@ -13,7 +13,7 @@ import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
-import { createUnitView, feetAt } from './render/unitView.ts';
+import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
@@ -586,15 +586,18 @@ window.__lanternfall = {
   /** Render-only crowd: n characters in a block around (x, z), mixed clips. */
   crowdTest(n: number, opts: { kind?: Extra['kind']; x?: number; z?: number; spacing?: number } = {}) {
     const kind = opts.kind ?? 'raider';
+    // 7g: animals load on first use (they draw once loaded) and need more room.
+    const animal = isAnimal(kind);
+    if (animal) void units.wantBody(kind);
     const side = Math.ceil(Math.sqrt(n));
-    const sp = opts.spacing ?? 1.6;
+    const sp = opts.spacing ?? (animal ? 3.2 : 1.6);
     const cx = opts.x ?? SPAN / 2;
     const cz = opts.z ?? SPAN / 2;
     units.extras.length = 0;
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / side);
       const c = i % side;
-      units.extras.push({ kind, x: cx + (c - side / 2) * sp, z: cz + (r - side / 2) * sp, yaw: Math.PI * (r % 2 ? 0.1 : 0.9), clip: i % 4 === 3 ? 'chop' : i % 4 === 2 ? 'idle' : 'run' });
+      units.extras.push({ kind, x: cx + (c - side / 2) * sp, z: cz + (r - side / 2) * sp, yaw: Math.PI * (r % 2 ? 0.1 : 0.9), clip: animal ? (i % 4 === 3 ? 'walk' : i % 4 === 2 ? 'idle' : 'run') : i % 4 === 3 ? 'chop' : i % 4 === 2 ? 'idle' : 'run' });
     }
     return units.extras.length;
   },

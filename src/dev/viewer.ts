@@ -26,7 +26,10 @@ import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '.
 import { buildGeometry } from '../render/props.ts';
 import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
-import { CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
+import { ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
+
+/** 7g: animal motion names (gallop, graze, fall, rear) → the crowd's clip slots; other names pass through. */
+const slotOf = (c: string): string => (ANIMAL_CLIPS as Record<string, string>)[c] ?? c;
 
 const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
 const POSES = ['rest', 'block', 'swing0', 'swing1', 'half', 'full'] as const;
@@ -47,7 +50,7 @@ const S = {
   spin: flag('spin', false),
   grid: flag('grid', true),
   figure: flag('figure', true),
-  clip: (q.get('clip') && q.get('clip')! in VCLIP ? q.get('clip') : 'idle') as ClipName,
+  clip: (q.get('clip') && slotOf(q.get('clip')!) in VCLIP ? slotOf(q.get('clip')!) : 'idle') as ClipName,
   phase: num('phase', 0.35),
   play: flag('play', false),
   clips: q.get('clips') ?? '',
@@ -210,15 +213,17 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
 
 async function buildCrowd(name: string, note?: string): Promise<Built> {
   const data = await loadCrowd(`./units/${name}.bin`);
-  const clips = (S.clips ? S.clips.split(',') : [S.clip]).filter((c): c is ClipName => c in VCLIP);
+  const clips = (S.clips ? S.clips.split(',').map(slotOf) : [S.clip]).filter((c): c is ClipName => c in VCLIP);
   const angs = S.ang ? S.ang.split(',').map((a) => THREE.MathUtils.degToRad(Number(a))) : [0];
   const tint = tintFor(name.replace(/-(torch|far)$/, ''), S.tint);
   const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true, { smooth: name.startsWith('villager') });
-  const CELL = 2.3;
   const m = new THREE.Matrix4();
   const box = new THREE.Box3();
   data.geometry.computeBoundingBox();
   const one = data.geometry.boundingBox!;
+  // 7g: animals are longer than a person; space the gallery by the model's size.
+  const sz = one.getSize(new THREE.Vector3());
+  const CELL = Math.max(2.3, Math.max(sz.x, sz.z) + 0.6);
   let i = 0;
   clips.forEach((clip, r) => {
     const info = data.clips[VCLIP[clip]] ?? data.clips[0]!;

@@ -70,6 +70,9 @@ export interface QuaterniusBake {
    *  pose for every clip). Default: a closed fist (Sword_Idle's right hand) for a hand holding gear,
    *  Idle_Torch_Loop's left fist for a left hand holding something, Idle_Loop's relaxed hand otherwise. */
   hands?: { l?: string; r?: string };
+  /** 7g: in idle, legs turned from a chair seat to astride a horse: thighs `hip`° down and `spread`°
+   *  out, knees opened `knee`°, lower legs turned `hug`° back in (world-space turns about the hip and knee). */
+  astride?: { hip: number; spread: number; knee: number; hug?: number };
   /** 4b: a UAL clip per slot where it differs from Q_CLIPS (e.g. idle → Sword_Idle for armed men). */
   clips?: Partial<Record<Slot, string>>;
 }
@@ -667,8 +670,29 @@ export function bakeQuaternius(b: QuaterniusBake): QuaterniusResult {
   }
   const armOut = aim ? localTurn('upperarm_r', frame.right, -4) : null;
   const stoop = b.stoop ? localTurn('spine_02', frame.right, (up.clone().applyAxisAngle(frame.right, 0.1).dot(fwd) > 0 ? 1 : -1) * b.stoop) : null;
+  // 7g astride: turn a bone by a world rotation about its own joint.
+  const right = frame.right;
+  const sDown = fwd.clone().applyAxisAngle(right, 0.1).dot(up) < 0 ? 1 : -1;
+  const sOut = up.clone().negate().applyAxisAngle(fwd, 0.1).dot(right) > 0 ? 1 : -1;
+  const rSide = jp('thigh_r').sub(jp('thigh_l')).dot(right) > 0 ? 1 : -1;
+  const astride = (pose: ReturnType<typeof localPose>): void => {
+    const a = b.astride!;
+    const turn = (bone: string, axis: THREE.Vector3, deg: number): void => {
+      const w = worldMatrices(pose, skelParent);
+      const i = skinOf.get(bone)!;
+      const q = new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), (deg * Math.PI) / 180);
+      pose.r[i]!.copy(rotOf(w[skelParent[i]!]!).invert().multiply(q).multiply(rotOf(w[i]!)));
+    };
+    for (const [side, out] of [['r', rSide], ['l', -rSide]] as const) {
+      turn(`thigh_${side}`, right, sDown * a.hip);
+      turn(`thigh_${side}`, fwd, sOut * out * a.spread);
+      turn(`calf_${side}`, right, -sDown * a.knee);
+      if (a.hug) turn(`calf_${side}`, fwd, -sOut * out * a.hug); // lower leg back in against the barrel
+    }
+  };
   const poseAt = (anim: any, time: number, dying = false, slot: Slot = 'idle'): Map<string, THREE.Matrix4> => {
     const pose = localPose(anim, time);
+    if (b.astride && slot === 'idle') astride(pose);
     if (stoop && !dying) pose.r[skinOf.get('spine_02')!]!.multiply(stoop);
     // 4c: with the weapon raised to 30°/40°, the turned fist's knuckles dipped ~1.2 cm into the
     // thigh in idle (cast-check clearance); the upper arm turns 4° so the fist hangs ~1.3 cm further out.

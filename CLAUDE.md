@@ -6,7 +6,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `GAME_DESIGN.md`: the design, hard limits, risks, and the **milestone list with ☁/🖥 flags and status**. Use `grep -n` to find a section, then read that range.
 - The current milestone's notes: `milestones/<n>-<name>.md`.
 - `DECISIONS.md` headings (why things are the way they are), and the newest entries in `FEEDBACK.md`.
-- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`.
+- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`. They live on the owner's PC, not in this repo; a session without them (Duet) follows this file, "Who builds" in `GAME_DESIGN.md` and the milestone's notes.
 
 ## Stack
 - TypeScript, Vite, Three.js. Node tests (set up in M1).
@@ -52,7 +52,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Git, pushing and deploys
 - Commit at the end of each milestone. **Ask the owner before any push or deploy.** A push to `main` deploys to the public GitHub Pages site (https://spasecases.github.io/lanternfall/).
-- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). Never build a milestone that `GAME_DESIGN.md` marks "☁ Duet". **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
+- ☁ milestones are built by Duet on branch `m<N>-<name>` as a PR (`game-design` `workflow.md` section 3). A session on the PC leaves milestones marked "☁ Duet" in `GAME_DESIGN.md` to Duet, because two builds in the sim at once collide. **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next ☁ milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
 
 ## Code map
 (add a row per file as the code grows; mark any file over ~400 lines "read by range")
@@ -156,8 +156,11 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 | `src/render/villagerLooks.ts`, `villagerActs.ts`, `test/villagers.test.ts` | Who a villager is from their id: body, skin, then hair and dyes that fit (`personOf`, steady; `unitRandom`); what they're seen doing: clip and pace (`villagerGait`, `haulOf`); tests |
 | `test/sim.test.ts` | All sim tests, including the purity scan (~640 lines: read by range; M4 tests from `// ---- M4`) |
 | `test/terrain.test.ts` | M3c terrain: gentle valley relief, edge band, far heights, purity, groves clear of the keep |
+| `tools/bake-animals.ts`, `tools/bake/animals.ts`, `tools/bake/rider.ts`, `test/animals.test.ts` | 7g: animals baked from CC0 GLBs (`ANIMAL_BAKES`: scaled to withers, +Z forward, six slots idle/walk/gallop=run/graze=chop/fall=death/rear=interact at 60 fps, `clips[].speed` measured), horse, stag, doe, cow, bull (levelled so all four hooves stand); rigid parts such as the stag's antlers (`rigid`), the foot lock (`lockFeet`: planted hooves at one speed, the leg's IK root moved, IK on the leg), `slide` (the foot-slide measure), `worstJump` (one-frame pops), `wholeStance` (drift and hover over whole stances); riders (`RIDER_BAKES`, `mountRider`: a cast member seated astride on the saddle bone, one file). `node tools/bake-animals.ts [--only=name] [--code]` |
+| `tools/animal-strip.ts` | 7g: side-view frame strips of an animal clip with the ground scrolling at its speed: `node tools/animal-strip.ts horse gallop 8 [--yaw=] [--size=] [--out=]` |
+| `tools/bake/quadruped.ts`, `loft.ts`, `horseBody.ts` | 7g: the code-built horse (skeleton, gaits, lofted body); the owner picked the CC0 horse, so only `--code` bakes it (into `reference/baked-animals/`) |
 | `tools/headless-raid.ts` | Headless raid runner over seeds |
 | `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing |
 
 # Compact instructions
-When compacting, keep: the current milestone number and its notes file path, the files being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.
+When compacting, keep: the current milestone number and its notes file path, the full path of every file changed or being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.

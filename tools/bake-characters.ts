@@ -103,15 +103,17 @@ if (kaykit) {
 
 // A full bake owns the folder's frames files: remove the ones no crowd file uses any more.
 // (A partial bake, --only, keeps them: the other characters still point at theirs.)
-// The villagers' files (tools/bake-villagers.ts) name theirs in their headers: those stay.
+// 7g: animals bake separately (tools/bake-animals.ts), so a frames file any crowd file in the folder
+// still names is kept too.
 if (!only) {
-  const others = new Set<string>();
-  for (const f of fs.readdirSync(OUT)) if (f.startsWith('villager-')) {
-    const b = fs.readFileSync(path.join(OUT, f));
-    const file = (JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()) as { frames?: { file: string } }).frames?.file;
-    if (file) others.add(file);
+  const named = new Set<string>();
+  for (const f of fs.readdirSync(OUT)) {
+    if (!f.endsWith('.bin') || f.startsWith('frames-')) continue;
+    const buf = fs.readFileSync(path.join(OUT, f));
+    const h = JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString()) as { frames?: { file: string } };
+    if (h.frames) named.add(h.frames.file);
   }
-  for (const f of fs.readdirSync(OUT)) if (/^frames-[0-9a-f]+\.bin$/.test(f) && !written.has(f) && !others.has(f)) fs.rmSync(path.join(OUT, f));
+  for (const f of fs.readdirSync(OUT)) if (/^frames-[0-9a-f]+\.bin$/.test(f) && !written.has(f) && !named.has(f)) fs.rmSync(path.join(OUT, f));
 }
 let total = 0;
 for (const f of fs.readdirSync(OUT)) total += fs.statSync(path.join(OUT, f)).size;

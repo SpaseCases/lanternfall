@@ -57,7 +57,7 @@ export function bodyFor(role: Role, id: number): string {
 }
 
 export function roleOf(body: string): Role {
-  return body.startsWith('raider') ? 'raider' : body.startsWith('knight') ? 'knight' : 'villager';
+  return body.startsWith('raider') ? 'raider' : body.includes('knight') ? 'knight' : 'villager'; // 7g: 'horse-knight' is a knight
 }
 
 /** The four packed tint colours (cloth A, cloth B, hair, skin) for a unit wearing `body`. */
