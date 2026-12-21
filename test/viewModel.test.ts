@@ -169,7 +169,7 @@ test('view model (7b C): the strapped shield at rest, raising, holding and lower
         assert.ok(vm.shield.reached, `frame ${n}: the elbow reaches`);
       }
   }
-  // Held up, the face is within 20° of straight ahead; at rest it is turned out to the left (the owner's pick: low at the side, edge showing).
+  // Held up, the face is within 30° of straight ahead (the owner's tuned block, 2026-12-20, is 28°); at rest it is turned out to the left (the owner's pick: low at the side, edge showing).
   const face = (blocking: boolean): THREE.Vector3 => {
     const vm = settled('sword');
     for (let i = 0; i < 60; i++) vm.update(general({ weapon: 'sword', blocking }), 0, 1 / 60, 0, false);
@@ -178,7 +178,7 @@ test('view model (7b C): the strapped shield at rest, raising, holding and lower
     return new THREE.Vector3(0, 0, -1).applyQuaternion(byName(vm, 'shield').getWorldQuaternion(new THREE.Quaternion()));
   };
   const up = face(true);
-  assert.ok(up.angleTo(new THREE.Vector3(0, 0, -1)) < (20 * Math.PI) / 180, `block faces ${Math.round((up.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI)}° off ahead`);
+  assert.ok(up.angleTo(new THREE.Vector3(0, 0, -1)) < (30 * Math.PI) / 180, `block faces ${Math.round((up.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI)}° off ahead`);
   const rest = face(false);
   assert.ok(rest.x < -0.6, `rest faces out to the left (x ${rest.x.toFixed(2)})`);
 });

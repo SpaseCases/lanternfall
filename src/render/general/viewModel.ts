@@ -233,7 +233,7 @@ const unitPlace = (p: Place): Place => {
 const SHIELD_KEYS: Record<'rest' | 'tuck' | 'block', Place> = {
   rest: unitPlace({ p: [-0.436, -0.519, -0.45], q: [-0.1088, 0.5632, -0.1554, 0.8043] }),
   tuck: unitPlace({ p: [-0.506, -0.46, -0.418], q: [-0.1088, 0.5632, -0.1554, 0.8043] }),
-  block: unitPlace({ p: [-0.124, -0.24, -0.458], q: [-0.0805, 0.0928, 0.0779, 0.9894] }),
+  block: unitPlace({ p: [-0.170939, -0.30305, -0.424151], q: [0.030925, 0.237919, 0.026001, 0.970444] }), // owner tuned 2026-12-20, as the arm reaches it (34.7° about the bar from the saved place)
 };
 /** 7b: a shield key from the socket file, or the built key when the file has no entry. */
 function shieldKey(pose: 'rest' | 'tuck' | 'block'): Place {
