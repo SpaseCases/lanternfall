@@ -1,6 +1,6 @@
-# Villager look study (☁ Duet, 2026-12-21)
+# New villagers (☁ Duet, 2026-12-21)
 
-**Status: look only, waiting for the owner's okay.** Nothing here is rigged, baked or drawn by the game yet. Raiders and soldiers come later.
+**Status: in the game on branch `claude/villager-models-397zc8`, not pushed.** Look okayed ("Fix the faces first", then "Start rigging"). Raiders and soldiers have their own thread.
 
 ## The ask
 Owner: "The villager models could be way better ... Make varieties of villagers, with hair, color and skin color being random with kind of making sense ... Mostly white people because it is medevil Europe ... show me what it will look like before all of the rigging".
@@ -20,8 +20,16 @@ Owner: "The villager models could be way better ... Make varieties of villagers,
 - 3,112 to 3,703 triangles each over 40 rolls, middle 3,347, props included. Today's four: 2,368 to 3,012, hatchet included.
 - At the overhead camera's starting distance (70 m) a person is about 10 to 15 pixels tall in the pixel look: only colour reads there. The new shapes show when zoomed in and in first person.
 
-## Plan for the game (after his okay)
-- Bake a few bodies (about 6 to 10, one draw call each) on today's 19 bones; colour comes from the existing four tint slots (cloth A, cloth B, hair, skin), so a colour variety costs nothing. Heads, hair and hats come baked per body, or as a second small mesh if he wants more mixing.
-- Pick skin, hair and cloth together as `roll` does; today `castLooks.ts` picks them independently.
-- Add a low version (800 triangles or fewer) for far away; that should more than pay for the closer detail. Not measured.
-- To fix when rigging: sleeves pass through the short hood cape at the side; skirts need swing bones or a wide walk; hands need a grip on tools.
+## Rigged (2026-12-21, "Start rigging")
+- 12 bodies (5 men, 6 women, an elder), each near (3,655 to 4,430 triangles) and far (about 900, past 24 to 28 m). Three groups share a frames file each: men, women, elder. Old: four bodies, 2,368 to 3,012 triangles at every distance.
+- Who a villager is comes from their id (`villagerLooks.ts`), so it never changes; colours use the four tint slots, so they cost no draw calls.
+- 12 clips: idle, walk, run, chop, death, interact, carry, carryrun, hold, pull, pullrun, pullstand. A crate is carried in both hands, a cart is pulled by its shafts. They run on roads (over 2.6 m/s).
+- `public/units`: 6.5 to 9.8 MB. Raider, soldier and general files are byte for byte the same; nothing under `src/sim/` changed.
+- The cart's load hung 19 cm over its bed; it stands on it now.
+- Checked by numbers (`villager-check.ts`, all pass): a planted walking foot slides 2 mm at most, a running one 13 mm; legs, hands, baskets and staffs stay out of the cloth but for up to 23 mm at a run.
+
+## For the PC (nothing here has run in a real browser)
+- `npm test` and `npm run typecheck` with the packages in: 8 test files need `three` and can't load on Duet.
+- Frame rate: up to 24 villager draw calls (was 4), far bodies are a third of the old triangles. `botTown(3,40)`, then `crowdTest(400)`.
+- The fade between clips and the near/far swap at 24 to 28 m (both in shader code never run yet).
+- Slopes: feet follow the land's height, not its tilt.

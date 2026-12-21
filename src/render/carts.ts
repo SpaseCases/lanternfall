@@ -32,7 +32,7 @@ export function createCarts(scene: THREE.Scene): Carts {
     shaft(-1), // from the bed up to the hands (tools/people/rig.ts closes them there)
     shaft(1),
   ])!;
-  const load = box(0.8, 0.3, 0.9, 0, 0.95, -1.25);
+  const load = box(0.8, 0.46, 0.9, 0, 0.84, -1.25); // stands on the bed (it hung 19 cm over it)
   const wheel = mergeGeometries([
     new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(-0.53, 0.38, -1.25),
     new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10).rotateZ(Math.PI / 2).translate(0.53, 0.38, -1.25),
