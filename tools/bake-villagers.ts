@@ -7,11 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bakeClip, boneNames, CLIPS, GROUPS, restOf, type GroupName } from './people/rig.ts';
 import { clipHeads, framesFile, pack, skinned, writeBin } from './people/crowdBin.ts';
+import { farther } from './people/farther.ts';
 import { VILLAGERS } from './people/cast.ts';
 
 const args = process.argv.slice(2);
 const dir = args.find((a) => !a.startsWith('--')) ?? 'public/units';
 const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const FAR = 900; // triangles
 fs.mkdirSync(dir, { recursive: true });
 
 const want = VILLAGERS.filter((v) => !only || only.includes(v.name));
@@ -27,8 +29,11 @@ for (const gn of Object.keys(GROUPS) as GroupName[]) {
   const heads = clipHeads(clips);
   console.log(`${gn}: ${bones} bones, ${heads.reduce((a, c) => a + c.count, 0)} frames, ${bytes.length} bytes, ${file}; ground speed ${heads.filter((c) => c.speed).map((c) => `${c.name} ${c.speed}`).join(', ')}`);
   for (const v of mine) {
-    const p = pack(skinned(v.look, rest));
-    const size = writeBin(path.join(dir, `villager-${v.name}.bin`), p, bones, heads, file);
-    console.log(`  villager-${v.name}: ${p.index.length / 3} triangles, ${p.positions.length / 3} vertices, ${size} bytes`);
+    const body = skinned(v.look, rest);
+    for (const [name, cs] of [[`villager-${v.name}`, body], ...(args.includes('--no-far') ? [] : [[`villager-${v.name}-far`, farther(body, FAR)]])] as [string, typeof body][]) {
+      const p = pack(cs);
+      const size = writeBin(path.join(dir, `${name}.bin`), p, bones, heads, file);
+      console.log(`  ${name}: ${p.index.length / 3} triangles, ${p.positions.length / 3} vertices, ${size} bytes`);
+    }
   }
 }
