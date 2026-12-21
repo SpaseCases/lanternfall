@@ -9,7 +9,8 @@ const D = Math.PI / 180;
 const pw = (v: number, e: number): number => Math.sign(v) * Math.abs(v) ** e;
 const deg = (a: number): number => Math.abs(((a / D + 540) % 360) - 180);
 
-export type Arm = 'down' | 'hip' | 'belt' | 'clasp' | 'hold' | 'staff';
+/** `rest`: how the bodies are built for the rig (tools/people/rig.ts), arms a little out from the sides. */
+export type Arm = 'down' | 'hip' | 'belt' | 'clasp' | 'hold' | 'staff' | 'rest';
 export interface Build {
   woman: boolean;
   /** Girth: 0.9 lean … 1.2 stout. */
@@ -19,7 +20,7 @@ export interface Build {
   shoulders: number;
   /** Bend of the back, degrees. */
   stoop: number;
-  /** Which leg carries him: 1 left, -1 right. */
+  /** Which leg carries him: 1 left, -1 right, 0 both, standing on the game's own joints (the rig's rest). */
   weight: number;
 }
 export interface Skirt {
@@ -27,6 +28,8 @@ export interface Skirt {
   /** Width at the hem against the plain cut. */
   flare: number;
   folds: number;
+  /** Rig: the heights the cloth bends at. Skirt and apron both get their rows there, so one can't cut through the other. */
+  rows?: number[];
 }
 
 export class Body {
@@ -40,6 +43,8 @@ export class Body {
   private tb: (y: number) => number;
   private fold: number[];
   readonly cols = 24;
+  /** Each finger's and thumb's rings of points, for the rig's weights: [side, joints from the knuckle out]. */
+  readonly digits: { s: number; thumb: boolean; at: V3[] }[] = [];
   constructor(m: Mesh, b: Build, s: Skirt, r: () => number) {
     this.b = b;
     this.s = s;
@@ -134,6 +139,7 @@ export class Body {
     const long = waist - hem;
     const R = long > 0.7 ? 6 : 4;
     const ts = Array.from({ length: R }, (_, i) => (i / (R - 1)) ** 0.85 * (o.trim ? 1 - 0.045 / long : 1));
+    if (this.s.rows) ts.splice(0, 9, ...this.bends(hem + (o.trim ? 0.045 : 0)).map((y) => (waist + 0.005 - y) / long));
     if (o.trim) ts.push(1);
     const rows = ts.map((v) => Array.from({ length: this.cols }, (_, j) => this.skirt(this.ang(j), waist + 0.005 - v * long, 0, j)));
     m.part('skirt', 38);
@@ -150,6 +156,18 @@ export class Body {
       const out = (p: V3): V3 => mad(p, norm([p[0], 0, p[2] + 0.022]), 0.003);
       m.loft([prev.map(out), last.map(out)], () => o.trim!);
     }
+  }
+  /** Rows from the belt down to `hem`: the bends, and one between where the cloth is long. */
+  bends(hem: number): number[] {
+    const out = [this.waist + 0.005];
+    for (const y of [...this.s.rows!, 0]) {
+      const to = Math.max(y, hem);
+      const from = out[out.length - 1]!;
+      if (from - to > 0.24) out.push((from + to) / 2);
+      if (from - to > 0.012) out.push(to);
+      if (y <= hem) break;
+    }
+    return out;
   }
   /** A shell over the clothes between two angles (all the way round when from = to). */
   panel(name: string, a0: number, a1: number, ys: number[], n: number, off: number | ((v: number, a: number) => number), col: (v: number, u: number) => Col, o: { inner?: Col; crease?: number; top?: (u: number) => number; bottom?: (u: number) => number } = {}): V3[][] {
@@ -180,7 +198,8 @@ export class Body {
     if (o.tail) {
       m.part('strap', 30, true);
       const w = o.rope ? 0.006 : 0.012;
-      const x = [at(-15, 0.004, 0.012), at(-17, -0.06, 0.02), at(-19, -0.17, 0.05), at(-20, -0.24, 0.058)];
+      // Rigged cloth moves under a long tail: it stops above the first bend.
+      const x = this.s.rows ? [at(-15, 0.004, 0.012), at(-17, -0.05, 0.022), at(-18, -0.115, 0.036)] : [at(-15, 0.004, 0.012), at(-17, -0.06, 0.02), at(-19, -0.17, 0.05), at(-20, -0.24, 0.058)];
       m.loft([x.map((p): V3 => [p[0] - w, p[1], p[2]]), x.map((p): V3 => [p[0] + w, p[1], p[2] + 0.002])], () => shade(col, 1.05), { closed: false, out: [0, 0, 1], inner: shade(col, 0.5) });
     }
     if (o.pouch) {
@@ -208,6 +227,7 @@ export class Body {
 
   /** Where a leg stands. */
   leg(s: number): { hip: V3; knee: V3; foot: V3; turn: number } {
+    if (!this.b.weight) return { hip: [s * 0.08, 0.934, -0.027], knee: [s * 0.08, 0.473, -0.03], foot: [s * 0.08, 0.075, -0.052], turn: 0 };
     const on = this.b.weight === s;
     const hip: V3 = [s * 0.088, 0.95, -0.02];
     const foot: V3 = on ? [s * 0.09, 0.075, -0.05] : [s * 0.135, 0.075, 0.03];
@@ -241,6 +261,15 @@ export class Body {
           m.loft([ring(t0, 1.05), ring(t1, 0.97)], () => shade(o.wraps!, i % 2 ? 1.03 : 0.9));
         }
       }
+    }
+  }
+  /** Plain stockings from the thigh to the shoe, for a skirt that lifts as she walks. */
+  stockings(col: Col): void {
+    for (const s of [1, -1]) {
+      const { hip, knee, foot } = this.leg(s);
+      this.m.part('leg', 55);
+      const pts = [mix3(hip, knee, 0.55), mix3(hip, knee, 0.93), mix3(knee, foot, 0.1), mix3(knee, foot, 0.34), mix3(knee, foot, 0.7), mix3(knee, foot, 0.98)];
+      this.m.tube(pts.map((p, i): V3 => [p[0], p[1], p[2] - (i === 3 ? 0.018 : i === 4 ? 0.008 : 0)]), [0.068, 0.052, 0.048, 0.053, 0.038, 0.034], 6, () => col);
     }
   }
   shoes(kind: 'shoe' | 'boot' | 'clog', col: Col): void {
@@ -313,6 +342,7 @@ export class Body {
       belt: { T: [s * 0.15, wy + 0.055, this.tf(wy) + 0.018], pole: [s, -0.5, -0.9], dir: [-s * 0.72, -0.62, 0.06], palm: [0, -0.1, -1] },
       clasp: { T: [s * 0.092, wy - 0.045, this.tf(wy) + 0.052 + bel], pole: [s, -0.6, -0.9], dir: [-s * 0.86, -0.42, 0.16], palm: [-s * 0.1, 0.1, -1] },
       hold: { T: [s * 0.2, wy + 0.03, 0.2 + bel], pole: [s * 0.7, -0.6, -0.6], dir: [-s * 0.15, 0.05, 1], palm: [-s, 0, 0] },
+      rest: { T: [S[0] + s * 0.4 * (L1 + L2), S[1] - 0.9 * (L1 + L2), S[2] + 0.035], pole: [s * 0.2, 0, -1], dir: [s * 0.34, -1, 0.07], palm: [-1 * s, -0.3, -0.05] },
       staff: { T: [s * 0.3, 1.13, 0.2], pole: [s * 0.8, -1, -0.5], dir: [-s * 0.05, 0.12, 1], palm: [-s, 0, 0.1] },
     };
     const p = pos[pose];
@@ -371,7 +401,7 @@ export class Body {
     m.part('palm', 60);
     const row = (y: number, w: number, t: number, z = 0): V3[] => Array.from({ length: 6 }, (_, j) => { const a = (j / 6) * Math.PI * 2 + Math.PI / 6; return P(Math.sin(a) * w * 1.05, y, z + Math.cos(a) * t); });
     m.loft([row(-0.012, 0.024, 0.02), row(0.02, 0.031, 0.0185, -0.001), row(0.058, 0.041, 0.0165, -0.003), row(0.088, 0.04, 0.013, -0.003)], () => skin, { cap1: skin });
-    const curl: Record<Arm, number> = { down: 24, hip: 12, belt: 40, clasp: 34, hold: 78, staff: 80 };
+    const curl: Record<Arm, number> = { down: 24, hip: 12, belt: 40, clasp: 34, hold: 78, staff: 80, rest: 24 };
     const c = curl[pose] * D;
     for (let i = 0; i < 4; i++) {
       const x = 0.03 - i * 0.0195;
@@ -381,10 +411,12 @@ export class Body {
       const b: V3 = [x * 1.02, a[1] + Math.cos(c1) * L * 0.52, a[2] + Math.sin(c1) * L * 0.52];
       const e: V3 = [x * 0.98, b[1] + Math.cos(c1 + c2) * L * 0.6, b[2] + Math.sin(c1 + c2) * L * 0.6];
       m.part('finger', 60);
+      this.digits.push({ s, thumb: false, at: [P(...a), P(...b), P(...e)] });
       m.tube([P(...a), P(...b), P(...e)], [0.0118 * k, 0.0108 * k, 0.0068 * k], 4, (n) => shade(skin, n === 2 ? [1, 0.9, 0.88] : 1), { face: f.z, cap1: shade(skin, [1, 0.9, 0.88]) });
     }
     m.part('thumb', 60);
     const t = pose === 'hold' || pose === 'staff' ? 1 : 0;
+    this.digits.push({ s, thumb: true, at: [P(0.02, 0.012, 0.004), P(0.046, 0.045, 0.014), P(0.05, 0.078, 0.02), P(0.044, 0.1, 0.026)] });
     m.tube([P(0.02, 0.012, 0.004), P(0.046 - t * 0.01, 0.045, 0.014 + t * 0.012), P(0.05 - t * 0.02, 0.078, 0.02 + t * 0.024), P(0.044 - t * 0.03, 0.1, 0.026 + t * 0.026)], [0.017 * k, 0.0145 * k, 0.0115 * k, 0.0075 * k], 4, () => skin, { face: f.z, cap1: skin });
   }
 
@@ -436,7 +468,7 @@ export class Body {
     m.loft([A.map((p, i): V3 => [p[0] + w[i]!, p[1] + 0.02, p[2] - 0.012]), A.map((p): V3 => [p[0], p[1], p[2] + 0.012]), A.map((p, i): V3 => [p[0] - w[i]!, p[1] - 0.02, p[2] - 0.01])], (i) => shade(col, [0.9, 1.08, 0.92][i]!), { closed: false, out: [0, 0, 1], inner: shade(col, 0.4) });
   }
   /** A cloak down the back, open in front, pinned at the throat. */
-  cloak(col: Col, hem: number, pin: Col): void {
+  cloak(col: Col, hem: number, pin: Col, wide = 74): void {
     const { m } = this;
     const N = 17, R = 7;
     const rows: V3[][] = [];
@@ -445,7 +477,7 @@ export class Body {
     for (let i = 0; i <= R; i++) {
       const v = i / R;
       rows.push(Array.from({ length: N }, (_, j) => {
-        const open = lerp(16, 74, smooth(0, 0.35, v));
+        const open = lerp(16, wide, smooth(0, 0.35, v));
         const a = lerp(open, 360 - open, j / (N - 1)) * D;
         const y = lerp(1.54, hem, v ** 1.35) - 0.01 * this.fold[j]! * v;
         const f = this.fold[(j * 5) % 24]! * 0.022 * smooth(0.15, 1, v);

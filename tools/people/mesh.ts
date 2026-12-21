@@ -118,6 +118,15 @@ export interface Soup {
   col: Float32Array;
 }
 
+/** One corner of a face: its part, place, normal, tint slot and colour (before the tint, corner shade in it). */
+export interface Corner {
+  part: string;
+  pos: V3;
+  nor: V3;
+  slot: number;
+  c: V3;
+}
+
 export class Mesh {
   parts: Part[] = [];
   private cur!: Part;
@@ -242,11 +251,24 @@ export class Mesh {
     return this.parts.reduce((n, p) => n + p.pos.length / 3, 0);
   }
 
+  finish(tints: V3[], o: { ao?: number; dirs?: number; scale?: number } = {}): Soup & { tris: number } {
+    const c = this.corners(o);
+    const pos: number[] = [], nor: number[] = [], col: number[] = [];
+    for (const v of c) {
+      const tint = v.slot ? tints[v.slot]! : ([1, 1, 1] as V3);
+      pos.push(...mul(v.pos, o.scale ?? 1));
+      nor.push(...v.nor);
+      col.push(v.c[0] * tint[0], v.c[1] * tint[1], v.c[2] * tint[2]);
+    }
+    return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), tris: c.length / 3 };
+  }
+
   /**
    * Finish: ambient occlusion from `dirs` directions baked into the corner colours, faces that
-   * no direction ever sees dropped, normals welded with creases, tints applied.
+   * no direction ever sees dropped (unless `keep` names their part: things that move into view),
+   * normals welded with creases. Three corners a face, colours before their tints.
    */
-  finish(tints: V3[], o: { ao?: number; dirs?: number; scale?: number } = {}): Soup & { tris: number } {
+  corners(o: { ao?: number; dirs?: number; keep?: Set<string> } = {}): Corner[] {
     const all: { a: number; part: Part; i: number }[] = [];
     for (const part of this.parts) for (let i = 0; i < part.pos.length; i += 3) all.push({ a: 0, part, i });
     // Normals per part.
@@ -341,23 +363,17 @@ export class Mesh {
       }
     }
     const strength = o.ao ?? 0.75;
-    const pos: number[] = [], nor: number[] = [], col: number[] = [];
-    let kept = 0;
+    const out: Corner[] = [];
     for (let t = 0; t < all.length; t++) {
       const { part, i } = all[t]!;
-      if (!seen[t] && !part.keep) continue;
-      kept++;
+      if (!seen[t] && !part.keep && !o.keep?.has(part.name)) continue;
       for (let k = 0; k < 3; k++) {
         const v = t * 3 + k;
         const ao = sum[v]! > 0 ? vis[v]! / sum[v]! : 1;
         const s = 1 - strength * part.ao * (1 - clamp(ao * 1.15) ** 0.9);
-        const tint = part.slot[i + k]! ? tints[part.slot[i + k]!]! : ([1, 1, 1] as V3);
-        const c = part.col[i + k]!;
-        pos.push(...mul(part.pos[i + k]!, o.scale ?? 1));
-        nor.push(...nors.get(part)![i + k]!);
-        col.push(c[0] * tint[0] * s, c[1] * tint[1] * s, c[2] * tint[2] * s);
+        out.push({ part: part.name, pos: part.pos[i + k]!, nor: nors.get(part)![i + k]!, slot: part.slot[i + k]!, c: mul(part.col[i + k]!, s) });
       }
     }
-    return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), tris: kept };
+    return out;
   }
 }
