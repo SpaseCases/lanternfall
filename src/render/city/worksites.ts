@@ -115,9 +115,9 @@ export function smithy(): Model {
   const bx = 0.42;
   p.push(box(bx, 0.55, hz, 0.62, 0.05, 0.46, T), box(bx, 0.09, hz, 0.1, 0.46, 0.3, T), rod([bx - 0.28, 0.64, hz], [hx + 0.5, 0.8, hz], 0.035, C.IRON, 6), box(bx, 0.6, hz, 0.56, 0.12, 0.4, 0x6b3d28));
   p.push(...working([box(bx + 0.01, 0.7, hz, 0.5, 0.12, 0.36, 0x5a3322), box(bx + 0.03, 0.82, hz, 0.62, 0.045, 0.44, C.TIMBER_L)], [0, -0.05, 0], 3.1, 0, true));
-  // The anvil on its stump, a hammer on it, the quench tub, tongs and horseshoes on the wall.
-  p.push(cyl(0.15, 0.09, -0.12, 0.23, 0.4, C.LOG, 9), box(0.15, 0.49, -0.12, 0.3, 0.09, 0.2, C.IRON), box(0.15, 0.58, -0.12, 0.17, 0.09, 0.14, C.IRON), box(0.13, 0.67, -0.12, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), centred({ s: 'cone', x: 0.5, z: -0.12, w: 0.17, h: 0.24, d: 0.17, c: shade(C.IRON, 1.25), n: 6, rz: -Math.PI / 2 }, 0.72));
-  p.push(box(-0.02, 0.78, -0.12, 0.2, 0.035, 0.05, 0xff8a34));
+  // The anvil on its stump (its top at 0.67, for the smith's swing), a hammer on it, the quench tub, tongs and horseshoes on the wall.
+  p.push(cyl(0.15, 0.09, -0.12, 0.23, 0.29, C.LOG, 9), box(0.15, 0.38, -0.12, 0.3, 0.09, 0.2, C.IRON), box(0.15, 0.47, -0.12, 0.17, 0.09, 0.14, C.IRON), box(0.13, 0.56, -0.12, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), centred({ s: 'cone', x: 0.5, z: -0.12, w: 0.17, h: 0.24, d: 0.17, c: shade(C.IRON, 1.25), n: 6, rz: -Math.PI / 2 }, 0.61));
+  p.push(box(-0.02, 0.67, -0.12, 0.2, 0.035, 0.05, 0xff8a34));
   p.push(...at(barrel(0, 0, 0.5), 1.06, -0.5).map((q) => ({ ...q, y: q.y + 0.09 })));
   for (let i = 0; i < 3; i++) p.push(box(0.5 + i * 0.2, 1.4, zb + 0.16, 0.035, 0.42 - i * 0.06, 0.04, C.IRON));
   p.push(box(0.7, 1.8, zb + 0.165, 0.72, 0.05, 0.06, T));
@@ -136,7 +136,7 @@ export function smithy(): Model {
   const sx = W / 2 - 0.35;
   p.push(box(sx, 2.06, zf + 0.42, 0.045, 0.045, 0.68, C.IRON));
   p.push(...swinging([box(sx, 1.95, zf + 0.44, 0.02, 0.11, 0.3, C.IRON), box(sx, 1.51, zf + 0.44, 0.05, 0.45, 0.42, 0x3a2a20), box(sx, 1.83, zf + 0.44, 0.07, 0.05, 0.2, C.GOLD), box(sx, 1.61, zf + 0.35, 0.07, 0.23, 0.05, C.GOLD), box(sx, 1.61, zf + 0.53, 0.07, 0.23, 0.05, C.GOLD)], 2.06, 0.55, 0.06, 'x'));
-  return { parts: p, lights: [[hx, 1.0, hz + 0.45]], fx: [{ k: 'smoke', p: [hx, 4.48, hz - 0.13], dark: true, size: 1.1, when: 'work' }, { k: 'sparks', p: [0, 0.86, -0.12], when: 'work' }] };
+  return { parts: p, lights: [[hx, 1.0, hz + 0.45]], fx: [{ k: 'smoke', p: [hx, 4.48, hz - 0.13], dark: true, size: 1.1, when: 'work' }, { k: 'sparks', p: [0, 0.75, -0.12], when: 'work' }] };
 }
 
 /** The smelter: a stepped stone furnace with an arched, glowing mouth, bellows under a lean roof, ore, charcoal and iron. */
@@ -186,7 +186,7 @@ export function farm(): Model {
   const T = C.TIMBER;
   const p: Part[] = [box(0, 0, 0, 5.6, 0.05, 5.6, C.SOIL)];
   for (let i = 0; i < 9; i++) p.push(box(-2.4 + i * 0.6, 0.05, 0.2, 0.22, 0.06, 4.6, shade(C.SOIL, 0.82)));
-  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, 2.8, 2.8));
+  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, -0.75, 2.8), ...fence(0.75, 2.8, 2.8)); // the way in: 1.4 m clear in the middle of the front
   p.push(...at(fence(-2.8, 2.8, 0), -2.8, 0, Math.PI / 2), ...at(fence(-2.8, 1.2, 0), 2.8, 0, Math.PI / 2));
   // The barn in the back corner: gable to the field, boards between posts, a hay door above.
   const w = 1.16;

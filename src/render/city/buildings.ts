@@ -616,7 +616,7 @@ function farmCrop(): Model {
   for (let i = 0; i < 9; i++) {
     for (let j = 0; j < 7; j++) {
       const x = -2.4 + i * 0.6;
-      const z = -1.6 + j * 0.62 + (i % 2) * 0.15;
+      const z = -1.6 + j * 0.59 + (i % 2) * 0.1; // the last row stops at 2.2, a way along the front fence
       if ((x < 1.35 || z > -1.2) && !(x > 1.3 && z > 1.3)) p.push(box(x, 0.06, z, 0.32, 0.7, 0.3, 0xffffff)); // none in the shed or under the hayrick
     }
   }
