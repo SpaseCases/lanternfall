@@ -9,12 +9,12 @@ test('asset-shot: a part in the air and faces in one plane are reported; touchin
   assert.deepEqual(partChecks([box(0, 0, 0, 1, 1, 1, 0x888888), box(0, 1, 0, 0.5, 0.5, 0.5, 0x444444)]), []);
   const air = partChecks([box(0, 0, 0, 1, 1, 1, 0x888888), box(0, 2, 0, 0.5, 0.5, 0.5, 0x444444)]);
   assert.equal(air.length, 1);
-  assert.match(air[0]!, /touches nothing/);
+  assert.match(air[0]!, /^floating/);
   // Two boxes of different colours sharing their top face (1 m × 0.5 m of it).
   const flat = partChecks([box(0, 0, 0, 1, 1, 1, 0x888888), box(0, 0, 0.25, 1, 1, 0.5, 0x444444)]);
-  assert.ok(flat.some((l) => /same plane/.test(l)), flat.join('\n'));
+  assert.ok(flat.some((l) => /^flicker/.test(l)), flat.join('\n'));
   // The same, one colour: no flicker to see.
-  assert.ok(!partChecks([box(0, 0, 0, 1, 1, 1, 0x888888), box(0, 0, 0.25, 1, 1, 0.5, 0x888888)]).some((l) => /same plane/.test(l)));
+  assert.ok(!partChecks([box(0, 0, 0, 1, 1, 1, 0x888888), box(0, 0, 0.25, 1, 1, 0.5, 0x888888)]).some((l) => /^flicker/.test(l)));
 });
 
 test('asset-shot: a building, a plant, the general and a person build and draw', async () => {

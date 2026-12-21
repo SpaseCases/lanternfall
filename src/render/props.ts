@@ -24,6 +24,12 @@ export interface Part {
   rx?: number;
   ry?: number;
   rz?: number;
+  /** A loose thing (barrel, crate, lantern post, cart): its parts share a number, and the clip check keeps it out of everything else. */
+  g?: number;
+  /** A door you walk out of (front +z before `ry`): the clip check keeps the ground before it free. */
+  door?: boolean;
+  /** cyl: no end faces, for an end that is always buried (a model drawn hundreds of times). */
+  open?: boolean;
 }
 
 const tmpC = new THREE.Color();
@@ -31,7 +37,7 @@ const tmpC = new THREE.Color();
 function partGeometry(p: Part): THREE.BufferGeometry {
   let g: THREE.BufferGeometry;
   if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d);
-  else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8);
+  else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8, 1, p.open);
   else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8);
   else if (p.s === 'ico') g = new THREE.IcosahedronGeometry(0.5, p.n ?? 0).scale(p.w, p.h, p.d);
   else {

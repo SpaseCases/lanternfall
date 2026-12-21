@@ -1,8 +1,8 @@
-// 7b: one model, checked without a browser. Numbers first (triangles, size, parts that touch
-// nothing, groups that don't reach the ground, faces of different colours in the same plane),
-// then one PNG of it from several sides, drawn by weapon-preview's software renderer.
+// 7b: one model, checked without a browser. Numbers first (triangles, size, and what clips:
+// src/dev/clipChecks.ts), then one PNG of it from several sides, drawn by weapon-preview's software renderer.
 //
 //   node tools/asset-shot.ts <id> [--angles=4] [--out=asset-shots] [--size=360] [--season=summer]
+//                                [--cams=yaw,pitch,metres,x,y,z;...]
 //                                [--clip=idle] [--phase=0.35] [--pose=rest|block|swing0|swing1|half|full]
 //
 // Ids are src/dev/catalog.ts's: tower, prop:well, tree:oak, gear:sword, unit:knight, fp:sword.
@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { CATALOG, closestIds, findEntry, tintOf, type Piece, type Source } from '../src/dev/catalog.ts';
+import { clipProblems, line } from '../src/dev/clipChecks.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { smoothGeometry, type Part } from '../src/render/props.ts';
 import { BOW, MELEE, type Season } from '../src/sim/config.ts';
@@ -33,120 +34,9 @@ export interface Shot {
   fp?: boolean;
 }
 
-// ---------- checks on part-built models ----------
-
-interface PartInfo {
-  p: Part;
-  box: THREE.Box3;
-  pos: THREE.BufferAttribute;
-}
-
-const SLACK = 0.01; // metres: closer than this counts as touching
-const PLANE_TOL = 0.0003; // metres: closer than this counts as the same plane (as Saltline's zfight-check, 0.03 cm)
-const MIN_AREA = 0.0001; // m² (1 cm²): smaller same-plane overlaps are not reported
-
-/** Area of the overlap of two convex polygons in 2D (Sutherland-Hodgman). */
-function overlap2(a: [number, number][], b: [number, number][]): number {
-  let poly = a;
-  const area = (p: [number, number][]): number => p.reduce((s, q, i) => s + q[0] * p[(i + 1) % p.length]![1] - p[(i + 1) % p.length]![0] * q[1], 0) / 2;
-  if (area(b) < 0) b = [...b].reverse();
-  for (let i = 0; i < b.length && poly.length; i++) {
-    const [ax, ay] = b[i]!;
-    const [bx, by] = b[(i + 1) % b.length]!;
-    const side = (q: [number, number]): number => (bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax);
-    const out: [number, number][] = [];
-    for (let k = 0; k < poly.length; k++) {
-      const p = poly[k]!;
-      const q = poly[(k + 1) % poly.length]!;
-      const sp = side(p);
-      const sq = side(q);
-      if (sp >= 0) out.push(p);
-      if (sp >= 0 !== sq >= 0) {
-        const t = sp / (sp - sq);
-        out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-      }
-    }
-    poly = out;
-  }
-  return poly.length >= 3 ? Math.abs(area(poly)) : 0;
-}
-
-/** Parts that touch nothing, groups that don't reach the ground, and same-plane faces of different colours. */
+/** What clips in a part-built model, one line each: src/dev/clipChecks.ts says what counts. */
 export function partChecks(parts: Part[]): string[] {
-  const info: PartInfo[] = parts.map((p) => {
-    const g = smoothGeometry([p]);
-    g.computeBoundingBox();
-    return { p, box: g.boundingBox!.clone(), pos: g.getAttribute('position') as THREE.BufferAttribute };
-  });
-  const n = info.length;
-  const near = (i: number, j: number, s: number): boolean => info[i]!.box.clone().expandByScalar(s).intersectsBox(info[j]!.box);
-  // Union-find over touching boxes; node n is the ground.
-  const up = Array.from({ length: n + 1 }, (_, i) => i);
-  const find = (i: number): number => (up[i] === i ? i : (up[i] = find(up[i]!)));
-  const lonely: number[] = [];
-  for (let i = 0; i < n; i++) {
-    let touches = false;
-    if (info[i]!.box.min.y <= SLACK) {
-      up[find(i)] = find(n);
-      touches = true;
-    }
-    for (let j = 0; j < n; j++) {
-      if (i === j || !near(i, j, SLACK)) continue;
-      touches = true;
-      if (j > i) up[find(i)] = find(j);
-    }
-    if (!touches) lonely.push(i);
-  }
-  const out: string[] = [];
-  const desc = (i: number): string => {
-    const { p, box } = info[i]!;
-    const c = box.getCenter(new THREE.Vector3());
-    return `#${i} ${p.s} 0x${p.c.toString(16).padStart(6, '0')} at (${c.x.toFixed(2)}, ${c.y.toFixed(2)}, ${c.z.toFixed(2)})`;
-  };
-  for (const i of lonely) out.push(`touches nothing: part ${desc(i)}`);
-  const groups = new Map<number, number[]>();
-  for (let i = 0; i < n; i++) if (find(i) !== find(n) && !lonely.includes(i)) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
-  for (const g of groups.values()) out.push(`floating group of ${g.length} parts (by bounding box), first ${desc(g[0]!)}`);
-
-  // Same-plane faces between parts of different colours.
-  const A = new THREE.Vector3();
-  const B = new THREE.Vector3();
-  const C = new THREE.Vector3();
-  interface Tri { n: THREE.Vector3; d: number; v: THREE.Vector3[] }
-  const tris = info.map(({ pos }) => {
-    const t: Tri[] = [];
-    for (let k = 0; k < pos.count; k += 3) {
-      A.fromBufferAttribute(pos, k);
-      B.fromBufferAttribute(pos, k + 1);
-      C.fromBufferAttribute(pos, k + 2);
-      const nn = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A));
-      if (nn.lengthSq() < 1e-14) continue;
-      nn.normalize();
-      // A bottom lying on the ground is never seen.
-      if (nn.y < -0.99 && Math.abs(A.y) < SLACK) continue;
-      t.push({ n: nn, d: nn.dot(A), v: [A.clone(), B.clone(), C.clone()] });
-    }
-    return t;
-  });
-  const flick: string[] = [];
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) {
-      if (info[i]!.p.c === info[j]!.p.c || !near(i, j, PLANE_TOL * 2)) continue;
-      let area = 0;
-      for (const a of tris[i]!) {
-        // 2D axes in a's plane.
-        const u = Math.abs(a.n.x) < 0.9 ? new THREE.Vector3(1, 0, 0).cross(a.n).normalize() : new THREE.Vector3(0, 1, 0).cross(a.n).normalize();
-        const w = new THREE.Vector3().crossVectors(a.n, u);
-        const to2 = (p: THREE.Vector3): [number, number] => [p.dot(u), p.dot(w)];
-        for (const b of tris[j]!) {
-          if (a.n.dot(b.n) < 0.9999 || Math.abs(a.d - b.d) > PLANE_TOL) continue;
-          area += overlap2(a.v.map(to2), b.v.map(to2));
-        }
-      }
-      if (area > MIN_AREA) flick.push(`same plane: parts ${desc(i)} and ${desc(j)}, ${(area * 1e4).toFixed(1)} cm²`);
-    }
-  out.push(...flick);
-  return out;
+  return clipProblems(parts).map(line);
 }
 
 // ---------- building one entry ----------
@@ -298,7 +188,10 @@ function groundUnder(box: THREE.Box3): THREE.Mesh {
   return new THREE.Mesh(g);
 }
 
-export function render(shot: Shot, angles: number, size: number): { w: number; h: number; px: Uint8Array } {
+/** A chosen camera: turn and height in degrees, metres from the point it looks at. */
+export type Cam = [yaw: number, pitch: number, dist: number, x: number, y: number, z: number];
+
+export function render(shot: Shot, angles: number, size: number, cams: Cam[] = []): { w: number; h: number; px: Uint8Array } {
   const box = visibleBox(shot.root);
   const ctr = box.getCenter(new THREE.Vector3());
   const r = Math.max(0.05, box.getSize(new THREE.Vector3()).length() / 2);
@@ -308,7 +201,16 @@ export function render(shot: Shot, angles: number, size: number): { w: number; h
   scene.add(shot.root);
   if (shot.ground) scene.add(groundUnder(box));
   const frames = [];
-  for (let k = 0; k < angles; k++) {
+  for (const [yaw, pitch, d, x, y, z] of cams) {
+    const a = (yaw * Math.PI) / 180;
+    const p = (pitch * Math.PI) / 180;
+    const at = new THREE.Vector3(x, y, z);
+    const eye = new THREE.Vector3(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).multiplyScalar(d).add(at);
+    const cv = new Canvas(size * SS, size * SS);
+    drawObject(cv, { view: new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye).invert(), fov, near: 0.3 }, scene);
+    frames.push(toBytes(cv, SS));
+  }
+  for (let k = 0; k < (cams.length ? 0 : angles); k++) {
     const yaw = ((35 + (k * 360) / angles) * Math.PI) / 180;
     const pitch = (18 * Math.PI) / 180;
     const eye = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(ctr);
@@ -353,11 +255,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   console.log(`${id}: ${shot.tris} tris, ${s.x.toFixed(2)} × ${s.y.toFixed(2)} × ${s.z.toFixed(2)} m, parts ${shot.parts}`);
   const partsKind = findEntry(id)!.build().kind === 'parts';
   if (!partsKind) console.log('checks: n/a (touching and same-plane checks run on part-built models only)');
-  else if (!shot.checks.length) console.log('checks: every part touches another or the ground; no same-plane faces of different colours');
+  else if (!shot.checks.length) console.log('checks: nothing clips, flickers or floats');
   else for (const c of shot.checks) console.log(`  ${c}`);
   const angles = Math.max(1, Number(arg('angles') ?? 4));
   const size = Math.max(64, Number(arg('size') ?? 360));
-  const img = render(shot, angles, size);
+  const cams = (arg('cams') ?? '').split(';').filter(Boolean).map((c) => c.split(',').map(Number) as Cam);
+  const img = render(shot, angles, size, cams);
   const out = arg('out') ?? 'asset-shots';
   fs.mkdirSync(out, { recursive: true });
   const file = path.join(out, `${id.replace(/[^a-z0-9-]+/gi, '-')}.png`);

@@ -76,18 +76,25 @@ export function at(parts: Part[], dx: number, dz: number, ry = 0): Part[] {
   return parts.map((p) => ({ ...p, x: dx + p.x * c + p.z * s, z: dz - p.x * s + p.z * c, ry: (p.ry ?? 0) + ry }));
 }
 
+/** One loose thing: the clip check (src/dev/clipChecks.ts) keeps its parts out of everything else. */
+let things = 0;
+export function thing(parts: Part[]): Part[] {
+  const g = ++things;
+  return parts.map((p) => ({ ...p, g }));
+}
+
 // ---------- small props ----------
 
 export function barrel(x: number, z: number, h = 0.62): Part[] {
-  return [cyl(x, 0, z, 0.24, h, 0x7b5531, 8, 0.92), cyl(x, h * 0.18, z, 0.255, 0.05, C.IRON, 8), cyl(x, h * 0.72, z, 0.245, 0.05, C.IRON, 8), cyl(x, h, z, 0.2, 0.02, 0x5e3f22, 8)];
+  return thing([cyl(x, 0, z, 0.24, h, 0x7b5531, 8, 0.92), cyl(x, h * 0.18, z, 0.255, 0.05, C.IRON, 8), cyl(x, h * 0.72, z, 0.245, 0.05, C.IRON, 8), cyl(x, h, z, 0.2, 0.02, 0x5e3f22, 8)]);
 }
 
 export function crate(x: number, z: number, s = 0.5, ry = 0, y = 0): Part[] {
-  return [box(x, y, z, s, s, s, 0x8a6740, ry), box(x, y + s * 0.45, z, s + 0.02, 0.07, s + 0.02, 0x5e4228, ry)];
+  return thing([box(x, y, z, s, s, s, 0x8a6740, ry), box(x, y + s * 0.45, z, s + 0.02, 0.07, s + 0.02, 0x5e4228, ry)]);
 }
 
 export function lanternPost(x: number, z: number, h = 2.1): Part[] {
-  return [cyl(x, 0, z, 0.06, h, C.IRON, 6), box(x, h - 0.05, z, 0.26, 0.06, 0.26, C.IRON), box(x, h - 0.32, z, 0.2, 0.27, 0.2, C.LAMP), box(x, h - 0.38, z, 0.24, 0.06, 0.24, C.IRON)];
+  return thing([cyl(x, 0, z, 0.06, h, C.IRON, 6), box(x, h - 0.05, z, 0.26, 0.06, 0.26, C.IRON), box(x, h - 0.32, z, 0.2, 0.27, 0.2, C.LAMP), box(x, h - 0.38, z, 0.24, 0.06, 0.24, C.IRON)]);
 }
 
 /** Fence along x from x0 to x1 at z (before `at`). */
@@ -99,19 +106,17 @@ export function fence(x0: number, x1: number, z: number, h = 0.8): Part[] {
   return out;
 }
 
-/** A few lighter and darker stones standing out of a face at depth z (faces +z), between x0..x1, y0..y1. */
+/** A few lighter and darker stones standing out of a face at depth z (faces +z), between x0..x1, y0..y1, none laid over another. */
 export function stones(r: () => number, x0: number, x1: number, y0: number, y1: number, z: number, base: number, count: number, face = 1): Part[] {
   const out: Part[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count * 6 && out.length < count; i++) {
     const w = 0.3 + r() * 0.35;
     const h = 0.2 + r() * 0.12;
     const x = x0 + w / 2 + r() * Math.max(0, x1 - x0 - w);
     const y = y0 + r() * Math.max(0, y1 - y0 - h);
-    // 7b: each stone a little deeper than the last (both faces move), so overlapping stones
-    // never share a face plane (they flickered against each other); stones that fill the band's
-    // height would share their top and bottom, so those step by 3 mm too.
-    const k = i % 7;
-    out.push(box(x, y + 0.003 * k, z + face * (0.02 + 0.004 * k), w, h, 0.06 + 0.006 * k, shade(base, 0.85 + r() * 0.3)));
+    const c = shade(base, 0.85 + r() * 0.3);
+    if (out.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 0.03 && y < q.y + q.h + 0.03 && y + h > q.y - 0.03)) continue;
+    out.push(box(x, y, z + face * 0.02, w, h, 0.06, c));
   }
   return out;
 }

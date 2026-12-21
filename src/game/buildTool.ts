@@ -17,7 +17,7 @@ import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { gateGround } from '../sim/territory.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan } from '../render/townView.ts';
-import { BRAZIER_LIFT, HOUSES, MODELS, type ModelName } from '../render/city/buildings.ts';
+import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { buildGeometry } from '../render/props.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import type { Command, SimState } from '../sim/types.ts';
@@ -67,7 +67,7 @@ const LINE_CAP = 512;
 
 /** The model a building's ghost shows. */
 function ghostModel(kind: BuildableKind, nextId: number): ModelName {
-  if (kind === 'house') return HOUSES[(nextId * 7 + (nextId >> 2)) % HOUSES.length]!;
+  if (kind === 'house') return houseOf(nextId);
   if (kind === 'wall') return 'palisadeCore';
   if (kind === 'gate') return 'gateTimber';
   return kind as ModelName;

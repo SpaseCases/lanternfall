@@ -14,11 +14,12 @@ import * as THREE from 'three';
 import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
-import { towerLook, wallPieces, type RunTile } from './wallRuns.ts';
-import { BRAZIER_LIFT, HOUSES, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
+import { treePos, treesOn, treeStands } from '../sim/nodes.ts';
+import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
+import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
-import { valleyFor } from '../sim/valley.ts';
+import { valleyFor, type Valley } from '../sim/valley.ts';
 import { maxHp } from '../sim/walls.ts';
 import { isFoot } from '../sim/walks.ts';
 
@@ -34,6 +35,77 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
     }
   }
   return [hi, lo];
+}
+
+/** Metres from the middle of a full stone or ore pile to its outermost rock, and from a tree's middle to the bark. */
+const PILE_R = 0.95;
+const TRUNK_R = 0.35;
+
+/** Buildings pass: room for a rock pile on a tile where a tree stands (or leans in from the next): how far to shift it, and its largest scale. */
+function pileRoom(state: SimState, tx: number, ty: number, v: Valley | null): [number, number, number] {
+  const cx = (tx + 0.5) * TILE;
+  const cz = (ty + 0.5) * TILE;
+  const trees: [number, number][] = [];
+  for (let y = ty - 1; y <= ty + 1; y++) {
+    for (let x = tx - 1; x <= tx + 1; x++) {
+      for (const k of treesOn(state, y * GRID + x)) {
+        if (!treeStands(state.nodes[k]!)) continue;
+        const p = treePos(state.nodes[k]!, v);
+        if (Math.hypot(p.x - cx, p.z - cz) < PILE_R + TRUNK_R) trees.push([p.x - cx, p.z - cz]);
+      }
+    }
+  }
+  if (!trees.length) return [0, 0, 1];
+  let best: [number, number, number] = [0, 0, 0.2];
+  for (let i = -4; i <= 4; i++) {
+    for (let j = -4; j <= 4; j++) {
+      const [ox, oz] = [i * 0.14, j * 0.14];
+      const r = Math.min(1 - Math.abs(ox), 1 - Math.abs(oz), ...trees.map(([x, z]) => Math.hypot(x - ox, z - oz) - TRUNK_R));
+      if (r / PILE_R > best[2]) best = [ox, oz, Math.min(1, r / PILE_R)];
+    }
+  }
+  return best;
+}
+
+/** How far (metres) the steps' middle keeps from the middle of a pier, gate or tower, and from the next steps. */
+const STAIR_CLEAR = 2.35;
+const STAIR_GAP = 7;
+
+/** Where the wall steps stand: against the climbed side of straight stretches of finished stone wall. */
+function stairSpots(state: SimState, pieces: WallPiece[], tiles: RunTile[], owners: Building[]): WallPiece[] {
+  const spans = pieces.filter((w) => w.model.startsWith('wallSpan'));
+  const solid = [
+    ...pieces.filter((w) => w.model === 'wallPier').map((w) => [w.x, w.z]),
+    ...tiles.filter((t) => t.kind !== 'wall').map((t) => [(t.x + 0.5) * TILE, (t.y + 0.5) * TILE]),
+  ] as [number, number][];
+  const out: WallPiece[] = [];
+  for (const w of spans) {
+    const b = owners[w.tile]!;
+    if (b.kind !== 'wall' || b.grade !== 1 || b.work > 0) continue;
+    if (out.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < STAIR_GAP) || solid.some(([x, z]) => Math.hypot(x - w.x, z - w.z) < STAIR_CLEAR)) continue;
+    // The run goes along (ux, uz); the steps stand on its +z side after the turn.
+    const ux = Math.cos(w.ry);
+    const uz = -Math.sin(w.ry);
+    const h = b.y * GRID + b.x;
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+      const side = -uz * dx + ux * dy;
+      if (Math.abs(side) < 0.6 || !isFoot(state, h, h + dx + dy * GRID)) continue;
+      const s = Math.sign(side);
+      const nx = -uz * s;
+      const nz = ux * s;
+      // Nothing of another run (or this one, turning) under the steps, and wall behind all of them.
+      const inWay = spans.some((q) => {
+        const [ex, ez] = [q.x - w.x, q.z - w.z];
+        const off = ex * nx + ez * nz;
+        return Math.abs(ex * ux + ez * uz) < 2 && off > 0.05 && off < 2.6;
+      });
+      const behind = [-1, 1].every((e) => spans.some((q) => Math.hypot(q.x - w.x - ux * e, q.z - w.z - uz * e) < 0.2));
+      if (inWay || !behind) continue;
+      out.push({ ...w, ry: s > 0 ? w.ry : w.ry + Math.PI });
+      break;
+    }
+  }
+  return out;
 }
 
 const NAMES = Object.keys(MODELS) as ModelName[];
@@ -118,6 +190,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
+    mesh.name = name; // the clip check reads which model an instance is
     mesh.setColorAt(0, new THREE.Color(0xffffff));
     scene.add(mesh);
     meshes.set(name, mesh);
@@ -210,7 +283,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       }
       switch (b.kind) {
         case 'house':
-          put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
+          put(houseOf(b.id), b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'woodcutter':
         case 'forester':
@@ -258,15 +331,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
           if (b.brazier) put('brazierWall', b, cx, cz, 0);
           else if (b.torch) put('wallTorch', b, cx, cz, 0);
-          // 7j: steps up the inside of a stone wall every few tiles (it can be climbed from any tile's foot).
-          if (b.grade === 1 && b.work === 0 && (b.x + b.y) % 4 === 0) {
-            const h = b.y * GRID + b.x;
-            for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-              if (!isFoot(state, h, h + dx + dy * GRID)) continue;
-              put('wallStairs', b, cx, cz, Math.atan2(dx, dy));
-              break;
-            }
-          }
           break;
         case 'lamp':
           put('lamp', b, cx, cz, (turn * Math.PI) / 2);
@@ -282,7 +346,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       runOwners.push(b);
     }
     const sm = new THREE.Matrix4();
-    for (const w of wallPieces(runTiles)) {
+    const pieces = wallPieces(runTiles);
+    // 7j: steps up the inside of a stone wall every few metres (it can be climbed from any tile's
+    // foot). Buildings pass: laid along the drawn run, and only where no pier, gate, tower or
+    // other wall stands in their way.
+    for (const w of stairSpots(state, pieces, runTiles, runOwners)) {
+      y = footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0];
+      put('wallStairs', runOwners[w.tile]!, w.x, w.z, w.ry);
+    }
+    for (const w of pieces) {
       const b = runOwners[w.tile]!;
       const [hi, lo] = footingSpan(w.x - 0.7, w.z - 0.7, 1.4);
       const m = new THREE.Matrix4().makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, hi, w.z);
@@ -341,9 +413,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const tx = n.t % GRID;
       const ty = (n.t - tx) / GRID;
       const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
-      const k = 0.45 + 0.55 * Math.min(1, n.left / full);
-      const x = (tx + 0.5) * TILE;
-      const z = (ty + 0.5) * TILE;
+      const [ox, oz, room] = pileRoom(state, tx, ty, v);
+      const k = Math.min(room, 0.45 + 0.55 * Math.min(1, n.left / full));
+      const x = (tx + 0.5) * TILE + ox;
+      const z = (ty + 0.5) * TILE + oz;
       q.setFromAxisAngle(up, ((n.t * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
       m.compose(pos.set(x, terrainHeight(x, z), z), q, sc.set(k, k, k));
       c.setRGB(1, 1, 1);

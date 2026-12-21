@@ -293,3 +293,11 @@ The owner asked for a review of "the models assigned to them with a new 5.6 both
 - **Not tested here:** neither model was run on a sample milestone at two levels. 9e is the first Sonnet one, and it shows whether the other three should follow.
 - **Instructions:** nothing added to make up for a model's habits, since Anthropic advises adding such lines only once the habit shows up. Fixed instead: rules that contradicted each other for Duet, skills Duet can't load, stale lists.
 - **Left for later:** the code map is about two thirds of `CLAUDE.md` and loads into every session. Anthropic advises keeping file layouts out of that file. Moving it to its own file waits for open branches to merge, since each adds rows.
+
+## 2026-12-21 · Buildings pass (Duet): a better keep, and nothing clips
+The owner asked to look at the keep and the other buildings, "Not clipping is a primary priority", and to redraw the ore and stone piles.
+- **Clipping is a test, not a look.** Every part is convex, so each becomes a solid and overlaps are measured exactly. `test/clip.test.ts` fails when a model or the test town clips again.
+- **What counts:** a part whose end comes out the far side of another, faces of different colours in one plane, a part or group touching nothing, props inside each other, a blocked door. A beam ending inside a wall is a joint, not a clip.
+- **The pairs count too:** the check also covers the sets the game draws together (wall runs, towers on walls, gates in runs, a seat with its scaffold) and whole towns, because half the problems only showed there.
+- **Yard props give way:** they skip a tile rather than stand in a door, tree or pile. Nothing in the sim changed: sizes, footprints, costs, door sides and standing heights are the same.
+- **Triangles:** the keep goes from 2,244 to 9,606 since a town has one. The stone pile went down (464 to 440) since a map draws hundreds. Test town 454,448 before, 453,682 after; a bot town on day 26 357,150 before, 359,718 after; draw calls the same. Frame rate not measured on a real machine.
