@@ -29,12 +29,46 @@ float strokes(vec2 p, vec2 dir, vec2 size, float seed) {
   return (grainHash(vec3(floor(q.x), row, seed)) - 0.5) * grainFade(vec3(q, 0.0));
 }`;
 
-const BODY = `
+/** Worn paths (pathView.ts): the wear map over the valley and its two colours. */
+export interface TurfPaths {
+  uPaths: { value: THREE.Texture };
+  uPathSpan: { value: number };
+  uPathThin: { value: THREE.Color };
+  uPathEarth: { value: THREE.Color };
+}
+const PATH_PARS = `
+uniform sampler2D uPaths;
+uniform float uPathSpan;
+uniform vec3 uPathThin;
+uniform vec3 uPathEarth;`;
+// Only grass wears: roads, rock, fords and the keep's square have none (grassy is 0 there). The noise
+// eats into the edges, so a path is never a clean band: tongues of grass, bare spots beside it.
+const PATH_BODY = `
+  float soilAmt = 0.0;
+  float lumps = 0.0;
+  float trod = texture2D(uPaths, vTurf.xz / uPathSpan).r;
+  if (trod > 0.015) {
+    float rag = (turfNoise(gp * 1.3 + 5.0) - 0.5) * 0.55 + (turfNoise(gp * 3.7 + 71.0) - 0.5) * 0.4 * grainFade(vec3(gp * 3.7, 0.0) * 0.5);
+    float green = smoothstep(0.05, 0.4, grassy);
+    float thin = smoothstep(0.1, 0.42, trod + rag * 0.3 * smoothstep(0.03, 0.15, trod)) * green;
+    float earth = smoothstep(0.36, 0.64, trod + rag * 0.42) * green;
+    // The middle is packed hard and paler; the edge of the bare earth darker and damp.
+    vec3 soil = uPathEarth * (0.86 + 0.3 * smoothstep(0.5, 0.85, trod));
+    diffuseColor.rgb = mix(mix(diffuseColor.rgb, uPathThin, thin * 0.6), soil, earth * 0.94);
+    grassy *= (1.0 - thin * 0.3) * (1.0 - earth);
+    // Trodden earth is soft lumps and small stones, not grit.
+    soilAmt = earth;
+    float stone = smoothstep(0.86, 0.93, turfNoise(gp * 5.3 + 17.0)) * grainFade(vec3(gp * 5.3, 0.0) * 0.5);
+    lumps = (turfNoise(gp * 2.3 + 41.0) - 0.5) * 0.2 + (turfNoise(gp * 8.1 + 3.0) - 0.5) * 0.2 * grainFade(vec3(gp * 8.1, 0.0) * 0.5) + stone * 0.22;
+  }
+`;
+
+const BODY = (paths: string): string => `
 {
   float grassy = clamp(diffuseColor.a, 0.0, 1.0);
   diffuseColor.a = 1.0;
   vec2 gp = vTurf.xz + vec2(900.0);
-  // Bent a little by a slow noise, so the strokes never line up into a weave.
+${paths}  // Bent a little by a slow noise, so the strokes never line up into a weave.
   vec2 bend = vec2(turfNoise(gp * 0.8 + 11.0), turfNoise(gp * 0.8 + 57.0)) * 0.5;
   vec2 gs = gp + bend;
   float patches = (turfNoise(gp * 0.55) - 0.5) * 0.16 + (turfNoise(gp * 1.9 + 31.0) - 0.5) * 0.2 * grainFade(vec3(gp * 1.9, 0.0) * 0.5);
@@ -43,7 +77,7 @@ const BODY = `
   vec3 q1 = vec3(gp * 9.0, vTurf.y * 9.0);
   vec3 q2 = vec3(gp * 3.1, vTurf.y * 3.1);
   float grit = (grainHash(floor(q1)) - 0.5) * 0.22 * grainFade(q1) + (grainHash(floor(q2)) - 0.5) * 0.16 * grainFade(q2);
-  // Lit blades lean yellow, the ones in shade blue-green.
+${paths ? '  grit = mix(grit, lumps, soilAmt);\n' : ''}  // Lit blades lean yellow, the ones in shade blue-green.
   vec3 blades = 1.0 + (patches + s * 0.34) * vec3(1.12, 0.95, 0.8);
   diffuseColor.rgb *= mix(vec3(1.0 + grit + patches * 0.4), blades, grassy);
   // Bare mountainsides: ledges and cracks. How steep the face is comes from the surface itself.
@@ -66,17 +100,18 @@ const BODY = `
   }
 }`;
 
-/** Adds the ground's fine detail to a material (its map or vertex colours carry grassiness in alpha). */
-export function turf<M extends THREE.Material>(mat: M): M {
+/** Adds the ground's fine detail to a material (its map or vertex colours carry grassiness in alpha), and worn paths. */
+export function turf<M extends THREE.Material>(mat: M, paths?: TurfPaths): M {
   const before = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     before.call(mat, shader, renderer);
+    if (paths) Object.assign(shader.uniforms, paths);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTurf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurf = (modelMatrix * vec4(position, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <color_fragment>', `#include <color_fragment>${BODY}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}${paths ? PATH_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>${BODY(paths ? PATH_BODY : '')}`);
   };
-  mat.customProgramCacheKey = () => `${key()}|turf`;
+  mat.customProgramCacheKey = () => `${key()}|turf${paths ? '|paths' : ''}`;
   return mat;
 }

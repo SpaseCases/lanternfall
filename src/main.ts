@@ -6,6 +6,7 @@ import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
+import { treadPaths } from './render/paths.ts';
 import { BuildTool, toolForKey, TURN_KEY } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
@@ -273,6 +274,7 @@ function simStep(): void {
   units.beforeStep(state);
   if (fp.active) pending.push(fp.command(state));
   step(state, pending.splice(0));
+  treadPaths(state);
 }
 
 /** Round 5: hands the woods', yards' and buildings' shapes to the unit bodies when they change. */
@@ -560,7 +562,10 @@ window.__lanternfall = {
   botTown(seed = 1, days = 8) {
     const s = createState(seed);
     s.nextRaid = NO_RAIDS;
-    while (s.tick < days * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    while (s.tick < days * DAY_TICKS) {
+      step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+      treadPaths(s);
+    }
     state = s;
     pending.length = 0;
     return s.tick;

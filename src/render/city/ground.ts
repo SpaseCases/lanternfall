@@ -15,6 +15,7 @@ import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import { flower, rock, tuft, turfTuft } from './nature.ts';
+import type { PathView } from './pathView.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
@@ -83,11 +84,13 @@ export interface Ground {
   setKit(kit: Kit): void;
   /** Round 4: thins grass and flowers by the quality setting. */
   setQuality(q: QualityDef): void;
+  /** Worn paths: places the plants of these cells (pathView.ts) again. */
+  rewear(cells: Set<number>): void;
   /** 6d: grass and flowers follow the camera's look-at point; short grass the eye (and its height over the ground). */
   setView(x: number, z: number, eyeX: number, eyeZ: number, eyeUp: number): void;
 }
 
-export function createGround(scene: THREE.Scene): Ground {
+export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   const data = new Uint8Array(N * N * 4);
   const texture = new THREE.DataTexture(data, N, N);
   // Nature look: read smoothly, so no half-metre squares show; turf.ts draws the fine part.
@@ -553,6 +556,8 @@ export function createGround(scene: THREE.Scene): Ground {
       if (paintSolid[tz * GRID + tx] || paintRoad[tz * GRID + tx]) continue;
       if (land && (land.flags[tz * GRID + tx]! & (WATER | CORE | CREEK) || wetD[tz * GRID + tx]! < 2 || tileSlope[tz * GRID + tx]! > 0.7)) continue;
       if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
+      // Trodden down one by one as a path wears in, and back one by one.
+      if (paths.at(x, z) > 0.1 + hash2(i, 41) * 0.25) continue;
       // Fewer tufts on stony ground.
       if (rockiness(x, z) > 0.5 && hash2(i, 37) < 0.6) continue;
       const sz = 0.7 + hash2(i, 33) * 0.8;
@@ -645,6 +650,7 @@ export function createGround(scene: THREE.Scene): Ground {
       if (paintSolid[t]) continue;
       const o = ((N - 1 - Math.floor((z / TILE) * TEX)) * N + Math.floor((x / TILE) * TEX)) * 4;
       if (data[o + 3]! < 60 + hash2(i, 83) * 150 * (paintSeason === 'winter' ? 0.6 : 1)) continue;
+      if (paths.at(x, z) > 0.12 + hash2(i, 90) * 0.4) continue;
       // Winter: only a few dead stalks stand out of the snow.
       const winter = paintSeason === 'winter';
       if (winter && hash2(i, 88) < 0.6) continue;
@@ -736,6 +742,19 @@ export function createGround(scene: THREE.Scene): Ground {
       }
       lastKey = key;
       paint(state, season);
+    },
+    rewear(worn) {
+      if (!lastState) return;
+      let tall = false;
+      let short = false;
+      for (const k of worn) {
+        const x = (k % (GRID * TILE)) + 0.5;
+        const z = Math.floor(k / (GRID * TILE)) + 0.5;
+        if (cells.delete(Math.floor(z / CELL) * 1024 + Math.floor(x / CELL))) tall = true;
+        if (turfCells.delete(Math.floor(z / TURF_CELL) * 4096 + Math.floor(x / TURF_CELL))) short = true;
+      }
+      if (tall) placeGrass(view.x, view.z);
+      if (short) placeTurf(true);
     },
     setQuality(q) {
       quality = q;

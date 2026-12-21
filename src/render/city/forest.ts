@@ -135,7 +135,8 @@ export interface Forest {
   /** Round 4: ferns, forest floor and far woods by the quality setting. */
   setQuality(q: QualityDef): void;
   /** Clears bushes and boulders under buildings, roads and worn paths; valley trees follow the sim's nodes (M5). */
-  update(state: SimState, bare: Uint8Array, bareRev: number): void;
+  /** `trod`: tiles worn into a path (pathView.ts); `trodRev` goes up when they change. */
+  update(state: SimState, bare: Uint8Array, bareRev: number, trod?: Uint8Array, trodRev?: number): void;
   /** Placed: near and far trees outside; bushes; and in the valley, what can be standing. */
   counts: { near: number; far: number; bushes: number; valley: number };
   /**
@@ -596,6 +597,9 @@ export function createForest(scene: THREE.Scene): Forest {
     for (const k of FLOOR) meshes[k]!.visible = quality.floor && (k !== SHROOM || season !== 'winter');
   };
   const cleared = new Uint8Array(GRID * GRID);
+  /** Worn paths (pathView.ts): what only the renderer strews about gives way there, and comes back. */
+  let trodden: Uint8Array | null = null;
+  let trodSeen = 0;
   let obstacles = new Float32Array(0);
   let obstacleRev = 0;
   let lastState: SimState | null = null;
@@ -734,7 +738,7 @@ export function createForest(scene: THREE.Scene): Forest {
           continue;
         }
       }
-      if (it.tiles.some((t) => cleared[t])) continue;
+      if (it.tiles.some((t) => cleared[t] || trodden?.[t])) continue;
       if (it.lod) standing.push(it.lod);
       else for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
       for (const v of it.block) block.push(v);
@@ -782,7 +786,7 @@ export function createForest(scene: THREE.Scene): Forest {
     get obstacleRev() {
       return obstacleRev;
     },
-    update(state, bare, bareRev) {
+    update(state, bare, bareRev, trod, trodRev = 0) {
       // A new town grows its woods back.
       if (state !== lastState) {
         cleared.fill(0);
@@ -806,7 +810,10 @@ export function createForest(scene: THREE.Scene): Forest {
       }
       // Saplings get a little bigger each day.
       const day = Math.floor(state.tick / DAY_TICKS);
-      if (saplings > 0 && day !== sapDay && lastKey !== '') layoutValley();
+      trodden = trod ?? null;
+      const worn = trodRev !== trodSeen;
+      trodSeen = trodRev;
+      if ((worn || (saplings > 0 && day !== sapDay)) && lastKey !== '') layoutValley();
       const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}`;
       if (key === lastKey) return;
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));

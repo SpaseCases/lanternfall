@@ -10,6 +10,7 @@ import { QUALITY, type Quality } from './quality.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
+import { createPathView } from './city/pathView.ts';
 import { turf } from './city/turf.ts';
 import { createForest } from './city/forest.ts';
 import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } from './city/terrain.ts';
@@ -208,9 +209,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   // The valley floor (the build area). The ground texture carries the season's grass, meadow
   // patches and the worn paths (src/render/city/ground.ts).
+  // Worn paths: where the villagers walk (src/render/paths.ts), drawn by the floor's shader.
+  const paths = createPathView();
+  /** The painted bare tiles and the trodden ones: yard things keep off both. */
+  const offLimits = new Uint8Array(GRID * GRID);
+  let offKey = '';
+  let offRev = 0;
   let floor!: ReturnType<typeof createGround>;
-  let floorObjs = added(scene, () => (floor = createGround(scene)));
-  const groundMat = turf(new THREE.MeshLambertMaterial({ map: floor.texture }));
+  let floorObjs = added(scene, () => (floor = createGround(scene, paths)));
+  const groundMat = turf(new THREE.MeshLambertMaterial({ map: floor.texture }), paths.uniforms);
   // Round 2: the floor follows the land (1 m quads), so the build area has its knolls and dips.
   const ground = new THREE.Mesh(valleyFloorGeometry(), groundMat);
   ground.receiveShadow = true;
@@ -368,8 +375,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     setTown(state) {
       floor.update(state, season_);
-      forest.update(state, floor.bare, floor.bareRev);
-      props.update(state, floor.bare, floor.bareRev);
+      const worn = paths.update(state, season_);
+      if (worn) floor.rewear(worn);
+      forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);
+      const off = `${landRev}|${floor.bareRev}|${paths.troddenRev}`;
+      if (off !== offKey) {
+        offKey = off;
+        offRev++;
+        for (let t = 0; t < offLimits.length; t++) offLimits[t] = floor.bare[t] || paths.trodden[t] ? 1 : 0;
+      }
+      props.update(state, offLimits, offRev);
     },
     setLand() {
       resetGroundTable();
@@ -385,7 +400,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (water.mesh) freeAll(scene, [water.mesh]);
       water = createWater(scene);
       freeAll(scene, floorObjs);
-      floorObjs = added(scene, () => (floor = createGround(scene)));
+      floorObjs = added(scene, () => (floor = createGround(scene, paths)));
       groundMat.map?.dispose();
       groundMat.map = floor.texture;
       groundMat.needsUpdate = true;
