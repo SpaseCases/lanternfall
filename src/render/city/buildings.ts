@@ -10,7 +10,7 @@ import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
-import { flag, litPanes, swinging, working, type Fx } from './moving.ts';
+import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { barracks, camp, farm, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
@@ -333,7 +333,7 @@ function towerTimber(): Model {
   for (const sx of [-1, 1]) p.push(box(sx * 0.2, 0, -K - 0.22, 0.07, H + 0.3, 0.07, C.TIMBER_L));
   for (let y = 0.35; y < H; y += 0.38) p.push(box(0, y, -K - 0.22, 0.4, 0.05, 0.05, C.TIMBER));
   // The roof on its posts, and the flag.
-  p.push(cone(0, H + 1.15, 0, 1.75, 1.25, shade(C.TIMBER_L, 0.8), 4, Math.PI / 4), cyl(0, H + 2.3, 0, 0.035, 0.75, C.IRON, 4), ...flag(0.03, H + 2.6, 0, 0.6, 0.36));
+  p.push(cone(0, H + 1.15, 0, 1.75, 1.25, shade(C.TIMBER_L, 0.8), 4, Math.PI / 4), cyl(0, H + 2.3, 0, 0.035, 0.75, C.IRON, 4), ...flag(0.03, H + 2.5, 0, 0.6, 0.36));
   return { parts: p, lights: [[0, H + 0.9, 0]] };
 }
 
@@ -615,7 +615,7 @@ function farmCrop(): Model {
     for (let j = 0; j < 7; j++) {
       const x = -2.4 + i * 0.6;
       const z = -1.6 + j * 0.62 + (i % 2) * 0.15;
-      if (x < 1.35 || z > -1.2) p.push(box(x, 0.06, z, 0.32, 0.7, 0.3, 0xffffff)); // none in the shed
+      if ((x < 1.35 || z > -1.2) && !(x > 1.3 && z > 1.3)) p.push(box(x, 0.06, z, 0.32, 0.7, 0.3, 0xffffff)); // none in the shed or under the hayrick
     }
   }
   return { parts: p };
@@ -769,7 +769,7 @@ function wallTorch(): Model {
   // The basket: four iron staves round a ring, and the flame in it.
   p.push(cyl(0, top, 0, 0.2, 0.05, C.IRON, 8), cyl(0, top + 0.28, 0, 0.24, 0.04, C.IRON, 8));
   for (const [dx, dz] of [[0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const) p.push(box(dx, top, dz, 0.04, 0.32, 0.04, C.IRON));
-  p.push(cone(0, top + 0.03, 0, 0.18, 0.55, 0xff8a2a, 5), cone(0.05, top + 0.03, -0.04, 0.13, 0.44, 0xffd060, 5, 0.6));
+  p.push(...licking([cone(0, top + 0.03, 0, 0.18, 0.55, 0xff8a2a, 5), cone(0.05, top + 0.03, -0.04, 0.13, 0.44, 0xffd060, 5, 0.6)], 0.2));
   return { parts: p, lights: [[0, top + 0.35, 0]] };
 }
 
@@ -783,7 +783,7 @@ function brazierBowl(y0: number): Part[] {
   p.push(cyl(0, y0 + 0.42, 0, 0.36, 0.14, C.IRON, 10, 1.35), cyl(0, y0 + 0.56, 0, 0.5, 0.06, shade(C.IRON, 1.2), 10), cyl(0, y0 + 0.48, 0, 0.47, 0.03, 0x6b4a2a, 10));
   // Logs across the bowl, then the fire: a wide red-orange body and a yellow heart.
   for (const a of [0.2, 1.3, 2.4]) p.push(box(0, y0 + 0.62, 0, 0.75, 0.1, 0.1, 0x3a2414, a));
-  p.push(cone(0, y0 + 0.6, 0, 0.42, 1.0, 0xff6a1a, 6), cone(0.12, y0 + 0.6, -0.08, 0.28, 0.75, 0xff9a30, 5), cone(-0.08, y0 + 0.62, 0.1, 0.18, 0.55, 0xffd860, 5));
+  p.push(...licking([cone(0, y0 + 0.6, 0, 0.42, 1.0, 0xff6a1a, 6), cone(0.12, y0 + 0.6, -0.08, 0.28, 0.75, 0xff9a30, 5), cone(-0.08, y0 + 0.62, 0.1, 0.18, 0.55, 0xffd860, 5)], 0.22));
   return p;
 }
 

@@ -96,4 +96,4 @@ function solo(p: Part, n: number): number {
 const counts = new Map<string, number>();
 
 /** A building's geometry in the look's kit. */
-export const modelGeometry = (parts: Part[], kit: Kit): THREE.BufferGeometry => (kit === 'voxel' ? voxelGeometry(parts) : visibleGeometry(parts));
+export const modelGeometry = (parts: Part[], kit: Kit, voxel = 0.25): THREE.BufferGeometry => (kit === 'voxel' ? voxelGeometry(parts, voxel) : visibleGeometry(parts));

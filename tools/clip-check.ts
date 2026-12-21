@@ -8,7 +8,7 @@
 
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
-import { clipProblems, describe, doorRoom, flicker, gap, line, MIN_CM2, SINK, solidOf, solidsOf, type Problem, type Solid } from '../src/dev/clipChecks.ts';
+import { clipProblems, describe, doorRoom, flicker, gap, line, MIN_CM2, SINK, smokeProblems, solidOf, solidsOf, type Problem, type Solid } from '../src/dev/clipChecks.ts';
 import { BRAZIER_LIFT, MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { createTownProps, MODELS as YARD } from '../src/render/city/townProps.ts';
 import { at } from '../src/render/city/kit.ts';
@@ -62,7 +62,8 @@ export function sets(): Record<string, Part[]> {
 const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'wallStairs', 'farmCrop']);
 
 export function problemsOf(id: string, parts: Part[]): Problem[] {
-  return clipProblems(parts).filter((p) => !(p.kind === 'floating' && HANGS.has(id)));
+  const fx = MODELS[id as ModelName]?.fx ?? [];
+  return [...clipProblems(parts).filter((p) => !(p.kind === 'floating' && HANGS.has(id))), ...smokeProblems(parts, fx)];
 }
 
 // ---------- whole towns ----------

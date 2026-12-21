@@ -16,11 +16,14 @@ import { roadMask } from '../../sim/roads.ts';
 import { depositAt, treePos, treesOn, treeStands } from '../../sim/nodes.ts';
 import type { Building, SimState } from '../../sim/types.ts';
 import { valleyFor } from '../../sim/valley.ts';
-import { buildGeometry, type Kit, type Part } from '../props.ts';
+import { modelGeometry } from '../hidden.ts';
+import { type Kit, type Part } from '../props.ts';
 import type { QualityDef } from '../quality.ts';
 import { houseOf, MODELS as BUILT, SEAT_MODELS, type ModelName } from './buildings.ts';
 import { at, barrel, blob, box, C, crate, cyl, fence, lanternPost, log, rng, shade, thing } from './kit.ts';
 import { centred, disc } from './masonry.ts';
+import { hung } from './moving.ts';
+import { addLife, createTownMaterials } from './townMaterial.ts';
 import { terrainHeight } from './terrain.ts';
 
 // ---------- models (each fits in a 2 m tile, built around the origin) ----------
@@ -60,7 +63,7 @@ function laundry(): Part[] {
   // Two posts, a line, and washing hung out to dry, each piece clear of the next.
   const cloth = [0xe8e2d2, 0x8a9fb5, 0xb7734d, 0xd9cfa8];
   const p: Part[] = [box(-0.8, 0, 0, 0.08, 1.7, 0.08, C.TIMBER_L), box(0.8, 0, 0, 0.08, 1.7, 0.08, C.TIMBER_L), box(0, 1.62, 0, 1.6, 0.02, 0.03, C.ROPE)];
-  ([[-0.56, 0.3, 0.5], [-0.17, 0.36, 0.68], [0.22, 0.3, 0.55], [0.56, 0.28, 0.72]] as const).forEach(([x, w, h], i) => p.push(box(x, 1.65 - h, 0, w, h, 0.015, cloth[i]!)));
+  ([[-0.56, 0.3, 0.5], [-0.17, 0.36, 0.68], [0.22, 0.3, 0.55], [0.56, 0.28, 0.72]] as const).forEach(([x, w, h], i) => p.push(...hung([box(x, 1.65 - h, 0, w, h, 0.015, cloth[i]!)], 1.65, h, 0.13, i * 0.7)));
   return p;
 }
 
@@ -219,12 +222,14 @@ const BLOCK: Record<PropName, number> = {
 };
 
 export function createTownProps(scene: THREE.Scene): TownProps {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const materials = createTownMaterials();
   const meshes = new Map<PropName, THREE.InstancedMesh>();
   /** Each prop's reach from its middle: x0, x1, z0, z1 (so it can be kept inside its tile). */
   const reach = new Map<PropName, [number, number, number, number]>();
   for (const k of NAMES) {
-    const mesh = new THREE.InstancedMesh(buildGeometry(MODELS[k](), 'smooth'), mat, CAP);
+    const mesh = new THREE.InstancedMesh(modelGeometry(MODELS[k](), 'smooth'), undefined, CAP);
+    addLife(mesh.geometry, CAP);
+    mesh.material = materials.of(mesh.geometry);
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox!;
     reach.set(k, [min.x, max.x, min.z, max.z]);
@@ -389,7 +394,9 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       for (const k of NAMES) {
         const mesh = meshes.get(k)!;
         mesh.geometry.dispose();
-        mesh.geometry = buildGeometry(MODELS[k](), kit, 0.1);
+        mesh.geometry = modelGeometry(MODELS[k](), kit, 0.1);
+        addLife(mesh.geometry, CAP);
+        mesh.material = materials.of(mesh.geometry);
       }
     },
   };

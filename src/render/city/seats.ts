@@ -108,7 +108,7 @@ export function seatCamp(): Model {
     p.push(box(Math.cos(a) * 2.45, 0.62, Math.sin(a) * 2.45, 1.0, 0.09, 0.05, C.TIMBER, -a + Math.PI / 2));
   }
   p.push(...lanternPost(-0.8, 2.5, 1.8));
-  return { parts: litPanes(p), lights: [[0, 0.5, fz], [-0.8, 1.62, 2.5]], fx: [{ k: 'fire', p: [0, 0.35, fz], size: 0.8 }, { k: 'smoke', p: [0, 1.0, fz], size: 0.6 }] };
+  return { parts: litPanes(p), lights: [[0, 0.5, fz], [-0.8, 1.62, 2.5]], fx: [{ k: 'fire', p: [0, 0.2, fz], size: 0.42 }, { k: 'smoke', p: [0, 1.05, fz], size: 0.6 }] };
 }
 
 /** Level 1: the hall. A great timber hall on a stone foot under steep thatch: shields along its walls, carved gables with crossed horns, a porch, a louvre on the ridge. */
@@ -188,11 +188,11 @@ export function seatHall(): Model {
   }
   const PH = 1.15;
   const PD = 2.3;
-  const PL = 1.25;
+  const PL = 1.165; // clear of the raise scaffold's deck
   p.push(...at([
     ...courseRoof(2.08, 0, PL, PH, PD, 3, C.THATCH, 0.03, 0.06), roof(0, 2.02, 0, PL - 0.04, 0.24, PD + 0.08, C.THATCH_D), roof(0, 2.08 + PH - 0.2, 0, PL + 0.02, 0.4, 0.6, C.THATCH_D),
     roof(PL / 2 + 0.005, 2.1, 0, 0.04, PH * 0.78, PD * 0.78, C.TIMBER_L),
-    ...vergeBoards(2.1, 0, PL + 0.05, PH + 0.14, PD + 0.08, shade(T, 1.12), 0.15).filter((q) => q.x > 0),
+    ...vergeBoards(2.1, 0, PL + 0.043, PH + 0.14, PD + 0.08, shade(T, 1.12), 0.15).filter((q) => q.x > 0),
   ], 0, dz + 0.55, -Math.PI / 2));
   p.push(box(0, 2.06, dz + 0.55 + PL / 2 + 0.03, 1.8, 0.13, 0.06, T), ...crest(0, 2.78, dz + 0.55 + PL / 2 + 0.05, 0.42));
   p.push(box(0, 0, dz + 0.6, 1.5, 0.18, 0.84, shade(C.STONE_L, 0.95)), box(0, 0.18, dz + 0.45, 1.44, 0.17, 0.62, C.STONE_L), box(0, 0.35, dz + 0.27, 1.34, 0.16, 0.34, shade(C.STONE_L, 1.05)));

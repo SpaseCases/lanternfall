@@ -18,6 +18,55 @@ export interface Fx {
   dark?: boolean;
 }
 
+/**
+ * The wave every moving part rides, -1 to 1: `a` is its angle (time × speed + phase). Cloth and
+ * flames get a second, quicker beat so they never look like a pendulum; working parts don't.
+ * WAVE_GLSL is the same sum for the shader.
+ */
+export const wave = (a: number, work = false): number => (work ? Math.sin(a) : 0.75 * Math.sin(a) + 0.25 * Math.sin(2.3 * a + 1));
+export const WAVE_GLSL = 'float townWave(float a, bool work) { return work ? sin(a) : 0.75 * sin(a) + 0.25 * sin(2.3 * a + 1.0); }';
+
+/** How long a puff, a tongue of fire and a spark live (seconds). */
+export const FX_LIFE = { smoke: 6.5, fire: 0.85, sparks: 1.3 } as const;
+/** Which way the breeze carries smoke (x, z; metres a puff drifts over its life at size 1). */
+export const DRIFT: [number, number] = [1.25, 0.7];
+
+export interface Puff { x: number; y: number; z: number; r: number; a: number }
+
+/**
+ * Where one puff is at `age` (0 to 1) from its source, its radius and how solid it is. Smoke goes
+ * straight up first and only then leans with the wind, so it clears the roof it comes out of.
+ * PUFF_GLSL is the same path for the shader; `seed` is the puff's own number, 0 to 1.
+ */
+export function puffAt(k: Fx['k'], age: number, seed: number, s: number): Puff {
+  const t = seed * Math.PI * 2;
+  if (k === 'smoke') {
+    const lean = age ** 1.7 * s * (0.75 + 0.5 * seed);
+    const curl = 0.16 * s * age;
+    return { x: DRIFT[0] * lean + curl * Math.sin(age * 7 + t), y: s * (0.12 + 2.5 * age), z: DRIFT[1] * lean + curl * Math.cos(age * 6 + t), r: s * (0.1 + 0.4 * age ** 0.8), a: Math.min(1, age * 9) * (1 - age) ** 1.4 };
+  }
+  if (k === 'fire') return { x: 0.09 * s * Math.sin(age * 5 + t), y: s * 0.75 * age, z: 0.09 * s * Math.cos(age * 5 + t), r: s * (0.17 * (1 - age) + 0.015), a: 1 - age };
+  return { x: Math.cos(t) * 0.55 * s * age, y: s * (1.5 * age - 1.55 * age * age), z: Math.sin(t) * 0.55 * s * age, r: 0.022 * s, a: 1 - age * age };
+}
+export const PUFF_GLSL = /* glsl */ `
+  // xyz: from the source, w: radius. alpha comes out by itself.
+  vec4 puffAt(float k, float age, float seed, float s, out float alpha) {
+    float t = seed * 6.2831853;
+    if (k < 0.5) {
+      float lean = pow(age, 1.7) * s * (0.75 + 0.5 * seed);
+      float curl = 0.16 * s * age;
+      alpha = min(1.0, age * 9.0) * pow(1.0 - age, 1.4);
+      return vec4(${DRIFT[0].toFixed(3)} * lean + curl * sin(age * 7.0 + t), s * (0.12 + 2.5 * age), ${DRIFT[1].toFixed(3)} * lean + curl * cos(age * 6.0 + t), s * (0.1 + 0.4 * pow(age, 0.8)));
+    }
+    if (k < 1.5) {
+      alpha = 1.0 - age;
+      return vec4(0.09 * s * sin(age * 5.0 + t), s * 0.75 * age, 0.09 * s * cos(age * 5.0 + t), s * (0.17 * (1.0 - age) + 0.015));
+    }
+    alpha = 1.0 - age * age;
+    return vec4(cos(t) * 0.55 * s * age, s * (1.5 * age - 1.55 * age * age), sin(t) * 0.55 * s * age, 0.022 * s);
+  }
+`;
+
 /** A flag flying from a pole at x toward +x (before `at`): cloth w × h with a gilt band, its bottom at y. */
 export function flag(x: number, y: number, z: number, w: number, h: number, dir: 1 | -1 = 1, c: number = C.BANNER, band = true): Part[] {
   const cx = x + (dir * w) / 2;
@@ -37,25 +86,29 @@ export function swinging(parts: Part[], top: number, len: number, amp: number, a
   return parts.map((p) => ({ ...p, mv: { ax: 'y', from: top - (p.y + p.h / 2), len: -len, by: axis === 'z' ? [0, 0, amp] : [amp, 0, 0], speed: 1.3 } satisfies Motion }));
 }
 
-/** Parts that travel together while somebody works there, `by` either way from where they stand. */
-export function working(parts: Part[], by: [number, number, number], speed: number, phase = 0): Part[] {
+/** Parts that travel together while somebody works there, `by` either way from where they stand. `squash`: a bellows, whose board presses into the bag. */
+export function working(parts: Part[], by: [number, number, number], speed: number, phase = 0, squash = false): Part[] {
   return parts.map((p) => {
     // The slide is given in the model's frame; a part is turned by its own `ry` first.
     const c = Math.cos(-(p.ry ?? 0));
     const s = Math.sin(-(p.ry ?? 0));
     if (Math.abs(p.rx ?? 0) > 1e-6 || Math.abs(p.rz ?? 0) > 1e-6) throw new Error('working(): only upright parts');
-    return { ...p, mv: { ax: 'y', from: 0, len: 0, by: [by[0] * c + by[2] * s, by[1], -by[0] * s + by[2] * c], speed, phase, work: true } satisfies Motion };
+    return { ...p, mv: { ax: 'y', from: 0, len: 0, by: [by[0] * c + by[2] * s, by[1], -by[0] * s + by[2] * c], speed, phase, work: true, squash } satisfies Motion };
   });
+}
+
+/** Cones of fire standing at their own bases: their tips lick about, `amp` of their width. */
+export function licking(parts: Part[], amp = 0.16): Part[] {
+  return parts.map((p, i) => ({ ...p, mv: { ax: 'y', from: -p.h / 2, len: p.h, by: [amp * p.w * Math.cos(i * 2.1), amp * p.w * 0.9, amp * p.w * Math.sin(i * 2.1)], speed: 7.3 + i * 2.2, phase: i * 1.7 } satisfies Motion }));
 }
 
 /** Tongues of flame: cones (radius, height) round (x, z) whose tips lick about, over a base at y. */
 export function flames(x: number, y: number, z: number, r: number, h: number): Part[] {
-  const lick = (p: Part, i: number, amp: number): Part => ({ ...p, mv: { ax: 'y', from: -p.h / 2, len: p.h, by: [amp * Math.cos(i * 2.1), amp * 0.9, amp * Math.sin(i * 2.1)], speed: 7.3 + i * 2.2, phase: i * 1.7 } });
-  return [
-    lick(cone(x, y, z, r, h, 0xff6a1a, 6), 0, r * 0.4),
-    lick(cone(x + r * 0.42, y, z - r * 0.22, r * 0.56, h * 0.7, 0xff9a30, 5), 1, r * 0.32),
-    lick(cone(x - r * 0.34, y, z + r * 0.36, r * 0.44, h * 0.58, 0xffd860, 5), 2, r * 0.28),
-  ];
+  return licking([
+    cone(x, y, z, r, h, 0xff6a1a, 6),
+    cone(x + r * 0.42, y, z - r * 0.22, r * 0.56, h * 0.7, 0xff9a30, 5),
+    cone(x - r * 0.34, y, z + r * 0.36, r * 0.44, h * 0.58, 0xffd860, 5),
+  ], 0.4);
 }
 
 /** Marks the dark panes of a model as windows with somebody behind them: each gets its own number, so they light up one by one. */

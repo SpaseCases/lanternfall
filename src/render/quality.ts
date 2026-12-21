@@ -27,12 +27,14 @@ export interface QualityDef {
   lights: number;
   /** 6d: trees within this many metres of the camera are the full models (and cast shadows); past it, the far models. */
   treeNear: number;
+  /** Buildings pass: puffs of smoke per chimney (flags and cloth move with `wind`). */
+  puffs: number;
 }
 
 export const QUALITY: Record<Quality, QualityDef> = {
-  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024, lights: 0, treeNear: 90 },
-  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6, treeNear: 130 },
-  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 12, treeNear: 180 },
+  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024, lights: 0, treeNear: 90, puffs: 4 },
+  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6, treeNear: 130, puffs: 7 },
+  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 12, treeNear: 180, puffs: 10 },
 };
 
 /** Medium until the MacBook Neo bench shows High holds 60 fps (then High can be the default). */

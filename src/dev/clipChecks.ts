@@ -7,10 +7,13 @@
 //   poke      a beam or post whose end just shows through the far side of something
 //   roof      a corner of something under a roof just showing through its slope
 //   door      something standing in front of a door (Part.door)
+//   moves     a moving part (Part.mv) swinging into something it doesn't touch at rest
+//   smoke     smoke, fire or sparks (Model.fx) passing through the building they rise from
 //
 // No DOM and no Node modules: tools/clip-check.ts and test/clip.test.ts read it.
 
 import * as THREE from 'three';
+import { FX_LIFE, type Fx, puffAt, wave } from '../render/city/moving.ts';
 import { smoothGeometry, type Part } from '../render/props.ts';
 
 /** Metres. Two faces closer than this share a plane (at 60 m the depth buffer can't part 1 mm). */
@@ -191,7 +194,7 @@ function overlap(a: [V, V, V], b: [V, V, V], n: V): V[] {
 }
 
 export interface Problem {
-  kind: 'flicker' | 'floating' | 'things' | 'poke' | 'roof' | 'door';
+  kind: 'flicker' | 'floating' | 'things' | 'poke' | 'roof' | 'door' | 'moves' | 'smoke';
   a: Solid;
   b?: Solid;
   /** cm² for flicker, metres for the rest. */
@@ -342,6 +345,100 @@ export function clipProblems(parts: Part[]): Problem[] {
     if (!d.p.door) continue;
     const room = solidOf(doorRoom(d.p), -1);
     for (const s of all) if (s !== d && s.p.g !== undefined && boxGap(s.box, room.box) < 0 && gap(s, room) < -SINK) out.push({ kind: 'door', a: d, b: s, size: -gap(s, room) });
+  }
+  out.push(...moveProblems(all));
+  return out;
+}
+
+/** Metres: a moving part may brush this much deeper into something than it sits at rest. */
+const BRUSH = 0.012;
+
+/** How deep a point is in a solid (below 0: outside, at least that far from one of its faces). */
+function depthIn(p: V, s: Solid): number {
+  let d = Infinity;
+  for (const f of s.faces) {
+    d = Math.min(d, f.d - f.n.dot(p));
+    if (d < -0.5) break;
+  }
+  return d;
+}
+
+/** Points all over a part's surface (corners, edge middles, face middles), with how each one moves. */
+function surface(p: Part): { at: V; by: V; phase: number }[] {
+  const g = smoothGeometry([p]);
+  const pos = g.getAttribute('position');
+  const mv = g.getAttribute('mv');
+  const out: { at: V; by: V; phase: number }[] = [];
+  const seen = new Set<string>();
+  const W = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]];
+  for (let k = 0; k < pos.count; k += 3) {
+    for (const w of W) {
+      const at = new THREE.Vector3();
+      const by = new THREE.Vector3();
+      let phase = 0;
+      for (let j = 0; j < 3; j++) {
+        at.addScaledVector(new THREE.Vector3().fromBufferAttribute(pos, k + j), w[j]!);
+        by.addScaledVector(new THREE.Vector3().fromBufferAttribute(mv, k + j), w[j]!);
+        phase += mv.getW(k + j) * w[j]!;
+      }
+      const key = `${at.x.toFixed(3)},${at.y.toFixed(3)},${at.z.toFixed(3)}`;
+      if (!seen.has(key)) seen.add(key), out.push({ at, by, phase });
+    }
+  }
+  g.dispose();
+  return out;
+}
+
+/** Moving parts against everything that doesn't move with them, all the way through their swing. */
+function moveProblems(all: Solid[]): Problem[] {
+  const out: Problem[] = [];
+  const q = new THREE.Vector3();
+  for (const a of all) {
+    const m = a.p.mv;
+    if (!m || m.squash) continue;
+    const pts = surface(a.p);
+    const reach = Math.hypot(...m.by);
+    for (const b of all) {
+      // Parts of one flag, hoist or fire ride the same wave: they stay as they are to each other.
+      if (b === a || (b.p.mv && b.p.mv.speed === m.speed && (b.p.mv.phase ?? 0) === (m.phase ?? 0)) || boxGap(a.box, b.box) > reach) continue;
+      if (b.p.mv && Math.abs(b.p.mv.speed - m.speed) > 0.1 && b.p.mv.len > 0 && m.len > 0 && b.p.s === 'cone') continue; // tongues of one fire
+      let worst = 0;
+      for (const s of pts) {
+        const rest = Math.max(0, depthIn(s.at, b));
+        for (let k = 0; k < 24; k++) {
+          const d = depthIn(q.copy(s.at).addScaledVector(s.by, wave((k / 24) * Math.PI * 2 * (m.work ? 1 : 3) + s.phase, m.work)), b);
+          worst = Math.max(worst, d - rest);
+        }
+      }
+      if (worst > BRUSH) out.push({ kind: 'moves', a, b, size: worst });
+    }
+  }
+  return out;
+}
+
+/** Does what rises out of a model pass through it? Walked for every way the building can be turned to the wind. */
+export function smokeProblems(parts: Part[], fx: Fx[]): Problem[] {
+  const out: Problem[] = [];
+  const all = solidsOf(parts);
+  const c = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const f of fx) {
+    if (!FX_LIFE[f.k]) throw new Error(`no such effect: ${f.k}`);
+    if (f.k === 'sparks') continue; // specks: whatever they meet hides them
+    const worst = new Map<Solid, number>();
+    for (let turn = 0; turn < 4; turn++) for (let seed = 0; seed < 1; seed += 0.125) for (let age = 0; age <= 1; age += 0.04) {
+      const p = puffAt(f.k, age, seed, f.size ?? 1);
+      if (p.a < 0.05) continue;
+      c.set(p.x, p.y, p.z).applyAxisAngle(up, (turn * Math.PI) / 2).add(new THREE.Vector3(...f.p));
+      // The middle half of a puff is what you see; its rim is nearly clear.
+      for (const s of all) {
+        if (s.p.s === 'cone' && s.p.mv) continue; // the flames it rises from
+        if (Math.min(s.p.w, s.p.d) < 0.12 && s.p.s !== 'box') continue; // smoke goes round a pole or a spit
+        const d = depthIn(c, s) + p.r * 0.4;
+        if (d > 0.02 && s.box.distanceToPoint(c) < p.r * 0.4) worst.set(s, Math.max(worst.get(s) ?? 0, d));
+      }
+    }
+    for (const [s, d] of worst) out.push({ kind: 'smoke', a: s, size: d });
   }
   return out;
 }

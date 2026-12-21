@@ -56,14 +56,14 @@ export function woodcutter(): Model {
   for (const x of [-1.24, -0.48]) p.push(box(x, 0.08, zf + 0.05, 0.09, 1.42, 0.09, T));
   p.push(...at(win(0.92, 1.3, -zb + 0.05, { t: T, w: 0.4, h: 0.4 }), 0, 0, Math.PI), ...at(win(0, 1.25, 1.59, { t: T, w: 0.42, h: 0.4 }), 0, zm, -Math.PI / 2));
   // A steep shake roof with boarded gables and a pair of antlers over the front.
-  p.push(...gabled(H + 0.1, zm, W + 0.42, 1.3, 2.36, 6, SHAKE, T), ...gables(H + 0.11, zm, W + 0.42, 1.3, 2.36, L));
-  for (const s of [-1, 1]) p.push(...at(gableFrame(H + 0.13, (W + 0.42) / 2 + 0.03, 1.3 * 0.78, 2.36 * 0.78, T), 0, zm, (s * Math.PI) / 2));
+  p.push(...gabled(H + 0.1, zm, W + 0.14, 1.3, 2.36, 6, SHAKE, T), ...gables(H + 0.11, zm, W + 0.14, 1.3, 2.36, L));
+  for (const s of [-1, 1]) p.push(...at(gableFrame(H + 0.13, (W + 0.14) / 2 + 0.03, 1.3 * 0.78, 2.36 * 0.78, T), 0, zm, (s * Math.PI) / 2));
   // Logs stacked in the open bay, a wall of split wood on the right end.
   for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
     const x = 0.62 + (r() - 0.5) * 0.06;
     p.push(log(x, row * 0.24, -1.33 + i * 0.29 + row * 0.145, 0.15, 1.5, shade(C.LOG, 0.88 + r() * 0.25), 0, 7), log(x + 0.755, 0.04 + row * 0.24, -1.33 + i * 0.29 + row * 0.145, 0.11, 0.014, C.LOG_END, 0, 6));
   }
-  for (let row = 0; row < 5; row++) for (let i = 0; i < 6 - (row % 2); i++) p.push(box(1.76, row * 0.17, -1.45 + i * 0.22 + (row % 2) * 0.11, 0.22, 0.17, 0.19, shade(i % 3 ? C.LOG_END : C.LOG, 0.86 + r() * 0.2)));
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 6 - (row % 2); i++) p.push(box(1.74, row * 0.17, -1.45 + i * 0.22 + (row % 2) * 0.11, 0.22, 0.17, 0.19, shade(i % 3 ? C.LOG_END : C.LOG, 0.86 + r() * 0.2)));
   // The log on its trestles, cut half through by a frame saw that runs while someone works.
   const lz = 1.12;
   const ly = 0.62;
@@ -114,7 +114,7 @@ export function smithy(): Model {
   // Bellows on a frame beside it, breathing while the smith works.
   const bx = 0.42;
   p.push(box(bx, 0.55, hz, 0.62, 0.05, 0.46, T), box(bx, 0.09, hz, 0.1, 0.46, 0.3, T), rod([bx - 0.28, 0.64, hz], [hx + 0.5, 0.8, hz], 0.035, C.IRON, 6), box(bx, 0.6, hz, 0.56, 0.12, 0.4, 0x6b3d28));
-  p.push(...working([box(bx + 0.01, 0.7, hz, 0.5, 0.12, 0.36, 0x5a3322), box(bx + 0.03, 0.82, hz, 0.62, 0.045, 0.44, C.TIMBER_L)], [0, -0.05, 0], 3.1));
+  p.push(...working([box(bx + 0.01, 0.7, hz, 0.5, 0.12, 0.36, 0x5a3322), box(bx + 0.03, 0.82, hz, 0.62, 0.045, 0.44, C.TIMBER_L)], [0, -0.05, 0], 3.1, 0, true));
   // The anvil on its stump, a hammer on it, the quench tub, tongs and horseshoes on the wall.
   p.push(cyl(0.15, 0.09, -0.12, 0.23, 0.4, C.LOG, 9), box(0.15, 0.49, -0.12, 0.3, 0.09, 0.2, C.IRON), box(0.15, 0.58, -0.12, 0.17, 0.09, 0.14, C.IRON), box(0.13, 0.67, -0.12, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), centred({ s: 'cone', x: 0.5, z: -0.12, w: 0.17, h: 0.24, d: 0.17, c: shade(C.IRON, 1.25), n: 6, rz: -Math.PI / 2 }, 0.72));
   p.push(box(-0.02, 0.78, -0.12, 0.2, 0.035, 0.05, 0xff8a34));
@@ -172,13 +172,13 @@ export function smelter(): Model {
   p.push(box(hx, 0.04, -0.68, 0.14, 0.42, 0.9, T), box(hx, 0.44, -0.68, 0.76, 0.06, 1.3, T));
   for (const [i, z] of [-1.0, -0.36].entries()) {
     p.push(box(hx, 0.5, z, 0.66, 0.12, 0.5, 0x6b3d28), rod([hx - 0.32, 0.58, z], [fx + B / 2 - 0.02, 0.5, z], 0.05, C.IRON, 6));
-    p.push(...working([box(hx + 0.02, 0.6, z, 0.6, 0.14, 0.46, 0x5a3322), box(hx + 0.03, 0.74, z, 0.72, 0.05, 0.54, C.TIMBER_L)], [0, -0.05, 0], 2.2, i * Math.PI));
+    p.push(...working([box(hx + 0.02, 0.6, z, 0.6, 0.14, 0.46, 0x5a3322), box(hx + 0.03, 0.74, z, 0.72, 0.05, 0.54, C.TIMBER_L)], [0, -0.05, 0], 2.2, i * Math.PI, true));
   }
   // Ore, charcoal in a plank bin, bar iron stacked crosswise, a shovel.
   for (let i = 0; i < 8; i++) p.push(blob(0.62 + (i % 3) * 0.24 + r() * 0.08, (i > 5 ? 0.13 : 0), 1.42 + Math.floor((i % 6) / 3) * 0.24, 0.32, 0.24, 0.3, shade(0x8a4b2e, 0.8 + r() * 0.35)));
   p.push(...thing([box(1.52, 0.04, 0.88, 0.62, 0.3, 0.7, C.TIMBER_L), box(1.52, 0.2, 0.88, 0.5, 0.16, 0.58, 0x26221f), blob(1.52, 0.24, 0.88, 0.46, 0.3, 0.52, 0x2c2724, 0)]));
   for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) p.push(k % 2 ? box(-1.62, 0.04 + k * 0.08, 0.82 + i * 0.18, 0.5, 0.08, 0.13, shade(0x74777c, 0.9 + r() * 0.2)) : box(-1.79 + i * 0.17, 0.04 + k * 0.08, 1.0, 0.13, 0.08, 0.5, shade(0x74777c, 0.9 + r() * 0.2)));
-  return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [{ k: 'smoke', p: [fx, 3.95, fz], dark: true, size: 1.6, when: 'work' }, { k: 'sparks', p: [fx, 3.9, fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.16], size: 0.55, when: 'work' }] };
+  return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [{ k: 'smoke', p: [fx, 3.95, fz], dark: true, size: 1.6, when: 'work' }, { k: 'sparks', p: [fx, 3.9, fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.24], size: 0.5, when: 'work' }] };
 }
 
 /** A farm (3x3): fenced, furrowed soil, a thatched barn, a hayrick and a scarecrow. The crop on it is its own model (farmCrop). */
@@ -276,7 +276,7 @@ export function camp(): Model {
     const e = (d: number): [number, number, number] => [Math.cos(a0 + d) * 3.17, 0.62, Math.sin(a0 + d) * 3.17];
     p.push(rod(e(-0.19), e(0.19), 0.035, T, 4));
   }
-  return { parts: p, lights: [[0, 0.6, 0]], fx: [{ k: 'smoke', p: [0, 0.75, 0], size: 0.9 }, { k: 'fire', p: [0, 0.3, 0], size: 0.7 }] };
+  return { parts: p, lights: [[0, 0.6, 0]], fx: [{ k: 'smoke', p: [0, 1.25, 0], size: 0.9 }, { k: 'fire', p: [0, 0.3, 0], size: 0.7 }] };
 }
 
 /** A barracks (3x3): a long framed hall with the town's arms, and a yard with a weapon rack, a straw dummy, archery butts and the flag. */

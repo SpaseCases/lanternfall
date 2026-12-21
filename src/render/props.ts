@@ -52,6 +52,8 @@ export interface Motion {
   phase?: number;
   /** Only while somebody works there (else it moves with the wind setting). */
   work?: boolean;
+  /** Presses into what it rests on (a bellows' board into its bag): the clip check lets it. */
+  squash?: boolean;
   /** Cuts along `ax`, so cloth bends. */
   cuts?: number;
 }
