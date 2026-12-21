@@ -341,7 +341,11 @@ interface Crowd {
   index: Uint16Array | Uint32Array;
   frames: Float32Array;
   boneCount: number;
-  clips: { name: string; start: number; count: number }[];
+  clips: { name: string; start: number; count: number; speed?: number }[];
+  /** Frames a second (7g: animals bake at 60). */
+  fps: number;
+  /** 4b tint slot per vertex, when the file has them (0 = the vertex colour). */
+  slots?: Uint8Array;
 }
 
 export function readCrowd(file: string): Crowd {
@@ -366,7 +370,7 @@ export function readCrowd(file: string): Crowd {
       for (let i = 0; i < h.length; i++) frames[i] = THREE.DataUtils.fromHalfFloat(h[i]!);
     } else frames = new Float32Array(ab);
   } else frames = at('frames');
-  return { pos: at('positions'), col: at('colors'), bones: at('bones'), weights: at('weights'), index: at('index'), frames, boneCount: header.boneCount, clips: header.clips };
+  return { pos: at('positions'), col: at('colors'), bones: at('bones'), weights: at('weights'), index: at('index'), frames, boneCount: header.boneCount, clips: header.clips, fps: header.fps ?? 30, slots: header.layout.slots ? at('slots') : undefined };
 }
 
 /** The crowd file skinned at one frame into a plain mesh (vertex colours, linear). */

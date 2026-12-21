@@ -38,6 +38,8 @@ export interface UnitView {
   /** 4c: every look draws the low-poly people (the voxel look keeps only the world as voxels). */
   setKit(kit: Kit): Promise<void>;
   extras: Extra[];
+  /** 7g: load a body that isn't loaded with the cast (the animals); resolves once it can draw. */
+  wantBody(ch: Char): Promise<void>;
   /** Whether crowds cast shadows (M3 measurement). */
   setShadows(on: boolean): void;
   /** Night glow points (torches), world positions. */
@@ -57,7 +59,12 @@ const CHARS = [
   'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
   'villager', 'villager-woman', 'villager-old', 'villager-girl',
   'general', 'general-axe', 'general-bow',
+  // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`), until 7h puts them in the sim.
+  'horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull',
 ] as const;
+const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull']);
+/** 7g: the animals (and riders): lazy bodies that play animal clips. */
+export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
 const REQUIRED = new Set<string>(['raider', 'knight', 'villager', 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
@@ -137,10 +144,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   let loading: Promise<void> | null = null;
   /** Loads every character file (4c: the same files in every look) and makes its crowd. */
+  const wanted = new Set<string>();
   const loadCast = async (): Promise<void> => {
     const base = import.meta.env.BASE_URL;
     const datas = await Promise.all(
       CHARS.map(async (ch) => {
+        if (LAZY.has(ch) && !wanted.has(ch)) return null;
         const url = `${base}units/${ch}.bin`;
         let d = cache.get(url);
         if (!d) {
@@ -165,12 +174,24 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       crowds.get(ch)!.mesh.castShadow = shadows;
     });
   };
+  /** 7g: load a lazy body (an animal) and make its crowd. */
+  const wantBody = async (ch: Char): Promise<void> => {
+    if (crowds.has(ch)) return;
+    wanted.add(ch);
+    const url = `${import.meta.env.BASE_URL}units/${ch}.bin`;
+    let d = cache.get(url);
+    if (!d) cache.set(url, (d = await loadCrowd(url)));
+    if (crowds.has(ch)) return;
+    crowds.set(ch, createCrowd(scene, d, CAP, true));
+    crowds.get(ch)!.mesh.castShadow = shadows;
+  };
   const motion = createMotion();
   const byId = new Map<number, Building>();
   let lastAnim = 0;
 
   return {
     extras,
+    wantBody,
     torchPoints,
     hideGeneral: false,
     motion,

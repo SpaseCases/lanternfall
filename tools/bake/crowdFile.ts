@@ -21,7 +21,10 @@ export interface Baked {
   /** Bone matrices, 12 floats (3 rows of a 3×4) per bone per frame, frames of all clips in order. */
   frames: Float32Array;
   boneCount: number;
-  clips: { name: string; start: number; count: number; seconds: number }[];
+  /** 7g: clip speed (m/s at rate 1) for animals; people's speeds live in motion.ts. */
+  clips: { name: string; start: number; count: number; seconds: number; speed?: number }[];
+  /** 7g: frames per second (default FPS); animals bake at 60 so a gallop stride has enough frames. */
+  fps?: number;
 }
 
 /** Push one bone matrix (after `fix`) as three rows of a 3×4. */
@@ -223,7 +226,7 @@ export function writeCrowdFile(file: string, b: Baked, frames?: FramesRef): numb
     layout[k] = [off, a.byteLength, a.constructor.name];
     off += a.byteLength;
   }
-  const header = Buffer.from(JSON.stringify({ boneCount: b.boneCount, fps: FPS, clips: b.clips, vertices: b.positions.length / 3, triangles: b.index.length / 3, layout, ...(frames ? { frames } : {}) }));
+  const header = Buffer.from(JSON.stringify({ boneCount: b.boneCount, fps: b.fps ?? FPS, clips: b.clips, vertices: b.positions.length / 3, triangles: b.index.length / 3, layout, ...(frames ? { frames } : {}) }));
   const hlen = (header.length + 3) & ~3;
   const out = Buffer.alloc(4 + hlen + off, 0x20);
   out.writeUInt32LE(hlen, 0);

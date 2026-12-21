@@ -284,3 +284,10 @@ Owner's answers: "Go with all five" (archers and the general only go up; a third
 - **Up top is out of the ground's melee both ways:** raiders' swords don't reach him and his blade doesn't reach them; the crowd doesn't push across. Raiders can still break the wall or tower under him, and then he falls.
 - **Tower kind moved into the sim** (`towerKind.ts`), since it now sets both the floor's height and the cost; the render's `towerLook` reads the same function.
 - **Test towns don't change:** their towers shoot by themselves and nobody climbs, so `headless-raid` and `siege-check` keep their outcomes; height is checked by `test/walks.test.ts` and squad-check's J and I.
+
+## 2026-12-21 · 7g (PC): the horse is Quaternius's CC0 horse, not the code-built one
+Owner, after seeing both side by side in the viewer: "the co0 is much better, use that" (the CC0 one).
+- **The game's horse is the Horse from Quaternius's Ultimate Animated Animal Pack** (CC0 1.0, taken as one GLB from poly.pizza; `CREDITS.md`), baked into the crowd format by `tools/bake/animals.ts` (`bakeGlbAnimal`): geometry moved into metres, +Z forward, on the ground; 45 weighted joints; its own clips sampled at 60 frames a second.
+- **The code-built quadruped stays as a tool, not in the game:** `tools/bake/quadruped.ts` (skeleton, hoof-path gaits with zero stance slide by construction), `loft.ts`, `horseBody.ts`. `node tools/bake-animals.ts --code` bakes it into `reference/baked-animals/` for comparison or a later animal the pack doesn't have.
+- **Animals bake at 60 frames a second** (the header's `fps`; the crowd shader already reads it per file), and each clip carries its ground speed (`clips[].speed`, measured from the hooves for a downloaded animal).
+- **Six clip slots like people's** (idle, walk, run = gallop, chop = graze, death = fall, interact = rear); a slot the source hasn't got shows idle (or the nearest it has), named so in the file.
