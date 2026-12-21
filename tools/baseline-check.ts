@@ -24,7 +24,9 @@ function compare(label: string, want: Map<string, string>, dir: string, files: s
 }
 
 execFileSync(process.execPath, ['tools/bake-characters.ts'], { stdio: 'ignore' });
-let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units'));
+// The villagers have a bake of their own (tools/bake-villagers.ts, checked by test/villagers.test.ts).
+const own = new Set(fs.readdirSync('public/units').filter((f) => f.startsWith('villager-')).flatMap((f) => { const b = fs.readFileSync(path.join('public/units', f)); return [f, (JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()) as { frames: { file: string } }).frames.file]; }));
+let bad = compare('units', sums('units.sha256'), 'public/units', fs.readdirSync('public/units').filter((f) => !own.has(f)));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-'));
 execFileSync(process.execPath, ['tools/weapon-preview.ts', tmp], { stdio: 'ignore' });
 bad += compare('weapon sheets', sums('weapon-preview.sha256'), tmp, fs.readdirSync(tmp).filter((f) => f.endsWith('.png')));

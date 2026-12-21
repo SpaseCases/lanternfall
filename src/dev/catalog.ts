@@ -14,6 +14,7 @@ import { MODELS, type Model } from '../render/city/buildings.ts';
 import * as N from '../render/city/nature.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
+import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 
 export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'general';
@@ -64,12 +65,14 @@ export function tintOf(p: Piece, season: Season): number {
 export const PEOPLE = [
   'raider', 'raider-torch', 'raider-brute', 'raider-scout', 'raider-scout-torch', 'raider-chief',
   'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
-  'villager', 'villager-woman', 'villager-old', 'villager-girl', 'general', 'general-axe', 'general-bow',
+  'general', 'general-axe', 'general-bow',
 ] as const;
+/** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
+export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 
 /** Who carries each gear kind (the page shows the gear on them). */
-export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number]> = {
-  axe: 'raider', hatchet: 'villager', sword: 'knight', shield: 'knight', helm: 'general', torch: 'raider-torch',
+export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number] | 'villager-labourer'> = {
+  axe: 'raider', hatchet: 'villager-labourer', sword: 'knight', shield: 'knight', helm: 'general', torch: 'raider-torch',
   bow: 'knight-archer', seax: 'raider-scout', greataxe: 'raider-brute', roundshield: 'raider-chief',
   spear: 'knight-spear', quiver: 'knight-archer',
 };
@@ -87,10 +90,6 @@ export const HOLDS: Record<(typeof PEOPLE)[number], { kind: GearKind; joint: str
   'knight-captain': [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'knight-spear': [{ kind: 'spear', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'knight-archer': [{ kind: 'bow', joint: 'hand_l' }, { kind: 'quiver', joint: 'spine_03' }],
-  villager: [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-woman': [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-old': [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-girl': [{ kind: 'hatchet', joint: 'hand_r' }],
   general: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'general-axe': [{ kind: 'axe', joint: 'hand_r' }],
   'general-bow': [{ kind: 'bow', joint: 'hand_l' }],
@@ -128,7 +127,7 @@ function entries(): Entry[] {
   for (const [k, f] of Object.entries(YARD)) out.push({ id: `prop:${k}`, group: 'prop', build: () => parts({ parts: f() }) });
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k as GearKind, on }) });
-  for (const name of PEOPLE) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
+  for (const name of [...PEOPLE, ...VILLAGERS]) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
   for (const weapon of ['sword', 'axe', 'bow'] as const) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
   return out;
 }

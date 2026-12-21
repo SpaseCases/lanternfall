@@ -43,6 +43,13 @@ export interface Body {
   seen: number;
   /** Body radius (m). */
   r: number;
+  /** Villagers: the clip and frame last drawn, and the frame a new clip fades from (-1: none) and since when. */
+  shown: number;
+  frame: number;
+  fadeFrom: number;
+  fadeAt: number;
+  /** Villagers: drawn as the full body (near the camera) rather than the light one. */
+  near: boolean;
   /** 7j: up top or on a ladder (no pushes from the ground, none out of the building it stands on). */
   hi: boolean;
 }
@@ -239,7 +246,7 @@ export function createMotion(): Motion {
         const [bx, bz] = lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
-          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false };
+          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false };
           bodies.set(u.id, b);
         }
         b.seen = stamp;

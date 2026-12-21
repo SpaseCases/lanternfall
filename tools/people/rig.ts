@@ -12,6 +12,7 @@
 import { Mesh, add, aim, clamp, cross, dot, len, lerp, mad, mix3, mul, norm, rng, smooth, sub, type Corner, type V3 } from './mesh.ts';
 import { Body, type Arm } from './body.ts';
 import { atM, basisM, dirM, FPS, IDENT, invM, loadSkeleton, moveM, mulM, posM, ptM, turnM, type M34, type Skeleton } from './skeleton.ts';
+import { VILLAGER_CLIPS, type VillagerClip } from '../../src/data/villagerClips.ts';
 import { CRATE, SHAFT } from '../../src/data/villagerHold.ts';
 
 const D = Math.PI / 180;
@@ -35,9 +36,9 @@ export const GROUPS: Record<GroupName, Group> = {
   elder: { name: 'elder', woman: false, stoop: 17, stride: 1.12, rows: [0.94, 0.7, 0.45, 0.2], hem: 0.2, flare: 0.72 },
 };
 
-/** The clips every villager file has, in the order the game counts them (src/render/crowd.ts CLIP). */
-export const CLIPS = ['idle', 'walk', 'run', 'chop', 'death', 'interact', 'carry', 'carryrun', 'hold', 'pull', 'pullrun', 'pullstand'] as const;
-export type ClipId = (typeof CLIPS)[number];
+/** The clips every villager file has, in the order the game counts them. */
+export const CLIPS = VILLAGER_CLIPS;
+export type ClipId = VillagerClip;
 const SOURCE: Record<ClipId, string> = {
   idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', chop: 'Sword_Attack', death: 'Death01', interact: 'Idle_Loop',
   carry: 'Walk_Loop', carryrun: 'Jog_Fwd_Loop', hold: 'Idle_Loop', pull: 'Walk_Loop', pullrun: 'Jog_Fwd_Loop', pullstand: 'Idle_Loop',
