@@ -858,7 +858,7 @@ function clearArms(rest: Rest, poses: Pose[], rings: V3[][][], loop: boolean, id
       const q = turned(poses[f]!, a);
       const h = handFrame(rest, q, k);
       const pts = [mix3(q.P.get(`fa_${k}`)!, h.o, 0.5), h.o, ...[-0.035, 0.035].flatMap((x) => [0.05, 0.1, 0.15].flatMap((y) => [inHand(h, [x, y, 0]), inHand(h, [x, y, 0.03])]))];
-      return pts.every((p) => outside(rings[f]!, p) > 0.006);
+      return pts.every((p) => outside(rings[f]!, p) > (rest.g.woman ? 0.02 : 0.006));
     });
     poses.forEach((q, f) => { const t = turned(q, ang[f]!); q.R = t.R; q.P = t.P; });
   }

@@ -152,7 +152,7 @@ export class Head {
     }
     // Mouth: one soft shape a shade under the skin, darker along the top. No teeth, no line drawn round it.
     const mw = 0.0205 * lerp(1, f.jaw, 0.5) * (0.9 + 0.1 * f.lips), my = -0.0585;
-    const full = f.lips > 1 ? 0.0034 * f.lips : 0.0036;
+    const full = f.lips > 1 ? 0.0034 * f.lips : 0.0046;
     const M = (x: number, y: number, k: number): V3 => {
       const p = this.on(x, y);
       return [p[0], p[1], p[2] + k];
@@ -160,11 +160,11 @@ export class Head {
     const us = [-1, -0.62, -0.22, 0, 0.22, 0.62, 1];
     const bow = (u: number): number => (1 - u * u) ** 0.7 * (Math.abs(u) < 0.1 ? 0.8 : 1);
     const lift = (u: number): number => 0.0012 * u * u;
-    const upper = shade(skin, f.lips > 1 ? [0.72, 0.4, 0.43] : [0.5, 0.31, 0.29]);
-    const lower = shade(skin, f.lips > 1 ? [0.9, 0.55, 0.57] : [0.9, 0.74, 0.7]);
+    const upper = shade(skin, f.lips > 1 ? [0.72, 0.4, 0.43] : [0.42, 0.24, 0.22]);
+    const lower = shade(skin, f.lips > 1 ? [0.9, 0.55, 0.57] : [0.8, 0.6, 0.56]);
     m.part('mouth', 20, true, 0);
     m.loft([us.map((u) => M(u * mw, my + lift(u) + full * bow(u), 0.0014)), us.map((u) => M(u * mw, my + lift(u) - 0.0006, 0.0018))], () => upper, { closed: false, out: [0, 0, 1] });
-    if (f.lips > 1) m.loft([us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006, 0.0018)), us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006 - full * 1.25 * Math.sqrt(1 - u * u), 0.0016))], () => lower, { closed: false, out: [0, 0, 1] });
+    m.loft([us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006, 0.0018)), us.map((u) => M(u * mw * 0.86, my + lift(u) - 0.0006 - full * (f.lips > 1 ? 1.25 : 0.95) * Math.sqrt(1 - u * u), 0.0016))], () => lower, { closed: false, out: [0, 0, 1] });
   }
   /** The face surface under a point (x, y) seen from the front. */
   on(x: number, y: number): V3 {
@@ -427,7 +427,7 @@ export function buildHat(h: Head, m: Mesh, style: HatStyle, c: Col, o: { band: C
     const w = Array.from({ length: N }, (_, j) => Math.sin(j * 0.7 + r()) * 0.5 + (r() - 0.5));
     const ring = (rad: number, y: number, wav: number): V3[] => Array.from({ length: N }, (_, j) => {
       const a = (j / N) * Math.PI * 2;
-      return [Math.sin(a) * rad * 0.96, y + w[j]! * wav - 0.012 * Math.cos(a) * (rad / 0.2), Math.cos(a) * rad * 1.04 - 0.006];
+      return [Math.sin(a) * rad * 0.96, y + w[j]! * wav + (Math.cos(a) > 0 ? 0.016 : 0.006) * Math.cos(a) * (rad / 0.2) ** 2, Math.cos(a) * rad * 1.04 - 0.006];
     });
     m.part('hat', 40);
     const S = [0.92, 1.06, 0.9, 1.04];

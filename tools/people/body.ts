@@ -279,13 +279,13 @@ export class Body {
       const t = turn * D;
       const f: Frame = { o: [foot[0], 0, foot[2]], x: [Math.cos(t), 0, -Math.sin(t)], y: [0, 1, 0], z: [Math.sin(t), 0, Math.cos(t)] };
       // [z, half width, height of the top, squareness] from heel to toe; the big toe side longer.
-      const k = kind === 'clog' ? 1.08 : 1;
+      const k = kind === 'clog' ? 1.08 : 1; // wider, not longer: the walk plants every shoe alike
       const prof: [number, number, number][] = [[-0.074, 0.022, 0.056], [-0.055, 0.037, 0.085], [0.02, 0.041, 0.09], [0.078, 0.048, 0.063], [0.13, 0.048, 0.047], [0.168, 0.034, 0.037], [0.186, 0.014, 0.026]];
       const rows = prof.map(([z, w, h]) => {
         const W = w * k;
         const lift = kind === 'clog' ? 0.012 : 0;
         const in_ = -s * 0.012 * smooth(0.03, 0.18, z);
-        const pt = (x: number, y: number): V3 => put(f, [x * W + in_, y, z * k]);
+        const pt = (x: number, y: number): V3 => put(f, [x * W + in_, y, z]);
         return [pt(-0.98, 0.001), pt(-1.05, 0.015), pt(-0.9, 0.55 * h + 0.006 + lift), pt(-0.32, 0.98 * h + lift), pt(0.32, 0.98 * h + lift), pt(0.9, 0.55 * h + 0.006 + lift), pt(1.05, 0.015), pt(0.98, 0.001)];
       });
       m.part('shoe', 48);
