@@ -8,10 +8,10 @@ import type { Skinned } from './crowdBin.ts';
 /** Never seen from far off. */
 const SMALL = new Set(['thumb', 'finger', 'button', 'handle', 'collar', 'pouch', 'flap', 'strap', 'haft', 'axehead', 'axeedge', 'ear', 'lash', 'mouth', 'brow', 'eye', 'lace', 'slit', 'pin', 'sheath', 'buckle', 'placket', 'nape', 'feather', 'load', 'edge', 'tail', 'knot', 'fringe']);
 /** The tool still has to show while someone works with it. */
-const TOOL = new Set(['haft', 'axehead']);
+const TOOL = new Set(['haft', 'axehead', 'toolhaft', 'toolhead', 'tooledge', 'toolload']);
 
 /** Thin or small parts that have to hold together count for more than their size. */
-const DEAR: Record<string, number> = { staff: 60, haft: 40, axehead: 20, palm: 14, cuff: 8, undersleeve: 8, forearm: 6, wraps: 5, plait: 16, beard: 5, moustache: 4, neck: 4, face: 3, hair: 2.5, hood: 2.5, hat: 2, trim: 3, shoe: 2.5, basket: 3, apron: 2 };
+const DEAR: Record<string, number> = { staff: 60, haft: 40, axehead: 20, toolhaft: 60, toolhead: 14, tooledge: 6, toolload: 4, palm: 14, cuff: 8, undersleeve: 8, forearm: 6, wraps: 5, plait: 16, beard: 5, moustache: 4, neck: 4, face: 3, hair: 2.5, hood: 2.5, hat: 2, trim: 3, shoe: 2.5, basket: 3, apron: 2 };
 
 type Quad = Float64Array; // symmetric 4x4: 10 numbers
 const quad = (n: V3, d: number, w: number): Quad => Float64Array.of(n[0] * n[0] * w, n[0] * n[1] * w, n[0] * n[2] * w, n[0] * d * w, n[1] * n[1] * w, n[1] * n[2] * w, n[1] * d * w, n[2] * n[2] * w, n[2] * d * w, d * d * w);

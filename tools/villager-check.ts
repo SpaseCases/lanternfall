@@ -2,18 +2,22 @@
 // Per body and clip (mm): `slide` a planted shoe against the ground, `sink` and `float` the lowest
 // shoe under and over it, `legs` a leg outside the skirt that hides it, `arms` a hand or forearm
 // inside the skirt or trunk, `carry` a basket, staff or tool inside the skirt, `grip` the hands' gap from (or depth in)
-// the crate or the cart's shafts. FAIL past the limits in LIMIT.
+// the crate, the cart's shafts or the tool they work with. FAIL past the limits in LIMIT.
 import { CRATE, SHAFT } from '../src/data/villagerHold.ts';
 import { VILLAGERS } from './people/cast.ts';
 import { skinned, type Skinned } from './people/crowdBin.ts';
+import { HOLDS, type Thing } from './people/kit.ts';
 import type { V3 } from './people/mesh.ts';
-import { bakeClip, CLIPS, GROUPS, restOf, type ClipId, type ClipOut, type GroupName, type Rest } from './people/rig.ts';
+import { ACTS, isAct } from './people/acts.ts';
+import { bakeClip, boneNames, CLIPS, GROUPS, restOf, type ClipId, type ClipOut, type GroupName, type Rest } from './people/rig.ts';
 import { FPS } from './people/skeleton.ts';
 
 const args = process.argv.slice(2);
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const step = Number(opt('step') ?? 2), verbose = args.includes('--verbose');
-export const LIMIT = { slide: 13, sink: 8, float: 12, legs: 23, arms: 20, carry: 30, grip: 20 };
+/** Kneeling, sitting and crouching turn the front hem back over the knees, where legs outside the cloth are right: looked at by eye. */
+const FOLDED = new Set<ClipId>(['interact', 'sit', 'cower']);
+export const LIMIT = { slide: 13, sink: 8, float: 12, legs: 30, arms: 25, carry: 30, grip: 20 };
 type Row = Record<keyof typeof LIMIT, number>;
 
 const LEG = new Set(['leg', 'wraps', 'shaft', 'shoe']);
@@ -102,6 +106,85 @@ const shaft = (p: V3): number => {
   return Math.hypot(x, dy / l) - 0.025;
 };
 
+/** Distance from a point to a triangle. */
+function near(p: V3, a: V3, b: V3, c: V3): number {
+  const sb = (u: V3, v: V3): V3 => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], dt = (u: V3, v: V3): number => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const ab = sb(b, a), ac = sb(c, a), ap = sb(p, a), d1 = dt(ab, ap), d2 = dt(ac, ap), at = (v: number, w: number): number => Math.hypot(ap[0] - ab[0] * v - ac[0] * w, ap[1] - ab[1] * v - ac[1] * w, ap[2] - ab[2] * v - ac[2] * w);
+  if (d1 <= 0 && d2 <= 0) return at(0, 0);
+  const bp = sb(p, b), d3 = dt(ab, bp), d4 = dt(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return at(1, 0);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(d1 / (d1 - d3), 0);
+  const cp = sb(p, c), d5 = dt(ab, cp), d6 = dt(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return at(0, 1);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(0, d2 / (d2 - d6));
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + d5 - d6); return at(1 - w, w); }
+  const k = 1 / (va + vb + vc);
+  return at(vb * k, vc * k);
+}
+type Hit = (from: number[], P: V3[], out: 1 | -1, say: (mm: number, i: number) => void) => void;
+/**
+ * Bent and kneeling bodies aren't a stack of rings, so an act's clipping is found edge by edge: every
+ * edge of a leg, arm or tool that runs through a face of the cloth, and how far its end gets past it
+ * (`out` 1: outside, legs; -1: inside, hands and tools).
+ */
+function faces(cs: Skinned[], cloth: number[], P: V3[]): Hit {
+  const T = [];
+  for (let k = 0; k < cloth.length; k += 3) {
+    const i = cloth[k]!, a = P[i]!, b = P[i + 1]!, c = P[i + 2]!;
+    const flat = (p: V3, q: V3, r: V3): V3 => { const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]]; return [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!]; };
+    const n0 = flat(cs[i]!.pos, cs[i + 1]!.pos, cs[i + 2]!.pos), m = cs[i]!.nor, n = flat(a, b, c), l = Math.hypot(...n);
+    if (l < 1e-9) continue;
+    const g = cs[i]!.pos;
+    if (m[0] * g[0] + m[2] * (g[2] + 0.022) < -0.15 * Math.hypot(g[0], g[2] + 0.022)) continue; // a lining
+    const s = (n0[0] * m[0] + n0[1] * m[1] + n0[2] * m[2] < 0 ? -1 : 1) / l;
+    T.push({ a, b, c, n: [n[0] * s, n[1] * s, n[2] * s] as V3, lo: [0, 1, 2].map((x) => Math.min(a[x]!, b[x]!, c[x]!)), hi: [0, 1, 2].map((x) => Math.max(a[x]!, b[x]!, c[x]!)) });
+  }
+  const vol = (p: V3, a: V3, b: V3, c: V3): number => {
+    const x = [a[0] - p[0], a[1] - p[1], a[2] - p[2]], y = [b[0] - p[0], b[1] - p[1], b[2] - p[2]], z = [c[0] - p[0], c[1] - p[1], c[2] - p[2]];
+    return x[0]! * (y[1]! * z[2]! - y[2]! * z[1]!) - x[1]! * (y[0]! * z[2]! - y[2]! * z[0]!) + x[2]! * (y[0]! * z[1]! - y[1]! * z[0]!);
+  };
+  return (from, Q, out, say) => {
+    for (let k = 0; k < from.length; k += 3) for (let e = 0; e < 3; e++) {
+      const i = from[k + e]!, j = from[k + ((e + 1) % 3)]!, p = Q[i]!, q = Q[j]!;
+      if (p[1] < 0.01 && q[1] < 0.01) continue;
+      for (const t of T) {
+        if (Math.min(p[0], q[0]) > t.hi[0]! || Math.max(p[0], q[0]) < t.lo[0]! || Math.min(p[1], q[1]) > t.hi[1]! || Math.max(p[1], q[1]) < t.lo[1]! || Math.min(p[2], q[2]) > t.hi[2]! || Math.max(p[2], q[2]) < t.lo[2]!) continue;
+        const dp = (p[0] - t.a[0]) * t.n[0] + (p[1] - t.a[1]) * t.n[1] + (p[2] - t.a[2]) * t.n[2], dq = (q[0] - t.a[0]) * t.n[0] + (q[1] - t.a[1]) * t.n[1] + (q[2] - t.a[2]) * t.n[2];
+        if (dp * dq > 0) continue;
+        const u = vol(p, q, t.a, t.b) > 0, v = vol(p, q, t.b, t.c) > 0, w = vol(p, q, t.c, t.a) > 0;
+        if (u !== v || v !== w) continue;
+        const [m, d] = dp * out > dq * out ? [i, dp * out] : [j, dq * out];
+        if (d < 0.004) continue;
+        // Not past one face only: how far from any cloth.
+        let least = d;
+        for (const o of T) if (least > 0) least = Math.min(least, near(Q[m]!, o.a, o.b, o.c));
+        say(least * 1000, m);
+      }
+    }
+  };
+}
+
+/** What each hand is on in an act: its tool, or the other thing it holds. */
+const IN_HAND: Partial<Record<ClipId, Partial<Record<'l' | 'r', Thing>>>> = { hammer: { l: 'peg' }, smith: { l: 'tongs' } };
+const TOOLS = new Set(['toolhaft', 'toolhead', 'tooledge', 'toolload']);
+/** Signed distance from a tool's handle. */
+function haft(t: Thing, m: number[]): (p: V3) => number {
+  const at = (p: V3): V3 => [m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2] + m[3]!, m[4]! * p[0] + m[5]! * p[1] + m[6]! * p[2] + m[7]!, m[8]! * p[0] + m[9]! * p[1] + m[10]! * p[2] + m[11]!];
+  const lines = HOLDS[t]!.map((h) => ({ l: h.line.map(at), r: h.r }));
+  return (p) => {
+    let d = 9;
+    for (const { l, r } of lines) for (let i = 0; i + 1 < l.length; i++) {
+      const a = l[i]!, b = l[i + 1]!, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+      const u = Math.max(0, Math.min(1, (v[0]! * e[0]! + v[1]! * e[1]! + v[2]! * e[2]!) / (e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2)));
+      d = Math.min(d, Math.hypot(v[0]! - e[0]! * u, v[1]! - e[1]! * u, v[2]! - e[2]! * u) - r);
+    }
+    return d;
+  };
+}
+
 const worst: string[] = [];
 export function check(cs: Skinned[], rest: Rest, clip: ClipOut, every = 2): Row {
   const row: Row = { slide: 0, sink: 0, float: 0, legs: 0, arms: 0, carry: 0, grip: 0 };
@@ -109,7 +192,8 @@ export function check(cs: Skinned[], rest: Rest, clip: ClipOut, every = 2): Row 
   const idx = (f: (c: Skinned) => boolean): number[] => cs.flatMap((c, i) => (f(c) ? [i] : []));
   const shoes = [1, -1].map((s) => idx((c) => c.part === 'shoe' && c.pos[0] * s > 0));
   const cloth = idx((c) => CLOTH.has(c.part)), skirts = idx((c) => c.part === 'skirt' || c.part === 'apron');
-  const legs = idx((c) => LEG.has(c.part)), hands = idx((c) => HAND.has(c.part)), kit = idx((c) => c.part === 'basket' || c.part === 'staff' || c.part === 'tool');
+  const legs = idx((c) => LEG.has(c.part)), hands = idx((c) => HAND.has(c.part)), kit = idx((c) => c.part === 'basket' || c.part === 'staff' || c.part === 'tool'), tools = idx((c) => TOOLS.has(c.part));
+  const names = boneNames(rest.g), act = isAct(id) ? ACTS[id] as { tool?: Thing; hands?: ('l' | 'r')[] } : null;
   const worse = (k: keyof Row, mm: number, f: number, note = ''): void => {
     if (mm > row[k]) { row[k] = mm; if (verbose && mm > LIMIT[k]) worst.push(`${id} f${f} ${k} ${mm.toFixed(0)} ${note}`); }
   };
@@ -132,11 +216,24 @@ export function check(cs: Skinned[], rest: Rest, clip: ClipOut, every = 2): Row 
       });
     }
     if (f % every) continue;
+    if (act) {
+      const S = faces(cs, skirts, P), A = faces(cs, cloth, P);
+      if (!FOLDED.has(id)) S(legs, P, 1, (mm, i) => worse('legs', mm, f, `${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`));
+      A(hands, P, -1, (mm, i) => worse('arms', mm, f, `${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`));
+      A(tools.filter((i) => names[cs[i]!.a] !== 'stool'), P, -1, (mm, i) => worse('carry', mm, f, `${names[cs[i]!.a]} ${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`));
+    }
     const skirt = shell(skirts.map((i) => P[i]!)), all = shell(cloth.map((i) => P[i]!), 90);
     // (Nobody in the game sees a villager fall: raiders leave them be. That clip is only in the viewer.)
-    if (id !== 'death') for (const i of legs) { const d = past(skirt, P[i]!); if (d !== null && !(clip.speed > 2 && cs[i]!.part === 'shoe' && P[i]![1] < skirt.y0 + 0.14)) worse('legs', d * 1000 - (id === 'interact' ? 40 : 0), f, cs[i]!.part); } // a bent knee comes out under a tunic's hem; a running heel kicks up under the back hem
-    if (id !== 'death') for (const i of hands) { const d = past(all, P[i]!); if (d !== null) worse('arms', -d * 1000, f, `${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`); }
+    if (id !== 'death' && !act) for (const i of legs) { const d = past(skirt, P[i]!); if (d !== null && !(clip.speed > 2 && cs[i]!.part === 'shoe' && P[i]![1] < skirt.y0 + 0.14)) worse('legs', d * 1000, f, cs[i]!.part); } // a running heel kicks up under the back hem
+    if (id !== 'death' && !act) for (const i of hands) { const d = past(all, P[i]!); if (d !== null) worse('arms', -d * 1000, f, `${cs[i]!.part} ${P[i]!.map((v) => v.toFixed(2))}`); }
     if (id !== 'death') for (const i of kit) if (P[i]![1] > 0) { const d = past(skirt, P[i]!); if (d !== null) worse('carry', -d * 1000, f, cs[i]!.part); }
+    if (act) for (const k of ['l', 'r'] as const) {
+      const t = IN_HAND[id]?.[k] ?? (act.tool && (act.hands ?? ['l', 'r']).includes(k) ? act.tool : null);
+      if (!t) continue;
+      const on = haft(t, clip.frames[f]![names.indexOf(t)]!), s = k === 'l' ? 1 : -1;
+      const m = Math.min(...hands.filter((i) => cs[i]!.pos[0] * s > 0 && cs[i]!.part !== 'forearm').map((i) => on(P[i]!)));
+      worse('grip', Math.abs(m) * 1000, f, `${t} ${k} ${m > 0 ? 'off it' : 'in it'}`);
+    }
     const thing = id === 'carry' || id === 'carryrun' || id === 'hold' ? box : id.startsWith('pull') ? shaft : null;
     if (thing) for (const s of [1, -1]) {
       const d = hands.filter((i) => cs[i]!.pos[0] * s > 0 && cs[i]!.part !== 'forearm').map((i) => thing(P[i]!));

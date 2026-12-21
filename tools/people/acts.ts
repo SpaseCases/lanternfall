@@ -76,14 +76,16 @@ export const ACTS = {
   /** Felling: both hands on the axe, up over the right shoulder and down into the trunk at the side. */
   chop: {
     seconds: 1.7, tool: 'axe', head: AXE.head, feet: { l: { x: 0.17, z: 0.2, yaw: 8 }, r: { x: -0.17, z: -0.16, yaw: -35 } },
-    palm: { l: [-0.4, -0.7, 0.2], r: [0.5, 0.6, 0] },
+    palm: { l: [-0.4, -0.7, 0.2], r: [0.5, 0.6, 0] }, pole: { l: [1, -0.25, 0] },
     keys: [
       { t: 0, p: [0, 0.86, 0.02], tilt: 14, bend: 30, yaw: 6, twist: 14, side: 0, look: [-0.05, 0.6, 0.95], tip: [-0.06, 0.6, 0.93], up: [0.06, -0.3, 0.95], edge: [0.75, -0.62, 0.1], l: 0.06, r: 0.24, hl: 0, hr: 10 },
       { t: 0.1, ease: 'line', bend: 31 },
       { t: 0.2, p: [0, 0.87, 0], bend: 24, twist: 6, tip: [-0.22, 0.72, 0.9], up: [-0.2, -0.05, 0.95], edge: [0.7, -0.6, 0.3], r: 0.4 },
+      { t: 0.34, p: [-0.01, 0.88, -0.05], tilt: 8, bend: 14, yaw: -4, twist: -14, tip: [-0.5, 1.34, 0.62], up: [-0.36, 0.5, 0.6], edge: [0.6, -0.2, 0.7], r: 0.42 },
       { t: 0.46, p: [-0.03, 0.895, -0.08], tilt: 2, bend: 3, yaw: -14, twist: -34, side: -3, tip: [-0.5, 1.72, -0.12], up: [-0.4, 0.75, -0.5], edge: [0.35, 0.6, 0.72], l: 0.06, r: 0.42, hr: 0 },
       { t: 0.56, p: [-0.03, 0.9, -0.09], bend: 0, twist: -38, tip: [-0.48, 1.76, -0.2], up: [-0.38, 0.7, -0.6] },
-      { t: 0.7, ease: 'in', p: [0.01, 0.845, 0.03], tilt: 15, bend: 33, yaw: 7, twist: 16, side: 0, tip: [-0.05, 0.59, 0.94], up: [0.06, -0.3, 0.95], edge: [0.75, -0.62, 0.1], r: 0.22, hr: 12 },
+      { t: 0.645, ease: 'in', p: [-0.01, 0.875, -0.03], tilt: 7, bend: 14, yaw: -4, twist: -12, tip: [-0.4, 1.35, 0.72], up: [-0.3, 0.45, 0.72], edge: [0.6, -0.1, 0.7], r: 0.36 },
+      { t: 0.7, ease: 'line', p: [0.01, 0.845, 0.03], tilt: 15, bend: 33, yaw: 7, twist: 16, side: 0, tip: [-0.05, 0.59, 0.94], up: [0.06, -0.3, 0.95], edge: [0.75, -0.62, 0.1], r: 0.22, hr: 12 },
       { t: 0.76, ease: 'line', p: [0.01, 0.855, 0.025], bend: 31 },
     ],
   },
@@ -111,10 +113,10 @@ export const ACTS = {
     seconds: 2.2, tool: 'spade', head: SPADE.len, bar: 'r', feet: LEFT_AHEAD,
     palm: { l: [-0.3, 0.9, 0.1], r: [0, -0.6, 0.6] },
     keys: [
-      { t: 0, p: [0, 0.87, -0.02], tilt: 10, bend: 20, yaw: 0, twist: 4, side: 0, look: [0, 0, 0.7], tip: [0, 0.05, 0.62], at: [-0.07, 1.08, 0.36], edge: [0, 0.3, 0.9], l: 0.52, r: 0.01, hl: 0, hr: 0 },
+      { t: 0, p: [0, 0.87, -0.02], tilt: 10, bend: 20, yaw: 0, twist: 4, side: 0, look: [0, 0, 0.7], tip: [0, 0.05, 0.62], at: [-0.07, 1.08, 0.36], edge: [0, 0.3, 0.9], l: 0.46, r: 0.01, hl: 0, hr: 0 },
       { t: 0.13, ease: 'in', p: [0, 0.82, 0.03], tilt: 15, bend: 30, tip: [0, -0.13, 0.66], at: [-0.07, 0.93, 0.42] },
       { t: 0.19, ease: 'line' },
-      { t: 0.35, p: [0, 0.77, -0.06], tilt: 22, bend: 42, tip: [0, -0.05, 0.82], at: [-0.11, 0.78, 0.33], edge: [0, 0.8, 0.5], l: 0.6 },
+      { t: 0.35, p: [0, 0.77, -0.06], tilt: 22, bend: 42, tip: [0, -0.05, 0.82], at: [-0.11, 0.79, 0.35], edge: [0, 0.8, 0.5], l: 0.54 },
       { t: 0.53, p: [0, 0.86, -0.03], tilt: 9, bend: 20, twist: 2, tip: [0.02, 0.58, 1.08], at: [-0.17, 0.92, 0.24], edge: [0, 0.93, 0.32], look: [0.1, 0.4, 0.9] },
       { t: 0.65, ease: 'in', p: [0.03, 0.88, 0], yaw: 12, twist: 36, bend: 14, tip: [0.62, 0.8, 0.9], at: [-0.08, 1.02, 0.36], edge: [0.5, 0.8, 0], look: [0.9, 0.3, 0.9] },
       { t: 0.74, twist: 40, tip: [0.72, 0.74, 0.78], edge: [0.9, 0.3, 0] },
@@ -170,14 +172,16 @@ export const ACTS = {
   /** Breaking stone or ore: the pick from overhead down to the rock. */
   pick: {
     seconds: 1.8, tool: 'pick', head: PICK.head, feet: { l: { x: 0.17, z: 0.18, yaw: 10 }, r: { x: -0.17, z: -0.16, yaw: -30 } },
-    palm: { l: [-0.4, -0.7, 0.2], r: [0.5, 0.6, 0] },
+    palm: { l: [-0.4, -0.7, 0.2], r: [0.5, 0.6, 0] }, pole: { l: [1, -0.25, 0] },
     keys: [
-      { t: 0, p: [0, 0.81, 0], tilt: 22, bend: 48, yaw: 0, twist: 6, side: 0, look: [0, 0.2, 0.9], tip: [-0.02, 0.42, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], l: 0.07, r: 0.26, hl: 0, hr: 12 },
+      { t: 0, p: [0, 0.81, 0], tilt: 22, bend: 48, yaw: 0, twist: 6, side: 0, look: [0, 0.2, 0.9], tip: [-0.02, 0.45, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], l: 0.07, r: 0.26, hl: 0, hr: 12 },
       { t: 0.1, ease: 'line', bend: 47 },
       { t: 0.24, p: [0, 0.85, -0.02], tilt: 12, bend: 32, twist: 0, tip: [-0.12, 0.72, 0.92], up: [-0.1, 0.05, 1], r: 0.46 },
-      { t: 0.5, p: [0, 0.9, -0.09], tilt: 0, bend: -4, yaw: -8, twist: -18, tip: [-0.24, 1.95, -0.02], up: [-0.2, 0.85, -0.4], edge: [0.1, 0.45, 0.9], r: 0.44, hr: 0 },
-      { t: 0.58, bend: -6, tip: [-0.22, 1.98, -0.1], up: [-0.18, 0.8, -0.5] },
-      { t: 0.74, ease: 'in', p: [0, 0.8, 0.01], tilt: 23, bend: 50, yaw: 0, twist: 7, tip: [-0.02, 0.41, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], r: 0.24, hr: 12 },
+      { t: 0.37, p: [0, 0.88, -0.06], tilt: 5, bend: 14, twist: -8, tip: [-0.34, 1.42, 0.76], up: [-0.28, 0.6, 0.65], edge: [0.08, -0.3, 0.9], r: 0.45 },
+      { t: 0.5, p: [0, 0.9, -0.09], tilt: 0, bend: -4, yaw: -8, twist: -18, tip: [-0.46, 1.9, -0.04], up: [-0.36, 0.8, -0.4], edge: [0.1, 0.45, 0.9], r: 0.44, hr: 0 },
+      { t: 0.58, bend: -6, tip: [-0.45, 1.93, -0.12], up: [-0.35, 0.76, -0.5] },
+      { t: 0.68, ease: 'in', p: [0, 0.86, -0.04], tilt: 9, bend: 18, yaw: -3, twist: -5, tip: [-0.28, 1.4, 0.84], up: [-0.22, 0.5, 0.8], edge: [0.08, -0.4, 0.88], r: 0.36 },
+      { t: 0.74, ease: 'line', p: [0, 0.8, 0.01], tilt: 23, bend: 50, yaw: 0, twist: 7, tip: [-0.02, 0.44, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], r: 0.24, hr: 12 },
       { t: 0.8, ease: 'line', bend: 48 },
     ],
   },
@@ -206,9 +210,9 @@ export const ACTS = {
       { t: 0.6, bend: 20, look: [-0.2, 0.4, 1.2], twist: -2 },
       { t: 0.8, bend: 18, look: [-0.7, 1.1, 1.8], twist: -4 },
     ],
-    free: (u) => ({
-      l: { W: [0.15, 0.66, 0.24], dir: [-0.1, -0.35, 1], palm: [-0.1, -1, -0.1], pole: [1, 0.1, -0.5], close: 0.35 },
-      r: mixFree({ W: [-0.15, 0.65, 0.18], dir: [0.1, -0.35, 1], palm: [0.1, -1, -0.1], pole: [-1, 0.1, -0.5], close: 0.35 }, { W: [-0.17, 0.93, 0.27], dir: [0.15, 0.45, 0.9], palm: [0.6, 0.75, 0], pole: [-0.9, -0.5, -0.4], close: 0.1 }, bump(u, 0.12, 0.2, 0.42, 0.52)),
+    free: (u, _k, g) => ({
+      l: { W: [0.15, g === 'elder' ? 0.755 : 0.73, 0.22], dir: [-0.1, -0.22, 1], palm: [-0.1, -1, -0.1], pole: [1, 0.1, -0.5], close: 0.35 },
+      r: mixFree({ W: [-0.15, g === 'elder' ? 0.755 : 0.725, 0.17], dir: [0.1, -0.22, 1], palm: [0.1, -1, -0.1], pole: [-1, 0.1, -0.5], close: 0.35 }, { W: [-0.17, 0.93, 0.27], dir: [0.15, 0.45, 0.9], palm: [0.6, 0.75, 0], pole: [-0.9, -0.5, -0.4], close: 0.1 }, bump(u, 0.12, 0.2, 0.42, 0.52)),
     }),
     things: () => [['stool', still([0, 0, -0.07])]],
   },
@@ -224,7 +228,7 @@ export const ACTS = {
       { t: 0.84, bend: 2, look: [-0.25, 1.5, 1.6] },
     ],
     free: (u, _k, g) => {
-      const k = bump(u, 0.04, 0.16, 0.46, 0.6), beat = Math.sin(u * TAU * 5) * 0.03 * k, w = g === 'women' ? 0.06 : g === 'elder' ? 0.03 : 0;
+      const k = bump(u, 0.04, 0.16, 0.46, 0.6), beat = Math.sin(u * TAU * 5) * 0.03 * k, w = g === 'women' ? 0.06 : g === 'elder' ? 0.085 : 0.045;
       const j = bump(u, 0.62, 0.72, 0.84, 0.95);
       return {
         r: mixFree({ W: [-0.25 - w, 0.87, 0.0], dir: [-0.05, -1, 0.12], palm: [1, 0, 0.2], pole: [-0.6, 0, -1] }, { W: [-0.2, 1.12 + beat, 0.32], dir: [0.1, 0.35, 0.9], palm: [0.55, 0.8, -0.1], pole: [-0.7, -0.9, -0.3], close: 0.05 }, k),
@@ -243,7 +247,7 @@ export const ACTS = {
     ],
     free: (u) => {
       const k = bump(u, 0.46, 0.56, 0.86, 0.97), rub = Math.sin(u * TAU * 9) * 0.03;
-      const one = (s: number): Free => mixFree({ W: [s * 0.15, 1.02 + 0.008 * Math.sin(u * TAU * 2 + s), 0.33], dir: [-s * 0.12, 0.35, 0.8], palm: [-s * 0.1, -0.75, 0.5], pole: [s * 0.8, -0.9, -0.4], close: -0.05 }, { W: [s * 0.047, 1.08 + s * rub, 0.25 + s * rub * 0.6], dir: [-s * 0.08, 0.5, 0.85], palm: [-s, 0.02, 0.05], pole: [s * 1, -0.6, -0.3], close: -0.05 }, k);
+      const one = (s: number): Free => mixFree({ W: [s * 0.15, 1.08 + 0.008 * Math.sin(u * TAU * 2 + s), 0.33], dir: [-s * 0.12, 0.35, 0.8], palm: [-s * 0.1, -0.75, 0.5], pole: [s * 0.8, -0.9, -0.4], close: -0.05 }, { W: [s * 0.047, 1.12 + s * rub, 0.25 + s * rub * 0.6], dir: [-s * 0.08, 0.5, 0.85], palm: [-s, 0.02, 0.05], pole: [s * 1, -0.6, -0.3], close: -0.05 }, k);
       return { l: one(1), r: one(-1) };
     },
   },
@@ -258,7 +262,7 @@ export const ACTS = {
       { t: 0.8, p: [0, 0.9, -0.04], bend: 6, side: 0, look: [0, 0.9, 1.5], hl: 0, hr: 0 },
     ],
     free: (u, k, g) => {
-      const up = bump(u, 0.06, 0.3, 0.6, 0.82), w = g === 'women' ? 0.06 : g === 'elder' ? 0.03 : 0;
+      const up = bump(u, 0.06, 0.3, 0.6, 0.82), w = g === 'women' ? 0.06 : g === 'elder' ? 0.085 : 0.045;
       const one = (s: number): Free => mixFree(mixFree({ W: [s * (0.25 + w), 0.87, 0], dir: [s * 0.05, -1, 0.12], palm: [-s, 0, 0.2], pole: [s * 0.6, 0, -1], close: 0.2 }, { W: [s * 0.42, 1.38, 0.2], dir: [s * 0.35, 0.7, 0.4], palm: [0, 0.4, 1], pole: [s, -0.6, -0.4], close: 0.6 }, clamp(up * 2)), { W: [s * 0.4 - k.side * 0.006, 1.9, 0.02], dir: [s * 0.05, 1, 0], palm: [0, 0.1, 1], pole: [s, 0.1, -0.5], close: 0.75 }, clamp(up * 2 - 1));
       return { l: one(1), r: one(-1) };
     },
@@ -287,7 +291,7 @@ function tongsAt(hand: V3, bar: V3): M34 {
   return atM(basisM(f.x, f.y, f.z), mad(hand, f.y, -(TONGS.len - 0.42)));
 }
 /** Hands over the face, under the brim of any hat: found from the head itself (`head` space, filled in by the solver). */
-const overHead = (s: number, _k: Full): Free => ({ W: [s * 0.085, -0.075, 0.155], dir: [-s * 0.3, 0.95, -0.1], palm: [-s * 0.45, 0.05, -0.9], pole: [s * 0.8, -0.6, 0.3], close: 0.15, ...HEAD_SPACE });
+const overHead = (s: number, _k: Full): Free => ({ W: [s * 0.085, -0.075, 0.155], dir: [-s * 0.3, 0.95, -0.1], palm: [-s * 0.45, 0.05, -0.9], pole: [s * 1, -0.3, 0.35], close: 0.15, ...HEAD_SPACE });
 const HEAD_SPACE = { head: true } as object;
 /** Up between a and b, held, down between c and d. */
 function bump(u: number, a: number, b: number, c: number, d: number): number {
@@ -318,15 +322,18 @@ const turnMix = (a: V3, b: V3, k: number): V3 => {
 /** How deep a handle is still in the body, per act (for tuning). */
 export const through: Partial<Record<ActId, number>> = {};
 /** The way out for a handle that runs through the trunk: worst place first, 0 when it is clear. */
-function clearOf(rest: Rest, q: Pose, o: V3, y: V3, head: number): V3 {
+function clearOf(rest: Rest, q: Pose, o: V3, y: V3, head: number, fists: number[]): V3 {
   let worst = 0, out: V3 = [0, 0, 0];
-  for (const [b, lo, hi] of [['pelvis', 0.8, 1.0], ['spine_02', 1.0, 1.2], ['spine_03', 1.2, 1.42]] as const) {
-    const R = q.R.get(b)!, P = q.P.get(b)!, inv = (v: V3): V3 => [R[0]! * v[0] + R[4]! * v[1] + R[8]! * v[2], R[1]! * v[0] + R[5]! * v[1] + R[9]! * v[2], R[2]! * v[0] + R[6]! * v[1] + R[10]! * v[2]];
+  const hips = q.R.get('pelvis')!, hung = turnM([0, 1, 0], Math.atan2(hips[2]!, hips[10]!));
+  for (const [b, lo, hi, down] of [['pelvis', 0.8, 1.0, 0], ['pelvis', 0.55, 0.95, 1], ['spine_02', 1.0, 1.2, 0], ['spine_03', 1.2, 1.5, 0]] as const) {
+    // Below the belt the cloth hangs straight down however far the back is bent.
+    const R = down ? hung : q.R.get(b)!, P = q.P.get(b)!, inv = (v: V3): V3 => [R[0]! * v[0] + R[4]! * v[1] + R[8]! * v[2], R[1]! * v[0] + R[5]! * v[1] + R[9]! * v[2], R[2]! * v[0] + R[6]! * v[1] + R[10]! * v[2]];
     for (let d = 0; d <= head; d += 0.03) {
       const p = add(inv(sub(mad(o, y, d), P)), rest.joint[b]!);
       if (p[1] < lo || p[1] > hi) continue;
       const a = Math.atan2(p[0], p[2] + 0.03), t = p[1] > 0.99 ? rest.body.torso(a, p[1], 0.045) : rest.body.skirt(a, p[1]);
-      const gap = Math.hypot(t[0], t[2] + 0.03) + (p[1] > 0.99 ? 0 : 0.03) - Math.hypot(p[0], p[2] + 0.03);
+      const fist = fists.some((f) => Math.abs(f - d) < 0.055) ? 0.08 : 0; // room for the hand round it
+      const gap = Math.hypot(t[0], t[2] + 0.03) + (p[1] > 0.99 ? 0 : 0.03) + fist - Math.hypot(p[0], p[2] + 0.03);
       if (gap > worst) (worst = gap), (out = dirM(R, [Math.sin(a) * gap, 0, Math.cos(a) * gap]));
     }
   }
@@ -342,6 +349,7 @@ export function actFrames(rest: Rest, id: ActId): { frames: ActFrame[]; count: n
   const keys: Full[] = [];
   for (const k of act.keys) keys.push({ ease: 's', ...(keys[keys.length - 1] ? { ...keys[keys.length - 1]!, ease: 's' } : {}), ...k } as Full);
   const long = g.name === 'men' ? undefined : act.long;
+  if (g.name === 'elder' && (act.hands ?? [0, 0]).length === 2 && act.tool) for (const k of keys) k.tip = add(k.tip, [0, k.tip[1] < 0.8 && k.tip[1] > 0.2 ? 0.12 : 0, 0]); // room for the gown
   if (long) for (const k of keys) (k.hl = long.hl), (k.p = add(k.p, long.p));
   for (const k of keys) if (k.at) k.up = norm(sub(k.tip, k.at));
   const lastTheta: Partial<Record<Side, number>> = {};
@@ -425,12 +433,12 @@ export function actFrames(rest: Rest, id: ActId): { frames: ActFrame[]; count: n
           if (over > 0) by = add(by, mul(norm(v2), over / hands.length * 1.15));
         }
         // Neither may the handle run through the body.
-        const off = clearOf(rest, q, o, fr.y, head);
+        const off = clearOf(rest, q, o, fr.y, head, hands.map((h) => k[h]));
         by = add(by, off);
         if (len(by) < 1e-4) break;
         o = add(o, by);
       }
-      const left = len(clearOf(rest, q, o, fr.y, head));
+      const left = len(clearOf(rest, q, o, fr.y, head, hands.map((h) => k[h])));
       if (left > 0.004) through[id] = Math.max(through[id] ?? 0, left);
       tool = M();
       for (const s of hands) {

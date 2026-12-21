@@ -6,3 +6,5 @@ export const VILLAGER_CLIPS = ['idle', 'walk', 'run', 'chop', 'death', 'interact
 export type VillagerClip = (typeof VILLAGER_CLIPS)[number];
 /** Each clip's number in a villager's file. */
 export const VCLIP = Object.fromEntries(VILLAGER_CLIPS.map((c, i) => [c, i])) as Record<VillagerClip, number>;
+/** Slow motions, kept at 15 frames a second: play them at half rate. */
+export const SLOW_CLIPS: ReadonlySet<VillagerClip> = new Set(['sit', 'chat', 'warm', 'stretch', 'cower']);

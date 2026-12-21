@@ -338,7 +338,7 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
     const q = poses[f]!;
     const held = holds(rest, id, { R: new Map(q.R), P: new Map(q.P) }, f, count, speed, { ...o, wide: k });
     const m = held.get(g.woman ? 'basket' : 'staff');
-    if (!m || m === GONE || act) return true;
+    if (!m || m === GONE || act || id === 'flee') return true;
     if (g.woman) return RIM.every((p) => outside(rings[f]!, atPoint(m, p)) > 0.012);
     for (let y = 0.1; y < 0.95; y += 0.1) if (outside(rings[f]!, atPoint(m, [0, y, 0])) < 0.03) return false;
     return true;
@@ -544,6 +544,13 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
       setArm(rest, q, k, wristFor(at, dir, palm), dir, palm, [s * 0.5, 0, -1]);
       close[k] = 1;
     }
+  if (id === 'flee')
+    for (const [k, s] of [['l', 1], ['r', -1]] as const) {
+      // Fright: both hands up before the face, elbows in, beating with the steps.
+      const beat = Math.sin(u * Math.PI * 2 + (s > 0 ? 0.6 : 0.6 + Math.PI)), c = q.P.get('spine_03')!;
+      setArm(rest, q, k, [c[0] + s * 0.19, c[1] + 0.13 + 0.055 * beat, c[2] + 0.35 + 0.05 * beat], [-s * 0.22, 0.85, 0.45], [-s * 0.35, -0.35, 0.8], [s * 0.7, -0.9, -0.1]);
+      close[k] = 0.1;
+    }
   const act = isAct(id);
   if (act) Object.assign(close, q.close);
   for (const n of THING_NAMES) out.set(n, q.things?.get(n) ?? GONE);
@@ -572,12 +579,12 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
 
     const sw = o.gait ? Math.sin((u - 0.08) * Math.PI * 2) * (o.run ? 0.17 : 0.1) : Math.sin(u * Math.PI * 2) * 0.012;
     const bob = o.gait ? Math.sin((u - 0.05) * Math.PI * 4) * 0.012 : 0;
-    const away = act || o.crate || o.cart || id === 'death';
+    const away = act || o.crate || o.cart || id === 'death' || id === 'flee';
     if (away) {
       for (const b of ['ua', 'fa', 'hand']) { q.R.set(`${b}_b`, q.R.get(`${b}_l`)!); q.P.set(`${b}_b`, q.P.get(`${b}_l`)!); }
       close.b = close.l!;
       // Set down by her feet while she works; left behind while she hauls.
-      out.set('basket', o.crate || o.cart ? GONE : atM(rotY(0.5), [0.6, 0.05, -0.42]));
+      out.set('basket', o.crate || o.cart || id === 'flee' ? GONE : atM(rotY(0.5), [0.6, 0.05, -0.42]));
     } else {
       const sh = q.P.get('ua_l')!;
       const W: V3 = [sh[0] + 0.075 + o.wide, sh[1] - 0.345 + bob + o.wide * 0.25, sh[2] + 0.235 + sw * 0.12];
@@ -595,8 +602,9 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
   // ---- The elder's staff.
   if (g.name === 'elder') {
     const LG = 1.1;
-    if (o.crate || o.cart || act || id === 'death') {
-      if (o.crate || o.cart || id === 'death') {
+    if (o.crate || o.cart || act || id === 'death' || id === 'flee') {
+      if (id === 'flee') out.set('staff', GONE); // dropped
+      else if (o.crate || o.cart || id === 'death') {
         // Slung across the back.
         const at = add(q.P.get('spine_03')!, dirM(spine, [0.02, -0.02, -0.2]));
         const fr = aim(at, dirM(spine, [0.55, 1, -0.04]), dirM(spine, [0, 0, -1]));

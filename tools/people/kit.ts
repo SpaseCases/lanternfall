@@ -118,3 +118,15 @@ function peg(m: Mesh): void {
 export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg } as const;
 export type Thing = keyof typeof THINGS;
 export const THING_NAMES = Object.keys(THINGS) as Thing[];
+/** Where hands may close on each tool: lines through its handle (and a crossbar), with their radius. */
+export const HOLDS: Partial<Record<Thing, { line: V3[]; r: number }[]>> = {
+  axe: [{ line: [[0, 0, 0], [0, AXE.len / 2, -0.012], [0, AXE.len, 0]], r: 0.0145 }],
+  pick: [{ line: [[0, 0, 0], [0, PICK.len, 0]], r: 0.0145 }],
+  hammer: [{ line: [[0, 0, 0], [0, HAMMER.len, 0]], r: 0.013 }],
+  hoe: [{ line: [[0, 0, 0], [0, HOE.len, 0]], r: 0.0135 }],
+  spade: [{ line: [[0, 0, 0], [0, 0.86, 0]], r: 0.0145 }, { line: [[-0.055, 0.005, 0], [0.055, 0.005, 0]], r: 0.014 }],
+  scythe: [{ line: [[0, 0, 0], [0, 0.4, -0.04], [0, 0.95, -0.025], [0, 1.3, 0.02]], r: 0.0155 }],
+  tongs: [{ line: [[0, 0, 0], [0, 0.42, 0]], r: 0.018 }],
+  trowel: [{ line: [[0, 0, 0], [0, 0.13, 0]], r: 0.013 }],
+  peg: [{ line: [[0, 0, 0], [0, 0.2, 0]], r: 0.02 }],
+};
