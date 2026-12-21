@@ -107,6 +107,8 @@ interface Part {
   slot: number[];
   /** Keep every face, seen or not (thin open cloth). */
   keep: boolean;
+  /** How much of the corner shade it takes, 0 to 1. */
+  ao: number;
 }
 
 export interface Soup {
@@ -122,8 +124,8 @@ export class Mesh {
   /** Applied to every point as it is added (spine lean, head turn). */
   warp: (p: V3) => V3 = (p) => p;
 
-  part(name: string, crease = 40, keep = false): this {
-    this.cur = { name, crease, pos: [], col: [], slot: [], keep };
+  part(name: string, crease = 40, keep = false, ao = 1): this {
+    this.cur = { name, crease, pos: [], col: [], slot: [], keep, ao };
     this.parts.push(this.cur);
     return this;
   }
@@ -348,7 +350,7 @@ export class Mesh {
       for (let k = 0; k < 3; k++) {
         const v = t * 3 + k;
         const ao = sum[v]! > 0 ? vis[v]! / sum[v]! : 1;
-        const s = 1 - strength * (1 - clamp(ao * 1.15) ** 0.9);
+        const s = 1 - strength * part.ao * (1 - clamp(ao * 1.15) ** 0.9);
         const tint = part.slot[i + k]! ? tints[part.slot[i + k]!]! : ([1, 1, 1] as V3);
         const c = part.col[i + k]!;
         pos.push(...mul(part.pos[i + k]!, o.scale ?? 1));

@@ -1,5 +1,5 @@
 // Villager look study: pictures of the new villagers without a browser, in the game's own light.
-//   node tools/people-preview.ts [outDir=milestones/people-shots] [--only=old-new,lineup,faces,turn,game,street,count]
+//   node tools/people-preview.ts [outDir=milestones/people-shots] [--only=old-new,lineup,faces,faces-front,turn,game,street,street-close,count]
 // `game` and `street` also go through the game's default pixel look. Look only: nothing here is
 // rigged, baked or read by the game.
 
@@ -67,13 +67,14 @@ for (const [name, a] of [['lineup-1', 0], ['lineup-2', 7]] as const)
     const all = join(L);
     shoot(name, join([field, all]), all, { w: 2200, h: 760, cam: { eye: [0, 1.35, 9], at: [0, 0.98, 0], fov: 16.6 }, hour: 10, ss: 2 });
   }
-if (want('faces')) {
-  const L = [2, 3, 4, 7, 6, 11].map((c, i) => {
+for (const [name, six, yaw] of [['faces', [2, 3, 4, 7, 6, 11], 0.32], ['faces-front', [8, 13, 1, 12, 9, 5], -0.05]] as const)
+  if (want(name)) {
+  const L = six.map((c, i) => {
     const k = { ...CAST[c]!, headTurn: 0 };
-    return place(make(k), [(i - 2.5) * 0.52, 1.6 - (k.woman ? 1.655 : 1.675) * k.height + k.build.stoop * 0.0035, 0], 0.32);
+    return place(make(k), [(i - 2.5) * 0.52, 1.6 - (k.woman ? 1.655 : 1.675) * k.height + k.build.stoop * 0.0035, 0], yaw);
   });
   const all = join(L);
-  shoot('faces', all, all, { w: 2100, h: 640, cam: { eye: [0, 1.62, 9], at: [0, 1.56, 0], fov: 6.1 }, hour: 10, ss: 3 });
+  shoot(name, all, all, { w: 2100, h: 640, cam: { eye: [0, 1.62, 9], at: [0, 1.56, 0], fov: 6.1 }, hour: 10, ss: 3 });
 }
 if (want('turn')) {
   const L = [0, 1, 2, 3].flatMap((q) => [place(make({ ...CAST[2]!, headTurn: 0 }), [(q - 1.5) * 0.92 - 2.05, 0, 0], (q * Math.PI) / 2 + 0.3), place(make({ ...CAST[3]!, headTurn: 0 }), [(q - 1.5) * 0.98 + 2.0, 0, 0], (q * Math.PI) / 2 + 0.3)]);
@@ -107,6 +108,11 @@ for (const [name, who] of [['street-old', old], ['street-new', (i: number) => ma
     const c = join(P.map((p, i) => place(who(i), [p[0], 0, p[1]], p[2])));
     shoot(name, join([plainField, c]), c, { w: 1280, h: 800, cam: { eye: [0, 1.65, 3.4], at: [0, 1.15, 0], fov: 60 }, hour: 10, pixel: true });
   }
+if (want('street-close')) {
+  // Walked right up to them, as close as you would stand to talk.
+  const c = join([1, 3, 8, 6].map((n, i) => place(make(CAST[n]!), [(i - 1.5) * 0.72, 0, i % 3 ? -0.25 : 0], (1.5 - i) * 0.22)));
+  shoot('street-close', join([plainField, c]), c, { w: 1280, h: 800, cam: { eye: [0, 1.65, 1.75], at: [0, 1.5, 0], fov: 60 }, hour: 10, pixel: true });
+}
 if (want('count')) {
   const n = Array.from({ length: 40 }, (_, i) => finishVillager(roll(i + 1), 24).tris).sort((a, b) => a - b);
   console.log(`triangles over 40 rolled villagers: ${n[0]} to ${n[39]}, middle ${n[20]}`);

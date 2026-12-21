@@ -287,6 +287,10 @@ export class Body {
       return Array.from({ length: 10 }, (_, j) => { const a = this.ang(j, 10); return [c[0] + Math.sin(a) * R[0] * g, c[1] - (i < 2 ? 0.03 * Math.max(0, Math.cos(a)) * (1 - t * 2) : 0), c[2] + Math.cos(a) * R[1] * g] as V3; });
     });
     m.loft(rows, () => shade(skin, 0.96));
+    // Close the gap between neck and cloth at the sides and back.
+    const ring = Array.from({ length: 11 }, (_, j) => lerp(55, 305, j / 10) * D);
+    m.part('nape', 60);
+    m.loft([ring.map((a): V3 => [Math.sin(a) * 0.045 * g, 1.515, -0.034 + Math.cos(a) * 0.045 * g]), ring.map((a) => this.torso(a, this.b.woman ? 1.46 : 1.485, -0.004))], () => shade(skin, 0.9), { closed: false, out: [0, 1, 0] });
     if (o.chest) {
       // Skin inside an open neck: the torso itself, a hair in from the cloth.
       const n = 9;
