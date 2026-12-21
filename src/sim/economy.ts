@@ -29,7 +29,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */

@@ -15,7 +15,7 @@ import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { towerLook, wallPieces, type RunTile } from './wallRuns.ts';
-import { HOUSES, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
+import { BRAZIER_LIFT, HOUSES, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
 import { buildGeometry, type Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { valleyFor } from '../sim/valley.ts';
@@ -79,6 +79,8 @@ export interface TownView {
   setKit(kit: Kit): void;
   /** Night glow points (lanterns, lit windows), world positions, read by the glow layer. */
   lanternPoints: THREE.Vector3[];
+  /** 7i: the braziers' fires tonight (world positions), drawn as their own big light kind. */
+  brazierPoints: THREE.Vector3[];
   /** M6: the fires of camps still held (torch-like flicker), world positions. */
   campFires: THREE.Vector3[];
 }
@@ -143,6 +145,11 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const crops: { b: Building; x: number; y: number; z: number; ry: number }[] = [];
   let depositRev = -1;
   let lights: THREE.Vector3[] = [];
+  /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
+  let paidLights: THREE.Vector3[] = [];
+  /** 7i: the braziers' fires (paid too), a light kind of their own: big and bright. */
+  let brazierLights: THREE.Vector3[] = [];
+  const brazierPoints: THREE.Vector3[] = [];
   let lastRev = -1;
   let lastState: SimState | null = null;
   const lanternPoints: THREE.Vector3[] = [];
@@ -160,6 +167,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
+    paidLights = [];
+    brazierLights = [];
     crops.length = 0;
     let y = 0;
     let nf = 0;
@@ -167,7 +176,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const put = (model: ModelName, b: Building, cx: number, cz: number, ry: number): void => {
       const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, y, cz);
       placed.push({ model, matrix: m, building: b });
-      for (const l of MODELS[model].lights ?? []) lights.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
+      // 7i: lamp posts and wall torches burn only on nights the town paid for them (state.lightsOut).
+      const into = model === 'brazierWall' || model === 'brazierTop' ? brazierLights : model === 'lamp' || model === 'wallTorch' ? paidLights : lights;
+      for (const l of MODELS[model].lights ?? []) into.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
     };
     for (const b of state.buildings) {
       const size = BUILDINGS[b.kind].size * TILE;
@@ -233,10 +244,22 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
             return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0 } : undefined;
           }, b.x, b.y);
           put(look.model, b, cx, cz, look.ry);
+          // 7i: a brazier on its top (the stone tower's floor, or above a timber tower's roof).
+          if (b.brazier && b.work === 0) {
+            const base = y;
+            y = base + (BRAZIER_LIFT[look.model] ?? 6);
+            put('brazierTop', b, cx, cz, 0);
+            y = base;
+          }
           break;
         }
         case 'wall':
-          // 7c round 2: drawn as straight runs, below.
+          // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
+          if (b.brazier) put('brazierWall', b, cx, cz, 0);
+          else if (b.torch) put('wallTorch', b, cx, cz, 0);
+          break;
+        case 'lamp':
+          put('lamp', b, cx, cz, (turn * Math.PI) / 2);
           break;
       }
     }
@@ -386,6 +409,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
 
   return {
     lanternPoints,
+    brazierPoints,
     campFires,
     setKit(next) {
       if (next === kit) return;
@@ -401,7 +425,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
       let stone = 0;
       for (const b of state.buildings) stone += b.grade;
-      const rev = (state.gridRev * 4096 + finished) * 8192 + stone;
+      const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64);
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
@@ -450,6 +474,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       lanternMat.opacity = Math.min(1, (0.7 - daylight) / 0.4);
       lanternPoints.length = 0;
       if (on) for (const l of lights) lanternPoints.push(v.copy(l).clone());
+      if (on && !state.lightsOut) for (const l of paidLights) lanternPoints.push(v.copy(l).clone());
+      brazierPoints.length = 0;
+      if (on && !state.lightsOut) for (const l of brazierLights) brazierPoints.push(l.clone());
     },
   };
 }

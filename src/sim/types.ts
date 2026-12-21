@@ -34,6 +34,10 @@ export interface Building {
   open: boolean;
   /** 7c: a gate held by the player: 0 = opens and shuts by itself, 1 = held open, 2 = held shut. */
   hold: number;
+  /** 7i: a wall carries a torch (lights the ground round it at night); false for everything else. */
+  torch: boolean;
+  /** 7i (owner: "tower braziers that ... emit a lot of light"): a wall or tower carries a brazier, a big fire that lights far round it; false for everything else. */
+  brazier: boolean;
 }
 
 /**
@@ -274,7 +278,7 @@ export interface Squad {
   lost: number;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -300,6 +304,10 @@ export interface SimState {
   roads: number[];
   /** Bumped whenever a road tile appears or goes. */
   roadRev: number;
+  /** 7i: bumped when a wall torch is lit or put out (buildings coming and going bump gridRev). */
+  lightRev: number;
+  /** 7i: tonight's lamp posts and wall torches weren't paid for (no firewood at dusk): they stay dark. */
+  lightsOut: boolean;
   wood: number;
   stone: number;
   /** M5: the other goods, in the stores (gold in the keep's treasury). */
@@ -350,6 +358,10 @@ export type Command =
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number }
   | { t: 'demolish'; x: number; y: number }
+  /** 7i: put a torch on a wall tile (on) or take it off. */
+  | { t: 'torch'; x: number; y: number; on: boolean }
+  /** 7i: put a brazier on a wall or tower tile (on) or take it off. */
+  | { t: 'brazier'; x: number; y: number; on: boolean }
   /** M5: villagers to keep free for building and hauling. */
   | { t: 'reserve'; n: number }
   /** M5: workers wanted at a building. */

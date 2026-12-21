@@ -17,7 +17,7 @@
 import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, SEAT, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
 import { buildProblem } from './build.ts';
 import { housingCap, villagerCount } from './economy.ts';
-import { inGrid, keepOf, tileIndex } from './grid.ts';
+import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { digTiles } from './nodes.ts';
 import { roadMask, roadPlan } from './roads.ts';
 import { capacity } from './stores.ts';
@@ -37,12 +37,12 @@ function count(s: SimState, kind: Building['kind']): number {
   return n;
 }
 
-/** The free tiles around a footprint: the bot keeps a one-tile lane round every building. */
+/** The free tiles around a footprint: the bot keeps a one-tile lane round every building (7i: a lamp post gives way, so it counts as free). */
 function hasLane(s: SimState, x: number, y: number, size: number): boolean {
   for (let ty = y - 1; ty <= y + size; ty++) {
     for (let tx = x - 1; tx <= x + size; tx++) {
       if (!inGrid(tx, ty)) return false;
-      if (s.grid[tileIndex(tx, ty)]) return false;
+      if (s.grid[tileIndex(tx, ty)] && !lampAt(s, tx, ty)) return false;
     }
   }
   return true;
@@ -202,7 +202,8 @@ function claimNext(s: SimState, want: RegionKind | null): Command[] {
 export function botCommands(s: SimState): Command[] {
   if (s.outcome !== 'playing') return [];
   const villagers = villagerCount(s);
-  const sites = s.buildings.filter((b) => b.work > 0).length;
+  // 7i: the villagers' own lamp posts don't hold the mayor back.
+  const sites = s.buildings.filter((b) => b.work > 0 && b.kind !== 'lamp').length;
   const road = nextRoad(s);
   // One site at a time while the town is small, two once it has hands to spare.
   if (sites >= (villagers >= 10 ? 2 : 1)) return road;

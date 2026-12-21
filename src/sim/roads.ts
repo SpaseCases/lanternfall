@@ -6,7 +6,8 @@
 import { walkable } from './landgen.ts';
 import { valleyFor } from './valley.ts';
 import { GRID } from './config.ts';
-import { inGrid, lineTiles, tileIndex } from './grid.ts';
+import { inGrid, lampAt, lineTiles, tileIndex } from './grid.ts';
+import { removeBuilding } from './state.ts';
 import { clearTrees } from './nodes.ts';
 import { addToStores } from './stores.ts';
 import type { SimState } from './types.ts';
@@ -32,7 +33,8 @@ export function roadPlan(s: SimState, x0: number, y0: number, x1: number, y1: nu
   const mask = roadMask(s);
   // 6c: roads go wherever one can walk: over fords and up steep ground, never into the river or a mountain core.
   const land = s.territory ? valleyFor(s.seed) : null;
-  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && !mask[tileIndex(x, y)] && (!land || walkable(land, tileIndex(x, y))));
+  // 7i: a lamp post gives way to a road.
+  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && (s.grid[tileIndex(x, y)] === 0 || lampAt(s, x, y) !== null) && !mask[tileIndex(x, y)] && (!land || walkable(land, tileIndex(x, y))));
 }
 
 /** Lays a dragged road (free). Returns how many tiles were added. M5: trees on it are cleared for their wood. */
@@ -42,6 +44,8 @@ export function buildRoad(s: SimState, x0: number, y0: number, x1: number, y1: n
   const set = new Set(s.roads);
   let wood = 0;
   for (const [x, y] of plan) {
+    const lamp = lampAt(s, x, y);
+    if (lamp) removeBuilding(s, lamp);
     set.add(tileIndex(x, y));
     wood += clearTrees(s, x, y, 1, 1);
   }

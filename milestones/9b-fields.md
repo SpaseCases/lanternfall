@@ -1,0 +1,31 @@
+# Milestone 9b: Fields, bread and berries (☁ Duet)
+
+Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j has its own notes and waits on the owner's five answers; M8 waits for 7h (horses from 7g), so 9b is the next ☁ milestone that needs nothing else first.
+
+## Where things stand
+- **A farm is one 3×3 building** (`BUILDINGS.farm`: 20 wood, 2 workers). Its crop is `held` on the building: tended by its workers up to `CROP.max` (160) from spring to summer, harvested into `food` in autumn, nothing in winter (`economy.ts`, the villager brain). The town view draws crop rows that turn gold in autumn and vanish in winter.
+- **Food is one number** (`s.food`), eaten at dawn upkeep (`FOOD_PER_DAY` a villager); `GAME_DESIGN.md` says it should be "made of kinds" (bread, vegetables, meat, fish, berries, eggs), more kinds making people happier (that part is 9c's happiness).
+- **The bot mayor** builds a farm first, then one per six villagers (`bot.ts`); the year runner passes on that.
+- **No wild food.** No berry bushes, deer or fish (deer and fish are 9d).
+- 7i put lamp posts beside houses and roads (villagers place them); a field drag must not run over them, and they keep off fields.
+
+## Rules (proposed)
+- **Fields are dragged** like walls or roads: a rectangle of field tiles worked from a **farmhouse** within reach. A crop per field, picked in a small panel. Field tiles are walkable (like creeks and roads: people cross them), not buildable.
+- **Crops in 9b:** wheat (→ windmill → bakery → bread) and vegetables (straight to food). Barley comes with the brewery (9c), flax with the weaver (9f).
+- **Food by kind:** the stock keeps bread, vegetables and berries apart (meat and fish join in 9d); upkeep eats from all of them; the HUD shows the split.
+- **Berry bushes:** wild bushes from the seed in meadows and forest edges; a gatherer's hut picks those in reach from summer to autumn; bushes bear again next year.
+- **Winter rest:** fields show stubble after harvest and snow in winter, so a resting field reads at a glance.
+- **Save version bump** (old saves start a new town for now, as the owner said on 2026-12-14).
+
+## Checks
+- `year-runner 20 5` passes with the bot mayor using fields, the windmill, the bakery and the gatherer; the tool prints how many of each it built and what they made.
+- Tests: a field drag (sizes, over roads and lamps, outside your land, on water), growth by season, the wheat chain, berries regrowing, food by kind and upkeep, the save.
+- `headless-raid` and `siege-check` keep their outcomes.
+- Owner playtest: feed a town through a winter on two crops.
+
+## Questions (each has a recommended answer; silence keeps it)
+1. **How do fields and farms fit together?** Recommended: a farmhouse (20 wood, 2 workers) tends fields you drag within 10 tiles of it, up to 48 field tiles each; today's 3×3 farm becomes a farmhouse with a 3×3 field already dragged.
+2. **Which crops now?** Recommended: wheat and vegetables. Vegetables give food at harvest straight away; wheat gives more food per tile once milled and baked.
+3. **What do the mill and bakery cost and make?** Recommended: windmill 40 wood + 20 stone, 1 worker; bakery 30 wood + 10 stone, 2 workers, and it burns firewood; 1 wheat → 1 flour → 2 bread.
+4. **Berries:** Recommended: a gatherer's hut (10 wood, 1 worker) picks wild bushes within 12 tiles from mid-summer to autumn; picked bushes bear again the next summer.
+5. **Food by kind:** Recommended: kept apart and shown in the HUD, eaten evenly; nothing needs a kind yet (variety pays off in 9c's happiness).

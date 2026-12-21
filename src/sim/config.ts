@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 12;
+export const SIM_VERSION = 13;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -66,6 +66,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
   barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
+  /** 7i: a lamp post: lights the ground round it at night (LIGHT). Villagers put them up too. */
+  lamp: { size: 1, hp: 60, wood: 4, stone: 0, workers: 0, build: 3 },
 };
 
 /**
@@ -90,10 +92,37 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, outpost: 1, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
+};
+
+/**
+ * 7i: light and night sight (owner, 2026-12-20: "Go with all four"). Radii are in tiles round the
+ * light's centre. At night towers and archers hit a raider only within `darkRange` metres, unless
+ * it stands on lit ground or carries a torch. A torch on a wall costs `wallTorch` wood; lamp
+ * posts and wall torches burn `burnPer` of them a firewood a night (paid at dusk from the stores;
+ * a night it can't be paid they stay dark). Villagers put up a lamp post for every `perHouses`
+ * houses and every `perRoad` road tiles in your land, beside a house or a road.
+ * Braziers (owner, 2026-12-21: "tower braziers that you can place that merge with the wall or go
+ * on the current towers that emit a lot of lite"): on a wall or a tower, `brazier` wood and stone,
+ * lighting `radius.brazier` tiles (about a tower's day reach); each burns like `brazierBurn` lights.
+ */
+export const LIGHT = {
+  radius: { torch: 4, lamp: 5, house: 2, seat: 6, brazier: 10 },
+  /** A raider's own torch lights this many metres round him. */
+  raiderTorch: 4,
+  darkRange: 8,
+  wallTorch: 1,
+  brazier: { wood: 6, stone: 4 },
+  /** A brazier burns as much firewood as this many lamps or torches (so two burn a firewood a night). */
+  brazierBurn: 5,
+  burnPer: 10,
+  perHouses: 4,
+  perRoad: 12,
+  /** How often (ticks) villagers look for a spot for the next lamp post. */
+  planEvery: 300,
 };
 
 /**
@@ -130,7 +159,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -384,7 +413,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

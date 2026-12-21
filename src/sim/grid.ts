@@ -15,6 +15,12 @@ export function buildingAt(state: SimState, x: number, y: number): Building | nu
   return id ? findBuilding(state, id) : null;
 }
 
+/** 7i: the lamp post on tile (x, y), if one stands there: it gives way to a building, wall or road put over it. */
+export function lampAt(state: SimState, x: number, y: number): Building | null {
+  const b = buildingAt(state, x, y);
+  return b && b.kind === 'lamp' ? b : null;
+}
+
 export function findBuilding(state: SimState, id: number): Building | null {
   for (const b of state.buildings) if (b.id === id) return b;
   return null;
