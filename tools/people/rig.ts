@@ -14,6 +14,8 @@ import { Body, type Arm } from './body.ts';
 import { atM, basisM, dirM, FPS, IDENT, invM, loadSkeleton, moveM, mulM, posM, ptM, turnM, type M34, type Skeleton } from './skeleton.ts';
 import { VILLAGER_CLIPS, type VillagerClip } from '../../src/data/villagerClips.ts';
 import { CRATE, SHAFT } from '../../src/data/villagerHold.ts';
+import { actFrames, isAct, type ActId } from './acts.ts';
+import { THING_NAMES } from './kit.ts';
 
 const D = Math.PI / 180;
 
@@ -31,20 +33,20 @@ export interface Group {
   flare: number;
 }
 export const GROUPS: Record<GroupName, Group> = {
-  men: { name: 'men', woman: false, stoop: 0, stride: 1.28, rows: [0.94, 0.78, 0.6, 0.44], hem: 0.6, flare: 1 },
-  women: { name: 'women', woman: true, stoop: 0, stride: 1.2, rows: [0.96, 0.66, 0.36, 0.075], hem: 0.075, flare: 1 },
-  elder: { name: 'elder', woman: false, stoop: 17, stride: 1.12, rows: [0.94, 0.7, 0.45, 0.2], hem: 0.2, flare: 0.72 },
+  men: { name: 'men', woman: false, stoop: 0, stride: 1.47, rows: [0.94, 0.78, 0.6, 0.44], hem: 0.6, flare: 1 },
+  women: { name: 'women', woman: true, stoop: 0, stride: 1.4, rows: [0.96, 0.66, 0.36, 0.075], hem: 0.075, flare: 1 },
+  elder: { name: 'elder', woman: false, stoop: 17, stride: 1.32, rows: [0.94, 0.7, 0.45, 0.2], hem: 0.2, flare: 0.72 },
 };
 
 /** The clips every villager file has, in the order the game counts them. */
 export const CLIPS = VILLAGER_CLIPS;
 export type ClipId = VillagerClip;
-const SOURCE: Record<ClipId, string> = {
-  idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', chop: 'Sword_Attack', death: 'Death01', interact: 'Idle_Loop',
+const SOURCE: Record<Exclude<ClipId, ActId>, string> = {
+  idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', flee: 'Jog_Fwd_Loop', death: 'Death01',
   carry: 'Walk_Loop', carryrun: 'Jog_Fwd_Loop', hold: 'Idle_Loop', pull: 'Walk_Loop', pullrun: 'Jog_Fwd_Loop', pullstand: 'Idle_Loop',
 };
 /** Frames for the clips that are made here rather than read. */
-const MADE: Partial<Record<ClipId, number>> = { interact: 60, hold: 24, pullstand: 24 };
+const MADE: Partial<Record<ClipId, number>> = { hold: 24, pullstand: 24 };
 
 const SIDES = ['l', 'r'] as const;
 const DIRS = 8;
@@ -54,6 +56,7 @@ export function boneNames(g: Group): string[] {
   n.push('tool');
   if (g.woman) n.push('braid', 'basket', 'ua_b', 'fa_b', 'hand_b', 'f1_b', 'f2_b', 'th_b');
   if (g.name === 'elder') n.push('staff');
+  n.push(...THING_NAMES);
   for (let r = 0; r + 1 < g.rows.length; r++) for (let d = 0; d < DIRS; d++) n.push(`s${r}${d}`);
   return n;
 }
@@ -108,7 +111,9 @@ export function weigh(c: Corner, rest: Rest, body: Body, basket: boolean): Weigh
   }
   if (c.part === 'neck') return p[1] < 1.52 ? two('spine_03', 'neck', smooth(1.44, 1.52, p[1])) : two('neck', 'head', smooth(1.52, 1.6, p[1]));
   if (c.part === 'nape') return one('spine_03');
-  if (c.part === 'palm') return one(L('hand'));
+  // The wrist: forearm and hand share the ring where they meet, so a bent wrist stays whole.
+  const wrist = (): number => { const a = rest.arm[s]; return smooth(-0.035, 0.03, dot(sub(p, a.W), norm(add(norm(sub(a.W, a.E)), a.dir)))); };
+  if (c.part === 'palm') return two(L('fa'), L('hand'), wrist());
   if (c.part === 'finger' || c.part === 'thumb') {
     const side = s === 'l' ? 1 : -1;
     let best = 9, at = 0;
@@ -129,6 +134,7 @@ export function weigh(c: Corner, rest: Rest, body: Body, basket: boolean): Weigh
       if (x < 0.62) return one('spine_03');
       return two(x < 0.8 ? 'spine_03' : `clav_${s}`, L('ua'), smooth(-0.05, 0.05, t) * smooth(0.62, 0.98, x));
     }
+    if (c.part === 'forearm' && wrist() > 0.004) return two(L('fa'), L('hand'), wrist());
     const e = dot(sub(p, a.E), norm(add(u, f)));
     return two(L('ua'), L('fa'), smooth(-0.05, 0.05, e));
   }
@@ -182,7 +188,13 @@ export function reach(S: V3, T: V3, L1: number, L2: number, pole: V3): { E: V3; 
 }
 
 /** One frame's pose: each bone's turn from rest and where its joint is. */
-interface Pose { R: Map<string, M34>; P: Map<string, V3> }
+export interface Pose {
+  R: Map<string, M34>;
+  P: Map<string, V3>;
+  /** An act's tools, and how far its hands close. */
+  things?: Map<string, M34>;
+  close?: { l: number; r: number };
+}
 export interface ClipOut {
   id: ClipId;
   count: number;
@@ -204,14 +216,15 @@ const rotZ = (a: number): M34 => turnM([0, 0, 1], a);
 export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   const { g, joint: J } = rest;
   const S = skeleton();
-  const src = SOURCE[id];
-  const made = MADE[id];
+  const act = isAct(id) ? actFrames(rest, id) : null;
+  const src = isAct(id) ? '' : SOURCE[id];
+  const made = act?.count ?? MADE[id];
   const sec = made ? made / FPS : S.seconds(src);
   const count = made ?? Math.round(sec * FPS);
   const loop = id !== 'death';
   const gaitClip = src === 'Walk_Loop' || src === 'Jog_Fwd_Loop';
   const run = src === 'Jog_Fwd_Loop';
-  const standing = src === 'Idle_Loop' && id !== 'interact';
+  const standing = src === 'Idle_Loop';
   const crate = id === 'carry' || id === 'carryrun' || id === 'hold';
   const cart = id === 'pull' || id === 'pullrun' || id === 'pullstand';
   const bindInv = new Map([...S.bind].map(([n, m]) => [n, invM(atM(m, [0, 0, 0]))]));
@@ -220,31 +233,27 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   const poses: Pose[] = [];
   const legs: { A: V3; F: M34; T: M34; pole: V3; hip: V3 }[][] = [];
 
-  for (let f = 0; f < count; f++) {
-    const t = made ? (f / count) * (id === 'interact' ? S.seconds(src) : 0) : loop ? (f / count) * sec : (f / Math.max(1, count - 1)) * sec;
+  for (const a of act?.frames ?? []) (poses.push(a.q), legs.push(a.legs));
+  if (!act) for (let f = 0; f < count; f++) {
+    const t = made ? 0 : loop ? (f / count) * sec : (f / Math.max(1, count - 1)) * sec;
     const C = S.pose(src, t);
     const turn = (n: string): M34 => mulM(atM(C.get(n)!, [0, 0, 0]), bindInv.get(n)!);
     const R = new Map<string, M34>(), P = new Map<string, V3>();
     const u = f / count, w2 = Math.PI * 2;
     // Trunk: the clip's turns, the elder's bend, the lean of a pull.
-    const lean = g.stoop + (id === 'pull' ? 11 : id === 'pullrun' ? 5 : id === 'pullstand' ? 3 : crate ? -5 : 0);
+    const lean = g.stoop + (id === 'pull' ? 11 : id === 'flee' ? 13 : id === 'pullrun' ? 5 : id === 'pullstand' ? 3 : crate ? -5 : 0);
     const part: Record<string, number> = { pelvis: 0.12, spine_01: 0.4, spine_02: 0.72, spine_03: 1, neck: 0.62, head: 0.3 };
     const from: Record<string, string> = { pelvis: 'pelvis', spine_01: 'spine_01', spine_02: 'spine_02', spine_03: 'spine_03', neck: 'neck_01', head: 'Head' };
     for (const b of Object.keys(part)) {
       let m = turn(from[b]!);
-      if (standing || id === 'interact') m = calm(m, b === 'head' ? 0.7 : 0.45);
+      if (standing) m = calm(m, b === 'head' ? 0.7 : 0.45);
       if (run) m = calm(m, 0.72);
-      if (id === 'interact') {
-        const sway = Math.sin(u * w2);
-        m = mulM(rotX(({ pelvis: 44, spine_01: 60, spine_02: 74, spine_03: 86, neck: 72, head: 54 } as Record<string, number>)[b]! * D + sway * 0.03), mulM(rotY(sway * 0.05), m));
-      } else m = mulM(rotX(lean * part[b]! * D), m);
+      m = mulM(rotX(lean * part[b]! * D), m);
       R.set(b, m);
     }
     const c0 = posM(C.get('pelvis')!);
     let root: V3 = [c0[0], c0[1], c0[2]];
     if (standing) root = [c0[0] * 0.5, 0.908 + (c0[1] - 0.874) * 0.4 + 0.002 * Math.sin(u * w2), -0.04 - lean * 0.0012];
-    if (id === 'interact') root = [0.01 * Math.sin(u * w2), 0.8 + 0.012 * Math.sin(u * w2 * 2), -0.2];
-    if (id === 'chop' ) root = [c0[0] * 0.8, lerp(0.9, c0[1], CHOP_DROP[g.name]), lerp(-0.05, c0[2], 0.7)];
     if (run) root[1] = 0.86 + (root[1] - 0.845) * (g.name === 'men' ? 0.55 : 0.38); // less of a bound than the clip's
     if (gaitClip && lean) root = [root[0], root[1], root[2] - lean * 0.0016];
     P.set('pelvis', root);
@@ -254,8 +263,8 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
     // Arms: the clip's turns on arms that rest hanging.
     for (const [k, s] of [['l', 1], ['r', -1]] as const) {
       const a = rest.arm[k];
-      const cl = calm(mulM(turn(`clavicle_${k}`), IDENT), standing || id === 'interact' ? 0.5 : 1);
-      R.set(`clav_${k}`, mulM(rotX(lean * D * 0.9 + (id === 'interact' ? 84 * D : 0)), cl));
+      const cl = calm(mulM(turn(`clavicle_${k}`), IDENT), standing ? 0.5 : 1);
+      R.set(`clav_${k}`, mulM(rotX(lean * D * 0.9), cl));
       kid(`clav_${k}`, 'spine_03');
       kid(`ua_${k}`, `clav_${k}`);
       const bd = (x: string, y: string): V3 => norm(sub(S.joint(`${y}_${k}`), S.joint(`${x}_${k}`)));
@@ -263,7 +272,7 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
       const Fo = mulM(turn(`lowerarm_${k}`), turnTo(sub(a.W, a.E), [0, 0, 1], bd('lowerarm', 'hand'), [0, 0, 1]));
       const H = mulM(turn(`hand_${k}`), turnTo(a.dir, a.palm, bd('hand', 'middle_01'), palmBind));
       // A little out from the sides, clear of the skirt and the belt's things.
-      const out = rotZ(s * ARM_OUT[g.name] * D * (id === 'chop' || id === 'death' ? 0 : run ? 0.8 : 1));
+      const out = rotZ(s * ARM_OUT[g.name] * D * (id === 'death' ? 0 : run ? 0.8 : 1));
       R.set(`ua_${k}`, mulM(out, U));
       R.set(`fa_${k}`, mulM(out, Fo));
       R.set(`hand_${k}`, mulM(out, H));
@@ -280,7 +289,7 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   }
 
   // ---- Legs
-  const speed = plant(rest, id, legs, gaitClip, run);
+  const speed = act ? 0 : plant(rest, id, legs, gaitClip, run);
   const Lt = J.thigh_l![1] - J.calf_l![1], Lc = J.calf_l![1] - J.foot_l![1];
   const full = (Lt + Lc) * 0.997;
   const drop = poses.map((q, f) => {
@@ -294,6 +303,12 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
     return most;
   });
   const eased = ease(drop, loop, 2);
+  if (gaitClip && !run) {
+    // A walk keeps its hips low between steps too, on softer knees: brisk, without bobbing.
+    const y = poses.map((q, f) => q.P.get('pelvis')![1] - Math.max(eased[f]!, drop[f]!));
+    const low = Math.min(...y);
+    y.forEach((v, f) => (eased[f] = Math.max(eased[f]!, drop[f]!) + (v - low) * BOB));
+  }
   poses.forEach((q, f) => {
     const down: V3 = [0, -Math.max(eased[f]!, drop[f]!), 0];
     for (const [n, p] of q.P) q.P.set(n, add(p, down));
@@ -317,13 +332,13 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   // ---- Hands on things, then the cloth, then everything to matrices.
   const { bones: sk, rings } = skirt(rest, id, poses, loop);
   const o = { crate, cart, run, gait: gaitClip };
-  if (id !== 'death') clearArms(rest, poses, rings, loop, id);
+  if (id !== 'death' && !act) clearArms(rest, poses, rings, loop, id);
   // The basket arm and the staff keep as far out as the skirt needs.
   const wide = needed(poses.length, loop, 0.3, 0.02, (f, k) => {
     const q = poses[f]!;
     const held = holds(rest, id, { R: new Map(q.R), P: new Map(q.P) }, f, count, speed, { ...o, wide: k });
     const m = held.get(g.woman ? 'basket' : 'staff');
-    if (!m || m === GONE || id === 'interact' || id === 'chop') return true;
+    if (!m || m === GONE || act) return true;
     if (g.woman) return RIM.every((p) => outside(rings[f]!, atPoint(m, p)) > 0.012);
     for (let y = 0.1; y < 0.95; y += 0.1) if (outside(rings[f]!, atPoint(m, [0, y, 0])) < 0.03) return false;
     return true;
@@ -338,8 +353,8 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   }));
   return { id, count, seconds: sec, speed, loop, frames, poses };
 }
-/** How much of the strike's lunge each group takes (a long skirt can't). */
-const CHOP_DROP: Record<GroupName, number> = { men: 0.55, women: 0.34, elder: 0.25 };
+/** How much of a walk's rise and fall is taken out. */
+const BOB = 0.45;
 /** Degrees the hanging arms are held out from the sides. */
 const ARM_OUT: Record<GroupName, number> = { men: 3, women: 8, elder: 5 };
 
@@ -402,14 +417,9 @@ function plant(rest: Rest, id: ClipId, legs: { A: V3; F: M34; T: M34; pole: V3 }
     for (const [i, s] of [[0, 1], [1, -1]] as const) {
       for (const f of legs.keys()) {
         const l = legs[f]![i]!;
-        if (id === 'chop') {
-          // The clip's lunge, shortened; feet pinned while they carry weight is the clip's own work.
-          const k = CHOP_DROP[g.name] + 0.1;
-          l.A = [lerp(s * 0.1, l.A[0], 0.75), l.A[1], lerp(s * 0.1 - 0.05, l.A[2], k)];
-        } else if (id !== 'death') {
+        if (id !== 'death') {
           // Standing at ease: feet under the hips, one half a shoe ahead, toes a little out.
-          const wide = id === 'interact' ? 0.14 : 0.105;
-          const ahead = id === 'interact' ? (s > 0 ? 0.11 : -0.13) : s > 0 ? 0.035 : -0.085;
+          const wide = 0.105, ahead = s > 0 ? 0.035 : -0.085;
           l.F = rotY(s * 13 * D);
           l.T = l.F;
           l.A = [s * wide, SOLE, ahead + ANKLE_Z + 0.02];
@@ -478,7 +488,7 @@ function plant(rest: Rest, id: ClipId, legs: { A: V3; F: M34; T: M34; pole: V3 }
 
 /** Frame that puts the hand (or its grip point) somewhere. */
 const GRIP: V3 = [0, 0.074, 0.03];
-function setArm(rest: Rest, q: Pose, k: 'l' | 'r', W: V3, dir: V3, palm: V3, pole: V3, to: string = k): void {
+export function setArm(rest: Rest, q: Pose, k: 'l' | 'r', W: V3, dir: V3, palm: V3, pole: V3, to: string = k): void {
   const a = rest.arm[k];
   const S = q.P.get(`ua_${k}`)!;
   const r = reach(S, W, len(sub(a.E, a.S)), len(sub(a.W, a.E)), pole);
@@ -494,13 +504,13 @@ function setArm(rest: Rest, q: Pose, k: 'l' | 'r', W: V3, dir: V3, palm: V3, pol
   q.P.set(`hand_${to}`, r.W);
 }
 /** Where a point of the hand's own frame is (x across to the thumb, y along, z out of the palm). */
-function handFrame(rest: Rest, q: Pose, k: 'l' | 'r', to: string = k): { o: V3; x: V3; y: V3; z: V3 } {
+export function handFrame(rest: Rest, q: Pose, k: 'l' | 'r', to: string = k): { o: V3; x: V3; y: V3; z: V3 } {
   const a = rest.arm[k];
   const A = aim([0, 0, 0], a.dir, a.palm);
   const R = q.R.get(`hand_${to}`)!;
   return { o: q.P.get(`hand_${to}`)!, x: dirM(R, A.x), y: dirM(R, A.y), z: dirM(R, A.z) };
 }
-const wristFor = (grip: V3, dir: V3, palm: V3): V3 => {
+export const wristFor = (grip: V3, dir: V3, palm: V3): V3 => {
   const f = aim([0, 0, 0], dir, palm);
   return sub(grip, add(mul(f.y, GRIP[1]), mul(f.z, GRIP[2])));
 };
@@ -534,25 +544,13 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
       setArm(rest, q, k, wristFor(at, dir, palm), dir, palm, [s * 0.5, 0, -1]);
       close[k] = 1;
     }
-  if (id === 'interact') {
-    // Both hands at the ground, pressing the earth round a sapling.
-    for (const [k, s] of [['l', 1], ['r', -1]] as const) {
-      const p = 0.5 + 0.5 * Math.sin(u * Math.PI * 4 + (s > 0 ? 0 : 1.4));
-      setArm(rest, q, k, [s * (0.1 + 0.02 * p), 0.2 + 0.05 * p, g.woman ? 0.46 : 0.4], [-s * 0.3, -0.95, 0.15], [-s * 0.8, -0.2, -0.35], [s * 1, 0.1, -0.5]);
-    }
-  }
-  if (id === 'chop') close.r = 1.02;
+  const act = isAct(id);
+  if (act) Object.assign(close, q.close);
+  for (const n of THING_NAMES) out.set(n, q.things?.get(n) ?? GONE);
 
-  // ---- The hatchet: in the fist for a strike, else through the belt at the back.
+  // ---- The hatchet: through the belt at the back.
   const J = rest.joint;
-  if (id === 'chop') {
-    const h = handFrame(rest, q, 'r');
-    // The handle runs across the palm and out past the thumb, tipped a little ahead.
-    const side = 1; // the right hand's thumb is at +x of its frame
-    const up = norm(add(mul(h.x, side), mul(h.y, 0.32)));
-    const fr = aim(inHand(h, GRIP), up, h.y);
-    out.set('tool', basisM(fr.x, fr.y, fr.z, fr.o));
-  } else if (g.name !== 'men') {
+  if (g.name !== 'men' || (act && id !== 'chat')) {
     out.set('tool', GONE); // under a long skirt a hatchet at the belt only gets in the way
   } else {
     const b = rest.body.torso(214 * D, rest.body.waist, 0.026);
@@ -569,17 +567,17 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
     const swing = o.gait ? Math.sin((u - 0.1) * Math.PI * 4) * 0.05 * (o.run ? 2 : 1) : 0;
     const side = o.gait ? Math.sin((u - 0.12) * Math.PI * 2) * 0.05 : 0;
     const top: V3 = [0.09, 1.56, 0.03];
-    const R = id === 'interact' ? mulM(rotX(-42 * D), spine) : mulM(mulM(spine, rotX(-Math.max(0, swing))), rotZ(side));
+    const R = act ? mulM(calm(spine, 0.45), IDENT) : mulM(mulM(spine, rotX(-Math.max(0, swing))), rotZ(side));
     out.set('braid', atM(R, sub(add(q.P.get('spine_03')!, dirM(spine, sub(top, J.spine_03!))), dirM(R, top))));
 
     const sw = o.gait ? Math.sin((u - 0.08) * Math.PI * 2) * (o.run ? 0.17 : 0.1) : Math.sin(u * Math.PI * 2) * 0.012;
     const bob = o.gait ? Math.sin((u - 0.05) * Math.PI * 4) * 0.012 : 0;
-    const away = id === 'chop' || id === 'interact' || o.crate || o.cart || id === 'death';
+    const away = act || o.crate || o.cart || id === 'death';
     if (away) {
       for (const b of ['ua', 'fa', 'hand']) { q.R.set(`${b}_b`, q.R.get(`${b}_l`)!); q.P.set(`${b}_b`, q.P.get(`${b}_l`)!); }
       close.b = close.l!;
       // Set down by her feet while she works; left behind while she hauls.
-      out.set('basket', o.crate || o.cart ? GONE : atM(rotY(0.5), [0.66, 0.05, 0.1]));
+      out.set('basket', o.crate || o.cart ? GONE : atM(rotY(0.5), [0.6, 0.05, -0.42]));
     } else {
       const sh = q.P.get('ua_l')!;
       const W: V3 = [sh[0] + 0.075 + o.wide, sh[1] - 0.345 + bob + o.wide * 0.25, sh[2] + 0.235 + sw * 0.12];
@@ -597,13 +595,13 @@ function holds(rest: Rest, id: ClipId, q: Pose, f: number, count: number, speed:
   // ---- The elder's staff.
   if (g.name === 'elder') {
     const LG = 1.1;
-    if (o.crate || o.cart || id === 'chop' || id === 'interact' || id === 'death') {
+    if (o.crate || o.cart || act || id === 'death') {
       if (o.crate || o.cart || id === 'death') {
         // Slung across the back.
         const at = add(q.P.get('spine_03')!, dirM(spine, [0.02, -0.02, -0.2]));
         const fr = aim(at, dirM(spine, [0.55, 1, -0.04]), dirM(spine, [0, 0, -1]));
         out.set('staff', mulM(basisM(fr.x, fr.y, fr.z, fr.o), [1, 0, 0, 0, 0, 1, 0, -0.85, 0, 0, 1, 0]));
-      } else out.set('staff', atM(mulM(rotZ(0.05), rotX(-0.04)), [-0.62, 0, 0.2])); // stood in the ground beside him
+      } else out.set('staff', atM(mulM(rotY(0.25), rotX(90 * D)), [-0.62, 0.02, -0.95])); // laid on the ground beside him
     } else {
       // Planted as the left foot takes the weight, carried back by the ground, lifted, swung on.
       let tip: V3 = [-0.43, 0, 0.25], gz = 0.24, gy = 0;
@@ -675,7 +673,7 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
   }));
   const restAt = (r: number, d: number): V3 => [dirs[d]![0] * rad0[r]![d]!, g.rows[r]!, dirs[d]![1] * rad0[r]![d]! - 0.022];
   const n = poses.length;
-  interface Fr { o: V3; u: V3; side: V3; fwd: V3; k: number; need: number[][]; top: V3[]; base: number[][] }
+  interface Fr { o: V3; u: V3; side: V3; fwd: V3; k: number; need: number[][]; top: V3[]; base: number[][]; lap: { h: V3; k: V3; a: V3 }[] | null }
   const M = g.name === 'men' ? 0.02 : 0.016;
   const frames: Fr[] = poses.map((q) => {
     const Rp = q.R.get('pelvis')!;
@@ -741,6 +739,12 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
           rho[r + 1]![e]! += (c * l * we) / nn / ne;
         }
       }
+    // It goes no further out than round what pushes it (two pushes at one corner add up to a spike).
+    if (!lying) for (let r = 1; r < R; r++) for (let d = 0; d < DIRS; d++) {
+      let far = 0;
+      for (const b of balls) if (b.s > depth[r - 1]! && b.s < (r + 1 < R ? depth[r + 1]! : depth[r]! + b.r)) far = Math.max(far, b.x * dirs[d]![0] + b.z * dirs[d]![1] + b.r + M);
+      rho[r]![d] = Math.min(rho[r]![d]!, Math.max(base[r]![d]!, far / Math.cos(Math.PI / DIRS)));
+    }
     // Pulled tight round what pushes it: no dents between two pushes, no points.
     for (let r = 1; r < R; r++)
       for (let it = 0; it < 6; it++)
@@ -753,7 +757,10 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
     if (!lying) for (let r = R - 1; r > 1; r--) for (let d = 0; d < DIRS; d++) rho[r - 1]![d] = Math.max(rho[r - 1]![d]!, rho[r]![d]! - (g.rows[r - 1]! - g.rows[r]!) * 0.72);
     // Cloth doesn't tuck back in under a push: each row at least hangs from the one above.
     for (let r = 2; r < R; r++) for (let d = 0; d < DIRS; d++) rho[r]![d] = Math.max(rho[r]![d]!, rho[r - 1]![d]! + (rad0[r]![d]! - rad0[r - 1]![d]!) * 0.6 * (1 - lying));
-    return { o, u, side, fwd, k, need: rho, base, top: dirs.map((_, d) => add(q.P.get('pelvis')!, dirM(Rp, sub(restAt(0, d), J.pelvis!)))) };
+    // Knees up: the cloth lies over the thighs instead of hanging (sitting, kneeling, crouching).
+    const legs = SIDES.map((s) => ({ h: q.P.get(`thigh_${s}`)!, k: q.P.get(`calf_${s}`)!, a: q.P.get(`foot_${s}`)! }));
+    const lap = isAct(id) && legs.some((l) => l.k[1] > l.h[1] - 0.24) ? legs : null;
+    return { o, u, side, fwd, k, lap, need: rho, base, top: dirs.map((_, d) => add(q.P.get('pelvis')!, dirM(Rp, sub(restAt(0, d), J.pelvis!)))) };
   });
   // In time: pushed out at once, falling back over a few frames; the cloth's girth is shared, so
   // where legs push it front and back it draws in at the sides.
@@ -786,11 +793,17 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
         const a = Math.min(len(across), L * 0.94);
         const fallTo = Math.sqrt(L * L - a * a);
         let p = add(up, add(len(across) > 1e-5 ? mul(norm(across), a) : [0, 0, 0], mul(fr.u, fallTo)));
-        if (p[1] < 0.014) p = [p[0], 0.014, p[2]];
+        // What reaches the ground spreads out over it.
+        if (p[1] < 0.014 && r > 0) {
+          const out = len(across) > 0.02 ? norm(across) : add(mul(fr.side, dirs[d]![0]), mul(fr.fwd, dirs[d]![1]));
+          const hy = Math.max(0, up[1] - 0.014), reachOut = Math.sqrt(Math.max(0, L * L - hy * hy)) * 0.8;
+          p = [up[0] + out[0] * reachOut, 0.014, up[2] + out[2] * reachOut];
+        }
         row.push(p);
       }
       P.push(row);
     }
+    if (fr.lap) drape(fr.lap, P, (r, d) => len(sub(restAt(r, d), restAt(r - 1, d))), g.name === 'men' ? 0.022 : 0.018);
     const out = new Map<string, M34>();
     for (let r = 0; r + 1 < R; r++)
       for (let d = 0; d < DIRS; d++) {
@@ -800,7 +813,13 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
           return (len(sub(pts(r, a), pts(r, b))) + len(sub(pts(r + 1, a), pts(r + 1, b)))) / 2;
         };
         const rest3: V3 = [dirs[d]![0], 0, dirs[d]![1]];
-        const now3 = add(mul(fr.side, dirs[d]![0]), mul(fr.fwd, dirs[d]![1]));
+        let now3 = add(mul(fr.side, dirs[d]![0]), mul(fr.fwd, dirs[d]![1]));
+        if (fr.lap) {
+          // Cloth lying over a thigh faces up: its outside is found from the way it runs and the way round.
+          const e = (d + 1) % DIRS, c = (d + DIRS - 1) % DIRS;
+          const round = sub(add(P[r]![e]!, P[r + 1]![e]!), add(P[r]![c]!, P[r + 1]![c]!)), n3 = cross(sub(B1, B0), round);
+          if (len(n3) > 1e-5) now3 = norm(n3);
+        }
         const a = aim([0, 0, 0], sub(A0, A1), rest3), b = aim([0, 0, 0], sub(B0, B1), now3);
         const kx = clamp(wide((i, j) => P[i]![j]!) / wide(restAt), 0.6, 1.7), ky = len(sub(B0, B1)) / len(sub(A0, A1));
         const m = mulM(basisM(mul(b.x, kx), mul(b.y, ky), b.z), invM(basisM(a.x, a.y, a.z)));
@@ -809,6 +828,54 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
     return out;
   });
   return { bones, rings };
+}
+
+/** Lays the front of a skirt along raised thighs and over the knees, keeping its length, clear of the legs. */
+function drape(legs: { h: V3; k: V3; a: V3 }[], P: V3[][], L: (r: number, d: number) => number, M: number): void {
+  const caps = legs.flatMap((l) => [{ a: l.h, b: l.k, r0: 0.1, r1: 0.075 }, { a: l.k, b: l.a, r0: 0.075, r1: 0.05 }]);
+  // Out of the legs, the shortest way, but never down under a thigh.
+  const clear = (p: V3, d: number): V3 => {
+    const front = smooth(-0.1, 0.5, Math.cos((d / DIRS) * Math.PI * 2));
+    for (let it = 0; it < 3; it++) for (const c of caps) {
+      const v = sub(c.b, c.a), t = clamp(dot(sub(p, c.a), v) / dot(v, v));
+      const at = mad(c.a, v, t), n = sub(p, at), r = lerp(c.r0, c.r1, t) + M, l = len(n);
+      if (l >= r || (c === caps[0] || c === caps[2] ? t < 0.12 : false)) continue;
+      const w = add(l > 1e-4 ? mul(n, 1 / l) : [0, 0, 0.1], [0, 0.7 * front, 0.15 * front]);
+      p = mad(at, norm(w), r);
+    }
+    return p;
+  };
+  const thigh = legs.map((l) => norm(sub(l.k, l.h))), long = legs.map((l) => len(sub(l.k, l.h)));
+  const hang = P.map((r) => r.map((p) => p));
+  for (let r = 1; r < P.length; r++) for (let d = 0; d < DIRS; d++) {
+    const a = (d / DIRS) * Math.PI * 2, front = Math.cos(a), left = smooth(-0.45, 0.45, Math.sin(a));
+    const T = norm(mix3(thigh[1]!, thigh[0]!, left)), flat = clamp(-T[1] < 0.6 ? 1 : (1 + T[1]) / 0.4);
+    const k = smooth(-0.25, 0.55, front) * flat;
+    const was = norm(sub(hang[r]![d]!, hang[r - 1]![d]!));
+    let run = 0;
+    for (let i = 1; i < r; i++) run += L(i, d);
+    const over = smooth(lerp(long[1]!, long[0]!, left) - 0.12, lerp(long[1]!, long[0]!, left) + 0.05, run + L(r, d) * 0.5);
+    const go = norm(mix3(was, norm(mix3(T, [0, -1, 0.12], over)), k));
+    P[r]![d] = mad(P[r - 1]![d]!, go, L(r, d));
+  }
+  for (let it = 0; it < 24; it++)
+    for (let r = 1; r < P.length; r++) {
+      for (let d = 0; d < DIRS; d++) {
+        P[r]![d] = clear(P[r]![d]!, d);
+        // Between two folds, and halfway down to this row, the cloth has to clear the legs too.
+        const e = (d + 1) % DIRS;
+        for (const [p, q] of [[P[r]![d]!, P[r]![e]!], [P[r - 1]![d]!, P[r]![d]!]] as [V3, V3][]) {
+          const m = mix3(p, q, 0.5), by = sub(clear(m, q === P[r]![e] ? d + 0.5 : d), m);
+          if (len(by) < 1e-5) continue;
+          for (let i = 0; i < 3; i++) (q[i]! += by[i]! * 1.0), p !== P[0]![d] && r > 1 && (p[i]! += by[i]! * 0.6);
+        }
+      }
+      for (let d = 0; d < DIRS; d++) {
+        const up = P[r - 1]![d]!, v = sub(P[r]![d]!, up);
+        P[r]![d] = mad(up, norm(v), clamp(len(v), L(r, d) * 0.7, L(r, d) * 1.06));
+        if (P[r]![d]![1] < 0.014) P[r]![d]![1] = 0.014;
+      }
+    }
 }
 
 // ---- Keeping clear of the skirt ------------------------------------------------------------------
@@ -846,7 +913,6 @@ function needed(n: number, loop: boolean, max: number, step: number, ok: (f: num
 }
 /** Hanging arms swing out past the skirt instead of through it. */
 function clearArms(rest: Rest, poses: Pose[], rings: V3[][][], loop: boolean, id: ClipId): void {
-  if (id === 'interact') return;
   for (const [k, s] of [['l', 1], ['r', -1]] as const) {
     const turned = (q: Pose, a: number): Pose => {
       const m = rotZ(s * a), S = q.P.get(`ua_${k}`)!;

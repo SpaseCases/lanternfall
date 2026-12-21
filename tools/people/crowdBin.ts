@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { clamp, Mesh, rng, smooth, type Corner, type V3 } from './mesh.ts';
 import { basketAt, buildVillager, hatchetAt, staffAt, type Look } from './villager.ts';
+import { THING_NAMES, THINGS } from './kit.ts';
 import { boneNames, weigh, type ClipOut, type Rest, type Weight } from './rig.ts';
 import { FPS } from './skeleton.ts';
 
@@ -32,6 +33,7 @@ export function skinned(look: Look, rest: Rest, dirs = 72): Skinned[] {
   thing('tool', hatchetAt);
   if (basket) thing('basket', (m) => basketAt(m, [0, 0.05, 0], rng(look.seed)));
   if (g.name === 'elder') thing('staff', staffAt);
+  for (const n of THING_NAMES) thing(n, THINGS[n]);
   return out;
 }
 

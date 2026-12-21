@@ -21,7 +21,8 @@ for (const gn of Object.keys(GROUPS) as GroupName[]) {
   const mine = want.filter((v) => v.group === gn);
   if (!mine.length) continue;
   const rest = restOf(GROUPS[gn]);
-  const clips = CLIPS.map((c) => bakeClip(rest, c));
+  const some = args.find((a) => a.startsWith('--clips='))?.slice(8).split(','); // a quick look at a few
+  const clips = CLIPS.filter((c) => !some || some.includes(c)).map((c) => bakeClip(rest, c));
   const bytes = framesFile(clips);
   const file = `frames-${crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
   fs.writeFileSync(path.join(dir, file), bytes);
