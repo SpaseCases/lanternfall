@@ -145,7 +145,8 @@ const orders = new OrderInput({
   hud: hudEl,
   camera: world.camera,
   state: () => state,
-  ground: () => tool.point,
+  hover: () => tool.point,
+  ground: (x, y) => tool.pointAt(x, y),
   queue,
   busy: () => tool.tool !== null || fp.active,
   clickGround: (p) => {
@@ -530,6 +531,10 @@ window.__lanternfall = {
     for (const c of lineCommands(places)) queue(c);
     return lineDots(places).map((v) => +v.toFixed(2));
   },
+  /** 7d: where the overhead camera looks and how far out (eased), and whether a trackpad has shown itself. */
+  cam: () => ({ ...camera.view(), trackpad: camera.seen.trackpad }),
+  /** 7d: the dots shown while a line is being laid (null when none). */
+  dots: () => orders.dots,
   /** 7d: every live soldier's place: squad, slot, x, z. */
   soldiers: () => state.units.filter((u) => u.kind === 'soldier' && u.hp > 0).map((u) => ({ squad: u.squad, slot: u.slot, x: +u.x.toFixed(2), z: +u.z.toFixed(2) })),
   /** 7d: the raider bands, nearest the keep first. */

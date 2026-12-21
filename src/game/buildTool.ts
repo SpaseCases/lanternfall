@@ -93,6 +93,14 @@ export class BuildTool {
   get point(): [number, number] | null {
     return this.hover ? [this.hit.x, this.hit.z] : null;
   }
+  /** 7d: the ground point under a screen point (client pixels), found now rather than at the next frame. */
+  pointAt(clientX: number, clientY: number): [number, number] | null {
+    const r = this.el.getBoundingClientRect();
+    this.mouse.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.mouseIn = true;
+    this.pick();
+    return this.point;
+  }
   /** 7c: where the grid lines gather (the mouse, while a tool is picked), or null. */
   get gridFocus(): [number, number] | null {
     return this.tool && this.hover ? [this.hit.x, this.hit.z] : null;
@@ -117,7 +125,10 @@ export class BuildTool {
   private getState: () => SimState;
   onChange: () => void = () => {};
 
+  private el: HTMLElement;
+
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, el: HTMLElement, getState: () => SimState, queue: (c: Command) => void) {
+    this.el = el;
     this.scene = scene;
     this.camera = camera;
     this.queue = queue;

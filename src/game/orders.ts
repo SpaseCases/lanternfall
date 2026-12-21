@@ -25,8 +25,10 @@ export interface OrderHooks {
   hud: HTMLElement;
   camera: THREE.Camera;
   state(): SimState;
-  /** The ground under the mouse (metres), or null. */
-  ground(): [number, number] | null;
+  /** The ground under the mouse now (metres), or null. */
+  hover(): [number, number] | null;
+  /** The ground under a screen point (client pixels), or null. */
+  ground(clientX: number, clientY: number): [number, number] | null;
   queue(c: Command): void;
   /** True while a build tool or first person owns the mouse. */
   busy(): boolean;
@@ -70,7 +72,7 @@ export class OrderInput {
   /** The order's spot while one waits or a line is being laid (for the cursor ring). */
   get cursor(): [number, number] | null {
     if (this.drag?.kind === 'line') return this.drag.a;
-    return this.pending !== null ? this.h.ground() : null;
+    return this.pending !== null ? this.h.hover() : null;
   }
 
   get laying(): boolean {
@@ -94,16 +96,20 @@ export class OrderInput {
     if (this.h.busy() || this.drag) return;
     if (e.button === 0) {
       if (this.pending !== null) {
-        const a = this.h.ground();
+        const a = this.h.ground(e.clientX, e.clientY);
         if (!a) return;
         this.drag = { kind: 'line', id: e.pointerId, button: 0, a };
       } else this.drag = { kind: 'press', id: e.pointerId, sx: e.clientX, sy: e.clientY, shift: e.shiftKey };
     } else if (e.button === 2 && !this.rightOrbits(e)) {
-      const a = this.h.ground();
+      const a = this.h.ground(e.clientX, e.clientY);
       if (!a) return;
       this.drag = { kind: 'line', id: e.pointerId, button: 2, a };
     } else return;
-    this.h.canvas.setPointerCapture(e.pointerId);
+    try {
+      this.h.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // A pointer the browser doesn't know (a scripted test): fine without capture.
+    }
   }
 
   private move(e: PointerEvent): void {
@@ -121,7 +127,7 @@ export class OrderInput {
       });
       this.box.hidden = false;
     } else if (b.kind === 'line' && this.lineOrder()) {
-      const end = this.h.ground() ?? b.a;
+      const end = this.h.ground(e.clientX, e.clientY) ?? b.a;
       this.places = this.layout(b.a, end);
       const long = Math.hypot(end[0] - b.a[0], end[1] - b.a[1]) >= MIN_LINE;
       this.dots = long ? lineDots(this.places) : null;
@@ -133,7 +139,7 @@ export class OrderInput {
     if (!d || e.pointerId !== d.id) return;
     const s = this.h.state();
     if (d.kind === 'press') {
-      const p = this.h.ground();
+      const p = this.h.ground(e.clientX, e.clientY);
       const pick = p ? this.soldierAt(s, p) : null;
       if (pick !== null) {
         if (!d.shift) this.chosen = [pick];
@@ -143,7 +149,7 @@ export class OrderInput {
     } else if (d.kind === 'box') {
       const got = this.inBox(s, d.sx, d.sy, e.clientX, e.clientY);
       this.chosen = d.shift ? [...this.chosen, ...got.filter((id) => !this.chosen.includes(id))] : got;
-    } else this.send(s, d.a, this.h.ground() ?? d.a, d.button);
+    } else this.send(s, d.a, this.h.ground(e.clientX, e.clientY) ?? d.a, d.button);
     this.cancel();
   }
 
