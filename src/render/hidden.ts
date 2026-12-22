@@ -84,7 +84,7 @@ function trianglesOf(p: Part): number {
 
 /** Cylinders, cones and broken stones: how many come out isn't fixed, so ask three. */
 function solo(p: Part, n: number): number {
-  const key = `${p.s}${n}${p.open ? 'o' : ''}${p.t === 0 ? 'z' : ''}${p.jag ?? ''}`;
+  const key = `${p.s}${n}${p.open ? 'o' : ''}${p.t === 0 ? 'z' : ''}${p.s === 'cone' && p.t !== undefined ? 't' : ''}${p.jag ?? ''}`;
   let c = counts.get(key);
   if (c === undefined) {
     const g = smoothGeometry([{ ...p, mv: undefined, lit: undefined }]);

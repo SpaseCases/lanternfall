@@ -10,6 +10,7 @@ import { dayIndex, hourOf, seasonOf } from '../../sim/clock.ts';
 import type { Motion, Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { box, C, cone, cyl, rng, shade } from './kit.ts';
+import { centred } from './masonry.ts';
 
 export type CropModel = 'cropSprout' | 'cropGreen' | 'cropGrain' | 'cropStubble' | 'cropStook';
 
@@ -38,6 +39,12 @@ const clumps = (seed: number, f: (z: number, r: () => number, i: number) => Part
 /** Sways like grain: still at the root, `amp` metres where the stalk ends (`up` metres above the ground). */
 const swaying = (p: Part, up: number, amp: number): Part => ({ ...p, mv: { ax: 'y', from: -p.y - p.h / 2, len: up, by: [amp, 0, amp * 0.45], speed: 1.5, lag: 0.6 } satisfies Motion });
 
+/** A stalk or its ear (`h`: the stalk's height, `cy`: the part's middle), all blown the same way whichever way each is turned. */
+const blowing = (p: Part, cy: number, h: number): Part => {
+  const [c, s] = [Math.cos(p.ry ?? 0), Math.sin(p.ry ?? 0)];
+  return { ...p, mv: { ax: 'y', from: 0.05 - cy, len: h, by: [0.06 * c - 0.027 * s, 0, 0.06 * s + 0.027 * c], speed: 1.5, lag: 0.6 } };
+};
+
 /** Shades of grey: the field's own colour comes per patch (green to gold). */
 const STALK = 0xc4c4c4;
 const EAR = 0xffffff;
@@ -49,18 +56,25 @@ export const cropModels = {
     const h = 0.5 + r() * 0.12;
     return swaying({ ...cone(x!, 0.05, z + dz!, 0.11, h, [EAR, 0xdadada, 0xeeeeee, 0xd0d0d0][i]!, 3, r() * 6), open: true }, 0.6, 0.035);
   })),
-  // Bunches of thin stalks either side of the furrow, each under its own ears, no two as tall.
+  // Thin stalks in three loose lines, each bending under one long slim ear, no two as tall, and a leaf here and there.
   cropGrain: ((): Model => {
     const r = rng(7);
-    const n = 8; // even: the last bunch of one patch and the first of the next stand on opposite sides
+    const n = 15; // a multiple of three: the lines run on from one patch into the next
     return { parts: Array.from({ length: n }, (_, i) => {
-      const x = (i % 2 ? 0.085 : -0.085) + (r() - 0.5) * 0.05;
+      const x = ((i % 3) - 1) * 0.14 + (r() - 0.5) * 0.06;
       const z = -PATCH / 2 + ((i + 0.5) * PATCH) / n;
-      const h = 0.52 + r() * 0.2;
-      const a = r() * 6;
+      const h = 0.56 + r() * 0.2;
+      const long = 0.32 + r() * 0.08;
+      const lean = 0.12 + r() * 0.3;
+      // The outer lines lean in over the furrow, so no ear reaches the scarecrow or the fence.
+      const turn = r() * 6;
+      const ry = i % 3 !== 1 && Math.cos(turn) * x < 0 ? turn + Math.PI : turn;
+      // The ear grows from the stalk's tip and leans over, its lower point just round the tip.
+      const up = (long / 2 - 0.03) * Math.cos(lean);
+      const off = -(long / 2 - 0.03) * Math.sin(lean);
       return [
-        swaying({ ...cyl(x, 0.05, z, 0.055, h, STALK, 3, 1.45), ry: a, open: true }, h, 0.06),
-        swaying({ ...cone(x, 0.05 + h - 0.02, z, 0.105, 0.36 + r() * 0.08, i % 3 ? EAR : 0xe2e2e2, 4, a), open: true }, h, 0.06),
+        blowing({ ...cone(x, 0.05, z, 0.02, h, STALK, 3, ry), open: true }, 0.05 + h / 2, h),
+        blowing(centred({ s: 'cone', x: x + off * Math.cos(ry), z: z - off * Math.sin(ry), w: 0.074, h: long, d: 0.074, c: i % 3 ? EAR : 0xe2e2e2, n: 3, t: 0.34, rz: lean, ry }, 0.05 + h + up), 0.05 + h + up, h),
       ];
     }).flat() };
   })(),

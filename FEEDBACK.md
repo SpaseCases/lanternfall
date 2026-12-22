@@ -59,3 +59,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-21 | Owner | "Also have the chimneys make smoke"; "it doesn't need to be more visible with the smoke except maybe in winter" | The keep's right chimney had none; smoke was the same all year | Buildings pass, round 3 (`WINTER_SMOKE` in `moving.ts`) |
 | 2026-12-21 | Owner | "Give crop growing animations as well" | The field drew one crop model scaled by its food | Buildings pass, round 3 (`crops.ts`); fields as a system stay in 9b |
 | 2026-12-21 | Owner | "Is there a church and tavern building?"; "Draw them now" | Planned in 9c, no models | Buildings pass, round 3 (`civic.ts`, models only) |
+| 2026-12-22 | Owner | "Keep it, fix those two" (the front rock standing on its point; the tall grain looking like pencils) | The broken rock had no foot; the grain was thick stalks with cone tips | Buildings pass, round 3 (`brokenStone` in `props.ts`, `cropGrain` in `crops.ts`) |

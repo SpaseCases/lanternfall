@@ -101,7 +101,11 @@ export function stonePile(): Part[] {
     if (h > 0.55) p.push(slice(s, h * 0.45 + 0.03, h * 0.45 + 0.13, 0.022, shade(tone, 1.05)));
   }
   // Boulders and chips split off it, no two the same shape, sunk a little (owner, round 3: the even ones read as dice).
-  for (const [i, [x, z, s, k]] of ([[-0.6, -0.42, 0.52, 0.74], [0.62, -0.38, 0.46, 0.9], [-0.4, 0.6, 0.44, 0.66], [0.52, 0.5, 0.6, 0.7]] as const).entries()) p.push({ ...lump(r, x, z, s, s * (0.5 + 0.1 * (i % 3)), s * k, shade(pale, 0.88 + r() * 0.16)), jag: 3 + i });
+  for (const [i, [x, z, s, k]] of ([[-0.6, -0.42, 0.52, 0.74], [0.62, -0.38, 0.46, 0.9], [-0.4, 0.6, 0.44, 0.66], [0.52, 0.5, 0.62, 0.86]] as const).entries()) {
+    // Barely tipped, so the broad foot stays under the grass all round.
+    const q = lump(r, x, z, s, s * (0.46 + 0.1 * (i % 3)), s * k, shade(pale, 0.88 + r() * 0.16));
+    p.push({ ...q, rx: q.rx! * 0.35, rz: q.rz! * 0.35, jag: 3 + i });
+  }
   p.push(...scree(r, 5, 0.72, 0.84, pale).map((q, i) => ({ ...q, jag: 11 + i })));
   return p;
 }

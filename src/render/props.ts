@@ -19,7 +19,7 @@ export interface Part {
   d: number;
   c: number;
   n?: number;
-  /** cyl: top radius as a fraction of the bottom one (tapered towers, trunks). */
+  /** cyl: top radius as a fraction of the bottom one (tapered towers, trunks). cone: pointed at both ends, widest at this share of its height (an ear of grain). */
   t?: number;
   rx?: number;
   ry?: number;
@@ -64,18 +64,21 @@ const tmpC = new THREE.Color();
 
 /**
  * A broken stone filling w × h × d: the hull of a few points thrown unevenly round a lump, so no
- * two faces match (an `ico` is a die). Convex like every part. 11 points: 18 triangles or fewer.
+ * two faces match (an `ico` is a die). It sits on a broad foot: a ring of corners at the bottom,
+ * another round its middle, a smaller broken top. Convex like every part. 11 points: 18 triangles or fewer.
  */
 function brokenStone(seed: number, w: number, h: number, d: number): THREE.BufferGeometry {
   let a = (seed * 7919 + 17) >>> 0;
   const r = (): number => ((a = (Math.imul(a ^ (a >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296);
   const pts: THREE.Vector3[] = [];
-  for (let i = 0; i < 11; i++) {
-    // Spread by the golden angle from bottom to top, then knocked about; squared off a little, as split rock is.
-    const y = Math.min(1, Math.max(-1, 0.94 - (1.88 * i) / 10 + (r() - 0.5) * 0.44));
-    const t = i * 2.4 + (r() - 0.5) * 1.1;
-    const k = Math.sqrt(1 - y * y * (y > 0 ? 0.75 : 0.35)) * (0.72 + 0.28 * r()); // broad below, so it sits
-    pts.push(new THREE.Vector3(Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.7 * k, y * (0.75 + 0.25 * r()), Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.7 * k));
+  // Corners in the ring, its height and how much that varies, how far out they stand.
+  for (const [n, y, dy, k0, k1] of [[5, -1, 0.1, 0.92, 1], [3, -0.05, 0.5, 0.62, 0.78], [3, 0.8, 0.45, 0.25, 0.55]] as const) {
+    const turn = r() * 6;
+    for (let i = 0; i < n; i++) {
+      const t = turn + ((i + (r() - 0.5) * 0.6) / n) * Math.PI * 2;
+      const k = k0 + (k1 - k0) * r();
+      pts.push(new THREE.Vector3(Math.cos(t) * k, y + dy * (r() - 0.3), Math.sin(t) * k));
+    }
   }
   const b = new THREE.Box3().setFromPoints(pts);
   const size = b.getSize(new THREE.Vector3());
@@ -94,11 +97,24 @@ function brokenStone(seed: number, w: number, h: number, d: number): THREE.Buffe
   return g;
 }
 
+/** Two cones base to base, `at` of the way up. */
+function spindle(r: number, h: number, n: number, at: number): THREE.BufferGeometry {
+  const ring = Array.from({ length: n }, (_, i) => [Math.sin((i / n) * Math.PI * 2) * r, (at - 0.5) * h, Math.cos((i / n) * Math.PI * 2) * r]);
+  const pos = ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % n]!;
+    return [...a, ...b, 0, h / 2, 0, ...b, ...a, 0, -h / 2, 0];
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
 function partGeometry(p: Part, extra = false): THREE.BufferGeometry {
   let g: THREE.BufferGeometry;
   const cuts = p.mv?.cuts ?? 1;
   if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d, p.mv?.ax === 'x' ? cuts : 1, p.mv?.ax === 'y' ? cuts : 1);
   else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8, 1, p.open);
+  else if (p.s === 'cone' && p.t !== undefined) g = spindle(p.w / 2, p.h, p.n ?? 8, p.t);
   else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8, 1, p.open);
   else if (p.s === 'ico' && p.jag !== undefined) g = brokenStone(p.jag, p.w, p.h, p.d);
   else if (p.s === 'ico') g = new THREE.IcosahedronGeometry(0.5, p.n ?? 0).scale(p.w, p.h, p.d);
@@ -191,7 +207,8 @@ function inside(p: Part, x: number, y: number, z: number): boolean {
   if (p.s === 'ico') return (dx / (p.w / 2)) ** 2 + ((dy - p.h / 2) / (p.h / 2)) ** 2 + (dz / (p.d / 2)) ** 2 <= 1;
   if (p.s === 'cyl') return dx * dx + dz * dz <= ((p.w / 2) * (1 - (1 - (p.t ?? 1)) * (dy / p.h))) ** 2;
   if (p.s === 'cone') {
-    const r = (p.w / 2) * (1 - dy / p.h);
+    const v = dy / p.h;
+    const r = (p.w / 2) * (p.t !== undefined && v < p.t ? v / p.t : (1 - v) / (1 - (p.t ?? 0)));
     return dx * dx + dz * dz <= r * r;
   }
   return Math.abs(dx) <= p.w / 2 && Math.abs(dz) <= (p.d / 2) * (1 - dy / p.h);
