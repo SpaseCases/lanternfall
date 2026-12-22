@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
 import { actRate, panics, villagerGait } from '../src/render/villagerActs.ts';
-import { createLife } from '../src/render/villagerLife.ts';
+import { createLife, yardAt } from '../src/render/villagerLife.ts';
 import { hearthFlame, hearthParts, rollOn, type Rolling } from '../src/render/haulModels.ts';
 import { hash2 } from '../src/sim/rng.ts';
 import { personOf } from '../src/render/villagerLooks.ts';
@@ -136,7 +136,8 @@ function people(t: number): Soup[] {
     const fr = Math.floor((((((t - b.start) * b.rate) / c.seconds) % 1) + 1) % 1 * c.count);
     const p = oldPerson(who.body + far, [[1, 1, 1], ...who.tints.map(lin)] as V3[], c.start + fr, units);
     const load = loadFor(VILLAGER_CLIPS[b.clip]!, a.goods, b.cart?.roll ?? 0);
-    list.push(place(load ? join([p, load]) : p, [a.x, 0, a.z], b.yaw, who.size));
+    const yard = yardAt(state, a.x, a.z);
+    list.push(place(load ? join([p, load]) : p, [a.x, yard ? yard.floor * yard.on : 0, a.z], b.yaw, who.size));
   }
   return list;
 }

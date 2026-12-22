@@ -16,7 +16,7 @@ import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData
 import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
-import { createLife, type Life } from './villagerLife.ts';
+import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
@@ -310,7 +310,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const x = b.x;
         const z = b.z;
         // Round 2: feet on the land. 7j: up top, on the floor (over the building's footing).
-        const bob = feetAt(state, u, x, z);
+        let bob = feetAt(state, u, x, z);
+        const yard = own ? yardAt(state, x, z) : null;
+        if (yard) bob += Math.max(0, footingSpan(yard.x, yard.z, yard.size)[0] + yard.floor - bob) * yard.on;
         const speed = Math.hypot(b.vx, b.vz);
         const moving = b.clip === CLIP.walk || b.clip === CLIP.run;
         /** Where it wants to face; NaN keeps the last facing. */

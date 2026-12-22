@@ -28,6 +28,20 @@ const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
 const TOO_CLOSE = 28;
 /** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
 export const SMITH = [0.35, 0.47] as const;
+/** Yards people work inside, and how thick their beaten floor is (m). */
+const YARDS: Partial<Record<Building['kind'], number>> = { farm: 0.05, smithy: 0.04, smelter: 0.04 };
+/**
+ * Whether (x, z) is inside a finished yard: its corner and size (m), its floor's thickness, and how
+ * far onto that floor (0 at the edge, 1 from 0.25 m in). A building stands level on its footing, so
+ * on a slope its floor is above the grass and so are the feet on it.
+ */
+export function yardAt(s: SimState, x: number, z: number): { x: number; z: number; size: number; floor: number; on: number } | null {
+  const id = s.grid[tileAt(x, z)];
+  const b = id ? s.buildings.find((o) => o.id === id) : undefined, floor = b && b.work <= 0 ? YARDS[b.kind] : undefined;
+  if (!b || floor === undefined) return null;
+  const c = buildingCentre(b), size = BUILDINGS[b.kind].size * TILE;
+  return { x: c.x - size / 2, z: c.z - size / 2, size, floor, on: Math.min(1, Math.max(0, (size / 2 - Math.max(Math.abs(x - c.x), Math.abs(z - c.z))) / 0.25)) };
+}
 /** Room (m) someone at rest keeps from the next one. */
 const ELBOW = 1.15;
 /** Villagers this near (m) the hearth go to it when idle. */
@@ -328,9 +342,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     };
     if (o.kind === 'job') {
       if (b.kind === 'farm') {
+        // Tall grain is cut from the strip before it, not from in it.
+        if (seasonOf(s.tick) === 'autumn') return inside([0, 3.4], [[0, LANE], [REAP[k % REAP.length]!, LANE]], Math.PI, () => 'reap');
         const [x, z] = PLOTS[(k + b.id * 2) % PLOTS.length]!;
-        const reaping = seasonOf(s.tick) === 'autumn';
-        return inside([0, 3.4], [[0, 2.45], [x, 2.35], [x, z]], Math.PI, (t) => (reaping ? 'reap' : (t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
+        return inside([0, 3.4], [[0, LANE], [x, LANE], [x, z]], Math.PI, (t) => ((t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
       }
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
       if (b.kind === 'smelter') return inside([-1.07, 2.5], [[-1.07, 1.6]], Math.PI / 2, () => 'dig');
@@ -697,5 +712,9 @@ const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build:
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** How far apart two people stand to talk. */
 const CHAT = 0.95;
-/** Where people work a field, in the farm's own space (its gate at +z, the shed at the back right). */
-const PLOTS: readonly V2[] = [[-2, 0.2], [1.3, 1.1], [-2.1, 2.35], [0.2, -0.4], [0.35, 2.35], [-0.9, 0.9]];
+/** The bare strip inside a farm's front fence, in the farm's own space (its gate at +z, the shed at the back right). */
+const LANE = 2.45;
+/** Where people work a field: between two rows of the crop (they run along z, 0.6 m apart, one at 0). */
+const PLOTS: readonly V2[] = [[-2.1, 0.2], [0.9, 1.1], [-1.5, 1.6], [0.3, -0.2], [-0.3, 1.5], [-0.9, 0.6]];
+/** Where they stand in the strip to reap. */
+const REAP: readonly number[] = [-1.9, 0.6, -0.65];
