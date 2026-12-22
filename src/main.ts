@@ -26,6 +26,7 @@ import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
+import { ROOF } from './sim/stairTower.ts';
 import { createState } from './sim/state.ts';
 import { useValley } from './sim/land.ts';
 import { updateVeil } from './render/veil.ts';
@@ -44,6 +45,7 @@ import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
 import { raidBands } from './game/raidBands.ts';
 import { FirstPerson } from './game/firstPerson.ts';
+import { EYE_NEAR, EYE_NEAR_INSIDE } from './render/wallWalk.ts';
 import { createViewModel } from './render/general/viewModel.ts';
 import { createBlood } from './render/general/blood.ts';
 import { mountGeneralHud } from './ui/generalHud.ts';
@@ -330,7 +332,7 @@ startLoop(
     } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();
-      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0);
+      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0, gu.tw >= 0 && gu.h < ROOF ? EYE_NEAR_INSIDE : EYE_NEAR);
       else world.setView(v.tx, v.tz, v.dist);
     }
     lastFrame = now;
@@ -479,6 +481,8 @@ window.__lanternfall = {
   firstPerson: (on: boolean) => (on ? enterFirstPerson() : leaveFirstPerson(true), fp.active),
   /** M4: the first-person look (radians) without the mouse, for checks and shots. */
   look: (yaw: number, pitch = 0) => ((fp.yaw = yaw), (fp.pitch = pitch)),
+  /** 7m: where the camera is, for frame-by-frame checks of his walk. */
+  eye: () => world.camera.position.toArray(),
   /** M4: override the general's input fields each tick (click, hold, block, mx...), or null. */
   fpInput: (i: Partial<GeneralInput> | null) => (fp.dev = i),
   /** Render-only: draw the general from outside even in first person (model checks). */

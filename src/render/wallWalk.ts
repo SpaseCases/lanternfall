@@ -161,3 +161,10 @@ export function floorAt(u: Unit, x: number, z: number, ground: number): number |
   return q ? q.y + WALK.deck.wall : null;
 }
 
+/**
+ * 7m: the near plane in first person. Its corners are up to twice as far off as its middle, and what's
+ * nearer than that is cut open. On the ground and along a wall the general keeps 0.22 m off the stone;
+ * inside a stair tower, under the upper steps, only 0.055 m. `test/wallWalk.test.ts` measures both.
+ */
+export const EYE_NEAR = 0.11;
+export const EYE_NEAR_INSIDE = 0.025;

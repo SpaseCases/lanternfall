@@ -5,20 +5,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GRID, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { GENERAL, GRID, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { buildingAt, keepOf, lineTiles } from '../src/sim/grid.ts';
 import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
-import { route, type Port } from '../src/sim/stairTower.ts';
+import { ROOF, route, type Port } from '../src/sim/stairTower.ts';
 import { planAt, planSlot, SLOT_TILE, toWorld } from '../src/sim/stairs.ts';
 import { onWall } from '../src/sim/walks.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
+import { CLANS, DEFAULT_CLAN, wearClan } from '../src/render/city/clanWalls.ts';
 import { steerGeneral } from '../src/render/motion.ts';
 import { createTownView } from '../src/render/townView.ts';
 import { feetAt } from '../src/render/unitView.ts';
-import { drawnAt, onWalk, SIDE_IN, SIDE_OUT } from '../src/render/wallWalk.ts';
+import { drawnAt, EYE_NEAR, EYE_NEAR_INSIDE, onWalk, SIDE_IN, SIDE_OUT } from '../src/render/wallWalk.ts';
 import { menOf, squadOut } from '../tools/squad-check.ts';
 
 const mid = (t: number): number => (t + 0.5) * TILE;
@@ -149,3 +150,85 @@ test('men sent up onto a curved wall are drawn on its walk, all the way there an
   assert.ok(men.filter((u) => u.up && onWall(s, u)).length >= 6, `${men.filter((u) => u.up).length} of 8 up`);
   assert.ok(SIDE_IN + SIDE_OUT > 0.2 && b.hp > 0);
 });
+
+/** Every triangle drawn within `r` metres of (x, z), with its box. */
+function drawnNear(s: SimState, x: number, z: number, r: number): { t: THREE.Triangle; box: THREE.Box3 }[] {
+  const scene = new THREE.Scene();
+  createTownView(scene).update(s, 1);
+  const out: { t: THREE.Triangle; box: THREE.Box3 }[] = [];
+  const m = new THREE.Matrix4();
+  scene.traverse((o) => {
+    const im = o as THREE.InstancedMesh;
+    const pos = im.geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!im.isInstancedMesh || !pos) return;
+    const idx = im.geometry.index;
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, m);
+      if (Math.hypot(m.elements[12]! - x, m.elements[14]! - z) > r) continue;
+      for (let j = 0; j < (idx ?? pos).count; j += 3) {
+        const v = [0, 1, 2].map((q) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(j + q) : j + q).applyMatrix4(m));
+        out.push({ t: new THREE.Triangle(v[0], v[1], v[2]), box: new THREE.Box3().setFromPoints(v) });
+      }
+    }
+  });
+  return out;
+}
+
+for (const clan of ['frontier', 'bastion', 'merchant'] as const) {
+  test(`his eyes never cut into the ${clan} clan's stone: up the tower, along the wall, on the roof, pushed up against anything`, () => {
+    assert.ok(clan in CLANS);
+    wearClan(clan);
+    try {
+      const { s, b } = town([[-8, -10], [8, -10]], (t) => t[8]!);
+      const plan = planAt(s, b.x, b.y, b.turn);
+      const drawn = drawnNear(s, (b.x + 1) * TILE, (b.y + 1) * TILE, 14);
+      assert.ok(drawn.length > 5000);
+      step(s, [{ t: 'general', on: true }]);
+      const g = s.units.find((u) => u.kind === 'general')!;
+      const [dx, dy] = SLOT_TILE[plan.door]!;
+      [g.x, g.z] = [mid(b.x + dx), mid(b.y + dy)];
+      const q = new THREE.Vector3();
+      const eye = new THREE.Vector3();
+      const push = (mx: number, mz: number): void => step(s, [{ t: 'gen', input: steerGeneral(none, s, g, press(mx, mz)) }]);
+      /** A near plane's corner on a wide screen (21:9) at 72° is 2.1 times as far off as its middle. */
+      const clear = (what: string): void => {
+        eye.set(g.x, feetAt(s, g, g.x, g.z) + GENERAL.eye, g.z);
+        const inside = g.tw >= 0 && g.h < ROOF;
+        const need = (inside ? EYE_NEAR_INSIDE : EYE_NEAR) * (inside ? 2.1 : 1.95);
+        for (const { t, box } of drawn) {
+          if (box.distanceToPoint(eye) >= need) continue;
+          t.closestPointToPoint(eye, q);
+          assert.ok(q.distanceTo(eye) >= need, `${what}: ${q.distanceTo(eye).toFixed(3)} m from the stone, the near plane needs ${need.toFixed(3)} (h ${g.h.toFixed(2)}, tw ${g.tw}, up ${g.up})`);
+        }
+      };
+      const go = (points: [number, number][], what: string): void => {
+        for (const [px, pz] of points) {
+          for (let t = 0; t < 300 && Math.hypot(px - g.x, pz - g.z) > 0.12; t++) {
+            const d = Math.hypot(px - g.x, pz - g.z);
+            const k = Math.min(1, d / 0.12);
+            push(((px - g.x) / d) * k, ((pz - g.z) / d) * k);
+            if (t % 2 === 0) clear(what);
+            if (t % 12 !== 6) continue;
+            // Shoved eight ways up against whatever is there, then back.
+            const was = { ...g };
+            for (let a = 0; a < 8; a++) {
+              for (let i = 0; i < 9; i++) push(Math.cos((a * Math.PI) / 4), Math.sin((a * Math.PI) / 4));
+              clear(`${what}, pushed`);
+              Object.assign(g, was);
+            }
+          }
+        }
+      };
+      const way = (from: Port, to: Port): [number, number][] => route(from, to).map(([x, z]) => toWorld(b, plan.turn, x, z));
+      const west = plan.walks.find((j) => j.tile % GRID < b.x)!;
+      const out: Port = { at: 'walk', slot: planSlot(west.slot, plan.turn) };
+      const row = mid(Math.floor(west.tile / GRID));
+      go(way({ at: 'door', slot: planSlot(plan.door, plan.turn) }, out), 'in and up');
+      go([[mid(b.x - 1), row], [mid(b.x - 4), row]], 'along the wall');
+      go([[mid(b.x - 1), row], ...way(out, { at: 'roof', x: -1.15, z: 1.15 })], 'to the roof');
+      assert.ok(Math.abs(g.h - ROOF) < 0.01, 'he got to the roof');
+    } finally {
+      wearClan(DEFAULT_CLAN);
+    }
+  });
+}

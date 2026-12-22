@@ -60,7 +60,8 @@ export interface World {
    * 6d: where the view is: the overhead camera's look-at point and distance (dist 0 in first
    * person). Near and far planes, haze, the sky dome, the sun's shadow box and tree detail follow it.
    */
-  setView(x: number, z: number, dist: number): void;
+  /** `eyeNear`: the near plane in first person (dist 0). */
+  setView(x: number, z: number, dist: number, eyeNear?: number): void;
   /** 7c: the build grid shows only round this point (the ghost), fading out; null hides it. */
   setGridFocus(p: [number, number] | null): void;
 }
@@ -335,10 +336,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (p) gridFocus.value.set(p[0], p[1]);
       else gridFocus.value.set(-1e5, -1e5);
     },
-    setView(x, z, dist) {
+    setView(x, z, dist, eyeNear = 0.3) {
 
       // Depth precision: the near plane moves out as the camera does (0.3 m close in, 8 m at the whole valley).
-      const near = dist > 0 ? Math.min(8, Math.max(0.3, dist * 0.012)) : 0.3;
+      const near = dist > 0 ? Math.min(8, Math.max(0.3, dist * 0.012)) : eyeNear;
       const far = 1300 + dist * 1.6;
       if (near !== camera.near || far !== camera.far) {
         camera.near = near;
