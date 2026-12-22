@@ -191,9 +191,26 @@ for (const clan of ['frontier', 'bastion', 'merchant'] as const) {
       const eye = new THREE.Vector3();
       const push = (mx: number, mz: number): void => step(s, [{ t: 'gen', input: steerGeneral(none, s, g, press(mx, mz)) }]);
       /** A near plane's corner on a wide screen (21:9) at 72° is 2.1 times as far off as its middle. */
+      const ray = new THREE.Ray();
+      const hit = new THREE.Vector3();
+      let last = eye.clone();
       const clear = (what: string): void => {
         eye.set(g.x, feetAt(s, g, g.x, g.z) + GENERAL.eye, g.z);
         const inside = g.tw >= 0 && g.h < ROOF;
+        // Nothing drawn crosses where his body goes (a band over a doorway, a lantern): knee to brow, every 3 cm of the way.
+        const n = Math.max(1, Math.ceil(last.distanceTo(eye) / 0.03));
+        if (last.distanceTo(eye) < 0.5) {
+          for (let i = 1; i <= n; i++) {
+            ray.origin.lerpVectors(last, eye, i / n).y += 0.04;
+            ray.direction.set(0, -1, 0);
+            for (const { t, box } of drawn) {
+              if (box.min.x > ray.origin.x || box.max.x < ray.origin.x || box.min.z > ray.origin.z || box.max.z < ray.origin.z) continue;
+              const at = ray.intersectTriangle(t.a, t.b, t.c, false, hit);
+              assert.ok(!at || ray.origin.y - hit.y > 1.3, `${what}: he walks through something ${(GENERAL.eye + 0.04 - (ray.origin.y - hit.y)).toFixed(2)} m over his feet (h ${g.h.toFixed(2)}, tw ${g.tw}, up ${g.up})`);
+            }
+          }
+        }
+        last = eye.clone();
         const need = (inside ? EYE_NEAR_INSIDE : EYE_NEAR) * (inside ? 2.1 : 1.95);
         for (const { t, box } of drawn) {
           if (box.distanceToPoint(eye) >= need) continue;

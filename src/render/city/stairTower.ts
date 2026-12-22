@@ -33,6 +33,8 @@ export const STAIR_MODELS = ['stairCore', 'stairSideA', 'stairSideB', 'stairDoor
 export type StairModel = (typeof STAIR_MODELS)[number];
 
 const SKIRT = 0.6;
+/** The inside is limewashed: it gets no sun. */
+const LIMED = 0xe6dcc6;
 const WALL = OUT - IN;
 const MID = (OUT + IN) / 2;
 const MIDW = (IN + EDGE) / 2;
@@ -111,9 +113,9 @@ function core(k: StairLook): Model {
   p.push(...k.corners(k.plinth[k.plinth.length - 1]![0] + 0.02, ROOF - 0.75));
   for (let s = 0; s < 4; s++) p.push(...at(k.parapet(s), 0, 0, (s * Math.PI) / 2));
   p.push(cyl(-1.35, ROOF, 1.35, 0.045, 2.9, C.IRON, 5), ...flag(-1.31, ROOF + 2.2, 1.35, 1.05, 0.62));
-  // A lantern under each floor.
-  const lights: [number, number, number][] = [[0.35, 1.62, 0.95], [0.35, 4.0, 0.95]];
-  for (const [x, y, z] of lights) p.push(box(x, y + 0.11, z, 0.025, (y > 3 ? ROOF : FLOOR) - 0.2 - y - 0.11, 0.025, C.IRON), box(x, y - 0.11, z, 0.17, 0.22, 0.17, C.LAMP), box(x, y + 0.11, z, 0.21, 0.04, 0.21, C.IRON), box(x, y - 0.14, z, 0.21, 0.03, 0.21, C.IRON));
+  // A lantern on each floor, on the wall between two openings: nobody walks into it.
+  const lights: [number, number, number][] = [[0, 1.66, IN - 0.14], [0, 4.0, IN - 0.14]];
+  for (const [x, y, z] of lights) p.push(box(x, y + 0.13, z + 0.06, 0.03, 0.03, 0.2, C.IRON), box(x, y - 0.11, z, 0.17, 0.22, 0.17, C.LAMP), box(x, y + 0.11, z, 0.21, 0.04, 0.21, C.IRON), box(x, y - 0.14, z, 0.21, 0.03, 0.21, C.IRON));
   return { parts: p, lights };
 }
 
@@ -147,10 +149,20 @@ function panel(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number): Part
   const slits: number[] = kind === 'side' ? [1.25, 3.35] : kind === 'door' ? [3.35] : [];
   for (const s of slits) holes.push(loopHole(1, s, 0.8, true)), p.push(...loop(1, s, OUT, 0.8, k.trim, true));
   p.push(...k.face(seed, 0.02, OUT - 0.47, y + 0.02, ROOF - 0.75, OUT, holes));
-  // Inside: the same stone, laid barer, with the slits' light.
+  // Inside: limewash, a stone showing through here and there, with the slits' light.
+  const lining = (x0: number, x1: number, h0: number, h1: number): void => void p.push(box((x0 + x1) / 2, h0, IN - 0.004, x1 - x0, h1 - h0, 0.012, LIMED));
+  const top = ROOF - 0.21;
+  if (kind === 'side') lining(0, IN, 0.01, top);
+  else {
+    if (lo > 0) lining(0, IN, 0.01, lo - 0.01);
+    // (A finger's breadth back from the opening, so its edge isn't in the jamb's own face.)
+    lining(0, a - 0.012, lo + 0.01, hi + 0.012);
+    lining(b + 0.012, IN, lo + 0.01, hi + 0.012);
+    lining(0, IN, hi + 0.012, top);
+  }
   const within: Hole[] = kind === 'side' ? [] : [[a - 0.12, b + 0.12, lo - 0.1, hi + 0.1]];
   for (const s of slits) within.push([0.8, 1.2, s - 0.1, s + 0.9]);
-  p.push(...at(k.face(seed + 7, -IN + 0.05, -0.02, 0.06, ROOF - 0.25, -IN, within.map(([x0, x1, h0, h1]): Hole => [-x1, -x0, h0, h1])).filter((_, i) => i % 3 === 0), 0, 0, Math.PI));
+  p.push(...at(k.face(seed + 7, -IN + 0.05, -0.02, 0.06, ROOF - 0.25, -IN, within.map(([x0, x1, h0, h1]): Hole => [-x1, -x0, h0, h1])).filter((_, i) => i % 5 === 0), 0, 0, Math.PI));
   for (const s of slits) p.push(box(1, s, IN - 0.012, 0.12, 0.8, 0.03, 0xb9c4c8), box(1, s - 0.09, IN - 0.03, 0.4, 0.07, 0.1, k.trim));
   if (kind === 'side') return p;
   // Dressed stones round the opening, a deep lintel over it.

@@ -91,7 +91,8 @@ const FORT_STAIR: StairLook = {
   corners: (y0, y1) => quoins(4, 4, y0, y1, C.STONE_L, 0.44),
   parapet: () => {
     const [W, D, O] = [4.68, STAIR_ROOF, 0.34];
-    const q: Part[] = [box(0, 3.1, 2.03, 3.1, 0.1, 0.1, C.STONE_L)];
+    // The band runs over the doorways, not across them.
+    const q: Part[] = [box(0, 4.55, 2.03, 3.1, 0.1, 0.1, C.STONE_L)];
     for (let i = 0; i < 10; i++) {
       const x = -W / 2 + 0.22 + (i * (W - 0.44)) / 9;
       q.push(box(x, D - 0.7, 2.1, 0.2, 0.3, 0.24, C.STONE), box(x, D - 0.42, 2 + O / 2, 0.2, 0.36, O, C.STONE));

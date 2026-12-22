@@ -324,7 +324,9 @@ startLoop(
     const dt = Math.min(0.1, frameTime);
     // The general fell (or the town did) while we were in his eyes: back overhead.
     const gu = generalUnit(state);
-    if (fp.active && (!gu || state.outcome !== 'playing')) leaveFirstPerson(false);
+    // (Just called out, he's only there from the next tick on: wait for it, or F does nothing on a fast screen.)
+    const coming = pending.some((c) => c.t === 'general' && c.on);
+    if (fp.active && ((!gu && !coming) || state.outcome !== 'playing')) leaveFirstPerson(false);
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
