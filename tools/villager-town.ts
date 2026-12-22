@@ -1,7 +1,9 @@
 // The new villagers in a real town, no browser: a bot-grown town runs on the real sim and its
 // villagers are drawn doing what they do (flat ground, a few trees; not the game's renderer).
 //   node tools/villager-town.ts [outDir] [--seed=1] [--days=9] [--hour=10] [--frames=1] [--fps=15] [--at=x,z] [--dist=40]
-//     [--yaw=0.5] [--pitch=0.6] [--fov=35] [--size=1280x720] [--name=town] [--part=0/1] [--raid] [--list] [--pixel] [--light=11]
+//     [--yaw=0.5] [--pitch=0.6] [--fov=35] [--size=1280x720] [--name=town] [--part=0/1] [--list] [--pixel] [--light=11: the light's hour]
+//     [--units=dir] [--settle=40: seconds run before the first frame] [--track=1: print who does what and where]
+//     [--raid] [--size-of-raid=12] [--after=3: seconds from the raid's start to the first frame]
 // Frames go to <name>-000.png …; --part=i/n draws every n-th, so several can run side by side.
 import fs from 'node:fs';
 import os from 'node:os';

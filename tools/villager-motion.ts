@@ -7,7 +7,7 @@ import path from 'node:path';
 import { hex, type V3 } from './people/mesh.ts';
 import { VILLAGERS } from './people/cast.ts';
 import { ground, join, oldPerson, place, render } from './people/soft.ts';
-import { loadFor } from './people/things.ts';
+import { loadFor, soup } from './people/things.ts';
 import { dye } from './people/villager.ts';
 import { writePng } from './png.ts';
 
@@ -36,7 +36,8 @@ if (opt('line', '')) {
       const c = head(`villager-${name}`).clips.find((x) => x.name === clip)! as unknown as { start: number; count: number; seconds: number; speed?: number };
       const rate = c.speed ? v0 / c.speed : 1, turn = (t * rate) / c.seconds + i * 0.31;
       const p = oldPerson(`villager-${name}`, [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)], c.start + Math.floor((turn % 1) * c.count), units);
-      const load = loadFor(clip);
+      // A tree to fell stands where the game has it, a reach away.
+      const load = clip === 'chop' ? soup([{ s: 'cyl', x: 0, y: 0, z: 1.15, w: 0.36, h: 7, d: 0.36, c: 0x5b4030, n: 7, t: 0.8 }, { s: 'cyl', x: 0, y: 0, z: 1.15, w: 0.5, h: 0.3, d: 0.5, c: 0x4e3628, n: 7, t: 0.75 }]) : loadFor(clip);
       return place(load ? join([p, load]) : p, [dir[0] * go + (i - (who.length - 1) / 2) * gap, 0, dir[2] * go], yaw);
     });
     const at: V3 = [dir[0] * go, mid, dir[2] * go], q = 0.5, X = Math.round(at[0] / q) * q, Z = Math.round(at[2] / q) * q;

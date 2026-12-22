@@ -26,6 +26,8 @@ export const WALK = { ease: 1.55, most: 1.85, from: 15, over: 60 } as const;
 const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
 /** Raiders this near (m) send those cowering outside in. */
 const TOO_CLOSE = 28;
+/** Room (m) someone at rest keeps from the next one. */
+const ELBOW = 1.15;
 /** Villagers this near (m) the hearth go to it when idle. */
 const HEARTH_REACH = 45;
 
@@ -435,6 +437,16 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       }
     }
     f.until = 6 + r2 * 12;
+    // Not on top of anyone who stands, sits or is about to there: a step or two aside.
+    const others = [...folk.values()].filter((v) => v !== f && !v.hidden && Math.abs(v.x - f.x) < 9 && Math.abs(v.z - f.z) < 9 && (v.mode === 'rest' || v.mode === 'work' || v.mode === 'goto' || v.idle > 0.5));
+    const open = (x: number, z: number): boolean => others.every((v) => { const [vx, vz] = v.way[v.way.length - 1] ?? [v.x, v.z]; return Math.hypot(vx - x, vz - z) > ELBOW; }) && slots.every((o) => Math.hypot(o.x - x, o.z - z) > ELBOW);
+    if (open(f.x, f.z)) return;
+    for (let k = 0; k < 40; k++) {
+      const a = r2 * 6.28 + k * 2.4, d = ELBOW + 0.08 * k, x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d;
+      if (!free(s, x, z) || !clear(x, z, 0.3) || !open(x, z)) continue;
+      f.way = route(s, [f.x, f.z], [x, z]);
+      return;
+    }
   };
   /** What someone at rest is doing now. */
   const resting = (f: Folk): VillagerClip | null => {

@@ -23,10 +23,22 @@ Owner: "The villager models could be way better ... Make varieties of villagers,
 ## Rigged (2026-12-21, "Start rigging")
 - 12 bodies (5 men, 6 women, an elder), each near (3,655 to 4,430 triangles) and far (about 900, past 24 to 28 m). Three groups share a frames file each: men, women, elder. Old: four bodies, 2,368 to 3,012 triangles at every distance.
 - Who a villager is comes from their id (`villagerLooks.ts`), so it never changes; colours use the four tint slots, so they cost no draw calls.
-- 12 clips: idle, walk, run, chop, death, interact, carry, carryrun, hold, pull, pullrun, pullstand. A crate is carried in both hands, a cart is pulled by its shafts. They run on roads (over 2.6 m/s).
+- 12 clips: idle, walk, run, chop, death, interact, carry, carryrun, hold, pull, pullrun, pullstand. A crate is carried in both hands, a cart is pulled by its shafts. (They ran on roads; changed in the next round.)
 - `public/units`: 6.5 to 9.8 MB. Raider, soldier and general files are byte for byte the same; nothing under `src/sim/` changed.
 - The cart's load hung 19 cm over its bed; it stands on it now.
 - Checked by numbers (`villager-check.ts`, all pass): a planted walking foot slides 2 mm at most, a running one 13 mm; legs, hands, baskets and staffs stay out of the cloth but for up to 23 mm at a run.
+
+## Work, leisure and fright (2026-12-21)
+Owner: "Give the villagers and units alike new animation for working, leisure, running, hiding, etc.", then "Work on the second working animation animation because they just look like they are bent over doing nothing. Also fix the box and cart models ... Also the villagers are just running everywher, make them walk mostly".
+- **24 clips.** New: hoe, dig, reap, hammer, pick, smith; sit, chat, warm, stretch; flee, cower. Redone: `interact` is kneeling planting with a trowel, a seedling and a bucket; `chop` is two-handed with a felling axe. Each job holds its own tool, on its own bone, hidden otherwise.
+- **They walk** (1.55 m/s, at most 1.85 when behind) and run only from a raid. Drawing only: the sim still moves them at 2.2 m/s and more, so the drawn villager follows the sim one's trail and skips round trips they can't keep up with. **So fewer trips are seen than the town counts.** Output, raids and the state hash are the same.
+- With nothing to do they sit, warm their hands, talk or stretch at a hearth by the main building; in a raid they drop what they hold and run for shelter, and some cower by the keep until raiders are near.
+- **Crate and cart** rebuilt, with the goods they carry (food, wood, stone, metal).
+- **Found on the way:** the grid that pushes people out of trees, props and each other was still sized for M1's 64 tiles, so it did nothing on today's land (`motion.ts`). It works now, raiders and soldiers included.
+- Checked: `villager-check.ts`, 24 clips on 12 bodies, all pass (the smith never cowers in the game, so his cower is left out); no jumps in a town or a raid; same hash with and without the drawing; siege 12/12 and squads 11/11 as before; .15 to .24 ms a tick for 58 to 84 people.
+- `public/units`: 16.2 to about 21 MB.
+- Weak: at a pine the low branches hide the woodcutter's upper body.
+- This covers the villagers' motions of milestone 9i. Left there: buildings that rise in stages, any job added by 9b to 9f.
 
 ## For the PC (nothing here has run in a real browser)
 - `npm test` and `npm run typecheck` with the packages in: 8 test files need `three` and can't load on Duet.
