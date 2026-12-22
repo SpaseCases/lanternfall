@@ -10,7 +10,7 @@ import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { besideRoad, buildRoad, removeRoad } from './roads.ts';
-import { planAt } from './stairs.ts';
+import { laddersAt, planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 import { gateGround, LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
@@ -18,7 +18,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -28,8 +28,8 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
       // 7i: a lamp post gives way to anything but another lamp.
-      if (kind === 'stairtower' && id) {
-        // 7m: it takes the place of the stone wall's segments under it.
+      if ((kind === 'stairtower' || kind === 'enginetower') && id) {
+        // 7m, 7n: it takes the place of the stone wall's segments under it.
         const w = buildingAt(s, x + dx, y + dy);
         if (w?.kind === 'wall') {
           if (w.grade !== 1) return 'onLog';
@@ -46,11 +46,13 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
-  if (kind === 'stairtower') {
+  if (kind === 'stairtower' || kind === 'enginetower') {
     for (let k = 0; k < 4; k++) if (!s.grid[tileIndex(x + (k & 1), y + (k >> 1))] && depositUnder(s, x + (k & 1), y + (k >> 1), 1)) return 'deposit';
     const plan = planAt(s, x, y);
-    if (plan.crowded) return 'crowded';
-    if (plan.door < 0) return 'noDoor';
+    if (kind === 'enginetower') {
+      if (!laddersAt(s, x, y).length) return 'noLadder';
+    } else if (plan.crowded) return 'crowded';
+    else if (plan.door < 0) return 'noDoor';
   } else if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
   const cost = costOf(s, kind, x, y);
   if (s.wood < cost.wood) return 'wood';
@@ -71,9 +73,10 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noOre: 'A mine has to be on or beside an ore seam.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
-  onLog: 'A stair tower goes on a stone wall: turn these logs to stone first.',
+  onLog: 'That tower goes on a stone wall: turn these logs to stone first.',
   crowded: 'Too many walls meet there: the stairs need one corner clear of them.',
   noDoor: 'The tower would have no door: leave open ground on one side.',
+  noLadder: 'Its crew could not get up: leave open ground on one side for a ladder.',
   ...LAND_SAY,
 };
 
@@ -94,8 +97,8 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
       removeBuilding(s, old);
     }
   }
-  if (kind === 'stairtower') {
-    turn = planAt(s, x, y).turn;
+  if (kind === 'stairtower' || kind === 'enginetower') {
+    turn = kind === 'stairtower' ? planAt(s, x, y).turn : 0;
     for (let k = 0; k < 4; k++) {
       const old = buildingAt(s, x + (k & 1), y + (k >> 1));
       if (old?.kind !== 'wall') continue;

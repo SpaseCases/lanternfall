@@ -38,7 +38,7 @@ export interface Building {
   torch: boolean;
   /** 7i (owner: "tower braziers that ... emit a lot of light"): a wall or tower carries a brazier, a big fire that lights far round it; false for everything else. */
   brazier: boolean;
-  /** 7n: the engine on a stone or stair tower, or null. */
+  /** 7n: the engine on an engine tower, or null. */
   engine: Engine | null;
 }
 
@@ -430,7 +430,7 @@ export type Command =
   | { t: 'torch'; x: number; y: number; on: boolean }
   /** 7i: put a brazier on a wall or tower tile (on) or take it off. */
   | { t: 'brazier'; x: number; y: number; on: boolean }
-  /** 7n: put an engine on the tower on tile (x, y), or (null) take it off. */
+  /** 7n: put an engine on the engine tower on tile (x, y), or (null) take it off. */
   | { t: 'engine'; kind: EngineKind | null; x: number; y: number }
   /** M5: villagers to keep free for building and hauling. */
   | { t: 'reserve'; n: number }

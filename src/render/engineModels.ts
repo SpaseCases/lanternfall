@@ -1,7 +1,8 @@
 // 7n: the ballista and the catapult as drawn: their pieces as parts, and where each piece is at any
 // moment of a shot (`enginePieces`, one pure function for the game, the clip check and the pictures).
 // 8a's raiders push the same engines. In an engine's own space it stands on y = 0 at the origin and
-// shoots along +z. What turns with the aim is all of it, bar the ballista's stand.
+// shoots along +z. What turns with the aim is all of it, bar the ballista's stand. The parts are written
+// small and drawn SCALE times that, so an engine fills its tower's roof and still turns inside the parapet.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -18,8 +19,11 @@ const PALE = 0x9a7148;
 /** A bar across, along x, its middle at (x, y, z). */
 const across = (x: number, y: number, z: number, r: number, len: number, c: number, n = 8): Part => rod([x - len / 2, y, z], [x + len / 2, y, z], r, c, n);
 
+export const SCALE = 2.2;
 /** The ballista's pivot height; its coils, its arms and its string. */
-export const PIVOT = ENGINE.ballista.height;
+export const PIVOT = ENGINE.ballista.height / SCALE;
+/** Its stock is hung a little forward on the pivot: the crew pass behind it. */
+const FORE = 0.09;
 const COIL = { x: 0.23, z: 0.4 };
 const ARM = 0.48;
 const REST = (14 * Math.PI) / 180;
@@ -44,13 +48,13 @@ const windlass = (len: number, r: number, out: number, spoke: number): Part[] =>
 export const ENGINE_PARTS = {
   balStand: (): Part[] => [
     box(0, 0, 0, 0.92, 0.1, 0.12, WOOD), box(0, 0, 0, 0.115, 0.085, 0.92, shade(WOOD, 0.88)),
-    cyl(0, 0.06, 0, 0.075, 1.12, WOOD), cyl(0, PIVOT - 0.26, 0, 0.095, 0.1, C.IRON),
-    ...([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([x, z]) => rod([x * 0.4, 0.07, z * 0.4], [x * 0.04, 0.78, z * 0.04], 0.035, DARK, 6)),
+    cyl(0, 0.06, 0, 0.075, PIVOT - 0.26, WOOD), cyl(0, PIVOT - 0.26, 0, 0.095, 0.1, C.IRON),
+    ...([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([x, z]) => rod([x * 0.4, 0.07, z * 0.4], [x * 0.04, PIVOT - 0.3, z * 0.04], 0.035, DARK, 6)),
   ],
   balTop: (): Part[] => [
     // The stock, its groove's two lips, the head that swings on the stand.
     box(0, -0.06, -0.08, 0.13, 0.11, 1.34, WOOD), ...[-1, 1].map((s) => box(s * 0.05, 0.045, 0.02, 0.022, 0.02, 1.0, DARK)),
-    box(0, -0.2, 0, 0.2, 0.145, 0.24, DARK), box(0, -0.11, 0.41, 0.12, 0.06, 0.12, DARK),
+    box(0, -0.2, -FORE, 0.2, 0.145, 0.24, DARK), box(0, -0.11, 0.41, 0.12, 0.06, 0.12, DARK),
     // The spring frame: two plates, two uprights, the twisted ropes between them.
     box(0, -0.17, 0.415, 0.7, 0.07, 0.17, WOOD), box(0, 0.2, 0.415, 0.7, 0.07, 0.17, WOOD),
     ...[-1, 1].flatMap((s) => [
@@ -152,10 +156,16 @@ const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(
 
 /** Every piece of an engine and its place in the engine's own space. `ry`: how the stand was set down against the aim (it doesn't turn). */
 export function enginePieces(l: EngineLook, ry = 0): { piece: EnginePiece; m: THREE.Matrix4 }[] {
+  const out = smallPieces(l, ry);
+  for (const p of out) p.m.premultiply(BIG);
+  return out;
+}
+const BIG = new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE);
+function smallPieces(l: EngineLook, ry: number): { piece: EnginePiece; m: THREE.Matrix4 }[] {
   const out: { piece: EnginePiece; m: THREE.Matrix4 }[] = [];
   if (l.kind === 'ballista') {
     out.push({ piece: 'balStand', m: new THREE.Matrix4().makeRotationY(ry) });
-    const top = move(0, PIVOT, 0).multiply(new THREE.Matrix4().makeRotationX(-Math.atan(l.slope)));
+    const top = move(0, PIVOT, 0).multiply(new THREE.Matrix4().makeRotationX(-Math.atan(l.slope))).multiply(move(0, 0, FORE));
     const put = (piece: EnginePiece, m: THREE.Matrix4): void => void out.push({ piece, m: top.clone().multiply(m) });
     put('balTop', new THREE.Matrix4());
     const a = REST + (DRAWN - REST) * l.draw;
@@ -199,22 +209,22 @@ export function engineGeometry(kind: EngineKind): THREE.BufferGeometry {
 
 /** The room an engine takes at knee to chest height: boxes in its own space [half width, z0, z1]. */
 const FOOTPRINT: Record<EngineKind, readonly (readonly [number, number, number])[]> = {
-  ballista: [[0.24, -0.82, 0.6], [0.74, 0, 0.52], [0.47, -0.47, 0.47]],
-  catapult: [[0.5, -0.72, 0.66]],
+  ballista: [[0.13, -0.66, 0.72], [0.74, 0.1, 0.62], [0.47, -0.47, 0.47]],
+  catapult: [[0.44, -0.66, 0.66]],
 };
 
-/**
- * How near its middle a man of radius `r` standing toward (dx, dz) from it may step without touching it
- * (both in the engine's own space, dz along the aim), no further in than `least` and no further out than he stands.
- */
-export function stepIn(kind: EngineKind, dx: number, dz: number, r: number, least = 0.5): number {
-  const d = Math.hypot(dx, dz) || 1;
-  const [ux, uz] = [dx / d, dz / d];
-  let best = d;
-  for (let k = d; k >= least; k -= 0.02) {
-    const [x, z] = [ux * k, uz * k];
-    if (FOOTPRINT[kind].some(([w, z0, z1]) => Math.hypot(Math.max(0, Math.abs(x) - w), Math.max(0, z0 - z, z - z1)) < r)) break;
-    best = k;
+/** Where one of its crew stands to wind it, beside the end of the windlass on side `s` (in its own space, metres). */
+export const windSpot = (kind: EngineKind, s: number): [number, number] => {
+  const [x, z] = kind === 'ballista' ? [0.25, DRUM.z + FORE] : [0.45, CDRUM.z];
+  return [s * (x * SCALE + 0.3), z * SCALE];
+};
+
+/** Can a man of radius `r` walk straight from a to b (in its own space, metres) without brushing it? */
+export function walkClear(kind: EngineKind, a: readonly [number, number], b: readonly [number, number], r: number): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05));
+  for (let i = 0; i <= n; i++) {
+    const [x, z] = [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n];
+    if (FOOTPRINT[kind].some(([w, z0, z1]) => Math.hypot(Math.max(0, Math.abs(x) - w * SCALE), Math.max(0, z0 * SCALE - z, z - z1 * SCALE)) < r)) return false;
   }
-  return best;
+  return true;
 }

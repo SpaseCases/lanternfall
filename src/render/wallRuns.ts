@@ -577,7 +577,7 @@ export function wallSpots(pieces: WallPiece[], tiles: RunTile[]): Map<number, Wa
  * palisades only, a log watchtower; with any stone beside it, the square stone wall tower
  * (round 4). `ry`: a quarter turn when its walls meet it only on the diagonals, so it faces the run.
  */
-export function towerLook(at: (x: number, y: number) => { kind: string; grade: number; engine?: unknown } | undefined, x: number, y: number): { model: 'towerWall' | 'towerTimber' | 'towerLookout'; ry: number } {
+export function towerLook(at: (x: number, y: number) => { kind: string; grade: number } | undefined, x: number, y: number): { model: 'towerWall' | 'towerTimber' | 'towerLookout'; ry: number } {
   const t = towerKindAt(at, x, y);
   return { model: t.kind === 'lookout' ? 'towerLookout' : t.kind === 'log' ? 'towerTimber' : 'towerWall', ry: t.diagonal ? Math.PI / 4 : 0 };
 }

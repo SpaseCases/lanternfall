@@ -1,6 +1,6 @@
-// 7n: engines on towers. A ballista stands on a stone tower or a stair tower, a catapult on a stair
-// tower's roof only. Two villagers work each one: it's their job, they climb up when raiders come, and
-// nothing is loaded, turned or loosed without both. Each shot is paid for out of the stores as it's
+// 7n: engines on towers. An engine tower is built empty; then a ballista or a catapult goes on it and fills
+// its roof, and can be taken off again for the other. Two villagers work it: it's their job, they climb
+// up by the tower's ladders when raiders come and stand in the roof's corners on the town side, and nothing is loaded, turned or loosed without both. Each shot is paid for out of the stores as it's
 // loaded. A bolt flies straight and goes through a line of men; a stone goes high and hits everyone
 // where it comes down. The engine is part of its tower and lost with it. Pure: no DOM, no clock, no trig.
 
@@ -10,12 +10,12 @@ import { buildingById, nextAt, tileField } from './field.ts';
 import { buildingAt, buildingCentre, findBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
 import { emit } from './state.ts';
-import { ENGINE_ARCHERS, ENGINE_AT, ENGINE_POSTS, ROOF } from './stairTower.ts';
-import { toWorld } from './stairs.ts';
+import { ROOF } from './stairTower.ts';
+import { behindSlot, laddersAt } from './stairs.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Engine, Shot, SimState, Unit, UnitInput } from './types.ts';
 import { towards } from './units.ts';
-import { deckAt, goUp, nodeOf, offGround, onTop, towerKind, walksOf, walkTop, wayUp } from './walks.ts';
+import { deckAt, engineTowerAt, goUp, nodeOf, offGround, onTop, standAt, walkTop, wayUp } from './walks.ts';
 
 export const ENGINE_NAME: Record<EngineKind, string> = { ballista: 'A ballista', catapult: 'A catapult' };
 /** What it throws, as the player reads it. */
@@ -23,28 +23,20 @@ const SHOT_NAME: Record<EngineKind, string> = { ballista: 'wood for bolts', cata
 
 // ---------- putting one up and taking it down ----------
 
-export type EngineProblem = 'none' | 'site' | 'wood' | 'small' | 'taken' | 'brazier' | 'goods';
+export type EngineProblem = 'none' | 'site' | 'taken' | 'goods';
 export const ENGINE_SAY: Record<EngineProblem, string> = {
-  none: 'It goes on a tower.',
+  none: 'It goes on an engine tower: build one of those first.',
   site: "That tower isn't finished yet.",
-  wood: 'Wooden towers are too weak for it: it needs a stone tower.',
-  small: 'A catapult needs the wide roof of a stair tower.',
-  taken: 'That tower already carries an engine.',
-  brazier: 'A brazier stands up there: take it off first.',
+  taken: 'That tower already carries an engine: take it down first.',
   goods: 'Not enough wood, stone or iron.',
 };
 
 /** Why an engine can't go on tile (x, y), or null. The ghost reads this too. */
 export function engineProblem(s: SimState, kind: EngineKind, x: number, y: number): EngineProblem | null {
   const b = buildingAt(s, x, y);
-  if (!b || (b.kind !== 'tower' && b.kind !== 'stairtower')) return 'none';
+  if (!b || b.kind !== 'enginetower') return 'none';
   if (b.work > 0) return 'site';
   if (b.engine) return 'taken';
-  if (b.kind === 'tower') {
-    if (towerKind(s, b.x, b.y) !== 'stone') return 'wood';
-    if (kind === 'catapult') return 'small';
-    if (b.brazier) return 'brazier';
-  }
   const c = ENGINE[kind].cost;
   return s.wood < c.wood || s.stone < c.stone || s.iron < c.iron ? 'goods' : null;
 }
@@ -58,7 +50,6 @@ export function setEngine(s: SimState, kind: EngineKind | null, x: number, y: nu
     b.engine = null;
     b.staff = BUILDINGS[b.kind].workers;
     b.note = '';
-    s.walkRev++;
     return b;
   }
   const problem = engineProblem(s, kind, x, y);
@@ -75,7 +66,6 @@ export function setEngine(s: SimState, kind: EngineKind | null, x: number, y: nu
   const d = Math.sqrt(dx * dx + dz * dz) || 1;
   b.engine = { kind, ax: dx / d, az: dz / d, slope: 0, loaded: false, load: 0, release: 0, shot: -1, target: -1, tx: 0, tz: 0, vx: 0, vz: 0, lx: 0, lz: 0 };
   b.staff = ENGINE.crew;
-  s.walkRev++;
   return b;
 }
 
@@ -91,33 +81,26 @@ export const roomFor = (b: Building): number => (b.engine ? ENGINE.crew : BUILDI
 // ---------- where it stands, and its crew ----------
 
 /** The middle of its frame (metres) and the floor it stands on. */
-export function engineSpot(s: SimState, b: Building): { x: number; z: number; floor: number } {
-  if (b.kind === 'stairtower') {
-    const [x, z] = toWorld(b, planTurn(s, b), ENGINE_AT[0], ENGINE_AT[1]);
-    return { x, z, floor: ROOF };
-  }
-  return { ...buildingCentre(b), floor: WALK.deck.stone };
-}
-const planTurn = (s: SimState, b: Building): number => walksOf(s).nodes.get(tileIndex(b.x, b.y))?.tower?.plan.turn ?? b.turn;
+export const engineSpot = (b: Building): { x: number; z: number; floor: number } => ({ ...buildingCentre(b), floor: ROOF });
 
-/** Where the i-th of its crew stands: on a stair tower at a fixed spot; on a small one behind it, turning with it. */
-export function crewSpot(s: SimState, b: Building, i: number): [number, number] {
-  if (b.kind === 'stairtower') {
-    const [x, z] = ENGINE_POSTS[ENGINE_ARCHERS + i]!;
-    return toWorld(b, planTurn(s, b), x, z);
-  }
-  const e = b.engine!;
-  const c = buildingCentre(b);
-  const side = i ? 1 : -1;
-  return [c.x - e.ax * ENGINE.back - e.az * ENGINE.side * side, c.z - e.az * ENGINE.back + e.ax * ENGINE.side * side];
+/** The corner of the roof (a tile) the i-th of its crew keeps: at the head of a ladder each; with one ladder, the second beside the first. */
+function crewTile(s: SimState, b: Building, i: number): number {
+  const ladders = laddersAt(s, b.x, b.y);
+  const [x, y] = behindSlot(ladders[i] ?? ladders[0] ?? 4);
+  // On along the ladder's own side of the tower.
+  const side = (ladders[0] ?? 4) >> 1;
+  const [dx, dy] = i < ladders.length || !i ? [x, y] : side % 2 ? [x, 1 - y] : [1 - x, y];
+  return tileIndex(b.x + dx, b.y + dy);
 }
+/** Where the i-th of its crew stands. */
+export const crewSpot = (s: SimState, b: Building, i: number): [number, number] => standAt(s, crewTile(s, b, i));
 
 /** How many of its crew stand at their places. */
 export function crewUp(s: SimState, b: Building): number {
   let n = 0;
   for (let i = 0; i < Math.min(b.workers.length, ENGINE.crew); i++) {
     const u = s.units.find((o) => o.id === b.workers[i]);
-    if (!u || u.hp <= 0 || !onTop(u) || nodeOf(s, u) !== tileIndex(b.x, b.y)) continue;
+    if (!u || u.hp <= 0 || !onTop(u) || engineTowerAt(s, nodeOf(s, u)) !== b) continue;
     const [x, z] = crewSpot(s, b, i);
     if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.5 * 0.5) n++;
   }
@@ -128,8 +111,8 @@ export function crewUp(s: SimState, b: Building): number {
 export function crewBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput | null {
   const b = raidOn && u.job >= 0 ? findBuilding(s, u.job) : null;
   const i = b?.engine ? b.workers.indexOf(u.id) : -1;
-  const node = i >= 0 ? tileIndex(b!.x, b!.y) : -1;
-  const [x, z] = i >= 0 ? crewSpot(s, b!, i) : [0, 0];
+  const node = i >= 0 ? crewTile(s, b!, i) : -1;
+  const [x, z] = i >= 0 ? standAt(s, node) : [0, 0];
   const way = i >= 0 && !offGround(u) ? wayUp(s, node, u.x, u.z) : null;
   if (i < 0 || (!offGround(u) && !way)) {
     // No way up, or it's over: whatever comes next, they aren't at it any more.
@@ -228,7 +211,7 @@ export function stepEngines(s: SimState): void {
     const e = b.engine;
     if (!e || b.work > 0) continue;
     const def = ENGINE[e.kind];
-    const spot = engineSpot(s, b);
+    const spot = engineSpot(b);
     const y = spot.floor + def.height;
     // The arm is already swinging: that one goes, crew or not.
     if (e.release > 0 && --e.release === 0) loose(s, b.id, e, spot.x, y, spot.z);

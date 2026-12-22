@@ -177,7 +177,7 @@ const orders = new OrderInput({
     const ty = Math.floor(p[1] / TILE);
     const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
     selectedGate = g && g.kind === 'gate' ? g.id : null;
-    selectedEngine = g?.engine ? g.id : null; // 7n: so does a tower with an engine on it
+    selectedEngine = g?.kind === 'enginetower' && g.work === 0 ? g.id : null; // 7n: so does an engine tower, empty or not
   },
 });
 camera.rightOrbits = orders.rightOrbits;
@@ -263,7 +263,7 @@ const gates = mountGatePanel(
 const engines = mountEnginePanel(
   hudEl,
   (id, n) => queue({ t: 'staff', id, n }),
-  (x, y) => queue({ t: 'engine', kind: null, x, y }),
+  (kind, x, y) => queue({ t: 'engine', kind, x, y }),
   () => (selectedEngine = null),
 );
 const army = mountArmyPanel(hudEl, {

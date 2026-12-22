@@ -1,5 +1,5 @@
 // 7n: software renders (no browser) of the ballista and the catapult through a shot: alone, and on the
-// small stone tower and the stair tower's roof in a clan's look. Not the game's look.
+// engine tower (empty too) in a clan's look. Not the game's look.
 //
 //   node tools/engine-preview.ts [outDir=milestones/7n-shots] [--clan=frontier] [--only=ballista,catapult,towers]
 
@@ -7,12 +7,12 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
-import { stairTowerParts } from '../src/render/city/stairTower.ts';
+import { engineTowerParts } from '../src/render/city/stairTower.ts';
 import { ENGINE_PARTS, enginePieces, type EngineLook } from '../src/render/engineModels.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import { smoothGeometry } from '../src/render/props.ts';
-import type { EngineKind } from '../src/sim/config.ts';
-import { ENGINE_AT, ENGINE_POSTS, ROOF } from '../src/sim/stairTower.ts';
+import { ENGINE, type EngineKind } from '../src/sim/config.ts';
+import { ROOF } from '../src/sim/stairTower.ts';
 import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
 
 const args = process.argv.slice(2);
@@ -54,10 +54,10 @@ const steps = (kind: EngineKind): EngineLook[] => [
 ];
 for (const kind of ['ballista', 'catapult'] as const) {
   if (only && !only.includes(kind)) continue;
-  const c = v(0, kind === 'ballista' ? 1.1 : 0.65, 0);
+  const c = v(0, 1.4, 0);
   save(`engine-${kind}`, steps(kind).flatMap((l) => {
     const g = engine(l, v(0, 0, 0), 0);
-    return [v(2.4, 2.2, 2.2), v(3, 1.3, 0), v(-2, 2, -2.4), v(0.01, 4, 0)].map((e) => look(g, e, c, 38));
+    return [v(5.2, 4.6, 4.8), v(6.6, 2.4, 0), v(-4.4, 4.2, -5.2), v(0.01, 9, 0)].map((e) => look(g, e, c, 38));
   }), 4);
 }
 if (!only || only.includes('towers')) {
@@ -67,7 +67,7 @@ if (!only || only.includes('towers')) {
     m.position.set(x, y + 0.85, z);
     return m;
   };
-  const small = (): THREE.Group => new THREE.Group().add(new THREE.Mesh(visibleGeometry(MODELS.towerWallEngine.parts)), engine(steps('ballista')[2]!, v(0, 5.66, 0), 0.4), ...[-1, 1].map((s) => man(Math.sin(0.4) * -0.55 + Math.cos(0.4) * 0.5 * s, 5.66, Math.cos(0.4) * -0.55 - Math.sin(0.4) * 0.5 * s)));
-  const stair = (kind: EngineKind): THREE.Group => new THREE.Group().add(new THREE.Mesh(visibleGeometry(stairTowerParts(MODELS as unknown as Parameters<typeof stairTowerParts>[0], 0, 4, [2, 7], true))), engine(steps(kind)[2]!, v(ENGINE_AT[0], ROOF, ENGINE_AT[1]), -2.2), ...ENGINE_POSTS.map(([x, z]) => man(x, ROOF, z)));
-  save(`engine-towers-${clan}`, [small(), stair('ballista'), stair('catapult')].flatMap((g) => [v(6, 9, 9), v(-4, 11, -5), v(0.01, 15, 0.5)].map((e) => look(g, e, v(0, 5.6, 0), 36))), 3);
+  const K = ENGINE.corner;
+  const tower = (kind: EngineKind | null, yaw = 0): THREE.Group => new THREE.Group().add(new THREE.Mesh(visibleGeometry(engineTowerParts(MODELS as unknown as Parameters<typeof engineTowerParts>[0]))), ...(kind ? [engine(steps(kind)[2]!, v(0, ROOF, 0), yaw), man(K, ROOF, K), man(-K, ROOF, K)] : []));
+  save(`engine-towers-${clan}`, [tower(null), tower('ballista', Math.PI + 0.35), tower('catapult', Math.PI - 0.5)].flatMap((g) => [v(9, 11, 12), v(-9, 9, -11), v(12, 3.5, 5), v(0.01, 19, 0.5)].map((e) => look(g, e, v(0, 4.2, 0), 38))), 4);
 }

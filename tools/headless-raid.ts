@@ -1,9 +1,9 @@
 // Runs the scripted test town through one raid per seed, headless, and
 // prints what happened. Usage: node tools/headless-raid.ts [seeds=20] [size=12]
 //   [--night] (wait for night before the raid) [--lit] (7i: a torch on every 4th wall tile of the ring)
-//   [--stone] (7n: the same ring in stone, a stair tower in its north and south walls, 12 more villagers;
-//   `--engines=2b1c` on that town: how many of its 4 small towers carry a ballista and of its 2 stair
-//   towers a catapult) [--rams=n]
+//   [--stone] (7n: the same ring in stone, a stair tower and an engine tower in its north and south walls,
+//   engine towers in the east and west ones and on two corners, 12 more villagers; `--engines=2b1c` on that
+//   town: how many of the 4 in the walls carry a ballista and of the 2 on corners a catapult) [--rams=n]
 //   [--braziers] (7i: a brazier on each tower and on every 10th wall tile of the ring)
 
 import { TICK_HZ } from '../src/sim/config.ts';
@@ -28,7 +28,7 @@ const engines = args.find((a) => a.startsWith('--engines='))?.slice(10) ?? '0b0c
 const stone = args.includes('--stone') || engines !== '0b0c';
 const LIMIT = 240 * TICK_HZ;
 
-/** 7n: the test town with its ring in stone, small towers in its corners' walls and a stair tower north and south. */
+/** 7n: the test town with its ring in stone, small towers near its corners, a stair tower north and south, and six engine towers. */
 function stoneTown(seed: number, engines: string): SimState {
   const [, balls, cats] = (/^(\d)b(\d)c$/.exec(engines) ?? ['', '0', '0']).map(Number) as [number, number, number];
   const s = testTown(seed);
@@ -41,13 +41,15 @@ function stoneTown(seed: number, engines: string): SimState {
   finishAll(s);
   const stairs = [[at - 3, min], [at + 3, max - 1]] as const;
   const small = [[min, min + 4], [max, max - 4], [max, min + 4], [min, max - 4]] as const;
-  step(s, [...stairs.map(([x, y]) => ({ t: 'build' as const, kind: 'stairtower' as const, x, y })), ...small.map(([x, y]) => ({ t: 'build' as const, kind: 'tower' as const, x, y }))]);
+  const wide = [[at + 3, min], [at - 3, max - 1], [min, at + 2], [max - 1, at - 3]] as const;
+  const corners = [[min, min], [max - 1, max - 1]] as const;
+  step(s, [...[...wide, ...corners].map(([x, y]) => ({ t: 'build' as const, kind: 'enginetower' as const, x, y })), ...stairs.map(([x, y]) => ({ t: 'build' as const, kind: 'stairtower' as const, x, y })), ...small.map(([x, y]) => ({ t: 'build' as const, kind: 'tower' as const, x, y }))]);
   finishAll(s);
   for (let i = 0; i < 12; i++) addVillager(s);
-  step(s, small.slice(0, balls).map(([x, y]) => ({ t: 'engine' as const, kind: 'ballista' as const, x, y })));
-  step(s, stairs.slice(0, cats).map(([x, y]) => ({ t: 'engine' as const, kind: 'catapult' as const, x, y })));
+  step(s, wide.slice(0, balls).map(([x, y]) => ({ t: 'engine' as const, kind: 'ballista' as const, x, y })));
+  step(s, corners.slice(0, cats).map(([x, y]) => ({ t: 'engine' as const, kind: 'catapult' as const, x, y })));
   const got = s.buildings.filter((b) => b.engine).length;
-  if (got !== balls + cats || stairs.some(([x, y]) => buildingAt(s, x, y)?.kind !== 'stairtower')) throw new Error(`stone town ${seed}: ${got} engines of ${engines}: ${s.events.at(-1)?.msg}`);
+  if (got !== balls + cats || stairs.some(([x, y]) => buildingAt(s, x, y)?.kind !== 'stairtower') || [...wide, ...corners].some(([x, y]) => buildingAt(s, x, y)?.kind !== 'enginetower')) throw new Error(`stone town ${seed}: ${got} engines of ${engines}: ${s.events.at(-1)?.msg}`);
   return s;
 }
 
@@ -131,7 +133,7 @@ export function runRaid(seed: number, raidSize: number, atNight: boolean, withTo
 if (import.meta.main) {
   const EDGE = ['N', 'E', 'S', 'W'];
   console.log(`Test town (ring ${RING.min}..${RING.max}, 2 towers), raid of ${size}, ${night ? 'night' : 'day'}${lit ? ', torches on the ring' : ''}${braziers ? ', braziers on the towers and ring' : ''}, ${seeds} seeds`);
-  if (stone) console.log(`7n: stone ring, 2 stair towers, 4 + 2 small towers; engines: ${engines}; rams: ${rams}`);
+  if (stone) console.log(`7n: stone ring, 2 stair towers, 4 + 2 small towers, 6 engine towers; engines: ${engines}; rams: ${rams}`);
   console.log('seed edge time  wallsHit dmg  lost killed keepHp secs outcome   hash');
   const rows: RaidResult[] = [];
   for (let seed = 1; seed <= seeds; seed++) {

@@ -1,13 +1,16 @@
-// 7n: the engine panel. Click a tower that carries a ballista or a catapult (no tool picked) to see
-// how it's doing, give its crew other work, or take it down for half its cost.
+// 7n: the engine panel. Click an engine tower (no tool picked): an empty one offers a ballista or a
+// catapult; one that has its engine says how it's doing, and lets you give its crew other work or take
+// it down for half its cost (then the other can go up).
 
-import { ENGINE } from '../sim/config.ts';
-import { crewUp } from '../sim/engines.ts';
+import { ENGINE, type EngineKind } from '../sim/config.ts';
+import { crewUp, ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import type { Building, SimState } from '../sim/types.ts';
 
 export interface EnginePanel {
   update(s: SimState, tower: number | null): void;
 }
+
+const NAME: Record<EngineKind, string> = { ballista: 'Ballista', catapult: 'Catapult' };
 
 /** What it's doing, in a few words. */
 export function engineSays(s: SimState, b: Building): string {
@@ -21,7 +24,7 @@ export function engineSays(s: SimState, b: Building): string {
   return e.loaded ? (e.target >= 0 ? 'Loaded, taking aim.' : 'Loaded, looking for a mark.') : 'Being loaded.';
 }
 
-export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: number) => void, takeDown: (x: number, y: number) => void, close: () => void): EnginePanel {
+export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: number) => void, putOn: (kind: EngineKind | null, x: number, y: number) => void, close: () => void): EnginePanel {
   const panel = document.createElement('div');
   panel.className = 'panel gate-panel';
   panel.hidden = true;
@@ -43,8 +46,14 @@ export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: nu
     row.appendChild(b);
     return b;
   };
+  const add = (['ballista', 'catapult'] as const).map((kind) => {
+    const c = ENGINE[kind].cost;
+    const b = button('', (o) => putOn(kind, o.x, o.y));
+    b.textContent = `${NAME[kind]}: ${[c.wood && `${c.wood} wood`, c.stone && `${c.stone} stone`, c.iron && `${c.iron} iron`].filter(Boolean).join(', ')}`;
+    return { kind, b };
+  });
   const crew = button('Its two villagers do nothing else all year; without them it stands idle', (b) => setStaff(b.id, b.staff ? 0 : ENGINE.crew));
-  const down = button('Half its cost back', (b) => takeDown(b.x, b.y));
+  const down = button('Half its cost back', (b) => putOn(null, b.x, b.y));
   down.textContent = 'Take it down';
   const x = document.createElement('button');
   x.textContent = 'Close';
@@ -53,17 +62,30 @@ export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: nu
   let last = '';
   return {
     update(s, id) {
-      const b = id === null ? undefined : s.buildings.find((o) => o.id === id && o.engine);
+      const b = id === null ? undefined : s.buildings.find((o) => o.id === id && o.kind === 'enginetower');
       tower = b ?? null;
-      const says = b ? engineSays(s, b) : '';
-      const key = b ? `${b.id}|${b.engine!.kind}|${says}|${b.staff}` : '';
+      const says = b?.engine ? engineSays(s, b) : '';
+      const cant = b && !b.engine ? add.map((a) => engineProblem(s, a.kind, b.x, b.y)) : [];
+      const key = b ? `${b.id}|${b.engine?.kind}|${says}|${b.staff}|${cant}` : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b;
       if (!b) return;
-      const kind = b.engine!.kind;
+      add.forEach((a, i) => {
+        a.b.hidden = !!b.engine;
+        a.b.disabled = !!cant[i];
+        a.b.title = cant[i] ? ENGINE_SAY[cant[i]!] : 'Put it on this tower';
+      });
+      crew.hidden = down.hidden = !b.engine;
+      if (!b.engine) {
+        title.textContent = 'Engine tower';
+        line.textContent = 'Empty. Put an engine on it:';
+        facts.textContent = 'A ballista shoots through a line of men and hurts rams most. A catapult throws at crowds.';
+        return;
+      }
+      const kind = b.engine.kind;
       const def = ENGINE[kind];
-      title.textContent = kind === 'ballista' ? 'Ballista' : 'Catapult';
+      title.textContent = NAME[kind];
       line.textContent = says;
       facts.textContent = `Reaches ${def.range} m, nothing closer than ${def.min} m. ${kind === 'ballista' ? '1 wood a bolt' : '1 stone a shot'}.`;
       crew.textContent = b.staff ? 'Send its crew off' : 'Give it a crew';

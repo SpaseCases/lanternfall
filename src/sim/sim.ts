@@ -17,7 +17,7 @@ import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
-import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, repost, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise, raidSpoils } from './seat.ts';
 import { addToStores } from './stores.ts';
 
@@ -50,11 +50,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;
-      case 'engine': {
-        const b = setEngine(s, c.kind, c.x, c.y);
-        if (b?.engine) repost(s, b);
-        break;
-      }
+      case 'engine': setEngine(s, c.kind, c.x, c.y); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);

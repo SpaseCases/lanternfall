@@ -3,13 +3,14 @@
 // through a stair tower joined to it (they walk, src/sim/stairs.ts), or slower by a small stone tower's
 // ladder. Up top a raider's sword can't reach them and an archer shoots a third further. A man whose
 // floor is torn down falls and is hurt; men left on a wall with no way down let themselves down on the
-// town side, slowly, and are hurt a little. Pure: no DOM, no clock.
+// town side, slowly, and are hurt a little. 7n: an engine tower's roof is a floor of its own, joined to
+// no walk: only its crew go up, by its ladders. Pure: no DOM, no clock.
 
-import { GRID, TILE, WALK, type SquadType } from './config.ts';
+import { ENGINE, GRID, TILE, WALK, type SquadType } from './config.ts';
 import { buildingById } from './field.ts';
 import { buildingAt, inGrid, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { FLOOR, ROOF } from './stairTower.ts';
-import { openGround, planAt, planSlot, roofPostAt, settleInside, stairRoute, towerOf, type Goal, type StairPlan } from './stairs.ts';
+import { behindSlot, laddersAt, openGround, planAt, planSlot, roofPostAt, settleInside, SLOT_TILE, stairRoute, towerOf, type Goal, type StairPlan } from './stairs.ts';
 import { towerKindAt, type TowerKind } from './towerKind.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
@@ -28,6 +29,7 @@ export function deckAt(s: SimState, x: number, y: number): number {
   if (!b || b.work > 0 || b.hp <= 0) return -1;
   if (b.kind === 'tower') return WALK.deck[towerKind(s, x, y)];
   if (b.kind === 'wall' && b.grade === 1) return WALK.deck.wall;
+  if (b.kind === 'enginetower') return ROOF;
   return -1;
 }
 
@@ -66,6 +68,19 @@ export function deckUnder(s: SimState, x: number, z: number, edge: number = WALK
 }
 
 const tileMid = (t: number, z = false): number => ((z ? Math.floor(t / GRID) : t % GRID) + 0.5) * TILE;
+
+/** 7n: the engine tower on tile t, or null. */
+export function engineTowerAt(s: SimState, t: number): Building | null {
+  const b = t >= 0 && s.grid[t] ? buildingById(s, s.grid[t]!) : null;
+  return b?.kind === 'enginetower' ? b : null;
+}
+/** Where a man stands on tile t: its middle, or on an engine tower its corner of the roof, clear of the engine. */
+export function standAt(s: SimState, t: number): [number, number] {
+  const b = engineTowerAt(s, t);
+  if (!b) return [tileMid(t), tileMid(t, true)];
+  const out = (d: number): number => (d ? ENGINE.corner : -ENGINE.corner);
+  return [(b.x + 1) * TILE + out((t % GRID) - b.x), (b.y + 1) * TILE + out(Math.floor(t / GRID) - b.y)];
+}
 
 /** How high a unit stands: its floor up top or in a stair tower, eased from one to the other while it climbs. */
 export function heightOf(s: SimState, u: Unit): number {
@@ -122,6 +137,8 @@ export interface WalkNode {
   feet: { g: number; cost: number }[];
   /** A stair tower's building and plan. */
   tower: { b: Building; plan: StairPlan } | null;
+  /** 7n: the engine tower whose roof it's a corner of, or -1. */
+  engine: number;
 }
 interface Walks {
   rev: number;
@@ -146,7 +163,16 @@ export function walksOf(s: SimState): Walks {
       const tower = { b, plan };
       w.towers.push(tower);
       const t = tileIndex(b.x, b.y);
-      w.nodes.set(t, { t, links: [], feet: plan.door >= 0 ? [{ g: plan.doorTile, cost: 6 }] : [], tower });
+      w.nodes.set(t, { t, links: [], feet: plan.door >= 0 ? [{ g: plan.doorTile, cost: 6 }] : [], tower, engine: -1 });
+    } else if (b.kind === 'enginetower') {
+      if (b.work > 0 || b.hp <= 0) continue;
+      const ladders = laddersAt(s, b.x, b.y);
+      for (let k = 0; k < 4; k++) {
+        const [dx, dy] = [k & 1, k >> 1];
+        const t = tileIndex(b.x + dx, b.y + dy);
+        const mine = ladders.filter((l) => behindSlot(l)[0] === dx && behindSlot(l)[1] === dy);
+        w.nodes.set(t, { t, links: [], feet: mine.map((l) => ({ g: tileIndex(b.x + SLOT_TILE[l]![0], b.y + SLOT_TILE[l]![1]), cost: 4 })), tower: null, engine: b.id });
+      }
     } else if (b.kind === 'wall' || b.kind === 'tower') {
       if (deckAt(s, b.x, b.y) < 0) continue;
       const t = tileIndex(b.x, b.y);
@@ -155,7 +181,7 @@ export function walksOf(s: SimState): Walks {
         const cost = towerKind(s, b.x, b.y) === 'stone' ? WALK.ladderFar : 4;
         for (const [dx, dy] of N4) if (inGrid(b.x + dx, b.y + dy) && isFoot(s, t, tileIndex(b.x + dx, b.y + dy))) feet.push({ g: tileIndex(b.x + dx, b.y + dy), cost });
       }
-      w.nodes.set(t, { t, links: [], feet, tower: null });
+      w.nodes.set(t, { t, links: [], feet, tower: null, engine: -1 });
     }
   }
   for (const n of w.nodes.values()) {
@@ -172,16 +198,18 @@ export function walksOf(s: SimState): Walks {
     const y = Math.floor(n.t / GRID);
     for (const [dx, dy] of N8) {
       const o = inGrid(x + dx, y + dy) ? w.nodes.get(tileIndex(x + dx, y + dy)) : undefined;
-      if (!o || o.tower) continue;
+      if (!o || o.tower || o.engine !== n.engine) continue;
+      if (n.engine >= 0) {
+        // Round the edge from corner to corner, never across the middle; each to their own ladder if they can.
+        if (!dx || !dy) n.links.push({ t: o.t, cost: 12 });
+        continue;
+      }
       const step = Math.abs(deckOf(s, o.t) - deckOf(s, n.t)) > 0.5 ? 12 : 0; // a ladder between a wall and a small tower
       n.links.push({ t: o.t, cost: TILE * (dx && dy ? 1.42 : 1) + step });
     }
   }
   return w;
 }
-
-/** 7n: does the tower on tile t carry an engine? */
-export const engineAt = (s: SimState, t: number): boolean => !!buildingAt(s, t % GRID, Math.floor(t / GRID))?.engine;
 
 const DOWN = -1;
 const DROP = -2;
@@ -225,8 +253,6 @@ function costsTo(s: SimState, goal: number): Map<number, { cost: number; next: n
   for (let i = 0; i < queue.length; i++) {
     const t = queue[i]!;
     const c = out.get(t)!.cost;
-    // 7n: an engine fills a small tower's floor: a way may end there, never lead over it.
-    if (t !== goal && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' && engineAt(s, t)) continue;
     for (const l of w.nodes.get(t)!.links) {
       const o = out.get(l.t);
       if (o && o.cost <= c + l.cost + 1e-9) continue;
@@ -295,7 +321,7 @@ export function whyNoWay(s: SimState, t: number): string {
 /** Ticks a climb takes, by where it starts and ends: a small tower's ladder (slower on the stone one), or down a wall's bare face. */
 export function climbTicks(s: SimState, u: Unit): number {
   const from = u.tw >= 0 ? -1 : u.up ? deckTile(s, u.x, u.z, edgeOf(u)) : -1;
-  const kind = (t: number): TowerKind | null => (t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' ? towerKind(s, t % GRID, Math.floor(t / GRID)) : null);
+  const kind = (t: number): TowerKind | null => (engineTowerAt(s, t) ? 'stone' : t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' ? towerKind(s, t % GRID, Math.floor(t / GRID)) : null);
   const a = kind(from);
   const b = u.climbTo >= 0 ? kind(u.climbTo) : null;
   if (!a && !b) return WALK.climbWall;
@@ -310,7 +336,7 @@ export function startClimb(s: SimState, u: Unit, to: number): void {
 
 /** Is somebody else on the ladder of small tower t? Only one man at a time climbs the stone one. */
 function ladderBusy(s: SimState, u: Unit, a: number, b: number): boolean {
-  const stone = (t: number): boolean => t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' && towerKind(s, t % GRID, Math.floor(t / GRID)) === 'stone';
+  const stone = (t: number): boolean => !!engineTowerAt(s, t) || t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' && towerKind(s, t % GRID, Math.floor(t / GRID)) === 'stone';
   const t = stone(a) ? a : stone(b) ? b : -1;
   if (t < 0) return false;
   for (const o of s.units) if (o !== u && o.climbTo >= 0 && o.hp > 0 && (o.climbTo === t || (o.up && deckTile(s, o.x, o.z) === t))) return true;
@@ -382,7 +408,7 @@ export function walkTop(s: SimState, u: Unit, goal: number, x: number, z: number
   if (to === here) return toward(u, x, z);
   if (!way) return IDLE;
   // To the middle of his own tile before he leaves it by a doorway, a ladder or the wall's face.
-  const [mx, mz] = [tileMid(here), tileMid(here, true)];
+  const [mx, mz] = standAt(s, here);
   const atMid = (u.x - mx) ** 2 + (u.z - mz) ** 2 < 0.35 * 0.35;
   if (way.next === here) {
     const g = drop >= 0 ? drop : n.feet[0]!.g;
@@ -404,7 +430,7 @@ export function walkTop(s: SimState, u: Unit, goal: number, x: number, z: number
     if (!ladderBusy(s, u, here, next.t)) startClimb(s, u, next.t);
     return IDLE;
   }
-  return way.next === goal ? toward(u, x, z) : toward(u, tileMid(way.next), tileMid(way.next, true));
+  return way.next === goal ? toward(u, x, z) : toward(u, ...standAt(s, way.next));
 }
 
 /** The general, stranded on a wall with no way down, presses toward the town: the tile he can let himself down onto, or -1. */
@@ -454,9 +480,8 @@ export function stepWalks(s: SimState): void {
       continue;
     }
     if (--u.climb > 0) continue;
-    const bare = !goingHigh && (u.tw >= 0 || buildingAt(s, mine % GRID, Math.floor(mine / GRID))?.kind !== 'tower');
-    u.x = tileMid(u.climbTo);
-    u.z = tileMid(u.climbTo, true);
+    const bare = !goingHigh && (u.tw >= 0 || (buildingAt(s, mine % GRID, Math.floor(mine / GRID))?.kind !== 'tower' && !walksOf(s).nodes.get(mine)?.feet.some((f) => f.g === u.climbTo)));
+    [u.x, u.z] = standAt(s, u.climbTo);
     u.up = goingHigh;
     u.tw = -1;
     u.h = 0;

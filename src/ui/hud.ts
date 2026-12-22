@@ -18,7 +18,7 @@ import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', enginetower: 'Engine tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -40,8 +40,9 @@ const TIPS: Record<Tool, string> = {
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
   torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',
   brazier: 'Click a wall or a tower to put a brazier on it (or take it off): a big fire that lights about as far as a tower shoots, so it can see raiders at night. Burns as much firewood as 5 lamps',
-  ballista: 'Goes on a stone tower or a stair tower. Two villagers work it when raiders come: a bolt goes through a whole line of men and hurts rams most. 1 wood a bolt. On a small tower it takes the place of the archers and the brazier. Click the tower to see its crew or take it down',
-  catapult: 'Goes on the roof of a stair tower. Two villagers work it when raiders come: a stone comes down on a crowd, slowly but far; nothing closer than 15 m. 1 stone a shot. Click the tower to see its crew or take it down',
+  enginetower: 'A wide stone tower for one engine, built empty: put a ballista or a catapult on it once it stands. Place it in a stone wall or by itself; its crew climb ladders on the town side. In a wall it cuts the walk along the top in two, so each side needs its own way up',
+  ballista: 'Goes on an empty engine tower. Two villagers work it when raiders come: a bolt goes through a whole line of men and hurts rams most. 1 wood a bolt. Click the tower to see its crew or take it down',
+  catapult: 'Goes on an empty engine tower. Two villagers work it when raiders come: a stone comes down on a crowd, slowly but far; nothing closer than 15 m. 1 stone a shot. Click the tower to see its crew or take it down',
   road: 'Drag a line; free; houses and other buildings have to stand beside a road; villagers walk faster on it',
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',

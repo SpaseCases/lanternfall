@@ -4,7 +4,7 @@
 // No trig here: facing arrives as a direction and arcs are cosines.
 
 import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, STAGGER_SPEED, TILE, WALK } from './config.ts';
-import { deckAt, deckOf, deckTile, edgeOf, engineAt, heightOf, isFoot, isHigh, offGround, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
+import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone } from './stairs.ts';
 import { buildingById } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
@@ -213,8 +213,7 @@ function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
   if (!u.up) {
     const here = tileIndex(Math.floor(u.x / TILE), Math.floor(u.z / TILE));
     const ahead = tileIndex(Math.floor((u.x + dx * 0.7) / TILE), Math.floor((u.z + dz * 0.7) / TILE));
-    // 7n: no room for him up there beside a ballista.
-    if (ahead !== here && isHigh(s, ahead) && !engineAt(s, ahead) && isFoot(s, ahead, here)) startClimb(s, u, ahead);
+    if (ahead !== here && isHigh(s, ahead) && isFoot(s, ahead, here)) startClimb(s, u, ahead);
     return;
   }
   // Up top: off the floor's edge, onto the tile beside his own the way he presses hardest.
@@ -223,7 +222,7 @@ function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
   const on = deckTile(s, u.x + dx * 0.45, u.z + dz * 0.45, edgeOf(u));
   if (on >= 0) {
     // 7m: between a wall's walk and a small stone tower's floor there's a ladder.
-    if (on !== h && !engineAt(s, on) && Math.abs(deckOf(s, on) - deckOf(s, h)) > 0.5) startClimb(s, u, on);
+    if (on !== h && !engineTowerAt(s, on) && Math.abs(deckOf(s, on) - deckOf(s, h)) > 0.5) startClimb(s, u, on);
     return;
   }
   const foot = Math.abs(dx) >= Math.abs(dz) ? h + Math.sign(dx) : h + Math.sign(dz) * GRID;

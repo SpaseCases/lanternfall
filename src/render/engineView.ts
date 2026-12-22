@@ -3,15 +3,13 @@
 
 import * as THREE from 'three';
 import { BUILDINGS, DT, ENGINE, TICK_HZ, TILE } from '../sim/config.ts';
-import { engineSpot } from '../sim/engines.ts';
-import { tileIndex } from '../sim/grid.ts';
+import { crewSpot, engineSpot } from '../sim/engines.ts';
+import { ROOF } from '../sim/stairTower.ts';
 import type { Building, Shot, SimState, Unit } from '../sim/types.ts';
 import { groundAt } from './city/terrain.ts';
-import { ENGINE_PARTS, engineLook, enginePieces, stepIn, type EnginePiece } from './engineModels.ts';
+import { ENGINE_PARTS, engineLook, enginePieces, SCALE, walkClear, windSpot, type EnginePiece } from './engineModels.ts';
 import { smoothGeometry } from './props.ts';
 
-/** The planks of the small stone tower lie this much over the sim's deck. */
-export const PLANKS = 0.06;
 /** How long a stone's dust hangs (s), and its puffs and chips. */
 const DUST = 1.1;
 const PUFFS = 9;
@@ -49,9 +47,9 @@ interface Aim {
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The floor under an engine as drawn. */
-export function engineFloor(state: SimState, b: Building, footing: (x: number, z: number, size: number) => [number, number]): THREE.Vector3 {
-  const at = engineSpot(state, b);
-  return new THREE.Vector3(at.x, footing(b.x * TILE, b.y * TILE, BUILDINGS[b.kind].size * TILE)[0] + at.floor + (b.kind === 'tower' ? PLANKS : 0), at.z);
+export function engineFloor(b: Building, footing: (x: number, z: number, size: number) => [number, number]): THREE.Vector3 {
+  const at = engineSpot(b);
+  return new THREE.Vector3(at.x, footing(b.x * TILE, b.y * TILE, BUILDINGS[b.kind].size * TILE)[0] + at.floor, at.z);
 }
 
 export function createEngineView(scene: THREE.Scene, footing: (x: number, z: number, size: number) => [number, number]): EngineView {
@@ -89,7 +87,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const dir = new THREE.Vector3();
-  const size = new THREE.Vector3(1, 1, 1);
+  const size = new THREE.Vector3(SCALE, SCALE, SCALE);
   const Z = new THREE.Vector3(0, 0, 1);
   const X = new THREE.Vector3(1, 0, 0);
 
@@ -122,7 +120,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
       k = 1 - left / ENGINE.catapult.flight;
     } else {
       left = b.vy < -0.1 ? Math.max(0, b.y) / -b.vy : 1;
-      k = 1 - b.y / (5.6 + def.height);
+      k = 1 - b.y / (ROOF + def.height);
     }
     k = Math.min(1, Math.max(0, k));
     return base + (groundAt(b.x + b.vx * left, b.z + b.vz * left) - base) * k;
@@ -147,11 +145,11 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
         }
         const a = aimOf(s, b);
         const look = engineLook({ ...e, slope: a.slope }, s.tick, alpha - 1);
-        w.makeRotationY(a.yaw).setPosition(engineFloor(s, b, footing));
+        w.makeRotationY(a.yaw).setPosition(engineFloor(b, footing));
         for (const p of enginePieces(look, a.stand - a.yaw)) put(p.piece, m.multiplyMatrices(w, p.m));
       }
       const back = DT * (1 - alpha);
-      size.set(1, 1, 1);
+      size.set(SCALE, SCALE, SCALE);
       for (const b of s.shots) {
         dir.set(b.vx, b.vy, b.vz);
         pos.set(b.x, b.y + lift(s, b), b.z).addScaledVector(dir, -back);
@@ -159,7 +157,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
           // The sim's point is its head end.
           dir.normalize();
           q.setFromUnitVectors(Z, dir);
-          put('bolt', m.compose(pos.addScaledVector(dir, -0.85), q, size));
+          put('bolt', m.compose(pos.addScaledVector(dir, -ENGINE.ballista.muzzle), q, size));
         } else put('stone', m.compose(pos, q.setFromAxisAngle(X, (s.tick + alpha) * 0.12 + b.id), size));
       }
       if (bases.size > s.shots.length + 32) for (const id of [...bases.keys()]) if (!s.shots.some((b) => b.id === id)) bases.delete(id);
@@ -180,8 +178,8 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
           const an = i * 1.05 + o.tick * 0.7;
           const far = (0.7 + (i % 3) * 0.55) * Math.min(1, t * 2.6);
           const up = Math.max(0, t * (4 - (i % 3)) - t * t * 9.8);
-          const c = (0.3 + (i % 3) * 0.14) * Math.min(1, (DUST - t) * 6);
-          put('chip', m.compose(pos.set(o.x + Math.sin(an) * far, groundAt(o.x + Math.sin(an) * far, o.z + Math.cos(an) * far) + 0.06 + up, o.z + Math.cos(an) * far), q.setFromAxisAngle(X, up * 5 + i), size.set(c, c, c)));
+          const c = SCALE * (0.3 + (i % 3) * 0.14) * Math.min(1, (DUST - t) * 6);
+          put('chip', m.compose(pos.set(o.x + Math.sin(an) * far, groundAt(o.x + Math.sin(an) * far, o.z + Math.cos(an) * far) + 0.12 + up, o.z + Math.cos(an) * far), q.setFromAxisAngle(X, up * 5 + i), size.set(c, c, c)));
         }
       }
       for (const mesh of meshes.values()) {
@@ -194,25 +192,29 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
       const b = s.buildings.find((o) => o.id === u.job);
       const e = b?.engine;
       if (!b || !e || u.climbTo >= 0) return null;
-      const small = b.kind === 'tower';
-      if (small ? !u.up : u.tw !== tileIndex(b.x, b.y)) return null;
-      const at = engineSpot(s, b);
-      const [x, z] = [u.x - at.x, u.z - at.z];
-      const d = Math.hypot(x, z) || 1;
-      if (d > 1.9 || Math.abs(u.h - at.floor) > 0.3 && !small) return null;
+      const i = b.workers.indexOf(u.id);
+      const [px, pz] = crewSpot(s, b, i);
+      if (!u.up || Math.hypot(u.x - px, u.z - pz) > 0.5) return null;
+      const at = engineSpot(b);
       const a = aimOf(s, b);
       const look = engineLook(e, s.tick, share - 1);
       const [sin, cos] = [Math.sin(a.yaw), Math.cos(a.yaw)];
-      // Seen from the engine: along its aim, and to its side.
-      const along = (x * sin + z * cos) / d;
-      const winding = e.load > 0 && look.winding && !look.armed;
-      const duck = e.kind === 'ballista' && along > 0.86 && (e.loaded || (e.shot >= 0 && s.tick - e.shot < TICK_HZ / 2));
+      // Into the engine's own space: to its side, and along its aim.
+      const own = (x: number, z: number): [number, number] => [(x - at.x) * cos - (z - at.z) * sin, (x - at.x) * sin + (z - at.z) * cos];
+      const me = own(px, pz);
+      const other = own(...crewSpot(s, b, 1 - i));
+      // Each has the windlass's end on their own side of the other.
+      const goal = windSpot(e.kind, me[0] > other[0] || (me[0] === other[0] && i > 0) ? 1 : -1);
+      const reach = walkClear(e.kind, me, goal, 0.2);
+      const winding = reach && e.load > 0 && look.winding && !look.armed;
+      const duck = e.kind === 'ballista' && me[1] / (Math.hypot(...me) || 1) > 0.8 && (e.loaded || (e.shot >= 0 && s.tick - e.shot < TICK_HZ / 2));
       const now = steps.get(u.id) ?? 0;
-      const next = now + Math.sign((winding ? 1 : 0) - now) * Math.min(Math.abs((winding ? 1 : 0) - now), gone * 1.6);
+      const next = now + Math.sign((winding ? 1 : 0) - now) * Math.min(Math.abs((winding ? 1 : 0) - now), gone * 1.2);
       steps.set(u.id, next);
-      const near = stepIn(e.kind, x * cos - z * sin, x * sin + z * cos, 0.24, 0.62);
-      const k = ((near - d) / d) * next;
-      return { dx: x * k, dz: z * k, face: winding ? Math.atan2(-x, -z) : duck ? Math.atan2(-x, -z) : a.yaw, act: duck ? 'duck' : winding ? 'wind' : 'watch' };
+      const [gx, gz] = [(goal[0] - me[0]) * next, (goal[1] - me[1]) * next];
+      // At the windlass's end they face along its axle; ducking, away from the bolt.
+      const inward = a.yaw - (Math.sign(goal[0]) * Math.PI) / 2;
+      return { dx: gx * cos + gz * sin, dz: -gx * sin + gz * cos, face: winding ? inward : duck ? Math.atan2(px - at.x, pz - at.z) + Math.PI : a.yaw, act: duck ? 'duck' : winding && next > 0.9 ? 'wind' : 'watch' };
     },
     setShadows(on) {
       for (const [k, mesh] of meshes) if (k !== 'puff') mesh.castShadow = on;

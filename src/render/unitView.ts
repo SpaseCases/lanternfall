@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { groundAt } from './city/terrain.ts';
 import { footingSpan } from './townView.ts';
 import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
-import { climbTicks, deckOf, deckTile, edgeOf, heightOf, isHigh, onWall } from '../sim/walks.ts';
+import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
@@ -649,7 +649,11 @@ export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
   }
   const h = heightOf(state, u);
   if (h <= 0) return g;
-  const floor = (t: number): number => (t < 0 ? g : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0]);
+  const floor = (t: number): number => {
+    if (t < 0) return g;
+    const b = engineTowerAt(state, t); // 7n: one floor over four tiles
+    return b ? footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
+  };
   const here = u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : -1;
   if (u.climbTo < 0) return Math.max(g, floor(here)) + h;
   // On a ladder, or down a wall's face: from the floor he left to the one he's bound for.
