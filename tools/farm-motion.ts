@@ -1,10 +1,12 @@
 // 7g: the pig, sheep and chicken in motion: does anything pass through anything, come loose, slide or sink?
-//   node tools/farm-motion.ts check pig|sheep|chicken [colour] [--clips=walk,graze] [--every=1] [--part=1/4]    PASS, or a line per problem; exits 1
-//   node tools/farm-motion.ts strip pig|sheep|chicken <colour> <clip> <out.png> [--n=8] [--yaw=1.57] [--cols=2] [--pixel]
+//   node tools/farm-motion.ts check pig|sheep|chicken|fish [colour or fish] [--clips=walk,graze] [--every=1] [--part=1/4]    PASS, or a line per problem; exits 1
+//   node tools/farm-motion.ts strip pig|sheep|chicken|fish <colour or fish> <clip> <out.png> [--n=8] [--yaw=1.57] [--cols=2] [--pixel]
 // Each frame is held against the still the owner approved: what touches there may touch here, nothing else may, and
 // nothing may go more than `DEEP` further in or `LOOSE` further out of the skin it grows from. Run animals side by side.
 import { pathToFileURL } from 'node:url';
 import { FARM_MOVES, farmBake, type Moving } from './bake/farmBake.ts';
+import { FISH } from './bake/fish.ts';
+import { fishBake } from './bake/fishMoves.ts';
 import { skinPositions } from './bake/crowdFile.ts';
 import { matsAt } from './bake/animals.ts';
 import { cross, dot, norm, sub, type V3 } from './people/mesh.ts';
@@ -142,7 +144,7 @@ export function motionProblems(m: Moving, clips?: string[], every = 1, tell = fa
       n++;
       const p = place(c.start + f), where = `${c.name} frame ${f}`;
       let low = 9; for (let i = 1; i < p.length; i += 3) low = Math.min(low, p[i]!);
-      if (low < -0.001) note(`${c.name}: under the ground`, -low, where);
+      if (low < -0.001 && !m.swims?.has(c.name)) note(`${c.name}: under the ground`, -low, where);
       if (mv.rest && f > c.count * 0.4 && low > 0.002) note(`${c.name}: off the ground`, low, where);
       for (const [k, h] of crossings(p, (a, b) => meets.has(pair(a, b)))) {
         const [a, b] = k.split('|').map(Number) as [number, number];
@@ -159,7 +161,7 @@ export function motionProblems(m: Moving, clips?: string[], every = 1, tell = fa
       for (const q of hold) {
         const h = dot(sub(at(p, q.v), mid(p, q.t)), face(p, q.t));
         if (!m.opens?.has(label(q.name)) && q.h > 0.001 * size && h < -0.0008 * size && q.h - h > DEEP * size + (m.folds?.[label(q.name)] ?? 0)) note(`${c.name}: ${label(q.name)} sinks into its skin`, q.h - h, where);
-        if (q.h < -0.001 * size && h > 0.0008 * size && h - q.h > LOOSE * size + Math.min(0.004, m.folds?.[label(q.name)] ?? 0) && !m.opens?.has(label(q.name))) note(`${c.name}: ${label(q.name)} comes out of its skin`, h - q.h, where);
+        if (q.h < -0.001 * size && h > 0.0008 * size && h - q.h > LOOSE * size + Math.min(0.004, m.folds?.[label(q.name)] ?? 0) && !m.opens?.has(label(q.name)) && !m.blade?.(label(q.name), at(P, q.v))) note(`${c.name}: ${label(q.name)} comes out of its skin`, h - q.h, where);
       }
       // Planted feet: soles on the ground, going back at the clip's own speed.
       for (const [leg, ids] of Object.entries(m.feet)) {
@@ -183,13 +185,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2), plain = args.filter((a) => !a.startsWith('--')), opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const [cmd, kind = 'pig', colour] = plain;
   if (cmd === 'strip') {
-    const S = await import('./animal-shots.ts'), m = farmBake(kind, colour!), clip = plain[3]!, c = m.baked.clips.find((x) => x.name === clip)!, n = Number(opt('n') ?? 8), once = !m.moves[clip]!.loop;
+    const S = await import('./animal-shots.ts'), m = kind === 'fish' ? fishBake(colour!) : farmBake(kind, colour!), clip = plain[3]!, c = m.baked.clips.find((x) => x.name === clip)!, n = Number(opt('n') ?? 8), once = !m.moves[clip]!.loop;
     S.save(plain[4]!, S.strip((b) => S.soupOf(m.baked, c.start + Math.min(c.count - 1, Math.round(once ? (b * n * (c.count - 1)) / (n - 1) : b * c.count))), c.count / 60, c.speed ?? 0, { n, yaw: Number(opt('yaw') ?? Math.PI / 2), cols: Number(opt('cols') ?? 2), w: 700, h: 520, pitch: Number(opt('pitch') ?? 0.1) }));
   } else {
     let bad = 0;
-    for (const k of Object.keys(FARM_MOVES[kind]!)) {
+    for (const k of Object.keys(kind === 'fish' ? FISH : FARM_MOVES[kind]!)) {
       if (colour && k !== colour) continue;
-      const t = Date.now(), { problems, frames } = motionProblems(farmBake(kind, k), opt('clips')?.split(','), Number(opt('every') ?? 1), args.includes('--tell'), opt('part')?.split('/').map(Number) as [number, number] | undefined);
+      const t = Date.now(), { problems, frames } = motionProblems(kind === 'fish' ? fishBake(k) : farmBake(kind, k), opt('clips')?.split(','), Number(opt('every') ?? 1), args.includes('--tell'), opt('part')?.split('/').map(Number) as [number, number] | undefined);
       console.log(`${kind} ${k}: ${problems.length ? `${problems.length} problems` : 'PASS'} (${frames} frames, ${Math.round((Date.now() - t) / 1000)} s)`);
       for (const p of problems) console.log(`  ${(p.worst * 1000).toFixed(1).padStart(6)} mm  ${p.what} (${p.frames} frames; worst ${p.at})`);
       bad += problems.length;

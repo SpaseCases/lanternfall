@@ -5,6 +5,7 @@
 //   node tools/bake-animals.ts             every animal in ANIMAL_BAKES into public/units/
 //   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts, and its rider)
 //   node tools/bake-animals.ts --only=pig   (or sheep, chicken: built in code, tools/bake/farm.ts, moved by farmMoves.ts and fowlMoves.ts; every colour)
+//   node tools/bake-animals.ts --only=fish   (all four, or fish-pike: tools/bake/fish.ts, moved by fishMoves.ts)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
 //                                          2026-12-21) into reference/baked-animals/horse-code.bin
 //
@@ -15,11 +16,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { FARM_COLOURS, farmBody, type FarmKind } from '../src/data/farmAnimals.ts';
+import { FISH_KINDS, fishBody } from '../src/data/fish.ts';
 import { HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
 import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, RIDER_BAKES, slide, type AnimalBake } from './bake/animals.ts';
 import { COATS, paint } from './bake/coats.ts';
 import { farmBake } from './bake/farmBake.ts';
+import { fishBake } from './bake/fishMoves.ts';
 import { CAST } from './bake/cast.ts';
 import { bakeQuaternius } from './bake/quaternius.ts';
 import { mountRider } from './bake/rider.ts';
@@ -70,6 +73,10 @@ else {
       if (m.baked.positions.length / 3 >= 65536) throw new Error(`${k} ${c}: too many corners for one file`);
       console.log(write(farmBody(k, c), m.baked) + (far > 0.0005 ? `; a leg misses its foot by ${(far * 1000).toFixed(1)} mm` : ''));
     }
+  }
+  for (const k of FISH_KINDS) if (!only || only === 'fish' || only === fishBody(k)) {
+    const m = fishBake(k);
+    console.log(write(fishBody(k), m.baked) + `; swims ${m.baked.clips[1]!.speed!.toFixed(2)}, darts ${m.baked.clips[2]!.speed!.toFixed(2)} m/s`);
   }
   for (const r of RIDER_BAKES) {
     const a = baked.get(r.animal);

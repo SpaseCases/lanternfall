@@ -113,16 +113,24 @@ export const FISH: Record<string, Fish> = {
   },
 };
 
-export const FISH_BONES = ['Head', 'Body1', 'Body2', 'Body3', 'Tail', 'Jaw', 'FinL', 'FinR'];
-/** Where each of the spine's joints lies along the fish. */
+export const FISH_BONES = ['Head', 'Body1', 'Body2', 'Body3', 'Tail', 'Jaw', 'FinL', 'FinR', 'BellyL', 'BellyR'];
+export const cornerKey = (p: V3): string => p.map((x) => x.toFixed(6)).join();
+/** A separate piece of the body, as facets `from` up to `to`; `root` marks what grows from the skin (for the motion check). */
+export interface FishPiece { name: string; from: number; to: number; root?: (p: V3) => number }
+export interface FishBody {
+  baked: Baked; joints: V3[]; /** The facets before the markings are cut in, piece by piece. */ figure: { tris: Tri[]; pieces: FishPiece[]; drop: number; /** The corners the fins grow from (`cornerKey`): these stay in the body when a fin opens. */ stems: Set<string> };
+  /** Where the jaw hinges, and where each paired fin turns (breast left and right, belly left and right). */ jaw: V3; fins: V3[];
+  /** Half the body's width along it, in metres. */ half: (s: number) => number; /** The bones of the spine that carry the skin at a point. */ spine: (p: V3) => Map<number, number>;
+}
+/** Where the spine's shares change over. The head is one piece back to the second of these, so that is the first place it bends. */
 export const JOINTS = [0.24, 0.42, 0.6, 0.77, 0.94];
 const SIDES = 14, RINGS = [0, 0.018, 0.045, 0.075, 0.105, 0.135, 0.165, 0.2, 0.235, 0.275, 0.325, 0.38, 0.44, 0.5, 0.56, 0.62, 0.68, 0.74, 0.8, 0.86, 0.92, 0.97, 1];
 
 /** The fish standing still, with the bones it will swim on. */
-export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
+export function buildFish(f: Fish): FishBody {
   const L = f.size, up = curve(f.up), down = curve(f.down), wide = curve(f.wide), z = (s: number): number => (0.5 - s) * L;
   const shape: Shape = { along: (p) => 0.5 - p[2] / L, high: (p) => { const s = Math.min(1, Math.max(0, 0.5 - p[2] / L)); return p[1] / L / (p[1] > 0 ? up(s) : down(s)); } };
-  const tris: Tri[] = [], rgb = (c: string): V3 => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as V3;
+  const tris: Tri[] = [], pieces: FishPiece[] = [], fins: V3[] = [], stems = new Set<string>(), rgb = (c: string): V3 => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as V3;
   /** Up to two joints of the spine, eased from one to the next. */
   const spine = (p: V3): Map<number, number> => {
     const s = shape.along(p), i = JOINTS.findIndex((j) => s < j + 0.09);
@@ -137,6 +145,7 @@ export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
     const u = norm(n), v = (p: V3): Vert => ({ p, n: u, w: bone === undefined ? spine(p) : new Map([[bone, 1]]), f: 0 });
     tris.push({ v: [v(a), v(b), v(c)], part, c: col });
   };
+  const piece = (name: string, make: () => void): void => { const from = tris.length; make(); pieces.push({ name, from, to: tris.length, root: name === 'body' ? undefined : () => 0 }); };
   // ---- the body: rings, the gill cover's edge standing out over the ring behind it
   const mouthY = (s: number): number => lerp(-0.004, f.mouth.y, Math.min(1, s / f.mouth.back));
   const ring = (s: number, grow: number, cut: 'upper' | 'lower' | null, shift = 0): V3[] => Array.from({ length: SIDES }, (_, k) => {
@@ -158,21 +167,22 @@ export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
       for (let k = 0; k < SIDES; k++) flip ? tri(m, row[k]!, row[(k + 1) % SIDES]!, p, col, bone) : tri(m, row[(k + 1) % SIDES]!, row[k]!, p, col, bone);
     }
   };
-  const hide = rgb(f.colour.hide), inside: V3 = [58, 34, 30], flat = (q: V3[]): boolean => { const n = norm(cross(sub(q[2]!, q[0]!), sub(q[3]!, q[1]!))); return Math.abs(n[1]) > 0.8 && q.every((p) => Math.abs(p[1] / L - mouthY(shape.along(p))) < 0.006); };
+  const hide = rgb(f.colour.hide), inside: V3 = [116, 70, 62], flat = (q: V3[]): boolean => { const n = norm(cross(sub(q[2]!, q[0]!), sub(q[3]!, q[1]!))); return Math.abs(n[1]) > 0.8 && q.every((p) => Math.abs(p[1] / L - mouthY(shape.along(p))) < 0.006); };
   const front = RINGS.filter((s) => s < f.mouth.back - 0.008), rest = RINGS.filter((s) => s > f.mouth.back + 0.012 && Math.abs(s - f.gill) > 0.014);
   const rows: [number, V3[]][] = [...front.map((s) => [s, ring(s, 1, 'upper')] as [number, V3[]]), [f.mouth.back, ring(f.mouth.back, 1, 'upper')], [f.mouth.back + 0.001, ring(f.mouth.back + 0.001, 1, null)]];
   for (const s of rest.filter((q) => q < f.gill)) rows.push([s, ring(s, 1 + 0.045 * Math.max(0, 1 - (f.gill - s) / 0.12), null)]);
   rows.push([f.gill, ring(f.gill, 1.045, null)], [f.gill + 0.002, ring(f.gill + 0.002, 0.965, null)]);
   for (const s of rest.filter((q) => q > f.gill)) rows.push([s, ring(s, 1 - 0.03 * Math.max(0, 1 - (s - f.gill) / 0.08), null)]);
-  tube(rows.map((r) => r[1]), (i, q) => (rows[i]![0] === f.gill ? ['gill', [70, 40, 32]] : rows[i]![0] <= f.mouth.back && flat(q) ? ['mouth', inside] : ['hide', hide]));
+  piece('body', () => tube(rows.map((r) => r[1]), (i, q) => (rows[i]![0] === f.gill ? ['gill', [70, 40, 32]] : rows[i]![0] <= f.mouth.back && flat(q) ? ['mouth', inside] : ['hide', hide])));
   const jaw = [...front, f.mouth.back].map((s) => ring(s, 1, 'lower', -f.mouth.jut * (1 - s / f.mouth.back)));
   // Its root runs back inside the throat, so it stays joined when it opens.
   jaw.push(ring(f.mouth.back + 0.03, 0.8, 'lower'));
-  tube(jaw, (_, q) => (flat(q) ? ['mouth', inside] : ['hide', hide]), 5);
+  piece('jaw', () => tube(jaw, (_, q) => (flat(q) ? ['mouth', inside] : ['hide', hide]), 5));
   // ---- fins: thin wedges, thick at the root, each ray a shade apart
   const fan = (root: (u: number) => V3, edge: (u: number) => V3, rays: number, thick: number, out: V3, part: string, col: string, bone?: number, spiny = false): void => {
     const c = rgb(col), off = (p: V3, k: number): V3 => [p[0] + out[0] * k, p[1] + out[1] * k, p[2] + out[2] * k], n = rays * 2;
     const tip = (i: number): V3 => (spiny && i % 2 ? mix3(root(i / n), edge(i / n), 0.8) : !spiny && i % 2 ? mix3(root(i / n), edge(i / n), 0.965) : edge(i / n));
+    for (let i = 0; i <= n; i++) for (const s of [1, -1]) stems.add(cornerKey(off(root(i / n), s * thick)));
     for (let i = 0; i < n; i++) {
       const [r0, r1, e0, e1] = [root(i / n), root((i + 1) / n), tip(i), tip(i + 1)], m0 = mix3(r0, e0, 0.5), m1 = mix3(r1, e1, 0.5), k = i % 2 ? 0.9 : 1.06;
       for (const s of [1, -1]) {
@@ -185,17 +195,19 @@ export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
     for (const [u, i, flip] of [[0, 0, false], [1, n, true]] as const) { const r = root(u), e = tip(i), m = mix3(r, e, 0.5), P = [off(r, thick), off(m, thick * 0.45), e, off(m, -thick * 0.45), off(r, -thick)]; for (let j = 1; j < 4; j++) flip ? tri(P[0]!, P[j + 1]!, P[j]!, part, c, bone) : tri(P[0]!, P[j]!, P[j + 1]!, part, c, bone); }
   };
   const X: V3 = [1, 0, 0], thin = 0.004 * L;
-  f.top.forEach((q, i) => { const h = curve(q.high); fan((u) => { const s = lerp(q.from, q.to, u); return [0, (up(s) - 0.012) * L, z(s)]; }, (u) => { const s = lerp(q.from, q.to, u); return [0, (up(s) + h(u)) * L, z(s + q.sweep * (0.7 + 0.6 * u))]; }, q.rays, thin, X, `fin${i || ''}` === 'fin' && q.spiny ? 'fin0' : 'fin', q.col ?? f.colour.fin, undefined, q.spiny); });
-  f.under.forEach((q) => { const h = curve(q.high); fan((u) => { const s = lerp(q.to, q.from, u); return [0, -(down(s) - 0.012) * L, z(s)]; }, (u) => { const s = lerp(q.to, q.from, u); return [0, -(down(s) + h(1 - u)) * L, z(s + q.sweep * (1.3 - 0.6 * u))]; }, q.rays, thin, X, 'under', q.col ?? f.colour.fin); });
+  f.top.forEach((q, i) => { const h = curve(q.high); piece('back fin', () => fan((u) => { const s = lerp(q.from, q.to, u); return [0, (up(s) - 0.012) * L, z(s)]; }, (u) => { const s = lerp(q.from, q.to, u); return [0, (up(s) + h(u)) * L, z(s + q.sweep * (0.7 + 0.6 * u))]; }, q.rays, thin, X, `fin${i || ''}` === 'fin' && q.spiny ? 'fin0' : 'fin', q.col ?? f.colour.fin, undefined, q.spiny)); });
+  f.under.forEach((q) => { const h = curve(q.high); piece('under fin', () => fan((u) => { const s = lerp(q.to, q.from, u); return [0, -(down(s) - 0.012) * L, z(s)]; }, (u) => { const s = lerp(q.to, q.from, u); return [0, -(down(s) + h(1 - u)) * L, z(s + q.sweep * (1.3 - 0.6 * u))]; }, q.rays, thin, X, 'under', q.col ?? f.colour.fin)); });
   const t = f.tail, h1 = up(1) * 0.92;
-  fan((u) => [0, lerp(h1, -h1, u) * L, z(0.985)], (u) => { const v = 1 - 2 * u; return [0, v * t.high * L, z(1 + t.long * (1 - t.fork * (1 - Math.abs(v) ** 1.5)))]; }, 9, thin * 1.25, X, 'tail', f.colour.tail, 4);
+  // On the spine's own shares, like the skin at its root.
+  piece('tail', () => fan((u) => [0, lerp(h1, -h1, u) * L, z(0.985)], (u) => { const v = 1 - 2 * u; return [0, v * t.high * L, z(1 + t.long * (1 - t.fork * (1 - Math.abs(v) ** 1.5)))]; }, 9, thin * 1.25, X, 'tail', f.colour.tail));
   for (const side of [1, -1]) {
-    const pair = (at: number, y: number, long: number, wide0: number, lean: V3, bone?: number): void => {
+    const pair = (at: number, y: number, long: number, wide0: number, lean: V3, bone: number): void => {
       const s1 = at + wide0, wy = (s: number): V3 => { const v = Math.max(-0.98, y / down(s)); return [side * Math.sqrt(1 - v * v) ** 0.94 * wide(s) * 0.9 * L, y * L, z(s)]; }, dir = norm([lean[0] * side, lean[1], lean[2]]), a = wy(at), b = wy(s1), n = norm(cross(sub(a, b), dir)), aft = norm(cross(n, dir)).map((x, _, q) => x * (q[2]! > 0 ? -1 : 1)) as V3;
-      fan((u) => (side > 0 ? mix3(a, b, u) : mix3(b, a, u)), (u) => { const w = side > 0 ? u : 1 - u, o = mix3(a, b, w), l = long * L * (1 - 0.5 * w ** 1.4) * (1 - 0.2 * (1 - w) ** 6), turn = 0.95 * w - 0.35, c = Math.cos(turn), k = Math.sin(turn), d = [0, 1, 2].map((i) => dir[i]! * c + aft[i]! * k) as V3; return [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]; }, 6, thin * 0.7, side > 0 ? [-n[0], -n[1], -n[2]] : n, 'pair', f.colour.fin, bone);
+      fins[bone - 6] = mix3(a, b, 0.5);
+      piece(bone < 8 ? 'breast fin' : 'belly fin', () => fan((u) => { const p = side > 0 ? mix3(a, b, u) : mix3(b, a, u); return [p[0] - dir[0] * 0.022 * L, p[1] - dir[1] * 0.022 * L, p[2] - dir[2] * 0.022 * L]; }, (u) => { const w = side > 0 ? u : 1 - u, o = mix3(a, b, w), l = long * L * (1 - 0.5 * w ** 1.4) * (1 - 0.2 * (1 - w) ** 6), turn = 0.95 * w - 0.35, c = Math.cos(turn), k = Math.sin(turn), d = [0, 1, 2].map((i) => dir[i]! * c + aft[i]! * k) as V3; return [o[0] + d[0] * l, o[1] + d[1] * l, o[2] + d[2] * l]; }, 6, thin * 0.7, side > 0 ? [-n[0], -n[1], -n[2]] : n, 'pair', f.colour.fin, bone));
     };
     pair(f.breast.at, f.breast.y, f.breast.long, 0.03, [0.62, -0.42, -0.8], side > 0 ? 6 : 7);
-    pair(f.belly.at, -down(f.belly.at) * 0.86, f.belly.long, 0.03, [0.38, -0.62, -0.75]);
+    pair(f.belly.at, -down(f.belly.at) * 0.86, f.belly.long, 0.03, [0.38, -0.62, -0.75], side > 0 ? 8 : 9);
     // ---- the eye: a dark rim, the iris and a pupil, each a little further out, with a glint
     const e = f.eye, y = e.y, v = y / up(e.at), ex = Math.sqrt(1 - v * v) ** 0.94 * wide(e.at), o: V3 = [side * ex * L, y * L, z(e.at)], n = norm([side, 0.32, 0.22]), across = norm(cross([0, 1, 0], n)), over = cross(n, across);
     const disc = (r: number, lift: number, r1: number, lift1: number, col: V3, dx = 0, dy = 0): void => {
@@ -203,13 +215,18 @@ export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
       for (let k = 0; k < 10; k++) (tri(at(r, lift, k), at(r, lift, k + 1), at(r1, lift1, k + 1), 'eye', col, 0), tri(at(r, lift, k), at(r1, lift1, k + 1), at(r1, lift1, k), 'eye', col, 0), tri(at(r1, lift1, k), at(r1, lift1, k + 1), mid, 'eye', col, 0));
     };
     const r = e.r;
+    piece('eye', () => {
     disc(r * 1.18, -0.35 * r, r * 1.02, 0.2 * r, [44, 38, 28]);
     disc(r * 0.98, 0.15 * r, r * 0.8, 0.36 * r, rgb(e.iris));
     disc(r * 0.56, 0.3 * r, r * 0.42, 0.46 * r, [16, 15, 14]);
     disc(r * 0.15, 0.42 * r, r * 0.11, 0.52 * r, [215, 218, 212], r * 0.16 * side, r * 0.2);
+    });
   }
   // ---- markings, then a slight difference from facet to facet
+  const figure = { tris: tris.slice(), pieces, drop: 0, stems };
   const done = lay(tris, f.marks(shape), SKIN, () => '', ['fin', 'fin0', 'under', 'tail', 'pair', 'eye']);
+  // A cut corner takes the spine's shares where it lies, not a mix of its neighbours' (that can be three bones).
+  for (const q of done) if (!['pair', 'eye'].includes(q.part)) for (const v of q.v) if (!v.w.has(5)) v.w = spine(v.p);
   const pos: number[] = [], nor: number[] = [], col: number[] = [], bon: number[] = [], wgt: number[] = [], idx: number[] = [], seen = new Map<string, number>();
   for (const q of done) {
     const n = q.v[0].n, m = q.v.reduce((s, v) => s + v.n[0] * 7 + v.n[1] * 13 + v.n[2] * 29, 0), tone = q.part === 'hide' ? 1 + 0.045 * Math.sin(m * 57) : 1, c = q.c.map((x) => Math.min(255, Math.max(0, Math.round(x * tone))));
@@ -224,6 +241,6 @@ export function buildFish(f: Fish): { baked: Baked; joints: V3[] } {
   for (let b = 0; b < FISH_BONES.length; b++) pushMatrix(frames, I, I);
   return {
     baked: { positions: new Float32Array(pos), normals: new Float32Array(nor), colors: new Uint8Array(col), bones: new Uint8Array(bon), weights: new Uint8Array(wgt), index: new Uint32Array(idx), frames: new Float32Array(frames), boneCount: FISH_BONES.length, clips: [{ name: 'rest', start: 0, count: 1, seconds: 1 / 60 }], fps: 60 },
-    joints: JOINTS.map((s) => [0, 0, z(s)] as V3),
+    joints: JOINTS.map((s) => [0, 0, z(s)] as V3), figure, fins, jaw: [0, f.mouth.y * L, z(f.mouth.back)], half: (s) => wide(Math.min(1, Math.max(0, s))) * L, spine,
   };
 }

@@ -4,6 +4,7 @@
 //                                                              the clip in n steps, the ground scrolling at its speed
 //   node tools/animal-shots.ts herd [outDir]                   every animal in the game's pixel look, from above
 //   node tools/animal-shots.ts fish [outDir]                   the river's fish as built (tools/bake/fish.ts), close and in the game's look
+//   node tools/animal-shots.ts swim [trout|salmon|pike|perch] [outDir] [--clips=rear] [--n=6]   each fish's movements in strips
 //   node tools/animal-shots.ts coats [outDir]                  every horse coat (tools/bake/coats.ts): both sides and the face
 //   node tools/animal-shots.ts farm pig|sheep|chicken|game [outDir]   the code-built farm animals (tools/bake/farm.ts): close views and colours, or all of them beside a cow in the game's look
 import fs from 'node:fs';
@@ -65,7 +66,9 @@ export function view(s: Soup, yaw: number, o: { w?: number; h?: number; pitch?: 
   return render(join([o.floor ?? field, q]), shot, q);
 }
 /** Moments of a movement in one fixed frame, the ground running back at its speed. */
-export function strip(at: (beat: number) => Soup, seconds: number, speed: number, o: { n?: number; yaw?: number; cols?: number; w?: number; h?: number; pitch?: number } = {}): Pic {
+/** A pale river bed, not grass. */
+const bed = (x: number, z: number, step: number): Soup => { const g = ground(-x, x, -z, z, step); for (let i = 0; i < g.col.length; i += 9) { const k = 0.75 + 0.5 * Math.abs(Math.sin(i * 12.9898) * 43758.5 % 1); for (let v = 0; v < 9; v += 3) g.col.set([0.2 * k, 0.235 * k, 0.2 * k], i + v); } return g; };
+export function strip(at: (beat: number) => Soup, seconds: number, speed: number, o: { n?: number; yaw?: number; cols?: number; w?: number; h?: number; pitch?: number; floor?: Soup; /** Something drawn with every moment, turned with it. */ over?: Soup } = {}): Pic {
   const n = o.n ?? 8, yaw = o.yaw ?? Math.PI / 2, all = Array.from({ length: n }, (_, i) => at(i / n)), turned = all.map((s) => place(s, [0, 0, 0], yaw));
   const lo: V3 = [9, 9, 9], hi: V3 = [-9, -9, -9];
   for (const s of turned) { const [a, b] = bounds(s); for (let k = 0; k < 3; k++) (lo[k] = Math.min(lo[k]!, a[k]!)), (hi[k] = Math.max(hi[k]!, b[k]!)); }
@@ -75,7 +78,7 @@ export function strip(at: (beat: number) => Soup, seconds: number, speed: number
   for (let i = -8; i <= 8; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) { pegs.push(-0.75, 0.006, i + (b - 0.5) * 0.09); pegs[pegs.length - 3] = -0.75 + a * 1.5; pn.push(0, 1, 0); pc.push(0.62, 0.58, 0.42); }
   const pics = turned.map((s, i) => {
     const run = -((speed * seconds * i) / n) % 1, line = place({ pos: new Float32Array(pegs), nor: new Float32Array(pn), col: new Float32Array(pc) }, [Math.sin(yaw) * run, 0, Math.cos(yaw) * run], yaw);
-    return render(join([field, line, s]), { w, h, cam: { eye: [mid[0], mid[1] + Math.sin(p) * d, Math.cos(p) * d], at: mid, fov }, sun: [-0.55, 0.8, 0.85], ss: 2 }, s);
+    return render(join([o.floor ?? field, line, ...(o.over ? [place(o.over, [0, 0, 0], yaw)] : []), s]), { w, h, cam: { eye: [mid[0], mid[1] + Math.sin(p) * d, Math.cos(p) * d], at: mid, fov }, sun: [-0.55, 0.8, 0.85], ss: 2 }, s);
   });
   return tile(pics, o.cols ?? 4);
 }
@@ -93,9 +96,21 @@ if (process.argv[1]?.endsWith('animal-shots.ts')) {
     save(path.join(plain[1] ?? DIR, 'coats-left.png'), tile(all.map((q) => view(q, 1.1, size)), 4));
     save(path.join(plain[1] ?? DIR, 'coats-right.png'), tile(all.map((q) => view(q, -2.3, size)), 4));
     save(path.join(plain[1] ?? DIR, 'coats-faces.png'), tile(all.map((q) => view(q, 0.5, { ...size, on: [[0, 1.75, 0.95], 0.75] })), 4));
+  } else if (cmd === 'swim') {
+    // Every movement of each fish: in the river over its bed (the leap with the water's surface as a pale line), the flop on grass.
+    const { fishBake } = await import('./bake/fishMoves.ts');
+    const say: Record<string, string> = { idle: 'hold', walk: 'swim', gallop: 'dart', rear: 'leap', fall: 'flop' };
+    for (const f of name === 'horse' ? Object.keys(FISH) : [name]) {
+      const m = fishBake(f), L = FISH[f]!.size;
+      for (const c of m.baked.clips) {
+        if (!say[c.name] || (opt('clips') && !opt('clips')!.split(',').includes(c.name))) continue;
+        const n = Number(opt('n') ?? (c.name === 'fall' ? 10 : 6)), land = c.name === 'fall', leap = c.name === 'rear', once = land || leap, deep = leap ? -1.2 * L : -0.45 * L;
+        const at = (b: number): Soup => { const s = soupOf(m.baked, c.start + Math.min(c.count - 1, Math.round(once ? (b * n * (c.count - 1)) / (n - 1) : b * c.count))); return land ? s : place(s, [0, -deep, 0]); };
+        const line: Soup | undefined = leap ? { pos: new Float32Array([0, 1, 2, 3, 4, 5].flatMap((i) => [0.6, 0.3 * L - deep + [0, 0, 0.012, 0, 0.012, 0.012][i]!, [-9, 9, 9, -9, 9, -9][i]!])), nor: new Float32Array(Array.from({ length: 6 }, () => [0, 1, 0]).flat()), col: new Float32Array(Array.from({ length: 6 }, () => [0.5, 0.75, 0.85]).flat()) } : undefined;
+        save(path.join(a3 ?? DIR, `fish-${f}-${say[c.name]}.png`), strip(at, c.count / 60, c.speed ?? 0, { n, yaw: leap ? Math.PI / 2 : 1.25, cols: 2, w: 640, h: leap ? 560 : 330, pitch: leap ? 0.12 : land ? 0.55 : 0.75, floor: land ? undefined : bed(6, 6, 0.25), over: line }));
+      }
+    }
   } else if (cmd === 'fish') {
-    // Over a pale river bed, not grass.
-    const bed = (x: number, z: number, step: number): Soup => { const g = ground(-x, x, -z, z, step); for (let i = 0; i < g.col.length; i += 9) { const k = 0.75 + 0.5 * Math.abs(Math.sin(i * 12.9898) * 43758.5 % 1); for (let v = 0; v < 9; v += 3) g.col.set([0.2 * k, 0.235 * k, 0.2 * k], i + v); } return g; };
     const floor = bed(9, 12, 0.5), o = { w: 860, h: 430, floor }, close: Pic[] = [], shoal: Soup[] = [];
     Object.entries(FISH).forEach(([n, f], j) => {
       const b = buildFish(f).baked, s = place(soupOf(b, 0), [0, f.size * 0.42, 0]);

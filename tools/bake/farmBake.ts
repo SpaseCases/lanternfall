@@ -17,6 +17,8 @@ export interface Moving {
   /** Pieces that may leave the skin they lie on (a wing opening): they must stay joined to it, and no more of them may be inside it than at rest. */ opens?: Set<string>;
   /** How much further a piece may go into its own skin where its joint folds, metres. */ folds?: Record<string, number>;
   /** Feathers that lie over one another and the skin under them: these may shuffle up to a centimetre along each other (how deep they go is measured apart). */ coat?: RegExp;
+  /** Corners of a part that swings open from its root (a fish's paired fins), where they are at rest: the blade may lift off the skin it lay against; its root may not. */ blade?: (piece: string, rest: V3) => boolean;
+  /** Movements made in the water, where there is no ground to go under (fish). */ swims?: Set<string>;
   /** The largest change of pace allowed in one frame, metres. */ jerk: number;
 }
 /** Colours by animal; the first is the one the plain name stands for. */

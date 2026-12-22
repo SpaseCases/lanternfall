@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { FARM_BODIES } from '../src/data/farmAnimals.ts';
+import { FISH_BODIES } from '../src/data/fish.ts';
 import { coatFor, HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { ANIMALS, ANIMAL_CLIPS } from '../src/dev/catalog.ts';
 import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, RIDER_BAKES, slide, wholeStance, worstJump } from '../tools/bake/animals.ts';
@@ -25,8 +26,8 @@ test('animals: every baked animal has its seven clip slots at 60 fps, moving one
   }
 });
 
-test('animals: ANIMAL_BAKES, RIDER_BAKES, the coats, the farm animals and the catalog name the same animals', () => {
-  assert.deepEqual([...[...ANIMAL_BAKES, ...RIDER_BAKES].map((a) => a.name), ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES].sort(), [...ANIMALS].sort());
+test('animals: ANIMAL_BAKES, RIDER_BAKES, the coats, the farm animals, the fish and the catalog name the same animals', () => {
+  assert.deepEqual([...[...ANIMAL_BAKES, ...RIDER_BAKES].map((a) => a.name), ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES].sort(), [...ANIMALS].sort());
   assert.deepEqual(Object.keys(COATS), [...HORSE_COATS]);
 });
 

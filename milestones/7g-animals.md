@@ -121,7 +121,7 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 
 ## Handoff: where 7g stands (2026-12-22; start here)
 **In the game's files, done:** horse (with trot and rear) in 12 coats, stag, doe, cow, bull, pig, sheep and chicken in four colours each, and the old rider `horse-knight`.
-**Look approved, still to animate and bake:** the lance rider with saddle and reins, the war horse's armour, four fish. Each has its own section below, with its pictures and check commands.
+**Look approved, still to animate and bake:** the lance rider with saddle and reins, the war horse's armour (the four fish are done). Each has its own section below, with its pictures and check commands.
 
 **The owner's answers so far**
 - "Also make your own new models, those aren't any good" (2026-12-21), said right after being asked about downloading a pig, sheep and chicken from poly.pizza. So: **no downloads, those three are built in code**, like the fish. Not clear whether it also covers the horse, deer, cow and bull (CC0 pack models): ask before redoing any.
@@ -132,7 +132,7 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 - 2026-12-22, asked about the rider and saddle, war armour, trot and rear, and fish: **"They are all ok to animate"**. Nothing is waiting for an answer.
 
 **Left to do, in order**
-1. **Fish movement**, on the bones they already have (`FISH_BONES`: five along the spine, the jaw, both breast fins): idle in the current, swim, dart, leap, flop when caught. Then into the game's files, all four. `tools/bake/fowlMoves.ts` and `farmBake.ts` show how a code-built body gets its movements and its bake; `farm-motion.ts` how each frame is checked against the still. There are seven slots in a fixed order (`SLOTS` in `tools/bake/animals.ts`): choose which slot each movement goes in and write it here. The feet checks don't apply to a fish; "nothing crosses, sinks or comes loose" does.
+1. ~~Fish~~ **done 2026-12-22** ("Fish moving"). It was: fish movement, on the bones they already have (`FISH_BONES`: five along the spine, the jaw, both breast fins): idle in the current, swim, dart, leap, flop when caught. Then into the game's files, all four. `tools/bake/fowlMoves.ts` and `farmBake.ts` show how a code-built body gets its movements and its bake; `farm-motion.ts` how each frame is checked against the still. There are seven slots in a fixed order (`SLOTS` in `tools/bake/animals.ts`): choose which slot each movement goes in and write it here. The feet checks don't apply to a fish; "nothing crosses, sinks or comes loose" does.
 2. **The lance rider with saddle and reins**, then **the same in armour**, in every movement: idle, walk, trot, gallop, rear and fall. A ridden horse doesn't graze.
    - Rider and tack go in a file of their own, so any of the 12 coats can carry them; the saddle stays out of `horse.bin`. Read `tools/bake/rider.ts`, `RIDER_BAKES`, `CHARS` and `LAZY` first. The crowd file takes two bones a corner; each rein needs a few solved bones.
    - **The fall: he comes off the horse.** The reins must not cut through neck or shield.
@@ -216,9 +216,17 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - Triangles: plain coats 2,200 to 4,400, pintos and spotted 8,600 to 9,900, grey 12,900 (bay 2,182). For the optimising pass: a far body can use the plain coat's mesh.
 - Test: every coat, standing and at one gallop frame, has no open edges and the horse's area within 1%.
 
-## Fish (look approved 2026-12-22; stills only, not in the game yet)
+## Fish moving (2026-12-22, in the game's files, all four)
+- Strips in `7g-shots/finish/`: `fish-<trout|salmon|pike|perch>-hold|swim|dart|leap|flop.png` (`node tools/animal-shots.ts swim [fish]`).
+- **Which slot holds what:** `idle` = holding in the current, `walk` = swimming, `gallop` = darting, `rear` = the leap, `fall` = the flop when caught; `graze` and `trot` show the hold. Bodies: `fish-trout`, `fish-salmon`, `fish-pike`, `fish-perch` (`src/data/fish.ts`).
+- `tools/bake/fishMoves.ts`: a wave runs down the spine and grows towards the tail; the speeds come from that wave (swim and dart, m/s: trout 0.62 and 1.30, salmon 0.84 and 1.87, pike 0.82 and 2.35, perch 0.53 and 1.12).
+- **For 9d:** in the water a fish's middle is at the origin, so place it at its depth. The leap goes 0.55 m up (trout), 1.05 (salmon), 0.5 (pike), 0.32 (perch) over where it swam, after dipping a little; it stays in place, so move it forward at 2.1, 2.8, 2.0 and 1.6 m/s for its nose to follow its path. The flop lies on the ground at y = 0 and starts and ends lying still, so it can be held or looped.
+- The belly fins got bones of their own (ten in all), the paired fins' roots reach a little deeper into the body, and the inside of the mouth is a paler red, because it now opens.
+- `node tools/farm-motion.ts check fish [trout]`: **PASS on every frame** of every movement, all four. A fin's blade may lift off the flank it lies against; its root may not leave the body. Broken on purpose: a fin pulled out, a fin pushed in and a shifted jaw are all caught. `test/fish.test.ts` also holds the skin closed (no slit over 0.3 mm) and its area within 3%.
+- 0.4 to 1.2 MB a body, plus a frames file of 130 to 200 KB each. `node tools/bake-animals.ts --only=fish`.
+
+## Fish (look approved 2026-12-22)
 - Pictures: `7g-shots/finish/fish-look.png` (each from the side, from ahead, the head) and `fish-game-look.png` (four of each from overhead in the pixel look, over a plain river bed, no water drawn): `node tools/animal-shots.ts fish`. Built in code, no download.
 - `tools/bake/fish.ts`: brown trout 0.42 m, salmon 0.72, pike 0.86, perch 0.30 (snout to the root of the tail). One body plan from tables of height and width; gill cover, a jaw of its own rooted in the throat, rayed fins as thin wedges, eyes; markings cut with the coats' `lay`.
-- Already on bones for swimming (five along the spine, the jaw, both breast fins); no movement until the look is approved. Planned: idle in the current, swim, dart, leap, and flop when caught.
 - Checked: no fin crosses another, every fin, the eyes and the jaw are joined to the body.
 - Triangles: trout 26,000, pike 34,000, salmon 12,000, perch 7,500, nearly all from the cut spots. Far too many for the game: the optimising pass (or 9d, before fish go in the river) must thin them.
