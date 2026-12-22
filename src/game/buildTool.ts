@@ -16,7 +16,7 @@ import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { gateGround } from '../sim/territory.ts';
 import { groundAt } from '../render/city/terrain.ts';
-import { footingSpan } from '../render/townView.ts';
+import { footingSpan, townOf } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
@@ -398,7 +398,7 @@ export class BuildTool {
       run.push({ x: step.x, y: step.y, kind: what === 'gate' ? 'gate' : 'wall', grade });
     }
     // The wall as it will be drawn: straight runs of spans (each span takes its own tile's colour).
-    for (const w of wallPieces(run, terrainHeight)) {
+    for (const w of wallPieces(run, terrainHeight, townOf(s))) {
       const mesh = this.lineGhost(w.model);
       if (mesh.count >= LINE_CAP) break;
       mesh.setMatrixAt(mesh.count, pieceMatrix(w, 0.02, m));

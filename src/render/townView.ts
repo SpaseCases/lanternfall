@@ -31,6 +31,13 @@ import { campCircles, campsOf, pileCircles, pilesOf } from './landSolids.ts';
 import { maxHp } from '../sim/walls.ts';
 import { isFoot } from '../sim/walks.ts';
 
+/** The middle of the main building (metres): walls turn their inside to it. */
+export function townOf(state: SimState): [number, number] {
+  const k = state.buildings.find((b) => b.kind === 'keep');
+  const half = BUILDINGS.keep.size / 2;
+  return k ? [(k.x + half) * TILE, (k.y + half) * TILE] : [(GRID * TILE) / 2, (GRID * TILE) / 2];
+}
+
 /** Highest and lowest ground (m) under a footprint, sampled at its corners, edges and middle. */
 export function footingSpan(x0: number, z0: number, size: number): [number, number] {
   let hi = -Infinity;
@@ -385,7 +392,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       runOwners.push(b);
     }
     const sm = new THREE.Matrix4();
-    const pieces = wallPieces(runTiles, terrainHeight);
+    const pieces = wallPieces(runTiles, terrainHeight, townOf(state));
     drawnWalls.clear();
     for (const [i, spot] of wallSpots(pieces, runTiles)) {
       const b = runOwners[i]!;

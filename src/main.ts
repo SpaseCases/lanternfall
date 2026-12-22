@@ -13,6 +13,8 @@ import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
+import { MODELS } from './render/city/buildings.ts';
+import { WALL_LOOKS } from './render/city/wallLooks.ts';
 import { createTownView } from './render/townView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
@@ -58,6 +60,8 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
 let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'pixel-fine';
+// 7m, until the pick: ?walls=stoneA,logB shows a wall look.
+for (const k of params.get('walls')?.split(',') ?? []) Object.assign(MODELS, WALL_LOOKS[k]?.());
 const town = createTownView(world.scene, LOOKS[look].kit);
 /** M6: region borders on the land (hidden in first person). */
 const territory = createTerritoryView(world.scene);

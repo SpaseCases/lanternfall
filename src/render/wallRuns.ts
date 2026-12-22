@@ -172,6 +172,17 @@ function unjog(v: XZ[], closed: boolean): XZ[] {
   }
 }
 
+/** Whether the town lies on a line's +z side (above 0), as its spans are turned, or behind them. */
+function townSide(v: XZ[], town: XZ): number {
+  let sum = 0;
+  for (let j = 0; j + 1 < v.length; j++) {
+    const [dx, dz] = [v[j + 1]![0] - v[j]![0], v[j + 1]![1] - v[j]![1]];
+    const [tx, tz] = [town[0] - (v[j]![0] + v[j + 1]![0]) / 2, town[1] - (v[j]![1] + v[j + 1]![1]) / 2];
+    sum += (dx * tz - dz * tx) / (Math.hypot(tx, tz) || 1);
+  }
+  return sum;
+}
+
 /** 7m: where a point of a piece's model lands (metres). The town's shader does the same sum (city/townMaterial.ts, CUT_GLSL): each end is cut to meet its neighbour, and the height runs in a straight line from end to end. */
 export function placePoint(w: WallPiece, x: number, y: number, z: number): [number, number, number] {
   const lx = x * w.sx + z * (w.cut0 * (0.5 - x) + w.cut1 * (0.5 + x));
@@ -192,8 +203,12 @@ const DIAG: [number, number][] = [
   [-1, -1],
 ];
 
-/** Every piece that draws these wall, gate and tower tiles' walls (gates and towers draw themselves; only the walls up to them come from here). */
-export function wallPieces(tiles: RunTile[], ground: Ground = () => 0): WallPiece[] {
+/**
+ * Every piece that draws these wall, gate and tower tiles' walls (gates and towers draw themselves;
+ * only the walls up to them come from here). `town`: where the keep stands (metres), so every span
+ * turns its inside (+z) to it.
+ */
+export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ): WallPiece[] {
   const key = (x: number, y: number): number => y * 100003 + x;
   const index = new Map<number, number>();
   tiles.forEach((t, i) => index.set(key(t.x, t.y), i));
@@ -312,10 +327,13 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0): WallPiec
     let from = 0;
     for (let j = 1; j < ks.length; j++) {
       if (!hard[j] && j < ks.length - 1) continue;
-      const path = roundPath(unjog(ks.slice(from, j + 1).map((k) => mid(c[k]!)), closed), closed);
-      const [ta, tb] = [c[ks[from]!]!, c[ks[j]!]!];
+      const pts = unjog(ks.slice(from, j + 1).map((k) => mid(c[k]!)), closed);
+      const part = c.slice(ks[from]!, ks[j]! + 1);
+      if (town && townSide(pts, town) < 0) pts.reverse(), part.reverse();
+      const path = roundPath(pts, closed);
+      const [ta, tb] = [part[0]!, part[part.length - 1]!];
       if (path.length > 1e-6) {
-        paths.push({ path, a: ta, b: tb, tiles: c.slice(ks[from]!, ks[j]! + 1) });
+        paths.push({ path, a: ta, b: tb, tiles: part });
         if (!closed) {
           const p0 = path.dir(0);
           const p1 = path.dir(path.length);

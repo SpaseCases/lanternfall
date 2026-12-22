@@ -28,7 +28,7 @@ import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 import { RING, testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
-import { createTownView, footingSpan } from '../src/render/townView.ts';
+import { createTownView, footingSpan, townOf } from '../src/render/townView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
 import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
 import { buildGeometry } from '../src/render/props.ts';
@@ -204,7 +204,7 @@ function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: numb
   const plan = wallPlan(s, x0, y0, x1, y1, grade);
   for (const st of plan) if (st.what === 'gate') g.add(ghostRad('gateTimber', st.x, st.y, 1, 0, 0xf2c14e));
   const run = plan.map((st) => ({ x: st.x, y: st.y, kind: st.what === 'gate' ? ('gate' as const) : ('wall' as const), grade }));
-  for (const w of wallPieces(run, terrainHeight)) {
+  for (const w of wallPieces(run, terrainHeight, townOf(s))) {
     const m = ghostRad(w.model, 0, 0, 1, w.ry, 0x58e06a);
     m.matrixAutoUpdate = false;
     pieceMatrix(w, 0.02, m.matrix);

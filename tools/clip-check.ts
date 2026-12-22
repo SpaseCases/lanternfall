@@ -25,6 +25,7 @@ import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
+import { WALL_LOOKS } from '../src/render/city/wallLooks.ts';
 import { isSpan, slid } from '../src/render/city/wallCut.ts';
 
 const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: p.y + y }));
@@ -221,6 +222,7 @@ export function* towns(seeds = [1, 2, 3], days = [6, 14, 26]): Generator<[string
 
 function main(): void {
   const args = process.argv.slice(2);
+  for (const a of args) if (a.startsWith('--look=')) for (const k of a.slice(7).split(',')) Object.assign(MODELS, WALL_LOOKS[k]!());
   const ids = args.filter((a) => !a.startsWith('--'));
   const quiet = args.includes('--quiet');
   // --part=2/3: the second of three equal shares of the models, no towns (to run the shares side by side).
