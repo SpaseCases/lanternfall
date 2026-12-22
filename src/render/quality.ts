@@ -29,12 +29,14 @@ export interface QualityDef {
   treeNear: number;
   /** Nature look: trees within this many metres also get their close-up layer (leaf sprays, needles). */
   treeFine: number;
+  /** Buildings pass: puffs of smoke per chimney (flags and cloth move with `wind`). */
+  puffs: number;
 }
 
 export const QUALITY: Record<Quality, QualityDef> = {
-  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024, lights: 0, treeNear: 90, treeFine: 20 },
-  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6, treeNear: 130, treeFine: 35 },
-  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 12, treeNear: 180, treeFine: 55 },
+  low: { grass: 0, flowers: 0, ferns: false, floor: false, farTrees: 0.35, townProps: 0.5, wind: false, liteCrowns: true, shadowMap: 1024, lights: 0, treeNear: 90, treeFine: 20, puffs: 4 },
+  medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6, treeNear: 130, treeFine: 35, puffs: 7 },
+  high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 12, treeNear: 180, treeFine: 55, puffs: 10 },
 };
 
 /** Medium until the MacBook Neo bench shows High holds 60 fps (then High can be the default). */

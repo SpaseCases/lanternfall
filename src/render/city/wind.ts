@@ -8,6 +8,8 @@ import type * as THREE from 'three';
 const uWind = { value: 0 };
 /** 1 = the breeze, 0 = still (round 4: the Low quality setting). */
 const uWindAmp = { value: 1 };
+/** The breeze's own uniforms, for other shaders that move with it (townMaterial.ts, buildingFx.ts). */
+export const windUniforms = { uWind, uWindAmp };
 
 export function setWindStrength(k: number): void {
   uWindAmp.value = k;

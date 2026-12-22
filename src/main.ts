@@ -71,10 +71,12 @@ world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
 let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
 world.setQuality(quality);
+town.setPuffs(QUALITY[quality].puffs);
 nightLights.setCount(QUALITY[quality].lights);
 function setQuality(q: Quality): void {
   quality = q;
   world.setQuality(q);
+  town.setPuffs(QUALITY[q].puffs);
   nightLights.setCount(QUALITY[q].lights);
   settings.quality = q;
   saveSettings(settings);
@@ -336,7 +338,7 @@ startLoop(
 
     // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
     const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;
-    town.update(state, fireLight);
+    town.update(state, fireLight, animTime, dt, viewHour ?? hourOf(state.tick), world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
     orders.prune(state);

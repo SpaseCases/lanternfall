@@ -9,16 +9,25 @@
 // M5: sites show as a pegged-out footing with scaffold (walls, gates and towers as pale new
 // timber), farms carry a crop that grows and ripens with the season, and stone and ore
 // deposits are rock clusters that shrink as they're dug.
+// Buildings pass, round 2: flags, flames, working parts and lit windows move in the material's
+// shader (city/townMaterial.ts) and chimneys smoke (city/buildingFx.ts). Which ones is read from
+// the villagers (who is at work where, who lives where) four times a second.
 
 import * as THREE from 'three';
-import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
-import { seasonOf } from '../sim/clock.ts';
+import { BUILDINGS, GRID, NODES, TILE } from '../sim/config.ts';
+import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
-import { towerLook, wallPieces, type RunTile } from './wallRuns.ts';
-import { BRAZIER_LIFT, HOUSES, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
-import { buildGeometry, type Kit } from './props.ts';
+import { treePos, treesOn, treeStands } from '../sim/nodes.ts';
+import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
+import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
+import { type CropModel, cropLook, cropModels, growingTime, PATCHES, standsOf } from './city/crops.ts';
+import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
+import { type Fx, WINTER_SMOKE } from './city/moving.ts';
+import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
+import { modelGeometry } from './hidden.ts';
+import type { Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
-import { valleyFor } from '../sim/valley.ts';
+import { valleyFor, type Valley } from '../sim/valley.ts';
 import { maxHp } from '../sim/walls.ts';
 import { isFoot } from '../sim/walks.ts';
 
@@ -36,13 +45,82 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
   return [hi, lo];
 }
 
+/** Metres from the middle of a full stone or ore pile to its outermost rock, and from a tree's middle to the bark. */
+const PILE_R = 0.95;
+const TRUNK_R = 0.35;
+
+/** Buildings pass: room for a rock pile on a tile where a tree stands (or leans in from the next): how far to shift it, and its largest scale. */
+function pileRoom(state: SimState, tx: number, ty: number, v: Valley | null): [number, number, number] {
+  const cx = (tx + 0.5) * TILE;
+  const cz = (ty + 0.5) * TILE;
+  const trees: [number, number][] = [];
+  for (let y = ty - 1; y <= ty + 1; y++) {
+    for (let x = tx - 1; x <= tx + 1; x++) {
+      for (const k of treesOn(state, y * GRID + x)) {
+        if (!treeStands(state.nodes[k]!)) continue;
+        const p = treePos(state.nodes[k]!, v);
+        if (Math.hypot(p.x - cx, p.z - cz) < PILE_R + TRUNK_R) trees.push([p.x - cx, p.z - cz]);
+      }
+    }
+  }
+  if (!trees.length) return [0, 0, 1];
+  let best: [number, number, number] = [0, 0, 0.2];
+  for (let i = -4; i <= 4; i++) {
+    for (let j = -4; j <= 4; j++) {
+      const [ox, oz] = [i * 0.14, j * 0.14];
+      const r = Math.min(1 - Math.abs(ox), 1 - Math.abs(oz), ...trees.map(([x, z]) => Math.hypot(x - ox, z - oz) - TRUNK_R));
+      if (r / PILE_R > best[2]) best = [ox, oz, Math.min(1, r / PILE_R)];
+    }
+  }
+  return best;
+}
+
+/** How far (metres) the steps' middle keeps from the middle of a pier, gate or tower, and from the next steps. */
+const STAIR_CLEAR = 2.35;
+const STAIR_GAP = 7;
+
+/** Where the wall steps stand: against the climbed side of straight stretches of finished stone wall. */
+function stairSpots(state: SimState, pieces: WallPiece[], tiles: RunTile[], owners: Building[]): WallPiece[] {
+  const spans = pieces.filter((w) => w.model.startsWith('wallSpan'));
+  const solid = [
+    ...pieces.filter((w) => w.model === 'wallPier').map((w) => [w.x, w.z]),
+    ...tiles.filter((t) => t.kind !== 'wall').map((t) => [(t.x + 0.5) * TILE, (t.y + 0.5) * TILE]),
+  ] as [number, number][];
+  const out: WallPiece[] = [];
+  for (const w of spans) {
+    const b = owners[w.tile]!;
+    if (b.kind !== 'wall' || b.grade !== 1 || b.work > 0) continue;
+    if (out.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < STAIR_GAP) || solid.some(([x, z]) => Math.hypot(x - w.x, z - w.z) < STAIR_CLEAR)) continue;
+    // The run goes along (ux, uz); the steps stand on its +z side after the turn.
+    const ux = Math.cos(w.ry);
+    const uz = -Math.sin(w.ry);
+    const h = b.y * GRID + b.x;
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+      const side = -uz * dx + ux * dy;
+      if (Math.abs(side) < 0.6 || !isFoot(state, h, h + dx + dy * GRID)) continue;
+      const s = Math.sign(side);
+      const nx = -uz * s;
+      const nz = ux * s;
+      // Nothing of another run (or this one, turning) under the steps, and wall behind all of them.
+      const inWay = spans.some((q) => {
+        const [ex, ez] = [q.x - w.x, q.z - w.z];
+        const off = ex * nx + ez * nz;
+        return Math.abs(ex * ux + ez * uz) < 2 && off > 0.05 && off < 2.6;
+      });
+      const behind = [-1, 1].every((e) => spans.some((q) => Math.hypot(q.x - w.x - ux * e, q.z - w.z - uz * e) < 0.2));
+      if (inWay || !behind) continue;
+      out.push({ ...w, ry: s > 0 ? w.ry : w.ry + Math.PI });
+      break;
+    }
+  }
+  return out;
+}
+
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>(['farmCrop', 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
 const UNBUILT = new THREE.Color(0xd9c79b);
-const CROP_GREEN = new THREE.Color(0x6f9a3e);
-const CROP_GOLD = new THREE.Color(0xd2ae4e);
 const CHARRED = new THREE.Color(0x3a140c);
 const DEFENCE = new Set(['wall', 'gate', 'tower']);
 /** Footing boxes: one per sloped building, and 7c round 2 one per sloped wall span. */
@@ -76,8 +154,13 @@ export function wallLinks(at: (x: number, y: number) => unknown, x: number, y: n
 }
 
 export interface TownView {
-  update(state: SimState, daylight: number): void;
+  /** `time`: seconds of game time for the working parts, `dt`: seconds since the last frame (the smoke), `hour`: the hour drawn (the lit windows). */
+  update(state: SimState, daylight: number, time?: number, dt?: number, hour?: number, sky?: number): void;
   setKit(kit: Kit): void;
+  /** Smoke puffs per chimney (the quality setting). */
+  setPuffs(n: number): void;
+  /** Sources of smoke, fire and sparks, with how hard each should burn (tests read them). */
+  sources: Source[];
   /** Night glow points (lanterns, lit windows), world positions, read by the glow layer. */
   lanternPoints: THREE.Vector3[];
   /** 7i: the braziers' fires tonight (world positions), drawn as their own big light kind. */
@@ -92,18 +175,50 @@ interface Placed {
   building: Building;
 }
 
+/** Metres past a building's walls within which its people count as working at it. */
+const WORK_NEAR = 3;
+/** Seconds between looks at who is working and living where. */
+const LOOK_EVERY = 0.25;
+
+/** Who is about, as the drawing needs it: buildings somebody is working at, and houses somebody lives in. */
+export function townLife(state: SimState): { busy: Set<number>; lived: Set<number> } {
+  const busy = new Set<number>();
+  const lived = new Set<number>();
+  let byId: Map<number, Building> | null = null;
+  for (const u of state.units) {
+    if (u.kind !== 'villager') continue;
+    if (u.home >= 0) lived.add(u.home);
+    if (u.task !== 'work' || u.job < 0 || busy.has(u.job)) continue;
+    byId ??= new Map(state.buildings.map((b) => [b.id, b]));
+    const b = byId.get(u.job);
+    if (!b) continue;
+    const half = (BUILDINGS[b.kind].size * TILE) / 2;
+    const reach = half + WORK_NEAR;
+    if (Math.abs(u.x - b.x * TILE - half) < reach && Math.abs(u.z - b.y * TILE - half) < reach) busy.add(b.id);
+  }
+  return { busy, lived };
+}
+
+/** A model's smoke, fire or sparks where a building of it stands. */
+function sourceOf(f: Fx, m: THREE.Matrix4): Source {
+  const p = new THREE.Vector3(...f.p).applyMatrix4(m);
+  return { k: f.k, x: p.x, y: p.y, z: p.z, size: f.size ?? 1, dark: !!f.dark, want: 1 };
+}
+
 export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): TownView {
   let kit = startKit;
   const geos = new Map<ModelName, THREE.BufferGeometry>();
   const geoFor = (k: ModelName): THREE.BufferGeometry => {
     let g = geos.get(k);
     if (!g) {
-      g = buildGeometry(MODELS[k].parts, kit);
+      g = modelGeometry(MODELS[k].parts, kit);
       geos.set(k, g);
     }
     return g;
   };
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const materials = createTownMaterials();
+  const lives = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
+  const fx = createBuildingFx(scene);
   const meshes = new Map<ModelName, THREE.InstancedMesh>();
   const capacity = new Map<ModelName, number>();
 
@@ -113,11 +228,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       scene.remove(old);
       old.dispose();
     }
-    const mesh = new THREE.InstancedMesh(geoFor(name), material, cap);
+    const geo = geoFor(name);
+    lives.set(name, addLife(geo, cap));
+    const mesh = new THREE.InstancedMesh(geo, materials.of(geo), cap);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
+    mesh.name = name; // the clip check reads which model an instance is
     mesh.setColorAt(0, new THREE.Color(0xffffff));
     scene.add(mesh);
     meshes.set(name, mesh);
@@ -143,7 +261,17 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   scene.add(lanterns);
 
   let placed: Placed[] = [];
+  /** Smoke, fire and sparks of the buildings, then of the camps, and what each follows. */
+  const sources: Source[] = [];
+  let townFx: { s: Source; when: 'work' | 'hearth' | undefined; b: Building }[] = [];
+  let campFx: Source[] = [];
+  let lifeWait = 0;
+  /** The camps' fires changed. */
+  let refire = false;
   const crops: { b: Building; x: number; y: number; z: number; ry: number }[] = [];
+  /** The most each farm's crop has held since spring: the harvest is measured from it. */
+  const peaks = new Map<number, number>();
+  let cropKey = '';
   let depositRev = -1;
   let lights: THREE.Vector3[] = [];
   /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
@@ -171,6 +299,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     paidLights = [];
     brazierLights = [];
     crops.length = 0;
+    townFx = [];
     let y = 0;
     let nf = 0;
     const fm = new THREE.Matrix4();
@@ -180,6 +309,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       // 7i: lamp posts and wall torches burn only on nights the town paid for them (state.lightsOut).
       const into = model === 'brazierWall' || model === 'brazierTop' ? brazierLights : model === 'lamp' || model === 'wallTorch' ? paidLights : lights;
       for (const l of MODELS[model].lights ?? []) into.push(new THREE.Vector3(l[0], l[1], l[2]).applyMatrix4(m));
+      for (const f of b.work > 0 && b.kind !== 'keep' ? [] : MODELS[model].fx ?? []) townFx.push({ s: sourceOf(f, m), when: f.when, b });
     };
     for (const b of state.buildings) {
       const size = BUILDINGS[b.kind].size * TILE;
@@ -210,7 +340,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       }
       switch (b.kind) {
         case 'house':
-          put(HOUSES[(b.id * 7 + (b.id >> 2)) % HOUSES.length]!, b, cx, cz, (turn * Math.PI) / 2);
+          put(houseOf(b.id), b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'woodcutter':
         case 'forester':
@@ -258,15 +388,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
           if (b.brazier) put('brazierWall', b, cx, cz, 0);
           else if (b.torch) put('wallTorch', b, cx, cz, 0);
-          // 7j: steps up the inside of a stone wall every few tiles (it can be climbed from any tile's foot).
-          if (b.grade === 1 && b.work === 0 && (b.x + b.y) % 4 === 0) {
-            const h = b.y * GRID + b.x;
-            for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-              if (!isFoot(state, h, h + dx + dy * GRID)) continue;
-              put('wallStairs', b, cx, cz, Math.atan2(dx, dy));
-              break;
-            }
-          }
           break;
         case 'lamp':
           put('lamp', b, cx, cz, (turn * Math.PI) / 2);
@@ -282,7 +403,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       runOwners.push(b);
     }
     const sm = new THREE.Matrix4();
-    for (const w of wallPieces(runTiles)) {
+    const pieces = wallPieces(runTiles);
+    // 7j: steps up the inside of a stone wall every few metres (it can be climbed from any tile's
+    // foot). Buildings pass: laid along the drawn run, and only where no pier, gate, tower or
+    // other wall stands in their way.
+    for (const w of stairSpots(state, pieces, runTiles, runOwners)) {
+      y = footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0];
+      put('wallStairs', runOwners[w.tile]!, w.x, w.z, w.ry);
+    }
+    for (const w of pieces) {
       const b = runOwners[w.tile]!;
       const [hi, lo] = footingSpan(w.x - 0.7, w.z - 0.7, 1.4);
       const m = new THREE.Matrix4().makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, hi, w.z);
@@ -341,9 +470,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const tx = n.t % GRID;
       const ty = (n.t - tx) / GRID;
       const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
-      const k = 0.45 + 0.55 * Math.min(1, n.left / full);
-      const x = (tx + 0.5) * TILE;
-      const z = (ty + 0.5) * TILE;
+      const [ox, oz, room] = pileRoom(state, tx, ty, v);
+      const k = Math.min(room, 0.45 + 0.55 * Math.min(1, n.left / full));
+      const x = (tx + 0.5) * TILE + ox;
+      const z = (ty + 0.5) * TILE + oz;
       q.setFromAxisAngle(up, ((n.t * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
       m.compose(pos.set(x, terrainHeight(x, z), z), q, sc.set(k, k, k));
       c.setRGB(1, 1, 1);
@@ -369,6 +499,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     let nc = 0;
     let nr = 0;
     campFires.length = 0;
+    campFx = [];
     const m = new THREE.Matrix4();
     const up = new THREE.Vector3(0, 1, 0);
     const normal = new THREE.Vector3();
@@ -404,6 +535,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         camp.setColorAt(nc, c);
         camp.setMatrixAt(nc++, m);
         campFires.push(new THREE.Vector3(0, 0.6, 0).applyMatrix4(m));
+        for (const f of MODELS.camp.fx ?? []) campFx.push(sourceOf(f, m));
       } else {
         ruin.setColorAt(nr, c);
         ruin.setMatrixAt(nr++, m);
@@ -417,18 +549,91 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
   };
 
+  /** The crops as they stand now: which stage, how high, how ripe, how much is cut (crops.ts). Written only when a field looks different. */
+  const layCrops = (state: SimState, fresh: boolean): void => {
+    const season = seasonOf(state.tick);
+    const time = growingTime(state.tick);
+    const looks = crops.map((f) => {
+      const held = f.b.work > 0 ? 0 : f.b.held;
+      const peak = season === 'autumn' ? Math.max(held, peaks.get(f.b.id) ?? 0) : held;
+      peaks.set(f.b.id, peak);
+      return cropLook(held, peak, season, time);
+    });
+    const key = looks.map((l) => `${l.model}${l.h.toFixed(2)}${l.ripe.toFixed(2)}${l.cut}`).join();
+    if (!fresh && key === cropKey) return;
+    cropKey = key;
+    const count: Record<CropModel, number> = { cropSprout: 0, cropGreen: 0, cropGrain: 0, cropStubble: 0, cropStook: 0 };
+    const m = new THREE.Matrix4();
+    const most = crops.length * PATCHES.length;
+    for (const [n, f] of crops.entries()) {
+      const sin = Math.sin(f.ry);
+      const cos = Math.cos(f.ry);
+      for (const q of standsOf(looks[n]!, f.b.id)) {
+        if (most > capacity.get(q.k)!) makeMesh(q.k, Math.max(most, capacity.get(q.k)! * 2));
+        const mesh = meshes.get(q.k)!;
+        m.makeRotationY(f.ry).scale(v.set(1, q.h, 1)).setPosition(f.x + q.x * cos + q.z * sin, f.y, f.z - q.x * sin + q.z * cos);
+        mesh.setMatrixAt(count[q.k], m);
+        mesh.setColorAt(count[q.k]++, c.setRGB(...q.c));
+      }
+    }
+    for (const k of Object.keys(count) as CropModel[]) {
+      const mesh = meshes.get(k)!;
+      mesh.count = count[k];
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+    }
+  };
+
+  /** Who works and lives where, onto the moving parts, the windows and the chimneys. */
+  const layLife = (state: SimState, ease: number): void => {
+    const { busy, lived } = townLife(state);
+    const idx = new Map<ModelName, number>();
+    const dirty = new Set<ModelName>();
+    for (const p of placed) {
+      const i = idx.get(p.model) ?? 0;
+      idx.set(p.model, i + 1);
+      const a = lives.get(p.model);
+      if (!a) continue;
+      const b = p.building;
+      const goal = busy.has(b.id) ? 1 : 0;
+      const now = a.getX(i);
+      const x = Math.abs(goal - now) <= ease ? goal : now + Math.sign(goal - now) * ease;
+      const home = b.work > 0 && b.kind !== 'keep' ? 0 : b.kind === 'house' ? (lived.has(b.id) ? 1 : 0) : b.kind === 'forester' ? (b.workers.length ? 1 : 0) : 1;
+      if (x === now && home === a.getY(i)) continue;
+      a.setXY(i, x, home);
+      dirty.add(p.model);
+    }
+    for (const k of dirty) lives.get(k)!.needsUpdate = true;
+    const hour = hourOf(state.tick);
+    const winter = seasonOf(state.tick) === 'winter';
+    for (const { s, when, b } of townFx) {
+      if (when === 'work') s.want = busy.has(b.id) ? 1 : 0;
+      else if (when !== 'hearth' || b.kind === 'keep') s.want = 1;
+      else if (b.kind === 'house' ? !lived.has(b.id) || (winter && b.fuel <= 0 && state.wood <= 0) : b.kind === 'forester' && !b.workers.length) s.want = 0;
+      else s.want = hearth(hour, winter, ((b.id * 2654435761) >>> 0) / 4294967296);
+      if (winter && s.k === 'smoke') s.want *= WINTER_SMOKE;
+    }
+  };
+
   return {
     lanternPoints,
     brazierPoints,
+    sources,
+    setPuffs: (n) => fx.setPuffs(n),
     campFires,
     setKit(next) {
       if (next === kit) return;
       kit = next;
       for (const g of geos.values()) g.dispose();
       geos.clear();
-      for (const k of NAMES) meshes.get(k)!.geometry = geoFor(k);
+      for (const k of NAMES) {
+        const g = geoFor(k);
+        lives.set(k, addLife(g, capacity.get(k)!));
+        meshes.get(k)!.geometry = g;
+        meshes.get(k)!.material = materials.of(g);
+      }
     },
-    update(state, daylight) {
+    update(state, daylight, time = 0, dt = 0, hour = hourOf(state.tick), sky = daylight) {
       // M5: a site finishing changes the model, not the grid, so the key counts finished buildings too.
       let finished = 0;
       for (const b of state.buildings) if (b.work === 0) finished++;
@@ -443,8 +648,26 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}|${fog}`;
       if (state !== lastState || ck !== campKey) {
         campKey = ck;
+        refire = true;
         layoutCamps(state);
       }
+      const fresh = state !== lastState || rev !== lastRev;
+      lifeWait -= dt;
+      if (fresh || refire || lifeWait <= 0) {
+        lifeWait = LOOK_EVERY;
+        layLife(state, fresh ? 1 : 0.34);
+        if (state !== lastState) peaks.clear();
+        layCrops(state, fresh);
+        if (fresh || refire) {
+          sources.length = 0;
+          for (const f of townFx) sources.push(f.s);
+          sources.push(...campFx);
+          fx.setSources(sources.slice());
+        }
+      }
+      refire = false;
+      fx.update(dt, sky);
+      tickTown(time, daylight, hour);
       lastState = state;
       lastRev = rev;
       depositRev = state.nodeRev;
@@ -458,22 +681,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         c.lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
         meshes.get(p.model)!.setColorAt(i, c);
       }
-      // The crop: grows through spring and summer, gold by late summer, cut in autumn, bare in winter.
-      const season = seasonOf(state.tick);
-      const crop = meshes.get('farmCrop')!;
-      let nc = 0;
-      const m = new THREE.Matrix4();
-      for (const f of crops) {
-        const g = f.b.work > 0 || season === 'winter' ? 0 : Math.min(1, f.b.held / CROP.max);
-        if (g <= 0.02) continue;
-        m.makeRotationY(f.ry).scale(v.set(1, g, 1)).setPosition(f.x, f.y, f.z);
-        crop.setMatrixAt(nc, m);
-        const ripe = season === 'autumn' ? 1 : season === 'summer' ? Math.min(1, g * 0.9) : 0;
-        crop.setColorAt(nc, c.copy(CROP_GREEN).lerp(CROP_GOLD, ripe));
-        nc++;
-      }
-      crop.count = nc;
-      crop.instanceMatrix.needsUpdate = true;
       for (const k of NAMES) {
         const mesh = meshes.get(k)!;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

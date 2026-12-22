@@ -22,7 +22,9 @@ import { setCrest } from '../render/crest.ts';
 import { CLIP, createCrowd, loadCrowd, type ClipName } from '../render/crowd.ts';
 import { createViewModel, VIEW_LAYER } from '../render/general/viewModel.ts';
 import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '../render/look.ts';
-import { buildGeometry } from '../render/props.ts';
+import { modelGeometry } from '../render/hidden.ts';
+import { createTownMaterials, tickTown } from '../render/city/townMaterial.ts';
+import { tickWind } from '../render/city/wind.ts';
 import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
 import { ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
@@ -188,10 +190,12 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
       hidden++;
       continue;
     }
-    const geo = buildGeometry(p.parts, LOOKS[S.look].kit);
+    const geo = modelGeometry(p.parts, LOOKS[S.look].kit);
     // The game's building and forest material: flat-shaded Lambert over vertex colours, the
     // season tint as the material colour (townView.ts, forest.ts).
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: colour }));
+    const mat = createTownMaterials().of(geo);
+    mat.color.setHex(colour);
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
     tris += trisOf(geo);
@@ -570,7 +574,11 @@ addEventListener('unhandledrejection', (e) => (errBox.textContent = String((e.re
 const t0 = performance.now();
 function loop(): void {
   requestAnimationFrame(loop);
-  draw((performance.now() - t0) / 1000);
+  const t = (performance.now() - t0) / 1000;
+  // Flags, cloth, fires and working parts move, and at night the windows light up, as in the game.
+  tickWind(t);
+  tickTown(t, S.night ? 0 : 1, S.night ? 19 : 12);
+  draw(t);
 }
 
 function draw(t: number): void {
