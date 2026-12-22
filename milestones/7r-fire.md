@@ -62,10 +62,21 @@ If the session gets long, split it: A buildings, B wildfires.
 
 ## Where things are
 - `sim/fire.ts`: everything above. `sim/config.ts`: `FIRE`, `ENGINE.fire`. `sim/repairs.ts`: `addRuin`, `ruinPrice`, `rebuild`, `needsRepair`. `sim/economy.ts`: `slots`, `villagerBrain` (`bucket`), `pickTree`. `sim/engines.ts`: `setEngineFire`, `loose`, `flyStone`, `flyBolt`. `sim/lights.ts`: `lightSources`, `lightKey`.
-- Drawing (part B): `render/townView.ts` (`CHARRED`, `ruinOf`, `layoutRuins`), `render/city/buildingFx.ts`, `render/nightLights.ts`, `render/villagerLife.ts`, `ui/repairWords.ts`, `ui/buildingPanel.ts`.
+- Drawing (part B): `render/fireView.ts` (all of it), `render/townView.ts` (`topAt`, `ruinOf`, `RUIN_MODELS`), `render/city/buildingFx.ts` (`big`), `render/city/builderHut.ts` (`shell`, `burntLogs`), `render/nightLights.ts`, `render/unitView.ts` (`buckets`), `render/engineView.ts`, `ui/repairWords.ts`, `ui/buildingPanel.ts`, `ui/enginePanel.ts`.
 
 ## Part A, the rules: done (2026-12-22, PC, branch `m7r-fire`)
 - `test/fire.test.ts` (17 tests), the full `npm test` and typecheck pass. Save version 20.
 - `fire-check 20` (80 fires in bot towns of 34 to 61 buildings, 80 wildfires): fought, 0.5 buildings lost on average, 66% lost none, worst 8% of the town. Nobody fighting: 16 on average, worst 71%. Wildfires: 13.7 trees on average, never over 40, 19% die under 5; 8 set a building alight, 12 buildings lost in all.
-- `year-runner`, seeds 1 to 4, 5 years: 4/4 lost nobody and reached a keep (run before the last bucket numbers).
+- `year-runner`, seeds 1 to 4, 5 years: 4/4 lost nobody and reached a keep.
 - **Tuned:** fire grows faster the bigger it is (`ember`), or four men and a house stood level for minutes. Three quarters of a village may turn out.
+
+## Part B, drawing and panels: done (2026-12-22, PC)
+- **Drawn:** flames on the roof as drawn, growing with the fire; dark smoke and sparks; firelight at night; charred buildings; burnt shells (2 and 3 tiles a side, log wall); bucket lines with buckets; wildfires, black ground and dead trunks; burning bolts and pitch. Panels: "On fire!" with how many pass buckets, the burnt shell, burning shots on the engine tower. Red messages for fires.
+- **Checks:** `npm test`, typecheck and build pass. `fire-check 20` passes with the numbers above. `year-runner`, seeds 1 to 4, 5 years: 4/4 pass (74, 104, 112, 92 villagers on average). `clip-check` passes on the three shell models.
+- **Frame time** (production build, Chrome at 4x slowdown, 1280x800 at pixel ratio 2, night, 10 buildings alight): 127 fps, p95 13 ms, against 132 fps and p95 13 ms before the fire. One 45 ms frame somewhere in the 12 seconds after lighting all ten; not looked into.
+- **Fixed from the look:** flames hidden inside roofs, thin smoke, yard props standing in shells, grass fires that looked like rows of cones, boards that flickered on the shells.
+- Pictures: `7r-shots/`.
+- **Assumed:** water comes from the nearest creek or river, or the main building's barrels (question 2 kept its recommended answer).
+- **Not checked:** burning bolts (the ballista) in the game, only the catapult's pitch; the fire seen from the general's own eyes (the ground picture is the normal camera held low); nobody but Claude has played with it. Fire has no sound.
+- **Seen, not changed:** messages at the bottom cover part of the build buttons at 1280x800.
+- **Owner playtest:** set fire to a crowded street, then one with gaps, then the woods beside it (dev console: `__lanternfall.cmd({t:'alight',x,z,heat:1})`, metres). Report: does a fire feel scary but fair, do people come fast enough, is the smoke in the way?

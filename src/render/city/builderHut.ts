@@ -106,11 +106,70 @@ function heap(seed: number, half: number, count: number, top: number, of: Rubble
 /** A pole sticking out of the heap at a slant. */
 const spar = (x: number, z: number, dx: number, dz: number, h: number): Part => rod([x, 0, z], [x + dx, h, z + dz], 0.06, shade(C.TIMBER, 0.8), 6);
 
+// ---------- burnt shells (7r) ----------
+
+const COAL = 0x2b2623;
+const CHAR = 0x3d322b;
+const ASH = 0x6d6760;
+
+/** A house, workshop or hall burnt out, `n` tiles a side: charred posts and wall stubs, fallen beams, ash, and the hearth still up. */
+function shell(seed: number, n: number): Part[] {
+  const r = rng(seed);
+  const half = n - 0.42;
+  const p: Part[] = [box(0, -0.04, 0, half * 2 + 0.2, 0.1, half * 2 + 0.2, shade(COAL, 0.9)), cyl(0.1, 0.05, -0.1, half * 0.8, 0.14, ASH, 9, 0.7), cyl(-half * 0.35, 0.05, half * 0.3, half * 0.5, 0.2, shade(ASH, 0.8), 8, 0.6)];
+  // Stone footings all round, soot over them.
+  for (const s of [-1, 1]) p.push(box(0, 0, s * half, half * 2 + 0.24, 0.24, 0.26, shade(C.WARM_D, 0.62)), box(s * half, 0, 0, 0.26, 0.23, half * 2, shade(C.WARM_D, 0.56)));
+  // Posts, burnt off at any height, the corners tallest.
+  for (let i = -n; i <= n; i++) for (const s of [-1, 1]) for (const across of [true, false]) {
+    if (Math.abs(i) === n && !across) continue;
+    const at = (i / n) * half;
+    const h = Math.abs(i) === n ? 1.5 + r() * 0.9 : r() < 0.3 ? 0 : 0.35 + r() * 0.95;
+    if (!h) continue;
+    const [x, z] = across ? [at, s * half] : [s * half, at];
+    p.push(box(x, 0.2, z, 0.16, h, 0.16, i % 2 ? COAL : CHAR), cyl(x, 0.19 + h, z, 0.075, 0.16, shade(COAL, 0.8), 4, 0.15));
+  }
+  // Boards still nailed between some of them.
+  for (let i = 0; i < n * 5; i++) {
+    const at = (r() - 0.5) * 2 * (half - 0.4);
+    const s = r() < 0.5 ? -1 : 1;
+    const h = 0.3 + r() * 0.5;
+    const out = half + 0.065 + i * 0.006; // boards that overlap don't flicker
+    p.push(i % 2 ? box(at, 0.22, s * out, 0.3 + r() * 0.3, h, 0.05, shade(CHAR, 0.8 + r() * 0.4)) : box(s * out, 0.22, at, 0.05, h, 0.3 + r() * 0.3, shade(CHAR, 0.8 + r() * 0.4)));
+  }
+  // The roof came down inside: rafters every way, some still leaning on the walls.
+  for (let i = 0; i < n * 5; i++) {
+    const a = r() * 6.28;
+    const [x, z] = [(r() - 0.5) * half * 1.1, (r() - 0.5) * half * 1.1];
+    const len = 0.6 + r() * half * 0.5;
+    const lean = i % 3 === 0 ? 0.6 + r() * 0.7 : 0.15 + r() * 0.2;
+    p.push(rod([x - Math.cos(a) * len * 0.5, 0.12, z - Math.sin(a) * len * 0.5], [x + Math.cos(a) * len * 0.5, lean, z + Math.sin(a) * len * 0.5], 0.055 + r() * 0.03, i % 2 ? COAL : CHAR, 5));
+  }
+  // The hearth and what's left of its chimney.
+  const [hx, hz] = [half * 0.55, -half * 0.55];
+  p.push(box(hx, 0.04, hz, 0.72, 0.8, 0.62, shade(C.WARM_D, 0.7)), box(hx, 0.84, hz, 0.5, 0.62, 0.46, shade(C.WARM_D, 0.6)), box(hx - 0.07, 1.46, hz + 0.04, 0.3, 0.2, 0.34, shade(C.WARM_D, 0.5)));
+  return p;
+}
+
+/** A length of log wall burnt down to its stumps. */
+function burntLogs(): Part[] {
+  const r = rng(761);
+  const p: Part[] = [cyl(0, -0.06, 0, 0.95, 0.12, COAL, 9, 0.8)];
+  for (let i = 0; i < 7; i++) {
+    const h = 0.25 + r() * 0.95;
+    p.push(cyl((i - 3) * 0.27, 0, (r() - 0.5) * 0.12, 0.13, h, i % 2 ? COAL : CHAR, 7, 0.9), cyl((i - 3) * 0.27, h - 0.01, 0, 0.1, 0.14, shade(COAL, 0.8), 6, 0.2));
+  }
+  p.push(rod([-0.7, 0.08, 0.55], [0.5, 0.14, 0.75], 0.1, CHAR, 7), rod([0.75, 0.08, -0.7], [-0.3, 0.3, -0.35], 0.09, COAL, 7));
+  return p;
+}
+
 /** What's left by what fell: a wall or gate's tile, a tower's, and the big (2x2) towers'. */
 export const ruinModels = {
   ruinStone: { parts: heap(701, 0.95, 20, 0.5, 'stone') } as Model,
   ruinTimber: { parts: [...heap(702, 0.95, 15, 0.42, 'timber'), spar(-0.5, -0.3, 0.15, -0.2, 0.75)] } as Model,
   ruinTower: { parts: [...heap(703, 1.0, 30, 0.85, 'stone'), spar(0.4, 0.3, 0.3, 0.1, 1.0)] } as Model,
   ruinLookout: { parts: [...heap(704, 1.0, 24, 0.6, 'timber'), spar(-0.45, -0.35, -0.1, 0.25, 1.15), spar(0.5, -0.2, 0.2, 0.3, 0.9)] } as Model,
+  shell2: { parts: shell(751, 2) } as Model,
+  shell3: { parts: shell(753, 3) } as Model,
+  shellLogs: { parts: burntLogs() } as Model,
   ruinBig: { parts: [...heap(705, 1.95, 62, 1.15, 'stone'), spar(0.9, 0.5, 0.3, 0.3, 1.3), spar(-0.8, 0.7, -0.4, 0.1, 1.1), spar(-0.2, -1.1, 0.5, -0.2, 0.95)] } as Model,
 };

@@ -61,7 +61,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
         text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', repairSays(s, b)].filter(Boolean).join(' ')];
-      } else if (ruin) text = [`Fallen ${low(nameOf(s, ruin))}`, 'Raiders walk right through here.', ruinSays(s, ruin)];
+      } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
       const key = b || ruin ? [...text, pc, b?.id, b?.first, b?.hold, b && canFirst(b)].join('|') : '';
       if (key === last) return;
@@ -80,6 +80,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       first.hidden = !b || !canFirst(b);
       first.classList.toggle('on', !!b?.first);
       clear.hidden = !ruin;
+      clear.textContent = ruin?.burnt ? 'Clear the shell' : 'Clear the rubble';
     },
   };
 }

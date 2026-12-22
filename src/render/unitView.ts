@@ -32,6 +32,9 @@ import type { Kit } from './props.ts';
 import { HORSE_SLOTS, horseClip, RIDERS } from '../data/riders.ts';
 import { createCarts } from './carts.ts';
 import { rollOn } from './haulModels.ts';
+import { pailAt } from '../sim/fire.ts';
+import { tileCentre } from '../sim/grid.ts';
+import type { BucketHeld } from './fireView.ts';
 import { hash2 } from '../sim/rng.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { ATTACK, createMotion, ease, wrap, type Body, type Motion } from './motion.ts';
@@ -63,6 +66,8 @@ export interface UnitView {
   /** Whether crowds cast shadows (M3 measurement). */
   setShadows(on: boolean): void;
   /** Night glow points (torches), world positions. */
+  /** 7r: the buckets in bucket lines' hands this frame. */
+  readonly buckets: BucketHeld[];
   torchPoints: THREE.Vector3[];
   crowdTriangles(): number;
   /** A unit's position between its last two ticks (M4: the first-person camera rides it). */
@@ -268,12 +273,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const paceOf = (body: string) => (clip: number): number => crowds.get(have(body))?.data.clips[clip]?.speed ?? 1;
   const paces = { raider: paceOf('raider'), knight: paceOf('knight'), general: paceOf('general') };
   const byId = new Map<number, Building>();
+  const buckets: BucketHeld[] = [];
   const raidById = new Map<number, SimState['raids'][number]>();
   let lastAnim = 0;
 
   return {
     extras,
     wantBody,
+    buckets,
     torchPoints,
     hideGeneral: false,
     motion,
@@ -366,6 +373,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         drawBody(b, body, clip, animTime, look.tints);
         return look.size;
       };
+      buckets.length = 0;
       for (const u of state.units) {
         const own = u.kind === 'villager' ? life.at(u.id) : undefined;
         if (own ? own.hidden : u.task === 'sheltered') continue;
@@ -419,6 +427,16 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             // On the ladder: hands on the rungs.
             motion.play(b, VCLIP.climb, 1, true, animTime, false, animTime - phase(u.id));
             face = ladderAt(state, u)?.face ?? NaN;
+          } else if (u.task === 'bucket') {
+            // 7r: a bucket in both hands; standing in the line, turned to the fire.
+            const who = personFor(u.id);
+            const g = villagerGait(speed, b.clip, 'crate', pacesOf(who.body), who.size, true, false);
+            motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
+            if (g.moving) face = Math.atan2(b.vx, b.vz);
+            else {
+              const end = state.lines.find((l) => l.men.includes(u.id))?.path.at(-1);
+              if (end !== undefined) face = Math.atan2(tileCentre(end % GRID) - x, tileCentre(Math.floor(end / GRID)) - z);
+            }
           } else if (!own) {
             // On the way there or coming down.
             const who = personFor(u.id);
@@ -516,6 +534,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.cart = own && !own.act && own.load === 2 ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
           if (own && b.cart) carts.cart(m, own.goods, b.cart.roll);
           else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
+          if (u.task === 'bucket') {
+            const line = state.lines.find((l) => l.men.includes(u.id));
+            buckets.push({ m: m.clone(), full: !!line && pailAt(state, line, line.men.indexOf(u.id)).full });
+          }
           drawBody(b, body, b.clip, animTime, who.tints);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;

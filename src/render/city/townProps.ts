@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { lampAt } from '../../sim/grid.ts';
+import { ruinTiles } from '../../sim/repairs.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { depositAt, treePos, treesOn, treeStands } from '../../sim/nodes.ts';
 import type { Building, SimState } from '../../sim/types.ts';
@@ -267,6 +268,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
     block = [];
     const road = roadMask(state);
     const used = new Uint8Array(GRID * GRID);
+    for (const t of ruinTiles(state)) used[t] = 1; // 7r: nothing stands in a burnt shell or rubble
     spots = [];
     const standing = new Set<number>();
     const valley = state.territory ? valleyFor(state.seed) : null;

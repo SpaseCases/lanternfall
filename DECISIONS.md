@@ -404,3 +404,6 @@ Owner: "What is the point of the runner check? Can that be saved for the balance
 Owner's answers to 7p's questions, all as recommended; the details are in `milestones/7p-builders-hut.md`.
 - **Rubble is a list of its own, not a building.** The grid under it is free, so paths, wall walks, lights and stairs need no special case, and raiders walk through a breach until it's rebuilt.
 - **The oldest woodcutter gets hands before the hut, the other woodcutters after it.** With the hut ahead of them all, two of four bot towns starved; behind them all, a town with many woodcutters would never staff it.
+
+## 2026-12-22 · Fire: rare accidents, your own burning shots, log walls burn, small wildfires (7r)
+The owner took the recommended answer each time: accidents happen but rarely; tower engines can shoot fire once there's a keep; log walls burn slowly and stone never does; a wildfire takes 10 to 40 trees. A burnt building stays as a shell that costs half to put up again. The main building never burns down, because only raiders end a game. Everything that starts a fire goes through one call, `setAlight`, so raiders (8, 8a) and lightning (9h) only have to call it.

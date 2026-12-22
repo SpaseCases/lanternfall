@@ -15,6 +15,7 @@ import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { DEFAULT_CLAN, isClan, wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
+import { createFireView } from './render/fireView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
@@ -78,17 +79,20 @@ const units = createUnitView(world.scene);
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
 const nightLights = createNightLights(world.scene, world.camera);
+const fires = createFireView(world.scene, town.topAt);
 const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
 world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
 let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
 world.setQuality(quality);
 town.setPuffs(QUALITY[quality].puffs);
+fires.setPuffs(QUALITY[quality].puffs);
 nightLights.setCount(QUALITY[quality].lights);
 function setQuality(q: Quality): void {
   quality = q;
   world.setQuality(q);
   town.setPuffs(QUALITY[q].puffs);
+  fires.setPuffs(QUALITY[q].puffs);
   nightLights.setCount(QUALITY[q].lights);
   settings.quality = q;
   saveSettings(settings);
@@ -273,6 +277,7 @@ const engines = mountEnginePanel(
   (id, n) => queue({ t: 'staff', id, n }),
   (kind, x, y) => queue({ t: 'engine', kind, x, y }),
   () => (selectedEngine = null),
+  (x, y, on) => queue({ t: 'engineFire', x, y, on }),
 );
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
@@ -380,6 +385,7 @@ startLoop(
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
+    fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
     if (g.hitTick !== lastHit) {
@@ -402,8 +408,8 @@ startLoop(
     }
     // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
     const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier'], night, animTime);
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();

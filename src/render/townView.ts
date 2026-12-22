@@ -59,7 +59,7 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
@@ -116,6 +116,8 @@ export interface TownView {
   readonly solidRev: number;
   /** The piles a quarry or a mine is digging: these stop only the player's general. */
   readonly diggings: Float32Array;
+  /** 7r: how high (world y) building `id`'s drawn model stands over (x, z), or -Infinity where it doesn't. */
+  topAt(id: number, x: number, z: number): number;
 }
 
 interface Placed {
@@ -129,9 +131,10 @@ interface Placed {
 /** 7m: where the drawn wall passes each wall tile (by tile index), as last laid out: who stands up there, and torches and braziers, go by it. */
 export const drawnWalls = new Map<number, WallSpot>();
 
-const RUIN_MODELS: ModelName[] = ['ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig'];
+const RUIN_MODELS: ModelName[] = ['ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs'];
 /** 7p: which rubble a fallen wall, gate or tower leaves: a small tower's is stone where stone walls stood beside it. */
 export function ruinOf(state: SimState, r: Ruin): ModelName {
+  if (r.burnt) return BUILDINGS[r.kind].size === 1 ? 'shellLogs' : BUILDINGS[r.kind].size === 2 ? 'shell2' : 'shell3'; // 7r
   if (r.kind === 'stairtower' || r.kind === 'enginetower') return 'ruinBig';
   if (r.kind !== 'tower') return r.grade === 1 ? 'ruinStone' : 'ruinTimber';
   const beside = (o: { kind: string; grade: number; x: number; y: number }): boolean => o.grade === 1 && (o.kind === 'wall' || o.kind === 'gate') && Math.max(Math.abs(o.x - r.x), Math.abs(o.y - r.y)) === 1;
@@ -469,14 +472,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   /** 7p: the rubble of what raiders knocked down, turned by its place. */
   let ruinKey = '';
   const layoutRuins = (state: SimState): void => {
-    const key = state.ruins.map((r) => `${r.kind}${r.grade}@${r.x},${r.y}`).join('|');
+    const key = state.ruins.map((r) => `${r.kind}${r.grade}${r.burnt ? 'b' : ''}@${r.x},${r.y}`).join('|');
     if (key === ruinKey) return;
     ruinKey = key;
     const spots = new Map<ModelName, THREE.Matrix4[]>(RUIN_MODELS.map((k) => [k, []]));
     for (const r of state.ruins) {
       const size = BUILDINGS[r.kind].size * TILE;
       const [hi, lo] = footingSpan(r.x * TILE, r.y * TILE, size);
-      const turn = ((r.x * 7 + r.y * 13) % 16) * (Math.PI / 8);
+      const turn = r.burnt ? r.turn * (Math.PI / 2) : ((r.x * 7 + r.y * 13) % 16) * (Math.PI / 8);
       spots.get(ruinOf(state, r))!.push(new THREE.Matrix4().makeRotationY(turn).setPosition(r.x * TILE + size / 2, lo + (hi - lo) * 0.4, r.y * TILE + size / 2));
     }
     for (const [k, list] of spots) {
@@ -658,7 +661,36 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     }
   };
 
+  const inv = new THREE.Matrix4();
+  const at = new THREE.Vector3();
+  const topAt = (id: number, x: number, z: number): number => {
+    let top = -Infinity;
+    for (const p of placed) {
+      if (p.building.id !== id) continue;
+      const g = meshes.get(p.model)!.geometry;
+      const pos = g.getAttribute('position');
+      const ix = g.getIndex();
+      // Buildings only turn about the vertical, so a column stays a column in the model's own space.
+      at.set(x, 0, z).applyMatrix4(inv.copy(p.matrix).invert());
+      const [px, pz] = [at.x, at.z];
+      const n = ix ? ix.count : pos.count;
+      for (let i = 0; i < n; i += 3) {
+        const [a, b, d] = ix ? [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] : [i, i + 1, i + 2];
+        const [ax, az, bx, bz, dx, dz] = [pos.getX(a), pos.getZ(a), pos.getX(b), pos.getZ(b), pos.getX(d), pos.getZ(d)];
+        const area = (bx - ax) * (dz - az) - (dx - ax) * (bz - az);
+        if (Math.abs(area) < 1e-9) continue;
+        const u = ((bx - px) * (dz - pz) - (dx - px) * (bz - pz)) / area;
+        const w = ((dx - px) * (az - pz) - (ax - px) * (dz - pz)) / area;
+        if (u < 0 || w < 0 || u + w > 1) continue;
+        at.set(px, u * pos.getY(a) + w * pos.getY(b) + (1 - u - w) * pos.getY(d), pz).applyMatrix4(p.matrix);
+        top = Math.max(top, at.y);
+      }
+    }
+    return top;
+  };
+
   return {
+    topAt,
     lanternPoints,
     brazierPoints,
     sources,
@@ -740,7 +772,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         c.lerp(WEATHERED, Math.min(1, wear / WORN_MOST) * 0.8);
         const w = wears.get(p.model);
         if (w && Math.abs(w.getX(i) - wear) > 1e-4) w.setX(i, wear).needsUpdate = true;
-        c.lerp(CHARRED, Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * 1.8)));
+        c.lerp(CHARRED, Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * 1.8, p.building.fire * 0.9)));
         meshes.get(p.model)!.setColorAt(i, c);
       }
       for (const k of NAMES) {

@@ -35,8 +35,8 @@ export interface EngineView {
   setShadows(on: boolean): void;
 }
 
-/** A villager on the way to an engine, at it, or still coming down: drawn where the sim has them. */
-export const atEngine = (u: Unit): boolean => u.kind === 'villager' && (u.task === 'crew' || u.tw >= 0 || !!u.up || u.climbTo >= 0);
+/** (7r: or in a bucket line.) A villager on the way to an engine, at it, or still coming down: drawn where the sim has them. */
+export const atEngine = (u: Unit): boolean => u.kind === 'villager' && (u.task === 'crew' || u.task === 'bucket' || u.tw >= 0 || !!u.up || u.climbTo >= 0);
 
 /** Someone on an engine tower's ladder: where, how high over the ground at its foot (their feet), facing the rungs. */
 export interface OnLadder {
@@ -97,12 +97,12 @@ export function engineFloor(b: Building, footing: (x: number, z: number, size: n
 export function createEngineView(scene: THREE.Scene, footing: (x: number, z: number, size: number) => [number, number]): EngineView {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const dustMat = new THREE.MeshLambertMaterial({ color: 0xc9b896, transparent: true, opacity: 0.6, depthWrite: false });
-  const meshes = new Map<EnginePiece | 'puff' | 'chip', THREE.InstancedMesh>();
-  const mk = (name: EnginePiece | 'puff' | 'chip', geo: THREE.BufferGeometry, m: THREE.Material): void => {
+  const meshes = new Map<EnginePiece | 'puff' | 'chip' | 'flame', THREE.InstancedMesh>();
+  const mk = (name: EnginePiece | 'puff' | 'chip' | 'flame', geo: THREE.BufferGeometry, m: THREE.Material): void => {
     const mesh = new THREE.InstancedMesh(geo, m, CAP);
     mesh.frustumCulled = false;
-    mesh.castShadow = name !== 'puff';
-    mesh.receiveShadow = name !== 'puff';
+    mesh.castShadow = name !== 'puff' && name !== 'flame';
+    mesh.receiveShadow = mesh.castShadow;
     mesh.count = 0;
     mesh.visible = false;
     scene.add(mesh);
@@ -111,7 +111,9 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
   for (const k of Object.keys(ENGINE_PARTS) as EnginePiece[]) mk(k, smoothGeometry(ENGINE_PARTS[k]()), mat);
   mk('puff', new THREE.IcosahedronGeometry(1, 1), dustMat);
   mk('chip', smoothGeometry(ENGINE_PARTS.stone()), mat);
-  const put = (name: EnginePiece | 'puff' | 'chip', m: THREE.Matrix4): void => {
+  // 7r: the flames round a burning shot, and the trail it drags.
+  mk('flame', new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.8, 0.16), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const put = (name: EnginePiece | 'puff' | 'chip' | 'flame', m: THREE.Matrix4): void => {
     const mesh = meshes.get(name)!;
     if (mesh.count < CAP) mesh.setMatrixAt(mesh.count++, m);
   };
@@ -129,6 +131,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const dir = new THREE.Vector3();
+  const lit = new THREE.Vector3();
   const size = new THREE.Vector3(SCALE, SCALE, SCALE);
   const Z = new THREE.Vector3(0, 0, 1);
   const X = new THREE.Vector3(1, 0, 0);
@@ -195,6 +198,14 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
       for (const b of s.shots) {
         dir.set(b.vx, b.vy, b.vz);
         pos.set(b.x, b.y + lift(s, b), b.z).addScaledVector(dir, -back);
+        if (b.lit) {
+          const gap = (b.kind === 'ballista' ? 0.5 : 0.42) / dir.length();
+          for (let i = 0; i < 6; i++) {
+            const r = (b.kind === 'ballista' ? 0.2 : 0.42) * (1 - i / 7) * (0.85 + 0.3 * Math.abs(Math.sin(s.tick * 1.7 + i * 2)));
+            put('flame', m.compose(lit.copy(pos).addScaledVector(dir, -gap * i), q.identity(), size.set(r, r, r)));
+          }
+          size.set(SCALE, SCALE, SCALE);
+        }
         if (b.kind === 'ballista') {
           // The sim's point is its head end.
           dir.normalize();
@@ -259,7 +270,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
       return { dx: gx * cos + gz * sin, dz: -gx * sin + gz * cos, face: winding ? inward : duck ? Math.atan2(px - at.x, pz - at.z) + Math.PI : a.yaw, act: duck ? 'duck' : winding && next > 0.9 ? 'wind' : 'watch' };
     },
     setShadows(on) {
-      for (const [k, mesh] of meshes) if (k !== 'puff') mesh.castShadow = on;
+      for (const [k, mesh] of meshes) if (k !== 'puff' && k !== 'flame') mesh.castShadow = on;
     },
   };
 }

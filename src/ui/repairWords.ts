@@ -45,6 +45,7 @@ export const canFirst = (b: Building): boolean => b.work === 0 && b.kind !== 'la
 
 /** Its condition, and what that does to it. */
 export function conditionSays(b: Building): string {
+  if (b.fire > 0) return `On fire! Condition ${Math.round(condition(b) * 100)}%`;
   if (b.work > 0) return 'Being built';
   const pc = Math.round(condition(b) * 100);
   const speed = Math.round(workSpeed(b) * 100);
@@ -53,6 +54,11 @@ export function conditionSays(b: Building): string {
 
 /** Who is seeing to it, in a few words ('' when it needs nobody). */
 export function repairSays(s: SimState, b: Building): string {
+  if (b.fire > 0) {
+    // 7r
+    const men = s.lines.find((l) => l.b === b.id)?.men.length ?? 0;
+    return men ? `${men} villager${men === 1 ? ' is' : 's are'} passing buckets.` : 'Nobody can get to it with water.';
+  }
   if (b.work > 0 || b.kind === 'lamp') return '';
   if (coming(s, b)) return 'A builder is on it.';
   if (!needsRepair(b)) return b.hp < maxHp(b) ? `Builders start on it below ${Math.round((['wall', 'gate', 'tower', 'stairtower', 'enginetower'].includes(b.kind) ? REPAIR.defenceBelow : REPAIR.below) * 100)}%.` : '';
