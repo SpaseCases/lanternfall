@@ -48,3 +48,4 @@ Owner: "Give the villagers and units alike new animation for working, leisure, r
 - Frame rate: up to 24 villager draw calls (was 4), far bodies are a third of the old triangles. `botTown(3,40)`, then `crowdTest(400)`.
 - The fade between clips and the near/far swap at 24 to 28 m (both in shader code never run yet).
 - Slopes: feet follow the land's height, not its tilt.
+- Building sites: the footing is dug along its edge by whoever stands at the end of the row (the spade used to go 14 cm through the footing), the heap on the outside; the others hammer.
