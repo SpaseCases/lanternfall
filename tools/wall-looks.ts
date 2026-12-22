@@ -2,7 +2,7 @@
 // gentle half circle (from above, outside, inside), on a slope, at a corner, straight, with a tower
 // in it. Checks shapes and joints, not the game's look.
 //
-//   node tools/wall-looks.ts [outDir=milestones/7m-shots] [--log] [--look=stoneA] [--name=look-a] [--only=0,3]
+//   node tools/wall-looks.ts [outDir=milestones/7m-shots] [--log] [--clan=merchant] [--name=look-a] [--only=0,3]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,8 +12,7 @@ import { finishAll } from '../src/sim/economy.ts';
 import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
-import { MODELS } from '../src/render/city/buildings.ts';
-import { WALL_LOOKS } from '../src/render/city/wallLooks.ts';
+import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
 import { createTownView } from '../src/render/townView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
 import { sheet, toBytes, writePng } from './weapon-preview.ts';
@@ -22,9 +21,9 @@ import { groundMesh, render, townMeshes } from './wall-preview.ts';
 const args = process.argv.slice(2);
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const out = args.find((a) => !a.startsWith('--')) ?? 'milestones/7m-shots';
-const look = opt('look');
-if (look) Object.assign(MODELS, WALL_LOOKS[look]!());
-const grade = args.includes('--log') || look?.startsWith('log') ? 0 : 1;
+const clan = opt('clan');
+if (isClan(clan)) wearClan(clan);
+const grade = args.includes('--log') ? 0 : 1;
 const B = GRID / 2 + 40;
 
 const s = createState(1, { territory: false });
@@ -64,6 +63,6 @@ const views = [
 const only = opt('only')?.split(',').map(Number);
 const sh = sheet(views.filter((_, i) => !only || only.includes(i)).map((v) => v()), 2);
 fs.mkdirSync(out, { recursive: true });
-const file = path.join(out, `${opt('name') ?? look ?? (grade ? 'stone' : 'log')}.png`);
+const file = path.join(out, `${opt('name') ?? `${clan ? `${clan}-` : ''}${grade ? 'stone' : 'log'}`}.png`);
 writePng(file, sh.w, sh.h, sh.px);
 console.log(file);

@@ -2,7 +2,7 @@
 // pairing the game draws together, then over whole towns (props, lamps and walls where they
 // really stand). No browser.
 //
-//   node tools/clip-check.ts [ids...] [--quiet] [--town] [--seeds=1,2,3] [--part=1/3]
+//   node tools/clip-check.ts [ids...] [--quiet] [--town] [--seeds=1,2,3] [--part=1/3] [--clan=merchant]
 //
 // Exits 1 when anything clips. src/dev/clipChecks.ts says what counts.
 
@@ -25,7 +25,7 @@ import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
-import { WALL_LOOKS } from '../src/render/city/wallLooks.ts';
+import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
 import { isSpan, slid } from '../src/render/city/wallCut.ts';
 
 const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: p.y + y }));
@@ -52,11 +52,14 @@ export function sets(): Record<string, Part[]> {
   out['stone run+wallStairs'] = [...stone, ...at(of('wallStairs'), 3, 0)];
   for (const k of ['wallTorch', 'brazierWall'] as const) out[`stone run+${k}`] = [...stone, ...at(of(k), 3, 0)];
   out['palisade run'] = run('palisadePier', ['palisadeSpanA', 'palisadeSpanB', 'palisadeSpanA', 'palisadeSpanB']);
-  for (const [t, a, b] of [['towerWall', 'wallSpanA', 'wallSpanPlain'], ['towerWall', 'wallSpanPlain', 'wallSpanB'], ['towerWall', 'wallSpanC', 'wallSpanPlain'], ['towerTimber', 'palisadeSpanA', 'palisadeSpanB'], ['towerTimber', 'palisadeSpanB', 'palisadeSpanA']] as [ModelName, ModelName, ModelName][]) {
-    out[`${t} with ${a}`] = [...of(t), ...[0, 1, 2, 3].flatMap((q) => at([...at(of(a), 0.5, 0), ...at(of(b), 1.5, 0), ...at(of(t === 'towerWall' ? 'wallPier' : 'palisadePier'), 2, 0)], 0, 0, (q * Math.PI) / 2))];
-  }
+  // A tower with walls on all four sides, each ending in a pier. As the game lays them, the span beside a pier or a stone tower has no merlon (`nearTop` in wallRuns.ts).
+  const round = (t: ModelName, spans: ModelName[], pier: ModelName): Part[] => [...of(t), ...[0, 1, 2, 3].flatMap((q) => at([...spans.flatMap((k, i) => at(of(k), 0.5 + i, 0)), ...at(of(pier), spans.length, 0)], 0, 0, (q * Math.PI) / 2))];
+  for (const k of ['wallSpanA', 'wallSpanB', 'wallSpanC'] as const) out[`towerWall with ${k}`] = round('towerWall', ['wallSpanPlain', k, k, 'wallSpanPlain'], 'wallPier');
+  out['towerWall beside wallPier'] = round('towerWall', ['wallSpanPlain', 'wallSpanPlain'], 'wallPier');
+  out['towerTimber with palisadeSpanA'] = round('towerTimber', ['palisadeSpanA', 'palisadeSpanB'], 'palisadePier');
+  out['towerTimber with palisadeSpanB'] = round('towerTimber', ['palisadeSpanB', 'palisadeSpanA'], 'palisadePier');
   const ends = (k: ModelName): Part[] => [...at(of(k), 3, 0), ...at(of(k), -3, 0)];
-  out['gate in stone run'] = [...ends('wallPier'), ...of('gate'), ...of('gateDoorsShut'), ...at(of('wallSpanPlain'), 1.5, 0), ...at(of('wallSpanA'), 2.5, 0), ...at(of('wallSpanPlain'), -1.5, 0), ...at(of('wallSpanA'), -2.5, 0)];
+  out['gate in stone run'] = [...ends('wallPier'), ...of('gate'), ...of('gateDoorsShut'), ...at(of('wallSpanPlain'), 1.5, 0), ...at(of('wallSpanPlain'), 2.5, 0), ...at(of('wallSpanPlain'), -1.5, 0), ...at(of('wallSpanPlain'), -2.5, 0)];
   out['gate in palisade run'] = [...ends('palisadePier'), ...of('gateTimber'), ...of('gateLeavesShut'), ...at(of('palisadeSpanA'), 1.5, 0), ...at(of('palisadeSpanB'), 2.5, 0), ...at(of('palisadeSpanB'), -1.5, 0), ...at(of('palisadeSpanA'), -2.5, 0)];
   return out;
 }
@@ -222,7 +225,9 @@ export function* towns(seeds = [1, 2, 3], days = [6, 14, 26]): Generator<[string
 
 function main(): void {
   const args = process.argv.slice(2);
-  for (const a of args) if (a.startsWith('--look=')) for (const k of a.slice(7).split(',')) Object.assign(MODELS, WALL_LOOKS[k]!());
+  const clan = args.find((a) => a.startsWith('--clan='))?.slice(7);
+  if (clan && !isClan(clan)) throw new Error(`no clan ${clan}`);
+  if (isClan(clan)) wearClan(clan);
   const ids = args.filter((a) => !a.startsWith('--'));
   const quiet = args.includes('--quiet');
   // --part=2/3: the second of three equal shares of the models, no towns (to run the shares side by side).

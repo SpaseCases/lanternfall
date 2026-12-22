@@ -358,3 +358,6 @@ Owner: "make it so houses and trees and other stuff have collisions, neither vil
 - **The player's general** is stopped before the sim gets his input (`steerGeneral`): trees, boulders, yard props, rock piles and bandit camps as drawn, and 0.4 m off buildings so the camera can't see in through a wall. Gates, ladders and wall steps still work. Stumps can be stepped over.
 - **Villagers** walk round things as drawn (`villagerLife.ts`, `motion.ts`). The sim's villagers still cut through, so the economy's timings are unchanged. No state change, no save bump. Piles a quarry or a mine is digging stop only the general: the workers stand among them.
 - **Lamp posts** are a post, not a solid 2 m square, for everyone drawn. **Yard props** no longer go where they'd plug a gap people walk through.
+
+## 2026-12-21 · Six clans, each with its own walls (7m)
+The owner was asked to pick one stone and one log look, and kept all six: "save all of them and tie them to different clans". The clans are 9j's six houses. Each builds in one stone and one log look; every look serves two clans and no two clans share both. Gates keep one shape and take the clan's colours. **Not changeable while playing** (owner): the choice is made before the town is drawn. Dropped: a live switch.

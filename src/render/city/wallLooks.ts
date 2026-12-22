@@ -1,7 +1,8 @@
-// 7m: the looks for stone and log walls the owner picks from, each with its corner pier and its
-// towers (owner: "Towers should also have a redraw while you are at it"). A look replaces models of
-// the same name, so nothing else changes. Spans are one metre, x from -0.5 to 0.5, their inside
-// (the town) toward +z, their feet SKIRT below their line. Once picked, the other looks go.
+// 7m: the clans' walls. Three looks of stone wall and three of log wall, each with its corner pier
+// and its towers; a clan builds in one of each (clanWalls.ts pairs them and puts them on). The owner
+// kept all six (2026-12-21). Every look fills the same model names, so nothing else has to know.
+// Spans are one metre, x from -0.5 to 0.5, their inside (the town) toward +z, their feet SKIRT
+// below their line.
 
 import type { Part } from '../props.ts';
 import { SKIRT } from '../wallRuns.ts';
@@ -31,10 +32,10 @@ function fortSpan(seed: number, merlon: boolean): Model {
   const p: Part[] = [
     box(0, -SKIRT, 0, 1, SKIRT + 0.26, T + 0.44, C.STONE_D),
     box(0, 0.26, 0, 1, 0.22, T + 0.24, shade(C.STONE_D, 1.1)),
-    box(0, 0.48, 0, 1, WALK - 0.48, T, J),
+    box(0, 0.48, 0, 1, WALK - 0.51, T, J),
     box(0, WALK - 0.05, 0.02, 1, 0.05, T - 0.1, shade(C.STONE_L, 0.86)),
     // Outside: the parapet stands out on corbels; inside: a low kerb.
-    box(0, WALK - 0.1, -0.7, 1, 0.78, 0.34, J),
+    box(0, WALK - 0.06, -0.7, 1, 0.74, 0.34, J),
     box(0, WALK - 0.16, -0.7, 1, 0.1, 0.42, C.STONE_L),
     box(0, WALK + 0.68, -0.7, 1, 0.07, 0.42, C.STONE_L),
     box(0, WALK, 0.56, 1, 0.2, 0.2, C.STONE_L),
@@ -43,18 +44,18 @@ function fortSpan(seed: number, merlon: boolean): Model {
     ...outside([box(-0.25, WALK - 0.06, 0.875, 0.45, 0.7, 0.03, C.STONE), box(0.25, WALK - 0.06, 0.875, 0.45, 0.7, 0.03, shade(C.STONE, 0.93))]),
   ];
   for (const x of [-0.25, 0.25]) p.push(box(x, WALK - 0.5, -0.74, 0.18, 0.36, 0.2, C.STONE), box(x, WALK - 0.34, -0.8, 0.18, 0.19, 0.18, C.STONE));
-  if (merlon) p.push(box(0, WALK + 0.75, -0.7, 0.6, 0.62, 0.32, C.STONE), roof(0, WALK + 1.37, -0.7, 0.66, 0.16, 0.42, C.STONE_L), ...outside(loop(0, WALK + 0.86, 0.86, 0.36, C.STONE_L)));
+  if (merlon) p.push(box(0, WALK + 0.75, -0.7, 0.6, 0.62, 0.32, C.STONE), roof(0, WALK + 1.37, -0.7, 0.62, 0.16, 0.42, C.STONE_L), ...outside(loop(0, WALK + 0.86, 0.86, 0.36, C.STONE_L)));
   return { parts: p };
 }
 
 function fortPier(): Model {
-  const W = 1.88;
+  const W = 1.98;
   const top = WALK + 1.0;
   const p: Part[] = [box(0, -0.3, 0, W + 0.44, 0.6, W + 0.44, C.STONE_D), box(0, 0.3, 0, W + 0.22, 0.26, W + 0.22, shade(C.STONE_D, 1.1)), box(0, 0.56, 0, W, top - 0.56, W, shade(C.STONE_D, 0.86))];
   p.push(...quoins(W, W, 0.58, top - 0.34, C.STONE_L, 0.42), box(0, top - 0.2, 0, W + 0.3, 0.2, W + 0.3, C.STONE_L), box(0, top, 0, W + 0.1, 0.3, W + 0.1, C.STONE));
   p.push(...around((f) => [
     ...dressed(300 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.58, top - 0.3, W / 2),
-    ...[-0.62, 0.62].flatMap((x) => [box(x, top + 0.3, W / 2 - 0.1, 0.5, 0.46, 0.3, C.STONE), roof(x, top + 0.76, W / 2 - 0.1, 0.56, 0.15, 0.38, C.STONE_L)]),
+    ...[-0.62, 0.62].flatMap((x) => [box(x, top + 0.3, W / 2 - 0.1, 0.5, 0.46, 0.3, C.STONE), box(x, top + 0.76, W / 2 - 0.1, 0.56, 0.08, 0.38, C.STONE_L)]),
   ]));
   return { parts: p };
 }
@@ -63,7 +64,7 @@ function fortTower(): Model {
   const O = 0.34;
   const W = S + O * 2;
   const J = shade(C.STONE_D, 0.86);
-  const p: Part[] = [box(0, -0.3, 0, S + 0.6, 0.66, S + 0.6, C.STONE_D), box(0, 0.36, 0, S + 0.4, 0.4, S + 0.4, shade(C.STONE_D, 1.08)), box(0, 0.76, 0, S + 0.2, 0.36, S + 0.2, shade(C.STONE_D, 1.16)), box(0, 1.12, 0, S, DECK - 1.12, S, J)];
+  const p: Part[] = [box(0, -0.3, 0, S + 0.6, 0.66, S + 0.6, C.STONE_D), box(0, 0.36, 0, S + 0.4, 0.4, S + 0.4, shade(C.STONE_D, 1.08)), box(0, 0.76, 0, S + 0.24, 0.36, S + 0.24, shade(C.STONE_D, 1.16)), box(0, 1.12, 0, S, DECK - 1.12, S, J)];
   p.push(...quoins(S, S, 1.14, DECK - 0.75, C.STONE_L, 0.44), box(0, DECK - 0.06, 0, W - 0.1, 0.12, W - 0.1, C.STONE_D), box(0.5, DECK + 0.06, -0.5, 0.5, 0.03, 0.5, C.TIMBER));
   p.push(...around((f) => {
     const holes: Hole[] = [loopHole(0, 1.7, 0.8, true), loopHole(0, 3.6, 0.8, true)];
@@ -86,8 +87,9 @@ function fortTower(): Model {
 const FIELD = [0x8f8674, 0x7d7a73, 0x9c8f78, 0x726c62, 0x87806f, 0xa59b86];
 const MORTAR = 0x5f594e;
 
-/** Field stones of every size fitted into rough courses, standing out by different amounts. */
-function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z: number, holes: readonly Hole[] = []): Part[] {
+/**
+ * Field stones of every size fitted into rough courses, standing out by different amounts. */
+function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z: number): Part[] {
   const r = rng(seed);
   const p: Part[] = [];
   for (let y = y0; y < y1 - 0.12; ) {
@@ -96,7 +98,7 @@ function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z:
       const w = Math.min(0.2 + r() * 0.36, x1 - x);
       const lift = r() * 0.05;
       const hh = h - 0.04 - lift;
-      if (!holes.some(([a, b, c, d]) => x + w > a && x < b && y + h > c && y < d)) p.push(box(x + w / 2, y + lift * 0.5, z + 0.005, w - 0.045, hh, 0.05 + r() * 0.07, shade(FIELD[Math.floor(r() * FIELD.length)]!, 0.94 + r() * 0.12)));
+      p.push(box(x + w / 2, y + lift * 0.5, z + 0.005, w - 0.045, hh, 0.05 + r() * 0.07, shade(FIELD[Math.floor(r() * FIELD.length)]!, 0.94 + r() * 0.12)));
       x += w;
     }
     y += h;
@@ -104,44 +106,47 @@ function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z:
   return p;
 }
 
+/** Squared field stones, for piers and towers: rubble walls run into them, so their faces stay flat and their corners long. */
+const squared = (p: Part[]): Part[] => p.map((q, i) => ({ ...q, c: shade(FIELD[(i * 5 + (i >> 2)) % FIELD.length]!, 0.95 + ((i * 7) % 4) * 0.04) }));
+
 function fieldSpan(seed: number, merlon: boolean): Model {
   const p: Part[] = [
     box(0, -SKIRT, 0, 1, SKIRT + 0.34, T + 0.3, shade(MORTAR, 0.9)),
     box(0, 0.34, 0, 1, WALK - 0.34, T - 0.06, MORTAR),
     // A plank walk on joists, its rail on the town side.
     box(0, WALK - 0.04, 0.12, 1, 0.07, T - 0.12, C.TIMBER_L),
-    box(0, WALK - 0.18, 0, 0.12, 0.14, T + 0.34, C.TIMBER),
+    box(0, WALK - 0.18, 0.4, 0.12, 0.14, 0.84, C.TIMBER),
     box(0, WALK + 0.03, 0.72, 0.09, 0.67, 0.09, C.TIMBER),
     box(0, WALK + 0.66, 0.72, 1, 0.08, 0.1, C.TIMBER_L),
-    box(0, WALK + 0.34, 0.72, 1, 0.06, 0.06, C.TIMBER_L),
+    box(0, WALK + 0.37, 0.72, 1, 0.06, 0.06, C.TIMBER_L),
     box(0, WALK - 0.02, -0.5, 1, 0.6, 0.3, MORTAR),
     ...rubble(seed, -0.5, 0.5, 0.36, WALK - 0.2, T / 2 - 0.03),
     ...outside(rubble(seed + 1, -0.5, 0.5, 0.36, WALK + 0.56, T / 2)),
-    box(0, WALK + 0.58, -0.5, 1, 0.09, 0.42, 0xa0957f),
+    box(0, WALK + 0.58, -0.5, 1, 0.12, 0.49, 0xa0957f),
   ];
   // Broad merlons with a stone slab on top, and a plank shutter hung in every gap.
   if (merlon) p.push(box(0, WALK + 0.67, -0.5, 0.52, 0.56, 0.32, MORTAR), ...outside(rubble(seed + 2, -0.26, 0.26, WALK + 0.68, WALK + 1.22, 0.66)), ...at(rubble(seed + 3, -0.26, 0.26, WALK + 0.68, WALK + 1.22, 0), 0, -0.34), box(0, WALK + 1.23, -0.5, 0.62, 0.1, 0.46, 0xa0957f));
-  for (const s of [-1, 1]) p.push(box(s * 0.385, WALK + 0.72, -0.5, 0.21, 0.4, 0.06, shade(C.TIMBER_L, s > 0 ? 1.1 : 0.96)), box(s * 0.385, WALK + 1.12, -0.5, 0.23, 0.06, 0.08, C.TIMBER));
+  if (merlon) for (const s of [-1, 1]) p.push(box(s * 0.385, WALK + 0.72, -0.5, 0.21, 0.4, 0.06, shade(C.TIMBER_L, s > 0 ? 1.1 : 0.96)), box(s * 0.385, WALK + 1.12, -0.5, 0.23, 0.06, 0.08, C.TIMBER));
   return { parts: p };
 }
 
 function fieldPier(): Model {
   const W = 1.66;
   const top = WALK + 0.9;
-  const p: Part[] = [box(0, -0.3, 0, W + 0.36, 0.66, W + 0.36, shade(MORTAR, 0.9)), box(0, 0.36, 0, W, top - 0.36, W, MORTAR), box(0, top, 0, W + 0.24, 0.14, W + 0.24, 0xa0957f)];
-  p.push(...around((f) => rubble(400 + f, -W / 2 + 0.02, W / 2 - 0.02, 0.38, top, W / 2)));
+  const p: Part[] = [box(0, -0.3, 0, W + 0.36, 0.66, W + 0.36, shade(MORTAR, 0.9)), box(0, 0.36, 0, W, top - 0.36, W, MORTAR), box(0, top, 0, W + 0.24, 0.14, W + 0.24, 0xa0957f), ...squared(quoins(W, W, 0.38, top - 0.02, C.STONE, 0.36))];
+  p.push(...around((f) => squared(ashlar(400 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.38, top - 0.02, W / 2, [], 1, 0.36))));
   // A little shingled roof on four posts.
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) p.push(box(x * 0.66, top + 0.14, z * 0.66, 0.14, 0.8, 0.14, C.TIMBER));
-  p.push(box(0, top + 0.9, 0, W + 0.1, 0.1, W + 0.1, C.TIMBER), cone(0, top + 1.0, 0, 1.45, 0.9, 0x6b4d35, 4, Math.PI / 4), cone(0, top + 1.42, 0, 0.82, 0.56, 0x7a593d, 4, Math.PI / 4));
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) p.push(box(x * 0.6, top + 0.14, z * 0.6, 0.14, 0.8, 0.14, C.TIMBER));
+  p.push(box(0, top + 0.9, 0, 1.4, 0.1, 1.4, C.TIMBER), cone(0, top + 1.0, 0, 1.05, 0.8, 0x6b4d35, 4, Math.PI / 4), cone(0, top + 1.38, 0, 0.68, 0.5, 0x7a593d, 4, Math.PI / 4));
   return { parts: p };
 }
 
 function fieldTower(): Model {
   const O = 0.3;
   const W = S + O * 2;
-  const p: Part[] = [box(0, -0.3, 0, S + 0.5, 0.8, S + 0.5, shade(MORTAR, 0.9)), box(0, 0.5, 0, S, DECK - 0.5, S, MORTAR)];
+  const p: Part[] = [box(0, -0.3, 0, S + 0.5, 0.8, S + 0.5, shade(MORTAR, 0.9)), box(0, 0.5, 0, S, DECK - 0.5, S, MORTAR), ...squared(quoins(S, S, 0.56, DECK - 0.3, C.STONE, 0.38))];
   p.push(...around((f) => {
-    const q: Part[] = [...rubble(420 + f, -S / 2 + 0.02, S / 2 - 0.02, 0.52, DECK - 0.3, S / 2, [loopHole(0.1, 1.9, 0.8), loopHole(-0.2, 3.7, 0.8)]), ...loop(0.1, 1.9, S / 2, 0.8, 0xa0957f), ...loop(-0.2, 3.7, S / 2, 0.8, 0xa0957f)];
+    const q: Part[] = [...squared(ashlar(480 + f, -S / 2 + 0.44, S / 2 - 0.44, 0.565, DECK - 0.33, S / 2, [loopHole(0.1, 1.9, 0.8), loopHole(-0.2, 3.7, 0.8)], 1, 0.37)), ...loop(0.1, 1.9, S / 2, 0.8, 0xa0957f), ...loop(-0.2, 3.7, S / 2, 0.8, 0xa0957f)];
     // A timber gallery hung out on braces: planks below, posts, a rail to shoot over.
     for (const x of [-0.95, 0, 0.95]) q.push({ ...box(x, DECK - 0.62, S / 2 + 0.17, 0.12, 0.56, 0.12, C.TIMBER), rx: 0.55 });
     q.push(box(0, DECK - 0.14, S / 2 + O - 0.08, W, 0.16, 0.16, C.TIMBER));
@@ -181,9 +186,9 @@ function limeSpan(seed: number, merlon: boolean): Model {
     box(0, 0.58, 0, 1, WALK - 0.58, T, LIME),
     box(0, WALK - 0.02, 0, 1, 0.05, T - 0.1, 0xa96a4c),
     box(0, WALK, -0.52, 1, 0.56, 0.26, LIME),
-    box(0, WALK - 0.1, 0.62, 1, 0.12, 0.18, BRICK),
+    box(0, WALK - 0.135, 0.62, 1, 0.12, 0.18, BRICK),
     box(0, WALK, 0.55, 1, 0.22, 0.2, LIME),
-    roof(0, WALK + 0.22, 0.55, 1, 0.12, 0.34, C.TILE),
+    box(0, WALK + 0.22, 0.55, 1, 0.07, 0.3, C.TILE),
     ...outside(bricks(-0.5, 0.5, WALK - 0.12, T / 2, seed)),
     ...outside(bricks(-0.5, 0.5, 1.28, T / 2, seed + 2)),
     ...bricks(-0.5, 0.5, 1.28, T / 2, seed + 1),
@@ -199,7 +204,7 @@ function limePier(): Model {
   const W = 1.66;
   const top = WALK + 0.85;
   const p: Part[] = [box(0, -0.3, 0, W + 0.3, 0.84, W + 0.3, C.WARM_D), box(0, 0.54, 0, W + 0.12, 0.1, W + 0.12, C.WARM), box(0, 0.64, 0, W, top - 0.64, W, LIME), ...quoins(W, W, 0.66, top - 0.12, C.WARM, 0.4), box(0, top, 0, W + 0.18, 0.12, W + 0.18, BRICK)];
-  p.push(...around((f) => [...bricks(-0.4, 0.4, 1.28, W / 2, f), ...(f % 2 ? [] : loop(0, 1.6, W / 2, 0.7, C.WARM)), ...[-0.5, 0.5].flatMap((x) => tail(x, top + 0.12, W / 2 - 0.12, 0.52, 0.8, 0.26, LIME, BRICK))]));
+  p.push(...around((f) => [...bricks(-0.4, 0.4, 1.28, W / 2, f), ...(f % 2 ? [] : loop(0, 1.6, W / 2, 0.7, C.WARM)), ...[-0.5, 0.5].flatMap((x) => tail(x, top + 0.12, W / 2 - 0.2, 0.52, 0.8, 0.26, LIME, BRICK))]));
   return { parts: p };
 }
 
@@ -251,6 +256,12 @@ function stoutPier(): Model {
   return { parts: p };
 }
 
+const WATCH_PITCH: Record<LogLook, number> = { A: 1.5, B: 1.7, C: 1.35 };
+const LOOKOUT_PITCH: Record<LogLook, number> = { A: 1.35, B: 1.5, C: 1.2 };
+/** The peaks of their roofs. */
+const watchTop = (pitch: number): number => 6.02 + pitch * 1.04;
+const lookoutTop = (pitch: number): number => 7.5 + pitch * 1.02;
+
 /** What the three log watchtowers share: four posts, a floor at 4.1, a ladder up the back, a roof and flag. */
 function watch(o: { post: number; floor: number; rail: number; body: (f: number) => Part[]; breast: (f: number, y: number) => Part[]; roof: [number, number]; pitch: number }): Model {
   const H = 4.1;
@@ -263,8 +274,7 @@ function watch(o: { post: number; floor: number; rail: number; body: (f: number)
   p.push(...at(ladder(0, 0.36, H + 0.3, 0.16, 0.42, o.rail), 0, -K - 0.46, Math.PI));
   p.push(box(0, H + 1.7, 0, 2.1, 0.12, 2.1, o.rail));
   p.push(cone(0, H + 1.8, 0, 2.0, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, H + 1.86 + o.pitch * 0.34, 0, 1.36, o.pitch * 0.68, o.roof[1], 4, Math.PI / 4), cone(0, H + 1.92 + o.pitch * 0.66, 0, 0.72, o.pitch * 0.38, o.roof[0], 4, Math.PI / 4));
-  const top = H + 1.8 + o.pitch;
-  p.push(cyl(0, top - 0.1, 0, 0.04, 0.95, C.IRON, 5), ...flag(0.03, top + 0.32, 0, 0.75, 0.44));
+  p.push(cyl(0.75, H + 1.72 + o.pitch * 0.49, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, H + 1.86 + o.pitch * 1.04 + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, H + 0.9, 0]] };
 }
 
@@ -294,8 +304,7 @@ function lookout(o: { leg: number; tie: number; plank: number; roof: [number, nu
   p.push(box(0, TOP, 0, 2.6, 0.12, 2.6, o.plank), ...around((f) => o.rail(f, TOP + 0.12)), ...around((f) => o.cab(f, TOP + 0.12)));
   p.push(box(0, TOP + 1.95, 0, 1.8, 0.12, 1.8, o.tie));
   p.push(cone(0, TOP + 2.05, 0, 1.95, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, TOP + 2.1 + o.pitch * 0.36, 0, 1.28, o.pitch * 0.66, o.roof[1], 4, Math.PI / 4));
-  const top = TOP + 2.05 + o.pitch;
-  p.push(cyl(0, top - 0.1, 0, 0.04, 0.95, C.IRON, 5), ...flag(0.03, top + 0.32, 0, 0.75, 0.44));
+  p.push(cyl(0.75, TOP + 1.97 + o.pitch * 0.473, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, TOP + 2.1 + o.pitch + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, TOP + 1.2, 0]] };
 }
 /** A cab's side: a sill of boards, corner posts, open above. */
@@ -304,7 +313,7 @@ const poleRail = (y: number, c: number): Part[] => [log(0, y + 0.76, 1.22, 0.05,
 
 const SHINGLE: [number, number] = [0x6b4d35, 0x7a593d];
 const stoutTower = (): Model => watch({
-  post: PEELED[1]!, floor: 0xa98a60, rail: shade(PEELED[1]!, 0.8), roof: SHINGLE, pitch: 1.5,
+  post: PEELED[1]!, floor: 0xa98a60, rail: shade(PEELED[1]!, 0.8), roof: SHINGLE, pitch: WATCH_PITCH.A,
   body: (f) => [
     ...Array.from({ length: 4 }, (_, i) => cyl(-0.51 + i * 0.34, 0, 0.86, 0.172, 3.0, PEELED[(i + f) % 4]!, 8, 0.97)),
     log(0, 2.9, 0.86, 0.12, 2.0, shade(PEELED[1]!, 0.8), 0, 6), box(0, 1.6, 1.0, 0.13, 0.5, 0.12, C.WINDOW),
@@ -312,7 +321,7 @@ const stoutTower = (): Model => watch({
   ],
   breast: (f, y) => [...Array.from({ length: 7 }, (_, i) => [cyl(-1.17 + i * 0.335, y - 0.2, 1.18, 0.15, 0.9 + (i % 2) * 0.16, PEELED[(i * 3 + f) % 4]!, 7), cone(-1.17 + i * 0.335, y + 0.7 + (i % 2) * 0.16, 1.18, 0.145, 0.2, CUTWOOD, 7)]).flat()],
 });
-const stoutLookout = (): Model => lookout({ leg: PEELED[1]!, tie: shade(PEELED[1]!, 0.8), plank: 0xa98a60, roof: SHINGLE, pitch: 1.35, cab: (_, y) => openCab(y, PEELED[2]!, shade(PEELED[1]!, 0.85)), rail: (_, y) => poleRail(y, PEELED[0]!) });
+const stoutLookout = (): Model => lookout({ leg: PEELED[1]!, tie: shade(PEELED[1]!, 0.8), plank: 0xa98a60, roof: SHINGLE, pitch: LOOKOUT_PITCH.A, cab: (_, y) => openCab(y, PEELED[2]!, shade(PEELED[1]!, 0.85)), rail: (_, y) => poleRail(y, PEELED[0]!) });
 
 // ---------- log B: painted logs under a cap rail ----------
 
@@ -332,13 +341,13 @@ function paintedSpan(seed: number): Model {
   return { parts: p };
 }
 function paintedPier(): Model {
-  const p: Part[] = [cyl(0, -0.4, 0, 0.56, 0.58, C.SOIL, 8), box(0, -0.2, 0, 0.5, 3.1, 0.5, 0x6b4a2f), box(0, 0.1, 0, 0.53, 0.5, 0.53, TAR), box(0, 1.72, 0, 0.53, 0.2, 0.53, PAINT), box(0, 1.96, 0, 0.53, 0.14, 0.53, CREAM), box(0, 2.14, 0, 0.53, 0.2, 0.53, PAINT)];
+  const p: Part[] = [cyl(0, -0.4, 0, 0.56, 0.58, C.SOIL, 8), box(0, -0.2, 0, 0.5, 3.1, 0.5, 0x6b4a2f), box(0, 0.1, 0, 0.53, 0.5, 0.53, TAR), box(0, 1.72, 0, 0.54, 0.24, 0.54, PAINT), box(0, 1.96, 0, 0.56, 0.18, 0.56, CREAM), box(0, 2.14, 0, 0.56, 0.2, 0.56, PAINT)];
   p.push(box(0, 2.9, 0, 0.64, 0.12, 0.64, 0x5c3f28), cone(0, 3.02, 0, 0.42, 0.5, PAINT, 4, Math.PI / 4), cyl(0, 3.44, 0, 0.09, 0.14, C.GOLD, 6));
   return { parts: p };
 }
 const REDROOF: [number, number] = [0x86302a, 0x99403a];
 const paintedTower = (): Model => watch({
-  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: REDROOF, pitch: 1.7,
+  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: REDROOF, pitch: WATCH_PITCH.B,
   body: (f) => [
     box(0, -0.2, 0.84, 1.5, 3.1, 0.16, 0x7a5535), box(0, 0.05, 0.86, 1.4, 0.5, 0.16, TAR),
     ...Array.from({ length: 5 }, (_, i) => box(-0.6 + i * 0.3, 2.16, 0.86, 0.285, 0.56, 0.15, i % 2 ? CREAM : PAINT)),
@@ -348,7 +357,7 @@ const paintedTower = (): Model => watch({
   ],
   breast: (_, y) => [box(0, y, 1.2, 2.5, 0.78, 0.09, 0x7a5535), ...Array.from({ length: 5 }, (_, i) => box(-0.96 + i * 0.48, y + 0.12, 1.24, 0.24, 0.5, 0.06, i % 2 ? CREAM : PAINT)), box(0, y + 0.78, 1.2, 2.6, 0.1, 0.18, 0x5c3f28)],
 });
-const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: REDROOF, pitch: 1.5, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, CREAM)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, CREAM), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
+const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: REDROOF, pitch: LOOKOUT_PITCH.B, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, CREAM)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, CREAM), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
 
 // ---------- log C: laid logs between posts, stakes in front ----------
 
@@ -377,22 +386,58 @@ function laidPier(): Model {
 }
 function laidTower(): Model {
   const m = watch({
-    post: DARKLOG[0]!, floor: 0x8d6b46, rail: C.TIMBER, roof: SHINGLE, pitch: 1.35,
+    post: DARKLOG[0]!, floor: 0x8d6b46, rail: C.TIMBER, roof: SHINGLE, pitch: WATCH_PITCH.C,
     body: () => [brace(-0.76, 3.1, 0.76, 3.98, 0.86, C.TIMBER, 0.12), brace(0.76, 3.1, -0.76, 3.98, 0.92, C.TIMBER, 0.12), box(0, 1.5, 0.93, 0.13, 0.5, 0.28, C.WINDOW)],
     breast: (f, y) => Array.from({ length: 3 }, (_, i) => log(0, y - 0.02 + i * 0.27, 1.18, 0.145, 2.62 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)),
   });
   return { ...m, parts: [...m.parts, ...cabin(0.86, 0.12, 9, 0.17)] };
 }
-const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: 1.2, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
+const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: LOOKOUT_PITCH.C, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
 
-const stone = (span: (seed: number, merlon: boolean) => Model, pier: () => Model, tower: () => Model): (() => Look) => () => ({ wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier(), towerWall: tower() });
-const logs = (span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): (() => Look) => () => ({ palisadeSpanA: span(0), palisadeSpanB: span(1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() });
-
-export const WALL_LOOKS: Record<string, () => Look> = {
-  stoneA: stone(fortSpan, fortPier, fortTower),
-  stoneB: stone(fieldSpan, fieldPier, fieldTower),
-  stoneC: stone(limeSpan, limePier, limeTower),
-  logA: logs(stoutSpan, stoutPier, stoutTower, stoutLookout),
-  logB: logs(paintedSpan, paintedPier, paintedTower, paintedLookout),
-  logC: logs(laidSpan, laidPier, laidTower, laidLookout),
+const STONE: Record<StoneLook, () => Look> = {
+  A: () => stone(fortSpan, fortPier, fortTower),
+  B: () => stone(fieldSpan, fieldPier, fieldTower),
+  C: () => stone(limeSpan, limePier, limeTower),
 };
+const LOGS: Record<LogLook, () => Look> = {
+  A: () => logs(stoutSpan, stoutPier, stoutTower, stoutLookout),
+  B: () => logs(paintedSpan, paintedPier, paintedTower, paintedLookout),
+  C: () => logs(laidSpan, laidPier, laidTower, laidLookout),
+};
+function stone(span: (seed: number, merlon: boolean) => Model, pier: () => Model, tower: () => Model): Look {
+  return { wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier(), towerWall: tower() };
+}
+function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): Look {
+  return { palisadeSpanA: span(0), palisadeSpanB: span(1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() };
+}
+
+/** A: fortress stone, B: frontier fieldstone, C: limewash and brick. */
+export type StoneLook = 'A' | 'B' | 'C';
+/** A: stout peeled logs, B: painted, C: laid logs and stakes. */
+export type LogLook = 'A' | 'B' | 'C';
+export const WALL_MODELS = ['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'wallPier', 'towerWall', 'palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout'] as const;
+export type WallModel = (typeof WALL_MODELS)[number];
+export const wallModels = (s: StoneLook, l: LogLook): Look => ({ ...STONE[s](), ...LOGS[l]() });
+/** How high a brazier stands on each tower: on the stone one's floor, on the roof's peak of the timber ones. */
+export const towerLifts = (l: LogLook): Record<string, number> => ({ towerWall: 5.62, towerTimber: watchTop(WATCH_PITCH[l]), towerLookout: lookoutTop(LOOKOUT_PITCH[l]) });
+
+/** The gates keep their shapes and take the look's colours: stone parts by how light they were, timber by a tint. */
+export function gateColours(parts: Part[], s: StoneLook, l: LogLook): Part[] {
+  const lum = (c: number): number => (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)) / 3;
+  let n = 0;
+  return parts.map((p) => {
+    const [r, g, b] = [(p.c >> 16) & 255, (p.c >> 8) & 255, p.c & 255];
+    const grey = r >= g && g > b && r - b < 22 && r > 70;
+    if (grey) {
+      const k = lum(p.c) / lum(C.STONE);
+      if (s === 'A') return p;
+      if (s === 'B') return { ...p, c: shade(FIELD[(n++ * 5) % FIELD.length]!, Math.min(1.15, k)) };
+      return { ...p, c: k < 0.85 ? C.WARM_D : k > 1.15 ? BRICK : shade(LIME, 0.96 + ((n++ * 3) % 4) * 0.02) };
+    }
+    const brown = r > g && g > b && r - b > 25 && r - b < 95 && r < 160 && g / r > 0.55;
+    if (!brown) return p;
+    if (l === 'A') return { ...p, c: p.s === 'cone' ? CUTWOOD : shade(p.c, 1.18) };
+    if (l === 'B') return { ...p, c: p.s === 'cone' ? (n++ % 2 ? CREAM : PAINT) : shade(p.c, 0.92) };
+    return { ...p, c: p.s === 'cone' ? CUTWOOD : shade(p.c, 0.88) };
+  });
+}
