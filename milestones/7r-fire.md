@@ -10,6 +10,8 @@ Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding do
 - Trees are sim nodes (about 10,000 a map, `nodes.ts`), so a burnt tree can really be gone and grow back (`TREE_REGROW`, the forester).
 - Flames, smoke and sparks already exist as one instanced draw (`src/render/city/buildingFx.ts`, `licking` in `moving.ts`), and lights at night as a pool (`nightLights.ts`).
 
+- **Since 7p:** condition is drawn by `wearOf` (`render/city/wearing.ts`) and a scorch tint below half hp (`townView.ts`, `CHARRED`); a charred shell can build on both. Repairs are `sim/repairs.ts`: `RUINS` lists what leaves rubble (`s.ruins`) at 0 hp. Houses and workplaces are lost today, so a shell the hut repairs needs a rule there. `ui/repairWords.ts` is where "On fire" goes in the panel. Save version is 19.
+
 ## Rules
 - **A building catches, burns and spreads.** Fire is a level on each building in the sim. It eats `hp`, grows if nobody fights it, and can jump to buildings close by. Wood and thatch burn well, stone hardly at all, so gaps and stone walls stop a fire.
 - **Villagers fight it.** The nearest free ones run with buckets and form a line. In a raid only those not near raiders do.

@@ -1,0 +1,81 @@
+// 7p: what the panel says about a building's condition, its repairs and rubble. No DOM here, so tests can read it.
+
+import { REPAIR, type BuildingKind } from '../sim/config.ts';
+import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
+import type { Building, Ruin, SimState } from '../sim/types.ts';
+import { maxHp } from '../sim/walls.ts';
+
+/** What the player calls each building (the build bar's names too). */
+export const BUILDING_NAMES: Record<Exclude<BuildingKind, 'keep'> | 'stonewall', string> = {
+  house: 'House',
+  farm: 'Farm',
+  woodcutter: 'Woodcutter',
+  forester: 'Forester',
+  builder: "Builder's hut",
+  quarry: 'Quarry',
+  mine: 'Mine',
+  storehouse: 'Storehouse',
+  smelter: 'Smelter',
+  smithy: 'Smithy',
+  wall: 'Palisade',
+  stonewall: 'Stone wall',
+  gate: 'Gate',
+  tower: 'Archer tower',
+  stairtower: 'Stair tower',
+  enginetower: 'Engine tower',
+  outpost: 'Outpost',
+  barracks: 'Barracks',
+  lamp: 'Lamp post',
+};
+const SEATS = ['Camp', 'Hall', 'Manor', 'Keep'];
+
+export function nameOf(s: SimState, b: Pick<Building, 'kind' | 'grade'>): string {
+  if (b.kind === 'keep') return s.territory ? SEATS[Math.max(0, Math.min(3, b.grade))]! : 'Keep';
+  if (b.grade === 1 && b.kind === 'wall') return BUILDING_NAMES.stonewall;
+  if (b.grade === 1 && b.kind === 'gate') return 'Gatehouse';
+  return BUILDING_NAMES[b.kind];
+}
+
+const raided = (s: SimState): boolean => s.raids.some((r) => !r.done);
+const coming = (s: SimState, b: Building): number => s.units.filter((u) => u.kind === 'villager' && u.dest === b.id && (u.task === 'toRepair' || u.task === 'repair')).length;
+export const low = (name: string): string => name[0]!.toLowerCase() + name.slice(1);
+
+/** Whether 'Repair this first' does anything here (`setFirst`'s rule). */
+export const canFirst = (b: Building): boolean => b.work === 0 && b.kind !== 'lamp' && (b.first || b.hp < maxHp(b));
+
+/** Its condition, and what that does to it. */
+export function conditionSays(b: Building): string {
+  if (b.work > 0) return 'Being built';
+  const pc = Math.round(condition(b) * 100);
+  const speed = Math.round(workSpeed(b) * 100);
+  return `Condition ${pc}%${b.workers.length && speed < 100 ? `: work goes at ${speed}% speed` : ''}`;
+}
+
+/** Who is seeing to it, in a few words ('' when it needs nobody). */
+export function repairSays(s: SimState, b: Building): string {
+  if (b.work > 0 || b.kind === 'lamp') return '';
+  if (coming(s, b)) return 'A builder is on it.';
+  if (!needsRepair(b)) return b.hp < maxHp(b) ? `Builders start on it below ${Math.round((['wall', 'gate', 'tower', 'stairtower', 'enginetower'].includes(b.kind) ? REPAIR.defenceBelow : REPAIR.below) * 100)}%.` : '';
+  if (!hutInReach(s, b)) return "No builder's hut in reach: nobody repairs it.";
+  return raided(s) ? 'Builders wait for the raid to end.' : 'Waiting for a builder.';
+}
+
+/** What a hut's own builders are at. */
+export function hutSays(s: SimState, hut: Building): string {
+  if (hut.work > 0) return '';
+  if (!hut.workers.length) return 'Nobody works here.';
+  if (hut.note) return hut.note;
+  for (const u of s.units) {
+    if (!hut.workers.includes(u.id)) continue;
+    const at = s.buildings.find((b) => b.id === u.dest);
+    if (at && (u.task === 'toRepair' || u.task === 'repair')) return `Repairing: ${low(nameOf(s, at))}.`;
+    if (at && (u.task === 'toSite' || u.task === 'build')) return `Building: ${low(nameOf(s, at))}.`;
+  }
+  return 'All is in good repair.';
+}
+
+export function ruinSays(s: SimState, r: Ruin): string {
+  const p = ruinPrice(s, r);
+  const price = [p.wood && `${p.wood} wood`, p.stone && `${p.stone} stone`].filter(Boolean).join(', ');
+  return `Rebuilding costs ${price}. ${!hutInReach(s, r) ? "No builder's hut in reach: nobody rebuilds it." : raided(s) ? 'Builders wait for the raid to end.' : s.wood >= p.wood && s.stone >= p.stone ? 'Waiting for a builder.' : 'Builders wait until the stores have that.'}`;
+}

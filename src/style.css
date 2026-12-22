@@ -95,8 +95,14 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 button:disabled { opacity: 0.4; cursor: default; }
 #hud.fp .army { display: none; }
 /* 7c: the gate panel */
-.gate-panel { position: absolute; right: 10px; bottom: 180px; width: 230px; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
-.gate-panel[hidden] { display: none; }
+.side-panels { position: absolute; right: 10px; bottom: 180px; display: flex; flex-direction: column; gap: 6px; }
+.gate-panel { width: 230px; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.gate-panel[hidden], .gate-panel [hidden] { display: none; }
+/* 7p: a building's condition */
+.cond { height: 5px; border-radius: 3px; background: rgb(0 0 0 / 0.45); overflow: hidden; }
+.cond div { height: 100%; background: #8fae5a; }
+.cond .worn { background: #d6aa46; }
+.cond .bad { background: #c0532f; }
 .gate-panel button { padding: 2px 7px; }
 .gate-panel button.on { border-color: #d6aa46; color: #ffe6a8; }
 /* 7d */

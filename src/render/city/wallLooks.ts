@@ -11,6 +11,7 @@ import type { Model } from './buildings.ts';
 import { at, box, C, cone, cyl, log, rng, roof, shade } from './kit.ts';
 import { ashlar, loop, loopHole, quoins, type Hole } from './masonry.ts';
 import { flag } from './moving.ts';
+import { sorted, wearAt, wornHip } from './wearing.ts';
 import { STAIR_MODELS, stairModels, type StairLook } from './stairTower.ts';
 import { brace, crest, ladder, roundShield } from './timber.ts';
 
@@ -119,7 +120,9 @@ function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z:
       const w = Math.min(0.2 + r() * 0.36, x1 - x);
       const lift = r() * 0.05;
       const hh = h - 0.04 - lift;
+      const n = p.length;
       p.push(box(x + w / 2, y + lift * 0.5, z + 0.005, w - 0.045, hh, 0.05 + r() * 0.07, shade(FIELD[Math.floor(r() * FIELD.length)]!, 0.94 + r() * 0.12)));
+      if ((n * 5 + seed) % 6 === 0) p[n]!.gone = wearAt(((n * 37 + seed * 11) % 100) / 100); // 7p
       x += w;
     }
     y += h;
@@ -182,6 +185,7 @@ function fieldTower(): Model {
   }));
   p.push(box(0, DECK - 0.06, 0, W - 0.1, 0.12, W - 0.1, C.TIMBER_L), box(0, DECK + 1.92, 0, W + 0.12, 0.12, W + 0.12, C.TIMBER));
   for (const [k, c] of [[0, 0x6b4d35], [1, 0x7a593d], [2, 0x64472f]] as const) p.push(cone(0, DECK + 2.04 + k * 0.62, 0, 2.36 - k * 0.72, 1.9 - k * 0.58, c, 4, Math.PI / 4));
+  p.push(...wornHip(DECK + 2.04, 2.36, 1.9, 21, 0x6b4d35));
   p.push(cyl(0, DECK + 3.8, 0, 0.045, 1.1, C.IRON, 5), ...flag(0.04, DECK + 4.35, 0, 0.85, 0.5));
   return { parts: p, lights: [[0, DECK + 0.9, 0]] };
 }
@@ -342,6 +346,7 @@ function watch(o: { post: number; floor: number; rail: number; body: (f: number)
   p.push(...at(ladder(0, 0.36, H + 0.3, 0.16, 0.42, o.rail), 0, -K - 0.46, Math.PI));
   p.push(box(0, H + 1.7, 0, 2.1, 0.12, 2.1, o.rail));
   p.push(cone(0, H + 1.8, 0, 2.0, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, H + 1.86 + o.pitch * 0.34, 0, 1.36, o.pitch * 0.68, o.roof[1], 4, Math.PI / 4), cone(0, H + 1.92 + o.pitch * 0.66, 0, 0.72, o.pitch * 0.38, o.roof[0], 4, Math.PI / 4));
+  p.push(...wornHip(H + 1.8, 2.0, o.pitch, 22, o.roof[0]));
   p.push(cyl(0.75, H + 1.72 + o.pitch * 0.49, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, H + 1.86 + o.pitch * 1.04 + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, H + 0.9, 0]] };
 }
@@ -372,6 +377,7 @@ function lookout(o: { leg: number; tie: number; plank: number; roof: [number, nu
   p.push(box(0, TOP, 0, 2.6, 0.12, 2.6, o.plank), ...around((f) => o.rail(f, TOP + 0.12)), ...around((f) => o.cab(f, TOP + 0.12)));
   p.push(box(0, TOP + 1.95, 0, 1.8, 0.12, 1.8, o.tie));
   p.push(cone(0, TOP + 2.05, 0, 1.95, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, TOP + 2.1 + o.pitch * 0.36, 0, 1.28, o.pitch * 0.66, o.roof[1], 4, Math.PI / 4));
+  p.push(...wornHip(TOP + 2.05, 1.95, o.pitch, 23, o.roof[0]));
   p.push(cyl(0.75, TOP + 1.97 + o.pitch * 0.473, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, TOP + 2.1 + o.pitch + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, TOP + 1.2, 0]] };
 }
@@ -462,6 +468,37 @@ function laidTower(): Model {
 }
 const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: LOOKOUT_PITCH.C, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
 
+// ---------- 7p: walls that nobody keeps up ----------
+
+const aged = (m: Look): Look => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, sorted(v)]));
+
+/** A stone span whose merlon falls at a share of its wear (`from`), leaving a stump; a few stones lie on the outside foot. */
+function crumbling(m: Model, from: number): Model {
+  const gone = wearAt(from);
+  const parts = m.parts.map((p) => (p.z < -0.3 && p.w < 0.9 && p.y >= WALK + 0.55 ? { ...p, gone } : p));
+  const top = Math.max(...parts.filter((p) => p.gone !== gone && p.z < -0.3).map((p) => p.y + p.h)) - 0.03;
+  const stump: Part[] = [
+    { ...box(-0.12, top, -0.56, 0.26, 0.24, 0.2, 0x847c6d), worn: gone },
+    { ...box(0.13, top, -0.53, 0.18, 0.15, 0.18, 0x979080), worn: gone },
+    { ...box(-0.22, -0.06, -1.05, 0.34, 0.26, 0.26, 0x8f8674, 0.5), worn: gone },
+    { ...box(0.18, -0.06, -1.22, 0.24, 0.2, 0.22, 0x7d7a73, 1.1), worn: gone },
+  ];
+  return { ...m, parts: [...parts, ...stump] };
+}
+
+/** A log span whose points rot off here and there, with fresh boards nailed across the worst of it on both faces. */
+function splitting(m: Model, seed: number): Model {
+  let n = 0;
+  const parts = m.parts.map((p) => (p.s === 'cone' && p.y > 1 && (n++ + seed) % 2 === 0 ? { ...p, gone: wearAt(((n * 29 + seed * 53) % 90) / 100) } : p));
+  // As far out as the logs themselves.
+  const face = Math.max(...m.parts.filter((p) => p.s === 'cyl' && p.h > 0.9).map((p) => p.w / 2));
+  const board = (y: number, z: number, w: number, tilt: number, c: number, from: number): Part => ({ s: 'box', x: 0, y: y - w / 2, z, w, h: 0.17, d: 0.05, c, rz: tilt, worn: wearAt(from) });
+  // (Tilted parts stand by their middle: props.ts.)
+  for (const s of [-1, 1]) parts.push(board(seed ? 1.95 : 1.2, s * (face + 0.03), 0.86, 0.14 * s, 0xc39a63, 0.35 + seed * 0.3));
+  parts.push(board(seed ? 0.75 : 1.98, -face - 0.03, 0.7, -0.2, 0xb08a58, 0.8));
+  return { ...m, parts };
+}
+
 const STONE: Record<StoneLook, () => Look> = {
   A: () => stone(fortSpan, [fortPier(), fortPost(), fortSide()], fortTower, FORT_STAIR),
   B: () => stone(fieldSpan, [fieldPier(), fieldPost(), fieldSide()], fieldTower, FIELD_STAIR),
@@ -473,10 +510,11 @@ const LOGS: Record<LogLook, () => Look> = {
   C: () => logs(laidSpan, laidPier, laidTower, laidLookout),
 };
 function stone(span: (seed: number, merlon: boolean) => Model, [pier, post, side]: [Model, Model, Model], tower: () => Model, stair: StairLook): Look {
-  return { ...stairModels(stair), wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier, wallPierPost: post, wallPierSide: side, towerWall: tower() };
+  const m: Look = { ...stairModels(stair), wallSpanA: crumbling(span(81, true), 0.75), wallSpanB: crumbling(span(93, true), 0.25), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier, wallPierPost: post, wallPierSide: side, towerWall: tower() };
+  return aged(m);
 }
 function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): Look {
-  return { palisadeSpanA: span(0), palisadeSpanB: span(1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() };
+  return aged({ palisadeSpanA: splitting(span(0), 0), palisadeSpanB: splitting(span(1), 1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() });
 }
 
 /** A: fortress stone, B: frontier fieldstone, C: limewash and brick. */

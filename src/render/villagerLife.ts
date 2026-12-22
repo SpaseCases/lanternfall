@@ -50,7 +50,7 @@ const HEARTH_REACH = 45;
 
 type Load = 0 | 1 | 2;
 type V2 = [number, number];
-interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'swap'; b: number; node: number; plant: number; sec: number; open: boolean }
+interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from. */ from?: V2 }
 /** A place on the sim villager's trail: how far along, what they carried from there, what they did there. */
 interface Pt { x: number; z: number; s: number; load: Load; goods: Goods; stop: Stop | null }
 interface Spot { x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
@@ -259,13 +259,13 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     }
     const last = f.pts[f.pts.length - 1];
     f.idle = u.task === 'idle' ? f.idle + 1 / TICK_HZ : 0;
-    const working = u.task === 'work' || u.task === 'build';
+    const working = u.task === 'work' || u.task === 'build' || u.task === 'repair';
     if (working) {
-      const b = u.task === 'build' ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
+      const mends = u.task === 'repair', b = u.task === 'build' || mends ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
       if (o && o.b === b && o.node === u.node && o.plant === u.plant) o.sec += 1 / TICK_HZ;
       else {
         if (o) o.open = false;
-        f.open = { kind: u.task === 'build' ? 'build' : u.node >= 0 ? 'fell' : u.plant >= 0 ? 'plant' : 'job', b, node: u.node, plant: u.plant, sec: 0, open: true };
+        f.open = { kind: mends ? 'repair' : u.task === 'build' ? 'build' : u.node >= 0 ? 'fell' : u.plant >= 0 ? 'plant' : 'job', b, node: u.node, plant: u.plant, sec: 0, open: true, ...(mends ? { from: [f.outX, f.outZ] as V2 } : {}) };
         mark(f, f.open);
       }
     } else if (f.open) (f.open.open = false), (f.open = null);
@@ -408,6 +408,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
     }
+    if (o.kind === 'repair') return mendSpot(s, f, o, b);
     // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
     const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.75);
     const dx = f.x - c.x, dz = f.z - c.z;
@@ -428,6 +429,20 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
+  };
+
+  /** 7p: where a builder mends a building: beside it, on the side the sim one came from (never the far side of a wall). */
+  const mendSpot = (s: SimState, f: Folk, o: Stop, b: Building): Spot | null => {
+    const c = buildingCentre(b), size = BUILDINGS[b.kind].size * TILE, off = size / 2 + (size > TILE ? 0.3 : 0.06), [fx, fz] = o.from ?? [f.x, f.z];
+    let best: Spot | null = null, bd = size / 2 + 2.2;
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) for (const k of [0, -0.6, 0.6]) {
+      const x = c.x + nx * off + nz * k * (size / 2), z = c.z + nz * off - nx * k * (size / 2), d = Math.hypot(x - fx, z - fz);
+      if (d >= bd || !free(s, x, z) || !clear(x, z, 0.25)) continue;
+      if ([...folk.values()].some((v) => v !== f && v.spot && Math.hypot(v.spot.x - x, v.spot.z - z) < 0.8)) continue;
+      (bd = d), (best = { x, z, face: Math.atan2(-nx, -nz), way: [], clip: () => 'hammer' });
+    }
+    if (best) best.way = route(s, [f.x, f.z], [best.x, best.z]);
+    return best;
   };
 
   // ---- The drawn one
@@ -791,7 +806,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 }
 
 /** At least this long (s) at a piece of work: a few good strokes, however quick the sim is. */
-const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, swap: 0.9 };
+const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9 };
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** How far apart two people stand to talk. */
 const CHAT = 0.95;

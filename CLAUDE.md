@@ -3,6 +3,7 @@
 A medieval frontier city builder with siege defence: build and claim regions in spring and summer, hold off raids (day or night) and a winter siege, and drop into your general in first person. Browser game.
 
 ## Read first
+- **The owner is away from the PC, on their phone (since 2026-12-22):** before starting, read "Owner away from the PC" in `GAME_DESIGN.md`, "Who builds". Remove this line when they're back.
 - `GAME_DESIGN.md`: the design, hard limits, risks, and the **milestone list with ☁/🖥 flags and status**. Use `grep -n` to find a section, then read that range.
 - The current milestone's notes: `milestones/<n>-<name>.md`.
 - `DECISIONS.md` headings (why things are the way they are), and the newest entries in `FEEDBACK.md`.

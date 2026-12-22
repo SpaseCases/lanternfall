@@ -16,13 +16,14 @@
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, WEAR } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
-import type { Building, SimState } from '../sim/types.ts';
+import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
-import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
+import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
 import { type CropModel, cropLook, cropModels, growingTime, PATCHES, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
 import { type Fx, WINTER_SMOKE } from './city/moving.ts';
 import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
+import { addWear, WORN_MOST, wearing, wearOf } from './city/wearing.ts';
 import { addCut, cutShadow, isSpan, pieceMatrix } from './city/wallCut.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
@@ -58,8 +59,10 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig']);
 const UNBUILT = new THREE.Color(0xd9c79b);
+/** 7p: what the years do to a building's colours. */
+const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
 const CHARRED = new THREE.Color(0x3a140c);
 const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 /** What walls are drawn up to, tile by tile (a stair tower's walls meet its face: `stairEnd`). */
@@ -126,6 +129,15 @@ interface Placed {
 /** 7m: where the drawn wall passes each wall tile (by tile index), as last laid out: who stands up there, and torches and braziers, go by it. */
 export const drawnWalls = new Map<number, WallSpot>();
 
+const RUIN_MODELS: ModelName[] = ['ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig'];
+/** 7p: which rubble a fallen wall, gate or tower leaves: a small tower's is stone where stone walls stood beside it. */
+export function ruinOf(state: SimState, r: Ruin): ModelName {
+  if (r.kind === 'stairtower' || r.kind === 'enginetower') return 'ruinBig';
+  if (r.kind !== 'tower') return r.grade === 1 ? 'ruinStone' : 'ruinTimber';
+  const beside = (o: { kind: string; grade: number; x: number; y: number }): boolean => o.grade === 1 && (o.kind === 'wall' || o.kind === 'gate') && Math.max(Math.abs(o.x - r.x), Math.abs(o.y - r.y)) === 1;
+  return state.buildings.some(beside) || state.ruins.some(beside) ? 'ruinTower' : 'ruinLookout';
+}
+
 /** Metres past a building's walls within which its people count as working at it. */
 const WORK_NEAR = 3;
 /** Seconds between looks at who is working and living where. */
@@ -162,13 +174,19 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const geoFor = (k: ModelName): THREE.BufferGeometry => {
     let g = geos.get(k);
     if (!g) {
-      g = modelGeometry(MODELS[k].parts, kit);
+      g = modelGeometry(kit === 'smooth' ? [...MODELS[k].parts, ...((MODELS[k] as Model).worn ?? [])] : MODELS[k].parts, kit);
       geos.set(k, g);
     }
     return g;
   };
   const materials = createTownMaterials();
   const spanShadow = cutShadow();
+  // 7p: a part that isn't there throws no shadow.
+  const wornShadow = wearing(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'Shadow');
+  const wornSpanShadow = wearing(cutShadow(), 'SpanShadow');
+  /** Each model's wear, per instance. */
+  const wears = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
+  const depthOf = (name: ModelName, g: THREE.BufferGeometry): THREE.Material | undefined => (g.getAttribute('wr') ? (isSpan(name) ? wornSpanShadow : wornShadow) : isSpan(name) ? spanShadow : undefined);
   const lives = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
   const fx = createBuildingFx(scene);
   const meshes = new Map<ModelName, THREE.InstancedMesh>();
@@ -182,9 +200,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     }
     const geo = geoFor(name);
     lives.set(name, addLife(geo, cap));
+    wears.set(name, addWear(geo, cap));
     if (isSpan(name)) addCut(geo, cap);
     const mesh = new THREE.InstancedMesh(geo, materials.of(geo), cap);
-    if (isSpan(name)) mesh.customDepthMaterial = spanShadow;
+    mesh.customDepthMaterial = depthOf(name, geo);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
@@ -307,6 +326,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           break;
         case 'woodcutter':
         case 'forester':
+        case 'builder':
         case 'quarry':
         case 'storehouse':
         case 'mine':
@@ -315,9 +335,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'barracks':
         case 'outpost':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
-          break;
-        case 'builder':
-          put('woodcutter', b, cx, cz, (turn * Math.PI) / 2); // 7p: until the carpenter's shed is drawn (part B)
           break;
         case 'farm':
           put('farm', b, cx, cz, (turn * Math.PI) / 2);
@@ -447,6 +464,28 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     lanterns.count = Math.min(lights.length, 1024);
     for (let i = 0; i < lanterns.count; i++) lanterns.setMatrixAt(i, lm.makeTranslation(lights[i]!.x, lights[i]!.y, lights[i]!.z));
     lanterns.instanceMatrix.needsUpdate = true;
+  };
+
+  /** 7p: the rubble of what raiders knocked down, turned by its place. */
+  let ruinKey = '';
+  const layoutRuins = (state: SimState): void => {
+    const key = state.ruins.map((r) => `${r.kind}${r.grade}@${r.x},${r.y}`).join('|');
+    if (key === ruinKey) return;
+    ruinKey = key;
+    const spots = new Map<ModelName, THREE.Matrix4[]>(RUIN_MODELS.map((k) => [k, []]));
+    for (const r of state.ruins) {
+      const size = BUILDINGS[r.kind].size * TILE;
+      const [hi, lo] = footingSpan(r.x * TILE, r.y * TILE, size);
+      const turn = ((r.x * 7 + r.y * 13) % 16) * (Math.PI / 8);
+      spots.get(ruinOf(state, r))!.push(new THREE.Matrix4().makeRotationY(turn).setPosition(r.x * TILE + size / 2, lo + (hi - lo) * 0.4, r.y * TILE + size / 2));
+    }
+    for (const [k, list] of spots) {
+      const mesh = list.length > capacity.get(k)! ? makeMesh(k, list.length * 2) : meshes.get(k)!;
+      list.forEach((m, i) => (mesh.setMatrixAt(i, m), mesh.setColorAt(i, c.setRGB(1, 1, 1))));
+      mesh.count = list.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   };
 
   /** Rocks on every live stone and ore tile, smaller as they're dug (on a node change only). */
@@ -642,6 +681,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       for (const k of NAMES) {
         const g = geoFor(k);
         lives.set(k, addLife(g, capacity.get(k)!));
+        wears.set(k, addWear(g, capacity.get(k)!));
+        meshes.get(k)!.customDepthMaterial = depthOf(k, g);
         // The walls stand as they were laid, so they keep their cuts.
         if (isSpan(k)) g.setAttribute('cut', meshes.get(k)!.geometry.getAttribute('cut'));
         meshes.get(k)!.geometry = g;
@@ -660,6 +701,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
       fogKey = fog;
+      layoutRuins(state);
       const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}|${fog}`;
       if (state !== lastState || ck !== campKey) {
         campKey = ck;
@@ -693,7 +735,11 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         const hpFrac = p.building.hp / maxHp(p.building);
         c.setRGB(1, 1, 1);
         if (p.building.work > 0) c.lerp(UNBUILT, 0.75);
-        // 7p: scorched only below what wear alone does (half): that's raiders' work.
+        // 7p: greyer as it wears; scorched only below what the years alone do (half): that's raiders' work.
+        const wear = wearOf(p.building);
+        c.lerp(WEATHERED, Math.min(1, wear / WORN_MOST) * 0.8);
+        const w = wears.get(p.model);
+        if (w && Math.abs(w.getX(i) - wear) > 1e-4) w.setX(i, wear).needsUpdate = true;
         c.lerp(CHARRED, Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * 1.8)));
         meshes.get(p.model)!.setColorAt(i, c);
       }

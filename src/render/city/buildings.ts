@@ -17,6 +17,8 @@ import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
 import { barracks, camp, farm, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
+import { builderHut, ruinModels } from './builderHut.ts';
+import { sorted } from './wearing.ts';
 import { ashlar, centred, courseRoof, loop, loopHole, quoins } from './masonry.ts';
 
 export interface Model {
@@ -25,6 +27,8 @@ export interface Model {
   lights?: [number, number, number][];
   /** Round 2: where smoke, flames or sparks rise (drawn by buildingFx.ts). */
   fx?: Fx[];
+  /** 7p: parts that only show once it has worn (city/wearing.ts); `parts` is the building new. */
+  worn?: Part[];
 }
 
 // ---------- grim: keep, walls, gate, tower ----------
@@ -600,6 +604,8 @@ export const MODELS = {
   ...civicModels,
   woodcutter: woodcutter(),
   forester: forester(),
+  builder: builderHut(),
+  ...ruinModels,
   quarry: quarry(),
   storehouse: storehouse(),
   farm: farm(),
@@ -621,6 +627,7 @@ export const MODELS = {
   camp: camp(),
   campRuin: campRuin(),
 } satisfies Record<string, Model>;
+for (const k of Object.keys(MODELS) as (keyof typeof MODELS)[]) MODELS[k] = sorted(MODELS[k]);
 
 export type ModelName = keyof typeof MODELS;
 export const HOUSES: ModelName[] = ['houseA', 'houseB', 'houseC', 'houseD'];

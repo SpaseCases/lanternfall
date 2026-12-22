@@ -32,6 +32,8 @@ export type TintKey = 'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' |
 
 export interface Piece {
   parts: Part[];
+  /** 7p: what shows on it once it's worn (city/wearing.ts). */
+  worn?: Part[];
   /** Tinted per season like the forest's instances (the crowns are near-white). */
   tint?: TintKey;
   /** Where the piece is in the whole (7n: the engines' moving pieces). */
@@ -134,7 +136,7 @@ const NATURE: Record<string, () => Source> = {
 
 function entries(): Entry[] {
   const out: Entry[] = [];
-  for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts }], lights: m.lights }) });
+  for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts, worn: m.worn }], lights: m.lights }) });
   // 7n: the engines, loaded, and the shots they throw.
   for (const kind of ['ballista', 'catapult'] as const) out.push({ id: `engine:${kind}`, group: 'prop', build: () => parts(...enginePieces({ kind, draw: 1, armed: true, winding: false, drum: 0, slope: 0 }).map(({ piece, m }) => ({ parts: ENGINE_PARTS[piece](), at: m }))) });
   for (const k of ['bolt', 'stone'] as const) out.push({ id: `engine:${k}`, group: 'prop', build: () => parts({ parts: ENGINE_PARTS[k]() }) });

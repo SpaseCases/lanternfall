@@ -50,14 +50,17 @@ Kept from the plan: 30 wood, 2 workers, 40 tiles, about 25 buildings a hut (come
 - **`year-runner 4 5`:** 4/4 lost nobody, 4/4 reached a keep. Upkeep over 5 years: 188 to 255 wood, 31 to 55 stone a town; mean condition 89 to 90%. Under 75% are outposts, mines and far woodcutters with no hut in reach. Against `main` (same seeds) the keep stands 3 to 5 days later; villagers at the end 74, 106, 120, 108 (were 94, 98, 116, 114). Tuning waits for 9k.
 - **`headless-raid 3 14 --twice`** (timber ring): one piece down in each raid. With a hut it stood again within a day, both times; without, the gap was still open for the second raid. `3 25 --stone --engines=1b1c --rams=2 --twice`: nothing fell; the hut's town ended about 1% stronger. (A raid's light damage stays until a wall is under 90%.)
 - `test/sim.test.ts` `siege`: gives back the morning's wear, because those tests count what attackers did.
-- Stopgaps to replace: the hut is drawn as a woodcutter (`townView.ts` `layout`), and the scorch tint starts below half condition.
 - **To know:** repairing the main building costs a quarter of its last raise (100 wood, 100 stone for a whole keep). An engine on a fallen tower is lost.
 
-## Part B, drawing and UI: to do
-1. The hut's model (open carpenter's shed, answer 4), with work spots; `villagerLife.ts` shows a builder at `repair` (a `Stop` like `build`, but `b.work` is 0; see `follow`, `spotFor`, `live`).
-2. Worn looks by condition band, on houses and workplaces, walls and towers: missing shingles and patched planks. `layout` runs only when `gridRev` changes, so it also has to run when a building changes band.
-3. Rubble for `s.ruins` (wall, gate, towers; timber and stone), and the demolish ghost over it (`ruinAt`).
-4. UI: condition and "Repair this first" on a damaged building (`repairFirst`, `hutInReach`, `ruinPrice` are ready); `gatePanel.ts` shows gates only today. The hut's `note`. Undo the stopgaps.
-5. 📷 one house, wall and tower: new, worn, badly worn; a builder repairing a wall. Clip check on the new models, the notes for the next milestone, the status in `GAME_DESIGN.md`.
-
 Also in part A: a target with no way to it is skipped, and the hut says so (`canReach`). The outer corner of a closed ring can only be reached from outside, so its builder walks round through the gate; that can take a minute. Browser: the hut builds and repairs a house in the dev build; a wall repair and the rubble were checked headless only, and nothing was measured for frame time.
+
+## Part B, drawing and UI: done (2026-12-22, PC, same branch)
+- **The hut** (`render/city/builderHut.ts`): boarded half with a door, open bay with bench, vice and tools; sawhorse, planks, cut stone and a ladder outside. Its roof is paler than the woodcutter's.
+- **Wear shows bit by bit, not in bands** (`render/city/wearing.ts`): parts carry the wear they appear at (`worn`: roof holes, nailed boards, fallen stones) or go at (`gone`: merlons, face stones, log points), and the shader folds the rest away by one number per building. No extra draws, and `layout` doesn't run again. It starts at 80% condition, where work slows too, and is all there at half. Every coursed roof gets it from `courseRoof`; walls and small towers in `wallLooks.ts`. The gates, stair and engine towers only grey, plus any missing face stones. The voxel look shows no wear parts, only the greying.
+- **Scorch tint stays below half condition for good:** above it, hp can't tell wear from raid damage.
+- **Rubble**: `ruinStone`, `ruinTimber`, `ruinTower`, `ruinLookout`, `ruinBig` (`townView.ts` `layoutRuins`, `ruinOf`). Nobody is stopped by it. The demolish ghost shows over it.
+- **The builder** hammers beside what he mends, on the side the sim one came from (`villagerLife.ts` `mendSpot`).
+- **Panel for every building** (`ui/buildingPanel.ts`, was `gatePanel.ts`; its words in `ui/repairWords.ts`): condition, work speed, who is coming, "Repair this first"; on rubble the price and "Clear the rubble". Lamp posts have none.
+- **Checks:** `test/wear.test.ts` (6 tests), full `npm test`, typecheck, build; `clip-check` 4/4 PASS (it checks buildings new, not worn). Looked at in the production build, real clicks on the panel. Pictures in `milestones/7p-shots/`.
+- **Not checked:** frame time on the 4x-slowed target; worn models for clipping (`asset-shot --wear=0.5` reports patches a few cm off the roof, left as they are); a whole raid watched in the browser.
+- **Owner playtest:** let a raid break a wall, watch it get repaired and rebuilt; leave a town without a hut for a year and see whether it looks run down enough.

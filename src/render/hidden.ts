@@ -2,7 +2,8 @@
 // about a third of its triangles sit inside a wall or flat on the ground. They are left out when
 // a building's geometry is made (once per model), so a richer model costs less to draw.
 // A triangle goes only when the whole of it, moved out a hair, is inside one other part, so
-// nothing in view can disappear. Moving parts neither hide nor lose anything.
+// nothing in view can disappear. Moving parts neither hide nor lose anything, and parts that come
+// or go with wear (7p) hide nothing.
 
 import * as THREE from 'three';
 import { smoothGeometry, type Kit, type Part, voxelGeometry } from './props.ts';
@@ -35,7 +36,7 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
       for (let k = 0; k < planes.length && !known; k += 4) known = planes[k]! * x + planes[k + 1]! * y + planes[k + 2]! * z > 0.99999 && Math.abs(planes[k + 3]! - d) < 1e-4;
       if (!known) planes.push(x, y, z, d);
     }
-    hulls.push(p.mv || p.open || p.s === 'mesh' ? null : { box, planes });
+    hulls.push(p.mv || p.open || p.s === 'mesh' || p.worn !== undefined || p.gone !== undefined ? null : { box, planes });
   }
   if (t !== count) throw new Error(`hidden.ts: ${count} triangles, ${t} counted`);
   const keep: number[] = [];
@@ -88,7 +89,7 @@ function solo(p: Part, n: number): number {
   const key = `${p.s}${n}${p.open ? 'o' : ''}${p.t === 0 ? 'z' : ''}${p.s === 'cone' && p.t !== undefined ? 't' : ''}${p.jag ?? ''}`;
   let c = counts.get(key);
   if (c === undefined) {
-    const g = smoothGeometry([{ ...p, mv: undefined, lit: undefined }]);
+    const g = smoothGeometry([{ ...p, mv: undefined, lit: undefined, worn: undefined, gone: undefined }]);
     counts.set(key, (c = g.getAttribute('position').count / 3));
     g.dispose();
   }

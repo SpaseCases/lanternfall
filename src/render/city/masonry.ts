@@ -5,6 +5,7 @@
 
 import type { Part } from '../props.ts';
 import { at, box, C, rng, roof, shade } from './kit.ts';
+import { wearAt, wornRoof } from './wearing.ts';
 
 /** A rectangle of a face kept clear of blocks: x0, x1, y0, y1. */
 export type Hole = readonly [number, number, number, number];
@@ -41,12 +42,18 @@ export function ashlar(seed: number, x0: number, x1: number, y0: number, y1: num
         if (yb >= hy1 || yb + h <= hy0) continue;
         runs = runs.flatMap(([a, e]): [number, number][] => (e <= hx0 || a >= hx1 ? [[a, e]] : [[a, Math.min(e, hx0)], [Math.max(a, hx1), e]]));
       }
-      for (const [a, e] of runs) if (e - a > 0.1) out.push(box((a + e) / 2, yb, z + 0.012, e - a, h, 0.036, c));
+      for (const [a, e] of runs) if (e - a > 0.1) out.push({ ...box((a + e) / 2, yb, z + 0.012, e - a, h, 0.036, c), ...fallen(seed, out.length) });
       x += w;
     }
   }
   return out;
 }
+
+/** 7p: one face stone in seven falls out as a building wears. */
+const fallen = (seed: number, i: number): { gone?: number } => {
+  const h = (Math.imul(i + 1, 2654435761) ^ Math.imul(seed + 7, 40503)) >>> 0;
+  return h % 7 === 0 ? { gone: wearAt(((h >>> 8) % 100) / 100) } : {};
+};
 
 /** Corner stones, long and short in turn, wrapped round all four corners of a block w × d. */
 export function quoins(w: number, d: number, y0: number, y1: number, c: number, step = 0.42): Part[] {
@@ -130,5 +137,7 @@ export function courseRoof(y: number, z: number, w: number, h: number, d: number
     // The gable ends step in a hair too, so no two courses share an end plane.
     out.push(roof(0, y + f * h + k * lift, z, w - k * 0.012, h * (1 - f) + (step * 2 * h) / d, d * (1 - f) + step * 2, shade(c, [1, 0.9, 1.07, 0.95][k % 4]!)));
   }
+  // 7p: what shows on it as it wears.
+  out.push(...wornRoof(y, w, h, d, n, c, lift, step).map((p) => ({ ...p, z: p.z + z })));
   return out;
 }

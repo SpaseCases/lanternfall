@@ -40,6 +40,9 @@ export interface Part {
   mv?: Motion;
   /** A window pane that may light up at night: its own number, 0 to 1 (exclusive of 0), which decides on which nights. */
   lit?: number;
+  /** 7p: there only from this much wear on, or only until it (city/wearing.ts). */
+  worn?: number;
+  gone?: number;
 }
 
 /**
@@ -130,10 +133,11 @@ function spindle(r: number, h: number, n: number, at: number): THREE.BufferGeome
   return g;
 }
 
-function partGeometry(p: Part, extra = false): THREE.BufferGeometry {
+function partGeometry(p: Part, extra = false, ages = false): THREE.BufferGeometry {
   if (p.s === 'mesh') {
     const m = meshGeometry(p);
     if (extra) motionAttributes(m, p);
+    if (ages) wearAttribute(m, p);
     return m;
   }
   let g: THREE.BufferGeometry;
@@ -180,7 +184,13 @@ function partGeometry(p: Part, extra = false): THREE.BufferGeometry {
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) tmpC.toArray(col, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (ages) wearAttribute(g, p);
   return g;
+}
+
+/** `wr`: above 0 the wear a part shows from, below 0 the wear it's gone from, 0 always there. */
+function wearAttribute(g: THREE.BufferGeometry, p: Part): void {
+  g.setAttribute('wr', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(p.worn ?? -(p.gone ?? 0)), 1));
 }
 
 /** `mv`: how far and which way each point moves, and its phase; `mw`: the speed (below 0: only while working) and the pane's number. */
@@ -206,7 +216,8 @@ function motionAttributes(g: THREE.BufferGeometry, p: Part): void {
 /** Low-poly: merged, flat-shaded, vertex-coloured. Models with nothing moving and no panes carry no extra data. */
 export function smoothGeometry(parts: Part[]): THREE.BufferGeometry {
   const extra = parts.some((p) => p.mv || p.lit);
-  const g = mergeGeometries(parts.map((p) => partGeometry(p, extra)))!;
+  const ages = parts.some((p) => p.worn !== undefined || p.gone !== undefined);
+  const g = mergeGeometries(parts.map((p) => partGeometry(p, extra, ages)))!;
   g.computeVertexNormals();
   return g;
 }

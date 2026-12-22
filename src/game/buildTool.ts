@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
+import { ruinAt } from '../sim/repairs.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
@@ -282,10 +283,13 @@ export class BuildTool {
     }
     if (this.tool === 'demolish') {
       const b = buildingAt(s, this.hover[0], this.hover[1]);
-      if (!b && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
+      if (!b && !ruinAt(s, this.hover[0], this.hover[1]) && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
         this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
         return;
       }
+      // 7p: rubble is cleared away.
+      const r = b ? null : ruinAt(s, this.hover[0], this.hover[1]);
+      if (r) return this.placeBox(r.x, r.y, BUILDINGS[r.kind].size, 1.2, BAD, 0.4);
       if (!b || b.kind === 'keep') return;
       this.placeBox(b.x, b.y, BUILDINGS[b.kind].size, 4, BAD, 0.35);
       return;

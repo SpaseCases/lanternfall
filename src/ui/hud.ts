@@ -2,6 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
+import { BUILDING_NAMES } from './repairWords.ts';
 import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
@@ -17,8 +18,8 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
-  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', builder: "Builder's hut", quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', enginetower: 'Engine tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  ...BUILDING_NAMES,
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',

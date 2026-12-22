@@ -261,7 +261,7 @@ export function setFirst(s: SimState, id: number, on: boolean): boolean {
 }
 
 /** Is a finished hut near enough to look after this building? (For the panel.) */
-export function hutInReach(s: SimState, b: Building): boolean {
+export function hutInReach(s: SimState, b: Pick<Building, 'kind' | 'x' | 'y'>): boolean {
   const c = buildingCentre(b);
   return s.buildings.some((h) => {
     if (h.kind !== 'builder' || h.work > 0) return false;

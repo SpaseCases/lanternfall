@@ -27,7 +27,7 @@ export function findBuilding(state: SimState, id: number): Building | null {
 }
 
 /** Centre of a building's footprint, in metres. */
-export function buildingCentre(b: Building): { x: number; z: number } {
+export function buildingCentre(b: Pick<Building, 'kind' | 'x' | 'y'>): { x: number; z: number } {
   const half = (BUILDINGS[b.kind].size * TILE) / 2;
   return { x: b.x * TILE + half, z: b.y * TILE + half };
 }

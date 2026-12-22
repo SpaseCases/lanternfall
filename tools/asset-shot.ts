@@ -3,6 +3,7 @@
 //
 //   node tools/asset-shot.ts <id> [--angles=4] [--out=asset-shots] [--size=360] [--season=summer]
 //                                [--cams=yaw,pitch,metres,x,y,z;...]
+//                                [--wear=0..0.5] (7p: how run down a building is)
 //                                [--clip=idle] [--phase=0.35] [--pose=rest|block|swing0|swing1|half|full]
 //
 // Ids are src/dev/catalog.ts's: tower, prop:well, tree:oak, gear:sword, unit:knight, fp:sword.
@@ -18,6 +19,7 @@ import { clipProblems, line } from '../src/dev/clipChecks.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import type { Part } from '../src/render/props.ts';
+import { partsAtWear } from '../src/render/city/wearing.ts';
 import { BOW, MELEE, type Season } from '../src/sim/config.ts';
 import { horseClip, RIDERS } from '../src/data/riders.ts';
 import { Canvas, drawObject, FP_VIEW, fakeGeneral, readCrowd, sheet, skinnedMesh, toBytes, writePng, type View } from './weapon-preview.ts';
@@ -48,7 +50,7 @@ function linear(hex: number): THREE.Color {
   return new THREE.Color().setHex(hex); // three converts sRGB hex to linear
 }
 
-function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: Season): Shot {
+function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: Season, wear = 0): Shot {
   const root = new THREE.Group();
   const all: Part[] = [];
   const mats: (THREE.Matrix4 | undefined)[] = [];
@@ -57,7 +59,8 @@ function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: 
     if (p.only && p.only !== season) continue;
     const tint = tintOf(p, season);
     if (tint === 0) continue;
-    const g = visibleGeometry(p.parts);
+    const shown = wear || p.parts.some((q) => q.gone) ? partsAtWear(p, wear) : p.parts;
+    const g = visibleGeometry(shown);
     if (tint !== 0xffffff) {
       const t = linear(tint);
       const col = g.getAttribute('color') as THREE.BufferAttribute;
@@ -67,7 +70,7 @@ function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: 
     if (p.at) mesh.applyMatrix4(p.at);
     root.add(mesh);
     tris += g.getAttribute('position').count / 3;
-    for (const q of p.parts) all.push(q), mats.push(p.at);
+    for (const q of shown) all.push(q), mats.push(p.at);
   }
   return { id, root, ground: true, tris, parts: String(all.length), checks: partChecks(all, mats) };
 }
@@ -127,11 +130,11 @@ async function gearShot(id: string, kind: string, on: string): Promise<Shot> {
   return { id, root: new THREE.Mesh(g), ground: false, tris: p.pos.length / 9, parts: `${kind}, carried by ${on}`, checks: [] };
 }
 
-export async function buildShot(id: string, o: { season?: Season; clip?: string; phase?: number; pose?: string; units?: string } = {}): Promise<Shot> {
+export async function buildShot(id: string, o: { season?: Season; clip?: string; phase?: number; pose?: string; units?: string; wear?: number } = {}): Promise<Shot> {
   const e = findEntry(id);
   if (!e) throw new Error(`unknown id ${id}`);
   const src = e.build();
-  if (src.kind === 'parts') return partsShot(id, src, o.season ?? 'summer');
+  if (src.kind === 'parts') return partsShot(id, src, o.season ?? 'summer', o.wear);
   if (src.kind === 'crowd') return crowdShot(id, src.name, o.clip ?? 'idle', o.phase ?? 0.35, o.units ?? 'public/units');
   if (src.kind === 'fp') return fpShot(id, src.weapon, o.pose ?? 'rest');
   return gearShot(id, src.gear, src.on);
@@ -235,7 +238,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const t0 = process.hrtime.bigint();
   let shot: Shot;
   try {
-    shot = await buildShot(id, { season: (arg('season') as Season) ?? 'summer', clip: arg('clip'), phase: arg('phase') ? Number(arg('phase')) : undefined, pose: arg('pose') });
+    shot = await buildShot(id, { season: (arg('season') as Season) ?? 'summer', clip: arg('clip'), phase: arg('phase') ? Number(arg('phase')) : undefined, pose: arg('pose'), wear: Number(arg('wear') ?? 0) });
   } catch (e) {
     console.log(`${id}: ${(e as Error).message}`);
     process.exit(1);

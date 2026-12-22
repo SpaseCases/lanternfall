@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { WAVE_GLSL } from './moving.ts';
 import { cutting } from './wallCut.ts';
+import { wearing } from './wearing.ts';
 import { windUniforms } from './wind.ts';
 
 const uniforms = {
@@ -82,7 +83,14 @@ export function createTownMaterials(): TownMaterials {
   const still = plain();
   const live = moving();
   const cut = cutting(plain(), 'Wall');
-  return { of: (g) => (g.getAttribute('mv') ? live : g.getAttribute('cut') ? cut : still) };
+  // 7p: the same three for models that show their condition.
+  const worn = { live: wearing(moving(), 'Moving'), cut: wearing(cutting(plain(), 'Wall'), 'Wall'), still: wearing(plain(), 'Plain') };
+  return {
+    of: (g) => {
+      const k = g.getAttribute('mv') ? 'live' : g.getAttribute('cut') ? 'cut' : 'still';
+      return (g.getAttribute('wr') ? worn : { live, cut, still })[k];
+    },
+  };
 }
 
 /** Gives a model's geometry room for `cap` buildings' `life` (working 0, lived in 1 to start). Null for a still model. */

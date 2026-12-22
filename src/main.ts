@@ -22,6 +22,7 @@ import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
+import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
 import type { Season } from './sim/config.ts';
@@ -41,7 +42,7 @@ import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
-import { mountGatePanel } from './ui/gatePanel.ts';
+import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
@@ -130,7 +131,7 @@ const keys = new Keys((code) => {
   } else if (code === 'Escape') {
     if (orders.laying) orders.cancel();
     else if (orders.pending) orders.pending = null;
-    else if (selectedGate !== null || selectedEngine !== null) selectedGate = selectedEngine = null;
+    else if (selected !== null || selectedEngine !== null) selected = selectedEngine = null;
     else if (tool.tool) tool.select(null);
     else orders.chosen = [];
   }
@@ -159,8 +160,8 @@ function blockedAt(x: number, z: number): boolean {
   const b = buildingAt(state, tx, ty);
   return !!b && b.kind !== 'gate';
 }
-/** 7c: the gate whose panel is open (a click on a gate), or null. */
-let selectedGate: number | null = null;
+/** 7c, 7p: the building or rubble whose panel is open (a click on it), or null. */
+let selected: Picked = null;
 let selectedEngine: number | null = null;
 const marks = createSquadMarks(world.scene);
 const orders = new OrderInput({
@@ -174,11 +175,12 @@ const orders = new OrderInput({
   queue,
   busy: () => tool.tool !== null || fp.active,
   clickGround: (p) => {
-    // 7c: a click on a gate opens its panel (hold it open or shut); a click elsewhere closes it.
+    // 7c: a click on a gate opens its panel (hold it open or shut), 7p: on any building or rubble; a click elsewhere closes it.
     const tx = Math.floor(p[0] / TILE);
     const ty = Math.floor(p[1] / TILE);
     const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
-    selectedGate = g && g.kind === 'gate' ? g.id : null;
+    const fallen = !g && inGrid(tx, ty) ? ruinAt(state, tx, ty) : null;
+    selected = g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
     selectedEngine = g?.kind === 'enginetower' && g.work === 0 ? g.id : null; // 7n: so does an engine tower, empty or not
   },
 });
@@ -257,13 +259,17 @@ const hud = mountHud(hudEl, {
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
-const gates = mountGatePanel(
-  hudEl,
-  (id, hold) => queue({ t: 'gate', id, hold }),
-  () => (selectedGate = null),
-);
+const sideEl = document.createElement('div');
+sideEl.className = 'side-panels';
+hudEl.appendChild(sideEl);
+const buildingPanel = mountBuildingPanel(sideEl, {
+  setHold: (id, hold) => queue({ t: 'gate', id, hold }),
+  setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
+  clear: (x, y) => queue({ t: 'demolish', x, y }),
+  close: () => (selected = null),
+});
 const engines = mountEnginePanel(
-  hudEl,
+  sideEl,
   (id, n) => queue({ t: 'staff', id, n }),
   (kind, x, y) => queue({ t: 'engine', kind, x, y }),
   () => (selectedEngine = null),
@@ -403,7 +409,7 @@ startLoop(
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
-    gates.update(state, fp.active ? null : selectedGate);
+    buildingPanel.update(state, fp.active ? null : selected);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
