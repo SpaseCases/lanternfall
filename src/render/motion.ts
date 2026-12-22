@@ -10,6 +10,7 @@
 import { BUILDINGS, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { CLIP } from './crowd.ts';
+import type { Rolling } from './haulModels.ts';
 
 /** Ground speed (m/s) each clip's feet move at when played at rate 1 (measured from the baked clips). */
 export const CLIP_SPEED = { walk: 0.97, run: 3.55 } as const;
@@ -50,6 +51,8 @@ export interface Body {
   fadeAt: number;
   /** Villagers: drawn as the full body (near the camera) rather than the light one. */
   near: boolean;
+  /** Villagers: the cart behind them, while they pull one. */
+  cart?: Rolling | undefined;
   /** 7j: up top or on a ladder (no pushes from the ground, none out of the building it stands on). */
   hi: boolean;
 }

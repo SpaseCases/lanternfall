@@ -17,7 +17,7 @@ import { plantSpot, treePos } from '../sim/nodes.ts';
 import { hash2 } from '../sim/rng.ts';
 import { isRoad } from '../sim/roads.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
-import { goodsOf, WHEEL, type Goods } from './haulModels.ts';
+import { goodsOf, type Goods } from './haulModels.ts';
 import { personOf } from './villagerLooks.ts';
 
 /** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
@@ -26,6 +26,8 @@ export const WALK = { ease: 1.55, most: 1.85, from: 15, over: 60 } as const;
 const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
 /** Raiders this near (m) send those cowering outside in. */
 const TOO_CLOSE = 28;
+/** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
+export const SMITH = [0.35, 0.47] as const;
 /** Room (m) someone at rest keeps from the next one. */
 const ELBOW = 1.15;
 /** Villagers this near (m) the hearth go to it when idle. */
@@ -53,8 +55,6 @@ export interface Living {
   act: VillagerClip | null;
   load: Load;
   goods: Goods;
-  /** How far the cart's wheels have turned (radians, at size 1). */
-  roll: number;
   /** Safe inside the keep. */
   hidden: boolean;
   /** Standing exactly where they are (at work, at rest): nothing pushes them. */
@@ -205,7 +205,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     const [x, z] = outside(s, u.x, u.z);
     const load = loadOf(u.carry), goods = goodsOf(u.carryRes);
     return {
-      x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, roll: 0, hidden: u.task === 'sheltered', fixed: false,
+      x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: u.task === 'sheltered', fixed: false,
       id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: false,
       mode: u.task === 'sheltered' ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0,
     };
@@ -332,7 +332,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         const reaping = seasonOf(s.tick) === 'autumn';
         return inside([0, 3.4], [[0, 2.45], [x, 2.35], [x, z]], Math.PI, (t) => (reaping ? 'reap' : (t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
       }
-      if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [0.35, 0.47]], Math.PI, () => 'smith');
+      if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
       if (b.kind === 'smelter') return inside([-1.07, 2.5], [[-1.07, 1.6]], Math.PI / 2, () => 'dig');
     }
     // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
@@ -566,7 +566,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     }
     // ---- On foot
     let left = speedOf(f) * dt;
-    const x0 = f.x, z0 = f.z, most = left;
+    const most = left;
     for (let guard = 0; left > 1e-6 && guard < 400; guard++) {
       const onWay = f.way.length > 0;
       if (!onWay && f.mode === 'trail' && !f.fear) {
@@ -625,7 +625,6 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     }
     const went = most - left;
     f.speed = went > 0 ? went / dt : 0;
-    f.roll += Math.hypot(f.x - x0, f.z - z0) / WHEEL.r;
     if (f.i > 256) (f.pts.splice(0, f.i - 1), (f.i = 1));
     // ---- Caught up
     if (f.mode !== 'trail' || f.way.length || f.i < f.pts.length) return;

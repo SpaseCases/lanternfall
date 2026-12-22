@@ -34,6 +34,8 @@ Owner: "Give the villagers and units alike new animation for working, leisure, r
 - **They walk** (1.55 m/s, at most 1.85 when behind) and run only from a raid. Drawing only: the sim still moves them at 2.2 m/s and more, so the drawn villager follows the sim one's trail and skips round trips they can't keep up with. **So fewer trips are seen than the town counts.** Output, raids and the state hash are the same.
 - With nothing to do they sit, warm their hands, talk or stretch at a hearth by the main building; in a raid they drop what they hold and run for shelter, and some cower by the keep until raiders are near.
 - **Crate and cart** rebuilt, with the goods they carry (food, wood, stone, metal).
+- Owner on the clips: "Keep it, fix that, make it so the wheels turn on the cart when moving". That fix: everyone fled with their hands up; now about one in three does (`panics` in `villagerActs.ts`), the rest just run. The wheels turn by the ground the axle covers (`rollOn` in `haulModels.ts`), so they never slip.
+- The smith stands where his hammer meets the smithy's anvil (`SMITH` in `villagerLife.ts`, tested against the model: move it with the anvil).
 - **Found on the way:** the grid that pushes people out of trees, props and each other was still sized for M1's 64 tiles, so it did nothing on today's land (`motion.ts`). It works now, raiders and soldiers included.
 - Checked: `villager-check.ts`, 24 clips on 12 bodies, all pass (the smith never cowers in the game, so his cower is left out); no jumps in a town or a raid; same hash with and without the drawing; siege 12/12 and squads 11/11 as before; .15 to .24 ms a tick for 58 to 84 people.
 - `public/units`: 16.2 to about 21 MB.

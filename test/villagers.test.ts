@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
-import { haulOf, villagerGait } from '../src/render/villagerActs.ts';
-import { createLife } from '../src/render/villagerLife.ts';
+import { haulOf, panics, villagerGait } from '../src/render/villagerActs.ts';
+import { rollOn, WHEEL } from '../src/render/haulModels.ts';
+import { MODELS } from '../src/render/city/buildings.ts';
+import { createLife, SMITH } from '../src/render/villagerLife.ts';
 import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { DAY_TICKS, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
@@ -14,6 +16,7 @@ import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { check, LIMIT } from '../tools/villager-check.ts';
+import { ACTS } from '../tools/people/acts.ts';
 import { VILLAGERS } from '../tools/people/cast.ts';
 import { skinned } from '../tools/people/crowdBin.ts';
 import { bakeClip, GROUPS, restOf } from '../tools/people/rig.ts';
@@ -53,11 +56,15 @@ test('a villager looks the same every time, and a town is varied and mostly fair
 
 test('a villager stands or walks by speed, and runs only when scared, with the hands their load needs', () => {
   const P = { walk: 1.3, run: 3 };
-  const at = (v: number, now: number, load: number, scared = false) => VILLAGER_CLIPS[villagerGait(v, now, haulOf(load), P, 1, scared).clip];
+  const at = (v: number, now: number, load: number, scared = false, panic = false) => VILLAGER_CLIPS[villagerGait(v, now, haulOf(load), P, 1, scared, panic).clip];
   assert.equal(at(0, VCLIP.walk, 0), 'idle');
   assert.equal(at(1.6, VCLIP.idle, 0), 'walk');
   assert.equal(at(3.08, VCLIP.walk, 0), 'walk', 'nobody runs on an everyday trip');
-  assert.equal(at(3.6, VCLIP.walk, 0, true), 'flee');
+  assert.equal(at(3.6, VCLIP.walk, 0, true), 'run');
+  assert.equal(at(3.6, VCLIP.walk, 0, true, true), 'flee', 'some throw their hands up');
+  assert.equal(at(3, VCLIP.carry, 1, true, true), 'carryrun', 'not with their hands full');
+  const up = Array.from({ length: 400 }, (_, i) => panics(i + 1)).filter(Boolean).length / 400;
+  assert.ok(up > 0.25 && up < 0.45, `hands up ${up}`);
   assert.equal(at(3, VCLIP.carry, 1, true), 'carryrun');
   assert.equal(at(3, VCLIP.pull, HAUL_LOAD, true), 'pullrun');
   assert.equal(at(1.6, VCLIP.idle, 1), 'carry');
@@ -66,6 +73,23 @@ test('a villager stands or walks by speed, and runs only when scared, with the h
   // Feet matched to the ground at a villager's walk.
   const g = villagerGait(1.9, VCLIP.walk, '', P, 1);
   assert.ok(Math.abs(g.rate * P.walk - 1.9) < 1e-9);
+});
+
+test("a cart's wheels turn with the ground they cover, forward and back, and stop with it", () => {
+  let r = rollOn(undefined, 5, 3, 0.7, 1.05);
+  assert.equal(r.roll, 0);
+  const go = (d: number): number => { const was = r.roll; r = rollOn(r, r.x + Math.sin(0.7) * (d - WHEEL.z * 1.05), r.z + Math.cos(0.7) * (d - WHEEL.z * 1.05), 0.7, 1.05); return r.roll - was; };
+  assert.ok(Math.abs(go(2) - 2 / (WHEEL.r * 1.05)) < 1e-9);
+  assert.ok(Math.abs(go(0)) < 1e-9);
+  assert.ok(go(-0.1) < 0);
+});
+
+test("the smith's hammer comes down on the smithy's anvil", () => {
+  const [tx, , tz] = ACTS.smith.keys[0]!.tip!;
+  for (const size of new Set(Array.from({ length: 200 }, (_, i) => personOf(i + 1).size))) {
+    const x = SMITH[0] - tx * size, z = SMITH[1] - tz * size;
+    assert.ok(MODELS.smithy.parts.some((p) => p.s === 'box' && p.y + p.h > 0.6 && p.y + p.h < 0.72 && Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2), `at size ${size.toFixed(2)} it hits ${x.toFixed(2)}, ${z.toFixed(2)}`);
+  }
 });
 
 test('a town is seen walking, working and resting; a raid sends it running, then hiding, then back; the sim never notices', () => {

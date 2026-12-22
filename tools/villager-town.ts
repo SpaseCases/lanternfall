@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
-import { actRate, villagerGait } from '../src/render/villagerActs.ts';
+import { actRate, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { createLife } from '../src/render/villagerLife.ts';
-import { hearthFlame, hearthParts } from '../src/render/haulModels.ts';
+import { hearthFlame, hearthParts, rollOn, type Rolling } from '../src/render/haulModels.ts';
 import { hash2 } from '../src/sim/rng.ts';
 import { personOf } from '../src/render/villagerLooks.ts';
 import { HOUSES, MODELS, SEAT_MODELS, type ModelName } from '../src/render/city/buildings.ts';
@@ -101,7 +101,7 @@ const head = (f: string) => {
 };
 const lin = (n: number): V3 => [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLin(v / 255)) as V3;
 const units = opt('units', 'public/units'); // where the baked people are
-interface Seen { yaw: number; clip: number; start: number; rate: number }
+interface Seen { yaw: number; clip: number; start: number; rate: number; cart?: Rolling | undefined }
 const seen = new Map<number, Seen>();
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const trunks = state.nodes.filter((n) => n.kind === 'tree').map((n) => ({ n, ...treePos(n) })).filter((t) => near(t.x, t.z, R + 20));
@@ -116,10 +116,11 @@ function watch(t: number, dt: number): void {
     let b = seen.get(u.id);
     if (!b) seen.set(u.id, (b = { yaw: a.face, clip: 0, start: -u.id * 0.37, rate: 1 }));
     const who = personOf(u.id), h = head(who.body), of = (n: string): number => h.clips.find((c) => c.name === n)!.speed!;
-    const g = a.act ? { clip: VCLIP[a.act], rate: actRate(a.act, hash2(u.id, 3)) } : villagerGait(a.speed, b.clip, (['', 'crate', 'cart'] as const)[a.load], { walk: of('walk'), run: of('run') }, who.size, a.scared);
+    const g = a.act ? { clip: VCLIP[a.act], rate: actRate(a.act, hash2(u.id, 3)) } : villagerGait(a.speed, b.clip, (['', 'crate', 'cart'] as const)[a.load], { walk: of('walk'), run: of('run') }, who.size, a.scared, panics(u.id));
     if (g.clip !== b.clip) { b.clip = g.clip; b.start = t - ((u.id * 0.37) % 1) * h.clips[g.clip]!.seconds / g.rate; } else if (g.rate !== b.rate) b.start = t - ((t - b.start) * b.rate) / g.rate;
     b.rate = g.rate;
     b.yaw += wrap(a.face - b.yaw) * (1 - Math.exp(-dt / (a.scared ? 0.1 : 0.2)));
+    b.cart = !a.act && a.load === 2 ? rollOn(b.cart, a.x, a.z, b.yaw, who.size) : undefined;
   }
 }
 function people(t: number): Soup[] {
@@ -134,7 +135,7 @@ function people(t: number): Soup[] {
     const c = head(who.body + far).clips[b.clip]!;
     const fr = Math.floor((((((t - b.start) * b.rate) / c.seconds) % 1) + 1) % 1 * c.count);
     const p = oldPerson(who.body + far, [[1, 1, 1], ...who.tints.map(lin)] as V3[], c.start + fr, units);
-    const load = loadFor(VILLAGER_CLIPS[b.clip]!, a.goods, a.roll / who.size);
+    const load = loadFor(VILLAGER_CLIPS[b.clip]!, a.goods, b.cart?.roll ?? 0);
     list.push(place(load ? join([p, load]) : p, [a.x, 0, a.z], b.yaw, who.size));
   }
   return list;

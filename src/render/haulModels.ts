@@ -67,6 +67,17 @@ const logAcross = (x: number, y: number, z: number, r: number, l: number, c: num
 
 /** The cart's wheels: their middle and size. */
 export const WHEEL = { x: 0.535, y: 0.41, z: -1.25, r: 0.41 } as const;
+/** A cart on the move: where its axle's middle was last, and how far its wheels have turned (radians). */
+export interface Rolling { x: number; z: number; roll: number }
+/** Turns a cart's wheels by the ground its axle covered the way it points, so they never slip: the one pulling it (`size` tall) now stands at x, z facing `yaw`. */
+export function rollOn(r: Rolling | undefined, x: number, z: number, yaw: number, size: number): Rolling {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), ax = x + fx * WHEEL.z * size, az = z + fz * WHEEL.z * size;
+  if (!r) return { x: ax, z: az, roll: 0 };
+  r.roll += ((ax - r.x) * fx + (az - r.z) * fz) / (WHEEL.r * size);
+  r.x = ax;
+  r.z = az;
+  return r;
+}
 const BED = { top: 0.6, x: 0.43, back: -1.8, front: -0.72 } as const;
 
 /** One wheel standing round the origin, its axle along x: twelve felloes, six spokes, a hub: it looks the same every sixth of a turn. `roll` turns it. */

@@ -15,12 +15,13 @@ const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { CLIP, createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import { BODY_SCALE, bodyFor, TORCH_BODY, tintFor, type Role } from './castLooks.ts';
 import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
-import { actRate, villagerGait, type Haul } from './villagerActs.ts';
+import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
+import { rollOn } from './haulModels.ts';
 import { hash2 } from '../sim/rng.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { ATTACK, createMotion, ease, gait, wrap, type Motion } from './motion.ts';
@@ -334,7 +335,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (own?.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
           else {
             const who = personFor(u.id);
-            const g = villagerGait(own?.speed ?? 0, b.clip, HAULS[own?.load ?? 0], pacesOf(who.body), who.size, own?.scared);
+            const g = villagerGait(own?.speed ?? 0, b.clip, HAULS[own?.load ?? 0], pacesOf(who.body), who.size, own?.scared, panics(u.id));
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
           }
           face = own?.face ?? NaN;
@@ -395,7 +396,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.near = body === full;
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           // The crate and the cart are where the baked hands are, so they take the body's size too.
-          if (own && !own.act && own.load === 2) carts.cart(m, own.goods, own.roll / who.size);
+          b.cart = own && !own.act && own.load === 2 ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
+          if (own && b.cart) carts.cart(m, own.goods, b.cart.roll);
           else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
           const c = crowds.get(body);
           if (c) {
