@@ -88,7 +88,7 @@ export function renderMap(s: SimState, v: Valley, file: string): void {
   for (const t of s.roads) tileRect(t % GRID, Math.floor(t / GRID), [120, 92, 60], 0.9, 1);
   for (const b of s.buildings) {
     const size = BUILDINGS[b.kind].size;
-    const c = b.kind === 'keep' ? [250, 240, 200] : b.kind === 'outpost' ? [70, 110, 220] : b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower' ? [60, 60, 66] : [150, 70, 50];
+    const c = b.kind === 'keep' ? [250, 240, 200] : b.kind === 'outpost' ? [70, 110, 220] : b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower' || b.kind === 'stairtower' ? [60, 60, 66] : [150, 70, 50];
     for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) tileRect(b.x + dx, b.y + dy, c, b.work > 0 ? 0.5 : 1);
   }
   // Borders: dark between regions; red where a frontier region meets unclaimed land or the wild.

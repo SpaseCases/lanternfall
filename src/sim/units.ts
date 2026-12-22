@@ -6,9 +6,11 @@ import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SOLDIER_SPEED, TI
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
+import { FLOOR } from './stairTower.ts';
 import { COBBLE, roadMask } from './roads.ts';
 import { isOpenGate } from './walls.ts';
-import { deckUnder } from './walks.ts';
+import { deckOf, deckTile, edgeOf, walksOf } from './walks.ts';
+import { entersTower, moveInside, stairTowerAt, towerOf } from './stairs.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
 export const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
@@ -169,12 +171,32 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
   // 7j: on a ladder nobody moves; up top a man keeps to the floor (both axes at once, so he can
   // walk a diagonal walk through its corners), else slides along it.
   if (u.climbTo >= 0) return;
+  const driven = u.kind === 'general' && s.general.driven;
+  if (u.tw < 0 && driven) u.tw = entersTower(walksOf(s).towers, u.x + dx, u.z + dz, u.up);
+  if (u.tw >= 0) {
+    // 7m: in a stair tower its walls and floors decide, not tiles.
+    const b = towerOf(s, u.tw);
+    if (!b) return; // stepWalks drops him
+    if (u.up) {
+      u.up = false;
+      u.h = FLOOR;
+    }
+    moveInside(u, b, walksOf(s).nodes.get(tileIndex(b.x, b.y))!.tower!.plan, dx, dz, driven);
+    return;
+  }
   if (u.up) {
-    if (deckUnder(s, u.x + dx, u.z + dz) >= 0) {
+    const edge = edgeOf(u);
+    const here = deckTile(s, u.x, u.z, edge);
+    // On along the floor he's on: a small tower's is higher than the wall's walk (a ladder joins them).
+    const ok = (x: number, z: number): boolean => {
+      const t = deckTile(s, x, z, edge);
+      return t >= 0 && (here < 0 || Math.abs(deckOf(s, t) - deckOf(s, here)) < 0.5) && !stairTowerAt(s, tileOfMetres(x), tileOfMetres(z));
+    };
+    if (ok(u.x + dx, u.z + dz)) {
       u.x += dx;
       u.z += dz;
-    } else if (deckUnder(s, u.x + dx, u.z) >= 0) u.x += dx;
-    else if (deckUnder(s, u.x, u.z + dz) >= 0) u.z += dz;
+    } else if (ok(u.x + dx, u.z)) u.x += dx;
+    else if (ok(u.x, u.z + dz)) u.z += dz;
     return;
   }
   const max = GRID * TILE - 0.01;

@@ -46,6 +46,15 @@ const STEPS: Record<number, Step> = {
     s.cobbles = [];
     return s;
   },
+  /** 7m: stair towers. Nobody is in one; men already on a wall with no tower let themselves down when they're sent off it. */
+  16: (s) => {
+    s.walkRev = 0;
+    for (const u of s.units as Obj[]) {
+      u.tw = -1;
+      u.h = 0;
+    }
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

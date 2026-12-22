@@ -13,6 +13,7 @@ import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
+import { DEFAULT_CLAN, isClan, wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
@@ -25,6 +26,7 @@ import type { Season } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
+import { ROOF } from './sim/stairTower.ts';
 import { createState } from './sim/state.ts';
 import { useValley } from './sim/land.ts';
 import { updateVeil } from './render/veil.ts';
@@ -43,6 +45,7 @@ import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
 import { raidBands } from './game/raidBands.ts';
 import { FirstPerson } from './game/firstPerson.ts';
+import { EYE_NEAR, EYE_NEAR_INSIDE } from './render/wallWalk.ts';
 import { createViewModel } from './render/general/viewModel.ts';
 import { createBlood } from './render/general/blood.ts';
 import { mountGeneralHud } from './ui/generalHud.ts';
@@ -58,6 +61,10 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
 let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'pixel-fine';
+// 7m: whose walls the town builds, fixed before the town is drawn and never changed in play (owner);
+// ?clan=merchant picks one until 9j's picker.
+const clan = params.get('clan');
+wearClan(isClan(clan) ? clan : DEFAULT_CLAN);
 const town = createTownView(world.scene, LOOKS[look].kit);
 /** M6: region borders on the land (hidden in first person). */
 const territory = createTerritoryView(world.scene);
@@ -317,7 +324,9 @@ startLoop(
     const dt = Math.min(0.1, frameTime);
     // The general fell (or the town did) while we were in his eyes: back overhead.
     const gu = generalUnit(state);
-    if (fp.active && (!gu || state.outcome !== 'playing')) leaveFirstPerson(false);
+    // (Just called out, he's only there from the next tick on: wait for it, or F does nothing on a fast screen.)
+    const coming = pending.some((c) => c.t === 'general' && c.on);
+    if (fp.active && ((!gu && !coming) || state.outcome !== 'playing')) leaveFirstPerson(false);
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
@@ -325,7 +334,7 @@ startLoop(
     } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();
-      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0);
+      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0, gu.tw >= 0 && gu.h < ROOF ? EYE_NEAR_INSIDE : EYE_NEAR);
       else world.setView(v.tx, v.tz, v.dist);
     }
     lastFrame = now;
@@ -474,6 +483,8 @@ window.__lanternfall = {
   firstPerson: (on: boolean) => (on ? enterFirstPerson() : leaveFirstPerson(true), fp.active),
   /** M4: the first-person look (radians) without the mouse, for checks and shots. */
   look: (yaw: number, pitch = 0) => ((fp.yaw = yaw), (fp.pitch = pitch)),
+  /** 7m: where the camera is, for frame-by-frame checks of his walk. */
+  eye: () => world.camera.position.toArray(),
   /** M4: override the general's input fields each tick (click, hold, block, mx...), or null. */
   fpInput: (i: Partial<GeneralInput> | null) => (fp.dev = i),
   /** Render-only: draw the general from outside even in first person (model checks). */

@@ -10,7 +10,9 @@
 import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
-import { isFoot, isHigh } from '../sim/walks.ts';
+import { atStairDoor } from '../sim/stairs.ts';
+import { isFoot, isHigh, onWall, strandedDrop, walksOf } from '../sim/walks.ts';
+import { drawnAt, offWalls, onWalk } from './wallWalk.ts';
 import { CLIP } from './crowd.ts';
 import type { Rolling } from './haulModels.ts';
 
@@ -294,21 +296,41 @@ export function keepOff(o: Pick<Obstacles, 'near' | 'diggings'>, x: number, z: n
 /**
  * The player's push for this tick, kept out of the trunks and props round him (`keepOff`) and his
  * body's width off buildings: the sim stops only his middle at a building's edge, and his eyes
- * would look in through the wall. Gates, ladders and wall steps he walks right into. Up top or on
- * a ladder there's nothing to keep off.
+ * would look in through the wall. Gates, ladders and a stair tower's door he walks right into. Up
+ * top, on a ladder or inside a stair tower (the sim holds his whole body off its walls) there's
+ * nothing to keep off.
  */
-export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Pick<Unit, 'x' | 'z' | 'up' | 'climbTo'>, input: GeneralInput): GeneralInput {
-  if (u.up || u.climbTo >= 0 || (!input.mx && !input.mz)) return input;
+export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Unit, input: GeneralInput): GeneralInput {
   const step = (input.sprint ? GENERAL.sprint : GENERAL.walk) / TICK_HZ;
+  if (u.up && u.climbTo < 0 && onWall(s, u)) {
+    // 7m: along the walk as it's drawn, between its parapet and its kerb, wherever that leaves the tiles.
+    if ((input.mx || input.mz) && strandedDrop(s, u, input.mx, input.mz) >= 0) return input;
+    const q = onWalk(u.x + input.mx * step, u.z + input.mz * step);
+    if (!q || q.off < 1e-3) return input;
+    let mx = (q.x - u.x) / step;
+    let mz = (q.z - u.z) / step;
+    const l = Math.hypot(mx, mz);
+    if (l > 1) (mx /= l), (mz /= l);
+    return { ...input, mx, mz };
+  }
+  if (u.up || u.climbTo >= 0 || u.tw >= 0 || (!input.mx && !input.mz)) return input;
   const R = RADIUS.general;
   const to: [number, number] = [0, 0];
   keepOff(o, u.x, u.z, input.mx, input.mz, step, R, to);
+  // 7m: and off the walls as they're drawn, where a curve leaves its tiles.
+  const off: [number, number] = [0, 0];
+  offWalls(s, u.x + to[0] * step, u.z + to[1] * step, R, u.x, u.z, off);
+  to[0] = (off[0] - u.x) / step;
+  to[1] = (off[1] - u.z) / step;
+  const most = Math.hypot(to[0], to[1]);
+  if (most > 1) (to[0] /= most), (to[1] /= most);
+  const door = atStairDoor(walksOf(s).towers, u.x, u.z);
   /** A building on tile (i, j) he can't walk into from the tile (fi, fj) before it. */
   const solid = (i: number, j: number, fi: number, fj: number): boolean => {
     if (i < 0 || j < 0 || i >= GRID || j >= GRID) return false;
     const t = j * GRID + i;
     const b = s.grid[t] ? buildingById(s, s.grid[t]!) : undefined;
-    return !!b && b.kind !== 'gate' && b.kind !== 'lamp' && !(isHigh(s, t) && isFoot(s, t, fj * GRID + fi));
+    return !!b && b.kind !== 'gate' && b.kind !== 'lamp' && b.id !== door && !(isHigh(s, t) && isFoot(s, t, fj * GRID + fi));
   };
   /** One way at a time, so he slides along a wall: `a` goes, `b` is across. */
   const room = (a: number, b: number, push: number, at: (i: number, j: number, fi: number, fj: number) => boolean): number => {
@@ -491,10 +513,14 @@ export function createMotion(): Motion {
           continue;
         }
         const r = (b.room = Math.min(RADIUS[u.kind], b.room + dt * 0.9));
-        b.hi = u.up || u.climbTo >= 0;
+        b.hi = u.up || u.climbTo >= 0 || u.tw >= 0;
         if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;
           b.z = b.sz;
+          if (!player && u.climbTo < 0 && (u.tw >= 0 || (u.up && onWall(state, u)))) {
+            drawnAt(u, b.sx, b.sz, out);
+            [b.x, b.z] = out;
+          }
           continue;
         }
         // Where it would stand: the sim's place plus what's left of the last push.
@@ -531,6 +557,7 @@ export function createMotion(): Motion {
         const gatesOpen = u.kind !== 'raider';
         const folkly = u.kind === 'villager';
         obstacles.resolve(cx, cz, r, gatesOpen, out, folkly);
+        if (!player) offWalls(state, out[0], out[1], r, bx, bz, out);
         let tx = out[0] - b.sx;
         let tz = out[1] - b.sz;
         const len = Math.hypot(tx, tz);
@@ -547,6 +574,7 @@ export function createMotion(): Motion {
         }
         // A last hard push out of anything static, so a body never sinks into a trunk or a wall.
         obstacles.resolve(b.sx + b.ox, b.sz + b.oz, r, gatesOpen, out, folkly);
+        if (!player) offWalls(state, out[0], out[1], r, bx, bz, out);
         if (!player && dt > 0) goRound(b, u, r, gatesOpen, dt);
         b.ox = out[0] - b.sx;
         b.oz = out[1] - b.sz;

@@ -15,16 +15,20 @@ import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { gateGround } from '../sim/territory.ts';
+import { planAt, planSlot } from '../sim/stairs.ts';
+import { panelFor } from '../render/city/stairTower.ts';
 import { groundAt } from '../render/city/terrain.ts';
-import { footingSpan } from '../render/townView.ts';
+import { footingSpan, townOf } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
+import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts';
+import { terrainHeight } from '../render/city/terrain.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'cobble' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
   farm: { code: 'Digit2', label: '2' },
@@ -39,6 +43,7 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   stonewall: { code: 'KeyV', label: 'V' },
   gate: { code: 'Digit0', label: '0' },
   tower: { code: 'KeyT', label: 'T' },
+  stairtower: { code: 'KeyY', label: 'Y' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
   lamp: { code: 'KeyL', label: 'L' },
@@ -57,8 +62,8 @@ export function toolForKey(code: string): Tool | null {
 }
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble']);
-/** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'lamp', 'torch', 'brazier']);
+/** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -118,6 +123,8 @@ export class BuildTool {
   private modelGhost: THREE.Mesh;
   private modelMat = new THREE.MeshBasicMaterial({ color: OK, transparent: true, opacity: 0.42, depthWrite: false });
   private lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false });
+  /** 7m: the wall spans' ghosts, whose ends are cut to meet. */
+  private cutMat = cutting(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), 'Ghost');
   private lineGhosts = new Map<string, THREE.InstancedMesh>();
   private geos = new Map<ModelName, THREE.BufferGeometry>();
   private scene: THREE.Scene;
@@ -237,8 +244,9 @@ export class BuildTool {
   private lineGhost(name: ModelName | 'slab'): THREE.InstancedMesh {
     let m = this.lineGhosts.get(name);
     if (!m) {
-      const g = name === 'slab' ? new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96).translate(0, 0.06, 0) : this.geo(name);
-      m = new THREE.InstancedMesh(g, this.lineMat, LINE_CAP);
+      const g = name === 'slab' ? new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96).translate(0, 0.06, 0) : isSpan(name) ? this.geo(name as ModelName).clone() : this.geo(name as ModelName);
+      if (isSpan(name)) addCut(g, LINE_CAP);
+      m = new THREE.InstancedMesh(g, isSpan(name) ? this.cutMat : this.lineMat, LINE_CAP);
       m.frustumCulled = false;
       m.renderOrder = 2;
       m.count = 0;
@@ -304,6 +312,10 @@ export class BuildTool {
       return;
     }
     const kind = this.tool as BuildableKind;
+    if (kind === 'stairtower') {
+      this.updateStair(s);
+      return;
+    }
     // The gate tool on a timber gate: build it up into a stone gatehouse.
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
       const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
@@ -319,6 +331,31 @@ export class BuildTool {
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
     this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
+  }
+
+  /** 7m: the stair tower as it will stand: its turn, door and doorways, by the plan the sim makes when it's built. */
+  private updateStair(s: SimState): void {
+    const [x, y] = this.anchor(this.hover!);
+    const problem = buildProblem(s, 'stairtower', x, y);
+    this.problem = problem ? PROBLEM_SAY[problem] : null;
+    const plan = planAt(s, x, y);
+    const own = (k: number): number => planSlot(k, plan.turn);
+    const ry = (-plan.turn * Math.PI) / 2;
+    const y0 = footingSpan(x * TILE, y * TILE, 2 * TILE)[0] + 0.02;
+    const m = new THREE.Matrix4();
+    const put = (name: ModelName, turn: number): void => {
+      const mesh = this.lineGhost(name);
+      m.makeRotationY(turn).setPosition((x + 1) * TILE, y0, (y + 1) * TILE);
+      mesh.setMatrixAt(mesh.count, m);
+      mesh.setColorAt(mesh.count++, problem === null ? OK : BAD);
+    };
+    put('stairCore', ry);
+    for (let k = 0; k < 8; k++) {
+      const q = panelFor(k, plan.door < 0 ? -1 : own(plan.door), plan.walks.map((j) => own(j.slot)));
+      put(q.model, ry + q.ry);
+    }
+    this.flushLines();
+    if (!problem && plan.crowded) this.problem = 'Too many walls meet here: one gets no doorway';
   }
 
   /** A gate lines up with the wall it sits in (as townView turns it). */
@@ -337,7 +374,6 @@ export class BuildTool {
     const hover = this.hover!;
     const from = this.dragStart ?? hover;
     const m = new THREE.Matrix4();
-    const sm = new THREE.Matrix4();
     const put = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
       const mesh = this.lineGhost(name);
       if (mesh.count >= LINE_CAP) return;
@@ -394,11 +430,11 @@ export class BuildTool {
       run.push({ x: step.x, y: step.y, kind: what === 'gate' ? 'gate' : 'wall', grade });
     }
     // The wall as it will be drawn: straight runs of spans (each span takes its own tile's colour).
-    for (const w of wallPieces(run)) {
+    for (const w of wallPieces(run, terrainHeight, townOf(s))) {
       const mesh = this.lineGhost(w.model);
       if (mesh.count >= LINE_CAP) break;
-      m.makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
-      mesh.setMatrixAt(mesh.count, m);
+      mesh.setMatrixAt(mesh.count, pieceMatrix(w, 0.02, m));
+      if (isSpan(w.model)) (mesh.geometry.getAttribute('cut') as THREE.InstancedBufferAttribute).setXY(mesh.count, w.cut0, w.cut1).needsUpdate = true;
       mesh.setColorAt(mesh.count++, colours.get(run[w.tile]!.x * 100000 + run[w.tile]!.y)!);
     }
     if (!plan.length) put(grade === 1 ? 'wallCore' : 'palisadeCore', hover[0], hover[1], 0, BAD);

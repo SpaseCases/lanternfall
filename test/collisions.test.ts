@@ -9,6 +9,8 @@ import { GEN_IDLE } from '../src/sim/general.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
+import { SLOT_TILE } from '../src/sim/stairs.ts';
+import { walksOf } from '../src/sim/walks.ts';
 import type { SimState, Unit } from '../src/sim/types.ts';
 import { grownTown, watchTown } from '../tools/collision-check.ts';
 
@@ -100,15 +102,26 @@ test('shoved right up to a wall, the general still walks along it and off it', (
   }
 });
 
-test('the general climbs a stone wall from anywhere along its steps', () => {
-  for (const off of [0.1, 0.5, 1, 1.5, 1.9]) {
+test('the general walks in at a stair tower\'s door, and stops a body\'s width off its walls everywhere else', () => {
+  // 0 is the middle of the door's opening (1 m wide): past its edges he slides in or stands off the wall.
+  for (const off of [-1.3, -1, -0.6, -0.3, 0, 0.3, 0.6, 1, 1.3]) {
     const { s, u, go } = out([]);
     const tx = Math.floor(u.x / TILE), ty = Math.floor(u.z / TILE) + 5;
-    for (let i = -5; i <= 5; i++) addBuilding(s, 'wall', tx + i, ty, true).grade = 1;
-    u.x = tx * TILE + off;
-    u.z = ty * TILE - 0.45;
-    for (let i = 0; i < 120 && !u.up; i++) go(0, 1, 1);
-    assert.ok(u.up, `${off} m along the tile`);
+    const b = addBuilding(s, 'stairtower', tx, ty, true);
+    const { door } = walksOf(s).towers[0]!.plan;
+    const [dx, dy] = SLOT_TILE[door]!;
+    // Before the door, facing it, and off to the side along the wall.
+    const [ox, oz] = [dx < 0 ? -1 : dx > 1 ? 1 : 0, dy < 0 ? -1 : dy > 1 ? 1 : 0];
+    u.x = (b.x + dx + 0.5) * TILE + ox * 0.6 - oz * off;
+    u.z = (b.y + dy + 0.5) * TILE + oz * 0.6 + ox * off;
+    const wall = ox ? (b.x + (ox > 0 ? 2 : 0)) * TILE : (b.y + (oz > 0 ? 2 : 0)) * TILE;
+    let nearest = Infinity;
+    for (let i = 0; i < 60 && u.tw < 0; i++) {
+      go(-ox, -oz, 1);
+      if (u.tw < 0) nearest = Math.min(nearest, ((ox ? u.x : u.z) - wall) * (ox || oz));
+    }
+    if (Math.abs(off) < 0.5) assert.equal(u.tw, b.id, `${off} m from the door's middle: in`);
+    if (Math.abs(off) > 0.9) assert.ok(u.tw < 0 && nearest > R - 0.03, `${off} m: held ${nearest} off the wall`);
   }
 });
 

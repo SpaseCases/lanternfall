@@ -146,7 +146,7 @@ function roadTo(s: SimState, x: number, y: number, size: number): Command[] {
 function nextRoad(s: SimState): Command[] {
   const mask = roadMask(s);
   for (const b of s.buildings) {
-    if (b.work > 0 || b.kind === 'keep' || b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower') continue;
+    if (b.work > 0 || b.kind === 'keep' || b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower' || b.kind === 'stairtower') continue;
     const size = BUILDINGS[b.kind].size;
     // Already reached by a road on any side?
     let touched = false;

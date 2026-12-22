@@ -33,29 +33,31 @@
 
 ## To do
 
-**Next:** 7m on either (then 7n, 7p, 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
+**Next:** 7n on either (then 7p, 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
 | 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁🖥 Either (if Duet: then a PC look check) | Opus 5.6 medium, both |
 | 7k | Death animations (not started, waits for your word; the morgue needs it: `milestones/7k-death-animations.md`) | Not set | Not set |
-| 7m | Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 7m ✅ | (Built and merged 2026-12-22, waiting for playtest) Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7n | Ballistas and catapults on towers | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7r | Fire: buildings burn, it spreads, villagers fight it, small wildfires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 8 | Raids: slingers, archers, horsemen, tactics, torches and fire arrows, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8a | The siege: ram, ladders, siege tower, catapult and trebuchet with burning pitch, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
+| 8c | Rival warlords, strongholds, camps that belong to them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
 | 9a | Villagers go home at night and hide in houses in raids | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9b | Crops, windmill, bread, berries, food that spoils | ☁🖥 Either | Opus 5.6 medium |
 | 9c | Wells, church, tavern, happiness | ☁🖥 Either | Opus 5.6 medium |
 | 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 9d | Hunting, fishing, livestock, smokehouse | ☁🖥 Either | Opus 5.6 medium |
+| 9d | Hunting, fishing ponds, livestock, smokehouse | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9r | Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
 | 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |
+| 9t | Town events: a few choices a year | ☁🖥 Either | Opus 5.6 medium |
 | 9g | Building upgrades | ☁🖥 Either | Sonnet 5.6 medium |
 | 9h | Weather, with lightning that can start fires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9i | Working and building animations (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
@@ -63,11 +65,13 @@
 | 9k | Balancing the whole game on Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |
 | 10 | Saves, menus, settings, the difficulty choice | ☁🖥 Either | Sonnet 5.6 medium |
 | 11 | Art pass (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
+| 11a | Better lighting and shaders | 🖥 PC | Opus 5.6 medium |
 | 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
+| 12a | GitHub clean-up and smaller files | 🖥 PC | Sonnet 5.6 medium |
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 20 on either, 7 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 22 on either, 9 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -75,7 +79,7 @@ New land, buildings, villagers, raiders, soldiers and weapons. No milestone is f
 
 | # | Done | Left |
 |---|---|---|
-| 11 | Most of it: land, buildings, people, weapons | Wall damage, a last look at the engines (7n, 8a), lights at night |
+| 11 | Most of it: land, buildings, people, weapons | Wall damage, a last look at the engines (7n, 8a). Lights at night moved to 11a |
 | 9i | Most of it: a motion and a tool for every job there is today | Buildings that rise in stages (a site is one scaffold until it's done), motions for jobs that later milestones add |
 | 7h | Look only: the rider with a lance | Everything else, with saddle, reins and movements |
 | 8b | Look only: mace and crossbow | Everything else |
@@ -87,8 +91,8 @@ Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke
 ## Running two at once
 
 These pairs can run at the same time:
-- 7g on the PC, with one of 7m, 7n, 7p, 7r, 9a, 9b or 9c
-- 8b on the PC, with 8 or 8a
+- 7g on the PC, with one of 7n, 7p, 7r, 9a, 9b or 9c
+- 8b on the PC, with 8, 8a or 8c
 
 Build only one Either milestone at a time, on Duet or the PC, and merge it before starting the next, because most of them change the same files. If both run on the PC, give the second one its own worktree.
 
@@ -147,7 +151,7 @@ Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
 
 To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
 
-For a milestone about looks (7g, 7m, 7n, 7r, 8a, 9h, 9i, 9j, 9r, 11), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
+For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
 ```text
 Make the visuals look better than a first pass: polished and detailed, in the game's look.
 ```

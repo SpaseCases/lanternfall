@@ -742,7 +742,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       lastTerr = state.territoryRev;
       // 6d: the fog is the veil now (src/render/veil.ts), so revealing a region needs no repaint.
       let key = `${season}|${state.roadRev}|${state.seed}`;
-      for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
+      for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower' && b.kind !== 'stairtower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
       if (key === lastKey) {
         restand(state);
         return;

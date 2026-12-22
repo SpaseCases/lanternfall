@@ -28,12 +28,13 @@ import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 import { RING, testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
-import { createTownView, footingSpan } from '../src/render/townView.ts';
+import { createTownView, footingSpan, townOf } from '../src/render/townView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
 import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
 import { buildGeometry } from '../src/render/props.ts';
 import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
 import { wallPieces } from '../src/render/wallRuns.ts';
+import { cutGeometry, pieceMatrix } from '../src/render/city/wallCut.ts';
 import { wallPlan } from '../src/sim/build.ts';
 import { roadPlan } from '../src/sim/roads.ts';
 import { roadGateTiles } from '../src/sim/walls.ts';
@@ -96,6 +97,19 @@ export function wallTown(): SimState {
     step(s, [{ t: 'build', kind: 'tower', x: ox + 5, y: ty }, { t: 'build', kind: 'tower', x: ox + 12, y: ty }, { t: 'build', kind: 'tower', x: ox + 3, y: ty + 7 }]);
     finishAll(s);
   }
+  // 7m: stair towers: on a straight run, on a corner, on a 45° run, round a curve, and alone.
+  const sy = B + 145;
+  step(s, [
+    { t: 'wall', x0: B, y0: sy, x1: B + 14, y1: sy, grade: 1 },
+    { t: 'wall', x0: B + 14, y0: sy, x1: B + 14, y1: sy - 8, grade: 1 },
+    { t: 'wall', x0: B + 20, y0: sy - 10, x1: B + 30, y1: sy, grade: 1 },
+    { t: 'wall', x0: B + 36, y0: sy, x1: B + 40, y1: sy - 7, grade: 1 },
+    { t: 'wall', x0: B + 40, y0: sy - 7, x1: B + 48, y1: sy - 10, grade: 1 },
+    { t: 'wall', x0: B + 48, y0: sy - 10, x1: B + 56, y1: sy - 8, grade: 1 },
+  ]);
+  finishAll(s);
+  for (const [x, y] of [[B + 5, sy], [B + 13, sy - 1], [B + 25, sy - 5], [B + 44, sy - 9], [B + 60, sy]] as const) step(s, [{ t: 'build', kind: 'stairtower', x, y }]);
+  finishAll(s);
   // A tower on its own: the fire lookout.
   step(s, [{ t: 'build', kind: 'tower', x: B + 60, y: ty }]);
   finishAll(s);
@@ -118,7 +132,7 @@ export function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): 
       im.getMatrixAt(i, m);
       p.setFromMatrixPosition(m);
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > r) continue;
-      const mesh = new THREE.Mesh(im.geometry, new THREE.MeshBasicMaterial());
+      const mesh = new THREE.Mesh(cutGeometry(im.geometry, i, m), new THREE.MeshBasicMaterial());
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(m);
       out.add(mesh);
@@ -203,10 +217,10 @@ function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: numb
   const plan = wallPlan(s, x0, y0, x1, y1, grade);
   for (const st of plan) if (st.what === 'gate') g.add(ghostRad('gateTimber', st.x, st.y, 1, 0, 0xf2c14e));
   const run = plan.map((st) => ({ x: st.x, y: st.y, kind: st.what === 'gate' ? ('gate' as const) : ('wall' as const), grade }));
-  for (const w of wallPieces(run)) {
+  for (const w of wallPieces(run, terrainHeight, townOf(s))) {
     const m = ghostRad(w.model, 0, 0, 1, w.ry, 0x58e06a);
-    m.position.set(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
-    m.scale.x = w.sx;
+    m.matrixAutoUpdate = false;
+    pieceMatrix(w, 0.02, m.matrix);
     g.add(m);
   }
   return g;

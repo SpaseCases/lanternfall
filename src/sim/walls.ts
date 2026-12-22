@@ -73,6 +73,7 @@ export function upgrade(s: SimState, x: number, y: number): boolean {
   const b = buildingAt(s, x, y)!;
   s.stone -= STONE_GRADE[b.kind as 'wall' | 'gate'].stone;
   toStone(b, false);
+  s.walkRev++;
   return true;
 }
 
@@ -124,7 +125,7 @@ export function stepGates(s: SimState): void {
   }
 }
 
-const DEFENCE = new Set(['wall', 'gate', 'tower']);
+const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower']);
 
 /** One tile of a wall drag: a new wall, a gate where it crosses a road, or a palisade to upgrade. */
 export interface WallStep {

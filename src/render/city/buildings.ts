@@ -8,6 +8,7 @@ import type { Part } from '../props.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, stones, thing } from './kit.ts';
 import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
+import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { civicModels } from './civic.ts';
@@ -40,9 +41,9 @@ const WALK_Y = 2.2;
 const PARAPET_T = 0.26;
 
 /** The base every wall piece shares: a stepped, battered plinth with a damp band. */
-function plinth(cx: number, w: number, d: number): Part[] {
+function plinth(cx: number, w: number, d: number, down = 0): Part[] {
   return [
-    box(cx, 0, 0, w, 0.32, d + 0.26, C.STONE_D),
+    box(cx, -down, 0, w, 0.32 + down, d + 0.26, C.STONE_D),
     box(cx, 0.32, 0, w, 0.18, d + 0.12, shade(C.STONE_D, 1.08)),
     box(cx, 0.5, 0, w, 0.22, d + 0.04, C.DAMP),
   ];
@@ -98,26 +99,6 @@ function wallArm(len = 1): Model {
   return { parts: p };
 }
 
-/**
- * A pier where a wall turns, ends or meets another (round 3): a broader, taller block with its
- * own crenellation, so corners and ends read as strong points rather than a bent slab.
- */
-function wallPier(): Model {
-  const r = rng(51);
-  const S = 1.62;
-  const top = WALL_H + 0.55;
-  const p: Part[] = [box(0, 0, 0, S + 0.28, 0.4, S + 0.28, C.STONE_D), box(0, 0.4, 0, S + 0.12, 0.2, S + 0.12, shade(C.STONE_D, 1.08)), box(0, 0.6, 0, S, top - 0.6, S, C.STONE)];
-  p.push(box(0, 0.6, 0, S + 0.04, 0.24, S + 0.04, C.DAMP), box(0, top - 0.3, 0, S + 0.14, 0.14, S + 0.14, C.STONE_L), box(0, top, 0, S - 0.4, 0.04, S - 0.4, C.STONE_D));
-  for (let f = 0; f < 4; f++) {
-    const ry = (f * Math.PI) / 2;
-    p.push(...at([...ashlar(61 + f, -S / 2 + 0.03, S / 2 - 0.03, 0.9, top - 0.52, S / 2, [loopHole(0, 1.4, 0.7)]), ...loop(0, 1.4, S / 2, 0.7, C.STONE_L)], 0, 0, ry));
-    // Two merlons a face, with corbels under the course, and a loop.
-    for (const x of [-0.5, 0.5]) p.push(...at([box(x, top, S / 2 - 0.15, 0.48, 0.62, 0.3, C.STONE), box(x, top + 0.62, S / 2 - 0.15, 0.54, 0.06, 0.38, C.STONE_L), box(x, top - 0.5, S / 2 + 0.06, 0.18, 0.2, 0.12, C.STONE_D)], 0, 0, ry));
-    p.push(...at([box((f % 2 ? 1 : -1) * (0.3 + r() * 0.2), 0.86, S / 2 + 0.022, 0.06, 0.4 + r() * 0.3, 0.05, shade(C.STONE_D, 0.85))], 0, 0, ry));
-  }
-  return { parts: p };
-}
-
 // ---------- 7c: the log palisade and the timber gate ----------
 
 const LOG_R = 0.15;
@@ -151,50 +132,6 @@ function palisadeArm(len = 1): Model {
     p.push(...stake(i * step, 0, h, STAKE_TONES[i % STAKE_TONES.length]!));
   }
   for (const sz of [-1, 1]) p.push(box(len / 2, 1.75, sz * (LOG_R + 0.03), len, 0.1, 0.06, C.TIMBER_L), box(len / 2, 0.55, sz * (LOG_R + 0.03), len, 0.1, 0.06, C.TIMBER_L));
-  return { parts: p };
-}
-
-/** Where a palisade turns, ends or meets another: a big corner post with a lookout step. */
-function palisadePier(): Model {
-  const p: Part[] = [cyl(0, 0, 0, 0.5, 0.2, C.SOIL, 8), ...stake(0, 0, PALI_H + 0.7, shade(C.LOG, 0.92), 0.27)];
-  for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) p.push(box(Math.cos(a) * 0.3, 1.7, -Math.sin(a) * 0.3, 0.16, 0.1, 0.16, C.TIMBER));
-  return { parts: p };
-}
-
-/**
- * 7c round 2: one metre of straight stone wall, centred on x = 0 (x from -0.5 to 0.5), laid end
- * to end along a run and stretched a little to fit it exactly (`wallRuns.ts`), so a run of any
- * angle reads as one straight wall. `merlon`: its merlon on each face at x = 0 (left off beside
- * piers and towers, which have their own); `seed` varies the blocks so a run doesn't repeat.
- */
-function wallSpan(seed: number, merlon = true): Model {
-  const p: Part[] = [
-    ...plinth(0, 1, WALL_T),
-    box(0, 0.5, 0, 1, WALK_Y - 0.5, WALL_T, C.STONE),
-    box(0, WALK_Y - 0.02, 0, 1, 0.04, WALL_T - 0.1, C.STONE_D),
-    box(0, WALK_Y - 0.28, 0, 1, 0.12, WALL_T + 0.12, C.STONE_L),
-  ];
-  for (const sz of [-1, 1]) {
-    const zf = sz * (WALL_T / 2 - PARAPET_T / 2);
-    p.push(box(0, WALK_Y, zf, 1, WALL_H - WALK_Y, PARAPET_T, C.STONE), box(0, WALL_H, zf, 1, 0.05, PARAPET_T + 0.06, C.STONE_L));
-    if (merlon) {
-      p.push(box(0, WALL_H + 0.05, zf, 0.5, 0.58, PARAPET_T + 0.02, C.STONE), box(0, WALL_H + 0.63, zf, 0.56, 0.06, PARAPET_T + 0.1, C.STONE_L));
-      p.push(box(0, WALL_H + 0.16, sz * (WALL_T / 2 + 0.005), 0.08, 0.36, 0.02, C.WINDOW));
-      p.push(box(0, WALK_Y - 0.46, sz * (WALL_T / 2 + 0.06), 0.16, 0.18, 0.12, C.STONE_D));
-    }
-    p.push(...at(ashlar(seed * 2 + (sz > 0 ? 1 : 0), -0.5, 0.5, 0.74, WALK_Y - 0.32, WALL_T / 2), 0, 0, sz > 0 ? 0 : Math.PI));
-  }
-  return { parts: p };
-}
-
-/** 7c round 2: one metre of palisade centred on x = 0: four logs a quarter metre apart, the rails and the bank; laid end to end like `wallSpan`. */
-function palisadeSpan(seed: number): Model {
-  const p: Part[] = [box(0, 0, 0, 1, 0.16, 0.6, C.SOIL)];
-  for (let i = 0; i < 4; i++) {
-    const h = PALI_H + [0.06, -0.1, 0.14, -0.04, 0.02, -0.08, 0.1, 0][(i + seed * 4) % 8]!; // no two neighbours the same height
-    p.push(...stake(-0.375 + i * 0.25, 0, h, STAKE_TONES[(i + seed) % STAKE_TONES.length]!));
-  }
-  for (const sz of [-1, 1]) p.push(box(0, 1.75, sz * (LOG_R + 0.03), 1, 0.1, 0.06, C.TIMBER_L), box(0, 0.55, sz * (LOG_R + 0.03), 1, 0.1, 0.06, C.TIMBER_L));
   return { parts: p };
 }
 
@@ -301,148 +238,6 @@ function tower(): Model {
   p.push(cyl(0, 6.22, 0, 0.98, 0.12, C.TIMBER_L, 10), cyl(0, 6.66, 0, 0.93, 0.08, C.TIMBER, 10));
   p.push(cone(0, 7.2, 0, 1.2, 1.9, C.SLATE, 10), cyl(0, 9.0, 0, 0.035, 0.7, C.IRON, 4), ...flag(0.03, 9.27, 0, 0.62, 0.38));
   return { parts: p, lights: [[0, 6.9, 0]] };
-}
-
-/**
- * 7c round 3: a log watchtower, drawn where a tower stands among palisades: a plank-clad
- * blockhouse on four corner posts (the palisade runs into it), X braces above, a fighting
- * platform with a plank breastwork and gaps to shoot through, a ladder up one side, and a
- * shingled pyramid roof with a flag.
- */
-function towerTimber(): Model {
-  const H = 4.1; // platform floor
-  const K = 0.8; // corner posts at ±K
-  const p: Part[] = [cyl(0, 0, 0, 1.15, 0.2, C.SOIL, 8)];
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) p.push(cyl(sx * K, 0, sz * K, 0.17, H + 1.15, shade(C.LOG, 0.9), 8, 0.92));
-  // The blockhouse: plank cladding on four faces, a sill log and a log band at the top.
-  for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const face: Part[] = [];
-    for (let i = 0; i < 6; i++) face.push(box(-0.65 + i * 0.26, 0.15, K - 0.02, 0.25, 2.45 + (i % 2) * 0.06, 0.1, shade(C.LOG, 0.94 + (i % 3) * 0.05)));
-    face.push(box(0, 2.55, K + 0.04, 1.7, 0.16, 0.1, C.TIMBER), box(0.35, 1.2, K + 0.04, 0.12, 0.42, 0.04, C.WINDOW));
-    // X braces between the posts above it.
-    face.push(brace(-K + 0.1, 2.7, K - 0.1, H - 0.08, K, C.TIMBER, 0.1), brace(K - 0.1, 2.7, -K + 0.1, H - 0.08, K, C.TIMBER, 0.1));
-    p.push(...at(face, 0, 0, r));
-  }
-  // The platform: joists out past the posts, the floor, and a breastwork of planks with gaps.
-  for (const z of [-0.95, 0, 0.95]) p.push(box(0, H - 0.16, z, 2.5, 0.18, 0.14, C.TIMBER));
-  p.push(box(0, H, 0, 2.4, 0.12, 2.4, C.TIMBER_L));
-  for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const side: Part[] = [];
-    for (let i = 0; i < 5; i++) side.push(box(-0.96 + i * 0.48, H + 0.12, 1.15, 0.3, i % 2 ? 0.72 : 1.0, 0.08, shade(C.TIMBER_L, 0.92 + (i % 2) * 0.08)));
-    side.push(box(0, H + 0.62, 1.17, 2.4, 0.08, 0.06, C.TIMBER));
-    p.push(...at(side, 0, 0, r));
-  }
-  // A ladder up the -z side.
-  for (const sx of [-1, 1]) p.push(box(sx * 0.2, 0, -K - 0.22, 0.07, H + 0.3, 0.07, C.TIMBER_L));
-  for (let y = 0.35; y < H; y += 0.38) p.push(box(0, y, -K - 0.22, 0.4, 0.05, 0.05, C.TIMBER));
-  // The roof on its posts, and the flag.
-  p.push(cone(0, H + 1.15, 0, 1.75, 1.25, shade(C.TIMBER_L, 0.8), 4, Math.PI / 4), cyl(0, H + 2.3, 0, 0.035, 0.75, C.IRON, 4), ...flag(0.03, H + 2.5, 0, 0.6, 0.36));
-  return { parts: p, lights: [[0, H + 0.9, 0]] };
-}
-
-/**
- * 7c round 3: a free-standing archer tower, built like a fire lookout: four tall splayed log legs
- * on stone pads, X braces in three bays, a stair of ladders, a catwalk with a rail all round, and
- * a cab open on every side above a plank sill, under a hipped shingle roof.
- */
-function towerLookout(): Model {
-  const TOP = 5.4; // the catwalk floor
-  const FOOT = 0.88; // legs at ±FOOT on the ground ...
-  const HEAD = 0.58; // ... leaning in to ±HEAD at the top
-  const p: Part[] = [];
-  const lean = Math.atan2(FOOT - HEAD, TOP);
-  const off = (y: number): number => FOOT - (FOOT - HEAD) * (y / TOP);
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    p.push(box(sx * FOOT, 0, sz * FOOT, 0.42, 0.24, 0.42, C.STONE_D));
-    const m = off(TOP / 2);
-    // A leg leaning in on both axes, centred on its midpoint.
-    p.push({ s: 'cyl', x: sx * m, y: 0.2, z: sz * m, w: 0.24, h: TOP - 0.2, d: 0.24, c: shade(C.LOG, 0.9), n: 7, t: 0.85, rx: -sz * lean, rz: sx * lean });
-  }
-  // Girts and X braces in three bays, on all four faces.
-  const bays = [0.4, 2.1, 3.8, TOP - 0.1];
-  for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const face: Part[] = [];
-    for (let i = 0; i < bays.length; i++) {
-      const y = bays[i]!;
-      face.push(box(0, y, off(y) + 0.02, off(y) * 2 + 0.1, 0.12, 0.1, C.TIMBER));
-      if (i === 0) continue;
-      const y0 = bays[i - 1]! + 0.12;
-      const z = (off(y) + off(y0)) / 2 + 0.06;
-      face.push(brace(-off(y0) + 0.05, y0, off(y) - 0.05, y - 0.02, z, C.TIMBER_L, 0.08), brace(off(y0) - 0.05, y0, -off(y) + 0.05, y - 0.02, z + 0.04, C.TIMBER_L, 0.08));
-    }
-    p.push(...at(face, 0, 0, r));
-  }
-  // A stair of ladders up the -z face, with landings.
-  for (let k = 0; k < 3; k++) {
-    const y0 = k * 1.8;
-    const zl = -off(y0 + 0.9) - 0.3;
-    const xl = k % 2 ? 0.25 : -0.25;
-    for (const dx of [-0.17, 0.17]) p.push(box(xl + dx, y0, zl, 0.06, 1.9, 0.06, C.TIMBER_L));
-    for (let y = y0 + 0.3; y < y0 + 1.7; y += 0.36) p.push(box(xl, y, zl, 0.34, 0.05, 0.05, C.TIMBER));
-    if (k > 0) p.push(box(0, y0 - 0.06, zl + 0.02, 0.9, 0.08, 0.42, C.TIMBER_L));
-  }
-  // The catwalk and its rail.
-  p.push(box(0, TOP, 0, 2.3, 0.12, 2.3, C.TIMBER_L));
-  for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    const side: Part[] = [box(0, TOP + 0.85, 1.12, 2.3, 0.07, 0.07, C.TIMBER), box(0, TOP + 0.45, 1.12, 2.3, 0.05, 0.05, C.TIMBER)];
-    for (const x of [-1.1, -0.37, 0.37, 1.1]) side.push(box(x, TOP + 0.1, 1.12, 0.07, 0.8, 0.07, C.TIMBER));
-    // The cab wall: a plank sill, open shutters above it, corner posts.
-    side.push(box(0, TOP + 0.1, 0.72, 1.44, 0.72, 0.08, shade(C.LOG, 1.02)), box(0, TOP + 0.82, 0.74, 1.48, 0.08, 0.1, C.TIMBER));
-    side.push(box(0, TOP + 1.65, 0.72, 1.44, 0.2, 0.08, shade(C.LOG, 1.02)));
-    for (const x of [-0.72, 0, 0.72]) side.push(box(x, TOP + 0.1, 0.72, 0.1, 1.75, 0.1, C.TIMBER));
-    p.push(...at(side, 0, 0, r));
-  }
-  // A hipped shingle roof with a deep eave, a finial and a flag.
-  p.push(box(0, TOP + 1.85, 0, 1.9, 0.08, 1.9, C.TIMBER));
-  p.push(cone(0, TOP + 1.93, 0, 1.85, 1.1, shade(C.TIMBER_L, 0.78), 4, Math.PI / 4));
-  p.push(cyl(0, TOP + 3.0, 0, 0.035, 0.75, C.IRON, 4), ...flag(0.03, TOP + 3.3, 0, 0.6, 0.36));
-  return { parts: p, lights: [[0, TOP + 1.2, 0]] };
-}
-
-/**
- * 7c round 4: the tower in a stone wall (owner's reference: a square tower over the wall). A
- * square stone body on a battered plinth, cross-shaped arrow loops on every face, and a fighting
- * top that overhangs on a ring of corbels with dark gaps between them (machicolations), crowned by
- * a parapet with merlons; the archers' floor, a hatch and a flag. Walls run into its sides.
- */
-function towerWall(): Model {
-  const S = 2.31; // the body, square
-  const TOP = 5.6; // the fighting floor
-  const OUT = 0.3; // how far the top overhangs
-  const p: Part[] = [box(0, 0, 0, S + 0.34, 0.36, S + 0.34, C.STONE_D), box(0, 0.36, 0, S + 0.16, 0.22, S + 0.16, shade(C.STONE_D, 1.08)), box(0, 0.58, 0, S, TOP - 0.58, S, C.STONE)];
-  p.push(box(0, 0.58, 0, S + 0.04, 0.24, S + 0.04, C.DAMP));
-  // The floor up top and a hatch in it.
-  p.push(box(0, TOP - 0.06, 0, S + OUT * 2 - 0.1, 0.12, S + OUT * 2 - 0.1, C.STONE_D), box(0.5, TOP + 0.06, -0.5, 0.5, 0.03, 0.5, C.TIMBER));
-  const n = 6;
-  for (let f = 0; f < 4; f++) {
-    const ry = (f * Math.PI) / 2;
-    const loops = [[f % 2 ? 0.3 : -0.3, 1.9], [f % 2 ? -0.25 : 0.25, 3.7]] as const;
-    const face: Part[] = ashlar(141 + f, -S / 2 + 0.06, S / 2 - 0.06, 0.95, TOP - 0.7, S / 2, loops.map(([x, y]) => loopHole(x, y, 0.8, true)));
-    // Cross loops, one above the other (offset so neighbouring faces don't line up).
-    for (const [x, y] of loops) face.push(...loop(x, y, S / 2, 0.8, C.STONE_L, true));
-    // The corbels, with a dark arch between each pair, under a string course.
-    for (let i = 0; i <= n; i++) {
-      const x = -S / 2 - OUT + 0.08 + (i * (S + OUT * 2 - 0.16)) / n;
-      face.push(box(x, TOP - 0.62, S / 2 + OUT / 2, 0.16, 0.22, OUT, C.STONE_D), box(x, TOP - 0.4, S / 2 + OUT / 2, 0.18, 0.34, OUT, C.STONE));
-      if (i < n) {
-        const mx = x + (S + OUT * 2 - 0.16) / n / 2;
-        face.push(box(mx, TOP - 0.62, S / 2 + 0.02, 0.22, 0.42, 0.04, C.WINDOW), cone(mx, TOP - 0.24, S / 2 + 0.02, 0.13, 0.16, C.WINDOW, 4, Math.PI / 4));
-      }
-    }
-    // The parapet on the corbels, a string course, and merlons with crenels between.
-    const W = S + OUT * 2;
-    face.push(box(0, TOP - 0.06, S / 2 + OUT - 0.14, W, 0.6, 0.28, C.STONE), box(0, TOP - 0.1, S / 2 + OUT - 0.12, W + 0.04, 0.08, 0.34, C.STONE_L));
-    face.push(box(0, TOP + 0.54, S / 2 + OUT - 0.14, W, 0.06, 0.32, C.STONE_L));
-    for (let i = 0; i < 4; i++) {
-      const x = -W / 2 + 0.3 + (i * (W - 0.6)) / 3;
-      face.push(box(x, TOP + 0.6, S / 2 + OUT - 0.14, 0.5, 0.6, 0.28, C.STONE), box(x, TOP + 1.2, S / 2 + OUT - 0.14, 0.56, 0.06, 0.34, C.STONE_L));
-    }
-    // A damp streak down the face.
-    face.push(box((f % 2 ? 1 : -1) * (0.7 + f * 0.05), 0.84, S / 2 + 0.022, 0.07, 0.7 + f * 0.12, 0.05, shade(C.STONE_D, 0.85)));
-    p.push(...at(face, 0, 0, ry));
-  }
-  p.push(cyl(-0.7, TOP, 0.7, 0.04, 1.9, C.IRON, 4), ...flag(-0.67, TOP + 1.4, 0.7, 0.74, 0.44));
-  return { parts: p, lights: [[0, TOP + 0.9, 0]] };
 }
 
 // ---------- cozy: work sites (the houses are in houses.ts) ----------
@@ -737,20 +532,6 @@ function lampPost(): Model {
   return { parts: thing(p), lights: [[0, 2.13, 0], [0, 1.68, 0.52]] };
 }
 
-/** 7j: stone steps up the inside of a stone wall to its walk: the wall runs along x, the steps stand against its inside face (+z), rising toward +x. */
-function wallStairs(): Model {
-  const p: Part[] = [];
-  const n = 7;
-  const run = 1.9 / n;
-  const rise = WALK_Y / n;
-  const z = WALL_T / 2 + 0.38;
-  // Each step a block from the ground; the top one is flush with the walk.
-  for (let i = 0; i < n; i++) p.push(box(-0.96 + (i + 0.5) * run, 0, z, run, rise * (i + 1), 0.76, C.STONE));
-  // A worn tread line on each step.
-  for (let i = 0; i < n; i++) p.push(box(-0.96 + (i + 0.5) * run, rise * (i + 1), z, run * 0.8, 0.02, 0.7, C.STONE_L));
-  return { parts: p };
-}
-
 /** 7i: a torch on a wall: an iron cresset (a basket of burning pitch) on a pole standing up through the wall's top. */
 function wallTorch(): Model {
   const p: Part[] = [];
@@ -793,7 +574,7 @@ function brazierTop(): Model {
 }
 
 /** 7i: how high a brazier stands on each tower model: on the stone tower's open fighting floor, on the roof's peak of the timber ones (a beacon above the shingles). */
-export const BRAZIER_LIFT: Record<string, number> = { towerWall: 5.62, towerTimber: 6.3, towerLookout: 8.25, tower: 9.0 };
+export const BRAZIER_LIFT: Record<string, number> = { ...towerLifts('A'), tower: 9.0 };
 
 export const MODELS = {
   keep: keep(),
@@ -803,25 +584,15 @@ export const MODELS = {
   raiseScaffold: raiseScaffold(),
   wallCore: wallCore(),
   wallArm: wallArm(),
-  wallPier: wallPier(),
   wallArmDiag: wallArm(Math.SQRT2),
   palisadeCore: palisadeCore(),
   palisadeArm: palisadeArm(),
   palisadeArmDiag: palisadeArm(Math.SQRT2),
-  palisadePier: palisadePier(),
-  wallSpanA: wallSpan(81),
-  wallSpanB: wallSpan(83),
-  wallSpanC: wallSpan(85),
-  wallSpanPlain: wallSpan(87, false),
-  palisadeSpanA: palisadeSpan(0),
-  palisadeSpanB: palisadeSpan(1),
   gate: gate(),
   gateDoorsShut: gatehouseDoors(false),
   gateDoorsOpen: gatehouseDoors(true),
   gateTimber: gateTimber(),
-  towerTimber: towerTimber(),
-  towerLookout: towerLookout(),
-  towerWall: towerWall(),
+  ...(wallModels('B', 'A') as Record<WallModel, Model>), // 7m: the default clan's; clanWalls.ts puts on another's
   gateLeavesShut: gateLeaves(false),
   gateLeavesOpen: gateLeaves(true),
   tower: tower(),
@@ -845,7 +616,6 @@ export const MODELS = {
   outpost: outpost(),
   lamp: lampPost(),
   wallTorch: wallTorch(),
-  wallStairs: wallStairs(),
   brazierWall: brazierWall(),
   brazierTop: brazierTop(),
   camp: camp(),

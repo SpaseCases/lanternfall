@@ -18,7 +18,7 @@ import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -34,6 +34,7 @@ const TIPS: Record<Tool, string> = {
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
   gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
   tower: 'Shoots raiders in range; at night only those close by or in light. Carries its own torch',
+  stairtower: 'The way up onto a stone wall: stairs inside, a doorway onto each wall that meets it, a roof for 6 archers. Place it on the wall or by itself. It shoots nothing: the men on it do',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
@@ -100,7 +101,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   seat.append(seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
-  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
+  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T Y O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
   for (const r of RESOURCES) {

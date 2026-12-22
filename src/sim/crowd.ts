@@ -45,8 +45,8 @@ export function crowdPushes(s: SimState): Float64Array {
         for (const j of list) {
           if (j === i) continue;
           const o = units[j]!;
-          // 7j: up top and on the ground don't jostle (nor anyone on a ladder).
-          if (u.up !== o.up || u.climbTo >= 0 || o.climbTo >= 0) continue;
+          // 7j: up top and on the ground don't jostle (nor anyone on a ladder or in a stair tower).
+          if (u.up !== o.up || u.climbTo >= 0 || o.climbTo >= 0 || u.tw >= 0 || o.tw >= 0) continue;
           const r = o.kind === 'ram' ? CROWD.ramRadius : o.kind === 'general' ? CROWD.generalRadius : CROWD.radius;
           let ex = u.x - o.x;
           let ez = u.z - o.z;

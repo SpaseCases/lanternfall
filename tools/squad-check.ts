@@ -9,9 +9,11 @@
 //   F  Guard the gate: swords inside the gate against a band with a ram.
 //   G  Clear a camp: a sword squad clears the nearest bandit camp; the region can then be claimed.
 //   H  Recruit: a barracks turns villagers into a squad, paying its kit, never below the reserve.
-//   J  7j archers on a stone wall walk: the closed ring's north wall in stone with a stone tower;
-//      archers manning it go up and shoot over it, vs the same archers behind the palisade.
+//   J  7j archers on a stone wall walk: the closed ring's north wall in stone with a stair tower (7m);
+//      archers manning it go up through it and shoot over it, vs the same archers behind the palisade.
 //   I  7j archers in towers: two fire lookouts in the open; archers up them vs the same archers on the ground beside them.
+//   K  7m a mixed wall: swords, then archers, sent up onto the same stone wall by one stair tower. Archers take
+//      the first pick of posts, the swords fill the gaps and strike down; vs the archers alone.
 //   Determinism: scenario A twice gives the same hash.
 
 import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/config.ts';
@@ -23,6 +25,7 @@ import { claimProblem } from '../src/sim/territory.ts';
 import { siegeTown, OUTER_RING } from '../src/sim/town.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { toStone } from '../src/sim/walls.ts';
+import { onTop } from '../src/sim/walks.ts';
 import type { Command, Raid, SimState, Squad, Unit } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 
@@ -402,7 +405,7 @@ function scenarioJ(seeds: number): Row[] {
       if (kind === 'stone') {
         for (const b of s.buildings) if (b.kind === 'wall' && b.y === o.min) toStone(b, true);
         s.stone += 100;
-        step(s, [{ t: 'build', kind: 'tower', x: mx, y: o.min }]);
+        step(s, [{ t: 'build', kind: 'stairtower', x: mx, y: o.min }]);
         finishAll(s);
       }
       const wall0 = new Map(s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate').map((b) => [b.id, b.hp]));
@@ -415,7 +418,7 @@ function scenarioJ(seeds: number): Row[] {
         if (st.tick % 15) return;
         for (const m of menOf(st, q)) {
           g.n++;
-          if (m.up) g.up++;
+          if (onTop(m)) g.up++;
         }
       });
       for (const [id, hp0] of wall0) g.dmg += hp0 - (s.buildings.find((b) => b.id === id)?.hp ?? 0);
@@ -474,13 +477,59 @@ function scenarioI(seeds: number): Row[] {
   }];
 }
 
+/** K (7m): 10 archers and 8 swords on the closed ring's stone north wall with one stair tower, vs the archers alone, against a band of 24. */
+function scenarioK(seeds: number): Row[] {
+  const tally = (): { killed: number; lost: number; archersUp: number; na: number; swordsUp: number; ns: number; hits: number; dmg: number } => ({ killed: 0, lost: 0, archersUp: 0, na: 0, swordsUp: 0, ns: 0, hits: 0, dmg: 0 });
+  const got = { alone: tally(), mixed: tally() };
+  for (let seed = 1; seed <= seeds; seed++) {
+    for (const who of ['alone', 'mixed'] as const) {
+      const s = siegeTown('closed', seed);
+      const o = OUTER_RING.closed;
+      const [kx] = keepCentre(s);
+      // Stone all round: beside a palisade the band would go for the logs, out of a sword's reach.
+      for (const b of s.buildings) if (b.kind === 'wall') toStone(b, true);
+      s.wood += 100;
+      s.stone += 100;
+      step(s, [{ t: 'build', kind: 'stairtower', x: Math.floor(kx / TILE), y: o.min }]);
+      finishAll(s);
+      const wall0 = new Map(s.buildings.map((b) => [b.id, b.hp]));
+      const send = (q: Squad): void => step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
+      // The swords go first, so the archers have to claim their posts from them.
+      const w = who === 'mixed' ? squadOut(s, 'sword', 8, kx + 6, (o.min + 5) * TILE, 0, -1) : null;
+      if (w) send(w);
+      const a = squadOut(s, 'archer', 10, kx - 4, (o.min + 5) * TILE, 0, -1);
+      send(a);
+      runFor(s, 40);
+      band(s, 24, kx, (o.min - 16) * TILE);
+      const g = got[who];
+      runFor(s, 90, (st) => {
+        if (st.tick % 15) return;
+        for (const m of menOf(st, a)) (g.na++, (g.archersUp += Number(onTop(m))));
+        if (w) for (const m of menOf(st, w)) (g.ns++, (g.swordsUp += Number(onTop(m))), (g.hits += Number(m.attackCd > 0)));
+      });
+      for (const [id, hp0] of wall0) g.dmg += hp0 - (s.buildings.find((b) => b.id === id)?.hp ?? 0);
+      g.killed += 24 - s.units.filter((u) => u.kind === 'raider').length;
+      g.lost += a.lost + (w?.lost ?? 0);
+    }
+  }
+  const m = got.mixed;
+  const al = got.alone;
+  const share = (a: number, b: number): string => `${((a / Math.max(1, b)) * 100).toFixed(0)}%`;
+  return [{
+    name: 'K archers and swords on one wall',
+    expect: 'all archers up though the swords were sent first, half the swords or more in the gaps up there and striking, nobody lost, as many killed and no more damage than by the archers alone',
+    pass: m.archersUp / Math.max(1, m.na) > 0.9 && m.swordsUp / Math.max(1, m.ns) >= 0.5 && m.hits > 0 && m.lost === 0 && m.killed >= al.killed && m.dmg <= al.dmg,
+    got: `archers up ${share(m.archersUp, m.na)}, swords up ${share(m.swordsUp, m.ns)}, sword strokes seen ${m.hits}, killed ${(m.killed / seeds).toFixed(1)} vs ${(al.killed / seeds).toFixed(1)}, lost ${m.lost} vs ${al.lost}, damage ${(m.dmg / seeds).toFixed(0)} vs ${(al.dmg / seeds).toFixed(0)}`,
+  }];
+}
+
 function determinism(): Row[] {
   const a = holdLine(3, true).hash;
   const b = holdLine(3, true).hash;
   return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
 }
 
-const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI };
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK };
 
 if (import.meta.main) {
   const args = process.argv.slice(2);

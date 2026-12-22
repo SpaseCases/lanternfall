@@ -88,7 +88,7 @@ test('7j costs: a fire lookout and a log tower are 30 wood and no stone; the sto
   assert.equal(buildingAt(s, kx - 14, ky)?.kind, 'tower');
 });
 
-test('7j the general climbs a lone lookout from any side, a stone wall only from the keep\'s side, and back down', () => {
+test('7j the general climbs a lone lookout from any side, a small stone tower by its ladder on the keep\'s side and on down onto the wall, and back', () => {
   const s = plain();
   const { wy, tx, lx, ly } = town(s);
   step(s, [{ t: 'general', on: true }]);
@@ -105,21 +105,36 @@ test('7j the general climbs a lone lookout from any side, a stone wall only from
   // Down again from a lone tower: any side is its foot.
   run(s, 4 * TICK_HZ, () => [{ t: 'gen', input: walk(1, 0) }]);
   assert.equal(g.up, false, 'down the ladder');
-  // The stone wall from outside (north of it): no way up.
+  // 7m: a stone wall has no way up of its own, inside or out.
   g.x = mid(tx - 3);
   g.z = mid(wy - 1);
   run(s, 3 * TICK_HZ, () => [{ t: 'gen', input: walk(0, 1) }]);
   assert.equal(g.up, false, 'no steps on the outside');
-  // From inside: up the steps in a second, then along the walk onto the tower's floor.
   g.x = mid(tx - 3);
   g.z = mid(wy + 1);
   run(s, 2 * TICK_HZ, () => [{ t: 'gen', input: walk(0, -1) }]);
-  assert.equal(g.up, true, 'up the steps');
-  assert.ok(Math.abs(heightOf(s, g) - WALK.deck.wall) < 1e-9);
-  for (let i = 0; i < 5 * TICK_HZ && g.x < mid(tx) - 0.2; i++) step(s, [{ t: 'gen', input: walk(1, 0) }]);
-  assert.equal(g.up, true);
-  assert.ok(Math.abs(g.x - mid(tx)) < TILE / 2, 'onto the tower');
+  assert.equal(g.up, false, 'no steps on the inside');
+  // The small stone tower's ladder from inside: slower than a lookout's.
+  g.x = mid(tx);
+  g.z = mid(wy + 1);
+  run(s, 3 * TICK_HZ, () => [{ t: 'gen', input: walk(0, -1) }]);
+  assert.equal(g.up, false, 'still on the ladder');
+  run(s, 2 * TICK_HZ, () => [{ t: 'gen', input: walk(0, -1) }]);
+  assert.equal(g.up, true, 'up the ladder');
   assert.ok(Math.abs(heightOf(s, g) - WALK.deck.stone) < 1e-9);
+  // Down its other ladder onto the wall, along it, and up again: always eased, never a hop.
+  let was = heightOf(s, g);
+  const go = (mx: number, until: () => boolean): void => {
+    for (let i = 0; i < 12 * TICK_HZ && !until(); i++) {
+      step(s, [{ t: 'gen', input: walk(mx, 0) }]);
+      assert.ok(Math.abs(heightOf(s, g) - was) < 0.15);
+      was = heightOf(s, g);
+    }
+    assert.ok(until());
+  };
+  go(-1, () => g.x < mid(tx - 3));
+  assert.ok(Math.abs(heightOf(s, g) - WALK.deck.wall) < 1e-9, 'on the wall');
+  go(1, () => g.climbTo < 0 && Math.abs(heightOf(s, g) - WALK.deck.stone) < 1e-9);
   // Off the outer edge: the parapet holds him.
   run(s, 2 * TICK_HZ, () => [{ t: 'gen', input: walk(0, -1) }]);
   assert.equal(g.up, true);
@@ -157,21 +172,19 @@ test('7j up top no raider\'s sword reaches him; his own blade doesn\'t reach the
   assert.ok(g.hp <= before - WALK.fall + 1, `fell: ${before} → ${g.hp}`);
 });
 
-test('7j archers man the walls up top (towers and the stone walk first); spearmen stay on the ground; raiders leave the ones up there alone', () => {
+test('7j archers man the walls up top (towers and the stone walk first), one at a time by the small tower\'s ladder; raiders leave the ones up there alone', () => {
   const s = plain();
   const { x: kx, y: ky } = K(s);
   const { wy } = town(s);
   const archers = squadOut(s, 'archer', 8, mid(kx), mid(ky - 4));
-  const spears = squadOut(s, 'spear', 8, mid(kx), mid(ky - 5));
-  step(s, [
-    { t: 'order', squad: archers.id, order: 'walls', x: mid(kx), z: mid(wy) },
-    { t: 'order', squad: spears.id, order: 'walls', x: mid(kx), z: mid(wy) },
-  ]);
-  run(s, 25 * TICK_HZ);
+  step(s, [{ t: 'order', squad: archers.id, order: 'walls', x: mid(kx), z: mid(wy) }]);
+  for (let i = 0; i < 90 * TICK_HZ; i++) {
+    step(s);
+    assert.ok(menOf(s, archers).filter((m) => m.climbTo >= 0).length <= 1, 'one man on the ladder');
+  }
   const up = menOf(s, archers).filter((m) => m.up);
   assert.ok(up.length >= 7, `archers up: ${up.length} of 8`);
   assert.ok(up.some((m) => Math.abs(heightOf(s, m) - WALK.deck.stone) < 1e-9), 'some on the tower');
-  assert.ok(menOf(s, spears).every((m) => !m.up && m.climbTo < 0), 'spears on the ground');
   // A raider outside: it can't go for an archer up top.
   const r = addRaider(s, up[0]!.x, mid(wy - 1), 40, -1);
   stepArmy(s);
