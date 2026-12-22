@@ -101,7 +101,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   seat.append(seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
-  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
+  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T Y O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
   for (const r of RESOURCES) {
