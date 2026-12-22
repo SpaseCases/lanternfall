@@ -1,6 +1,8 @@
 # Milestone 9b: Fields, bread and berries (☁ Duet)
 
-Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b is the next ☁ milestone that needs nothing else first.
+**Updated 2026-12-21:** comes after 9a (villagers sleep at night, so take the work rates from there), and food spoilage is added.
+
+Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b waits only for 9a.
 
 ## Where things stand
 - **A farm is one 3×3 building** (`BUILDINGS.farm`: 20 wood, 2 workers). Its crop is `held` on the building: tended by its workers up to `CROP.max` (160) from spring to summer, harvested into `food` in autumn, nothing in winter (`economy.ts`, the villager brain). The town view draws crop rows that turn gold in autumn and vanish in winter.
@@ -14,12 +16,17 @@ Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal a
 - **Crops in 9b:** wheat (→ windmill → bakery → bread) and vegetables (straight to food). Barley comes with the brewery (9c), flax with the weaver (9f).
 - **Food by kind:** the stock keeps bread, vegetables and berries apart (meat and fish join in 9d); upkeep eats from all of them; the HUD shows the split.
 - **Berry bushes:** wild bushes from the seed in meadows and forest edges; a gatherer's hut picks those in reach from summer to autumn; bushes bear again next year.
+- **Food spoils** (owner, 2026-12-21: "Make food spoilage a thing"). Each kind loses a share at dawn, in the stores and in house pantries (`home.held`). Grain and flour hardly spoil, so the bakery bakes only as much bread as the town will soon eat. A **granary** slows spoilage for what it holds. The HUD says how much spoiled today.
+  - A year is only 8 days (2 a season) and the big harvest comes once a year, so a small daily rate is a big loss: 10% a day is 57% gone in a year. Set the rates with the year runner, not by feel.
+  - The rate is multiplied by the town's difficulty (table in 8). If 8 isn't built yet, leave one named number in `config.ts` for it.
+  - Meat, fish and the smokehouse come with 9d.
 - **Winter rest:** fields show stubble after harvest and snow in winter, so a resting field reads at a glance.
 - **Save version bump** (old saves start a new town for now, as the owner said on 2026-12-14).
 
 ## Checks
 - `year-runner 20 5` passes with the bot mayor using fields, the windmill, the bakery and the gatherer; the tool prints how many of each it built and what they made.
-- Tests: a field drag (sizes, over roads and lamps, outside your land, on water), growth by season, the wheat chain, berries regrowing, food by kind and upkeep, the save.
+- Tests: a field drag (sizes, over roads and lamps, outside your land, on water), growth by season, the wheat chain, berries regrowing, food by kind and upkeep, spoilage by kind in stores and pantries, the granary, the save.
+- The year runner prints what spoiled per kind and year; no town starves from spoilage alone on the bot's play.
 - `headless-raid` and `siege-check` keep their outcomes.
 - Owner playtest: feed a town through a winter on two crops.
 
@@ -29,3 +36,4 @@ Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal a
 3. **What do the mill and bakery cost and make?** Recommended: windmill 40 wood + 20 stone, 1 worker; bakery 30 wood + 10 stone, 2 workers, and it burns firewood; 1 wheat → 1 flour → 2 bread.
 4. **Berries:** Recommended: a gatherer's hut (10 wood, 1 worker) picks wild bushes within 12 tiles from mid-summer to autumn; picked bushes bear again the next summer.
 5. **Food by kind:** Recommended: kept apart and shown in the HUD, eaten evenly; nothing needs a kind yet (variety pays off in 9c's happiness).
+6. **How fast does food spoil, and what stops it?** Recommended: a day costs grain and flour 1%, vegetables 6%, bread 12%, berries 15%; a granary (40 wood + 20 stone, holds 200 food) halves it, and winter cold halves it again.

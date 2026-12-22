@@ -38,3 +38,6 @@
 - The state hash is the same with bodies drawn and without.
 - Frame time with a full raid down, on the production build.
 - Pictures, then an owner playtest: one raid from above and one as the general.
+
+## Something now waits for this (2026-12-21)
+The owner asked for a morgue that buries the dead (`9m-morgue.md`). It needs bodies that stay on the ground, and it will give the sim a small list of the dead. So the drawn bodies here should be easy to tie to such a list later. This milestone itself still waits for his word.

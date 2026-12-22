@@ -30,3 +30,5 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 3. **Costs and areas?** Recommended: well 10 stone, area 10 tiles; church 60 wood + 60 stone, 1 priest, area 20 tiles; brewery 30 wood + 10 stone, 1 worker, 1 barley → 2 ale; tavern 40 wood, 1 worker, area 15 tiles, drinks 1 ale a day per 5 houses served.
 4. **Fires now or later?** Recommended: later (with M8's fire arrows), so 9c only marks which houses a well would protect; or now: a small chance a house catches fire from its hearth in winter, and a well in reach puts it out.
 5. **Taxes as a setting?** Recommended: three levels on the keep's panel (low 0, normal 1, high 2 gold a villager a day); low gives the tax part all its points, high none.
+
+**Later (2026-12-21):** 9m adds burials to the town score, with its points taken from safety and church. Keep the parts in one table so that's a small change.

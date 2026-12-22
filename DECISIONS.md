@@ -331,3 +331,14 @@ Owner: "Add a mace and crossbow weapon along with a calvery lance. Same deal wit
 
 ## 2026-12-21 · Army movements kept as they are, two fixes written down (Duet)
 Owner, on the new army movements and two named fixes (stances too low, arm guards brushing a strap): "Keep it for now, add those to a note somewhere tho." They are listed in `milestones/army-raider-look.md` and not made. Death animations became milestone 7k, not started: "don't do it yet".
+
+## 2026-12-21 · Re-plan: walls, tower engines, upkeep, going home, spoilage, burials, difficulty, new raiders
+The owner's list is in `FEEDBACK.md`. Six new milestones (7m, 7n, 7p, 8a, 9a, 9m; no "l" or "o", which read as digits). The rest joined rows that existed.
+- **Stairs go inside towers (owner), which overturns two of 7j's answers:** archers and the general were the only ones allowed up, and a stone wall had its own outside steps. Now every foot squad may go up, and only through a tower.
+- **One big tower does two jobs.** The owner chose a wider 2×2 tower for the catapult, and today's 2.31 m tower has no room for stairs a man can walk. So the 2×2 tower gets the room and the stairs in 7m, and carries the catapult in 7n. The small stone tower stays with its ladder (a default, the owner can change it in 7m).
+- **Upkeep goes before the raids.** Nothing in the game repairs a damaged building today, so yearly sieges can't be balanced until 7p exists.
+- **Night is for sleeping, in the rules and not only the drawing (owner).** So it's a sim milestone of its own, 9a, before 9b: the farms, mills and shops of 9b to 9g would otherwise be tuned on round-the-clock work and then again.
+- **M8 is split.** With new raiders, difficulty and a trebuchet it no longer fits one session. 8 is raids and raiders, 8a the siege and its engines. Where older notes say M8's ladders, siege towers or catapults, read 8a.
+- **Burials wait for death animations.** Bodies vanish today, and 7k is still not started at the owner's word, so 9m comes after it and after 9c's happiness.
+- **Difficulty is Easy, Normal or Hard, fixed per town (owner).** The rules go into 8 as one table with Normal as the baseline, 9k balances each level, 10 draws the choice.
+- **Order:** 7m, 7n and 7p come before 8 because each changes how strong a wall is. They don't wait for 7g's horses, so Duet can start now.
