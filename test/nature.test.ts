@@ -71,10 +71,14 @@ test('nature: trees keep to a triangle budget, and every model builds in the smo
     ['tuft', N.tuft(), 30],
     ['short grass', N.turfTuft(), 12],
     ['flower', N.flower(), 48],
+    ['reeds', N.reeds(), 80],
+    ['sedge', N.sedge(), 40],
+    ['river stone', N.riverStone(), 24],
+    ['pebbles', N.pebbles(), 96],
   ];
   for (const [name, p, most] of budget) {
     const n = tris(p);
     assert.ok(n > 0 && n <= most, `${name}: ${n} triangles (budget ${most})`);
-    assert.ok(buildGeometry(p, 'voxel', name === 'tuft' || name === 'short grass' || name === 'flower' ? 0.12 : 0.3).getAttribute('position').count > 0, `${name}: voxel`);
+    assert.ok(buildGeometry(p, 'voxel', name === 'tuft' || name === 'short grass' || name === 'flower' || name === 'reeds' || name === 'sedge' || name === 'pebbles' ? 0.12 : 0.3).getAttribute('position').count > 0, `${name}: voxel`);
   }
 });

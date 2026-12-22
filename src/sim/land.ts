@@ -9,6 +9,7 @@
 import { GRID, TILE } from './config.ts';
 import { blurOn, carve } from './ridges.ts';
 import { hash2 } from './rng.ts';
+import { EXIT_FALL, EXIT_RUN, exitOff, makeShores, SHORE_REACH, type Shores } from './shores.ts';
 import type { Valley } from './valley.ts';
 
 const SPAN = GRID * TILE;
@@ -186,8 +187,8 @@ export function valleyRelief(x: number, z: number): number {
 
 /** The river's surface stands this far (m) over its bed. */
 export const WATER_DEPTH = 0.55;
-/** A ford's gravel is drawn this far (m) under the surface, so units wade it. */
-const FORD_UNDER = 0.22;
+/** A ford's gravel is drawn this far (m) under the surface, so units wade it: from the humps to the channels between them. */
+const FORD_UNDER = [0.05, 0.25] as const;
 /** 7e: a creek's drawn bed sits this far (m) under its tile, and its water this far over the bed. */
 export const CREEK_SINK = 0.3;
 export const CREEK_DEPTH = 0.2;
@@ -200,6 +201,8 @@ export interface Surface {
   water: Float32Array;
   /** Downstream direction (x, z, unit) per water tile. */
   flow: Float32Array;
+  /** The drawn courses of the rivers and creeks. */
+  shores: Shores;
 }
 
 let surf: Surface | null = null;
@@ -214,168 +217,78 @@ export function landSurface(): Surface | null {
   return surf;
 }
 
+/** Metres of rise per metre from the shore, and how deep the drawn bed goes: a gentle bend, and an outer bend (cut banks, pools). */
+const SHORE_SLOPE = 0.2;
+const SHORE_CUT = 0.3;
+
+/**
+ * The drawn ground at each corner: the mean of the tiles round it, with the rivers' and creeks'
+ * beds cut into it from `shores.ts`. Beside the shore the ground is a plain ramp in the distance to
+ * it, as steep on both sides, so the shoreline of the 2 m mesh is the smooth curve itself.
+ */
 function buildSurface(v: Valley): Surface {
   const w = v.w;
   const n = w * w;
-  const water = new Float32Array(n).fill(NaN);
-  const flow = new Float32Array(n * 2);
-  // Each water tile takes the surface and the flow of its nearest centre-line tile (a breadth-first
-  // spread from the path through its own river's water).
-  let queue: number[] = [];
-  for (const r of v.rivers) {
-    const p = r.path;
-    for (let i = 0; i < p.length; i++) {
-      const t = p[i]!;
-      const a = p[Math.max(0, i - 4)]!;
-      const b = p[Math.min(p.length - 1, i + 4)]!;
-      let fx = (b % w) - (a % w);
-      let fz = Math.floor(b / w) - Math.floor(a / w);
-      const l = Math.hypot(fx, fz) || 1;
-      fx /= l;
-      fz /= l;
-      if (!Number.isNaN(water[t]!)) continue;
-      water[t] = r.bed[i]! + WATER_DEPTH;
-      flow[t * 2] = fx;
-      flow[t * 2 + 1] = fz;
-      queue.push(t);
-    }
-  }
-  while (queue.length) {
-    const next: number[] = [];
-    for (const t of queue) {
-      const x = t % w;
-      const y = (t - x) / w;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
-        const o = ny * w + nx;
-        if (!Number.isNaN(water[o]!) || !(v.flags[o]! & 1) || v.riverOf[o] !== v.riverOf[t]) continue;
-        water[o] = water[t]!;
-        flow[o * 2] = flow[t * 2]!;
-        flow[o * 2 + 1] = flow[t * 2 + 1]!;
-        next.push(o);
-      }
-    }
-    queue = next;
-  }
-  // Drawn tile heights: the sim's, with fords lifted to just under the water.
-  const th = new Float32Array(n);
-  for (let t = 0; t < n; t++) {
-    const f = v.flags[t]!;
-    th[t] = f & 2 && !Number.isNaN(water[t]!) ? Math.max(v.height[t]!, water[t]! - FORD_UNDER) : v.height[t]!;
-    if (f & 1 && Number.isNaN(water[t]!)) water[t] = v.height[t]! + WATER_DEPTH;
-  }
   const W = w + 1;
+  const wet = (t: number): boolean => (v.flags[t]! & 65) !== 0;
+  const shores = makeShores(v, WATER_DEPTH, CREEK_DEPTH - CREEK_SINK);
   const corner = new Float32Array(W * W);
   for (let cy = 0; cy <= w; cy++) {
     for (let cx = 0; cx <= w; cx++) {
-      let s = 0;
-      let k = 0;
+      const c = cy * W + cx;
+      let s = 0, k = 0, ds = 0, dk = 0;
       for (let ty = cy - 1; ty <= cy; ty++) {
         for (let tx = cx - 1; tx <= cx; tx++) {
           if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
-          s += th[ty * w + tx]!;
+          const t = ty * w + tx;
+          s += v.height[t]!;
           k++;
+          if (!wet(t)) (ds += v.height[t]!), dk++;
         }
       }
-      corner[cy * W + cx] = s / k;
-    }
-  }
-  smoothShores(v, th, corner, water);
-  // 7e: creeks. A creek is one tile wide, so the corner means would fill it in with its banks:
-  // every corner of a creek tile is pulled down to its bed, and the water laid just over that.
-  for (const p of v.creeks) {
-    for (let i = 0; i < p.length; i++) {
-      const t = p[i]!;
-      const a = p[Math.max(0, i - 3)]!;
-      const b = p[Math.min(p.length - 1, i + 3)]!;
-      let fx = (b % w) - (a % w);
-      let fz = Math.floor(b / w) - Math.floor(a / w);
-      const l = Math.hypot(fx, fz) || 1;
-      const bed = v.height[t]! - CREEK_SINK;
-      const x = t % w;
-      const y = (t - x) / w;
-      for (const k of [y * W + x, y * W + x + 1, (y + 1) * W + x, (y + 1) * W + x + 1]) corner[k] = Math.min(corner[k]!, bed);
-      if (!Number.isNaN(water[t]!)) continue;
-      water[t] = bed + CREEK_DEPTH;
-      flow[t * 2] = fx / l;
-      flow[t * 2 + 1] = fz / l;
-    }
-  }
-  return { w, corner, water, flow };
-}
-
-/**
- * 6d fix: smooth river shores. The sim cuts the river by whole tiles (bed on water tiles, the bank
- * from bed + 0.9 m beside them), so the drawn shoreline stepped along the 2 m grid. Near the water,
- * each corner's height is redrawn from the water mask blurred over about two tiles (so its edge
- * becomes a curve that hugs the sim's water tiles): the bed where the blurred mask is wet, rising
- * to the bank's own dry height across the blurred edge. Fords and their corners keep their height.
- * Render only: the sim's water and ford tiles are unchanged.
- */
-function smoothShores(v: Valley, th: Float32Array, corner: Float32Array, water: Float32Array): void {
-  const w = v.w;
-  const W = w + 1;
-  // Wet = -1, dry = +1 per tile, box-blurred (5 wide, twice, separable).
-  let f = new Float32Array(w * w);
-  for (let t = 0; t < w * w; t++) f[t] = v.flags[t]! & 1 ? -1 : 1;
-  const R = 2;
-  for (let pass = 0; pass < 2; pass++) {
-    for (const horiz of [true, false]) {
-      const o = new Float32Array(w * w);
-      for (let y = 0; y < w; y++) {
-        for (let x = 0; x < w; x++) {
-          let sum = 0;
-          for (let k = -R; k <= R; k++) {
-            const xx = horiz ? Math.min(w - 1, Math.max(0, x + k)) : x;
-            const yy = horiz ? y : Math.min(w - 1, Math.max(0, y + k));
-            sum += f[yy * w + xx]!;
-          }
-          o[y * w + x] = sum / (2 * R + 1);
-        }
+      corner[c] = s / k;
+      const id = shores.owner[c]!;
+      if (id < 0) continue;
+      const d = shores.dist[c]!;
+      const lvl = shores.level[c]!;
+      const river = shores.streams[id]!.river;
+      const f = shores.ford[c]!;
+      // Steeper on the outside of a bend, a long shallow point on the inside.
+      const b = shores.bend[c]!;
+      const slope = (SHORE_SLOPE + (b < 0 ? -b * SHORE_CUT : -b * 0.08)) * (1 - f * 0.35);
+      if (d <= 0) {
+        // Fords are a gravel bar just under the surface; creeks shallow; a river deeper where it cuts.
+        const deep = river ? WATER_DEPTH + 0.1 - b * 0.15 : 0.3;
+        const under = FORD_UNDER[0] + (FORD_UNDER[1] - FORD_UNDER[0]) * smooth(0.3, 0.7, valueNoise(cx / 1.7, cy / 1.7, 83));
+        corner[c] = lvl - Math.min(-d * slope, deep + (under - deep) * f);
+        continue;
       }
-      f = o;
+      // The dry land's own height, never under the water beside it; the sim's banks stand 0.9 m over the bed.
+      const dry = Math.max(dk ? ds / dk : lvl + 0.35, lvl + 0.16);
+      const k2 = smooth(1.2, river ? 6 : 3.6, d);
+      const h = lvl + d * slope + (dry - lvl - d * slope) * k2;
+      // Further off the land is left as it is, also where it lies lower than the water.
+      corner[c] = h + (corner[c]! - h) * smooth(5, SHORE_REACH, d);
     }
   }
-  for (let cz = 0; cz <= w; cz++) {
-    for (let cx = 0; cx <= w; cx++) {
-      // Only near water: the water level and bed from the water tiles in the 6×6 block round the corner.
-      let lvl = -Infinity;
-      for (let ty = cz - 3; ty <= cz + 2; ty++) {
-        for (let tx = cx - 3; tx <= cx + 2; tx++) {
-          if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
-          const t = ty * w + tx;
-          if (v.flags[t]! & 1 && water[t]! > lvl) lvl = water[t]!;
-        }
-      }
-      if (lvl === -Infinity) continue;
-      let dry = 0, nd = 0, nw = 0, fs = 0, nf = 0, ford = false;
-      for (let ty = cz - 1; ty <= cz; ty++) {
-        for (let tx = cx - 1; tx <= cx; tx++) {
-          if (tx < 0 || ty < 0 || tx >= w || ty >= w) continue;
-          const t = ty * w + tx;
-          const fl = v.flags[t]!;
-          if (fl & 2) ford = true;
-          if (fl & 1) nw++;
-          else (dry += th[t]!), nd++;
-          fs += f[t]!;
-          nf++;
-        }
-      }
-      if (ford) continue;
-      const bed = lvl - WATER_DEPTH;
-      const top = nd ? Math.max(dry / nd, bed + 0.9) : bed + 0.9;
-      // The blurred edge (0) sits where the tiles' edge was; the shore crosses the surface just past it.
-      const k = smooth(-0.3, 0.7, fs / nf);
-      let h = bed + (top - bed) * k;
-      // All-water corners stay under the surface (mostly-water ones just under it); corners touching no water tile stay over it.
-      if (!nd) h = Math.min(h, bed + 0.3);
-      else if (nw >= 3) h = Math.min(h, bed + 0.42);
-      else if (!nw) h = Math.max(h, bed + WATER_DEPTH + 0.12);
-      corner[cz * W + cx] = h;
-    }
+  // Each water tile's surface and current, from the corner of it that lies deepest in the water.
+  const water = new Float32Array(n).fill(NaN);
+  const flow = new Float32Array(n * 2);
+  const fx = new Float32Array(W * W), fz = new Float32Array(W * W);
+  shores.reaches.forEach((r, id) => {
+    for (let j = 0; j < r.k.length; j++) if (shores.owner[r.k[j]!] === id) (fx[r.k[j]!] = r.fx[j]!), (fz[r.k[j]!] = r.fz[j]!);
+  });
+  for (let t = 0; t < n; t++) {
+    if (!wet(t)) continue;
+    const x = t % w;
+    const y = (t - x) / w;
+    let best = y * W + x;
+    for (const c of [best + 1, best + W, best + W + 1]) if (shores.dist[c]! < shores.dist[best]!) best = c;
+    water[t] = shores.owner[best]! < 0 ? v.height[t]! + (v.flags[t]! & 1 ? WATER_DEPTH : CREEK_DEPTH - CREEK_SINK) : shores.level[best]!;
+    flow[t * 2] = fx[best]!;
+    flow[t * 2 + 1] = fz[best]!;
   }
+  return { w, corner, water, flow, shores };
 }
 
 /** Which way a drawn quad splits: along a–d (true) or b–c, whichever follows the land (no sawtooth ridges). */
@@ -416,7 +329,8 @@ function edgeMountainOf(edgeH: number, d: number): number {
  * 140 m before, and as high, so twice as steep), and spurs with gullies between them run down from
  * it. Its summits and saddles are read at the crest straight out from each point (`outAt`), and the
  * far side only falls away, so nothing behind can ever stand up over the skyline. Where a river
- * leaves the valley it runs out through a gorge that bends away and closes before the crest.
+ * leaves the valley it runs out through a gorge that bends away and narrows to a winding cleft
+ * (stage 5: the river itself is drawn on through it, `gorgeCut`).
  */
 const RING_CREST = 215;
 /** The crest's height (m): saddles about RING_LOW, broad heights up to RING_HIGH, summits up to RING_PEAK more. */
@@ -450,6 +364,45 @@ function riverGorges(v: Valley): Gorge[] {
     gorges.push({ ex: (x + 0.5) * TILE, ez: (y + 0.5) * TILE, nx, nz, bend: hash2(v.seed, 4411 + r.id) < 0.5 ? -1 : 1 });
   }
   return gorges;
+}
+/** Metres to the shore of a river drawn on past the valley's edge (negative in it, 999 far from any), and into `past` its surface there and how far out that is. */
+const past = { level: 0, out: 0 };
+export function riverPast(x: number, z: number): number {
+  const s = landSurface();
+  let best = 999;
+  if (!s) return best;
+  for (const st of s.shores.streams) {
+    const e = st.exit;
+    if (!e) continue;
+    const a = (x - e.ex) * e.nx + (z - e.ez) * e.nz;
+    if (a < -TILE || a > EXIT_RUN) continue;
+    const o = exitOff(e, Math.max(0, a));
+    const o2 = exitOff(e, Math.max(0, a) + 1) - o;
+    const d = Math.abs((x - e.ex) * -e.nz + (z - e.ez) * e.nx - o) / Math.sqrt(1 + o2 * o2) - e.half;
+    if (d < best) (best = d), (past.level = e.level - Math.max(0, a) * EXIT_FALL), (past.out = a);
+  }
+  return best;
+}
+/** Nature look, stage 5: the river runs on through the range in a narrow gorge (it stopped dead at the valley's edge): its bed, low banks, then walls that steepen away from it. */
+function gorgeCut(x: number, z: number, h: number): number {
+  const d = riverPast(x, z);
+  if (d > 150) return h;
+  const lvl = past.level;
+  const bank = d * SHORE_SLOPE;
+  // Behind the crest, out of sight, the hills close over it, or the sky would show through a chink.
+  // At the valley's edge the land is the valley's own, so no step shows there.
+  const shut = Math.max(smooth(EXIT_RUN - 60, EXIT_RUN, past.out), 1 - smooth(0, 10, edgeDistance(x, z)));
+  if (d <= 0) {
+    const bed = lvl + Math.max(bank, -WATER_DEPTH - 0.1);
+    return bed + (h - bed) * shut;
+  }
+  const off = d + (valueNoise(x / 17, z / 17, 4431) - 0.5) * 7 * smooth(4, 16, d);
+  // Under the crest it is a cleft, so narrow that nothing shows through it.
+  const tight = smooth(80, 170, past.out);
+  const wall = lvl + 0.8 + Math.max(0, off - 5) * (0.62 + 0.9 * smooth(8, 40, d)) * (1 + 1.6 * tight);
+  const k = smooth(1.2, 9, d);
+  const cut = lvl + bank + (Math.min(Math.max(h, lvl + 0.3), wall) - lvl - bank) * k;
+  return cut + (h - cut) * shut;
 }
 /**
  * 7e (owner: "I like the mountain pass ideas but make it so you can't go out that direction"):
@@ -551,12 +504,15 @@ function ringEnvelope(valley: Valley, x: number, z: number, d: number): number {
   h *= 1 - w * 0.3 * smooth(0.35, 0.8, valueNoise((qx + bend) / 58, (qz + bend) / 58, 4415));
   const pass = passAt(valley, x, z, cd);
   h = h * (1 - pass.cut) + pass.rubble;
-  for (const g of riverGorges(valley)) {
-    const along = (x - g.ex) * g.nx + (z - g.ez) * g.nz;
+  const outs = landSurface()?.shores.streams ?? [];
+  for (const g of outs) {
+    const e = g.exit;
+    if (!e) continue;
+    const along = (x - e.ex) * e.nx + (z - e.ez) * e.nz;
     if (along < -20) continue;
     const a = Math.max(0, along);
-    // The gorge's middle bends off to one side as it goes, so it never opens a straight view out.
-    const across = (x - g.ex) * -g.nz + (z - g.ez) * g.nx - g.bend * 0.0035 * a * a;
+    // The gorge follows its river, which swings off to one side as it goes, so it never opens a straight view out.
+    const across = (x - e.ex) * -e.nz + (z - e.ez) * e.nx - exitOff(e, a);
     const half = 16 + 0.08 * a;
     // Open in its bed; it closes up short of the crest, out of sight round its bend.
     const cut = 0.9 * (1 - smooth(half, half + 60, Math.abs(across))) * (1 - smooth(90, 200, a));
@@ -698,7 +654,7 @@ export function terrainHeight(x: number, z: number): number {
     const m = edgeMountainOf(edgeH, d);
     const r = ringHeight(x, z, d);
     const k = Math.max(0, 1 - Math.abs(m - r) / 14) * smooth(0, 20, d);
-    return low * (1 - fadeOut) + base * fadeOut + Math.max(m, r) + k * k * 3.5 * Math.min(1, Math.min(m, r) / 6);
+    return gorgeCut(x, z, low * (1 - fadeOut) + base * fadeOut + Math.max(m, r) + k * k * 3.5 * Math.min(1, Math.min(m, r) / 6));
   }
   if (d <= FLAT_BAND) return base;
   // The hills' foot wanders between 6 and 12 m out.

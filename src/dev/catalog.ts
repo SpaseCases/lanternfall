@@ -20,7 +20,7 @@ export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'genera
 export const GROUPS: Group[] = ['building', 'prop', 'nature', 'gear', 'person', 'general'];
 
 /** Forest palettes a crown can take. */
-export type TintKey = 'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom';
+export type TintKey = 'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom' | 'reed' | 'sedge' | 'wetStone';
 
 export interface Piece {
   parts: Part[];
@@ -52,6 +52,9 @@ const PAL: Record<TintKey, Record<Season, number>> = {
   bush: { spring: 0x6a8a42, summer: 0x586f38, autumn: 0x9a3a26, winter: 0x6a5c4c },
   farPine: { spring: 0x44683f, summer: 0x38573a, autumn: 0x3b503b, winter: 0x7d8f88 },
   fern: { spring: 0x7fa246, summer: 0x5f8037, autumn: 0xa2582a, winter: 0x6e5440 },
+  reed: { spring: 0x86a34c, summer: 0x64853a, autumn: 0xb5924a, winter: 0xa38d62 },
+  sedge: { spring: 0x7c9f44, summer: 0x5c7c36, autumn: 0x8f8440, winter: 0x9a875f },
+  wetStone: { spring: 0x8f8c84, summer: 0x928e85, autumn: 0x8a867e, winter: 0xb4b8ba },
   shroom: { spring: 0xc9b08a, summer: 0xc9b08a, autumn: 0xb98a52, winter: 0x9c7a52 },
 };
 
@@ -118,6 +121,10 @@ const NATURE: Record<string, () => Source> = {
   farBareBirch: () => parts({ parts: N.farBareBirch() }),
   bush: () => parts({ parts: N.bush(), tint: 'bush' }),
   fern: () => parts({ parts: N.fern(), tint: 'fern' }),
+  reeds: () => parts({ parts: N.reeds(), tint: 'reed' }),
+  sedge: () => parts({ parts: N.sedge(), tint: 'sedge' }),
+  riverStone: () => parts({ parts: N.riverStone(), tint: 'wetStone' }),
+  pebbles: () => parts({ parts: N.pebbles(), tint: 'wetStone' }),
   mushrooms: () => parts({ parts: N.mushrooms(), tint: 'shroom' }),
   tuft: () => parts({ parts: N.tuft() }),
   turfTuft: () => parts({ parts: N.turfTuft() }),

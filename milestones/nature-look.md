@@ -36,7 +36,7 @@ Owner: "Also make paths that form in between the houses and farms and such", "Al
 - **For M10:** paths live beside the state; the save file has to carry `packPaths` and give it to `unpackPaths`.
 - **Not measured:** fps on a MacBook. PC check: first person over cobbles on Medium at 4x slowdown.
 
-## Stage 4: mountains that look better (built, waiting for his okay on the pictures)
+## Stage 4: mountains that look better (he said "Keep it, fix that", fixed)
 Owner: "I like the new mountain height, just make them look better."
 - **Shape** (`src/sim/ridges.ts`, new): water carves the stage 2 shape. Streams join into a tree, slopes fall as the catchment grows, 14 rounds, then the result is scaled back to the old height. Gives ribs, gullies and a broken skyline, on the valley's mountains and the range alike. Peaks within 5 m of stage 2, median slope 39 to 40° (was 37 to 38°).
 - **Only height changed:** flags, regions, rivers, fords, creeks and every tile off the mountains are the same as before (seeds 1, 3, 4, 6), and `headless-raid 4 12` gives the same outcomes. Land code keeps to exact arithmetic (no sqrt).
@@ -44,5 +44,15 @@ Owner: "I like the new mountain height, just make them look better."
 - **Scree, snow, rock** follow `mountainShape` (-1 gully to +1 rib) by one rule inside and outside the valley: bare ribs, scree in gullies, snow on the tops and down the gullies. The land outside takes the floor's colours along the edge (`matchEdge`), so no line shows.
 - **Pines** stand in clumps on the shoulders, smaller and fewer towards the treeline (cap 1,400, was 800).
 - **Cost:** the land outside is 104,736 triangles (was 181,376). Carving adds 0.05 to 0.3 s to making the land and about 0.2 s for the range; painting got about 0.6 s faster. **Not measured:** fps on a MacBook. PC check: the rock shader at the mountain's foot on Medium at 4x slowdown.
+- **The fix:** the ridge behind the near mountain had evenly spaced, tooth-like peaks. `carvedLift` now gives the rock uneven hardness (`hard` in `Carve`), fills some saddles and varies the summits, so some peaks run together into long shoulders. Checked on seeds 1 to 4.
 
-## Stage 5: water
+## Stage 5: water (built, waiting for his okay on the pictures)
+Owner: "Also work on water."
+- **Shores** (`src/sim/shores.ts`, new, render-only): each river and creek is one smooth course with a width, a surface and a bend at every step; the land, the water, the ground's paint and the bank pieces all read the distance to that line, so nothing follows the 2 m tiles any more. Creeks never run uphill. **The sim's water, ford and creek tiles did not change**, and `headless-raid 4 12` gives the same outcomes.
+- **Where drawn and real shores differ:** at most about 6 dry tiles a map lie over 1 m inside the drawn water, and under 3% of water tiles are drawn dry (`test/shores.test.ts`).
+- **Water** (`water.ts`): a ribbon along each course. Ripples run down the current in three sizes, clear over the shallows and dark where it is deep, foam only at fords and steep drops, ice creeping out from the banks in winter.
+- **Fords** are a pale gravel shelf under thin water with broken white across it, so the crossing shows from above.
+- **Banks** (`banks.ts`, new): bars of sand and stones on inner bends, bare earth on the outside, grass to the water between; reeds, sedge, river stones and pebbles.
+- **Ends:** springs start narrow and tumble down the mountain; rivers meet without a dry gap; past the valley's edge the river runs on through a winding gorge (`riverPast`, `gorgeCut` in `land.ts`) that closes behind the crest, so `rim-check` still passes.
+- **Trees:** none stand in the water; 13 to 48 a map are drawn up to 2.5 m to the side (their tile in the sim is the same).
+- **Cost:** 2 to 5 more draw calls; about 0.13 M more triangles on High (3 to 4%), 0.01 M on Low. **Not measured:** fps on a MacBook. PC check: first person at a ford on Medium at 4x slowdown.

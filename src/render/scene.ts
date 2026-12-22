@@ -321,7 +321,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyUniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
       skyUniforms.glow.value.copy(day > 0.02 ? tmp.copy(sun.color).multiplyScalar(0.6 * day) : tmp.setRGB(0.05, 0.06, 0.1));
       (scene.background as THREE.Color).copy(hor);
-      water.update(now, hor, day, skyUniforms.sunDir.value);
+      water.update(now, hor, day, skyUniforms.sunDir.value, season === 'winter' ? 1 : 0);
       (scene.fog as THREE.FogExp2).color.copy(hor);
       if (season !== lastSeason) {
         lastSeason = season;

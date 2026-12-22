@@ -375,6 +375,62 @@ export function blossoms(heads: readonly (readonly [number, number, number, numb
   return out.part(0xffffff, heads.map(([x, z, h, s]) => blob(x, h - s / 2, z, s, s * 0.7, s, 0xffffff, 0)));
 }
 
+/** A cattail's head under the season's tint: brown on green reeds and on straw. */
+const HEAD = 0xb87254;
+
+/** Reeds: stiff blades from one root, with a few cattails standing over them. Near-white for the season's tint. Drawn both sides. */
+export function reedBed(n: number, h: number, spread: number, heads: number, seed: number): Part {
+  const r = rng(seed);
+  const out = new Soup();
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + r() * 0.6;
+    const d = spread * Math.sqrt((i + 0.3) / n);
+    const k = 0.6 + r() * 0.4;
+    const tone = 0.88 + r() * 0.2;
+    blade(out, Math.cos(a) * d, Math.sin(a) * d, a + (r() - 0.5), h * k, 0.075, h * (0.08 + r() * 0.2), 2, (t) => shade(LEAF, (0.66 + 0.42 * t) * tone));
+  }
+  for (let i = 0; i < heads; i++) {
+    const a = i * 2.1 + 0.9;
+    const x = Math.cos(a) * spread * 0.5, z = Math.sin(a) * spread * 0.5;
+    const top = h * (0.92 + r() * 0.2);
+    const tx = x + Math.cos(a) * 0.06, tz = z + Math.sin(a) * 0.06;
+    // The stem, crossed so it shows from every side.
+    out.tri([x - 0.022, -0.03, z], [x + 0.022, -0.03, z], [tx, top + 0.05, tz], shade(LEAF, 0.9));
+    out.tri([x, -0.03, z - 0.022], [x, -0.03, z + 0.022], [tx, top + 0.05, tz], shade(LEAF, 0.9));
+    // The brown head: three-sided, on the stem's top.
+    const at = (j: number, y: number, w: number): V3 => [tx + Math.cos(j * 2.094) * w, y, tz + Math.sin(j * 2.094) * w];
+    for (let j = 0; j < 3; j++) {
+      out.tri(at(j, top - 0.2, 0.034), at(j, top, 0.03), at(j + 1, top - 0.2, 0.034), HEAD);
+      out.tri(at(j, top, 0.03), at(j + 1, top, 0.03), at(j + 1, top - 0.2, 0.034), HEAD);
+      out.tri(at(j, top, 0.03), [tx, top + 0.11, tz], at(j + 1, top, 0.03), HEAD);
+    }
+  }
+  return out.part(LEAF, [cone(0, 0, 0, spread + 0.06, h * 0.9, shade(LEAF, 0.85), 5)]);
+}
+
+/** Flat pebbles sunk in the ground: [x, z, radius, height, grey]. */
+export function pebbleBed(at: readonly (readonly [number, number, number, number, number])[], seed: number): Part {
+  const r = rng(seed);
+  const out = new Soup();
+  for (const [x, z, w, h, g] of at) {
+    const n = 5;
+    const turn = r() * 6;
+    const long = 0.7 + r() * 0.3;
+    const ring = (i: number, k: number, y: number): V3 => {
+      const a = turn + (i / n) * Math.PI * 2;
+      return [x + Math.cos(a) * w * k, y, z + Math.sin(a) * w * k * long];
+    };
+    const c = shade(LEAF, g);
+    for (let i = 0; i < n; i++) {
+      out.tri(ring(i, 1, -0.05), ring(i, 0.72, h), ring(i + 1, 1, -0.05), shade(c, 0.84));
+      out.tri(ring(i, 0.72, h), ring(i + 1, 0.72, h), ring(i + 1, 1, -0.05), shade(c, 0.84));
+      if (i > 1) out.tri(ring(0, 0.72, h), ring(i, 0.72, h), ring(i - 1, 0.72, h), c);
+      if (i === n - 1) out.tri(ring(0, 0.72, h), ring(2, 0.72, h), ring(1, 0.72, h), c);
+    }
+  }
+  return out.part(LEAF, at.map(([x, z, w, h, g]) => blob(x, h / 2, z, w * 2, h * 1.6, w * 2, shade(LEAF, g), 0)));
+}
+
 /** Fern fronds: arching blades with a toothed edge, folded along the middle. Drawn both sides. */
 export function fronds(n: number, len: number, seed: number): Part {
   const r = rng(seed);

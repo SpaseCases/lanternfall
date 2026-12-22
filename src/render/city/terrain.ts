@@ -11,9 +11,10 @@
 import * as THREE from 'three';
 import { turf } from './turf.ts';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
-import { currentValley, edgeDistance, mountainShape, RING_CELL, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
+import { currentValley, edgeDistance, mountainShape, RING_CELL, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, riverPast, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
+import { EXIT_RUN } from '../../sim/shores.ts';
 
-export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, mountainShape, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
+export { edgeDistance, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, mountainShape, riverPast, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm };
 
 const SPAN = GRID * TILE;
 
@@ -37,6 +38,10 @@ const ROCK: Record<Season, number> = { spring: 0x7a7870, summer: 0x807c72, autum
 
 /** Loose stone on the mountains' lower slopes (shared with ground.ts). */
 export const SCREE: Record<Season, number> = { spring: 0x8c8676, summer: 0x918a77, autumn: 0x8a8170, winter: 0xb4b7b6 };
+
+/** Nature look, stage 5: a stream's bed, and the bare earth at its shore (shared with ground.ts). */
+export const BED_C = 0x4b4a36;
+export const MUD_C: Record<Season, number> = { spring: 0x5f5540, summer: 0x6a5d44, autumn: 0x5c4f3a, winter: 0x8a8580 };
 
 /** Nature look: how bare a mountainside is at height h (m) and slope (rise over run), 0 pasture and woods .. 1 rock: a ragged treeline, lower where it is steep. One rule for the valley's mountains and the range round it. */
 export function mountainBare(x: number, z: number, h: number, sl: number): number {
@@ -97,6 +102,13 @@ export function terrainColour(x: number, z: number, h: number, slope: number, se
     c += (rock[i]! * (1 + rib * 0.2) - c) * wRock;
     c += (SNOW[i]! - c) * wSnow;
     out[i] = c * k;
+  }
+  // Stage 5: the river that runs on through its gorge.
+  const shore = d > 0 && d < EXIT_RUN ? riverPast(x, z) : 99;
+  if (shore < 2) {
+    const bed = hex(shore < -1.5 ? BED_C : MUD_C[season]);
+    const w = 1 - smooth(0.2, 2, shore);
+    for (let i = 0; i < 3; i++) out[i] = out[i]! + (bed[i]! - out[i]!) * w;
   }
   return (1 - wRock) * (1 - wScree) * (1 - wSnow) * (1 - wForest * 0.4) * (season === 'winter' ? 0.45 : 1);
 }

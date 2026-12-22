@@ -19,10 +19,10 @@ import type { PathView } from './pathView.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
 import { roadMask } from '../../sim/roads.ts';
-import { CORE, CREEK, FORD, WATER } from '../../sim/landgen.ts';
+import { CORE } from '../../sim/landgen.ts';
 import { valleyFor } from '../../sim/valley.ts';
 import { currentValley } from '../../sim/land.ts';
-import { edgeDistance, forestDensity, landSurface, meadowDry, mountainBare, mountainScree, mountainShape, rockiness, SCREE, SEASON_DRY, SEASON_GRASS, SNOW_LINE, snowShift, terrainHeight, valueNoise } from './terrain.ts';
+import { BED_C, edgeDistance, forestDensity, landSurface, meadowDry, mountainBare, mountainScree, mountainShape, MUD_C, rockiness, SCREE, SEASON_DRY, SEASON_GRASS, SNOW_LINE, snowShift, terrainHeight, valueNoise } from './terrain.ts';
 
 const TEX = 4;
 const N = GRID * TEX;
@@ -63,8 +63,6 @@ const ROCKS = 210;
 /** 6d: the land's ground (sRGB): mountain rock by season, the river bed under the water, wet mud and dry sand on the banks, ford gravel. */
 const ROCK_C: Record<Season, number> = { spring: 0x7a7870, summer: 0x807c72, autumn: 0x79746b, winter: 0x8f9192 };
 const SNOW_C = 0xeef2f5;
-const BED_C = 0x4b4a36;
-const MUD_C: Record<Season, number> = { spring: 0x5f5540, summer: 0x6a5d44, autumn: 0x5c4f3a, winter: 0x8a8580 };
 const SAND_C: Record<Season, number> = { spring: 0x9a8f72, summer: 0xa39676, autumn: 0x948669, winter: 0xb2ada4 };
 const GRAVEL_C = 0x9d927c;
 
@@ -130,9 +128,15 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   const surf = landSurface();
   const texH = new Float32Array(land0 ? N * N : 0);
   const tileSlope = new Float32Array(land0 ? GRID * GRID : 0);
-  /** Tiles to the nearest water tile (0 on water), capped at 6; and that water's surface (m). */
-  const wetD = new Uint8Array(land0 ? GRID * GRID : 0);
-  const wetLevel = new Float32Array(land0 ? GRID * GRID : 0);
+  /** A corner field of the water's shores (`shores.ts`) at x, z. */
+  const shoreAt = (f: Float32Array, x: number, z: number): number => {
+    const gx = Math.min(GRID - 1e-4, Math.max(0, x / TILE));
+    const gz = Math.min(GRID - 1e-4, Math.max(0, z / TILE));
+    const cx = Math.floor(gx), cz = Math.floor(gz);
+    const k = cz * (GRID + 1) + cx;
+    const u = gx - cx, v = gz - cz;
+    return (f[k]! * (1 - u) + f[k + 1]! * u) * (1 - v) + (f[k + GRID + 1]! * (1 - u) + f[k + GRID + 2]! * u) * v;
+  };
   if (land0 && surf) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) texH[y * N + x] = terrainHeight(((x + 0.5) / TEX) * TILE, ((y + 0.5) / TEX) * TILE);
     const W = GRID + 1;
@@ -142,23 +146,6 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
         const a = surf.corner[k]!, b = surf.corner[k + 1]!, c = surf.corner[k + W]!, d = surf.corner[k + W + 1]!;
         tileSlope[ty * GRID + tx] = Math.hypot((b + d - a - c) / (2 * TILE), (c + d - a - b) / (2 * TILE));
       }
-    }
-    wetD.fill(6);
-    let ring: number[] = [];
-    for (let t = 0; t < GRID * GRID; t++) if (land0.flags[t]! & (WATER | CREEK)) { wetD[t] = 0; wetLevel[t] = surf.water[t]!; ring.push(t); }
-    for (let dist = 1; dist < 6; dist++) {
-      const next: number[] = [];
-      for (const t of ring) {
-        const x = t % GRID, y = (t - x) / GRID;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= GRID || ny >= GRID || wetD[ny * GRID + nx]! <= dist) continue;
-          wetD[ny * GRID + nx] = dist;
-          wetLevel[ny * GRID + nx] = wetLevel[t]!;
-          next.push(ny * GRID + nx);
-        }
-      }
-      ring = next;
     }
   }
 
@@ -404,47 +391,54 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
           const mtn = land.mountain[lt]!;
           const wx = ((x + 0.5) / TEX) * TILE;
           const wz = ((y + 0.5) / TEX) * TILE;
-          // 6d fix: the bed by height under the water beside it (the shore is a curve now, not the tiles' edge); fords stay gravel.
-          const under = wetD[lt]! < 6 ? wetLevel[lt]! - h : -1;
-          // Ford gravel from the ford tiles read between tile centres, so a ford is a rounded bar, not a square.
-          const gx = (x + 0.5) / TEX - 0.5;
-          const gy = (y + 0.5) / TEX - 0.5;
-          const ix = Math.max(0, Math.min(GRID - 2, Math.floor(gx)));
-          const iy = Math.max(0, Math.min(GRID - 2, Math.floor(gy)));
-          const ux = Math.min(1, Math.max(0, gx - ix));
-          const uy = Math.min(1, Math.max(0, gy - iy));
-          const fd = (tx: number, ty: number): number => (land.flags[ty * GRID + tx]! & FORD ? 1 : 0);
-          const fordW = (fd(ix, iy) * (1 - ux) + fd(ix + 1, iy) * ux) * (1 - uy) + (fd(ix, iy + 1) * (1 - ux) + fd(ix + 1, iy + 1) * ux) * uy;
-          const gravel = fordW > 0 ? smoothB(0.3, 0.6, fordW + (valueNoise(wx / 2, wz / 2, 67) - 0.5) * 0.3) : 0;
-          if (under > 0.04 || gravel > 0.5) {
-            const kk = 0.8 + grit[i]! * 0.2;
-            r = (((BED_C >> 16) & 255) + ((((GRAVEL_C >> 16) & 255) - ((BED_C >> 16) & 255)) * gravel)) * kk;
-            gch = (((BED_C >> 8) & 255) + ((((GRAVEL_C >> 8) & 255) - ((BED_C >> 8) & 255)) * gravel)) * kk;
-            b = ((BED_C & 255) + (((GRAVEL_C & 255) - (BED_C & 255)) * gravel)) * kk;
+          // Nature look, stage 5: beds and banks by the distance to the drawn shore (`shores.ts`), so
+          // they follow its curve. The bed: gravel in the shallows and on fords, silt where it is deep.
+          // The bank: a bar of sand and stones on the inside of a bend, bare earth where the stream
+          // cuts, and grass down to the water in between.
+          const sd = surf ? shoreAt(surf.shores.dist, wx, wz) : 99;
+          const inWater = sd < 0;
+          if (inWater) {
+            const fd = shoreAt(surf!.shores.ford, wx, wz);
+            const peb = valueNoise(wx / 0.7, wz / 0.7, 61) * 0.6 + grit[i]! * 6.67 * 0.4 - 2.27;
+            const silt = smoothB(0.4, 2.6, -sd + (valueNoise(wx / 2.4, wz / 2.4, 67) - 0.5) * 1.4) * (1 - fd * 0.85);
+            const kk = 0.78 + peb * 0.4;
+            const mc = GRAVEL_C;
+            r = (((mc >> 16) & 255) * 0.82 + (((BED_C >> 16) & 255) - ((mc >> 16) & 255) * 0.82) * silt) * kk;
+            gch = (((mc >> 8) & 255) * 0.82 + (((BED_C >> 8) & 255) - ((mc >> 8) & 255) * 0.82) * silt) * kk;
+            b = ((mc & 255) * 0.82 + ((BED_C & 255) - (mc & 255) * 0.82) * silt) * kk;
             grassy = 0;
           } else {
-            const wd = wetD[lt]!;
-            if (wd < 6 && pv === 0) {
-              // Banks by height over the water beside them (so the bands follow the shoreline, not
-              // the tiles): wet mud just over the surface, drying to sand, then grass.
-              const over = h - wetLevel[lt]! + (valueNoise(wx / 3, wz / 3, 61) - 0.5) * 0.3;
-              const kk = 0.85 + (grit[i]! - 0.85) * 1.6;
-              // 6d fix: faded out by the distance to the water read between tile centres (a hard
-              // cut at 6 tiles stepped along the grid where the ground beside a river lies low).
-              const wdAt = (tx: number, ty: number): number => wetD[ty * GRID + tx]!;
-              const wdS = (wdAt(ix, iy) * (1 - ux) + wdAt(ix + 1, iy) * ux) * (1 - uy) + (wdAt(ix, iy + 1) * (1 - ux) + wdAt(ix + 1, iy + 1) * ux) * uy;
-              const near = 1 - smoothB(2, 4.5, wdS + (valueNoise(wx / 4, wz / 4, 69) - 0.5) * 1.2);
-              const mud = (1 - smoothB(0.18, 0.42, over)) * near;
-              const sand = (1 - smoothB(0.42, 0.8, over)) * (1 - mud) * near;
-              const mc = MUD_C[season];
+            if (sd < 9 && pv === 0) {
+              const bend = shoreAt(surf!.shores.bend, wx, wz);
+              const fd = shoreAt(surf!.shores.ford, wx, wz);
+              const own = surf!.shores.owner[Math.round(wz / TILE) * (GRID + 1) + Math.round(wx / TILE)]!;
+              const creek = own >= 0 && !surf!.shores.streams[own]!.river;
+              const patch = smoothB(0.5, 0.75, valueNoise(wx / 13, wz / 13, 69));
+              const torn = (valueNoise(wx / 1.7, wz / 1.7, 71) - 0.5) * 1.5;
+              const peb = valueNoise(wx / 0.7, wz / 0.7, 61) * 0.6 + grit[i]! * 6.67 * 0.4 - 2.27;
+              // How wide the bar is here (m); under about half a metre only the wet lip shows.
+              const wide = -0.9 + (creek ? 2 : 4.4) * Math.max(0, bend - 0.1) * (0.5 + patch) + (creek ? 0.9 : 1.6) * patch + 2.6 * fd;
+              const bar = 1 - smoothB(wide - 0.5, wide + 0.9, sd + torn);
+              const sandy = smoothB(0.35, 0.65, valueNoise(wx / 6, wz / 6, 73));
+              const kk = 0.78 + peb * 0.42;
               const sc2 = SAND_C[season];
-              r += (((sc2 >> 16) & 255) * kk - r) * sand * 0.7;
-              gch += (((sc2 >> 8) & 255) * kk - gch) * sand * 0.7;
-              b += ((sc2 & 255) * kk - b) * sand * 0.7;
+              const gc = season === 'winter' ? 0xa9a59e : GRAVEL_C;
+              r += ((((gc >> 16) & 255) + (((sc2 >> 16) & 255) - ((gc >> 16) & 255)) * sandy) * kk - r) * bar * 0.92;
+              gch += ((((gc >> 8) & 255) + (((sc2 >> 8) & 255) - ((gc >> 8) & 255)) * sandy) * kk - gch) * bar * 0.92;
+              b += (((gc & 255) + ((sc2 & 255) - (gc & 255)) * sandy) * kk - b) * bar * 0.92;
+              // Bare earth where the stream cuts its bank, and a dark, wet lip all along.
+              const mc = MUD_C[season];
+              const mud = Math.max((1 - smoothB(0.3, 1.5, sd + torn * 0.5)) * smoothB(0.1, 0.45, -bend), (1 - smoothB(0.0, 0.5, sd + torn * 0.45)) * (0.15 + 0.5 * smoothB(0.35, 0.65, valueNoise(wx / 5, wz / 5, 77)))) * (1 - bar * 0.6);
               r += (((mc >> 16) & 255) * kk - r) * mud;
               gch += (((mc >> 8) & 255) * kk - gch) * mud;
               b += ((mc & 255) * kk - b) * mud;
-              grassy *= (1 - mud) * (1 - sand * 0.7);
+              const damp = 1 - 0.3 * (1 - smoothB(0.1, 0.7, sd + torn * 0.15));
+              // Greener for a few metres back from the water.
+              const lush = (1 - smoothB(2, 8, sd + torn)) * (season === 'winter' ? 0 : 0.16) * (1 - bar) * (1 - mud);
+              r *= damp * (1 - lush);
+              gch *= damp;
+              b *= damp * (1 - lush * 0.6);
+              grassy *= (1 - mud) * (1 - bar);
             }
             const n1 = valueNoise(wx / 5, wz / 5, 63);
             // Nature look: bare rock above a ragged treeline and on the steepest faces; below it the
@@ -565,7 +559,9 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       const tx = Math.floor(x / TILE);
       const tz = Math.floor(z / TILE);
       if (paintSolid[tz * GRID + tx] || paintRoad[tz * GRID + tx]) continue;
-      if (land && (land.flags[tz * GRID + tx]! & (WATER | CORE | CREEK) || wetD[tz * GRID + tx]! < 2 || tileSlope[tz * GRID + tx]! > 0.7)) continue;
+      if (land && (land.flags[tz * GRID + tx]! & CORE || tileSlope[tz * GRID + tx]! > 0.7)) continue;
+      // Down to the water's edge, thinly at the lip.
+      if (surf && shoreAt(surf.shores.dist, x, z) < 0.2 + hash2(i, 42) * 0.9) continue;
       if (wear[Math.floor((z / TILE) * TEX) * N + Math.floor((x / TILE) * TEX)]! > 0.15) continue;
       // Trodden down one by one as a path wears in, and back one by one.
       if (paths.at(x, z) > 0.1 + hash2(i, 41) * 0.25) continue;

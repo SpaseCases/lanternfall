@@ -3,7 +3,7 @@
 // tints them by season; trunks keep their own colours. All parts-as-data (src/render/props.ts).
 
 import type { Part } from '../props.ts';
-import { barkMarks, blossoms, clump, fronds, grassBlades, LEAF, limb, needles, skirt, skirtSnow, sprays, type Clump, type Shade, type Tier } from './foliage.ts';
+import { barkMarks, blossoms, clump, fronds, grassBlades, LEAF, limb, needles, pebbleBed, reedBed, skirt, skirtSnow, sprays, type Clump, type Shade, type Tier } from './foliage.ts';
 import { blob, box, C, cone, cyl, log, rng, shade } from './kit.ts';
 
 // Nature look (Dec 2026; owner: "make the trees more detailed", "not clipping is a primary
@@ -134,6 +134,26 @@ export function flower(): Part[] {
 /** Round 3: a fern (bracken) for the woods' edges: nine toothed fronds arching out and down. */
 export function fern(): Part[] {
   return [fronds(9, 0.95, 37)];
+}
+
+/** Nature look, stage 5: reeds with cattails, about 1.4 m; they stand in the water's edge (`banks.ts`). */
+export function reeds(): Part[] {
+  return [reedBed(13, 1.4, 0.32, 3, 51)];
+}
+
+/** Sedge: a low tuft of arching blades along the water. */
+export function sedge(): Part[] {
+  return [grassBlades(11, 0.62, 0.14, 2, 53)];
+}
+
+/** A river stone, worn round; near-white for its tint, darker towards its foot where it stays wet. */
+export function riverStone(): Part[] {
+  return [clump({ x: 0, y: 0.1, z: 0, w: 1.1, h: 0.72 }, { lo: -0.1, hi: 0.4, dark: 0.55, light: 1 }, 57, 0.1)];
+}
+
+/** A handful of flat pebbles. */
+export function pebbles(): Part[] {
+  return [pebbleBed([[0, 0, 0.13, 0.05, 1], [0.31, 0.1, 0.09, 0.04, 0.82], [-0.24, 0.2, 0.1, 0.045, 0.92], [0.08, -0.33, 0.11, 0.04, 0.88], [-0.34, -0.16, 0.08, 0.035, 1.04], [0.42, -0.22, 0.07, 0.03, 0.95]], 59)];
 }
 
 /** A low bush (M3c, forest edges and meadows): four jagged leafy lumps, near-white for the season tint. */
