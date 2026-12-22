@@ -6,6 +6,8 @@
 
 import { ARROW_STOP_HEIGHT, BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type EngineKind, type Resource } from './config.ts';
 import { isNight } from './clock.ts';
+import { setAlight } from './fire.ts';
+import { seatLevel } from './seat.ts';
 import { buildingById, nextAt, tileField } from './field.ts';
 import { buildingAt, buildingCentre, findBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
@@ -64,9 +66,38 @@ export function setEngine(s: SimState, kind: EngineKind | null, x: number, y: nu
   const dx = c.x - (GRID * TILE) / 2;
   const dz = c.z - (GRID * TILE) / 2;
   const d = Math.sqrt(dx * dx + dz * dz) || 1;
-  b.engine = { kind, ax: dx / d, az: dz / d, slope: 0, loaded: false, load: 0, release: 0, shot: -1, target: -1, tx: 0, tz: 0, vx: 0, vz: 0, lx: 0, lz: 0 };
+  b.engine = { kind, ax: dx / d, az: dz / d, slope: 0, loaded: false, load: 0, release: 0, shot: -1, target: -1, tx: 0, tz: 0, vx: 0, vz: 0, lx: 0, lz: 0, lit: false };
   b.staff = ENGINE.crew;
   return b;
+}
+
+/** What one shot takes from the stores: 7r, burning ones a wood more. */
+function ammoOf(e: Engine): Partial<Record<Resource, number>> {
+  const plain: Partial<Record<Resource, number>> = ENGINE[e.kind].ammo;
+  return e.lit ? { ...plain, wood: (plain.wood ?? 0) + ENGINE.fire.ammo.wood } : plain;
+}
+
+/** 7r: why the engine on (x, y) can't have burning shots, or null. */
+export function engineFireProblem(s: SimState, x: number, y: number): 'none' | 'locked' | 'goods' | null {
+  if (!buildingAt(s, x, y)?.engine) return 'none';
+  if (s.territory && seatLevel(s) < 3) return 'locked';
+  return (Object.entries(ENGINE.fire.cost) as [Resource, number][]).some(([r, n]) => s[r] < n) ? 'goods' : null;
+}
+
+/** 7r: the 'engineFire' command: burning bolts or pitch for one engine, paid once; off gives nothing back. */
+export function setEngineFire(s: SimState, x: number, y: number, on: boolean): boolean {
+  const e = buildingAt(s, x, y)?.engine;
+  if (!e || e.lit === on) return false;
+  if (on) {
+    const why = engineFireProblem(s, x, y);
+    if (why) {
+      emit(s, 'denied', why === 'locked' ? 'Burning shots need a keep.' : 'Burning shots cost 20 wood, 5 iron and 10 gold.');
+      return false;
+    }
+    takeRecipe(s, ENGINE.fire.cost);
+  }
+  e.lit = on;
+  return true;
 }
 
 /** Half an engine's cost back (its tower pulled down, or the engine alone). */
@@ -222,7 +253,7 @@ export function stepEngines(s: SimState): void {
     if (!e.loaded && e.release === 0) {
       if (e.load > 0) {
         if (--e.load === 0) e.loaded = true;
-      } else if (takeRecipe(s, def.ammo)) {
+      } else if (takeRecipe(s, ammoOf(e))) {
         e.load = def.reloadTicks;
         b.note = '';
       } else if (!b.note) {
@@ -270,7 +301,7 @@ export function stepEngines(s: SimState): void {
 /** The shot leaves the engine for the place it was aimed at. */
 function loose(s: SimState, from: number, e: Engine, x: number, y: number, z: number): void {
   const at = (px: number, py: number, pz: number, vx: number, vy: number, vz: number, ttl: number): void => {
-    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [] });
+    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [], lit: e.lit });
   };
   if (e.kind === 'ballista') {
     const { speed, muzzle } = ENGINE.ballista;
@@ -319,7 +350,7 @@ function flyBolt(s: SimState, b: Shot): boolean {
   }
   for (const m of met) {
     if (m.k > end) break;
-    m.u.hp -= m.u.kind === 'ram' ? def.ramDamage : def.damage;
+    m.u.hp -= m.u.kind === 'ram' ? def.ramDamage * (b.lit ? ENGINE.fire.ram : 1) : def.damage;
     b.hit.push(m.u.id);
     if (m.u.kind === 'ram') return false;
   }
@@ -343,6 +374,12 @@ function flyStone(s: SimState, b: Shot): boolean {
   for (const u of s.units) {
     if (!foe(u) || (u.x - b.x) ** 2 + (u.z - b.z) ** 2 > def.radius ** 2) continue;
     u.hp -= u.kind === 'ram' ? def.ramDamage : def.damage;
+  }
+  // 7r: pitch burns on where it lands, and sets what's there alight.
+  if (b.lit) {
+    s.pools.push({ x: b.x, z: b.z, until: s.tick + ENGINE.fire.pool * TICK_HZ });
+    s.fireRev++;
+    setAlight(s, b.x, b.z, ENGINE.fire.heat);
   }
   s.bursts = [...s.bursts.filter((o) => s.tick - o.tick < TICK_HZ), { x: b.x, z: b.z, tick: s.tick }];
   return false;

@@ -45,3 +45,27 @@ Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding do
 5. **How big is a small wildfire?** Recommended: about 10 to 40 trees, then it burns out by itself in about half a day. Villagers only fight it when it nears a building.
 
 If the session gets long, split it: A buildings, B wildfires.
+
+## Answers (owner, 2026-12-22: the recommended one each time)
+1. **Accidents: yes, rarely.** A hearth in winter or a smithy, about one a year in a big town, none in the first year.
+2. **Water** (not asked, the default kept): the nearest creek or river, or the main building's barrels. Wells in 9c.
+3. **You can use fire too:** burning bolts and pitch for the tower engines, once the main building is a keep.
+4. **Wood burns slowly in walls,** log walls and wooden towers; stone never.
+5. **A wildfire is 10 to 40 trees,** about half a day; villagers only fight it near a building.
+
+## Design as built
+- `src/sim/fire.ts`. `setAlight(s, x, z, heat)` is the one way in (metres; heat 0 to 1): a building there, else trees or grass.
+- A building's `fire` (0 to 1) grows by how well it burns, less a little that dies by itself, so stone goes out alone. It eats hp; at 0 the building goes and leaves a **burnt shell, which is a `Ruin` with `burnt`** (any kind), so homes, jobs, paths and the hut's rebuild need no special case. A shell costs half the price to put up again.
+- The main building never burns down: its fire stops at a quarter of its hp (only raiders end a game).
+- Bucket lines (`s.lines`): a path from the water to the fire, the men spread along it, each walking his own stretch and handing over where two meet. Fewer men or a longer way: fewer buckets.
+- Wildfires (`s.wild`) go tile to tile through trees and the litter beside them; burnt ground is `s.ash`. No wildfire starts by itself: a burning building beside woods, burning pitch, the dev command, and lightning in 9h.
+
+## Where things are
+- `sim/fire.ts`: everything above. `sim/config.ts`: `FIRE`, `ENGINE.fire`. `sim/repairs.ts`: `addRuin`, `ruinPrice`, `rebuild`, `needsRepair`. `sim/economy.ts`: `slots`, `villagerBrain` (`bucket`), `pickTree`. `sim/engines.ts`: `setEngineFire`, `loose`, `flyStone`, `flyBolt`. `sim/lights.ts`: `lightSources`, `lightKey`.
+- Drawing (part B): `render/townView.ts` (`CHARRED`, `ruinOf`, `layoutRuins`), `render/city/buildingFx.ts`, `render/nightLights.ts`, `render/villagerLife.ts`, `ui/repairWords.ts`, `ui/buildingPanel.ts`.
+
+## Part A, the rules: done (2026-12-22, PC, branch `m7r-fire`)
+- `test/fire.test.ts` (17 tests), the full `npm test` and typecheck pass. Save version 20.
+- `fire-check 20` (80 fires in bot towns of 34 to 61 buildings, 80 wildfires): fought, 0.5 buildings lost on average, 66% lost none, worst 8% of the town. Nobody fighting: 16 on average, worst 71%. Wildfires: 13.7 trees on average, never over 40, 19% die under 5; 8 set a building alight, 12 buildings lost in all.
+- `year-runner`, seeds 1 to 4, 5 years: 4/4 lost nobody and reached a keep (run before the last bucket numbers).
+- **Tuned:** fire grows faster the bigger it is (`ember`), or four men and a house stood level for minutes. Three quarters of a village may turn out.

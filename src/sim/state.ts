@@ -57,6 +57,11 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     bolts: [],
     shots: [],
     bursts: [],
+    wild: [],
+    ash: [],
+    lines: [],
+    pools: [],
+    fireRev: 0,
     general: freshGeneral(),
     raids: [],
     squads: [],
@@ -65,7 +70,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);
@@ -107,7 +112,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false,
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0,
   };
 
 

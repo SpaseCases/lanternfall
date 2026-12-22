@@ -7,6 +7,7 @@
 // put up lamp posts by houses and roads by themselves (`planLamps`), inside your land only.
 
 import { ruinTiles } from './repairs.ts';
+import { fireLights } from './fire.ts';
 import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, TILE } from './config.ts';
 import { isNight, seasonOf, tickAt } from './clock.ts';
 import { build, buildProblem } from './build.ts';
@@ -90,6 +91,7 @@ export function lightSources(s: SimState): LightSource[] {
     const half = BUILDINGS[b.kind].size / 2;
     out.push({ x: b.x + half, y: b.y + half, r, paid });
   }
+  for (const l of fireLights(s)) out.push({ ...l, paid: false }); // 7r
   return out;
 }
 
@@ -116,7 +118,7 @@ const cache = new WeakMap<SimState, { key: string; mask: Uint8Array }>();
 function lightKey(s: SimState): string {
   let finished = 0;
   for (const b of s.buildings) if (b.work === 0) finished += b.id;
-  return `${s.gridRev}:${s.lightRev}:${s.lightsOut ? 1 : 0}:${finished}`;
+  return `${s.gridRev}:${s.fireRev}:${s.lightRev}:${s.lightsOut ? 1 : 0}:${finished}`;
 }
 
 /** Lit tiles (1) round tonight's lights, GRID×GRID row-major; cached until a light changes. */

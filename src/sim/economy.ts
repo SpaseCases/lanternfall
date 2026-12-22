@@ -18,6 +18,7 @@ import {
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { roomFor } from './engines.ts';
+import { bucketBrain, wildTiles } from './fire.ts';
 import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
@@ -218,7 +219,7 @@ function slots(s: SimState, b: Building): number {
   const def = BUILDINGS[b.kind];
   const room = roomFor(b);
   if (room === 0) return 0;
-  if (b.work > 0) return 0;
+  if (b.work > 0 || b.fire > 0) return 0; // 7r: nobody works in a burning building
   if (b.kind === 'quarry' && digTiles(s, 'stone', b.x, b.y, def.size).length === 0) return 0;
   if (b.kind === 'mine' && digTiles(s, 'ore', b.x, b.y, def.size).length === 0) return 0;
   return Math.min(b.staff, room);
@@ -255,6 +256,7 @@ const jobOf = (s: SimState, u: Unit): Building | null => (u.job >= 0 ? findBuild
 export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput {
   const keep = keepOf(s);
   if (!keep) return IDLE;
+  if (u.task === 'bucket') return bucketBrain(s, u) ?? idle(u); // 7r: also in a raid, out of the raiders' way
   if (raidOn && u.task !== 'sheltered') {
     if (u.task !== 'shelter') {
       u.node = -1;
@@ -492,6 +494,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
 function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): number {
   const taken = new Set<number>();
   for (const o of s.units) if (o.kind === 'villager' && o !== u && o.node >= 0) taken.add(o.node);
+  const hot = s.wild.length ? wildTiles(s) : null;
   let best = -1;
   let bestD = Infinity;
   for (let ty = Math.floor(cy - R); ty <= Math.ceil(cy + R); ty++) {
@@ -501,7 +504,7 @@ function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): numb
       const dy = ty + 0.5 - cy;
       if (dx * dx + dy * dy > R * R) continue;
       const t = tileIndex(tx, ty);
-      if (s.grid[t]) continue;
+      if (s.grid[t] || (hot && hot.has(t))) continue;
       for (const k of treesOn(s, t)) {
         const n = s.nodes[k]!;
         if (n.left <= 0 || taken.has(k)) continue;

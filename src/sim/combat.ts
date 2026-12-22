@@ -8,7 +8,7 @@ import { addRuin } from './repairs.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
 
-const NAMES: Record<Building['kind'], string> = {
+export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',

@@ -10,7 +10,7 @@
 // Repairs are paid from the stores as they go; parts of a wood or stone wait in `s.owed`.
 
 import { build, buildProblem } from './build.ts';
-import { BUILDINGS, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE, WEAR, type BuildingKind } from './config.ts';
+import { BUILDINGS, FIRE, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE, WEAR, type BuildingKind } from './config.ts';
 import { nextAt, tileField, villagerField } from './field.ts';
 import { buildingAt, buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { clearUnder } from './nodes.ts';
@@ -77,7 +77,7 @@ function fullRepairTicks(b: Building): number {
 
 /** Does it want a builder: worn past the point they start at, or marked and not whole. */
 export function needsRepair(b: Building): boolean {
-  if (!wears(b) || b.hp <= 0) return false;
+  if (!wears(b) || b.hp <= 0 || b.fire > 0) return false;
   return b.first ? b.hp < maxHp(b) : condition(b) < (RUINS.has(b.kind) ? REPAIR.defenceBelow : REPAIR.below);
 }
 
@@ -123,10 +123,10 @@ const overlaps = (r: Ruin, x: number, y: number, size: number): boolean => {
   return r.x < x + size && x < r.x + n && r.y < y + size && y < r.y + n;
 };
 
-/** Raiders knocked `b` down (it's already gone): a defence leaves its rubble. */
-export function addRuin(s: SimState, b: Building): void {
-  if (!RUINS.has(b.kind) || b.work > 0) return;
-  s.ruins.push({ id: b.id, kind: b.kind as Ruin['kind'], x: b.x, y: b.y, grade: b.grade, turn: b.turn, hold: b.hold, torch: b.torch, brazier: b.brazier });
+/** Raiders knocked `b` down (it's already gone): a defence leaves its rubble. 7r: burnt down, anything leaves its shell. */
+export function addRuin(s: SimState, b: Building, burnt = false): void {
+  if ((!burnt && !RUINS.has(b.kind)) || b.kind === 'keep' || b.kind === 'lamp' || b.work > 0) return;
+  s.ruins.push({ id: b.id, kind: b.kind, x: b.x, y: b.y, grade: b.grade, turn: b.turn, hold: b.hold, torch: b.torch, brazier: b.brazier, burnt });
 }
 
 /** The ruin whose rubble lies on tile (x, y). */
@@ -134,9 +134,15 @@ export function ruinAt(s: SimState, x: number, y: number): Ruin | null {
   return s.ruins.find((r) => overlaps(r, x, y, 1)) ?? null;
 }
 
+/** The building's own part of a ruin's price: a burnt shell still has its footings (7r). */
+function shellPrice(s: SimState, r: Ruin): Price {
+  const p = defencePrice(s, r);
+  return r.burnt ? { wood: Math.ceil(p.wood * FIRE.shell), stone: Math.ceil(p.stone * FIRE.shell) } : p;
+}
+
 /** What a ruin costs to put up again, its torch and brazier too. */
 export function ruinPrice(s: SimState, r: Ruin): Price {
-  const p = defencePrice(s, r);
+  const p = shellPrice(s, r);
   if (r.torch) p.wood += LIGHT.wallTorch;
   if (r.brazier) {
     p.wood += LIGHT.brazier.wood;
@@ -154,11 +160,22 @@ function ruinBlocked(s: SimState, r: Ruin): boolean {
 /** Makes a ruin a building site again and pays for it (the caller checked both). */
 function rebuild(s: SimState, r: Ruin): Building | null {
   if (r.kind === 'wall') {
-    const p = defencePrice(s, r);
+    const p = shellPrice(s, r);
     s.wood -= p.wood;
     s.stone -= p.stone;
     addToStores(s, 'wood', clearUnder(s, addBuilding(s, 'wall', r.x, r.y, false, r.turn)));
-  } else if (!build(s, r.kind, r.x, r.y, r.turn)) return null;
+  } else {
+    // `build` takes the whole price: what a shell saves is put in first.
+    const full = defencePrice(s, r);
+    const p = shellPrice(s, r);
+    s.wood += full.wood - p.wood;
+    s.stone += full.stone - p.stone;
+    if (!build(s, r.kind, r.x, r.y, r.turn)) {
+      s.wood -= full.wood - p.wood;
+      s.stone -= full.stone - p.stone;
+      return null;
+    }
+  }
   const b = buildingAt(s, r.x, r.y)!;
   if (r.grade === 1) {
     if (r.kind === 'gate') s.stone -= STONE_GRADE.gate.stone;
@@ -238,7 +255,7 @@ function pickRepair(s: SimState, u: Unit, hut: Building, cut: ReadonlySet<Buildi
     const d = far(r.x, r.y, BUILDINGS[r.kind].size);
     if (d < 0 || ruinBlocked(s, r)) continue;
     const p = ruinPrice(s, r);
-    offer(r.kind === 'wall' || r.kind === 'gate' ? 1 : 3, d, p, s.wood >= p.wood && s.stone >= p.stone, { r });
+    offer(r.kind === 'wall' || r.kind === 'gate' ? 1 : RUINS.has(r.kind) ? 3 : 4, d, p, s.wood >= p.wood && s.stone >= p.stone, { r });
   }
   const taken = new Map<number, number>();
   for (const o of s.units) if (o.kind === 'villager' && (o.task === 'toRepair' || o.task === 'repair')) taken.set(o.dest, (taken.get(o.dest) ?? 0) + 1);

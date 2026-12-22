@@ -4,7 +4,8 @@
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
-import { crewBrain, roomFor, setEngine, stepEngines, stepShots } from './engines.ts';
+import { crewBrain, roomFor, setEngine, setEngineFire, stepEngines, stepShots } from './engines.ts';
+import { setAlight, stepFire } from './fire.ts';
 import { setFirst } from './repairs.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
@@ -53,6 +54,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;
       case 'engine': setEngine(s, c.kind, c.x, c.y); break;
+      case 'engineFire': setEngineFire(s, c.x, c.y, c.on); break;
+      case 'alight': setAlight(s, c.x, c.z, c.heat ?? 1); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
@@ -140,6 +143,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   // 7n: engines on towers, and what they have in the air.
   stepEngines(s);
   stepShots(s);
+  stepFire(s); // 7r
 
   // The fallen leave; a band with no one left is a raid survived.
   if (s.units.some((u) => u.hp <= 0)) {

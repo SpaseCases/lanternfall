@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 19;
+export const SIM_VERSION = 20;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -309,6 +309,48 @@ export const WEAR = { perDay: 1 / 32, floor: 0.5, slowBelow: 0.8, slowest: 0.7 }
  */
 export const REPAIR = { reach: 40, defenceBelow: 0.9, below: 0.8, share: 0.25, time: 2, minSeconds: 8, maxSeconds: 120, foes: 30, handsFirst: 2, camp: { wood: 40, stone: 0 }, siteSpeed: 2 };
 
+/**
+ * 7r: fire (src/sim/fire.ts), reckoned once a second. A building's fire goes from 0 to 1. `burns`: how
+ * well each kind burns (log walls, wooden towers and the main building's levels have rows of their
+ * own; a stone wall or tower doesn't). Fire grows by `grow` × (burns - `damp`) a second, so what burns
+ * worse than `damp` goes out by itself; what burns well grows faster the bigger its fire (`ember` + fire),
+ * so a line that's there early wins. It takes `eats` × burns × fire of the full hp a second.
+ * Above `leaps` it can jump to buildings up to `reach` tiles off: `spread` a second at full fire side
+ * by side, less with the gap; a log wall or gate only catches `wallCatch` as easily, so one torch
+ * doesn't take a whole ring. The main building's fire dies at `seatFloor` of its hp.
+ * `goods`: the part of a burnt storehouse's share of wood and food that is lost. `shell`: the part of
+ * the price a burnt shell costs to put up again.
+ */
+export const FIRE = {
+  burns: {
+    keep: 0, wall: 0, gate: 0, tower: 0, stairtower: 0, enginetower: 0, lamp: 0,
+    house: 1, woodcutter: 1, forester: 1, builder: 1, farm: 0.9, storehouse: 0.9, barracks: 0.75, outpost: 0.7, quarry: 0.7, mine: 0.6, smithy: 0.55, smelter: 0.4,
+  } as Record<BuildingKind, number>,
+  logWall: 0.45, logTower: 0.6, seat: [0.8, 0.7, 0.4, 0.15] as const,
+  damp: 0.25, grow: 1 / 30, ember: 0.35, eats: 1 / 40, start: 0.12, leaps: 0.4, reach: 4, spread: 0.03, wallCatch: 0.2, seatFloor: 0.25, goods: 0.5, shell: 0.5,
+  /**
+   * Bucket lines: up to `men` a fire, from within `call` tiles, never more than `share` of the
+   * villagers in all; `water`: the longest line (tiles). Each bucket takes `bucket` off a fire;
+   * `pass`: seconds a man needs to hand one on. Not within `foes` metres of a raider.
+   */
+  men: 6, call: 45, share: 0.75, water: 70, bucket: 0.05, pass: 1.4, foes: 30,
+  /**
+   * Accidents, from the second year on: the chance a day for each lived-in house in winter and each
+   * working smithy all year, at most `most` a day. About one a year in a big town.
+   */
+  accident: { house: 0.009, smithy: 0.02, most: 0.4 },
+  /**
+   * Wildfires: how many trees one may burn, picked as it starts, and tiles per tree at most; a tile
+   * burns `tile` seconds; `spread` a second to each neighbour, × what grows there (a tree 1,
+   * `litter` beside one, `grass`) × the season's dryness. `house`: a second, burning ground to a
+   * building beside it; `out`: a burning building to the woods beside it. Villagers fight one within
+   * `near` tiles of a building. Burnt ground stays bare `ash` ticks.
+   */
+  wild: { trees: [10, 40] as const, perTree: 5, tile: 10, spread: 0.1, litter: 0.8, grass: 0.2, dry: { spring: 0.4, summer: 1, autumn: 0.7, winter: 0 } as Record<Season, number>, house: 0.03, out: 0.04, near: 6, ash: DAYS_PER_SEASON * 2 * DAY_TICKS },
+  /** Light (tiles) round a burning building: at a small fire and at a full one. */
+  light: [3, 8] as const,
+} as const;
+
 /** Villagers the town keeps free of jobs, for building and hauling, unless the player changes it. */
 export const RESERVE = 2;
 
@@ -484,6 +526,12 @@ export const ENGINE = {
     reloadTicks: 8 * TICK_HZ, releaseTicks: 4, turn: { cos: 0.9996573, sin: 0.0261769 }, ramWorth: 2,
     flight: 2.8, gravity: 9.8, radius: 2.6, damage: 40, ramDamage: 60,
   },
+  /**
+   * 7r: burning bolts and pitch, bought for one engine once the main building is a keep. `ammo`: on top
+   * of the plain shot. A burning bolt does `ram` times the harm to a ram; pitch burns on the ground for
+   * `pool` seconds, taking `men` and `rams` hp a second within the catapult's circle.
+   */
+  fire: { cost: { wood: 20, iron: 5, gold: 10 }, ammo: { wood: 1 }, ram: 2, pool: 6, men: 8, rams: 30, heat: 0.4 },
 } as const;
 
 /**

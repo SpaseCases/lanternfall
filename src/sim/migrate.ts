@@ -70,6 +70,22 @@ const STEPS: Record<number, Step> = {
     Object.assign(s.stats as Obj, { repairWood: 0, repairStone: 0, rebuilt: 0 });
     return s;
   },
+  /** 7r: fire: nothing burns. */
+  19: (s) => {
+    for (const b of s.buildings as Obj[]) {
+      b.fire = 0;
+      if (b.engine) (b.engine as Obj).lit = false;
+    }
+    for (const r of s.ruins as Obj[]) r.burnt = false;
+    for (const b of s.shots as Obj[]) b.lit = false;
+    s.wild = [];
+    s.ash = [];
+    s.lines = [];
+    s.pools = [];
+    s.fireRev = 0;
+    Object.assign(s.stats as Obj, { burnt: 0, treesBurnt: 0 });
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

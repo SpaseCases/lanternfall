@@ -42,13 +42,15 @@ export interface Building {
   engine: Engine | null;
   /** 7p: the player wants this repaired before anything else. */
   first: boolean;
+  /** 7r: how hard it burns, 0 (not at all) to 1. */
+  fire: number;
 }
 
-/** 7p: the rubble of a wall, gate or tower raiders knocked down (src/sim/repairs.ts). Its tiles are free ground. */
+/** 7p: the rubble of a wall, gate or tower raiders knocked down, or (7r) the burnt shell of any building (src/sim/repairs.ts). Its tiles are free ground. */
 export interface Ruin {
   /** The id it had while it stood. */
   id: number;
-  kind: 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower';
+  kind: Exclude<BuildingKind, 'keep' | 'lamp'>;
   x: number;
   y: number;
   grade: number;
@@ -56,6 +58,31 @@ export interface Ruin {
   hold: number;
   torch: boolean;
   brazier: boolean;
+  /** 7r: burnt down, not knocked down: cheaper to put up again. */
+  burnt: boolean;
+}
+
+/** 7r: men passing buckets to one fire. */
+export interface BucketLine {
+  /** The burning building's id, or -1 for a wildfire near a building (then `wild` is its id). */
+  b: number;
+  wild: number;
+  /** Tiles from the water (first) to the fire (last). */
+  path: number[];
+  /** Villager ids, in order from the water. */
+  men: number[];
+  /** Part of the next bucket on its way (0 to 1). */
+  pail: number;
+}
+
+/** 7r: a wildfire. `burning`: its tiles alight now and the seconds each has left. */
+export interface Wildfire {
+  id: number;
+  /** Trees caught so far, and the most it may take; tiles caught so far. */
+  trees: number;
+  limit: number;
+  tiles: number;
+  burning: { t: number; left: number }[];
 }
 
 /** 7n: a ballista or catapult on a tower (src/sim/engines.ts). Its crew are the tower's `workers`. */
@@ -81,6 +108,8 @@ export interface Engine {
   /** Where the last shot was aimed (m). */
   lx: number;
   lz: number;
+  /** 7r: it throws burning bolts or pitch. */
+  lit: boolean;
 }
 
 /** 7n: a bolt or stone in the air. y is above flat ground. */
@@ -98,6 +127,8 @@ export interface Shot {
   ttl: number;
   /** Units a bolt has gone through. */
   hit: number[];
+  /** 7r: burning. */
+  lit: boolean;
 }
 
 /**
@@ -126,9 +157,9 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
  * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; toRepair/repair (7p): a hut's builder mending `dest`; crew (7n):
- * up to their engine and working it, while raiders are about.
+ * up to their engine and working it, while raiders are about; bucket (7r): in a bucket line (`s.lines`).
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket';
 
 export interface Unit {
   id: number;
@@ -355,7 +386,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -421,6 +452,13 @@ export interface SimState {
   /** 7n: engines' bolts and stones in the air, and where stones came down in the last second (for the drawing). */
   shots: Shot[];
   bursts: { x: number; z: number; tick: number }[];
+  /** 7r: wildfires, the ground they left bare (tile, the tick it burnt), bucket lines, and burning pitch on the ground. */
+  wild: Wildfire[];
+  ash: { t: number; tick: number }[];
+  lines: BucketLine[];
+  pools: { x: number; z: number; until: number }[];
+  /** 7r: bumped when a fire's light changes. */
+  fireRev: number;
   general: General;
   raids: Raid[];
   /** M7: the army's squads. */
@@ -432,7 +470,7 @@ export interface SimState {
   events: SimEvent[];
   eventSeq: number;
   outcome: 'playing' | 'lost';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number };
 }
 
 export type Command =
@@ -454,6 +492,10 @@ export type Command =
   | { t: 'brazier'; x: number; y: number; on: boolean }
   /** 7n: put an engine on the engine tower on tile (x, y), or (null) take it off. */
   | { t: 'engine'; kind: EngineKind | null; x: number; y: number }
+  /** 7r: give the engine on tile (x, y) burning shots (on), or take them off. */
+  | { t: 'engineFire'; x: number; y: number; on: boolean }
+  /** 7r dev and tests: set alight what's at (x, z) metres; heat 0 to 1. */
+  | { t: 'alight'; x: number; z: number; heat?: number }
   /** M5: villagers to keep free for building and hauling. */
   | { t: 'reserve'; n: number }
   /** M5: workers wanted at a building. */
