@@ -1,5 +1,7 @@
 # Milestone 7m: Better walls and stair towers (☁🖥 Duet or PC, 📷)
 
+**Built 2026-12-22 (A and B), on branch `m7m-walls-stair-towers`. Waiting for the owner's playtest and OK to push and merge.**
+
 Notes written on the PC, 2026-12-21, from the owner's list. Goal and done-when: `GAME_DESIGN.md` row 7m. It needs nothing else first and goes before 7n (the catapult stands on its tower), 8 and 8a (ladders climb onto this layer).
 
 Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the stairs: "Stairs inside towers. Make it have an interior because the general needs to go in. Also make it so other units can go on the wall". Later the same day: "The clipping in the slightly curved walls is an issue", and what he means by it: "the staggering as it goes around the corner".
@@ -61,3 +63,26 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - **Next: B, the stair tower and who goes up.** It must be drawn in each of the three stone looks (add it to `wallLooks.ts`). Men up top stand at tile centres up to about 1.7 m from the drawn walk: use `drawnWalls`/`wallSpots`.
 
 - **B, the shape: done.** The stairs fit, by the numbers and in the cutaway, in all three looks. About 7,000 triangles a tower before hidden faces of joined walls.
+- **B, the sim: done** (save version 17; saves from 12 to 16 are carried over, older ones are refused cleanly). `src/sim/stairs.ts` (where each tower's door and doorways are, how men move inside), `walks.ts` (ways up only through a stair tower or, slower, the small stone tower's ladder: 4 s, one man at a time), `army.ts` (every foot squad; archers take posts first). An order onto a wall with no way up says why: the tower isn't finished, its door is built shut, or "There is no way up onto that wall: build a stair tower on it." A gate breaks the walk, so each stretch needs its own tower. The door moves by itself when something is built in front of it.
+- **Losing a tower:** men inside take 15 damage and land on the ground; men left on a wall with no way down let themselves down on the town side in 3 s for 5 damage.
+- **Picked by the builder, change if wrong:** the tower has 1400 hp, a roof for 6 archers, and shoots nothing by itself.
+- **B, the drawing: done.** `wallWalk.ts` puts men on the walk as drawn (the walk's own line, not tile centres) and keeps people on the ground out of the drawn stone on curves. Inside, the tower is limewashed and has two lanterns. In first person the near plane is closer, so his eyes never cut into stone (`test/wallWalk.test.ts` walks every way through).
+- **Fixed on the way:** F sometimes did nothing on a fast screen (since M4: first person ended before the general's first tick). The fortress look's stone band crossed the wall doorway at chest height; it now runs above it. Braziers and torches on stone walls stand on the parapet, clear of the walk.
+
+## Checks at the end (2026-12-22)
+- Whole test suite and typecheck clean. `collision-check` seeds 1 to 3 PASS.
+- `squad-check` A to K PASS. J (archers on a stone wall, now through a stair tower): all up, as many killed as from behind the palisade, nobody lost. **K, new** (archers and swordsmen on one wall, swordsmen sent first): all archers up, 75% of the swordsmen in the gaps, 30 strokes over the parapet, nobody lost, all 24 raiders killed. The swordsmen don't clearly save the wall: 110 damage against 117 with the archers alone over 6 seeds, 108 against 120 over 12, and slightly worse on 1 or 2, so run it with 6 or more (E too, which has always failed on 1). Same seed, same hash.
+- `headless-raid`: the same as before part B (wall damage 257.6, walls lost 1.0, keep hp 810.8). `siege-check`: all as expected. In J the palisade side's damage went from 69 to 9, because men posted on the ground stand in different spots.
+- `year-runner`: 20 of 20 towns, nobody hungry, all raised to a keep.
+- `clip-check` on every model and with `--town` for frontier, bastion and merchant: PASS.
+- The general in the real game, walked frame by frame through a tower on a curve, a straight and a diagonal: never stuck, never more than 2.9 cm up or down in a frame.
+- The placing previews of the stone wall and the stair tower draw right in the real game.
+- **Frame time** (production build, 4x CPU slowdown, 1280x800, pixel ratio 2, on the PC): overhead 154 fps without stair towers, 153 with six. Raid of 40 and 20 men on the wall: overhead 99, the general on the roof 64, in the room 65; 95% of frames under 14 ms. The first try was slower: keeping a crowd out of a drawn wall cost 6 ms a frame, and now costs 0.2.
+- **Known, not from 7m:** one-off hitches of about 125 ms in a raid at 4x slowdown. The likely cause is the raiders' path field, rebuilt when a wall changes: 26 ms on the PC, the same before 7m.
+- **Not looked at:** the axe and the bow close to a wall inside the tower (sword and shield are fine). Nobody but the builder has played it.
+
+## Pictures (`7m-shots/`, the bastion clan, real game except the cutaway)
+`b-wall-straight`, `b-wall-curve-above`, `-outside`, `-inside`, `b-wall-diagonal`, `b-wall-corner`, `b-wall-slope`, `b-tower-outside`, `b-tower-cut.png` (software render), `b-eyes-1-door` to `b-eyes-5-roof`, `b-squad`.
+
+## For 7n (engines on towers)
+The roof is at 5.8 m and about 3.1 m across inside the parapet. The stairs come up through an opening on one side with a rail round it (`HATCH`, `TOP`, `ROOF_POSTS` in `src/sim/stairTower.ts`); an engine must leave that and the top step clear.

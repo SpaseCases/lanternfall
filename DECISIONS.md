@@ -361,3 +361,12 @@ Owner: "make it so houses and trees and other stuff have collisions, neither vil
 
 ## 2026-12-21 · Six clans, each with its own walls (7m)
 The owner was asked to pick one stone and one log look, and kept all six: "save all of them and tie them to different clans". The clans are 9j's six houses. Each builds in one stone and one log look; every look serves two clans and no two clans share both. Gates keep one shape and take the clan's colours. **Not changeable while playing** (owner): the choice is made before the town is drawn. Dropped: a live switch.
+
+## 2026-12-22 · Stone walls are manned only through towers (7m)
+Owner: "Stairs inside towers. Make it have an interior because the general needs to go in. Also make it so other units can go on the wall."
+- **One shape for everything:** the stair tower's plan is one file of numbers (`src/sim/stairTower.ts`). The men's way through it, the general's collisions, the model and the checks all read it, so what's drawn and what's solid can't drift apart.
+- **The walls' own steps are gone.** A wall is reached through a stair tower (30 wood, 40 stone, from the manor) or, more slowly, the small stone tower's ladder. Gates break the walk: each stretch needs its own way up.
+- **Every foot squad goes up;** archers take the posts first and the others fill the gaps and strike down over the parapet. Palisades keep their posts on the ground.
+- **The sim keeps men on its tiles; only the drawing moves them** onto the walk as drawn, up to 1.7 m away on a curve. Dropped: curved walls in the sim, which would have changed every raid.
+- **The builder's own numbers, open to change:** 1400 hp; the tower shoots nothing itself, the men on it do; 15 damage to men inside when it falls; 3 s and 5 damage to climb down from a wall cut off from its tower.
+- **Saves:** version 17. Versions 12 to 16 are carried over; older ones start a new town.
