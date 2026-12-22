@@ -71,14 +71,21 @@ export function rollFighter(role: Role, seed: number, force: Partial<Fighter> = 
   return { ...f, ...force };
 }
 
+/** The colour each tint slot takes on this fighter (src/render/crowd.ts): cloth A and B, hair, skin, the crest's field and charge. */
+export function tintsOf(f: Fighter): V3[] {
+  const raider = ['reaver', 'scout', 'brute', 'chief'].includes(f.role);
+  return [[1, 1, 1], dye(f.a, raider ? 0.3 : 0.12), dye(f.b, raider ? 0.36 : 0.12), dye(f.hair, 0.16), dye(f.skin, hex(f.skin)[1] < 0.3 ? 0.24 : 0.12), dye('#22408c', 0.2), dye('#dec460', 0.15)];
+}
+
 /** Radius of a loose empty hand's hold. */
 const LOOSE = 0.017;
 const TWO = new Set(['greataxe', 'general-axe']);
 export const GRIP = (f: Fighter, s: number): number => { const h = s < 0 ? f.right : f.shield ? 'sword' : f.right && TWO.has(f.right) ? f.right : f.left; return h ? HOLD[h] : LOOSE; };
 
-export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean; /** For the game's files: torch, bowstring, limbs and arrow on bones of their own. */ rig?: boolean } = {}): Rigged {
+export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean; /** For the game's files: torch, bowstring, limbs and arrow on bones of their own. */ rig?: boolean; /** Keep what clothes cover: the far body folds, and holes would show. */ whole?: boolean } = {}): Rigged {
   const m = new RigMesh();
   m.under = f.role === 'chief' || f.role === 'captain' || f.role === 'general' ? /^(skirt|leg|body)$/ : f.role === 'brute' ? (f.kit === 2 ? /^(skirt|leg|body|mantle)$/ : /^(mantle|body)$/) : /^body$/;
+  if (o.whole) m.under = /^(body|leg|neck|mantle|arm_[lr])$/;
   const r = rng(f.seed * 97 + f.role.length * 13 + 3);
   for (let i = 0; i < 3; i++) r();
   const A = slot(1), B = slot(2), H = slot(3), S = slot(4), CR = slot(5), CH = slot(6);
@@ -336,8 +343,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   if (o.arrow || (o.rig && f.quiver)) give('arrow', arrowFrame(), 'arrow', RIDE(o.rig ? 'arrow' : 'hand_r'));
   if (f.shield) { m.skin = RIDE('lowerarm_l'); const rf = plain('#7a2f22'), rc = plain('#2f2c29'); buildShield(m, f.shield, f.role === 'general' ? { field: plain('#80141a'), charge: plain('#d6aa46') } : raider ? { field: rf, charge: rc } : { field: CR, charge: CH }, shieldFrame(0.8, role === 'general' ? 0.084 : 0.074)); }
   if (f.quiver) { buildQuiver(m, quiverFrame(role === 'general' ? 0.28 : 0.236), { col: role === 'general' ? plain('#6e231e') : leather, trim: role === 'general' ? GOLD : leatherD }); m.kinds.forEach((k, i) => { if (k === 'gear') m.kinds[i] = 'quiver'; }); }
-  const tints: V3[] = [[1, 1, 1], dye(f.a, raider ? 0.3 : 0.12), dye(f.b, raider ? 0.36 : 0.12), dye(f.hair, 0.16), dye(f.skin, hex(f.skin)[1] < 0.3 ? 0.24 : 0.12), dye('#22408c', 0.2), dye('#dec460', 0.15)];
-  return finishRig(m, tints, { dirs: o.dirs ?? 48 });
+  return finishRig(m, tintsOf(f), { dirs: o.dirs ?? 48 });
 }
 
 /** The lantern on the chest. */

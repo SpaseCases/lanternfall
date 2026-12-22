@@ -89,6 +89,12 @@ export function finishRig(m: RigMesh, tints: V3[], o: { dirs?: number; ao?: numb
     }
   });
   if (t !== soup.tris) throw new Error(`skin: matched ${t} of ${soup.tris} faces`);
+  // A face keeps most of its light under a brim or hood, or it can't be read at the game's size.
+  cs.forEach((c, i) => {
+    if (kind[Math.floor(i / 3)] !== 'head' || c.slot !== 4) return;
+    const v = Math.max(...c.c), up = v < 0.85 ? (0.85 * 0.75 + v * 0.25) / Math.max(v, 1e-3) : 1;
+    if (up > 1) for (let k = 0; k < 3; k++) { c.c[k] = Math.min(1, c.c[k]! * up); soup.col[i * 3 + k] = c.c[k]! * tints[4]![k]!; }
+  });
   return { pos: soup.pos, nor: soup.nor, col: soup.col, b0, b1, w0: new Float32Array(w0), part, kind, tris: soup.tris, slot: Uint8Array.from(cs.map((c) => c.slot)), raw: Float32Array.from(cs.flatMap((c) => c.c)) };
 }
 

@@ -347,7 +347,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     }
     const r: Track = [[0, R1(k.full)], [0.1, R1(k.loosed), 'out'], [0.22, R1(k.loosed)], [0.48, R1(k.pick)], [0.56, R1(k.pick)], [0.7, R1(k.lift)], [0.82, R1(k.pulls[1]!)], [0.94, R1(k.nocked)], [1.0, R1(k.nocked)], [1.17, R1(k.pulls[0]!), 'in'], [1.3, R1(k.pulls[1]!), 'lin'], [1.45, R1(k.full), 'out'], [T, R1(k.full)]];
     const l: Track = [[0, L1(k.full)], [0.25, L1(k.full)], [0.7, L1(k.down)], [1.0, L1(k.down)], [1.17, L1(k.pulls[0]!), 'in'], [1.3, L1(k.pulls[1]!), 'lin'], [1.45, L1(k.full), 'out'], [T, L1(k.full)]];
-    return { id: 'chop', seconds: T, loop: true, frame: (t) => { const p = k.side(t); put(p, 1, at(l, t)); put(p, -1, at(r, t)); return { p, x: { string: t < 0.05 ? 1 - t / 0.05 : t < 0.92 ? 0 : 1, arrow: t < 0.54 ? 0 : clamp(0.01 + (t - 0.56) / 0.32, 0.01, 1) } }; } };
+    return { id: 'chop', seconds: T, loop: true, frame: (t) => { const p = k.side(t); put(p, 1, at(l, t)); put(p, -1, at(r, t)); return { p, x: { string: t < 0.05 ? 1 - t / 0.05 : t < 0.92 ? 0 : 1, arrow: t < 0.58 ? 0 : clamp(0.01 + (t - 0.6) / 0.3, 0.01, 1) } }; } };
   }
   function bowGuard(): Spec {
     const k = bow!;
@@ -429,9 +429,9 @@ function things(k: Kind, f: Fighter, p: Pose, x: Extra, out: Map<string, M>): vo
   }
   const ar = x.arrow ?? 0;
   if (ar <= 0) { out.set('arrow', GONE(h.o)); return; }
-  // Out of the quiver by its end, hanging clear of his shoulder, and swung round; on the string it lies across the top of the bow fist, whatever the hand does.
+  // Out of the quiver by its end, held out to his side, and swung round; on the string it lies across the top of the bow fist, whatever the hand does.
   const g = gripNow(b, 1, rb), rest = add(mad(g.o, g.y, 0.062), mul(g.x, -0.01)), A = arrowFrame();
-  const y0 = mv(Rh, A.y), y1 = norm(sub(rest, h.o)), Q = norm(mv(carried(b, 'spine_03'), [-0.4, -1, -0.8]));
+  const y0 = mv(Rh, A.y), y1 = norm(sub(rest, h.o)), Q = norm(mv(carried(b, 'spine_03'), [-1, -0.5, 0]));
   const u = clamp(ar), q = slerp(qfrom(y0, Q), qfrom(y0, y1), u * u * (3 - 2 * u)), T = trs([0, 0, 0], q);
   const m = mm(T, Rh), o = mp(m, A.o), dv = sub(h.o, o);
   out.set('arrow', m.map((v, i) => (i % 4 === 3 ? v + dv[(i - 3) / 4]! : v)));
