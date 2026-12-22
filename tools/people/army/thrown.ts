@@ -5,7 +5,7 @@
 import { add, cross, dot, len, mad, mul, norm, sub, type V3 } from '../mesh.ts';
 import { gripFrame } from './hand.ts';
 import { chest, dirs, hold, shieldTo } from './moments.ts';
-import { carried } from './pose.ts';
+import { carried, grab } from './pose.ts';
 import { bones, clip, minv, mm, mp, mv, org, qaxis, qfrom, qinv, qmul, rotOf, sample, slerp, trs, turn, type M, type Pose, type Q } from './rig.ts';
 import { HOLD, LANCE } from './weapons.ts';
 
@@ -58,7 +58,17 @@ export function thrown(P0: Pose, seat: M[], low: (p: Pose, at: M) => number): Of
   // On his back: the shield arm out on the ground, face down, as the arm turns when it falls open.
   shieldTo(lie, [0.7, 0.165, -0.86], [1, 0.2, -0.3], [-0.3, -1, 0]);
   const keys: [number, Pose][] = [[0, P0], [1, P0], [5, slip], [THROWN.out, out], [14, kick], [27, kick], [THROWN.side + 7, land], [THROWN.back, lie]];
-  const poseAt = (i: number): Pose => { let k = 0; while (k + 1 < keys.length && keys[k + 1]![0] <= i) k++; const a = keys[k]!, b = keys[k + 1]; return b ? blend(a[1], b[1], ease(a[0], b[0], i)) : copy(a[1]); };
+  const keyed = (i: number): Pose => { let k = 0; while (k + 1 < keys.length && keys[k + 1]![0] <= i) k++; const a = keys[k]!, b = keys[k + 1]; return b ? blend(a[1], b[1], ease(a[0], b[0], i)) : copy(a[1]); };
+  // A lowered lance is three metres of leverage: joint by joint its tip would jerk half a metre a frame. So its own way
+  // out is drawn first, from where he held it to where he lets go, and the arm follows it.
+  const g = gripFrame(-1, HOLD.lance), grip = (p: Pose): { o: V3; q: Q; e: V3 } => { const b = bones(p), m = carried(b, 'hand_r'); return { o: mp(m, g.o), q: rotOf(m), e: norm(sub(org(b, 'lowerarm_r'), org(b, 'upperarm_r'))) }; }, A = grip(P0), B = grip(out);
+  const poseAt = (i: number): Pose => {
+    const p = keyed(i);
+    if (up || i < 1 || i > THROWN.drop) return p;
+    const u = ease(0, THROWN.drop, i), R = trs([0, 0, 0], slerp(A.q, B.q, u));
+    grab(p, -1, mix(A.o, B.o, u), mv(R, g.y), mv(R, g.x), HOLD.lance, norm(mix(A.e, B.e, u)));
+    return p;
+  };
   const hipRot = (p: Pose): Q => rotOf(bones(p).get('pelvis')!), sit = hipRot(P0);
   const side = qmul(qaxis([1, 0, 0], -8 * D), qmul(qaxis([0, 0, 1], -90 * D), sit)), back = qmul(qaxis([0, 1, 0], -82 * D), hipRot(lie));
   const turnAt = (i: number): Q => {

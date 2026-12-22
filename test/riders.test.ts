@@ -47,13 +47,13 @@ test('riders: up in the saddle at a walk, clear of the horse and on the ground a
       assert.ok(end.hi[1]! < 1.0, `${n}: nothing is left standing (${end.hi[1]!.toFixed(2)})`);
       assert.ok(end.lo[1]! > -0.06, `${n}: nothing sinks into the ground (${(end.lo[1]! * 1000).toFixed(0)} mm)`);
       assert.ok(rest.hi[0]! - rest.lo[0]! > 1, `${n}: he lies clear of the horse`);
-      // Nothing jumps from one frame to the next: the fastest things are his flung hand (0.37 m) and the tip of a lowered lance swung aside (0.62 m).
+      // Nothing jumps from one frame to the next: the fastest things are his flung hand (0.37 m) and a rein let go (0.25 m).
       let was = at(c, fall.start);
       for (let f = 1; f < fall.count; f++) {
         const p = at(c, fall.start + f);
         let far = 0;
         for (let i = 0; i < p.length; i += 3) far = Math.max(far, Math.hypot(p[i]! - was[i]!, p[i + 1]! - was[i + 1]!, p[i + 2]! - was[i + 2]!));
-        assert.ok(far < 0.7, `${n}: a jump of ${far.toFixed(2)} m at frame ${f}`);
+        assert.ok(far < 0.4, `${n}: a jump of ${far.toFixed(2)} m at frame ${f}`);
         was = p;
       }
     }
