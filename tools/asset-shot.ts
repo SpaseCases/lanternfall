@@ -37,7 +37,7 @@ export interface Shot {
 
 /** What clips in a part-built model, one line each: src/dev/clipChecks.ts says what counts. */
 export function partChecks(parts: Part[]): string[] {
-  return clipProblems(parts).map(line);
+  return clipProblems(parts.filter((p) => p.s !== 'mesh')).map(line); // leaves and shells of triangles are no solids
 }
 
 // ---------- building one entry ----------

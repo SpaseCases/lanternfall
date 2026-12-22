@@ -35,7 +35,7 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
       for (let k = 0; k < planes.length && !known; k += 4) known = planes[k]! * x + planes[k + 1]! * y + planes[k + 2]! * z > 0.99999 && Math.abs(planes[k + 3]! - d) < 1e-4;
       if (!known) planes.push(x, y, z, d);
     }
-    hulls.push(p.mv || p.open ? null : { box, planes });
+    hulls.push(p.mv || p.open || p.s === 'mesh' ? null : { box, planes });
   }
   if (t !== count) throw new Error(`hidden.ts: ${count} triangles, ${t} counted`);
   const keep: number[] = [];
@@ -75,6 +75,7 @@ function within(h: Hull, q: Float64Array): boolean {
 
 /** How many triangles `smoothGeometry` makes of a part. */
 function trianglesOf(p: Part): number {
+  if (p.s === 'mesh') return p.v!.length / 9;
   const n = p.n ?? 8;
   if (p.s === 'box') return p.mv ? 12 + 8 * ((p.mv.ax === 'x' || p.mv.ax === 'y' ? p.mv.cuts ?? 1 : 1) - 1) : 12;
   if (p.s === 'roof') return 8;
