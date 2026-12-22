@@ -20,3 +20,21 @@ const TORCH: Partial<Record<ArmyClip, ArmyClip>> = {
   advance: 'walk-torch', flee: 'run-torch', crouch: 'idle-torch', rest: 'idle-torch', cheer: 'idle-torch', interact: 'idle-torch',
 };
 export const withTorch = (clip: number): number => ACLIP[TORCH[ARMY_CLIPS[clip]!] ?? 'idle-torch'];
+
+/**
+ * Where the torch's flame is in each torch clip, on average, for a person of size 1 (x is their left, y up, z ahead),
+ * for the glow and the light. `test/army-models.test.ts` measures the baked raider again and says when these are stale.
+ */
+export const TORCH_TIPS: Partial<Record<number, readonly [number, number, number]>> = {
+  [ACLIP['idle-torch']]: [0.26, 1.7, 0.4],
+  [ACLIP['walk-torch']]: [0.34, 1.71, 0.35],
+  [ACLIP['run-torch']]: [0.17, 1.54, 0.32],
+  [ACLIP['chop-torch']]: [0.15, 1.5, 0.09],
+  [ACLIP['guard-torch']]: [0.03, 1.41, 0.4],
+  [ACLIP['charge-torch']]: [0.18, 1.52, 0.36],
+  [ACLIP['stagger-torch']]: [0.18, 1.62, 0.3],
+};
+
+/** The armed roles, by file name (test/army-models.test.ts holds the raiders' to the sim's list), and the endings of each one's three outfits. */
+export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer'] as const;
+export const OUTFITS = ['', '-b', '-c'] as const;

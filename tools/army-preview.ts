@@ -2,12 +2,12 @@
 // without a browser, in the game's own light and the game's own animations.
 //   node tools/army-preview.ts [outDir=milestones/army-shots] [--only=weapons,hands,old,raiders,soldiers,general,first,grips,game,street,count]
 //   node tools/army-preview.ts --check[=role,role]   wrists, forearms, off-hand and everything that crosses (>2 cm)
-// Look only: nothing here is baked or read by the game yet.
+// 'old' draws the cast from before (bake it first: node tools/bake-characters.ts writes reference/baked-cast).
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dot, hex, len, mad, rng, slot, sub, plain, type Frame, type Soup, type V3 } from './people/mesh.ts';
+import { dot, hex, len, mad, rng, sub, plain, type Soup, type V3 } from './people/mesh.ts';
 import { ground, join, oldPerson, place, render, type Shot } from './people/soft.ts';
 import { finishVillager, roll } from './people/villager.ts';
 import { buildFighter, rollFighter, type Fighter, type Role } from './people/army/cast.ts';
@@ -17,8 +17,9 @@ import { forearmRoll, moment, MOMENTS } from './people/army/moments.ts';
 import { gripNow, wristBend } from './people/army/pose.ts';
 import { bones } from './people/army/rig.ts';
 import { RigMesh, RIDE, finishRig, pose } from './people/army/skin.ts';
+import { CREST, heldAlone as held, piece, quiverAlone as quiver, shieldAlone as shield, UPRIGHT } from './people/army/piece.ts';
 import { buildHand, gripFrame } from './people/army/hand.ts';
-import { buildHeld, buildOld, buildQuiver, buildShield, HOLD, type Held, type Shield } from './people/army/weapons.ts';
+import { buildHeld, buildOld, HOLD, type Held } from './people/army/weapons.ts';
 import { writePng } from './png.ts';
 
 const args = process.argv.slice(2);
@@ -32,26 +33,6 @@ const shoot = (name: string, scene: Soup, casters: Soup, shot: Shot): void => {
   writePng(path.join(out, `${name}.png`), r.w, r.h, r.px);
   console.log(name);
 };
-export const CREST: V3[] = [hex('#ffffff'), hex('#ffffff'), hex('#ffffff'), hex('#ffffff'), hex('#ffffff'), hex('#22408c'), hex('#dec460')];
-const UPRIGHT: Frame = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-
-/** One piece on its own, upright. */
-function piece(go: (m: RigMesh) => void): Soup & { tris: number } {
-  const m = new RigMesh();
-  m.skin = RIDE('pelvis');
-  go(m);
-  const r = finishRig(m, CREST, { dirs: 60, ao: 0.6 });
-  return { pos: r.pos, nor: r.nor, col: r.col, tris: r.tris };
-}
-const held = (k: Held): Soup & { tris: number } => piece((m) => buildHeld(m, k, UPRIGHT));
-/** Straps sit where a real arm puts them, so a shield on its own is shown without them. */
-const shield = (k: Shield, field = slot(5), charge = slot(6)): Soup & { tris: number } => {
-  const r = piece((m) => buildShield(m, k, { field, charge }, UPRIGHT)), keep: number[] = [];
-  for (let t = 0; t < r.pos.length / 9; t++) if ([0, 1, 2].every((q) => { const x = r.pos[t * 9 + q * 3]!, y = r.pos[t * 9 + q * 3 + 1]!; return r.pos[t * 9 + q * 3 + 2]! > -0.045 && Math.hypot(x, y) < 0.38; })) keep.push(t);
-  const cut = (v: Float32Array): Float32Array => new Float32Array(keep.flatMap((t) => [...v.subarray(t * 9, t * 9 + 9)]));
-  return { pos: cut(r.pos), nor: cut(r.nor), col: cut(r.col), tris: r.tris };
-};
-const quiver = (): Soup & { tris: number } => piece((m) => { buildQuiver(m, UPRIGHT); });
 const old = (k: string): Soup & { tris: number } => piece((m) => buildOld(m, k, UPRIGHT));
 
 /** A plain cloth wall behind the sheets. */
@@ -140,19 +121,20 @@ export const SOLDIERS: Who[] = [
   ['knight', 1, 0], ['knight', 4, 1], ['knight', 7, 2], ['spearman', 4, 0], ['spearman', 8, 1], ['spearman', 12, 2],
   ['archer', 7, 0], ['archer', 3, 1], ['archer', 10, 2], ['sergeant', 3, 0], ['sergeant', 14, 1], ['sergeant', 9, 2], ['captain', 5, 0],
 ];
+const OLD_DIR = 'reference/baked-cast';
 const W: V3 = hex('#ffffff'), OLD_TINT: V3[] = [W, hex('#54402c'), hex('#7d3324'), hex('#4d3220'), hex('#e4b794'), CREST[5]!, CREST[6]!];
 const OLD_TOWN: V3[] = [W, hex('#a89878'), hex('#4c4a48'), hex('#4d3220'), hex('#e4b794'), CREST[5]!, CREST[6]!];
 /** The general's old bodies have no tint slots: give a copy an empty one. */
 const oldG = (n: string): Soup => {
-  const b = fs.readFileSync(`public/units/${n}.bin`), hl = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + hl).toString()), data = b.subarray(4 + hl);
+  const b = fs.readFileSync(`${OLD_DIR}/${n}.bin`), hl = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + hl).toString()), data = b.subarray(4 + hl);
   H.layout.slots = [data.length, H.vertices];
   const head = Buffer.from(JSON.stringify(H)), n4 = Buffer.alloc(4), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'old-'));
   n4.writeUInt32LE(head.length);
   fs.writeFileSync(path.join(dir, `${n}.bin`), Buffer.concat([n4, head, data, Buffer.alloc(H.vertices)]));
-  fs.copyFileSync(`public/units/${H.frames.file}`, path.join(dir, H.frames.file));
+  fs.copyFileSync(`${OLD_DIR}/${H.frames.file}`, path.join(dir, H.frames.file));
   return oldPerson(n, OLD_TOWN, 10, dir);
 };
-const oldR = (n: string, frame = 10): Soup => oldPerson(n, OLD_TINT, frame), oldS = (n: string, frame = 10): Soup => oldPerson(n, OLD_TOWN, frame);
+const oldR = (n: string, frame = 10): Soup => oldPerson(n, OLD_TINT, frame, OLD_DIR), oldS = (n: string, frame = 10): Soup => oldPerson(n, OLD_TOWN, frame, OLD_DIR);
 const far = ground(-400, 400, -700, 20, 10);
 for (let i = 1; i < far.pos.length; i += 3) far.pos[i] = -0.03;
 const field = join([ground(-20, 20, -30, 3.2), far]);

@@ -1,11 +1,13 @@
-// The crowd cast's variants and colours (4b part 2, render-only). Each role has a few baked
-// bodies (tools/bake/cast.ts); a unit's id picks its body and its colours, so the same unit
-// always looks the same. Colours fill the bodies' tint slots (src/render/crowd.ts): cloth A,
-// cloth B, hair, skin. Knights also wear the player's crest (src/render/crest.ts).
+// Which body and colours each armed unit and villager gets, render-only. A raider's role comes
+// from the sim (it decides who carries a torch); his outfit (three per role, tools/people/army),
+// his size and his colours come from his id, so the same man always looks the same. Colours fill
+// the bodies' tint slots (src/render/crowd.ts): cloth A, cloth B, hair, skin. Soldiers also wear
+// the player's crest (src/render/crest.ts). The general has one look and no tints.
 
+import { ARMED, OUTFITS } from '../data/armyClips.ts';
 import { packTint } from './crowd.ts';
 import { bodyHash, RAIDER_BODIES } from '../sim/lights.ts';
-import { personOf, VILLAGER_BODIES } from './villagerLooks.ts';
+import { fade, GREYS, personOf, SKINS, unitRandom, VILLAGER_BODIES } from './villagerLooks.ts';
 
 export type Role = 'raider' | 'knight' | 'villager';
 
@@ -22,35 +24,39 @@ export const BODIES: Record<Role, [string, number][]> = {
   villager: VILLAGER_BODIES.map((b): [string, number] => [`villager-${b.name}`, b.weight]),
 };
 
-/**
- * The torch-carrying body for a raider body at night. 4c: bodies not listed (brute, chief) carry
- * none and keep their own body; with `id % 3` that's about 23% of raiders (was 33%).
- */
-export const TORCH_BODY: Record<string, string> = { raider: 'raider-torch', 'raider-scout': 'raider-scout-torch' };
+/** A body's role file name, without its outfit or its far version. */
+export const baseOf = (body: string): string => body.replace(/-far$/, '').replace(/-[bc]$/, '');
+/** The outfit a unit of this role wears. */
+export const outfitOf = (base: string, id: number): string => base + OUTFITS[Math.floor(unitRandom(id, 8) * OUTFITS.length)]!;
 
-/** Render-only size per body (instance scale): the chieftain stands taller, a villager's size comes with the rest of them (villagerLooks.ts). */
-export const BODY_SCALE: Record<string, number> = { 'raider-chief': 1.1, 'raider-brute': 1.05 };
+/** Render-only size per role (instance scale); a villager's size comes with the rest of them (villagerLooks.ts). */
+export const BODY_SCALE: Record<string, number> = {
+  'raider-scout': 0.965, 'raider-brute': 1.05, 'raider-chief': 1.1, 'knight-captain': 1.02, 'knight-archer': 0.985, general: 1.03, 'general-axe': 1.03, 'general-bow': 1.03,
+};
+/** How big this man is drawn: his role's size, give or take a few centimetres. */
+export const sizeOf = (body: string, id: number): number => {
+  const base = baseOf(body), k = BODY_SCALE[base] ?? 1;
+  return (ARMED as readonly string[]).includes(base) ? k * (1 + (unitRandom(id, 6) - 0.5) * 0.05) : k;
+};
 
-const RAIDER_A = ['#2a2622', '#3a2e24', '#2e3328', '#3b2422', '#26282e', '#4a3a2a', '#352a2e'];
-const RAIDER_B = ['#1e1a18', '#2c2420', '#3a2a1e', '#24221e', '#40302a', '#2a2a26'];
-const KNIGHT_A = ['#5a4a38', '#4a4038', '#3a3a40', '#5a5048'];
-const KNIGHT_B = ['#4a3020', '#3a2818', '#2e241c'];
-const HAIR = ['#1c1612', '#2e1e14', '#4a2e1a', '#6a3a1c', '#8a6a3a', '#3a3430', '#a8844a'];
-const SKIN = ['#e8bc98', '#d4a07a', '#b07a56', '#f2caa8', '#8e5c40', '#c48c64'];
+/** Raiders' cloth: hides, soot and dried-blood reds. Soldiers' under their crest: undyed wool and town colours. */
+const RAID: [string, string][] = [['#4a382a', '#7d3324'], ['#3a332e', '#863a26'], ['#54402c', '#5c2a22'], ['#453a32', '#8a4a2a'], ['#33302e', '#74302a'], ['#5a4632', '#40362c']];
+const TOWN: [string, string][] = [['#a89878', '#4c4a48'], ['#8f8671', '#3f4a5c'], ['#b3a78c', '#5a4a3a'], ['#9a8c70', '#44403c']];
 
-/** Small integer hash (the same one unitView uses for clip phase), salted; the sim's, so bodies agree with `carriesTorch`. */
-const hash = bodyHash;
-const pick = <T>(xs: T[], id: number, salt: number): T => xs[hash(id, salt) % xs.length]!;
+/** One of a weighted list by a number from 0 to 1. */
+function weighted<T>(list: T[], weight: (x: T) => number, u: number): T {
+  let x = u * list.reduce((a, b) => a + weight(b), 0);
+  for (const v of list) if ((x -= weight(v)) < 0) return v;
+  return list[list.length - 1]!;
+}
 
-/** The body a unit of this role wears (independent of the torch rule `id % 3`). */
+/** The body a unit of this role wears, outfit and all (independent of the torch rule `id % 3`). */
 export function bodyFor(role: Role, id: number): string {
   if (role === 'villager') return personOf(id).body;
   const list = BODIES[role];
-  let total = 0;
-  for (const [, w] of list) total += w;
-  let r = hash(id, 7) % total;
+  let r = bodyHash(id, 7) % list.reduce((a, [, w]) => a + w, 0);
   for (const [b, w] of list) {
-    if (r < w) return b;
+    if (r < w) return outfitOf(b, id);
     r -= w;
   }
   return list[0]![0];
@@ -67,11 +73,16 @@ export function tintFor(body: string, id: number, out: number[] = [0, 0, 0, 0]):
     personOf(id, body.replace(/-far$/, '')).tints.forEach((t, i) => (out[i] = t));
     return out;
   }
-  const a = role === 'raider' ? RAIDER_A : KNIGHT_A;
-  const b = role === 'raider' ? RAIDER_B : KNIGHT_B;
-  out[0] = packTint(pick(a, id, 1));
-  out[1] = packTint(pick(b, id, 2));
-  out[2] = packTint(pick(HAIR, id, 3));
-  out[3] = packTint(pick(SKIN, id, 4));
+  const dyes = role === 'raider' ? RAID : TOWN;
+  const cloth = dyes[Math.floor(unitRandom(id, 1) * dyes.length)]!;
+  const skin = weighted(SKINS, (s) => s.w, unitRandom(id, 4));
+  // Sergeants, captains and chiefs are older men: more of them grey.
+  const grey = unitRandom(id, 9) < (/sergeant|captain|chief/.test(body) ? 0.3 : 0.05);
+  const shades = grey ? GREYS : weighted(skin.hair, (h) => h[1], unitRandom(id, 3))[0];
+  const k = role === 'raider' ? 0.3 : 0.12;
+  out[0] = packTint(fade(cloth[0], k));
+  out[1] = packTint(fade(cloth[1], role === 'raider' ? 0.36 : k));
+  out[2] = packTint(fade(shades[Math.floor(unitRandom(id, 5) * shades.length)]!, 0.16));
+  out[3] = packTint(fade(skin.c, parseInt(skin.c.slice(3, 5), 16) < 0x95 ? 0.24 : 0.12));
   return out;
 }

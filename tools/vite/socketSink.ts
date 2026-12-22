@@ -2,15 +2,13 @@
 // the build). POST /__sockets with the whole socket file as JSON: checked (same origin, JSON, at
 // most MAX_BYTES, known names, finite numbers, offsets in range, unit quaternions), written to a
 // temporary file and renamed over src/data/sockets.json (the path is fixed here, never from the
-// request), then every crowd character whose entries changed is baked (`--only=<name>`), one
-// bake at a time. Saving that file, or a bake writing public/units, doesn't reload the page.
-import { execFile } from 'node:child_process';
+// request). Saving that file, or a bake writing public/units, doesn't reload the page. (The page
+// used to bake crowd people too; their weapons are now posed in code, tools/people/army/.)
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { checkSockets, MAX_BYTES, type SocketFile } from '../../src/data/socketCheck.ts';
-import { ANIMALS } from '../../src/dev/catalog.ts';
 import { GEAR_KINDS } from '../bake/gear.ts';
 
 export const SINK_URL = '/__sockets';
@@ -18,11 +16,13 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 export const SOCKETS_FILE = path.join(ROOT, 'src/data/sockets.json');
 const UNITS = path.join(ROOT, 'public/units');
 /**
- * Known names: the crowd's characters are the baked files (one `<name>.bin` per CAST entry, the villagers' left out; not
- * read from tools/bake/cast.ts, whose imports reach sockets.json and would make Vite restart on
- * every save), the items the gear kinds.
+ * Known names: 4b's cast (tools/bake/cast.ts, which the 7g rider is baked from; not imported, as
+ * its imports reach sockets.json and would make Vite restart on every save) and its gear kinds.
  */
-export const NAMES = { crowd: fs.readdirSync(UNITS).filter((f) => f.endsWith('.bin') && !f.startsWith('frames-') && !f.startsWith('villager') && !f.startsWith('_')).map((f) => f.slice(0, -4)).filter((n) => !(ANIMALS as readonly string[]).includes(n)), items: GEAR_KINDS };
+export const NAMES = {
+  crowd: ['raider', 'raider-torch', 'raider-brute', 'raider-scout', 'raider-scout-torch', 'raider-chief', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer', 'general', 'general-axe', 'general-bow'],
+  items: GEAR_KINDS,
+};
 
 /** Why a request is refused before its body is read, or null. */
 export function requestProblem(r: { method?: string; origin?: string; host?: string; type?: string; length?: number }): { status: number; why: string } | null {
@@ -54,7 +54,7 @@ async function writeAtomic(file: string, text: string): Promise<void> {
 
 /**
  * Checks and saves a socket file body. On success returns the characters whose crowd entries
- * changed (they need a bake); otherwise the reasons, and the file is left as it was.
+ * changed; otherwise the reasons, and the file is left as it was.
  */
 export async function saveSockets(body: string, file = SOCKETS_FILE): Promise<{ ok: true; changed: string[] } | { ok: false; errors: string[] }> {
   if (Buffer.byteLength(body) > MAX_BYTES) return { ok: false, errors: [`over ${MAX_BYTES} bytes`] };
@@ -79,27 +79,6 @@ export async function saveSockets(body: string, file = SOCKETS_FILE): Promise<{ 
   return { ok: true, changed };
 }
 
-/** One bake at a time: each waits for the last. */
-let queue: Promise<unknown> = Promise.resolve();
-const node = (args: string[]): Promise<{ ok: boolean; out: string }> =>
-  new Promise((resolve) => {
-    execFile(process.execPath, args, { cwd: ROOT, timeout: 120_000 }, (err, stdout, stderr) => {
-      resolve({ ok: !err, out: `${stdout}${err ? `\n${stderr || err.message}` : ''}`.trim().slice(-2000) });
-    });
-  });
-/** Bakes one character, then runs the hold checks on it (cast-check: grips, clearance, gear through gear). */
-export function bake(name: string): Promise<{ name: string; ok: boolean; out: string; checks: string }> {
-  if (!NAMES.crowd.includes(name)) return Promise.resolve({ name, ok: false, out: 'unknown character', checks: '' });
-  const run = async (): Promise<{ name: string; ok: boolean; out: string; checks: string }> => {
-    const b = await node(['tools/bake-characters.ts', `--only=${name}`]);
-    const c = b.ok ? await node(['tools/cast-check.ts', `--only=${name}`]) : { ok: false, out: '' };
-    return { name, ok: b.ok, out: b.out, checks: c.out };
-  };
-  const p = queue.then(run, run);
-  queue = p;
-  return p;
-}
-
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
@@ -119,9 +98,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const r = await saveSockets(Buffer.concat(chunks).toString('utf8'));
   if (!r.ok) return send(res, 400, r);
-  const baked = [];
-  for (const n of r.changed) baked.push(await bake(n));
-  send(res, 200, { ok: true, changed: r.changed, baked });
+  send(res, 200, { ok: true, changed: r.changed });
 }
 
 export function socketSink(): Plugin {

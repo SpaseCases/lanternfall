@@ -134,6 +134,8 @@ function sway(p: Pose, s: number, name: string, t: number, k: number): void {
   const f = fwdOf(bones(p));
   turn(p, s > 0 ? 'upperarm_l' : 'upperarm_r', qaxis(cross([0, 1, 0], f), -(k * swing(name, s, t)) / 0.5));
 }
+/** Hold an arm a few degrees further out from the body, so a knee coming up misses what it carries. */
+const spread = (p: Pose, s: number, deg = 4): void => turn(p, s > 0 ? 'upperarm_l' : 'upperarm_r', qaxis(fwdOf(bones(p)), s * deg * D));
 
 // ---- Clips -----------------------------------------------------------------------------------
 
@@ -143,7 +145,7 @@ interface Spec { id: ArmyClip; seconds: number; loop: boolean; /** Ground speed 
 
 const IDLE = 'Idle_Loop', WALK = 'Walk_Loop', RUN = 'Jog_Fwd_Loop', GUARD = 'Sword_Idle', SWING = 'Sword_Attack', CROUCH = 'Crouch_Idle_Loop', EASY = 'Idle_Talking_Loop';
 const LENGTH = 46 / 30;
-export const SPEED: Partial<Record<ArmyClip, number>> = { walk: 0.97, 'walk-torch': 0.97, advance: 0.97, run: JOG, 'run-torch': JOG, charge: TROT, 'charge-torch': TROT, flee: TROT };
+export const SPEED: Partial<Record<ArmyClip, number>> = { walk: 0.97, 'walk-torch': 0.97, advance: 0.97, run: TROT, 'run-torch': TROT, charge: TROT, 'charge-torch': TROT, flee: TROT };
 
 /** The swing clip, ending where it began so that blow can follow blow. */
 function swingBody(t: number): Pose {
@@ -216,14 +218,16 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     if (f.shield) { const q = M('idle', 0.3); put(p, 1, L1(q)); }
   }));
 
+  /** The general runs flat out (he sprints); his men trot. */
+  const gen = kind.startsWith('general');
   const list: Spec[] = [];
-  const add1 = (id: ArmyClip, seconds: number, loop: boolean, frame: Spec['frame']): void => { list.push({ id, seconds, loop, speed: SPEED[id], frame }); };
+  const add1 = (id: ArmyClip, seconds: number, loop: boolean, frame: Spec['frame']): void => { list.push({ id, seconds, loop, speed: gen && id === 'run' ? JOG : SPEED[id], frame }); };
   /** The arms while standing or moving: right and left by a pose's keys, or the clip's own arm where the hand is empty. */
   const carry = (p: Pose, name: string, t: number, from: Pose, k: number, torch?: Key): void => {
-    if (f.right) { put(p, -1, R1(from)); if (k) sway(p, -1, name, t, k); }
+    if (f.right) { put(p, -1, R1(from)); if (k) sway(p, -1, name, t, k); if (kind === 'brute' && name === RUN) spread(p, -1); }
     else clearArm(p, -1, big.hip);
     if (torch) put(p, 1, torch);
-    else if (f.shield || f.left) { put(p, 1, L1(from)); if (k) sway(p, 1, name, t, k * 0.6); }
+    else if (f.shield || f.left) { put(p, 1, L1(from)); if (k) sway(p, 1, name, t, k * 0.6); if (f.shield && name === RUN) spread(p, 1); }
     else if (two && kind !== 'brute' && from !== run) { const o = key(from, 1, R); put(p, 1, o); attach(p, o.off!, R); }
     else clearArm(p, 1, big.hip);
   };
@@ -233,7 +237,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     const ti = T(IDLE), tw = T(WALK), tr = T(RUN);
     add1(`idle${s}` as ArmyClip, clip(IDLE).seconds, true, (t) => { const p = sample(IDLE, t); carry(p, IDLE, t, idle, 0, ti); return { p, x }; });
     add1(`walk${s}` as ArmyClip, clip(WALK).seconds, true, (t) => { const p = sample(WALK, t); carry(p, WALK, t, walk, kit === 'spear' ? 0.08 : 0.3, tw); return { p, x }; });
-    add1(`run${s}` as ArmyClip, clip(RUN).seconds, true, (t) => { const p = sample(RUN, t); carry(p, RUN, t, run, 0.25, tr); return { p, x }; });
+    add1(`run${s}` as ArmyClip, clip(RUN).seconds, true, (t) => { const p = gen ? sample(RUN, t) : trot(t); carry(p, RUN, t, run, 0.25, tr); return { p, x }; });
   };
   const chop = (torch: boolean): void => {
     const x: Extra = { torch };
@@ -290,7 +294,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
       sway(p, -1, RUN, t, 0.12);
       if (tl) put(p, 1, tl);
       else if (two) { put(p, 1, cL); attach(p, cL.off!, R); }
-      else if (f.shield) put(p, 1, cL);
+      else if (f.shield) { put(p, 1, cL); spread(p, 1); }
       else clearArm(p, 1, big.hip);
       return { p, x };
     });

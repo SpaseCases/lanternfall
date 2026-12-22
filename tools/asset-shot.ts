@@ -213,42 +213,16 @@ function fpShot(id: string, weapon: 'sword' | 'axe' | 'bow', pose: string): Shot
   return { id, root: vm.group, ground: false, tris, parts: `${meshes} meshes, pose ${pose}`, checks: [], fp: true };
 }
 
-const SLOT_RGB: Record<number, number> = { 1: 0x6b4a32, 2: 0x8a6a48, 3: 0x4a3222, 4: 0xd2a07c, 5: 0x22408c, 6: 0xdec460 };
-
 async function gearShot(id: string, kind: string, on: string): Promise<Shot> {
-  // Node only: the gear is placed from the baked skeleton (reads reference/quaternius/ glTFs).
-  const { CAST } = await import('./bake/cast.ts');
-  const { bakeQuaternius } = await import('./bake/quaternius.ts');
-  const { buildGear } = await import('./bake/gear.ts');
-  // The hatchet's holder is a villager, baked elsewhere: any cast hand will do for its picture.
-  const cast = CAST.find((c) => c.name === on) ?? CAST.find((c) => c.name === 'raider')!;
-  const spec = cast.gear.find((g) => g.kind === kind) ?? (kind === 'hatchet' ? { kind: 'hatchet' as const, joint: 'hand_r' as const } : { kind: kind as 'helm', joint: 'Head' as const });
-  const { frame } = bakeQuaternius(cast);
-  const gp = buildGear(spec, frame);
-  if (gp.pos.some((x) => !Number.isFinite(x)))
-    throw new Error(`gear:${kind} builds with non-finite points on ${on}'s skeleton${kind === 'helm' ? ' (the helm is fitted to head vertices, and the code-built bodies have none; no one in CAST wears it)' : ''}`);
-  // Bind space → metres, +Y up, +Z forward (as the bake's fix), centred on the piece.
-  const basis = new THREE.Matrix4().makeBasis(frame.right, frame.up, frame.fwd).transpose();
-  const m = new THREE.Matrix4().makeScale(1.8 / frame.height, 1.8 / frame.height, 1.8 / frame.height).multiply(basis);
-  const pos = new Float32Array(gp.pos.length);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < gp.pos.length; i += 3) v.set(gp.pos[i]!, gp.pos[i + 1]!, gp.pos[i + 2]!).applyMatrix4(m).toArray(pos, i);
-  const col = new Float32Array(gp.col.length);
-  const c = new THREE.Color();
-  for (let i = 0; i < gp.slot.length; i++) {
-    const s = gp.slot[i]!;
-    if (s && SLOT_RGB[s]) c.setHex(SLOT_RGB[s]!).multiplyScalar(gp.col[i * 3]! / 255);
-    else c.setRGB(gp.col[i * 3]! / 255, gp.col[i * 3 + 1]! / 255, gp.col[i * 3 + 2]! / 255, THREE.SRGBColorSpace);
-    c.toArray(col, i * 3);
-  }
+  const { gearAlone } = await import('./people/army/piece.ts');
+  const p = gearAlone(kind);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setIndex(gp.idx);
+  g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(p.col, 3));
   g.computeBoundingBox();
   const ctr = g.boundingBox!.getCenter(new THREE.Vector3());
   g.translate(-ctr.x, -ctr.y, -ctr.z);
-  return { id, root: new THREE.Mesh(g), ground: false, tris: gp.idx.length / 3, parts: `${spec.kind} on ${spec.joint} (placed from ${on}'s skeleton)`, checks: [] };
+  return { id, root: new THREE.Mesh(g), ground: false, tris: p.pos.length / 9, parts: `${kind}, carried by ${on}`, checks: [] };
 }
 
 export async function buildShot(id: string, o: { season?: Season; clip?: string; phase?: number; pose?: string; units?: string } = {}): Promise<Shot> {

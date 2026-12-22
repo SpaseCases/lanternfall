@@ -1,5 +1,5 @@
 // The baked cast: each character's body, gear and clip options. Read by tools/bake-characters.ts
-// (writes public/units/) and tools/cast-check.ts (measures).
+// (writes reference/baked-cast/) and tools/cast-check.ts (measures).
 //
 // 4b part 2: every crowd character is built in code (tools/bake/castBodies.ts) on the Quaternius
 // skeleton (Male_Ranger's, CC0) and plays the Universal Animation Library clips. The variants
