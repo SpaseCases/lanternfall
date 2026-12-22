@@ -36,13 +36,13 @@ What each is worth, over 20 seeds (`headless-raid 20 <men> --stone --engines=…
 
 **For 8:** six engines beat 70 men and 2 rams without a soldier. That's fine for a town that paid for them (12 villagers all year), but 8's bigger raids and 8a's engines should be tuned with them standing.
 
-Checks: 15 engine tests (placing, crew, range and dead zone, a bolt through a line, the stone's circle, ammunition, night, a lost tower, the save, same seed same shots, the crew on the rungs) in the full suite; `clip-check` on every model, the test towns and both engines through a shot in three clans' looks; `squad-check` 11/11, `siege-check` 12/12, `collision-check` on 3 towns with a raid; `year-runner 20 5` 20/20. `headless-raid` without engines gives exactly the numbers it gave before 7n.
+Checks: 15 engine tests (placing, crew, range and dead zone, a bolt through a line, the stone's circle, ammunition, night, a lost tower, the save, same seed same shots, the crew on the rungs) in the full suite; `clip-check` on every model, the test towns and both engines through a shot in three clans' looks; `squad-check` 11/11, `siege-check --quick` 12/12, `collision-check` on 3 towns with a raid; `year-runner 20 5` 20/20. `headless-raid` without engines gives exactly the numbers it gave before 7n.
 
-Frame time (production build in Chromium, 4× CPU slowdown, 1280×800 at pixel ratio 2, 40 raiders and a ram in view, two runs each): 20.4 ms with two engines, 19.8 ms without; the runs themselves differ by 1.5 to 5 ms, so the engines cost too little to measure. About 24 more draw calls. **Both are over 60 fps' 16.7 ms** in a raid this size at this slowdown: that isn't the engines' doing, but whether 7n's other changes or older ones add to it wasn't measured against `main`. 11a owns the frame rate.
+Frame time (production build in Chromium, 4× CPU slowdown, 1280×800 at pixel ratio 2, 40 raiders and a ram in view, two runs each): 20.4 ms with two engines, 19.8 ms without; the runs themselves differ by 1.5 to 5 ms, so no difference shows in the frame or JS time. The graphics card does work more: 5.0 ms a frame against 3.6 (5.36 and 4.55, against 3.81 and 3.31), with 24 more draw calls. **Both are over 60 fps' 16.7 ms** in a raid this size at this slowdown: that isn't the engines' doing, but whether 7n's other changes or older ones add to it wasn't measured against `main`. 11a owns the frame rate.
 
 Known and left: with room for only one ladder, the second of the crew may brush the engine on the way to their corner.
 
-Pictures from the game (production build, 1280×800, pixel ratio 2) are in `milestones/7n-shots/`.
+Pictures from the game (production build, 1280×800, most at pixel ratio 2) are in `milestones/7n-shots/`.
 
 ## Owner playtest
 Break up a raid with one of each. Look at: whether the ladders and an empty tower read clearly; whether loading feels too slow or too fast; whether it's fair that an engine tower cuts the wall's walk; whether two villagers each all year is worth it.
