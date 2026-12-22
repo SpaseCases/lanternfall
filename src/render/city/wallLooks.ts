@@ -5,11 +5,13 @@
 // below their line.
 
 import type { Part } from '../props.ts';
+import { ROOF } from '../../sim/stairTower.ts';
 import { SKIRT } from '../wallRuns.ts';
 import type { Model } from './buildings.ts';
 import { at, box, C, cone, cyl, log, rng, roof, shade } from './kit.ts';
 import { ashlar, loop, loopHole, quoins, type Hole } from './masonry.ts';
 import { flag } from './moving.ts';
+import { STAIR_MODELS, stairModels, type StairLook } from './stairTower.ts';
 import { brace, crest, ladder, roundShield } from './timber.ts';
 
 type Look = Record<string, Model>;
@@ -17,6 +19,7 @@ const T = 1.3; // a stone wall's thickness
 const WALK = 2.2;
 const DECK = 5.6; // the stone tower's fighting floor
 const S = 2.31; // the stone tower's body
+const STAIR_ROOF = ROOF; // the stair tower's (src/sim/stairTower.ts)
 const QUARTERS = [0, 1, 2, 3].map((f) => (f * Math.PI) / 2);
 const around = (f: (i: number) => Part[]): Part[] => QUARTERS.flatMap((r, i) => at(f(i), 0, 0, r));
 /** Parts built facing +z, put on the outside (-z) of a wall. */
@@ -81,6 +84,24 @@ function fortTower(): Model {
   p.push(cyl(-0.7, DECK, 0.7, 0.045, 2.6, C.IRON, 5), ...flag(-0.66, DECK + 1.95, 0.7, 0.95, 0.56));
   return { parts: p, lights: [[0, DECK + 0.9, 0]] };
 }
+
+const FORT_STAIR: StairLook = {
+  body: shade(C.STONE_D, 0.86), trim: C.STONE_L, floor: shade(C.STONE_L, 0.86), step: C.STONE_L, rail: C.TIMBER_L,
+  plinth: [[0.36, 0.3, C.STONE_D], [0.76, 0.2, shade(C.STONE_D, 1.08)], [1.12, 0.12, shade(C.STONE_D, 1.16)]],
+  face: (seed, x0, x1, y0, y1, z, holes) => dressed(seed, x0, x1, y0, y1, z, holes),
+  corners: (y0, y1) => quoins(4, 4, y0, y1, C.STONE_L, 0.44),
+  parapet: () => {
+    const [W, D, O] = [4.68, STAIR_ROOF, 0.34];
+    const q: Part[] = [box(0, 3.1, 2.03, 3.1, 0.1, 0.1, C.STONE_L)];
+    for (let i = 0; i < 10; i++) {
+      const x = -W / 2 + 0.22 + (i * (W - 0.44)) / 9;
+      q.push(box(x, D - 0.7, 2.1, 0.2, 0.3, 0.24, C.STONE), box(x, D - 0.42, 2 + O / 2, 0.2, 0.36, O, C.STONE));
+    }
+    q.push(box(0, D - 0.06, 2 + O - 0.16, W, 0.72, 0.32, C.STONE), box(0, D - 0.12, 2 + O - 0.14, W + 0.06, 0.1, 0.4, C.STONE_L), box(0, D + 0.66, 2 + O - 0.16, W + 0.02, 0.07, 0.4, C.STONE_L));
+    for (const x of [-W / 2 + 0.36, -0.99, 0, 0.99, W / 2 - 0.36]) q.push(box(x, D + 0.73, 2 + O - 0.16, 0.62, 0.66, 0.3, C.STONE), roof(x, D + 1.39, 2 + O - 0.16, 0.68, 0.18, 0.4, C.STONE_L), ...loop(x, D + 0.84, 2 + O - 0.01, 0.4, C.STONE_L));
+    return q;
+  },
+};
 
 // ---------- stone B: frontier fieldstone and timber ----------
 
@@ -162,6 +183,26 @@ function fieldTower(): Model {
   return { parts: p, lights: [[0, DECK + 0.9, 0]] };
 }
 
+const FIELD_STAIR: StairLook = {
+  body: MORTAR, trim: 0xa0957f, floor: C.TIMBER_L, step: 0xa0957f, rail: C.TIMBER,
+  plinth: [[0.5, 0.25, shade(MORTAR, 0.9)]],
+  face: (seed, x0, x1, y0, y1, z, holes) => squared(ashlar(seed, x0, x1, y0, y1, z, holes, 1, 0.37)),
+  corners: (y0, y1) => squared(quoins(4, 4, y0, y1, C.STONE, 0.38)),
+  parapet: (f) => {
+    const [W, D, O] = [4.6, STAIR_ROOF, 0.3];
+    const q: Part[] = [];
+    for (const x of [-1.8, -0.9, 0, 0.9, 1.8]) q.push({ ...box(x, D - 0.62, 2.17, 0.12, 0.56, 0.12, C.TIMBER), rx: 0.55 });
+    q.push(box(0, D - 0.14, 2 + O - 0.08, W, 0.16, 0.16, C.TIMBER));
+    for (let i = 0; i < 15; i++) q.push(box(-W / 2 + 0.17 + (i * (W - 0.34)) / 14, D - 0.1, 2 + O - 0.02, 0.29, 0.92 + (i % 2) * 0.04, 0.07, shade(C.TIMBER_L, 0.92 + ((i * 5 + f) % 4) * 0.07)));
+    q.push(box(0, D + 0.84, 2 + O - 0.02, W + 0.06, 0.09, 0.14, C.TIMBER));
+    // Posts with shutters hung between them.
+    for (const x of [-W / 2 + 0.08, -0.77, 0.77]) q.push(box(x, D, 2 + O - 0.12, 0.14, 1.5, 0.14, C.TIMBER));
+    for (const x of [-1.5, 0, 1.5]) q.push(box(x, D + 0.95, 2 + O - 0.03, 0.62, 0.5, 0.06, shade(C.TIMBER_L, 1.08)));
+    q.push(box(0, D + 1.45, 2 + O - 0.08, W + 0.02, 0.09, 0.16, C.TIMBER));
+    return q;
+  },
+};
+
 // ---------- stone C: limewashed walls with brick bands and swallowtails ----------
 
 const LIME = 0xd3cab4;
@@ -229,6 +270,28 @@ function limeTower(): Model {
   p.push(cyl(-0.7, DECK, 0.7, 0.045, 2.6, C.IRON, 5), ...flag(-0.66, DECK + 1.95, 0.7, 0.95, 0.56));
   return { parts: p, lights: [[0, DECK + 0.9, 0]] };
 }
+
+const LIME_STAIR: StairLook = {
+  body: LIME, trim: C.WARM, floor: 0xa96a4c, step: C.WARM, rail: C.TIMBER_L,
+  plinth: [[0.56, 0.2, C.WARM_D], [0.68, 0.1, C.WARM]],
+  // Bands of brick, the limewash between them left almost plain.
+  face: (seed, x0, x1, y0, y1, z, holes) => [
+    ...[1.28, 2.6, 3.95].filter((y) => y > y0 && y + 0.15 < y1).flatMap((y) => bricks(x0, x1, y, z, seed + Math.round(y)).filter((b) => holes.every(([h0, h1, v0, v1]) => b.x + b.w / 2 <= h0 || b.x - b.w / 2 >= h1 || y + 0.11 <= v0 || y >= v1))),
+    ...[[y0 + 0.05, 1.2], [1.45, 2.5], [2.78, 3.85], [4.12, y1]].flatMap(([a, b], i) => ashlar(seed + i, x0, x1, a!, b!, z, holes, 0.32, 0.3, LIME)),
+  ],
+  corners: (y0, y1) => quoins(4, 4, y0, y1, C.WARM, 0.42),
+  parapet: () => {
+    const [W, D, O] = [4.56, STAIR_ROOF, 0.28];
+    const q: Part[] = [...crest(0, 4.2, 2.03, 0.8)];
+    for (let i = 0; i < 10; i++) {
+      const x = -W / 2 + 0.2 + (i * (W - 0.4)) / 9;
+      q.push(box(x, D - 0.66, 2.1, 0.16, 0.24, 0.22, BRICK), box(x, D - 0.43, 2 + O / 2, 0.2, 0.36, O, LIME));
+    }
+    q.push(box(0, D - 0.1, 2 + O - 0.14, W, 0.6, 0.28, LIME), box(0, D - 0.16, 2 + O - 0.12, W + 0.06, 0.1, 0.34, BRICK));
+    for (const x of [-W / 2 + 0.31, -1.18, -0.39, 0.39, 1.18]) q.push(...tail(x, D + 0.5, 2 + O - 0.14, 0.56, 1.0, 0.26, LIME, BRICK));
+    return q;
+  },
+};
 
 // ---------- log A: stout peeled logs, fresh-cut points ----------
 
@@ -395,17 +458,17 @@ function laidTower(): Model {
 const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: LOOKOUT_PITCH.C, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
 
 const STONE: Record<StoneLook, () => Look> = {
-  A: () => stone(fortSpan, fortPier, fortTower),
-  B: () => stone(fieldSpan, fieldPier, fieldTower),
-  C: () => stone(limeSpan, limePier, limeTower),
+  A: () => stone(fortSpan, fortPier, fortTower, FORT_STAIR),
+  B: () => stone(fieldSpan, fieldPier, fieldTower, FIELD_STAIR),
+  C: () => stone(limeSpan, limePier, limeTower, LIME_STAIR),
 };
 const LOGS: Record<LogLook, () => Look> = {
   A: () => logs(stoutSpan, stoutPier, stoutTower, stoutLookout),
   B: () => logs(paintedSpan, paintedPier, paintedTower, paintedLookout),
   C: () => logs(laidSpan, laidPier, laidTower, laidLookout),
 };
-function stone(span: (seed: number, merlon: boolean) => Model, pier: () => Model, tower: () => Model): Look {
-  return { wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier(), towerWall: tower() };
+function stone(span: (seed: number, merlon: boolean) => Model, pier: () => Model, tower: () => Model, stair: StairLook): Look {
+  return { ...stairModels(stair), wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier(), towerWall: tower() };
 }
 function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): Look {
   return { palisadeSpanA: span(0), palisadeSpanB: span(1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() };
@@ -415,7 +478,7 @@ function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Mod
 export type StoneLook = 'A' | 'B' | 'C';
 /** A: stout peeled logs, B: painted, C: laid logs and stakes. */
 export type LogLook = 'A' | 'B' | 'C';
-export const WALL_MODELS = ['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'wallPier', 'towerWall', 'palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout'] as const;
+export const WALL_MODELS = ['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'wallPier', 'towerWall', 'palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout', ...STAIR_MODELS] as const;
 export type WallModel = (typeof WALL_MODELS)[number];
 export const wallModels = (s: StoneLook, l: LogLook): Look => ({ ...STONE[s](), ...LOGS[l]() });
 /** How high a brazier stands on each tower: on the stone one's floor, on the roof's peak of the timber ones. */

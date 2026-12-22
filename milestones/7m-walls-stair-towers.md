@@ -44,6 +44,13 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 
 5. **Towers get a redraw too** (owner, mid-build: "Towers should also have a redraw while you are at it"): the stone tower, the log watchtower and the fire lookout. Each look shown for the pick includes its matching towers.
 
+## B: how the stair tower works (settled before building)
+- **Shape:** `src/sim/stairTower.ts`, plain numbers in the tower's own metres. The way men move in it, the general's collisions, the drawn model (`src/render/city/stairTower.ts`) and the checks all read that file. 4 m outside, 0.45 m walls; the walk's floor at 2.2 m (11 steps along the left and top), the roof at 5.8 m (18 more, above the first flight and down the right side). Least headroom 1.85 m (eyes at 1.62). `test/stairTower.test.ts` walks all 1680 ways; `tools/stair-tower-preview.ts` draws it outside, cut open and from a man's eyes.
+- **Openings:** 8 slots, two a side. The corner the stairs start in has none, so 6 can hold the door or a doorway. `Building.turn` (picked when it's placed) keeps that corner off the walls. Doorways and the door follow from what stands next to it, by one function that the sim and the drawing share.
+- **Pieces:** a core and eight side panels (blank, door, doorway), so 11 can swap a panel for a broken one.
+- **Sim:** building kind `stairtower`; a unit inside carries the tower's id and its height. Walls have no feet of their own; the small stone tower keeps its ladder, slower and farther to reach. It doesn't shoot by itself: the men on it do.
+- **Losing the last tower:** men left on a wall with no way down climb down on the town side, slowly, and are hurt a little.
+
 ## Log
 - Built on the PC in a worktree (`.claude/worktrees/m7m-walls-stair-towers`), while 7g runs in the main folder. Baseline tests pass at 0b5738d.
 - **A, the stagger: fixed** in both materials (`wallRuns.ts`, `wallCut.ts`, `test/wallCurves.test.ts`): 0.0 cm gap and step at every joint (before: up to 135 cm and 20 cm), 1 to 13 degrees a joint from radius 5 tiles up. The cut shader, its shadows and slopes looked right in the real game. Every wall now turns its inside to the keep (`townOf`).
@@ -52,3 +59,5 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - The old wall and tower models are gone from `buildings.ts`. `clip-check.ts --clan=` and `wall-looks.ts --clan=` check one clan; `test/clanWalls.test.ts` keeps the looks clean. frontier, bastion and merchant together cover all six looks.
 - Pictures: `7m-shots/clans.png` (each clan's stone and log walls in the real game), `pick-*.png` (the looks close, from before the joints were cleaned up). About 3.6 to 3.75 million triangles, 112 to 116 draws, 0.7 to 0.8 ms GPU on the PC in every clan; not measured on the slow target.
 - **Next: B, the stair tower and who goes up.** It must be drawn in each of the three stone looks (add it to `wallLooks.ts`). Men up top stand at tile centres up to about 1.7 m from the drawn walk: use `drawnWalls`/`wallSpots`.
+
+- **B, the shape: done.** The stairs fit, by the numbers and in the cutaway, in all three looks. About 7,000 triangles a tower before hidden faces of joined walls.
