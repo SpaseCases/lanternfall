@@ -5,6 +5,7 @@
 // Render-only "extras" (a knight squad for the M3 look shots) never touch the sim.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundAt } from './city/terrain.ts';
 import { footingSpan } from './townView.ts';
 import { deckTile, heightOf } from '../sim/walks.ts';
@@ -81,12 +82,32 @@ export type Char = (typeof CHARS)[number] | 'villager' | `villager-${string}` | 
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 
-function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number, shadow = true): THREE.InstancedMesh {
+function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
   geo.translate(0, y, 0);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.frustumCulled = false;
-  mesh.castShadow = shadow;
+  mesh.castShadow = true;
+  mesh.count = 0;
+  scene.add(mesh);
+  return mesh;
+}
+
+/** Arrows in flight, point along +z: twice as thick as the ones in the quivers, so they show from overhead. */
+function arrowMesh(scene: THREE.Scene, cap: number): THREE.InstancedMesh {
+  const tinted = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => {
+    const c = new THREE.Color(color);
+    const n = g.getAttribute('position').count;
+    return g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]!), 3));
+  };
+  const geo = mergeGeometries([
+    tinted(new THREE.CylinderGeometry(0.014, 0.014, 0.86, 5, 1, true).rotateX(Math.PI / 2), 0x8a6238),
+    tinted(new THREE.ConeGeometry(0.034, 0.13, 4, 1).rotateX(Math.PI / 2).translate(0, 0, 0.47), 0xaab0b8),
+    tinted(new THREE.BoxGeometry(0.11, 0.008, 0.18).translate(0, 0, -0.33), 0xe4dcc8),
+    tinted(new THREE.BoxGeometry(0.008, 0.11, 0.18).translate(0, 0, -0.33), 0xe4dcc8),
+  ])!;
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), cap);
+  mesh.frustumCulled = false;
   mesh.count = 0;
   scene.add(mesh);
   return mesh;
@@ -139,7 +160,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
   const tip = new THREE.Vector3();
   const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
-  const arrows = boxMesh(scene, 0.07, 0.07, 1.0, 0, new THREE.MeshBasicMaterial({ color: 0x2a2018 }), CAP, false);
+  const arrows = arrowMesh(scene, CAP);
 
   let prev = new Map<number, number[]>();
   let spare = new Map<number, number[]>();
