@@ -117,25 +117,29 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 - Branch `m7g-animals`. The five source GLBs (`reference/packs/quaternius-animals/`, CC0, 5 MB) are committed too, so Duet can bake new riders: add a row to `RIDER_BAKES` in `tools/bake/animals.ts` (any cast member on the horse's `Torso` bone), run `node tools/bake-animals.ts --only=<name>`, then add the name to `ANIMALS` (`src/dev/catalog.ts`), `CHARS` and `LAZY` (`src/render/unitView.ts`).
 - **7g isn't finished:** the owner has paused the horse clipping and the war-horse armour. In the fall clip the rider goes down with the horse and his armour sinks 24 cm into it (a dismount is needed); the tabard's back flap dips 11-14 cm into the rump, out of sight.
 
-# Finishing 7g (branch `m7g-finish`, from 2026-12-21)
+# Finishing 7g (branch `m7g-finish-2`, not merged; the older `m7g-finish` is)
 
-## Handoff: where 7g stands (2026-12-21, merged to main; start here)
-In the game's files now: horse (trot and rear new), stag, doe, cow, bull, and the old rider `horse-knight`. Built but **stills only, not baked or animated**: the lance rider with saddle and reins, the war horse's armour, 12 horse coats, four fish. Each has its own section below, with its pictures and check commands.
+## Handoff: where 7g stands (2026-12-22; start here)
+**In the game's files, done:** horse (with trot and rear) in 12 coats, stag, doe, cow, bull, pig, sheep and chicken in four colours each, and the old rider `horse-knight`.
+**Look approved, still to animate and bake:** the lance rider with saddle and reins, the war horse's armour, four fish. Each has its own section below, with its pictures and check commands.
 
 **The owner's answers so far**
 - "Also make your own new models, those aren't any good" (2026-12-21), said right after being asked about downloading a pig, sheep and chicken from poly.pizza. So: **no downloads, those three are built in code**, like the fish. Not clear whether it also covers the horse, deer, cow and bull (CC0 pack models): ask before redoing any.
 - "Don't worry to much about optimization right now, we have a pass for that at the end."
 - 2026-12-21, asked again (redo the horse, deer, cow and bull too? which coats?): **"Keep all"** and **"No second option for those they are fine"**. Read as: all 12 coats go in as they are, and the horse, deer, cow and bull stay; only the pig, sheep and chicken are new.
 - 2026-12-21, asked whether to animate the pig, sheep and chicken: **"Animate them as they look yes"**.
-- **In the game's files since 2026-12-22:** pig, sheep and chicken, four colours each, with their movements. Item 1 below is done.
-- **Not answered yet:** are the rider and saddle, war armour, trot and rear, and fish okay as they look.
+- **In the game's files since 2026-12-22:** pig, sheep and chicken, four colours each, with their movements.
+- 2026-12-22, asked about the rider and saddle, war armour, trot and rear, and fish: **"They are all ok to animate"**. Nothing is waiting for an answer.
 
 **Left to do, in order**
-1. Pig, sheep and chicken in code: stills first (side, three-quarter, face close-up, the game's pixel look), the owner's okay, then movement. `tools/bake/fish.ts` shows the way (body from tables, parts rooted in each other, `lay` for markings); `quadruped.ts` and `loft.ts` hold the code-built four-legged skeleton and gaits. Better than a first pass: fleece in clumps, ears, snout, trotters, comb, wattles, layered wing and tail feathers. More than one colour each.
-2. Fish movement once their look is okay: idle in the current, swim, dart, leap, flop when caught. Thin their triangles (7,500 to 34,000 now).
-3. Bake the lance rider with saddle and reins (and the armoured one) for every movement, trot and rear included, once okay. The saddle stays out of `horse.bin`; about three solved bones a rein; a ridden horse doesn't graze; **the fall: the rider comes off**, since the reins cut through neck and shield. Rider and tack in a file of their own would let any coat carry them. `node tools/tack-check.ts` must pass on every frame, with `--war` and without. Read `tools/bake/rider.ts`, `RIDER_BAKES`, `CHARS` and `LAZY` first.
-4. The chosen coats into the game (tests: `test/animals.test.ts`).
-5. Finish: every animal in the viewer with its clips, crowd budget with the new models, all tests, notes, `GAME_DESIGN.md`, `MILESTONE-LIST.md`, `CLAUDE.md`. Then 7h can start.
+1. **Fish movement**, on the bones they already have (`FISH_BONES`: five along the spine, the jaw, both breast fins): idle in the current, swim, dart, leap, flop when caught. Then into the game's files, all four. `tools/bake/fowlMoves.ts` and `farmBake.ts` show how a code-built body gets its movements and its bake; `farm-motion.ts` how each frame is checked against the still. There are seven slots in a fixed order (`SLOTS` in `tools/bake/animals.ts`): choose which slot each movement goes in and write it here. The feet checks don't apply to a fish; "nothing crosses, sinks or comes loose" does.
+2. **The lance rider with saddle and reins**, then **the same in armour**, in every movement: idle, walk, trot, gallop, rear and fall. A ridden horse doesn't graze.
+   - Rider and tack go in a file of their own, so any of the 12 coats can carry them; the saddle stays out of `horse.bin`. Read `tools/bake/rider.ts`, `RIDER_BAKES`, `CHARS` and `LAZY` first. The crowd file takes two bones a corner; each rein needs a few solved bones.
+   - **The fall: he comes off the horse.** The reins must not cut through neck or shield.
+   - Known clipping, from `tack-check`: trot passes without armour; in armour the mail's lining crosses the trapper's right front by up to 10 mm. The rear fails: the reins go through the neck (up to 606 mm) and the breast strap; in armour also mail, trapper, hide (5 to 9 mm) and face plate against brow band (14 mm). The fall was never solved.
+   - Done when `node tools/tack-check.ts` passes on every frame of every movement, both lance carries, with `--war` and without; then the other two outfits, sampled.
+   - Say here what 7h must do to draw him (which body on which horse), and whether the old `horse-knight` goes.
+3. **Final checks:** every animal and rider in the viewer with each of its movements; the crowd budget with the new models on the production build (measure and write it down: thinning waits for the optimising pass); all tests, typecheck and `npm run build`; this file, `GAME_DESIGN.md`, `MILESTONE-LIST.md`, `CLAUDE.md`, `FEEDBACK.md`. Then the owner says "merge", and 7h can start.
 
 Don't touch the two army fixes in `milestones/army-raider-look.md` (low stances, arm guards brushing) until the owner says so.
 
@@ -155,7 +159,7 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - One run each; the load is from a local server, so it is CPU time, not download time. The fight is counted over its first 241 frames after contact.
 - Console: only the favicon 404. Tests and typecheck pass. Nothing looks broken. Shots: `7g-shots/finish/check-*.jpeg`. (`check-fight` taken again up close, panels hidden, from this branch's build at `89d7920`; all 247 tests and the typecheck passed on a clean copy of it.)
 
-## Animals to approve (pushed 2026-12-21, waiting for the owner's okay)
+## The five animals (approved 2026-12-21: "they are fine")
 `node tools/animal-shots.ts look|strip|herd` draws them in the game's light without a browser. In `7g-shots/finish/`: `<animal>-look.png` (three views), `-walk.png` and `-gallop.png` (8 frames each) for horse, stag, doe, cow and bull; `herd-game-look.png` in the pixel look from overhead. Nothing about the five animals was changed.
 
 ## Pig, sheep and chicken as stills (2026-12-21, branch `m7g-finish-2`, approved: "Animate them as they look yes")
@@ -181,7 +185,7 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - What had to change in the body: the wing's share of the skin fades into the neck over a longer stretch; each neck feather goes with the skin right under it; the lowest two rows of neck feathers arch a little more. The game's crowd shader uses two bones a corner, so body, neck and thigh are shared out between neighbours only.
 - Bake: `node tools/bake-animals.ts --only=chicken`: 1.6 to 1.7 MB a body and two frames files of 235 KB. The heaviest farm animal by far for its size: first in line for the optimising pass.
 
-## Lance rider, saddle and reins to approve (2026-12-21, stills only, not in the game yet)
+## Lance rider, saddle and reins (look approved 2026-12-22; stills only, not in the game yet)
 - Pictures: `7g-shots/finish/rider-whole.png`, `rider-close.png`, `rider-kits.png` (`node tools/rider-shots.ts`).
 - `tack.ts` builds what the horse wears on the baked horse at rest: cloth and frame in the crest's two colours, two girths, breast strap, crupper with a padded loop under the tail, hip straps, bridle, curb bit, stirrups fitted to his boots. About 6,200 triangles with the bosses (the optimising pass can thin it). The horse's file isn't touched.
 - Soft tack hangs on the two bones that keep it closest to where the hide goes, over the idle, walk, gallop, fall and rear (`follow`), then lifts itself until it clears the moving hide (`clear`). The saddle, cantle, stirrups and rider are rigid on `Torso`; the bit on `Head`.
@@ -190,14 +194,14 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - `SEAT` in `rider.ts` was solved again on the solid saddle: up 0.161, ahead -0.012, thigh (0.75, -0.37, 0.8), calf (-0.105, -1, -0.294).
 - `node tools/tack-check.ts`: PASS on every frame of walk and gallop (both lance carries), every 8th of idle, and every 5th of walk and gallop for the other two outfits. **The fall isn't solved:** the reins cross the neck and shield, so the rider should come off or drop them.
 
-## War horse armour to approve (2026-12-21, stills only, not in the game yet)
+## War horse armour (look approved 2026-12-22; stills only, not in the game yet)
 - Pictures: `7g-shots/finish/war-whole.png`, `war-close.png`, `war-kits.png` (`node tools/rider-shots.ts --only=war`).
 - `barding.ts`: a steel face plate with a ridge, brass rim and the crest's boss; mail on the neck over the mane; a cloth trapper in two halves in the crest's colours, ending above elbow and stifle so the legs swing free. It goes over the saddle and bridle (`mounted(..., war = true)`); the hip straps are left out. About 8,400 triangles with the tack.
 - Cloth hung point by point creased where the hide under it changes bones. Now each rear half hangs on one pair of bones (`drape`), and the chest cloth and mail follow a smoothed movement (`soft`); the breast strap rides on the same skin as the cloth under it. Medals, studs and buckles are rigid.
 - The plain saddle cloth uses `drape` behind the saddle too and is 4 cm shorter, so its diamonds no longer bend in the walk. The rider pictures were drawn again.
 - `node tools/tack-check.ts`, with `--war` and without: PASS on every frame of walk and gallop, lance up and low, and every 8th of idle; the other two outfits in armour on every 6th of walk and gallop. The check now also tests mail and trapper against saddle and cloth, and the plate against the bridle. **The fall and the rear are not checked in armour.**
 
-## Trot and rear (2026-12-21, on the bare horse, baked; to approve)
+## Trot and rear (2026-12-21, on the bare horse, baked; approved 2026-12-22)
 - Strips: `7g-shots/finish/horse-trot.png` (8 frames), `horse-rear.png` (12). Made in code in `tools/bake/horseMoves.ts` on the pack's rig; the rear replaces the hind kick. The trot is a seventh clip at the end of the list; the other animals' point at idle.
 - **Trot:** 39 frames, 2.19 m/s (between the walk's 1.09 and the gallop's 4.18). Diagonal pairs, 36% of the stride each, off the ground between them, two bobs a stride. Planted hooves drift 0.16 cm, nothing under the ground, worst one-frame jump 5.2 cm (walk 3.4, gallop 12.4). The front leg's settings came from a search for the least knee snap and stretch.
 - **Rear:** 156 frames (2.6 s): gathers on its haunches, up to 49 degrees, strikes with each fore hoof in turn, lands and takes it; starts and ends standing. Hind hooves don't move at all, nothing under the ground, worst jump 5.6 cm. A fore hoof leaves the ground when the leg can no longer reach it.
@@ -212,7 +216,7 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - Triangles: plain coats 2,200 to 4,400, pintos and spotted 8,600 to 9,900, grey 12,900 (bay 2,182). For the optimising pass: a far body can use the plain coat's mesh.
 - Test: every coat, standing and at one gallop frame, has no open edges and the horse's area within 1%.
 
-## Fish to approve (2026-12-21, stills only, not in the game yet)
+## Fish (look approved 2026-12-22; stills only, not in the game yet)
 - Pictures: `7g-shots/finish/fish-look.png` (each from the side, from ahead, the head) and `fish-game-look.png` (four of each from overhead in the pixel look, over a plain river bed, no water drawn): `node tools/animal-shots.ts fish`. Built in code, no download.
 - `tools/bake/fish.ts`: brown trout 0.42 m, salmon 0.72, pike 0.86, perch 0.30 (snout to the root of the tail). One body plan from tables of height and width; gill cover, a jaw of its own rooted in the throat, rayed fins as thin wedges, eyes; markings cut with the coats' `lay`.
 - Already on bones for swimming (five along the spine, the jaw, both breast fins); no movement until the look is approved. Planned: idle in the current, swim, dart, leap, and flop when caught.

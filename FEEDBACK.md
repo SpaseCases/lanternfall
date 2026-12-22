@@ -87,3 +87,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-21 | Owner | "Is it too much to do horse variations? Not necissarly in size but in color and pattern?" | One coat on every horse | 7g (12 coats drawn to pick from, `tools/bake/coats.ts`) |
 | 2026-12-21 | Owner | "Also make your own new models, those aren't any good" | Asked about downloading a free pig, sheep and chicken | 7g (built in code instead, like the fish) |
 | 2026-12-21 | Owner | "Keep all" (the horse coats) · "No second option for those they are fine" (horse, deer, cow, bull) · "Animate them as they look yes" (pig, sheep, chicken) | Answers to 7g's questions | 7g ✅ (12 coats, pig, sheep and chicken in the game's files) |
+| 2026-12-22 | Owner | "They are all ok to animate" (rider and saddle, war armour, trot and rear, fish) | Answer to 7g's last question | 7g (next session: fish, the rider, final checks) |
