@@ -364,7 +364,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (!free(s, x, z) || !clear(x, z, 0.25)) continue;
       if ([...folk.values()].some((v) => v !== f && v.spot && Math.hypot(v.spot.x - x, v.spot.z - z) < 0.8)) continue;
       const total = b.work;
-      return { x, z, face: Math.atan2(-nx, -nz), way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (b.work > total * 0.75 && r < 0.5 ? 'dig' : 'hammer') };
+      // The footing is dug along its edge, by the one at the end of the row: the spade clear of the footing, the heap on the outside, nobody ahead.
+      const digs = o.kind === 'build' && g % 3 === 0 && free(s, x - nz * 0.95, z + nx * 0.95);
+      const digging = (): boolean => digs && b.work > total * 0.75;
+      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
   };
@@ -533,6 +536,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (!over) {
         f.speed = 0;
         f.act = o.kind === 'swap' ? null : f.spot!.clip(f.t);
+        if (o.kind === 'build') f.face = f.spot!.face;
         return;
       }
       // Straight on with the next stint at the same place.
