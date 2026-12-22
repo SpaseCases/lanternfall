@@ -85,9 +85,9 @@ const along = (l: [number, number][], t: number): number => {
   for (let i = 1; i < l.length; i++) if (t <= l[i]![0]) { const u = clamp((t - l[i - 1]![0]) / (l[i]![0] - l[i - 1]![0])); return lerp(l[i - 1]![1], l[i]![1], u * u * (3 - 2 * u)); }
   return l[l.length - 1]![1];
 };
-/** Move the hips while both feet stay where they are. */
-function step(p: Pose, v: V3): void {
-  const b0 = bones(p), F = ['l', 'r'].map((e) => ({ e, foot: org(b0, `foot_${e}`), q: rotOf(b0.get(`foot_${e}`)!), knee: sub(org(b0, `calf_${e}`), mul(add(org(b0, `thigh_${e}`), org(b0, `foot_${e}`)), 0.5)) }));
+/** Move the hips while both feet stay where they are, or go where `at` puts them. */
+function step(p: Pose, v: V3, at: (foot: V3) => V3 = (q) => q): void {
+  const b0 = bones(p), F = ['l', 'r'].map((e) => ({ e, foot: at(org(b0, `foot_${e}`)), q: rotOf(b0.get(`foot_${e}`)!), knee: sub(org(b0, `calf_${e}`), mul(add(org(b0, `thigh_${e}`), org(b0, `foot_${e}`)), 0.5)) }));
   shift(p, v);
   for (const { e, foot, q, knee } of F) {
     const b = bones(p), S = org(b, `thigh_${e}`), K = org(b, `calf_${e}`), W = org(b, `foot_${e}`);
@@ -99,6 +99,13 @@ function step(p: Pose, v: V3): void {
     turn(p, `calf_${e}`, qfrom(norm(sub(org(b1, `foot_${e}`), K1)), norm(sub(foot, K1))));
     setRot(p, `foot_${e}`, q);
   }
+}
+/** The jog with a shorter stride: the pace men in the game run at. The feet still stay planted, at `TROT` metres a second. */
+const TROT = 2.2, JOG = 3.55;
+function trot(t: number): Pose {
+  const p = sample(RUN, t);
+  step(p, [0, 0.015, 0], (q) => [q[0], q[1], q[2] * (TROT / JOG)]);
+  return p;
 }
 /** How far ahead of its middle the clip's own hand swings, metres, by time. */
 const swings = new Map<string, number[]>();
@@ -136,7 +143,7 @@ interface Spec { id: ArmyClip; seconds: number; loop: boolean; /** Ground speed 
 
 const IDLE = 'Idle_Loop', WALK = 'Walk_Loop', RUN = 'Jog_Fwd_Loop', GUARD = 'Sword_Idle', SWING = 'Sword_Attack', CROUCH = 'Crouch_Idle_Loop', EASY = 'Idle_Talking_Loop';
 const LENGTH = 46 / 30;
-export const SPEED: Partial<Record<ArmyClip, number>> = { walk: 0.97, 'walk-torch': 0.97, advance: 0.97, run: 3.55, 'run-torch': 3.55, charge: 3.55, 'charge-torch': 3.55, flee: 3.55 };
+export const SPEED: Partial<Record<ArmyClip, number>> = { walk: 0.97, 'walk-torch': 0.97, advance: 0.97, run: JOG, 'run-torch': JOG, charge: TROT, 'charge-torch': TROT, flee: TROT };
 
 /** The swing clip, ending where it began so that blow can follow blow. */
 function swingBody(t: number): Pose {
@@ -276,7 +283,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     }
     const cR = R1(charge), cL = key(charge, 1, H), tl = torch ? L1(on(sample(RUN, 0.23), (p) => torchArm(p))) : null;
     add1(`charge${s}` as ArmyClip, clip(RUN).seconds, true, (t) => {
-      const p = sample(RUN, t);
+      const p = trot(t);
       lean(p, 4);
       if (kit === 'bow') { carry(p, RUN, t, run, 0.25); return { p, x }; }
       put(p, -1, cR);
@@ -381,7 +388,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
   if (!kind.startsWith('general')) {
     const T = clip(RUN).seconds;
     add1('flee', T * 2, true, (t) => {
-      const p = sample(RUN, t % T);
+      const p = trot(t % T);
       lean(p, 11);
       // A look over the shoulder on the second pair of strides.
       const g = along([[0, 0], [T * 0.9, 0], [T * 1.25, 1], [T * 1.6, 1], [T * 1.95, 0], [T * 2, 0]], t);
