@@ -2,7 +2,7 @@
 
 Owner, 2026-12-21: "Also look at the birch trees, and the grass textures", "Not clipping is a primary priority", "The mountain is way too steep and the multiple mountains like the first ring and the ones behind it are weird", "Also work on water. Make the trees more detailed". Render only: nothing in the sim changes.
 
-## Stage 1: trees and grass (built, waiting for his okay on the pictures)
+## Stage 1: trees and grass (built; he said "Keep it")
 - **Birch:** the black hoops are gone. White trunks with flat bark marks lying on the bark (within 12 mm), leafy clumps, bare branches in winter.
 - **Other trees:** `foliage.ts` builds clumps, boughs, needle skirts and limbs; `nature.ts` puts them together. Every clump and limb touches its tree (`test/nature.test.ts`).
 - **Bark, leaf and needle detail** comes from a shader (`grain.ts`), so it costs no triangles and no texture memory. It fades out before it gets smaller than a pixel.
@@ -14,7 +14,7 @@ Triangles, all passes, seed 1, summer (before, after): High: meadow 3.76M, 3.37M
 **Not measured:** fps on a MacBook (no real GPU here). PC check: birch wood and meadow on Medium and High at 4x slowdown; the wind on the new leaves.
 **Known:** right under a giant conifer its lowest bough still looks large and plain.
 
-## Stage 2: mountains (built, waiting for his okay on the pictures)
+## Stage 2: mountains (built; he likes the height)
 Owner: "The mountain is way too steep and the multiple mountains like the first ring and the ones behind it are weird."
 - **Valley mountains** (`mountainLift` in `landgen.ts`, `mtnClimb`, `mtnTop`, `mtnSteep` in `config.ts`): typical slope 45° → 35°, steepest tenth 68° → 45°, peaks 70 to 123 m → 38 to 61 m (seeds 1 to 8).
 - **Nothing the sim reads moved:** creeks are still planned on the old shape (`planLift`), so flags, regions, rivers, creeks and trees are the same tile for tile, and `headless-raid` gives the same hashes. No save change.
@@ -46,7 +46,7 @@ Owner: "I like the new mountain height, just make them look better."
 - **Cost:** the land outside is 104,736 triangles (was 181,376). Carving adds 0.05 to 0.3 s to making the land and about 0.2 s for the range; painting got about 0.6 s faster. **Not measured:** fps on a MacBook. PC check: the rock shader at the mountain's foot on Medium at 4x slowdown.
 - **The fix:** the ridge behind the near mountain had evenly spaced, tooth-like peaks. `carvedLift` now gives the rock uneven hardness (`hard` in `Carve`), fills some saddles and varies the summits, so some peaks run together into long shoulders. Checked on seeds 1 to 4.
 
-## Stage 5: water (built, waiting for his okay on the pictures)
+## Stage 5: water (built; he said "Keep it")
 Owner: "Also work on water."
 - **Shores** (`src/sim/shores.ts`, new, render-only): each river and creek is one smooth course with a width, a surface and a bend at every step; the land, the water, the ground's paint and the bank pieces all read the distance to that line, so nothing follows the 2 m tiles any more. Creeks never run uphill. **The sim's water, ford and creek tiles did not change**, and `headless-raid 4 12` gives the same outcomes.
 - **Where drawn and real shores differ:** at most about 6 dry tiles a map lie over 1 m inside the drawn water, and under 3% of water tiles are drawn dry (`test/shores.test.ts`).
