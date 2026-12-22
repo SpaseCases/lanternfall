@@ -5,6 +5,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 
 | File | What it is |
 |---|---|
+| `tools/outline.ts` | Reads code by function: a file's outline with line ranges, or just the named functions |
 | `src/sim/config.ts` | Every tuning number: tick, grid (384 tiles of 2 m since 6c), day length, building stats and costs, raider, test ram, tower, raid schedule (`raidPlan`), path refresh, breach spread, crowding |
 | `src/sim/types.ts` | The state shape (`SimState`, `Building`, `Unit`, `UnitInput`, `Command`) |
 | `src/sim/state.ts` | `createState(seed)`, add/remove buildings and units, `emit` events |

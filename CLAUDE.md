@@ -28,7 +28,12 @@ This section wins over older milestone notes and over the skills where they ask 
 - **Balance:** `year-runner 4 5` when the economy changed: nobody starves and the bot uses the new buildings. Don't tune numbers beyond that; tuning and the 20-seed runs wait for 9k.
 - **Frame time:** one reading, only in milestones that draw a lot more (7h, 7r, 9h, 9m, 9r) or if it looks slow. Tuning waits for 11a and 13. If it is far over budget, stop and change the design now.
 - **Never skipped:** the same-seed (state hash), save and `src/sim/` purity tests. A failing check that isn't about clipping or balance is fixed before the commit.
-- **Context:** past about 200K tokens, finish the step, update the milestone notes and start a fresh session; each check costs more the longer the conversation is.
+
+## Reading code and keeping the context small
+In 7m and 7n over 80% of the code read was files already read earlier in the session: whole files filled the context, it compacted (8 times in each), and they were read again.
+- **Read functions, not files.** `node tools/outline.ts src/sim/walks.ts` lists what's in a file (about a sixth of its size); `node tools/outline.ts src/sim/walks.ts wayUp,stepWalks` prints just those. Never `cat` several source files in one go, and read only what the next edit needs.
+- **Write down what you found.** Before the first edit, put a "Where things are" list in the milestone's notes (`file.ts`: function names, one line on what changes there) and keep it current. After a compaction, work from that list with `outline`, not by reading the files again.
+- **Big milestones take two or three sessions:** the sim with its tests first, then drawing and UI, each ending in a commit and up-to-date notes. Past about 200K tokens, or at the first compaction, finish the step, update the notes and tell the owner the one line that starts the next session.
 
 ## Commands
 - `npm run dev`: dev server. `npm run build` then `npm run preview`: the production build, for every performance check. `.claude/launch.json` has both (dev 5180, preview 4180).
@@ -49,4 +54,4 @@ This section wins over older milestone notes and over the skills where they ask 
 - `tools/`: checks, pictures and bakes; `people/` villagers and army, `bake/` animals and the old cast. `test/`: `npm test`; `test/slow/`: `npm run test:animals`.
 
 # Compact instructions
-When compacting, keep: the current milestone number and its notes file path, the full path of every file changed or being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Re-read the milestone notes file after compacting.
+When compacting, keep: the current milestone number and its notes file path, the full path of every file changed or being changed, test and check-tool status with numbers, open decisions and the owner's answers in their own words, and what's left. Keep function names with their files, not code. After compacting, re-read the milestone notes file, then only the functions the next step needs (`tools/outline.ts`).

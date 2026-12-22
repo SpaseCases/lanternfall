@@ -2,6 +2,7 @@
 
 One line per tool. **Search it, don't read it whole:** `grep -n "clip-check" TOOLS.md`. When to run what: `CLAUDE.md`, "Which checks, when". A new tool gets a line here.
 
+- `node tools/outline.ts <file.ts> [more.ts] [name,name]`: reads code by function: without names, what's in a file (line range, signature, first words of its comment, about a sixth of the file); with names, just those functions, types or `Class.method`s with line numbers.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night] [--lit]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed; 7i `--lit` puts a torch on every 4th ring wall, `--braziers` a brazier on each tower and every 10th ring wall. 7n `--stone` the ring in stone with stair and engine towers, `--engines=2b1c` how many of its 4 + 2 engine towers carry a ballista and a catapult, `--rams=n`.
 - `node tools/night-preview.ts [outDir=milestones/7i-shots] [seed=1]`: 7i: software renders of the test town at night (lit by hand from the town view's lights), dark and torch-lit: from above, the street, a wall torch, gate and tower close, and one night raid with the sim's sight map; `night-braziers-*.png`: torches only vs with braziers (above, street, close, raid).
 - `node tools/year-runner.ts [seeds=20] [years=5]`: M5's check (the full run waits for 9k; a milestone that changes the economy runs `4 5`). The bot mayor grows a town per seed with raids off; PASS if nobody leaves hungry on any seed and (7f) every town raises its camp to a keep; writes the resource curves.

@@ -102,21 +102,11 @@ Build only one Either milestone at a time, on Duet or the PC, and merge it befor
 
 **PC, for any Either milestone** (fresh session, the model in the table; it asks you the questions first):
 ```text
-Start Milestone 7m from milestones/7m-walls-stair-towers.md
+Start Milestone 7p from milestones/7p-builders-hut.md
 ```
-Change the number and file for the others: `7n-tower-engines.md`, `7p-builders-hut.md`, `7r-fire.md`, `9a-going-home.md`, `9b-fields.md`, `9c-water-happiness.md`.
+Change the number and file for the others: `7r-fire.md`, `9a-going-home.md`, `9b-fields.md`, `9c-water-happiness.md`.
 
-**Duet, for 7m (Opus 5.6 medium):**
-```text
-Build Milestone 7m of Lanternfall from milestones/7m-walls-stair-towers.md. Use the recommended answers to its questions. Send me the three wall looks and wait for my pick before the rest. Work on branch m7m-walls-stair-towers, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
-```
-
-**Duet, for 7n (after 7m is merged, Opus 5.6 medium):**
-```text
-Build Milestone 7n of Lanternfall from milestones/7n-tower-engines.md. Use the recommended answers to its questions. Work on branch m7n-tower-engines, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
-```
-
-**Duet, for 7p (after 7n is merged, Opus 5.6 medium):**
+**Duet, for 7p (Opus 5.6 medium):**
 ```text
 Build Milestone 7p of Lanternfall from milestones/7p-builders-hut.md. Use the recommended answers to its questions. Work on branch m7p-builders-hut, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
@@ -144,6 +134,11 @@ Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Use the
 **PC, for the 7h look check (Opus 5.6 medium):**
 ```text
 Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
+```
+
+**To carry on a big milestone in a fresh session** (Claude tells you when; it saves the most usage):
+```text
+Continue Milestone 7p from milestones/7p-builders-hut.md
 ```
 
 To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
