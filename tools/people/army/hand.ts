@@ -51,6 +51,8 @@ export interface HandLook {
   k?: number;
   /** Plates over the back of the hand and the fingers. */
   plate?: Col;
+  /** The thumb folded across the palm, clear of a bowstring. */
+  tuck?: boolean;
   /** An open palm under something that lies `aslant` across it, `half` wide each way: the fingers rise past its far side. */
   cup?: { aslant: number; half: number };
   /** Mitten: fingers as one. */
@@ -136,6 +138,7 @@ export function buildHand(m: RigMesh, s: number, look: HandLook, r: number, open
   m.part('thumb', 62);
   const tr = 0.0108 * g;
   if (look.cup) m.tube([[0.012, 0.0, 0.002], [0.034, 0.014, 0.006], [0.056, 0.03, 0.014], [0.07, 0.044, 0.024]].map((p) => P(p as V3)), [0.0165 * g, 0.0145 * g, tr, tr * 0.74], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
+  else if (look.tuck) m.tube([[0.014, 0.004, 0.004], [0.031, 0.022, 0.012], [0.026, 0.04, 0.023], [0.012, 0.05, 0.027]].map((p) => P(p as V3)), [0.0165 * g, 0.0148 * g, tr, tr * 0.76], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
   else if (open > 0) m.tube([[0.016, 0.004, 0.004], [0.032, 0.03, 0.012], [0.038, 0.062, 0.02], [0.034, 0.088, 0.028]].map((p) => P(p as V3)), [0.0165 * g, 0.0145 * g, tr, tr * 0.72], 5, (q) => (q === 3 ? tip : c), { face: f.z, cap1: tip });
   else {
     const R = r + tr + 0.0006;

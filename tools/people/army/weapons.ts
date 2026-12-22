@@ -99,15 +99,21 @@ function eye(m: RigMesh, y: number, h: number, r: number, poll: number, col: Col
 }
 const RING: P2[] = Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2 + Math.PI / 8), Math.sin((i / 8) * Math.PI * 2 + Math.PI / 8)]);
 
-function axe(m: RigMesh, kind: 'axe' | 'axe-broad' | 'axe-hook' | 'general-axe'): void {
+function axe(m: RigMesh, kind: 'axe' | 'axe-broad' | 'axe-hook' | 'general-axe', long = false): void {
   const g = kind === 'general-axe';
   const wood = g ? DARKWOOD : kind === 'axe-hook' ? OAK : ASH;
   const r = HOLD[kind];
   // The haft: oval, a slight sweep, a swelled foot that stops it slipping. Straight through the hand.
   m.part('haft', 50);
-  stick(m, [[-0.006, -0.13, 0], [-0.002, -0.095, 0], [0, -0.055, 0], [0, 0.06, 0], [0.004, 0.25, 0], [0, 0.51, 0]], [[0.0145, 0.022], [r * 0.95, r * 1.02], r * 0.86, r * 0.86, [0.0135, 0.0165], [0.0125, 0.016]], 7, (i) => shade(wood, [0.72, 0.85, 0.9, 0.95, 1, 1.05][i]!), { cap0: shade(wood, 0.6), cap1: shade(wood, 1.15) });
+  if (long) {
+    // In the general's own view both hands hold it: the haft runs on, with a second grip and a gold butt.
+    stick(m, [[0, -0.345, 0], [0, -0.31, 0], [0, -0.235, 0], [0, -0.105, 0], [0, 0.06, 0], [0.004, 0.25, 0], [0, 0.51, 0]], [[0.0165, 0.0215], [r * 0.95, r * 1.02], r * 0.86, r * 0.86, r * 0.86, [0.0135, 0.0165], [0.0125, 0.016]], 9, (i) => shade(wood, [0.72, 0.85, 0.9, 0.92, 0.95, 1, 1.05][i]!), { cap0: shade(wood, 0.6), cap1: shade(wood, 1.15) });
+    wrap(m, -0.224, -0.122, r, REDLEATHER, 6);
+    for (const y of [-0.108, -0.238]) band(m, y, 0.014, r * 1.12, GOLD);
+    band(m, -0.336, 0.03, 0.0225, GOLD_D);
+  } else stick(m, [[-0.006, -0.13, 0], [-0.002, -0.095, 0], [0, -0.055, 0], [0, 0.06, 0], [0.004, 0.25, 0], [0, 0.51, 0]], [[0.0145, 0.022], [r * 0.95, r * 1.02], r * 0.86, r * 0.86, [0.0135, 0.0165], [0.0125, 0.016]], 7, (i) => shade(wood, [0.72, 0.85, 0.9, 0.95, 1, 1.05][i]!), { cap0: shade(wood, 0.6), cap1: shade(wood, 1.15) });
   wrap(m, -0.05, 0.052, r, g ? REDLEATHER : LEATHER, 6);
-  if (g) { band(m, 0.066, 0.014, r * 1.12, GOLD); band(m, -0.064, 0.014, r * 1.12, GOLD); band(m, -0.118, 0.03, 0.0225, GOLD_D); }
+  if (g) { band(m, 0.066, 0.014, r * 1.12, GOLD); band(m, -0.064, 0.014, r * 1.12, GOLD); if (!long) band(m, -0.118, 0.03, 0.0225, GOLD_D); }
   const iron = g ? STEEL : IRON, edge = g ? BRIGHT : IRON_E;
   if (kind === 'axe') {
     eye(m, 0.462, 0.06, 0.0155, 0.012, iron);
@@ -201,6 +207,8 @@ function spear(m: RigMesh): void {
 }
 /** How far back the string sits (the limb tips' setback) at rest. */
 export const STRING_X = -0.13;
+/** Where the string leaves the upper limb of an undrawn bow (bow space: x back, y up). */
+export const LIMB_NOCK: V3 = [-0.137, 0.685, 0];
 /** `nock`: where the string is held (bow space), when drawn. The limbs bend to it. */
 function bow(m: RigMesh, kind: 'bow' | 'bow-fine' | 'general-bow', nock?: V3, rigged = false): void {
   const g = kind === 'general-bow';
@@ -229,14 +237,14 @@ function bow(m: RigMesh, kind: 'bow' | 'bow-fine' | 'general-bow', nock?: V3, ri
 }
 /** An arrow up Y: nock at the origin, 0.74 m to the point. */
 export const ARROW_LEN = 0.74;
-function arrow(m: RigMesh, fine = false): void {
+function arrow(m: RigMesh, fine = false, vanes = 0.022): void {
   m.part('shaft', 60);
   m.tube([[0, 0, 0], [0, ARROW_LEN - 0.06, 0]], [0.0042, 0.0042], 5, () => shade(ASH, 1.15), { cap0: fine ? GOLD : HORN });
   m.part('head', 25);
   const y = ARROW_LEN - 0.075;
   const q = (yy: number, w: number, t: number): V3[] => [[-w, yy, 0], [0, yy, t], [w, yy, 0], [0, yy, -t]];
   m.loft([q(y, 0.0056, 0.0056), q(y + 0.025, 0.0062, 0.006), q(y + 0.03, 0.0125, 0.0045), q(ARROW_LEN, 0.0004, 0.0004)], (i) => (i < 2 ? DARKSTEEL : i === 2 ? STEEL : BRIGHT));
-  fletch(m, [0, 0, 0], [0, 1, 0], fine ? FEATHER_R : FEATHER_R, FEATHER);
+  fletch(m, [0, 0, 0], [0, 1, 0], FEATHER_R, FEATHER, vanes, vanes + 0.093);
 }
 /** Three feathers on a shaft from `o` along `d`. */
 function fletch(m: RigMesh, o: V3, d: V3, cock: Col, hen: Col, from = 0.022, to = 0.115, w = 0.0165): void {
@@ -412,7 +420,7 @@ function lance(m: RigMesh, sway = 0): void {
 }
 
 /** Builds a held thing in weapon space (picture sheets), or in a hand (`f` = its grip frame). */
-export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean } = {}): void {
+export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean; /** For his own view: the axe with room for both hands, the arrow's feathers clear of his knuckles. */ long?: boolean } = {}): void {
   m.kind = 'gear';
   inFrame(m, f, () => {
     if (kind === 'greataxe') greataxe(m);
@@ -424,8 +432,8 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** 
     else if (kind === 'general-mace') mace(m);
     else if (kind === 'general-crossbow') crossbow(m, !!o.nock);
     else if (kind === 'lance') lance(m);
-    else if (kind === 'arrow') arrow(m);
-    else axe(m, kind);
+    else if (kind === 'arrow') arrow(m, false, o.long ? 0.05 : undefined);
+    else axe(m, kind, kind === 'general-axe' && o.long);
   });
 }
 

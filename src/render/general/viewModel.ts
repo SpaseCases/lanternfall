@@ -1,148 +1,24 @@
 // First-person arms and weapons (M4): the general's plate arms, sword, axe, crimson shield and
-// longbow, built from three.js primitives in his palette (the same look as his baked body,
-// tools/bake/generalBody.ts). Everything sits in camera space (-Z ahead, +X right, +Y up) on
+// longbow, the same models his body carries (built in tools/people/army/ownEyes.ts, written to
+// src/data/generalGear.ts by tools/bake-general-gear.ts, read by gearMesh.ts). Everything sits in camera space (-Z ahead, +X right, +Y up) on
 // layer 1, drawn after the world so a blade never sinks into a wall (src/render/scene.ts draw).
 // Poses are keyframes timed from the sim's swing ticks; all of it is render-only.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOW, MELEE } from '../../sim/config.ts';
 import type { General } from '../../sim/types.ts';
 import { fpPlace, type Place } from '../../data/sockets.ts';
+import { BOW_NOCK, FINGERS, WRISTS } from '../../data/generalGear.ts';
+import { SHIELD_GRIP as HOLD } from '../../data/generalHold.ts';
+import { gearGeometry } from './gearMesh.ts';
 
 export const VIEW_LAYER = 1;
 
-const PLATE = 0xb2b6be;
-const PLATE_D = 0x686c76;
-const PLATE_J = 0x34373e; // the dark joints between finger plates
-const GOLD = 0xd6aa46;
-const GOLD_D = 0x966e28;
-const CRIMSON = 0x86161c;
-const LEATHER = 0x482e1c;
-const WOOD = 0x604026;
-const WOOD_D = 0x3a281a;
-const STEEL = 0xc4cad4;
-const STEEL_D = 0x787e88;
-const IRON = 0x5c5c62;
 const STRING = 0xd8ceb4;
-const FLETCH = 0xe6e2d6;
 
-/** Collects vertex-coloured primitives into one geometry. */
-class Build {
-  private parts: THREE.BufferGeometry[] = [];
-  private col = new THREE.Color();
-  add(geo: THREE.BufferGeometry, c: number, m?: THREE.Matrix4): this {
-    let g = geo.index ? geo.toNonIndexed() : geo;
-    if (m) g = g.applyMatrix4(m);
-    g.deleteAttribute('uv');
-    g.deleteAttribute('normal');
-    this.col.setHex(c);
-    const cols = new Float32Array(g.getAttribute('position').count * 3);
-    for (let i = 0; i < cols.length; i += 3) this.col.toArray(cols, i);
-    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    this.parts.push(g);
-    return this;
-  }
-  /** Box centred at (x, y, z). */
-  box(x: number, y: number, z: number, w: number, h: number, d: number, c: number, rx = 0, rz = 0): this {
-    const m = new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz)));
-    return this.add(new THREE.BoxGeometry(w, h, d), c, m);
-  }
-  /** Cylinder along Y from y0 to y1, radii r0 at y0 and r1 at y1. */
-  cyl(y0: number, y1: number, r0: number, r1: number, c: number, sides = 6, x = 0, z = 0): this {
-    return this.add(new THREE.CylinderGeometry(r1, r0, y1 - y0, sides, 1), c, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z));
-  }
-  /** A square bar of side `t` from a to b (a little longer, so bars in a chain overlap). */
-  bar(a: THREE.Vector3, b: THREE.Vector3, t: number, c: number, h = t): this {
-    const d = b.clone().sub(a);
-    const len = d.length();
-    const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(X, d.divideScalar(len)), new THREE.Vector3(1, 1, 1));
-    return this.add(new THREE.BoxGeometry(len + t * 0.35, h, t), c, m);
-  }
-  /** `mirror` flips X (a left hand from a right one) and turns the triangles back the right way out. */
-  mesh(mat: THREE.Material, turn?: THREE.Matrix4, mirror = false): THREE.Mesh {
-    const g = mergeGeometries(this.parts)!;
-    if (turn) g.applyMatrix4(turn);
-    if (mirror) {
-      g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
-      for (const name of ['position', 'color']) {
-        const a = g.getAttribute(name);
-        for (let i = 0; i < a.count; i += 3) {
-          const x = a.getX(i + 1), y = a.getY(i + 1), z = a.getZ(i + 1);
-          a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2));
-          a.setXYZ(i + 2, x, y, z);
-        }
-      }
-    }
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat);
-    m.layers.set(VIEW_LAYER);
-    m.frustumCulled = false;
-    return m;
-  }
-}
-
-const X = new THREE.Vector3(1, 0, 0);
-
-/** Y up the handle → Z toward the camera (for pieces built standing that lie along Z). */
-const Y_TO_Z = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-
-const T_FINGER = 0.019; // finger thickness
-const H_FINGER = 0.0158; // finger height along the grip (the rest of the 19 mm spacing is a gap between fingers)
-const STEP = (70 * Math.PI) / 180; // angle per finger plate round the grip
-/** Radius of the finger centres round a grip of radius r (plate middles clear the grip by 2 mm). */
-const ringR = (r: number): number => (r + T_FINGER / 2 + 0.002) / Math.cos(STEP / 2);
-const at = (deg: number, rad: number, y: number): THREE.Vector3 => new THREE.Vector3(rad * Math.cos((deg * Math.PI) / 180), y, rad * Math.sin((deg * Math.PI) / 180));
-
-/**
- * A plate fist closed round a grip of radius `r` that runs along the hand's Y through its origin
- * (a right hand; the left is its mirror). The wrist is toward +Z, the back of the hand toward
- * +X. Each finger is a smooth curl from the knuckle round the front (-Z) to the far side and back
- * toward the palm; the thumb lies over the index finger. `fingers` gives each finger's height on
- * the grip (index first): a drawing hand leaves a gap for the arrow between index and middle.
- * Every piece stays outside the grip (test/viewModel.test.ts).
- */
-/** One finger curled round a grip of radius `r` at height `y` (the little finger, `little`, shorter):
- * a raised knuckle on the back, then three plates (over the front, across the far side, tip tucked
- * toward the palm), with a darker joint between each, so the hand reads as fingers, not a ring. */
-function buildFinger(b: Build, r: number, y: number, little = false): Build {
-  const R = ringR(r);
-  const s = little ? 0.86 : 1;
-  const joints = little ? [25, -40, -100, -150] : [25, -45, -115, -180];
-  const t = [T_FINGER, T_FINGER * 0.92, T_FINGER * 0.84];
-  const h = H_FINGER * s;
-  const col = [PLATE, PLATE_D, PLATE];
-  for (let i = 0; i < 3; i++) b.bar(at(joints[i]!, R, y), at(joints[i + 1]!, R, y), t[i]! * s, col[i]!, h * (1 - 0.06 * i));
-  // Knuckle on the back of the hand, and a dark joint ring between the plates.
-  const k = at(joints[0]! + 8, R + 0.004, y);
-  b.box(k.x, y, k.z, 0.017 * s, h * 1.05, 0.017 * s, PLATE);
-  for (const a of [joints[1]!, joints[2]!]) {
-    b.bar(at(a + 6, R + 0.001, y), at(a - 6, R + 0.001, y), T_FINGER * 1.05 * s, PLATE_J, h * 1.04);
-  }
-  return b;
-}
-function buildFist(b: Build, r: number, fingers: number[] = [0.0285, 0.0095, -0.0095, -0.0285], curled = true): Build {
-  const R = ringR(r);
-  if (curled) fingers.forEach((y, k) => buildFinger(b, r, y, k === 3));
-  const top = Math.max(...fingers) + H_FINGER / 2;
-  const bot = Math.min(...fingers) - H_FINGER / 2;
-  const mid = (top + bot) / 2;
-  const tall = top - bot;
-  // Back of the hand from the wrist to the knuckles, a gold knuckle ridge, and the palm.
-  b.box(R + 0.004, mid, 0.034, 0.016, tall, 0.074, PLATE);
-  b.box(R + 0.012, mid, 0.012, 0.006, tall, 0.022, GOLD_D);
-  b.box(0.004, mid, R + 0.009, 0.064, tall, 0.022, LEATHER);
-  // Thumb: from the heel of the palm on the far side, over the index finger toward the front.
-  const tr = R + 0.004;
-  const ty = top + 0.008;
-  b.bar(new THREE.Vector3(-0.012, top - 0.012, R + 0.022), at(140, tr, ty), 0.021, PLATE_D);
-  b.bar(at(140, tr, ty), at(-160, tr, ty), 0.02, PLATE_D);
-  b.bar(at(-160, tr, ty), at(-120, tr, ty), 0.018, PLATE);
-  return b;
-}
-/** Where the forearm joins the hand, behind the palm, in the hand's space (right hand). */
-function wristOf(r: number, out: THREE.Vector3): THREE.Vector3 {
-  return out.set(ringR(r) * 0.3, -0.004, ringR(r) + 0.042);
+/** Where the forearm joins a fist, behind the palm, in the hand's space (the wrist toward +Z; a right hand's back +X, a left's -X). */
+function wristOf(fist: string, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(...WRISTS[fist]!);
 }
 /**
  * How far the forearm may turn from the hand's straight-back axis (+Z): bent toward the back of
@@ -209,12 +85,11 @@ const AXE_BLOCK: Key = { p: [0.08, -0.22, -0.52], b: [0.8, 0.57, 0.2] };
  * the strap line, so the wrist is straight in every pose.
  */
 export const SHIELD_GRIP = {
-  bar: new THREE.Vector3(0.07, 0.0, 0.094),
-  strap: new THREE.Vector3(-0.8, -0.6, 0).normalize(),
-  back: 0.006,
-  /** The bar's half length and radius (25 mm across: a fist closes round it, not a pencil). */
-  half: 0.06,
-  r: 0.0125,
+  bar: new THREE.Vector3(...HOLD.bar),
+  strap: new THREE.Vector3(...HOLD.strap).normalize(),
+  back: HOLD.back,
+  half: HOLD.half,
+  r: HOLD.r,
 };
 /** The hand's turn in the shield's space: X out of the board's back, Y along the bar, Z down the strap. */
 const GRIP_Q = new THREE.Quaternion().setFromRotationMatrix(
@@ -262,26 +137,24 @@ const BOW_LOW_CANT = -0.15;
 /** The arrow points at the crosshair this far out (metres), so it runs straight into the middle of the view. */
 const AIM_DIST = 4;
 /** How far outside the grip the bow arm's wrist sits (toward the back of the hand). */
-const BOW_WRIST_OUT = 0.045;
+const BOW_WRIST_OUT = 0.012;
 const BOW_CANT = 0.06;
 /** The drawing hand between shots, low and right of the bow. */
 const DRAW_REST = new THREE.Vector3(0.19, -0.4, -0.62);
 /** How far the string comes back at full draw (bow space, toward the anchor). */
-const DRAW_LEN = 0.19;
-/** The drawing hand's fingers: index above the arrow, middle and ring below it. */
-const DRAW_FINGERS = [0.034, -0.006, -0.0255];
+const DRAW_LEN = 0.21;
+/** The drawing hand's fingers: the index lifted off the others, so the arrow lies in the gap between. */
+const DRAW_FINGERS = FINGERS.map((y, k) => y + (k === 0 ? 0.006 : -0.005));
 /** The arrow's height in the drawing hand: the middle of the gap under the index finger. */
-const DRAW_ARROW_Y = (DRAW_FINGERS[0]! - H_FINGER / 2 + (DRAW_FINGERS[1]! + H_FINGER / 2)) / 2;
+const DRAW_ARROW_Y = (DRAW_FINGERS[0]! + DRAW_FINGERS[1]!) / 2;
 /** The nock's height above the bow grip, so the arrow rides over the bow fist. */
-const NOCK_Y = 0.085;
+const NOCK_Y = 0.09;
 /** At full draw the nock comes down toward the chin, so the arrow rises to the bow and shows. */
 const DRAW_DROP = 0.07;
 /** Where the arrow rests (the bow's space): on the bow's right side (7b, owner: "the arrow should be on the right side of the bow"), just over the fist. */
-const ARROW_REST = new THREE.Vector3(0.026, 0.075, 0);
+const ARROW_REST = new THREE.Vector3(0.026, 0.082, 0);
 /** How far down the haft the left hand holds the axe, below the right. */
 const AXE_SPLIT = 0.17;
-/** Grip radii the fists close round. */
-const GRIP = { sword: 0.016, axe: 0.018, bow: 0.022, shut: SHIELD_GRIP.r, string: 0.008 } as const;
 /** Forearm (wrist to elbow) and upper arm lengths, and the shoulders, in camera space. */
 export const FOREARM = 0.4;
 export const UPPER = 0.44;
@@ -294,6 +167,8 @@ const BOW_OUT = new THREE.Vector3(-0.45, 0, 0);
  * bow's right; at 0.6 the drawing elbow sat 3.6 cm right and 3.4 cm lower and the forearm met the near plane at the view's
  * bottom edge (−90%) at full draw. */
 const DRAW_SIDE = new THREE.Vector3(0.7, -0.7, 0);
+/** How much of `DRAW_SIDE` the drawing hand itself turns by; the wrist bends for the rest. */
+const DRAW_TURN = 0.5;
 const BOW_POLE = { bow: new THREE.Vector3(-1, -0.4, 0).normalize(), draw: new THREE.Vector3(0.8, -0.8, 0.3).normalize() };
 
 const _ax = new THREE.Vector3();
@@ -360,11 +235,13 @@ export function swordFist(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Ve
   _wo.copy(hand);
   for (let it = 0; it < 3; it++) {
     swordFistFrom(_wo, elbow, s, tw, b, out);
-    wristOf(GRIP.sword, _wo).applyQuaternion(out).add(hand);
+    _wo.copy(SWORD_HEEL).applyQuaternion(out).add(hand);
   }
   return out;
 }
 const _wo = new THREE.Vector3();
+/** The heel of the sword hand, where these turns were tuned from: the approved strokes' fist and blade follow it exactly. */
+const SWORD_HEEL = new THREE.Vector3(0.0101, -0.004, 0.0756);
 function swordFistFrom(hand: THREE.Vector3, elbow: THREE.Vector3, s: THREE.Vector3, tw: number, b: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   _tf.copy(elbow).sub(hand).normalize();
   _tn.copy(s).sub(elbow).normalize().cross(_tf);
@@ -512,12 +389,17 @@ function handTurn(b: THREE.Vector3, back: THREE.Vector3, out: THREE.Quaternion):
 const Z = new THREE.Vector3(0, 0, 1);
 
 const NEG_Z = new THREE.Vector3(0, 0, -1);
-/** Places `o` at `from` with its +Z toward `to`; `stretch` scales Z to the distance (unit-length pieces). */
-function aim(o: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, stretch = false): void {
+const _rx = new THREE.Vector3();
+/** Places `o` at `from` with its +Z toward `to`; `stretch` scales Z to the distance (unit-length pieces). With `back` (a hand's X), its X keeps to it as far as the way allows, so the plates turn with the hand. */
+function aim(o: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, stretch = false, back: THREE.Vector3 | null = null): void {
   const d = to.clone().sub(from);
   const len = d.length();
   o.position.copy(from);
-  if (len > 1e-6) o.quaternion.setFromUnitVectors(Z, d.divideScalar(len));
+  if (len > 1e-6) {
+    d.divideScalar(len);
+    if (back && _rx.copy(back).addScaledVector(d, -back.dot(d)).lengthSq() > 1e-4) o.quaternion.setFromRotationMatrix(_m.makeBasis(_rx.normalize(), d.clone().cross(_rx), d));
+    else o.quaternion.setFromUnitVectors(Z, d);
+  }
   if (stretch) o.scale.set(1, 1, len);
 }
 
@@ -538,8 +420,7 @@ export function strapTurn(p: THREE.Vector3, q: THREE.Quaternion, shoulder: THREE
   const hq = _sq.copy(q).multiply(GRIP_Q);
   _sh.copy(SHIELD_GRIP.bar).applyQuaternion(q).add(p);
   _sb.set(0, 1, 0).applyQuaternion(hq);
-  wristOf(GRIP.shut, _sw);
-  _sw.x = -_sw.x;
+  wristOf('shield', _sw);
   const off = (th: number): number => {
     _sr.setFromAxisAngle(_sb, th).multiply(hq);
     _se.copy(_sw).applyQuaternion(_sr).add(_sh).addScaledVector(_sz.set(0, 0, 1).applyQuaternion(_sr), FOREARM);
@@ -599,166 +480,69 @@ export interface ViewModel {
 }
 
 export function createViewModel(): ViewModel {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const group = new THREE.Group();
-  const named = <T extends THREE.Object3D>(o: T, name: string): T => {
-    o.name = name;
-    return o;
+  const piece = (name: string, model = name): THREE.Mesh => {
+    const m = new THREE.Mesh(gearGeometry(model), mat);
+    m.name = name;
+    m.layers.set(VIEW_LAYER);
+    m.frustumCulled = false;
+    return m;
   };
-  const fist = (r: number, left: boolean, name: string, fingers?: number[], curled = true): THREE.Mesh => named(buildFist(new Build(), r, fingers, curled).mesh(mat, undefined, left), name);
-  // Forearm with its cuff (built standing, y = 0 at the wrist, turned to run along +Z), and the
-  // upper arm (unit length along +Z, stretched from the elbow to the shoulder).
-  const forearm = (name: string): THREE.Mesh =>
-    named(
-      new Build()
-        .cyl(-0.005, 0.045, 0.047, 0.05, PLATE, 8)
-        .cyl(0.045, 0.058, 0.053, 0.053, GOLD_D, 8)
-        .cyl(0.05, FOREARM + 0.03, 0.046, 0.058, PLATE, 8)
-        .cyl(0.16, 0.19, 0.06, 0.061, GOLD_D, 8)
-        .mesh(mat, Y_TO_Z),
-      name,
-    );
-  const upperArm = (name: string): THREE.Mesh => named(new Build().cyl(0, 1, 0.062, 0.07, PLATE_D, 8).mesh(mat, Y_TO_Z), name);
-  // The elbow cop: a plate cap over the joint, so the forearm and upper arm meet cleanly.
-  const elbowCop = (name: string): THREE.Mesh => named(new Build().add(new THREE.IcosahedronGeometry(0.072, 0), PLATE).box(0, 0, -0.05, 0.11, 0.012, 0.03, GOLD_D).mesh(mat), name);
 
-  // Right hand: the sword, the axe (its upper hand) or the bowstring, each in a fist sized to its grip.
+  // Right hand: the sword, the axe (its upper hand) or the bowstring, each in a fist closed on it.
+  // The sword's edges face the hand's ±Z; the axe's bit faces -Z, the way the knuckles point.
   const rHand = new THREE.Group();
-  const rFist = { sword: fist(GRIP.sword, false, 'fist-sword'), axe: fist(GRIP.axe, false, 'fist-axe'), draw: fist(GRIP.string, false, 'fist-draw', DRAW_FINGERS, false) };
+  const rFist = { sword: piece('fist-sword'), axe: piece('fist-axe'), draw: piece('fist-draw') };
   // The drawing fingers are their own pieces: each hooks the string where it crosses that finger,
   // so the fingers follow the string's bend at full draw instead of the string cutting through.
   const drawFingers = DRAW_FINGERS.map((y, k) => {
-    const f = named(buildFinger(new Build(), GRIP.string, 0).mesh(mat), `draw-finger-${k}`);
+    const f = piece(`draw-finger-${k}`);
     f.position.y = y;
     return f;
   });
   rFist.draw.add(...drawFingers);
-  // The sword's edges face the hand's ±Z: the cross-guard and the blade's width run along Z.
-  const sword = new Build()
-    .cyl(-0.12, 0.06, 0.016, 0.016, LEATHER)
-    .box(0, -0.14, 0, 0.04, 0.035, 0.04, STEEL_D)
-    .box(0, 0.075, 0, 0.036, 0.026, 0.2, GOLD_D)
-    .box(0, 0.45, 0, 0.012, 0.72, 0.052, STEEL)
-    .box(0, 0.44, 0, 0.016, 0.68, 0.012, STEEL_D)
-    .add(new THREE.ConeGeometry(0.026, 0.08, 4), STEEL, new THREE.Matrix4().makeTranslation(0, 0.85, 0))
-    .mesh(mat);
-  // A two-handed haft; the bit faces the hand's -Z, the way the knuckles point.
-  const axe = new Build()
-    .cyl(-0.34, 0.5, 0.019, 0.017, WOOD_D)
-    .cyl(-0.36, -0.33, 0.023, 0.021, IRON)
-    .box(0, 0.42, -0.06, 0.026, 0.09, 0.12, IRON)
-    .box(0, 0.38, -0.13, 0.016, 0.19, 0.06, STEEL_D)
-    .box(0, 0.43, 0.05, 0.034, 0.04, 0.07, IRON)
-    .cyl(0.49, 0.52, 0.024, 0.02, IRON)
-    .mesh(mat);
-  // Longbow upright; the limb tips sit back toward us, the string between them. The bow is a
+  const sword = piece('sword');
+  const axe = piece('axe');
+  // The bow upright; the limb tips sit back toward us, the string between them. The bow is a
   // child of the left fist, turned each frame so it faces ahead whatever way the fist is turned.
   const bow = new THREE.Group();
-  const ys = [0.06, 0.22, 0.38, 0.52, 0.62];
-  const back = [0, 0.025, 0.06, 0.11, 0.16];
-  const limbs = new Build();
-  for (const sg of [1, -1]) {
-    for (let i = 0; i < ys.length - 1; i++) {
-      const y0 = ys[i]! * sg;
-      const y1 = ys[i + 1]! * sg;
-      const z0 = back[i]!;
-      const z1 = back[i + 1]!;
-      limbs.box(0, (y0 + y1) / 2, (z0 + z1) / 2, 0.028 * (1 - i * 0.12), Math.hypot(y1 - y0, z1 - z0) * 1.04, 0.022, i === ys.length - 2 ? WOOD_D : WOOD, Math.atan2(z1 - z0, y1 - y0));
-    }
-  }
-  bow.add(named(limbs.mesh(mat), 'bow'));
-  bow.add(named(new Build().cyl(-0.07, 0.07, GRIP.bow, GRIP.bow, LEATHER, 8).mesh(mat), 'bow-grip'));
-  const tip = new THREE.Vector3(0, ys[ys.length - 1]!, back[back.length - 1]!);
+  bow.add(piece('bow'), piece('bow-grip'));
+  const tip = new THREE.Vector3(...BOW_NOCK);
   // String halves: unit length along +Z from their origin, stretched each frame.
-  const half = (name: string): THREE.Mesh => named(new Build().box(0, 0, 0.5, 0.004, 0.004, 1, STRING).mesh(mat), name);
+  const half = (name: string): THREE.Mesh => {
+    const g = new THREE.BoxGeometry(0.004, 0.004, 1).translate(0, 0, 0.5).toNonIndexed();
+    const c = new THREE.Color(STRING), n = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]!), 3));
+    const m = new THREE.Mesh(g, mat);
+    m.name = name;
+    m.layers.set(VIEW_LAYER);
+    m.frustumCulled = false;
+    return m;
+  };
   const stringTop = half('string-top');
   const stringBot = half('string-bottom');
   bow.add(stringTop, stringBot);
-  // Arrow (round 3, owner: "work on the arrow itself"): built along +Y from the nock at the
-  // origin, then laid along -Z. A forked nock round the string, a round shaft, three swept vanes
-  // (the red cock feather out to the right, away from the bow) and a flat iron broadhead on a socket.
-  const vane = (ang: number, c: number, b: Build): Build => {
-    const v = new THREE.Shape();
-    v.moveTo(0.004, 0.045);
-    v.lineTo(0.017, 0.052);
-    v.lineTo(0.013, 0.115);
-    v.lineTo(0.004, 0.15);
-    const g = new THREE.ExtrudeGeometry(v, { depth: 0.0016, bevelEnabled: false }).translate(0, 0, -0.0008);
-    return b.add(g, c, new THREE.Matrix4().makeRotationY(ang));
-  };
-  const arrowB = new Build()
-    .cyl(0.008, 0.745, 0.0052, 0.0052, WOOD, 6)
-    .cyl(-0.004, 0.012, 0.0062, 0.0062, WOOD_D, 6)
-    .box(0.0038, -0.008, 0, 0.002, 0.008, 0.008, WOOD_D)
-    .box(-0.0038, -0.008, 0, 0.002, 0.008, 0.008, WOOD_D)
-    .cyl(0.04, 0.046, 0.0059, 0.0059, CRIMSON, 6)
-    .cyl(0.152, 0.158, 0.0059, 0.0059, CRIMSON, 6)
-    .cyl(0.74, 0.77, 0.0064, 0.0076, IRON, 6)
-    .add(new THREE.ConeGeometry(0.018, 0.065, 4).scale(1, 1, 0.28), STEEL_D, new THREE.Matrix4().makeTranslation(0, 0.8, 0));
-  // 7b: the arrow rides on the bow's right now, so the cock feather points right, away from it.
-  vane(0, CRIMSON, arrowB);
-  vane((2 * Math.PI) / 3, FLETCH, arrowB);
-  vane(-(2 * Math.PI) / 3, FLETCH, arrowB);
-  const arrow = named(arrowB.mesh(mat, new THREE.Matrix4().makeRotationX(-Math.PI / 2)), 'arrow');
+  // The arrow lies along -Z from its nock at the origin; the red cock feather points right, away from the bow.
+  const arrow = piece('arrow');
   bow.add(arrow);
-  rHand.add(rFist.sword, rFist.axe, rFist.draw, named(sword, 'sword'), named(axe, 'axe'));
+  rHand.add(rFist.sword, rFist.axe, rFist.draw, sword, axe);
 
   // Left hand: the shield (sword only), the axe's lower hand, or the bow.
   const lHand = new THREE.Group();
-  const lFist = { shut: fist(GRIP.shut, true, 'fist-shield'), axe: fist(GRIP.axe, true, 'fist-axe-left'), bow: fist(GRIP.bow, true, 'fist-bow') };
-  const sh = new THREE.Shape();
-  const W = 0.46;
-  const H = 0.6;
-  sh.moveTo(-W / 2, H * 0.42);
-  sh.lineTo(W / 2, H * 0.42);
-  sh.lineTo(W / 2, -H * 0.02);
-  sh.quadraticCurveTo(W * 0.45, -H * 0.38, 0, -H * 0.58);
-  sh.quadraticCurveTo(-W * 0.45, -H * 0.38, -W / 2, -H * 0.02);
-  const ext = (d: number, k: number, z: number): THREE.BufferGeometry => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 4 }).scale(k, k, 1).translate(0, 0, z);
-  // Crimson face out (away from us), steel rim, wood inside. 7b C: built in the shield's own
-  // space (SHIELD_GRIP): an iron bar on two posts for the fist, a leather pad under the forearm
-  // and a strap loop over it near the board's edge, all on the strap line.
-  // 7b (owner: "paper thin"): the board is 5.5 cm (was 3), thickened outward so the inside,
-  // the straps and the grip stay where the fist holds them.
-  const G = SHIELD_GRIP;
-  const along = G.strap;
-  const across = along.clone().cross(new THREE.Vector3(0, 0, 1));
-  const onLine = (t: number, u: number, z: number): THREE.Vector3 => G.bar.clone().setZ(z).addScaledVector(along, t).addScaledVector(across, u);
-  // The forearm's axis above the board (the wrist sits a little toward the hand's back) and its radius at the loop.
-  const armZ = G.bar.z - ringR(G.r) * 0.3;
-  const loopT = 0.28;
-  const loopR = 0.056;
-  const turnIn = new THREE.Matrix4().makeBasis(along, across, new THREE.Vector3(0, 0, 1));
-  const shieldB = new Build()
-    .add(ext(0.055, 1, -0.055), STEEL_D)
-    .add(ext(0.006, 0.93, -0.063), CRIMSON)
-    .box(0, 0.02, -0.065, 0.05, 0.38, 0.004, GOLD)
-    .box(0, 0.12, -0.065, 0.3, 0.05, 0.004, GOLD)
-    .add(ext(0.006, 0.9, 0.0), WOOD);
-  // The bar (along `across`), its two posts down to the board.
-  shieldB.add(new THREE.CylinderGeometry(G.r, G.r, G.half * 2 + 0.03, 8), IRON, new THREE.Matrix4().makeBasis(along, across, new THREE.Vector3(0, 0, 1)).setPosition(G.bar));
-  for (const u of [-1, 1]) {
-    const p = onLine(0, u * (G.half + 0.008), (G.back + G.bar.z) / 2);
-    shieldB.add(new THREE.BoxGeometry(0.018, 0.016, G.bar.z - G.back), IRON, turnIn.clone().setPosition(p));
-  }
-  // The pad under the forearm, from past the wrist to the loop.
-  const padTop = armZ - 0.064;
-  shieldB.add(new THREE.BoxGeometry(0.24, 0.075, padTop - G.back), LEATHER, turnIn.clone().setPosition(onLine(0.2, 0, (G.back + padTop) / 2)));
-  // The strap loop over the forearm: two sides up from the board and a top across.
-  const side = loopR + 0.016;
-  const top = armZ + loopR + 0.014;
-  for (const u of [-1, 1]) shieldB.add(new THREE.BoxGeometry(0.035, 0.012, top - G.back), LEATHER, turnIn.clone().setPosition(onLine(loopT, u * side, (G.back + top) / 2)));
-  shieldB.add(new THREE.BoxGeometry(0.035, side * 2 + 0.012, 0.012), LEATHER, turnIn.clone().setPosition(onLine(loopT, 0, top)));
-  const shield = shieldB.mesh(mat);
-  // The shield rides the fist: the grip's inverse.
+  const lFist = { shut: piece('fist-shield'), axe: piece('fist-axe-left'), bow: piece('fist-bow') };
+  // The shield rides the fist: the grip's inverse. Its bar, pad and strap loop are built on the
+  // same numbers (src/data/generalHold.ts).
+  const shield = piece('shield');
   shield.quaternion.copy(GRIP_Q).invert();
-  shield.position.copy(G.bar).applyQuaternion(shield.quaternion).negate();
-  lHand.add(lFist.shut, lFist.axe, lFist.bow, named(shield, 'shield'), bow);
-  const arms = { r: forearm('arm-r'), l: forearm('arm-l') };
-  const uppers = { r: upperArm('upper-r'), l: upperArm('upper-l') };
-  const elbows = { r: elbowCop('elbow-r'), l: elbowCop('elbow-l') };
+  shield.position.copy(SHIELD_GRIP.bar).applyQuaternion(shield.quaternion).negate();
+  lHand.add(lFist.shut, lFist.axe, lFist.bow, shield, bow);
+  // Forearms run along +Z from the wrist; the upper arms are unit length, stretched from the elbow to
+  // the shoulder; the elbow cops cover the joint between.
+  const arms = { r: piece('arm-r', 'forearm'), l: piece('arm-l', 'forearm') };
+  const uppers = { r: piece('upper-r', 'upper'), l: piece('upper-l', 'upper') };
+  const elbows = { r: piece('elbow-r', 'elbow'), l: piece('elbow-l', 'elbow') };
   group.add(rHand, arms.r, lHand, arms.l, uppers.r, uppers.l, elbows.r, elbows.l);
-  group.traverse((o) => o.layers.set(VIEW_LAYER));
 
   // 7b C: the shield's place this frame (blended from its keys), and the strapped arm's solve.
   const shP = new THREE.Vector3();
@@ -767,6 +551,7 @@ export function createViewModel(): ViewModel {
   const _kq = new THREE.Quaternion();
   const solve = { turn: 0, reached: true };
   const _hq = new THREE.Quaternion();
+  const _hx = new THREE.Vector3();
   const _rq = new THREE.Quaternion();
   const _wl = new THREE.Vector3();
   /**
@@ -778,15 +563,14 @@ export function createViewModel(): ViewModel {
     _hq.copy(shQ).multiply(GRIP_Q);
     lHand.position.copy(SHIELD_GRIP.bar).applyQuaternion(shQ).add(shP);
     _rq.setFromAxisAngle(_t.set(0, 1, 0).applyQuaternion(_hq), th);
-    wristOf(GRIP.shut, _wl);
-    _wl.x = -_wl.x;
+    wristOf('shield', _wl);
     lHand.quaternion.copy(_rq).multiply(_hq);
     wrist.copy(_wl).applyQuaternion(lHand.quaternion).add(lHand.position);
     elbow.copy(wrist).addScaledVector(_t.set(0, 0, 1).applyQuaternion(lHand.quaternion), FOREARM);
-    aim(arms.l, wrist, elbow);
+    aim(arms.l, wrist, elbow, false, _hx.set(1, 0, 0).applyQuaternion(lHand.quaternion));
     elbows.l.position.copy(elbow);
     elbows.l.quaternion.copy(arms.l.quaternion);
-    aim(uppers.l, elbow, shoulderAt.l, true);
+    aim(uppers.l, elbow, shoulderAt.l, true, _hx);
   };
   // The bow is posed first and the hands follow it: turned so the arrow on the string (at full
   // draw aimed, nocked at rest) points from the bow at the crosshair, the bow's up kept near
@@ -840,26 +624,26 @@ export function createViewModel(): ViewModel {
    * The forearm from the hand's wrist toward its elbow target, but never bent past the wrist's
    * limits (WRIST): the elbow follows the hand. The upper arm runs on to the shoulder.
    */
-  const placeArm = (side: 'r' | 'l', hand: THREE.Object3D, r: number, target: THREE.Vector3, outward = 0): void => {
+  const placeArm = (side: 'r' | 'l', hand: THREE.Object3D, fist: string, target: THREE.Vector3, outward = 0): void => {
     const left = side === 'l';
     hand.updateMatrix();
-    wristOf(r, wrist);
+    wristOf(fist, wrist);
     // The bow sits in the web of the thumb, so the forearm runs outside the grip, clear of the string.
-    wrist.x += outward;
-    if (left) wrist.x = -wrist.x;
+    wrist.x += left ? -outward : outward;
     wrist.applyMatrix4(hand.matrix);
     // The way to the elbow, in the hand's space; right and left hands mirror in X.
     qInv.copy(hand.quaternion).invert();
     dir.copy(target).sub(wrist).applyQuaternion(qInv);
     const sx = left ? -dir.x : dir.x;
-    const flex = THREE.MathUtils.clamp(Math.atan2(sx, dir.z), -WRIST.flex, WRIST.flex);
-    const tilt = THREE.MathUtils.clamp(Math.atan2(-dir.y, Math.hypot(dir.x, dir.z)), -WRIST.up, WRIST.down);
+    const lim = fist === 'sword' ? SWORD_WRIST : WRIST;
+    const flex = THREE.MathUtils.clamp(Math.atan2(sx, dir.z), -lim.flex, lim.flex);
+    const tilt = THREE.MathUtils.clamp(Math.atan2(-dir.y, Math.hypot(dir.x, dir.z)), -lim.up, lim.down);
     dir.set(Math.sin(flex) * Math.cos(tilt) * (left ? -1 : 1), -Math.sin(tilt), Math.cos(flex) * Math.cos(tilt)).applyQuaternion(hand.quaternion);
     elbow.copy(wrist).addScaledVector(dir, FOREARM);
-    aim(arms[side], wrist, elbow);
+    aim(arms[side], wrist, elbow, false, _hx.set(1, 0, 0).applyQuaternion(hand.quaternion));
     elbows[side].position.copy(elbow);
     elbows[side].quaternion.copy(arms[side].quaternion);
-    aim(uppers[side], elbow, shoulderAt[side], true);
+    aim(uppers[side], elbow, shoulderAt[side], true, _hx);
   };
   const shoulderAt = { r: new THREE.Vector3(), l: new THREE.Vector3() };
   const _hy = new THREE.Vector3();
@@ -871,7 +655,6 @@ export function createViewModel(): ViewModel {
     _hx.set(1, 0, 0).applyQuaternion(hand.quaternion);
     elbowToward(shoulderAt[side], hand.position, pole, _hy, _hz, 0.75, elbowAt[side], rise, twistLimit ? side : null, _hx);
   };
-  const _hx = new THREE.Vector3();
   const pNext = new THREE.Vector3();
   const bNext = new THREE.Vector3();
   const cutZ = new THREE.Vector3();
@@ -1011,8 +794,8 @@ export function createViewModel(): ViewModel {
           holdAt('l', lHand, tmp.copy(p).addScaledVector(b, -AXE_SPLIT), b, POLE.l);
           elbowBehind('l', lHand, POLE.l);
         }
-        placeArm('r', rHand, w === 'sword' ? GRIP.sword : GRIP.axe, elbowAt.r);
-        if (w !== 'sword') placeArm('l', lHand, GRIP.axe, elbowAt.l);
+        placeArm('r', rHand, w, elbowAt.r);
+        if (w !== 'sword') placeArm('l', lHand, 'axe-left', elbowAt.l);
       } else {
         // Bow: left fist out front; the right hand draws the string back toward the face.
         const target = g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : 0;
@@ -1076,6 +859,9 @@ export function createViewModel(): ViewModel {
         bk.copy(DRAW_SIDE).sub(arrowDir);
         handTurn(drawUp, bk.normalize(), rHand.quaternion);
         elbowBehind('r', rHand, BOW_POLE.draw, undefined, true);
+        // The elbow found, the hand comes square behind the arrow, which then runs out between its knuckles.
+        bk.copy(DRAW_SIDE).multiplyScalar(DRAW_TURN).sub(arrowDir);
+        handTurn(drawUp, bk.normalize(), rHand.quaternion);
         // Each drawing finger sits on the string at its own height (the hand's space).
         rHand.updateMatrix();
         bow.updateMatrixWorld(true);
@@ -1090,8 +876,8 @@ export function createViewModel(): ViewModel {
           f.position.x = nl.x + (end.x - nl.x) * k;
           f.position.z = nl.z + (end.z - nl.z) * k;
         }
-        placeArm('l', lHand, GRIP.bow, elbowAt.l, BOW_WRIST_OUT);
-        placeArm('r', rHand, GRIP.string, elbowAt.r);
+        placeArm('l', lHand, 'bow', elbowAt.l, BOW_WRIST_OUT);
+        placeArm('r', rHand, 'draw', elbowAt.r);
       }
     },
   };
