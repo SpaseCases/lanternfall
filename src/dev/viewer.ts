@@ -7,7 +7,7 @@
 //   yaw, pitch, dist    the camera, in degrees and metres (tx, ty, tz: where it looks)
 //   look=lowpoly|pixel|pixel-fine|voxel   season=spring|summer|autumn|winter   night=1   wire=1
 //   spin=1  grid=0  figure=0 (the 1.8 m person for scale)
-//   people: clip=idle|walk|run|chop|death|interact (villagers: src/data/villagerClips.ts)  phase=0..1  play=1
+//   people: clip=idle|walk|run|chop|death|interact (more: src/data/villagerClips.ts, armyClips.ts)  phase=0..1  play=1
 //           clips=idle,run,chop (a gallery: each clip a row)  ang=0,45,90,180 (degrees, a column each)
 //           tint=N (the colours unit id N wears)  crest=22408c,dec460
 //   general: pose=rest|block|swing0|swing1|half|full   eye=1 (his own view: fov 72, near 0.3)
@@ -20,7 +20,8 @@ import { tintFor } from '../render/castLooks.ts';
 import { SEASON_GRASS } from '../render/city/terrain.ts';
 import { setCrest } from '../render/crest.ts';
 import { createCrowd, loadCrowd } from '../render/crowd.ts';
-import { VCLIP, VILLAGER_CLIPS, type VillagerClip as ClipName } from '../data/villagerClips.ts';
+import { ARMY_CLIPS } from '../data/armyClips.ts';
+import { VILLAGER_CLIPS } from '../data/villagerClips.ts';
 import { createViewModel, VIEW_LAYER } from '../render/general/viewModel.ts';
 import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '../render/look.ts';
 import { modelGeometry } from '../render/hidden.ts';
@@ -30,6 +31,8 @@ import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
 import { ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
 
+/** The clips a body's file holds, in its order: the army's (src/data/armyClips.ts) or the villagers', whose first six everyone has. */
+const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/.test(name) ? ARMY_CLIPS.filter((c) => /^raider(-scout)?(-[bc])?(-far)?$/.test(name) || !c.endsWith('-torch')) : VILLAGER_CLIPS);
 /** 7g: animal motion names (gallop, graze, fall, rear) → the crowd's clip slots; other names pass through. */
 const slotOf = (c: string): string => (ANIMAL_CLIPS as Record<string, string>)[c] ?? c;
 
@@ -52,7 +55,7 @@ const S = {
   spin: flag('spin', false),
   grid: flag('grid', true),
   figure: flag('figure', true),
-  clip: (q.get('clip') && slotOf(q.get('clip')!) in VCLIP ? slotOf(q.get('clip')!) : 'idle') as ClipName,
+  clip: slotOf(q.get('clip') ?? 'idle'),
   phase: num('phase', 0.35),
   play: flag('play', false),
   clips: q.get('clips') ?? '',
@@ -217,10 +220,12 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
 
 async function buildCrowd(name: string, note?: string): Promise<Built> {
   const data = await loadCrowd(`./units/${name}.bin`);
-  const clips = (S.clips ? S.clips.split(',').map(slotOf) : [S.clip]).filter((c): c is ClipName => c in VCLIP);
+  const all = clipsOf(name);
+  const asked = (S.clips ? S.clips.split(',').map(slotOf) : [S.clip]).filter((c) => all.includes(c));
+  const clips = asked.length ? asked : ['idle'];
   const angs = S.ang ? S.ang.split(',').map((a) => THREE.MathUtils.degToRad(Number(a))) : [0];
-  const tint = tintFor(name.replace(/-(torch|far)$/, ''), S.tint);
-  const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true, { smooth: name.startsWith('villager') });
+  const tint = tintFor(name.replace(/-far$/, ''), S.tint);
+  const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true, { smooth: /^(villager|raider|knight|general)/.test(name) });
   const m = new THREE.Matrix4();
   const box = new THREE.Box3();
   data.geometry.computeBoundingBox();
@@ -230,12 +235,12 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   const CELL = Math.max(2.3, Math.max(sz.x, sz.z) + 0.6);
   let i = 0;
   clips.forEach((clip, r) => {
-    const info = data.clips[VCLIP[clip]] ?? data.clips[0]!;
+    const info = data.clips[all.indexOf(clip)] ?? data.clips[0]!;
     angs.forEach((yaw, c) => {
       // As cast.html did: each clip a row, stacked downward; each angle a column.
       m.makeRotationY(yaw).setPosition(c * CELL, -r * CELL, 0);
       // The crowd's clock runs from 0; a start of -t shows time t into the clip.
-      crowd.set(i++, m, VCLIP[clip], -S.phase * info.seconds, true, 1, tint);
+      crowd.set(i++, m, all.indexOf(clip), -S.phase * info.seconds, true, 1, tint);
       box.union(one.clone().applyMatrix4(m));
     });
   });
@@ -546,8 +551,10 @@ function drawBar(kind: Source['kind']): void {
     check('person', S.figure, (v) => ((S.figure = v), rebuild())),
   );
   if (kind === 'crowd' || kind === 'gear') {
+    const src = findEntry(S.m)!.build();
+    const body = src.kind === 'crowd' ? src.name : src.kind === 'gear' ? src.on : '';
     bar.append(
-      select('clip', [...VILLAGER_CLIPS] as ClipName[], S.clip, (v) => ((S.clip = v), (S.clips = ''), rebuild())),
+      select('clip', [...clipsOf(body)], S.clip, (v) => ((S.clip = v), (S.clips = ''), rebuild())),
       check('all clips', !!S.clips, (v) => ((S.clips = v ? VILLAGER_CLIPS.slice(0, 6).join(',') : ''), (S.ang = v ? '0,45,90,180' : ''), rebuild())),
       check('play', S.play, (v) => ((S.play = v), syncUrl())),
     );

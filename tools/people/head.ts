@@ -4,7 +4,7 @@
 // middle, +Y up, +Z out of the face, metres. Eyes are plain dark ovals (no whites, no
 // pupils): the owner found detailed faces uncanny in an earlier game.
 
-import { add, aim, clamp, curve, len, lerp, mad, mix3, mul, norm, plain, shade, slot, smooth, sub, type Col, type Mesh, type V3 } from './mesh.ts';
+import { add, aim, clamp, curve, len, lerp, mad, mix3, mul, norm, plain, shade, smooth, sub, type Col, type Mesh, type V3 } from './mesh.ts';
 
 export interface Face {
   /** Jaw width, chin length, nose length, nose width, brow weight, cheekbones, hollow cheeks, face width: 1 is the plain face. */
@@ -358,7 +358,7 @@ export function buildHat(h: Head, m: Mesh, style: HatStyle, c: Col, o: { band: C
   const { r } = o;
   if (style === 'coif') {
     const e = around([[0, 0.056], [36, 0.05], [58, 0.018], [68, -0.04], [90, -0.052], [180, -0.066]]);
-    h.shell(m, 'coif', { cols: 18, rows: 5, edge: e, crease: 50, thick: (a, v) => 0.013 + 0.007 * Math.sin(v * Math.PI) + (v > 0.95 ? 0.002 : 0), col: (_j, v, a) => shade(c, (deg(a) < 6 || deg(a) > 174 ? 0.86 : 1) * lerp(1, 0.94, v)) });
+    h.shell(m, 'coif', { cols: 18, rows: 5, edge: e, crease: 50, thick: (_a, v) => 0.013 + 0.007 * Math.sin(v * Math.PI) + (v > 0.95 ? 0.002 : 0), col: (_j, v, a) => shade(c, (deg(a) < 6 || deg(a) > 174 ? 0.86 : 1) * lerp(1, 0.94, v)) });
     // Ties under the chin.
     m.part('ties', 40, true);
     const arc: V3[] = [];

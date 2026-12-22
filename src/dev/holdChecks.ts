@@ -29,6 +29,29 @@ export function tris(m: THREE.Mesh): THREE.Triangle[] {
   }
   return out;
 }
+/** A mesh's box in the group's space, from its own box's corners: never smaller than the true one. */
+function roughBox(m: THREE.Mesh): THREE.Box3 {
+  if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+  m.updateWorldMatrix(true, false);
+  return m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld);
+}
+const _p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+/** The mesh's triangles that reach into a box, in the group's space: all that can touch what fills that box. */
+function trisIn(m: THREE.Mesh, box: THREE.Box3): THREE.Triangle[] {
+  const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const A = pos.array, e = m.matrixWorld.elements, out: THREE.Triangle[] = [];
+  const { min, max } = box;
+  for (let i = 0; i < pos.count; i += 3) {
+    for (let c = 0; c < 3; c++) {
+      const k = (i + c) * 3, x = A[k]!, y = A[k + 1]!, z = A[k + 2]!;
+      _p[c]!.set(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, e[1]! * x + e[5]! * y + e[9]! * z + e[13]!, e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+    }
+    const [a, b, c] = _p;
+    if (Math.max(a.x, b.x, c.x) < min.x || Math.min(a.x, b.x, c.x) > max.x || Math.max(a.y, b.y, c.y) < min.y || Math.min(a.y, b.y, c.y) > max.y || Math.max(a.z, b.z, c.z) < min.z || Math.min(a.z, b.z, c.z) > max.z) continue;
+    out.push(new THREE.Triangle(a.clone(), b.clone(), c.clone()));
+  }
+  return out;
+}
 export const boxOf = (ts: THREE.Triangle[]): THREE.Box3 => {
   const b = new THREE.Box3();
   for (const t of ts) b.expandByPoint(t.a).expandByPoint(t.b).expandByPoint(t.c);
@@ -39,12 +62,17 @@ export function edgesThrough(E: THREE.Triangle[], T: THREE.Triangle[]): boolean 
   const ray = new THREE.Ray();
   const hit = new THREE.Vector3();
   const d = new THREE.Vector3();
+  const boxes = T.map((t) => boxOf([t]));
+  const eb = new THREE.Box3();
   for (const e of E)
     for (const [p, q] of [[e.a, e.b], [e.b, e.c], [e.c, e.a]] as const) {
       const len = p.distanceTo(q);
       if (len < 1e-6) continue;
       ray.set(p, d.copy(q).sub(p).divideScalar(len));
-      for (const t of T) {
+      eb.makeEmpty().expandByPoint(p).expandByPoint(q);
+      for (let i = 0; i < T.length; i++) {
+        if (!boxes[i]!.intersectsBox(eb)) continue;
+        const t = T[i]!;
         const h = ray.intersectTriangle(t.a, t.b, t.c, false, hit);
         if (h && p.distanceTo(hit) > 1e-4 && p.distanceTo(hit) < len - 1e-4) return true;
       }
@@ -53,10 +81,17 @@ export function edgesThrough(E: THREE.Triangle[], T: THREE.Triangle[]): boolean 
 }
 export function crosses(a: THREE.Mesh, b: THREE.Mesh): boolean {
   if (!shown(a) || !shown(b)) return false;
-  const A = tris(a);
-  const B = tris(b);
-  if (!boxOf(A).intersectsBox(boxOf(B))) return false;
-  return edgesThrough(A, B) || edgesThrough(B, A);
+  // Only the triangles in the space both meshes reach can meet.
+  const both = roughBox(a).intersect(roughBox(b));
+  if (both.isEmpty()) return false;
+  const A = trisIn(a, both);
+  const B = A.length ? trisIn(b, both) : [];
+  if (!B.length) return false;
+  const tight = boxOf(A).intersect(boxOf(B));
+  if (tight.isEmpty()) return false;
+  const near = (ts: THREE.Triangle[]): THREE.Triangle[] => ts.filter((t) => boxOf([t]).intersectsBox(tight));
+  const An = near(A), Bn = near(B);
+  return edgesThrough(An, Bn) || edgesThrough(Bn, An);
 }
 
 export type VM = ReturnType<typeof createViewModel>;
@@ -70,7 +105,7 @@ export const PAIRS: Record<'sword' | 'axe' | 'bow', [string, string][]> = {
     ['string-top', 'arm-r'], ['string-bottom', 'arm-r'], ['string-top', 'arm-l'], ['string-bottom', 'arm-l'], ['string-bottom', 'elbow-l'],
     ['string-top', 'fist-bow'], ['string-bottom', 'fist-bow'], ['string-top', 'fist-draw'], ['string-bottom', 'fist-draw'],
     ['arm-r', 'arm-l'], ['fist-draw', 'arm-l'],
-    ...[0, 1, 2].flatMap((k) => [['string-top', `draw-finger-${k}`], ['string-bottom', `draw-finger-${k}`], ['arrow', `draw-finger-${k}`]] as [string, string][]),
+    ...[0, 1, 2, 3].flatMap((k) => [['string-top', `draw-finger-${k}`], ['string-bottom', `draw-finger-${k}`], ['arrow', `draw-finger-${k}`]] as [string, string][]),
   ],
 };
 export const HANDS = { sword: ['fist-sword', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-draw', 'fist-bow'] } as const;

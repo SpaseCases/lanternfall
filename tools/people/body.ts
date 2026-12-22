@@ -7,7 +7,6 @@ import { add, aim, clamp, cross, curve, dot, len, lerp, mad, mix3, mul, norm, pl
 
 const D = Math.PI / 180;
 const pw = (v: number, e: number): number => Math.sign(v) * Math.abs(v) ** e;
-const deg = (a: number): number => Math.abs(((a / D + 540) % 360) - 180);
 
 /** `rest`: how the bodies are built for the rig (tools/people/rig.ts), arms a little out from the sides. */
 export type Arm = 'down' | 'hip' | 'belt' | 'clasp' | 'hold' | 'staff' | 'rest';

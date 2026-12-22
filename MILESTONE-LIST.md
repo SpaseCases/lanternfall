@@ -38,6 +38,7 @@
 |---|---|---|---|
 | 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁ Duet, then a PC look check | Opus 5.6 medium, both |
+| 7k | Death animations (not started, waits for your word: `milestones/7k-death-animations.md`) | Not set | Not set |
 | 8 | Raids and the siege | ☁ Duet | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
@@ -57,7 +58,7 @@
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 12 on Duet, 7 on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 12 on Duet, 7 on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Running two at once
 

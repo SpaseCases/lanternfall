@@ -68,7 +68,7 @@ function scythe(m: Mesh): void {
   // ground back to the reaper (the edge's side), `n` straight up from it.
   const g: V3 = [0, -0.86, 0.51], n: V3 = [0, -0.51, -0.86];
   const at = (x: number, back: number, w: number, t = 0.006): V3[] => ([[-w, t], [w, 0.001], [w, -0.001], [-w, -t]] as const).map(([e, h]) => [x, 1.29 + g[1] * (back + e) + n[1] * h, g[2] * (back + e) + n[2] * h] as V3);
-  m.loft([at(-0.03, 0, 0.02), at(0.12, -0.02, 0.036), at(0.34, 0, 0.034), at(0.54, 0.06, 0.024), at(0.69, 0.14, 0.005)], (i, j) => (j === 1 || j === 2 ? EDGE : IRON), { cap0: IRON, cap1: EDGE });
+  m.loft([at(-0.03, 0, 0.02), at(0.12, -0.02, 0.036), at(0.34, 0, 0.034), at(0.54, 0.06, 0.024), at(0.69, 0.14, 0.005)], (_i, j) => (j === 1 || j === 2 ? EDGE : IRON), { cap0: IRON, cap1: EDGE });
 }
 /** Tongs with a glowing bar in them, along +Y. */
 export const TONGS = { len: 0.52, bar: 0.5 };

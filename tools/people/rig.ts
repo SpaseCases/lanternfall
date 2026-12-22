@@ -332,7 +332,7 @@ export function bakeClip(rest: Rest, id: ClipId): ClipOut {
   // ---- Hands on things, then the cloth, then everything to matrices.
   const { bones: sk, rings } = skirt(rest, id, poses, loop);
   const o = { crate, cart, run, gait: gaitClip };
-  if (id !== 'death' && !act) clearArms(rest, poses, rings, loop, id);
+  if (id !== 'death' && !act) clearArms(rest, poses, rings, loop);
   // The basket arm and the staff keep as far out as the skirt needs.
   const wide = needed(poses.length, loop, 0.3, 0.02, (f, k) => {
     const q = poses[f]!;
@@ -941,7 +941,7 @@ function needed(n: number, loop: boolean, max: number, step: number, ok: (f: num
   return ease(wide, loop, 4);
 }
 /** Hanging arms swing out past the skirt instead of through it. */
-function clearArms(rest: Rest, poses: Pose[], rings: V3[][][], loop: boolean, id: ClipId): void {
+function clearArms(rest: Rest, poses: Pose[], rings: V3[][][], loop: boolean): void {
   for (const [k, s] of [['l', 1], ['r', -1]] as const) {
     const turned = (q: Pose, a: number): Pose => {
       const m = rotZ(s * a), S = q.P.get(`ua_${k}`)!;

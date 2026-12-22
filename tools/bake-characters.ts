@@ -7,7 +7,9 @@
 // shared files: each unique frames block is written once as frames-<hash>.bin (Float16), and
 // each crowd file's header names the one it uses.
 //
-//   node tools/bake-characters.ts             the cast (built in code): public/units/
+//   node tools/bake-characters.ts             4b's cast (built in code): reference/baked-cast/
+//                                             (the game's raiders, soldiers and general come from tools/bake-army.ts;
+//                                             the 7g rider and the old-against-new pictures still use this cast)
 //   node tools/bake-characters.ts --kaykit    M3's KayKit cast into reference/baked-kaykit/
 //   node tools/bake-characters.ts --float     store the frames as Float32 (default Float16)
 //
@@ -28,7 +30,7 @@ import { CAST } from './bake/cast.ts';
 await MeshoptSimplifier.ready;
 const kaykit = process.argv.includes('--kaykit');
 const half = !process.argv.includes('--float');
-const OUT = kaykit ? 'reference/baked-kaykit' : 'public/units';
+const OUT = kaykit ? 'reference/baked-kaykit' : 'reference/baked-cast';
 fs.mkdirSync(OUT, { recursive: true });
 /** Frames files written in this run (name → bytes). */
 const written = new Map<string, number>();

@@ -1,13 +1,13 @@
 // 7b: the asset viewer's model list holds every model, so a new one can't be forgotten.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAST } from '../tools/bake/cast.ts';
-import { GEAR_KINDS } from '../tools/bake/gear.ts';
+import { ARMY_FILES } from '../tools/people/army/files.ts';
+import { fighterOf, KINDS, type Kind } from '../tools/people/army/clips.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { GOODS } from '../src/render/haulModels.ts';
 import { MODELS as YARD } from '../src/render/city/townProps.ts';
 import fs from 'node:fs';
-import { ANIMALS, CATALOG, closestIds, findEntry, HOLDS, PEOPLE, VILLAGERS } from '../src/dev/catalog.ts';
+import { ANIMALS, CATALOG, closestIds, findEntry, GEAR_ON, PEOPLE, VILLAGERS } from '../src/dev/catalog.ts';
 
 test('catalog: every building, yard prop, gear kind, person and weapon set is listed once', () => {
   const ids = CATALOG.map((e) => e.id);
@@ -15,8 +15,8 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   for (const k of Object.keys(MODELS)) assert.ok(findEntry(k), `building ${k}`);
   for (const k of Object.keys(YARD)) assert.ok(findEntry(`prop:${k}`), `prop ${k}`);
   for (const g of GOODS) for (const k of ['crate', 'cart']) assert.ok(findEntry(`haul:${k}-${g}`), `${k} of ${g}`);
-  for (const k of GEAR_KINDS) assert.ok(findEntry(`gear:${k}`), `gear ${k}`);
-  assert.deepEqual([...PEOPLE].sort(), CAST.map((c) => c.name).sort(), 'PEOPLE must match CAST');
+  const armed = Object.values(ARMY_FILES).flat();
+  assert.deepEqual([...PEOPLE].sort(), armed.flatMap((n) => (n.startsWith('general') ? [n] : [n, `${n}-far`])).sort(), 'PEOPLE must match the army files');
   for (const n of [...PEOPLE, ...VILLAGERS]) assert.ok(findEntry(`unit:${n}`), `person ${n}`);
   for (const w of ['sword', 'axe', 'bow']) assert.ok(findEntry(`fp:${w}`), `general ${w}`);
   // 7g: every baked animal file is listed.
@@ -26,15 +26,10 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   assert.ok(CATALOG.filter((e) => e.group === 'nature').length >= 15);
 });
 
-test('catalog: every part-built entry builds parts, and gear is shown on someone who carries it', () => {
+test('catalog: every part-built entry builds parts', () => {
   for (const e of CATALOG) {
     const s = e.build();
     if (s.kind === 'parts') assert.ok(s.pieces.some((p) => p.parts.length > 0), e.id);
-    if (s.kind === 'gear' && s.gear === 'hatchet') assert.ok(VILLAGERS.includes(s.on), `${e.id} on ${s.on}`); // the villagers' own bake
-    else if (s.kind === 'gear' && s.gear !== 'helm') {
-      const c = CAST.find((x) => x.name === s.on);
-      assert.ok(c?.gear.some((g) => g.kind === s.gear), `${e.id} on ${s.on}`);
-    }
   }
 });
 
@@ -43,6 +38,16 @@ test('catalog: a mistyped id finds the right one first', () => {
   assert.equal(closestIds('knigt')[0], 'unit:knight');
 });
 
-test('catalog: HOLDS (the socket viewer) matches what CAST holds', () => {
-  for (const c of CAST) assert.deepEqual(HOLDS[c.name as keyof typeof HOLDS], c.gear.map((g) => ({ kind: g.kind, joint: g.joint })), c.name);
+test('catalog: everything the army carries is listed, on a body that carries it', () => {
+  const bearers = new Map<string, string[]>();
+  for (const kind of Object.keys(KINDS) as Kind[])
+    KINDS[kind].forEach((k, i) => {
+      const f = fighterOf(k), name = ARMY_FILES[kind][i]!;
+      for (const g of [f.right, f.left, f.shield && `shield-${f.shield}`, f.quiver && 'quiver', f.quiver && 'arrow', kind === 'raiders' && 'torch']) if (g) bearers.set(g, [...(bearers.get(g) ?? []), name]);
+    });
+  for (const [g, who] of bearers) {
+    assert.ok(findEntry(`gear:${g}`), `gear ${g} (on ${who.join(', ')})`);
+    assert.ok(who.includes(GEAR_ON[g]!), `gear ${g} is shown on ${GEAR_ON[g]}, but ${who.join(', ')} carry it`);
+  }
+  for (const g of Object.keys(GEAR_ON)) assert.ok(bearers.has(g) || (g === 'hatchet' && VILLAGERS.includes(GEAR_ON[g]!)), `nobody carries ${g}`);
 });

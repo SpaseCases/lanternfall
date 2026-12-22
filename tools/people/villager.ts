@@ -3,7 +3,7 @@
 // outfit in a pair of dyes that suit each other (madder, weld, woad, walnut, undyed wool).
 
 import { Body, type Arm, type Build } from './body.ts';
-import { buildBeard, buildHair, buildHat, Head, PLAIN_FACE, plait, type BeardStyle, type Face, type HairStyle, type HatStyle } from './head.ts';
+import { buildBeard, buildHair, buildHat, Head, plait, type BeardStyle, type Face, type HairStyle, type HatStyle } from './head.ts';
 import { GREYS as GREY, MEN_DYES as MEN, SKINS as SKIN, WOMEN_DYES as WOMEN } from '../../src/render/villagerLooks.ts';
 import { clamp, add, hex, lerp, mad, Mesh, plain, put, rng, shade, slot, type Col, type Soup, type V3 } from './mesh.ts';
 
