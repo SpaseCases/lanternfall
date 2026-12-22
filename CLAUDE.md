@@ -32,7 +32,7 @@ This section wins over older milestone notes and over the skills where they ask 
 
 ## Commands
 - `npm run dev`: dev server. `npm run build` then `npm run preview`: the production build, for every performance check. `.claude/launch.json` has both (dev 5180, preview 4180).
-- `npm test`: Node's test runner with the dot reporter, so it prints only failures; `npm run test:animals`: the farm animals' slow tests (`test/slow/`, about 3 minutes). Node 24 runs the `.ts` files directly (type stripping: import with `.ts` extensions, no enums).
+- `npm test`: Node's test runner with the dot reporter, so it prints only failures; `npm run test:animals`: the farm animals' slow tests (`test/slow/`, about a minute). Node 24 runs the `.ts` files directly (type stripping: import with `.ts` extensions, no enums).
 - `npm run typecheck`: the app plus `test/`, `tools/` and `src/sim` under Node types.
 - `node tools/headless-raid.ts [seeds=20] [size=12] [--night] [--lit]`: the test town vs one raid per seed; prints wall damage, kills, keep hp and a state hash per seed; 7i `--lit` puts a torch on every 4th ring wall, `--braziers` a brazier on each tower and every 10th ring wall.
 - `node tools/night-preview.ts [outDir=milestones/7i-shots] [seed=1]`: 7i: software renders of the test town at night (lit by hand from the town view's lights), dark and torch-lit: from above, the street, a wall torch, gate and tower close, and one night raid with the sim's sight map; `night-braziers-*.png`: torches only vs with braziers (above, street, close, raid).
