@@ -452,14 +452,14 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
  */
 export type EngineKind = 'ballista' | 'catapult';
 export const ENGINE = {
-  crew: 2, back: 0.55, side: 0.5, lookTicks: 15, markHeight: 0.9,
+  crew: 2, back: 0.55, side: 0.55, lookTicks: 15, markHeight: 0.9,
   ballista: {
-    cost: { wood: 40, stone: 0, iron: 10 }, ammo: { wood: 1 }, range: 38, min: 10, height: 1.4,
+    cost: { wood: 40, stone: 0, iron: 10 }, ammo: { wood: 1 }, range: 38, min: 14, height: 1.4,
     reloadTicks: 6 * TICK_HZ, releaseTicks: 1, turn: { cos: 0.9993908, sin: 0.0348995 }, ramWorth: 8,
     speed: 45, muzzle: 0.85, width: 0.55, damage: 60, ramDamage: 110,
   },
   catapult: {
-    cost: { wood: 80, stone: 20, iron: 20 }, ammo: { stone: 1 }, range: 44, min: 15, height: 1.9,
+    cost: { wood: 80, stone: 20, iron: 20 }, ammo: { stone: 1 }, range: 44, min: 15, height: 1.4,
     reloadTicks: 8 * TICK_HZ, releaseTicks: 4, turn: { cos: 0.9996573, sin: 0.0261769 }, ramWorth: 2,
     flight: 2.8, gravity: 9.8, radius: 2.6, damage: 40, ramDamage: 60,
   },

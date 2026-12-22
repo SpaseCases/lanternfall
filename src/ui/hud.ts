@@ -2,7 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, LIGHT, ROAD, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
@@ -18,7 +18,7 @@ import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -40,6 +40,8 @@ const TIPS: Record<Tool, string> = {
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
   torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',
   brazier: 'Click a wall or a tower to put a brazier on it (or take it off): a big fire that lights about as far as a tower shoots, so it can see raiders at night. Burns as much firewood as 5 lamps',
+  ballista: 'Goes on a stone tower or a stair tower. Two villagers work it when raiders come: a bolt goes through a whole line of men and hurts rams most. 1 wood a bolt. On a small tower it takes the place of the archers and the brazier. Click the tower to see its crew or take it down',
+  catapult: 'Goes on the roof of a stair tower. Two villagers work it when raiders come: a stone comes down on a crowd, slowly but far; nothing closer than 15 m. 1 stone a shot. Click the tower to see its crew or take it down',
   road: 'Drag a line; free; houses and other buildings have to stand beside a road; villagers walk faster on it',
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
@@ -224,6 +226,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
     if (t === 'demolish') return { text: '\u00a0', locked: false };
+    if (t === 'ballista' || t === 'catapult') {
+      const c = ENGINE[t].cost;
+      return { text: [c.wood && `${c.wood} wood`, c.stone && `${c.stone} stone`, c.iron && `${c.iron} iron`].filter(Boolean).join(', '), locked: false };
+    }
     if (t === 'torch') return { text: `${LIGHT.wallTorch} wood`, locked: false };
     if (t === 'brazier') return { text: `${LIGHT.brazier.wood} wood, ${LIGHT.brazier.stone} stone`, locked: false };
     // 7j: a lookout or log tower is wood only; one among stone walls is the stone tower.

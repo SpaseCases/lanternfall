@@ -7,6 +7,7 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
+import { atEngine } from './engineView.ts';
 import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
@@ -442,7 +443,8 @@ export function createMotion(): Motion {
       for (const u of state.units) {
         const p = last.get(u.id);
         const b = bodies.get(u.id);
-        if (p && b && u.kind !== 'villager') {
+        // 7n: an engine's crew are drawn where the sim has them; the other villagers go by villagerLife.ts.
+        if (p && b && (u.kind !== 'villager' || atEngine(u))) {
           const vx = (u.x - p[0]) * TICK_HZ;
           const vz = (u.z - p[1]) * TICK_HZ;
           // A jump (respawn, the keep) isn't a velocity.

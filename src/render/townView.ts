@@ -246,7 +246,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const layout = (state: SimState): void => {
     const occ = new Map<number, string>();
     const occGrade = new Map<number, number>();
-    for (const b of state.buildings) if (IN_RUN.has(b.kind)) occ.set(b.y * GRID + b.x, b.kind), occGrade.set(b.y * GRID + b.x, b.grade);
+    const occEngine = new Set<number>(); // 7n: a tower with an engine on it stays the stone one
+    for (const b of state.buildings) {
+      if (!IN_RUN.has(b.kind)) continue;
+      const i = b.y * GRID + b.x;
+      occ.set(i, b.kind), occGrade.set(i, b.grade);
+      if (b.engine) occEngine.add(i);
+    }
     const at = (x: number, y: number): string | undefined => (x < 0 || y < 0 || x >= GRID || y >= GRID ? undefined : occ.get(y * GRID + x));
     placed = [];
     lights = [];
@@ -333,9 +339,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           // watchtower among palisades, the square stone tower with stone beside it (towerLook).
           const look = towerLook((tx, ty) => {
             const k = at(tx, ty);
-            return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0 } : undefined;
+            return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0, engine: occEngine.has(ty * GRID + tx) || undefined } : undefined;
           }, b.x, b.y);
-          put(look.model, b, cx, cz, look.ry);
+          put(b.engine ? 'towerWallEngine' : look.model, b, cx, cz, look.ry);
           // 7i: a brazier on its top (the stone tower's floor, or above a timber tower's roof).
           if (b.brazier && b.work === 0) {
             const base = y;
@@ -349,7 +355,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           // 7m: a core and eight side panels, by the plan men walk by (sim/stairs.ts).
           const plan = planAt(state, b.x, b.y, b.turn);
           const ry = (-plan.turn * Math.PI) / 2;
-          put('stairCore', b, cx, cz, ry);
+          put(b.engine ? 'stairCoreEngine' : 'stairCore', b, cx, cz, ry);
           const walks = plan.walks.map((j) => planSlot(j.slot, plan.turn));
           for (let k = 0; k < 8; k++) {
             const q = panelFor(k, plan.door < 0 ? -1 : planSlot(plan.door, plan.turn), walks);

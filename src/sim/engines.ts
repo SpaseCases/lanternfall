@@ -272,6 +272,8 @@ export function stepEngines(s: SimState): void {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d < def.min * 0.8) continue;
     if (e.kind === 'ballista') e.slope += ((ENGINE.markHeight - y) / d - e.slope) * 0.2;
+    // While it's being wound its crew hold it still.
+    if (e.load > 0) continue;
     if (!turnTo(e, dx / d, dz / d) || !e.loaded || d > def.range + 4) continue;
     if (e.kind === 'ballista') e.slope = (ENGINE.markHeight - y) / d;
     e.lx = spot.x + dx;

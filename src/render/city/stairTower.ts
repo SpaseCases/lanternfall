@@ -25,11 +25,11 @@ export interface StairLook {
   face(seed: number, x0: number, x1: number, y0: number, y1: number, z: number, holes: readonly Hole[]): Part[];
   /** The corner stones. */
   corners(y0: number, y1: number): Part[];
-  /** One side of the parapet, facing +z. */
-  parapet(side: number): Part[];
+  /** One side of the parapet, facing +z. `low` (7n): nothing over its rail, for an engine to shoot across. */
+  parapet(side: number, low: boolean): Part[];
 }
 
-export const STAIR_MODELS = ['stairCore', 'stairSideA', 'stairSideB', 'stairDoorA', 'stairDoorB', 'stairWalkA', 'stairWalkB'] as const;
+export const STAIR_MODELS = ['stairCore', 'stairCoreEngine', 'stairSideA', 'stairSideB', 'stairDoorA', 'stairDoorB', 'stairWalkA', 'stairWalkB'] as const;
 export type StairModel = (typeof STAIR_MODELS)[number];
 
 const SKIRT = 0.6;
@@ -100,7 +100,8 @@ function floors(k: StairLook): Part[] {
   return p;
 }
 
-function core(k: StairLook): Model {
+/** `engine` (7n): its roof bared for a ballista or a catapult: a low parapet, the flagpole out in its corner. */
+function core(k: StairLook, engine = false): Model {
   const p: Part[] = [...floors(k), ...stairs(k), ...rails(k)];
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
     let y = -SKIRT;
@@ -111,8 +112,9 @@ function core(k: StairLook): Model {
     p.push(box(sx * MID, y, sz * MID, WALL, ROOF - y, WALL, k.body));
   }
   p.push(...k.corners(k.plinth[k.plinth.length - 1]![0] + 0.02, ROOF - 0.75));
-  for (let s = 0; s < 4; s++) p.push(...at(k.parapet(s), 0, 0, (s * Math.PI) / 2));
-  p.push(cyl(-1.35, ROOF, 1.35, 0.045, 2.9, C.IRON, 5), ...flag(-1.31, ROOF + 2.2, 1.35, 1.05, 0.62));
+  for (let s = 0; s < 4; s++) p.push(...at(k.parapet(s, engine), 0, 0, (s * Math.PI) / 2));
+  const pole = engine ? 2.15 : 1.35;
+  p.push(cyl(-pole, ROOF, pole, 0.045, 2.9, C.IRON, 5), ...flag(-pole + 0.04, ROOF + 2.2, pole, 1.05, 0.62));
   // A lantern on each floor, on the wall between two openings: nobody walks into it.
   const lights: [number, number, number][] = [[0, 1.66, IN - 0.14], [0, 4.0, IN - 0.14]];
   for (const [x, y, z] of lights) p.push(box(x, y + 0.13, z + 0.06, 0.03, 0.03, 0.2, C.IRON), box(x, y - 0.11, z, 0.17, 0.22, 0.17, C.LAMP), box(x, y + 0.11, z, 0.21, 0.04, 0.21, C.IRON), box(x, y - 0.14, z, 0.21, 0.03, 0.21, C.IRON));
@@ -185,7 +187,7 @@ export function stairModels(k: StairLook): Record<StairModel, Model> {
   const [sa, sb] = both('side', 700);
   const [da, db] = both('door', 720);
   const [wa, wb] = both('walk', 740);
-  return { stairCore: core(k), stairSideA: sa, stairSideB: sb, stairDoorA: da, stairDoorB: db, stairWalkA: wa, stairWalkB: wb };
+  return { stairCore: core(k), stairCoreEngine: core(k, true), stairSideA: sa, stairSideB: sb, stairDoorA: da, stairDoorB: db, stairWalkA: wa, stairWalkB: wb };
 }
 
 /** Slot k's panel: its model, and its turn (radians) in the plan's own turn. Slot 4 is the +z side's right half. */
@@ -196,9 +198,9 @@ export function panelFor(slot: number, door: number, walks: readonly number[]): 
 }
 
 /** The whole tower as one list of parts, for pictures and the clip check. */
-export function stairTowerParts(models: Record<StairModel, Model>, turn = 0, door = 4, walks: readonly number[] = []): Part[] {
+export function stairTowerParts(models: Record<StairModel, Model>, turn = 0, door = 4, walks: readonly number[] = [], engine = false): Part[] {
   const own = (k: number): number => (k + 8 - 2 * turn) % 8;
-  const p = [...models.stairCore.parts];
+  const p = [...(engine ? models.stairCoreEngine : models.stairCore).parts];
   for (let k = 0; k < 8; k++) {
     const q = panelFor(k, own(door), walks.map(own));
     p.push(...at(models[q.model].parts, 0, 0, q.ry));

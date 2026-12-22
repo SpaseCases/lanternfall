@@ -1,0 +1,221 @@
+// 7n: the engines on the towers as drawn: their pieces (engineModels.ts), the bolts and stones in the
+// air, the dust where a stone comes down, and what the crew are seen doing. Reads the sim, never writes it.
+
+import * as THREE from 'three';
+import { BUILDINGS, DT, ENGINE, TICK_HZ, TILE } from '../sim/config.ts';
+import { engineSpot } from '../sim/engines.ts';
+import { tileIndex } from '../sim/grid.ts';
+import type { Building, Shot, SimState, Unit } from '../sim/types.ts';
+import { groundAt } from './city/terrain.ts';
+import { ENGINE_PARTS, engineLook, enginePieces, stepIn, type EnginePiece } from './engineModels.ts';
+import { smoothGeometry } from './props.ts';
+
+/** The planks of the small stone tower lie this much over the sim's deck. */
+export const PLANKS = 0.06;
+/** How long a stone's dust hangs (s), and its puffs and chips. */
+const DUST = 1.1;
+const PUFFS = 9;
+const CHIPS = 6;
+const CAP = 256;
+
+/** How one of the crew stands: moved `dx, dz` from the sim's place, facing `face`, at what. */
+export interface CrewPose {
+  dx: number;
+  dz: number;
+  face: number;
+  act: 'wind' | 'watch' | 'duck';
+}
+
+export interface EngineView {
+  /** Once a frame, before the units. `alpha`: how far between the last two ticks. */
+  update(state: SimState, alpha: number, dt: number): void;
+  /** One of an engine's crew at their place, or null (on the way, or not one). */
+  crew(state: SimState, u: Unit): CrewPose | null;
+  setShadows(on: boolean): void;
+}
+
+/** A villager on the way to an engine, at it, or still coming down: drawn where the sim has them. */
+export const atEngine = (u: Unit): boolean => u.kind === 'villager' && (u.task === 'crew' || u.tw >= 0 || !!u.up || u.climbTo >= 0);
+
+interface Aim {
+  tick: number;
+  from: number;
+  yaw: number;
+  slope0: number;
+  slope: number;
+  /** How the stand was set down. */
+  stand: number;
+}
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** The floor under an engine as drawn. */
+export function engineFloor(state: SimState, b: Building, footing: (x: number, z: number, size: number) => [number, number]): THREE.Vector3 {
+  const at = engineSpot(state, b);
+  return new THREE.Vector3(at.x, footing(b.x * TILE, b.y * TILE, BUILDINGS[b.kind].size * TILE)[0] + at.floor + (b.kind === 'tower' ? PLANKS : 0), at.z);
+}
+
+export function createEngineView(scene: THREE.Scene, footing: (x: number, z: number, size: number) => [number, number]): EngineView {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const dustMat = new THREE.MeshLambertMaterial({ color: 0xc9b896, transparent: true, opacity: 0.6, depthWrite: false });
+  const meshes = new Map<EnginePiece | 'puff' | 'chip', THREE.InstancedMesh>();
+  const mk = (name: EnginePiece | 'puff' | 'chip', geo: THREE.BufferGeometry, m: THREE.Material): void => {
+    const mesh = new THREE.InstancedMesh(geo, m, CAP);
+    mesh.frustumCulled = false;
+    mesh.castShadow = name !== 'puff';
+    mesh.receiveShadow = name !== 'puff';
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
+    meshes.set(name, mesh);
+  };
+  for (const k of Object.keys(ENGINE_PARTS) as EnginePiece[]) mk(k, smoothGeometry(ENGINE_PARTS[k]()), mat);
+  mk('puff', new THREE.IcosahedronGeometry(1, 1), dustMat);
+  mk('chip', smoothGeometry(ENGINE_PARTS.stone()), mat);
+  const put = (name: EnginePiece | 'puff' | 'chip', m: THREE.Matrix4): void => {
+    const mesh = meshes.get(name)!;
+    if (mesh.count < CAP) mesh.setMatrixAt(mesh.count++, m);
+  };
+
+  let world: SimState | null = null;
+  const aims = new Map<number, Aim>();
+  /** Each shot's tower's footing: shots fly over flat ground in the sim. */
+  const bases = new Map<number, number>();
+  /** How far each of the crew has stepped in to the windlass (0 to 1). */
+  const steps = new Map<number, number>();
+  let gone = 0;
+  let share = 1;
+  const m = new THREE.Matrix4();
+  const w = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const size = new THREE.Vector3(1, 1, 1);
+  const Z = new THREE.Vector3(0, 0, 1);
+  const X = new THREE.Vector3(1, 0, 0);
+
+  const aimOf = (s: SimState, b: Building): { yaw: number; slope: number; stand: number } => {
+    const e = b.engine!;
+    const yaw = Math.atan2(e.ax, e.az);
+    let a = aims.get(b.id);
+    if (!a) aims.set(b.id, (a = { tick: s.tick, from: yaw, yaw, slope0: e.slope, slope: e.slope, stand: yaw }));
+    if (a.tick !== s.tick) {
+      a.from = a.yaw;
+      a.slope0 = a.slope;
+      a.yaw = yaw;
+      a.slope = e.slope;
+      a.tick = s.tick;
+    }
+    return { yaw: a.from + wrap(a.yaw - a.from) * share, slope: a.slope0 + (a.slope - a.slope0) * share, stand: a.stand };
+  };
+  /** The land under a shot: from its tower's footing to where it will come down, evenly by how far along it is. */
+  const lift = (s: SimState, b: Shot): number => {
+    let base = bases.get(b.id);
+    if (base === undefined) {
+      const t = s.buildings.find((o) => o.id === b.from);
+      bases.set(b.id, (base = t ? footing(t.x * TILE, t.y * TILE, BUILDINGS[t.kind].size * TILE)[0] : groundAt(b.x, b.z)));
+    }
+    const def = ENGINE[b.kind];
+    let left: number;
+    let k: number;
+    if (b.kind === 'catapult') {
+      left = (b.vy + Math.sqrt(b.vy * b.vy + 2 * ENGINE.catapult.gravity * Math.max(0, b.y))) / ENGINE.catapult.gravity;
+      k = 1 - left / ENGINE.catapult.flight;
+    } else {
+      left = b.vy < -0.1 ? Math.max(0, b.y) / -b.vy : 1;
+      k = 1 - b.y / (5.6 + def.height);
+    }
+    k = Math.min(1, Math.max(0, k));
+    return base + (groundAt(b.x + b.vx * left, b.z + b.vz * left) - base) * k;
+  };
+
+  return {
+    update(s, alpha, dt) {
+      if (s !== world) {
+        world = s;
+        aims.clear();
+        bases.clear();
+        steps.clear();
+      }
+      share = alpha;
+      gone = dt;
+      for (const mesh of meshes.values()) mesh.count = 0;
+      for (const b of s.buildings) {
+        const e = b.engine;
+        if (!e) {
+          aims.delete(b.id);
+          continue;
+        }
+        const a = aimOf(s, b);
+        const look = engineLook({ ...e, slope: a.slope }, s.tick, alpha - 1);
+        w.makeRotationY(a.yaw).setPosition(engineFloor(s, b, footing));
+        for (const p of enginePieces(look, a.stand - a.yaw)) put(p.piece, m.multiplyMatrices(w, p.m));
+      }
+      const back = DT * (1 - alpha);
+      size.set(1, 1, 1);
+      for (const b of s.shots) {
+        dir.set(b.vx, b.vy, b.vz);
+        pos.set(b.x, b.y + lift(s, b), b.z).addScaledVector(dir, -back);
+        if (b.kind === 'ballista') {
+          // The sim's point is its head end.
+          dir.normalize();
+          q.setFromUnitVectors(Z, dir);
+          put('bolt', m.compose(pos.addScaledVector(dir, -0.85), q, size));
+        } else put('stone', m.compose(pos, q.setFromAxisAngle(X, (s.tick + alpha) * 0.12 + b.id), size));
+      }
+      if (bases.size > s.shots.length + 32) for (const id of [...bases.keys()]) if (!s.shots.some((b) => b.id === id)) bases.delete(id);
+      for (const o of s.bursts) {
+        const t = (s.tick - o.tick + alpha - 1) / TICK_HZ;
+        if (t < 0 || t > DUST) continue;
+        const g = groundAt(o.x, o.z);
+        const k = t / DUST;
+        const out = 1 - (1 - k) ** 3;
+        for (let i = 0; i < PUFFS; i++) {
+          const an = i * 2.4 + o.tick;
+          const far = i === 0 ? 0 : (1.1 + (i % 3) * 0.45) * out;
+          const r = (i === 0 ? 0.8 : 0.42 + (i % 4) * 0.09) * Math.min(1, k * 7) * (1 - k * k);
+          put('puff', m.compose(pos.set(o.x + Math.sin(an) * far, g + 0.2 + out * (0.35 + (i % 3) * 0.35), o.z + Math.cos(an) * far), q.identity(), size.set(r, r * 0.8, r)));
+        }
+        // The stone breaks: its pieces hop out and lie till the dust is gone.
+        for (let i = 0; i < CHIPS; i++) {
+          const an = i * 1.05 + o.tick * 0.7;
+          const far = (0.7 + (i % 3) * 0.55) * Math.min(1, t * 2.6);
+          const up = Math.max(0, t * (4 - (i % 3)) - t * t * 9.8);
+          const c = (0.3 + (i % 3) * 0.14) * Math.min(1, (DUST - t) * 6);
+          put('chip', m.compose(pos.set(o.x + Math.sin(an) * far, groundAt(o.x + Math.sin(an) * far, o.z + Math.cos(an) * far) + 0.06 + up, o.z + Math.cos(an) * far), q.setFromAxisAngle(X, up * 5 + i), size.set(c, c, c)));
+        }
+      }
+      for (const mesh of meshes.values()) {
+        mesh.visible = mesh.count > 0;
+        if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    crew(s, u) {
+      if (u.task !== 'crew' || u.job < 0) return null;
+      const b = s.buildings.find((o) => o.id === u.job);
+      const e = b?.engine;
+      if (!b || !e || u.climbTo >= 0) return null;
+      const small = b.kind === 'tower';
+      if (small ? !u.up : u.tw !== tileIndex(b.x, b.y)) return null;
+      const at = engineSpot(s, b);
+      const [x, z] = [u.x - at.x, u.z - at.z];
+      const d = Math.hypot(x, z) || 1;
+      if (d > 1.9 || Math.abs(u.h - at.floor) > 0.3 && !small) return null;
+      const a = aimOf(s, b);
+      const look = engineLook(e, s.tick, share - 1);
+      const [sin, cos] = [Math.sin(a.yaw), Math.cos(a.yaw)];
+      // Seen from the engine: along its aim, and to its side.
+      const along = (x * sin + z * cos) / d;
+      const winding = e.load > 0 && look.winding && !look.armed;
+      const duck = e.kind === 'ballista' && along > 0.86 && (e.loaded || (e.shot >= 0 && s.tick - e.shot < TICK_HZ / 2));
+      const now = steps.get(u.id) ?? 0;
+      const next = now + Math.sign((winding ? 1 : 0) - now) * Math.min(Math.abs((winding ? 1 : 0) - now), gone * 1.6);
+      steps.set(u.id, next);
+      const near = stepIn(e.kind, x * cos - z * sin, x * sin + z * cos, 0.24, 0.62);
+      const k = ((near - d) / d) * next;
+      return { dx: x * k, dz: z * k, face: winding ? Math.atan2(-x, -z) : duck ? Math.atan2(-x, -z) : a.yaw, act: duck ? 'duck' : winding ? 'wind' : 'watch' };
+    },
+    setShadows(on) {
+      for (const [k, mesh] of meshes) if (k !== 'puff') mesh.castShadow = on;
+    },
+  };
+}
