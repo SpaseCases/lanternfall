@@ -77,8 +77,8 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - `clip-check` on every model and with `--town` for frontier, bastion and merchant: PASS.
 - The general in the real game, walked frame by frame through a tower on a curve, a straight and a diagonal: never stuck, never more than 2.9 cm up or down in a frame.
 - The placing previews of the stone wall and the stair tower draw right in the real game.
-- **Frame time** (production build, 4x CPU slowdown, 1280x800, pixel ratio 2, on the PC): overhead 154 fps without stair towers, 153 with six. Raid of 40 and 20 men on the wall: overhead 99, the general on the roof 64, in the room 65; 95% of frames under 14 ms. The first try was slower: keeping a crowd out of a drawn wall cost 6 ms a frame, and now costs 0.2.
-- **Known, not from 7m:** one-off hitches of about 125 ms in a raid at 4x slowdown. The likely cause is the raiders' path field, rebuilt when a wall changes: 26 ms on the PC, the same before 7m.
+- **Frame time** (production build, 4x CPU slowdown, 1280x800, pixel ratio 2, on the PC): overhead 154 fps without stair towers, 153 with six. In a raid (40 sent, 20 to 26 left while measuring, 14 of 20 men up top): overhead 99, the general on the roof 64, in the room 65; 95% of frames under 14 ms. The first try was slower: keeping a crowd out of a drawn wall cost 6 ms a frame, and now costs 0.2.
+- **Known, the same before 7m: the game stutters twice a second while raiders are hitting a wall.** 20 frames of about 120 ms in 10 s at 4x slowdown, on this build and on 41cb235 alike; none without a raid. Each one is the raiders' path field being rebuilt as a wall's health drops (`refreshPathCosts` every 0.5 s, 26 ms on the PC).
 - **Not looked at:** the axe and the bow close to a wall inside the tower (sword and shield are fine). Nobody but the builder has played it.
 
 ## Pictures (`7m-shots/`, the bastion clan, real game except the cutaway)
