@@ -372,3 +372,10 @@ Owner: "Stairs inside towers. Make it have an interior because the general needs
 - **The sim keeps men on its tiles; only the drawing moves them** onto the walk as drawn, up to 1.7 m away on a curve. Dropped: curved walls in the sim, which would have changed every raid.
 - **The builder's own numbers, open to change:** 1400 hp; the tower shoots nothing itself, the men on it do; 15 damage to men inside when it falls; 3 s and 5 damage to climb down from a wall cut off from its tower.
 - **Saves:** version 17. Versions 12 to 16 are carried over; older ones start a new town.
+
+## 2026-12-22 · Fewer checks while building
+Owner: "I'm worried there are too many checks that slow down development when other later checks like the optimization pass and balance pass are planned." The rules are in `CLAUDE.md`, "Which checks, when".
+- **Measured over 46 PC sessions:** checks and pictures were about a third of the token cost, visual checks half of that. 28% of clipping and motion runs reported a problem.
+- **Moved later:** 20-seed economy runs and number tuning to 9k, frame-time tuning to 11a and 13. The economy milestones from 7p on use 4 seeds.
+- **Split:** `test/farm.test.ts` took 204 s of the suite's 206 s, so it is `test/slow/farm.test.ts`, run by `npm run test:animals`.
+- **Kept:** same-seed, save and purity tests, because those bugs are much harder to trace later. The risk taken: with 4 seeds, a town that fails on a rare seed is found at 9k.

@@ -119,9 +119,9 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 
 # Finishing 7g (branch `m7g-finish-2`, not merged; the older `m7g-finish` is)
 
-## Handoff: where 7g stands (2026-12-22; start here)
-**In the game's files, done:** horse (with trot and rear) in 12 coats, stag, doe, cow, bull, pig, sheep and chicken in four colours each, and the old rider `horse-knight`.
-**Look approved, still to animate and bake:** the lance rider with saddle and reins, the war horse's armour (the four fish are done). Each has its own section below, with its pictures and check commands.
+## Handoff: where 7g stands (2026-12-22): built, waiting for the owner's "merge"
+**In the game's files:** horse (with trot and rear) in 12 coats, stag, doe, cow, bull, pig, sheep and chicken in four colours each, four fish, the lance rider plain and in armour (three outfits each), and the old rider `horse-knight` (7h removes it).
+**Passed (2026-12-22):** all 302 tests, typecheck, production build. **Not done, on the owner's word:** the full clipping check of the armoured rider and the pass through the asset viewer ("Lance rider moving" says what was and wasn't checked).
 
 **The owner's answers so far**
 - "Also make your own new models, those aren't any good" (2026-12-21), said right after being asked about downloading a pig, sheep and chicken from poly.pizza. So: **no downloads, those three are built in code**, like the fish. Not clear whether it also covers the horse, deer, cow and bull (CC0 pack models): ask before redoing any.
@@ -131,15 +131,18 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 - **In the game's files since 2026-12-22:** pig, sheep and chicken, four colours each, with their movements.
 - 2026-12-22, asked about the rider and saddle, war armour, trot and rear, and fish: **"They are all ok to animate"**. Nothing is waiting for an answer.
 
-**Left to do, in order**
-1. ~~Fish~~ **done 2026-12-22** ("Fish moving"). It was: fish movement, on the bones they already have (`FISH_BONES`: five along the spine, the jaw, both breast fins): idle in the current, swim, dart, leap, flop when caught. Then into the game's files, all four. `tools/bake/fowlMoves.ts` and `farmBake.ts` show how a code-built body gets its movements and its bake; `farm-motion.ts` how each frame is checked against the still. There are seven slots in a fixed order (`SLOTS` in `tools/bake/animals.ts`): choose which slot each movement goes in and write it here. The feet checks don't apply to a fish; "nothing crosses, sinks or comes loose" does.
-2. **The lance rider with saddle and reins**, then **the same in armour**, in every movement: idle, walk, trot, gallop, rear and fall. A ridden horse doesn't graze.
-   - Rider and tack go in a file of their own, so any of the 12 coats can carry them; the saddle stays out of `horse.bin`. Read `tools/bake/rider.ts`, `RIDER_BAKES`, `CHARS` and `LAZY` first. The crowd file takes two bones a corner; each rein needs a few solved bones.
-   - **The fall: he comes off the horse.** The reins must not cut through neck or shield.
-   - Known clipping, from `tack-check`: trot passes without armour; in armour the mail's lining crosses the trapper's right front by up to 10 mm. The rear fails: the reins go through the neck (up to 606 mm) and the breast strap; in armour also mail, trapper, hide (5 to 9 mm) and face plate against brow band (14 mm). The fall was never solved.
-   - Done when `node tools/tack-check.ts` passes on every frame of every movement, both lance carries, with `--war` and without; then the other two outfits, sampled.
-   - Say here what 7h must do to draw him (which body on which horse), and whether the old `horse-knight` goes.
-3. **Final checks:** every animal and rider in the viewer with each of its movements; the crowd budget with the new models on the production build (measure and write it down: thinning waits for the optimising pass); all tests, typecheck and `npm run build`; this file, `GAME_DESIGN.md`, `MILESTONE-LIST.md`, `CLAUDE.md`, `FEEDBACK.md`. Then the owner says "merge", and 7h can start.
+**Left to do:** nothing before the merge. After it, 7h draws the riders ("What 7h does to draw one"); the optimising pass thins the models.
+
+**Crowd on the production build** (Chrome, 4x CPU slowdown, 1280x800x2, this PC's RX 6800 XT, start town from overhead, one run, `crowdTest`; each rider with a horse, coats mixed; the 42 bandits of the camps were there too):
+
+| | Frames a second | Work a frame | GPU | Draws | Crowd triangles |
+|---|---|---|---|---|---|
+| No riders | 154 | 5.2 ms | 0.46 ms | 87 | 7 K |
+| 40 riders | 154 | 6.4 ms | 0.73 ms | 113 | 763 K |
+| 40 in armour | 154 | 6.4 ms | 0.76 ms | 113 | 849 K |
+| 100 riders | 111 (95% of frames under 13.1 ms, worst 19.5) | 11.6 ms | 0.93 ms | 113 | 1.9 M |
+
+A rider with his horse is about 19,000 triangles and has no light far body yet: first in line for the optimising pass, as a MacBook's graphics chip is far weaker than this one. Picture: `7g-shots/finish/rider-crowd-in-game.jpg`.
 
 Don't touch the two army fixes in `milestones/army-raider-look.md` (low stances, arm guards brushing) until the owner says so.
 
@@ -187,15 +190,17 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 
 ## Lance rider moving, plain and in armour (2026-12-22, in the game's files)
 - Six bodies: `lancer`, `lancer-b`, `lancer-c` and, with the horse armoured, `lancer-war`, `-war-b`, `-war-c`. Each holds the man, lance, shield, saddle, bridle, reins and armour, **not the horse**. `src/data/riders.ts` has the names and clip numbers.
-- **What 7h does to draw one:** draw a horse body of any coat (`horseBody(coatFor(r))`) and the rider's body at the same place, facing and size 1, playing the same movement **from the same start at the same rate**. The rider's clip is `riderClip(slot, low)`: slots 0 to 6 are the horse's own (idle, walk, gallop, graze, fall, rear, trot) with the lance up, 7 to 13 the same with it lowered. Load both with `wantBody`. A ridden horse doesn't graze (that slot is his idle).
+- **What 7h does to draw one:** draw a horse body of any coat (`horseBody(coatFor(r))`) and the rider's body at the same place, facing and size 1, playing the same movement **from the same start at the same rate**. The rider's clip is `riderClip(slot, low)`: slots 0 to 6 are the horse's own (idle, walk, gallop, graze, fall, rear, trot) with the lance up, 7 to 13 the same with it lowered. Load both with `wantBody`. A ridden horse doesn't graze (that slot is his idle). `crowdTest(n, { kind: 'lancer' })` in `src/main.ts` shows it done.
 - **The fall:** both play it once and hold the last frame. He is thrown clear to the horse's left, the lance topples to its right, reins and stirrups drop. His runs 100 frames, the horse's 60.
 - The old `horse-knight` stays until 7h draws the new riders; 7h should then delete it (`RIDER_BAKES`, `CHARS`, `ANIMALS`, its test).
 - `ridden.ts` poses him in every frame (back, arms, pennon, reins as ropes solved frame after frame), `thrown.ts` is the fall. Pictures, `tack-check` and `tools/bake-riders.ts` all read the same frames. One set of frames is solved for the first outfit and shared by the three.
 - Bake: `node tools/bake-riders.ts --only=plain` and `--only=war` side by side (about a minute); again after any change to `horse.bin`. Strips: `node tools/rider-strips.ts [--war]`; `7g-shots/finish/rider-<movement>[-low].png` and `war-…`.
 - **Changed from the approved still:** lance and shield are held about 4 cm further out. In the still the lance's shaft crossed his skirt and leg by 58 mm.
 - Owner, 2026-12-22: "Don't worry about it if there are a few very small overlaps or clipping, this game is majority played from above".
-- **Clipping, plain, every frame, both carries:** idle, walk, trot, rear and fall pass; at a gallop the hide touches the cheek straps by 2 mm.
-WAR_RESULTS
+- **Clipping, plain:** idle, walk, trot and rear pass on every frame, both carries; at a gallop the hide touches the cheek straps by 2 mm. The fall passed on every frame but 3 or 4 around frame 14 (reins under the chest); after that fix frames 10 to 19 were checked again and pass, the rest of the fall was not checked again.
+- **Clipping, in armour: sampled only** (every 13th frame of walk, trot, rear and fall, lance up). Walk passes. Left as they are: trot and rear, mail lining against trapper 8 mm; rear, face plate against brow band 11 mm; in the fall the lying horse's neck mail tucks up to 21 mm under the chest cloth. In that sample the reins also crossed the chest at frame 13; the fix above covers it but wasn't checked in armour. The full check was stopped, so idle, gallop, the lowered lance and the other two outfits weren't checked.
+- The owner, 2026-12-22: "Don't worry about it if there are a few very small overlaps or clipping, this game is majority played from above", then "Don't worry about the clipping check or the viewer check as I'm away from my pc rn".
+- **Not looked at in the asset viewer** (same message): the riders are listed there with a horse under them (`rider:lancer`), but nobody has opened them.
 - Lying on its side the horse itself sinks 21 to 58 mm into the ground (its own clip), and its bridle and saddle up to 35 mm with it.
 
 ## Lance rider, saddle and reins (look approved 2026-12-22)

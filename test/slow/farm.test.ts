@@ -2,11 +2,11 @@
 // skin; every piece and the cut markings are closed; the eyes show; the feet stand on the ground.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { farmBody } from '../src/data/farmAnimals.ts';
-import { farmBake } from '../tools/bake/farmBake.ts';
-import { FARM, farmProblems } from '../tools/farm-check.ts';
-import { motionProblems } from '../tools/farm-motion.ts';
-import { readCrowd } from '../tools/weapon-preview.ts';
+import { farmBody } from '../../src/data/farmAnimals.ts';
+import { farmBake } from '../../tools/bake/farmBake.ts';
+import { FARM, farmProblems } from '../../tools/farm-check.ts';
+import { motionProblems } from '../../tools/farm-motion.ts';
+import { readCrowd } from '../../tools/weapon-preview.ts';
 
 // One of each shape, in the colour with the most cutting. `node tools/farm-check.ts` does every colour.
 for (const n of ['pig spotted', 'sheep black-face', 'sheep ram', 'chicken speckled', 'chicken cock']) test(`${n} is whole and nothing clips`, () => assert.deepEqual(farmProblems(FARM[n]!()), []));

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc && tsc -p tsconfig.node.json",
     "test": "node --test --test-reporter=dot \"test/*.test.ts\"",
+    "test:animals": "node --test --test-reporter=dot \"test/slow/*.test.ts\"",
     "raid": "node tools/headless-raid.ts"
   },
   "dependencies": {

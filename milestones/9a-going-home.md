@@ -14,13 +14,13 @@ Owner, 2026-12-21: "Add animations for villagers going into the house". When: at
 - **At night** they finish what they carry, walk home, open the door, go in and shut it. The windows are lit while someone is in and awake, then go dark. In the morning they come out a few at a time.
 - **In a raid** they run to the nearest house with room, or to the main building if that's closer. If the house falls, they run to the next one. Villagers still can't be hurt.
 - **People with no house** sleep in the main building.
-- **Work stops at night, so work is re-tuned** to give about the same goods per day as now. Today's numbers are the baseline: run `year-runner 20 5` before changing anything and keep the curves.
+- **Work stops at night, so work is re-tuned** to give about the same goods per day as now. Today's numbers are the baseline: run `year-runner 4 5` before changing anything and keep the curves.
 - Sleep and shelter are sim states (save bump). The door, the step inside and the windows are drawing only.
 - The farm, forester and hauling clocks, and builders on a half-finished site, all need a look.
 
 ## Checks
 - Tests: everyone with a home is in it by midnight; a night raid wakes and shelters them; a house destroyed or demolished with people inside; a full house; recruiting at night; the same seed gives the same town.
-- `year-runner 20 5` passes, and goods per year are within 10% of the baseline or the difference is explained.
+- `year-runner 4 5` passes, and goods per year are within 10% of the baseline or the difference is explained.
 - `villager-check` on the new door and step-in clips; `clip-check` on each house with its door open; nobody walks through a shut door.
 - 📷 a street at dusk (people arriving, a door open, windows lit), at midnight and at dawn; the run for the houses in a raid; the door close up.
 - Owner playtest: watch one street from dusk to morning, then through a night raid.

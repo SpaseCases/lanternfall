@@ -24,7 +24,7 @@ Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal a
 - **Save version bump** (old saves start a new town for now, as the owner said on 2026-12-14).
 
 ## Checks
-- `year-runner 20 5` passes with the bot mayor using fields, the windmill, the bakery and the gatherer; the tool prints how many of each it built and what they made.
+- `year-runner 4 5` passes with the bot mayor using fields, the windmill, the bakery and the gatherer; the tool prints how many of each it built and what they made.
 - Tests: a field drag (sizes, over roads and lamps, outside your land, on water), growth by season, the wheat chain, berries regrowing, food by kind and upkeep, spoilage by kind in stores and pantries, the granary, the save.
 - The year runner prints what spoiled per kind and year; no town starves from spoilage alone on the bot's play.
 - `headless-raid` and `siege-check` keep their outcomes.

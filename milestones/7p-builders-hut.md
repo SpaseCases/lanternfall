@@ -16,7 +16,7 @@ Owner, 2026-12-21: "you need to build a builders hut to keep stuff maintained".
 
 ## Checks
 - Tests: wear over a year, repair by material, the order, no hut, no materials, raiders near, the hut itself worn or destroyed, save bump, same seed same town.
-- `year-runner 20 5` passes with the bot mayor building huts; it prints wood and stone spent on upkeep. `headless-raid` twice in a row on one town, with and without a hut.
+- `year-runner 4 5` passes with the bot mayor building huts; it prints wood and stone spent on upkeep. `headless-raid` twice in a row on one town, with and without a hut.
 - 📷 one house, one wall and one tower: new, worn and badly worn; a builder repairing a wall.
 - Owner playtest: let a raid break a wall, then watch it get repaired.
 

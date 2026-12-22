@@ -33,11 +33,11 @@
 
 ## To do
 
-**Next:** 7n on either (then 7p, 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
+**Next:** 7n on either (then 7p, 7r, 9a, 9b), 7g is built on `m7g-finish-2` and waits for the owner's "merge". 7h goes next once it is merged, and 8 waits for 7h.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
-| 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
+| 7g | Horse, deer, other animals, riders (built, to merge) | 🖥 PC | Opus 5.6 high |
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁🖥 Either (if Duet: then a PC look check) | Opus 5.6 medium, both |
 | 7k | Death animations (not started, waits for your word; the morgue needs it: `milestones/7k-death-animations.md`) | Not set | Not set |
 | 7m ✅ | (Built and merged 2026-12-22, waiting for playtest) Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
@@ -137,11 +137,6 @@ Build Milestone 9b of Lanternfall from milestones/9b-fields.md. Use the recommen
 **Duet, for 9c (after 9b is merged, Opus 5.6 medium):**
 ```text
 Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Use the recommended answers to its questions. Work on branch m9c-water-happiness, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
-```
-
-**PC, for 7g (fresh session, Opus 5.6 high):**
-```text
-Continue Milestone 7g from "Handoff: where 7g stands" in milestones/7g-animals.md. Ask before any push to main.
 ```
 
 **PC, for the 7h look check (Opus 5.6 medium):**

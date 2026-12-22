@@ -31,7 +31,7 @@ Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding do
 - Tests: catching, growing, burning out, spreading by distance and material, a gap that stops it, people putting it out, nobody free, goods lost, repair after, save bump, same seed same fire.
 - Wildfire tests: stops at water, roads and a felled strip, keeps to its size limit, none in winter, burnt trees grow back, forest to house and house to forest.
 - A tool burns one house in a bot-grown town over 20 seeds, with and without firefighters, and prints how many buildings are lost. One fire must not take a whole normal town. The same for a wildfire over 20 seeds: trees burnt, and how often it reached a building.
-- `year-runner 20 5` still passes. Frame time with 10 buildings alight at night, at each quality.
+- `year-runner 4 5` still passes. Frame time with 10 buildings alight at night, at the default quality.
 - 📷 a house just caught, fully alight and burnt out, by day and at night; the bucket line; a burning palisade; a wildfire from above and from the ground, and the burnt patch after it.
 - Owner playtest: set fire to a crowded street, then to one with gaps, then to the woods beside it.
 
