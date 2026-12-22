@@ -27,7 +27,7 @@ const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
 /** Raiders this near (m) send those cowering outside in. */
 const TOO_CLOSE = 28;
 /** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
-export const SMITH = [-0.02, 0.47] as const;
+export const SMITH = [-0.02, 0.41] as const;
 /** Yards people work inside, and how thick their beaten floor is (m). */
 const YARDS: Partial<Record<Building['kind'], number>> = { farm: 0.05, smithy: 0.04, smelter: 0.04 };
 /**
