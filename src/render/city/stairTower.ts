@@ -150,15 +150,17 @@ function panel(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number): Part
   for (const s of slits) holes.push(loopHole(1, s, 0.8, true)), p.push(...loop(1, s, OUT, 0.8, k.trim, true));
   p.push(...k.face(seed, 0.02, OUT - 0.47, y + 0.02, ROOF - 0.75, OUT, holes));
   // Inside: limewash, a stone showing through here and there, with the slits' light.
-  const lining = (x0: number, x1: number, h0: number, h1: number): void => void p.push(box((x0 + x1) / 2, h0, IN - 0.004, x1 - x0, h1 - h0, 0.012, LIMED));
+  // (Its end lies in the next side's lining, short of the corner steps' face.)
+  const END = IN - 0.008;
+  const lining = (x0: number, x1: number, h0: number, h1: number): void => void p.push(box((x0 + x1) / 2, h0, IN + 0.01, x1 - x0, h1 - h0, 0.04, LIMED));
   const top = ROOF - 0.21;
-  if (kind === 'side') lining(0, IN, 0.01, top);
+  if (kind === 'side') lining(0, END, 0.01, top);
   else {
-    if (lo > 0) lining(0, IN, 0.01, lo - 0.01);
+    if (lo > 0) lining(0, END, 0.01, lo - 0.01);
     // (A finger's breadth back from the opening, so its edge isn't in the jamb's own face.)
     lining(0, a - 0.012, lo + 0.01, hi + 0.012);
-    lining(b + 0.012, IN, lo + 0.01, hi + 0.012);
-    lining(0, IN, hi + 0.012, top);
+    lining(b + 0.012, END, lo + 0.01, hi + 0.012);
+    lining(0, END, hi + 0.012, top);
   }
   const within: Hole[] = kind === 'side' ? [] : [[a - 0.12, b + 0.12, lo - 0.1, hi + 0.1]];
   for (const s of slits) within.push([0.8, 1.2, s - 0.1, s + 0.9]);
