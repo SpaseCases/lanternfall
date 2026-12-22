@@ -125,7 +125,8 @@ In the game's files now: horse (trot and rear new), stag, doe, cow, bull, and th
 **The owner's answers so far**
 - "Also make your own new models, those aren't any good" (2026-12-21), said right after being asked about downloading a pig, sheep and chicken from poly.pizza. So: **no downloads, those three are built in code**, like the fish. Not clear whether it also covers the horse, deer, cow and bull (CC0 pack models): ask before redoing any.
 - "Don't worry to much about optimization right now, we have a pass for that at the end."
-- **Not answered yet:** are the rider and saddle, war armour, trot and rear, and fish okay as they look; which coats to keep.
+- 2026-12-21, asked again (redo the horse, deer, cow and bull too? which coats?): **"Keep all"** and **"No second option for those they are fine"**. Read as: all 12 coats go in as they are, and the horse, deer, cow and bull stay; only the pig, sheep and chicken are new.
+- **Not answered yet:** are the rider and saddle, war armour, trot and rear, and fish okay as they look; the pig, sheep and chicken (below).
 
 **Left to do, in order**
 1. Pig, sheep and chicken in code: stills first (side, three-quarter, face close-up, the game's pixel look), the owner's okay, then movement. `tools/bake/fish.ts` shows the way (body from tables, parts rooted in each other, `lay` for markings); `quadruped.ts` and `loft.ts` hold the code-built four-legged skeleton and gaits. Better than a first pass: fleece in clumps, ears, snout, trotters, comb, wattles, layered wing and tail feathers. More than one colour each.
@@ -154,6 +155,14 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 
 ## Animals to approve (pushed 2026-12-21, waiting for the owner's okay)
 `node tools/animal-shots.ts look|strip|herd` draws them in the game's light without a browser. In `7g-shots/finish/`: `<animal>-look.png` (three views), `-walk.png` and `-gallop.png` (8 frames each) for horse, stag, doe, cow and bull; `herd-game-look.png` in the pixel look from overhead. Nothing about the five animals was changed.
+
+## Pig, sheep and chicken to approve (2026-12-21, branch `m7g-finish-2`, stills only, not in the game yet)
+- Pictures in `7g-shots/finish/`: `farm-pig.png`, `farm-sheep.png`, `farm-ram.png`, `farm-chicken.png`, `farm-cock.png` (three-quarter, side, face, from behind), `farm-<animal>-colours.png` (four each), `farm-game-look.png` (all of them by a cow in the pixel look). `node tools/animal-shots.ts farm pig|sheep|chicken|game`.
+- Built in code, no download. `tools/bake/sculpt.ts`: soft volumes blended into one skin, meshed on one half, thinned to flat facets (more kept at the face) and mirrored. `tools/bake/farm.ts`: the three animals; eyes, ears, feet, horns, comb and feathers are closed pieces rooted in the skin; markings cut with the coats' `lay`.
+- Colours: pig pink, rusty, saddleback, spotted; sheep white, black-faced, brown, and a horned ram; hens brown, white, speckled, and a cock with a sickle tail and spurs.
+- Pig and sheep stand on `quadruped.ts`'s 33 bones, so its gaits can drive them. Tried privately at idle, four moments of a walk and head to the ground: skins and wool hold, no leg out of reach. The chicken has 14 bones of its own (`FOWL_BONES`) and hasn't been moved yet.
+- `node tools/farm-check.ts [pig|sheep|chicken] [colour]`: PASS for all 12: every piece closed and rooted, no piece through another, none dipping back into the skin past its root, no leg through the wool, eyes showing, feet on the ground. At rest only. `test/farm.test.ts` runs one of each shape.
+- Triangles: pig 9,400 to 12,700, sheep 14,400 to 15,700, chicken 18,300 to 19,600: for the optimising pass, or before 9 puts a flock in the game.
 
 ## Lance rider, saddle and reins to approve (2026-12-21, stills only, not in the game yet)
 - Pictures: `7g-shots/finish/rider-whole.png`, `rider-close.png`, `rider-kits.png` (`node tools/rider-shots.ts`).

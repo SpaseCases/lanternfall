@@ -5,10 +5,12 @@
 //   node tools/animal-shots.ts herd [outDir]                   every animal in the game's pixel look, from above
 //   node tools/animal-shots.ts fish [outDir]                   the river's fish as built (tools/bake/fish.ts), close and in the game's look
 //   node tools/animal-shots.ts coats [outDir]                  every horse coat (tools/bake/coats.ts): both sides and the face
+//   node tools/animal-shots.ts farm pig|sheep|chicken|game [outDir]   the code-built farm animals (tools/bake/farm.ts): close views and colours, or all of them beside a cow in the game's look
 import fs from 'node:fs';
 import path from 'node:path';
 import { ANIMAL_BAKES, bakeGlbAnimal, matsAt } from './bake/animals.ts';
 import { COATS, paint } from './bake/coats.ts';
+import { buildChicken, buildPig, buildSheep, CHICKENS, PIGS, SHEEP } from './bake/farm.ts';
 import { buildFish, FISH } from './bake/fish.ts';
 import { skinPositions, type Baked } from './bake/crowdFile.ts';
 import { toLin, type Soup, type V3 } from './people/mesh.ts';
@@ -103,6 +105,24 @@ if (process.argv[1]?.endsWith('animal-shots.ts')) {
     });
     save(path.join(plain[1] ?? DIR, 'fish-look.png'), tile(close, 3));
     save(path.join(plain[1] ?? DIR, 'fish-game-look.png'), render(join([bed(8, 8, 0.25), ...shoal]), { w: 1280, h: 800, cam: { eye: [0, 4.6, 3.1], at: [0, 0, 0.1], fov: 40 }, hour: 10, pixel: true }, join(shoal)));
+  } else if (cmd === 'farm') {
+    // Two across, so they can be read on a phone.
+    const kinds: Record<string, [string, () => Soup][]> = {
+      pig: Object.entries(PIGS).map(([n, c]) => [n, () => soupOf(buildPig(c).baked, 0)]),
+      sheep: Object.entries(SHEEP).map(([n, c]) => [n, () => soupOf(buildSheep(c).baked, 0)]),
+      chicken: Object.entries(CHICKENS).map(([n, c]) => [n, () => soupOf(buildChicken(c).baked, 0)]),
+    }, face: Record<string, [V3, number]> = { pig: [[0, 0.54, 0.66], 0.5], sheep: [[0, 0.69, 0.52], 0.42], chicken: [[0, 0.355, 0.11], 0.19] }, o = { w: 760, h: 620 }, dir = a3 ?? DIR;
+    if (name === 'game') {
+      const all: Soup[] = [place(animal('cow', 'idle', 0.4), [-2.1, 0, -2.2], 0.9)];
+      Object.entries(kinds).forEach(([k, l], j) => l.forEach(([, make], i) => { const s = make(), z = [-0.4, 1.5, 3][j]!; all.push(place(s, [(i - 1.5) * [1.75, 1.6, 0.85][j]! + 0.25 * j, 0, z + 0.25 * Math.sin(i * 2.3)], 0.6 + i * 1.3 + j)); if (k === 'chicken') all.push(place(s, [(i - 1.5) * 0.9 + 0.4, 0, z + 0.75], 2 - i)); }));
+      const c = join(all);
+      save(path.join(dir, 'farm-game-look.png'), render(join([ground(-20, 20, -22, 14), c]), { w: 1280, h: 900, cam: { eye: [0, 7.4, 7.6], at: [0, 0.2, 0.7], fov: 42 }, hour: 10, pixel: true }, c));
+    } else {
+      const s = kinds[name]!.map(([, make]) => make()), male = name === 'pig' ? [] : [s[3]!];
+      save(path.join(dir, `farm-${name}.png`), tile([view(s[0]!, 0.75, o), view(s[0]!, Math.PI / 2, o), view(s[0]!, 0.6, { ...o, on: face[name]! }), view(s[0]!, 3.75, o)], 2));
+      for (const m of male) save(path.join(dir, name === 'sheep' ? 'farm-ram.png' : 'farm-cock.png'), tile([view(m, 0.75, o), view(m, Math.PI / 2, o), view(m, 0.6, { ...o, on: name === 'sheep' ? [[0, 0.71, 0.5], 0.42] : [[0, 0.405, 0.115], 0.2] }), view(m, 3.75, o)], 2));
+      save(path.join(dir, `farm-${name}-colours.png`), tile(s.map((q) => view(q, 0.9, o)), 2));
+    }
   } else if (cmd === 'herd') {
     const l = ['bull', 'cow', 'horse', 'stag', 'doe'].flatMap((n, i) => [place(animal(n, 'walk', 0.2 * i), [(i - 2) * 3.1, 0, 1.6], 0.5 + i), place(animal(n, i % 2 ? 'graze' : 'idle', 0.4), [(i - 2) * 3.1 + 0.8, 0, -2.4], 2.6 - i * 0.8)]);
     const c = join(l);
