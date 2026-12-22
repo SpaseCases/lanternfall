@@ -74,6 +74,30 @@ export class Fig extends Body {
     m.part(o.name ?? 'skirt', 38);
     m.loft(rows, (i, j) => col(vs[i]!, j), { inner: o.inner ?? shade(col(1, 0), 0.3), strip: o.strip ? (i, j) => col((vs[i]! + vs[Math.min(i + 1, vs.length - 1)]!) / 2, j) : undefined });
   }
+  /** Skirts split for riding: a short yoke round the hips, and a panel over each thigh, open on the horse's side.
+   *  In the saddle the thigh lies forward, so what is behind it here hangs down past it there. */
+  splitTail(o: { yoke: number; hem: number; off: number; drop: number; name: string; col: (v: number, u: number) => Col; edge: Col; inner: Col }): void {
+    const w = this.waist, N = this.cols, m = this.on('skirt', (p) => { const t = smooth(0.93, 0.85, p[1]) * 0.75 * smooth(-0.06, 0.05, p[2]) * smooth(0.02, 0.08, Math.abs(p[0])); return p[1] > 1 ? SKIRT(p) : [['pelvis', 1 - t], [`thigh_${p[0] > 0 ? 'l' : 'r'}`, t]]; });
+    const vs = [0, 0.35, 0.7, 1];
+    m.part(`${o.name}-yoke`, 38);
+    m.loft(vs.map((v) => Array.from({ length: N }, (_, j) => this.skirt(this.ang(j), w + 0.005 - v * (w - o.yoke), o.off * smooth(0, 0.35, v) + 0.0005, j))), (i, j) => o.col(vs[i]! * 0.3, j / N), { inner: o.inner, strip: (i, j) => o.col(vs[i]! * 0.3, j / N) });
+    const g = lerp(1, this.b.girth, 0.6);
+    for (const s of [1, -1]) {
+      const { hip, knee } = this.leg(s), e = s > 0 ? 'l' : 'r';
+      this.on('skirt', (p) => { const t = smooth(0.955, 0.86, p[1]); return [['pelvis', 1 - t], [`thigh_${e}`, t]]; }, false);
+      m.part(o.name, 38, true);
+      // Round from the inside of the lap, over the thigh, then straight down outside it.
+      const arc = [112, 88, 62, 36, 10], fall = [0.28, 0.64, 1];
+      const ys = [0.945, 0.88, 0.8, 0.71, o.hem + 0.018, o.hem];
+      const rows = ys.map((y, i) => {
+        const c = mix3(hip, knee, (hip[1] - y) / (hip[1] - knee[1])), r = lerp(0.104, 0.07, smooth(0.93, 0.56, y)) * g + o.off, d = o.drop * smooth(0.97, 0.8, y);
+        const f = (k: number): number => 0.006 * Math.sin(k * 2.6 + i * 0.35 + s) * smooth(0.9, 0.7, y);
+        return [...arc.map((a, k): V3 => [c[0] + s * Math.cos(a * D) * (r + f(k)), y, c[2] + Math.sin(a * D) * (r + f(k))]), ...fall.map((k, q): V3 => [c[0] + s * (r + 0.004 + f(q + 5)), y - 0.0 * k, c[2] - d * k - 0.012])];
+      });
+      const n = arc.length + fall.length - 1;
+      m.loft(rows, (i, j) => (i >= ys.length - 2 || j >= n ? o.edge : o.col(0.3 + 0.7 * (i / (ys.length - 1)), j / n)), { closed: false, out: [s, 0, 0.6], inner: o.inner, strip: (i, j) => (i >= ys.length - 2 ? o.edge : o.col(0.3 + 0.7 * (i / (ys.length - 1)), j / n)) });
+    }
+  }
   /** Where an arm runs in the bind pose. */
   limb(s: number): { at: (t: number) => V3; dir: V3 } {
     const e = s > 0 ? 'l' : 'r';

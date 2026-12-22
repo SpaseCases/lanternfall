@@ -9,7 +9,7 @@ import { handFrame } from './hand.ts';
 import { base, carried, fwdOf, grab, gripNow, reach, wristBend } from './pose.ts';
 import { bones, mm, mp, mv, org, qaxis, qrot, sample, setRot, rotOf, turn, type Bones, type M, type Pose } from './rig.ts';
 import { BIND } from './skin.ts';
-import { DRAWN, HOLD, shieldFrame, STRING_X } from './weapons.ts';
+import { CROSS, DRAWN, FAR, HOLD, shieldFrame, STRING_X } from './weapons.ts';
 
 const D = Math.PI / 180;
 const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -101,8 +101,8 @@ export function twist(p: Pose, deg: number, head = 1): void {
 }
 export const lean = (p: Pose, deg: number): void => { const f = fwdOf(bones(p)); turn(p, 'spine_01', qaxis(cross([0, 1, 0], f), deg * D)); turn(p, 'neck_01', qaxis(cross([0, 1, 0], f), -deg * 0.8 * D)); };
 
-export type Kit = 'sword' | 'spear' | 'greataxe' | 'bow' | 'onehand';
-export const kitOf = (f: Fighter): Kit => (f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
+export type Kit = 'sword' | 'spear' | 'greataxe' | 'bow' | 'crossbow' | 'onehand';
+export const kitOf = (f: Fighter): Kit => (f.right === 'general-crossbow' ? 'crossbow' : f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
 
 /** How far his body and clothes stand out from the spine's line at hand height (bind pose, metres). */
 const sizes = new WeakMap<Fighter, { front: number; side: number; hip: number }>();
@@ -139,6 +139,12 @@ export function clearArm(p: Pose, s: number, hip: number): void {
   if (k > 0 && near < want) turn(p, `upperarm_${e}`, qaxis(f, Math.asin(clamp((want - near) / 0.5, 0, 0.6)) * s * k * k * (3 - 2 * k)));
 }
 
+/** The crossbow's holds: where the grip is, where it points, the elbows, and how far ahead the left palm lies. */
+const BOWHOLD: Record<'aim' | 'run' | 'rest', { twist: number; at: V3; f: V3; right: V3; left: V3; fore: number }> = {
+  aim: { twist: -35, at: [-0.209, -0.094, 0.526], f: [0, 0, 1], right: [-2.356, -0.937, -0.525], left: [0.7, -0.665, -0.285], fore: 0.234 },
+  run: { twist: 0, at: [-0.232, 1.396, 0.217], f: [0.302, -0.1, 1], right: [-2.019, -0.913, -0.259], left: [0.645, -1.143, -0.239], fore: 0.334 },
+  rest: { twist: 0, at: [-0.163, 1.094, 0.186], f: [0.3, -0.399, 1], right: [-1.399, -0.367, -1.146], left: [0.983, -0.585, -0.335], fore: 0.331 },
+};
 /** Every moment of a fighter by name. */
 export function moment(f: Fighter, name: string, t = 0.35): Moment {
   const kit = kitOf(f), R = f.right ? HOLD[f.right] : 0.017;
@@ -153,6 +159,20 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
   const big = bulk(f), wide = Math.max(0, big.side - 0.17); // stout men hold things further out
   if (!f.right) clearArm(p, -1, big.hip);
   if (!f.left && !f.shield && kit !== 'greataxe') clearArm(p, 1, big.hip);
+  if (kit === 'crossbow') {
+    // The right fist on the dropped grip, the stock lying across the open left palm.
+    const aim = name === 'draw' || name === 'strike', run = name === 'run', K = BOWHOLD[aim ? 'aim' : run ? 'run' : 'rest'];
+    if (aim) { from('Sword_Idle', 0.2); lean(p, 5); twist(p, K.twist, 1); }
+    const { C, d } = bend();
+    // Aimed, the place is measured from his right shoulder (his chest is turned side on), else from his chest.
+    const F = norm(aim ? K.f : d(K.f)), at: V3 = aim ? add(org(bones(p), 'upperarm_r'), K.at) : C([K.at[0] - wide, K.at[1], big.front + K.at[2]]);
+    const U = norm(sub([0, 1, 0], mul(F, F[1]))), c = CROSS.f[0], n = CROSS.f[1];
+    hold(p, -1, at, add(mul(F, n), mul(U, c)), R, aim ? K.right : d(K.right), sub(mul(F, c), mul(U, n)), aim ? 0 : 4, 40);
+    const g = gripNow(bones(p), -1, R), far = FAR['general-crossbow']!, W = (v: V3): V3 => add(mul(g.x, v[0]), add(mul(g.y, v[1]), mul(g.z, v[2])));
+    hold(p, 1, add(g.o, W(CROSS.at(K.fore, 0.052))), W(CROSS.f), far.r, aim ? K.left : d(K.left), g.z, 0, 40, undefined, far.aslant);
+    on.push([1, -1]);
+    return { name, pose: p, on, ...(aim ? { nock: [0, 0, 0] as V3 } : {}) };
+  }
   // ---- Two hands on a long axe
   if (kit === 'greataxe') {
     let o: V3, y: V3, l = 0.31, pr: V3 = [-0.8, -0.6, -0.3], pl: V3 = [0.8, -0.7, -0.1], x: V3 | undefined;
@@ -241,9 +261,11 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
     hold(p, -1, C([-0.3, 1.63, 0.15]), d([0.05, 0.7, -0.7]), R, d([-0.9, 0.0, 0.5]), d([0, 0.7, 0.7]), 10);
     if (f.shield) shieldTo(p, C([0.05, 1.18, big.front + 0.18]), d([0.8, -0.6, 0]), d([0.2, 0.0, 1]));
   } else if (name === 'strike') {
-    from('Sword_Attack', 0.5);
+    // The mace lands from a standing blow, the sword from a lunge.
+    const club = f.right === 'general-mace';
+    if (club) { from('Sword_Idle', 0.3); lean(p, 8); } else from('Sword_Attack', 0.5);
     const { C, d } = bend();
-    hold(p, -1, C([-0.12, 1.26, big.front + 0.26]), d([0.15, 0.42, 1]), R, d([-0.8, -0.3, -0.5]), d([0, -1, 0.42]), 10);
+    hold(p, -1, C([-0.12, club ? 1.38 : 1.26, big.front + (club ? 0.4 : 0.26)]), d(club ? [0.2, 0.12, 1] : [0.15, 0.42, 1]), R, d([-0.8, -0.3, -0.5]), d([0, -1, 0.42]), 10);
     if (f.shield) shieldTo(p, C([0.24, 1.15, big.front + 0.1]), d([0.8, -0.6, 0]), d([0.8, 0.0, 0.8]));
   } else if (name === 'block' && f.shield) brace(p, R, wide, [0.25, 0.8, 0.5], [-0.3, 1.13, 0.2]);
   else {
@@ -276,4 +298,4 @@ export function moment(f: Fighter, name: string, t = 0.35): Moment {
     shieldTo(p, C([(run ? 0.31 : 0.25) + w, run ? 1.2 : 1.13, run ? 0.34 : 0.3]), d([0.8, -1, -0.1]), d([1, run ? 0 : -0.04, run ? 0.22 : 0.4]));
   }
 }
-export const MOMENTS = (f: Fighter): string[] => { const k = kitOf(f); return k === 'bow' ? ['idle', 'walk', 'run', 'draw'] : k === 'greataxe' ? ['idle', 'walk', 'run', 'raise', 'strike'] : k === 'spear' ? ['idle', 'walk', 'run', 'strike', 'block'] : f.shield ? ['idle', 'walk', 'run', 'raise', 'strike', 'block'] : ['idle', 'walk', 'run', 'raise', 'strike']; };
+export const MOMENTS = (f: Fighter): string[] => { const k = kitOf(f); return k === 'bow' || k === 'crossbow' ? ['idle', 'walk', 'run', 'draw'] : k === 'greataxe' ? ['idle', 'walk', 'run', 'raise', 'strike'] : k === 'spear' ? ['idle', 'walk', 'run', 'strike', 'block'] : f.shield ? ['idle', 'walk', 'run', 'raise', 'strike', 'block'] : ['idle', 'walk', 'run', 'raise', 'strike']; };

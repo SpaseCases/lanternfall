@@ -1,6 +1,6 @@
 // Army look study: pictures and checks of the new raiders, soldiers, general and their weapons,
 // without a browser, in the game's own light and the game's own animations.
-//   node tools/army-preview.ts [outDir=milestones/army-shots] [--only=weapons,hands,old,raiders,soldiers,general,first,grips,game,street,count]
+//   node tools/army-preview.ts [outDir=milestones/army-shots] [--only=weapons,hands,old,raiders,soldiers,general,second,rider,first,grips,game,street,count]
 //   node tools/army-preview.ts --check[=role,role]   wrists, forearms, off-hand and everything that crosses (>2 cm)
 // 'old' draws the cast from before (bake it first: node tools/bake-characters.ts writes reference/baked-cast).
 
@@ -15,6 +15,8 @@ import { crossings } from './people/army/clip.ts';
 import { firstPerson } from './people/army/firstPerson.ts';
 import { forearmRoll, moment, MOMENTS } from './people/army/moments.ts';
 import { gripNow, wristBend } from './people/army/pose.ts';
+import { cavalry, mounted, seated, sunk, type Carry } from './people/army/rider.ts';
+import { horse } from './people/army/mount.ts';
 import { bones } from './people/army/rig.ts';
 import { RigMesh, RIDE, finishRig, pose } from './people/army/skin.ts';
 import { CREST, heldAlone as held, piece, quiverAlone as quiver, shieldAlone as shield, UPRIGHT } from './people/army/piece.ts';
@@ -108,10 +110,12 @@ function man(f: Fighter, name = 'idle', t = 0.35, dirs_ = 48, show?: RegExp): So
 type Who = [Role, number, number, Partial<Fighter>?];
 const who = ([role, seed, kit, more]: Who, name?: string, t?: number, d?: number): Soup & { tris: number } => man(rollFighter(role, seed, { kit, ...more }), name, t, d);
 /** The general with each of his weapons. */
-const GENERAL: Record<'sword' | 'axe' | 'bow', Partial<Fighter>> = {
+const GENERAL: Record<'sword' | 'axe' | 'bow' | 'mace' | 'crossbow', Partial<Fighter>> = {
   sword: {},
   axe: { right: 'general-axe', left: null, shield: null },
   bow: { right: null, left: 'general-bow', shield: null, quiver: true },
+  mace: { right: 'general-mace', left: null, shield: null },
+  crossbow: { right: 'general-crossbow', left: null, shield: null },
 };
 export const RAIDERS: Who[] = [
   ['reaver', 2, 0], ['reaver', 5, 1], ['reaver', 9, 2, { left: 'torch' }], ['reaver', 13, 0], ['reaver', 17, 1, { left: 'torch' }], ['reaver', 21, 2],
@@ -158,10 +162,26 @@ if (want('general')) {
   rowShot('general-stand', at, { gap: 1.05, w: 1900, h: 950, top: 2.2 });
   rowShot('general-act', [place(g('sword', 'strike'), [0, 0, 0], -0.6), g('sword', 'block'), g('axe', 'raise'), place(g('bow', 'draw'), [0, 0, 0], 0.5)], { gap: 1.25, w: 1900, h: 870, top: 2.45, yaw: 0.5 });
 }
-if (want('first')) {
+if (want('second')) {
+  // The mace and the crossbow, bought one at a time at the smithy like the axe and the bow (8b).
+  const g = (k: keyof typeof GENERAL, name = 'idle', t = 0.35): Soup => who(['general', 0, 0, GENERAL[k]], name, t);
+  const by = (q: Soup, yaw: number): Soup => place(q, [0, 0, 0], yaw);
+  rowShot('second-mace', [g('mace'), by(g('mace', 'raise'), 0.3), by(g('mace', 'strike'), 0.9)], { gap: 1.7, w: 1900, h: 860, top: 2.3 });
+  rowShot('second-crossbow', [g('crossbow'), by(g('crossbow', 'run', 0.23), 0.5), by(g('crossbow', 'draw'), 0.35), by(g('crossbow', 'draw'), 1.1)], { gap: 1.75, w: 2000, h: 700, top: 2.2 });
+}
+if (want('rider')) {
+  // The cavalry on the game's own horse: the lance upright on the walk, lowered in the charge, and both close.
+  const on = (kit: number, carry: Carry, gait: string, beat: number, yaw: number): Soup => place(mounted(cavalry([1, 4, 7][kit]!, kit), carry, gait, horse().clip(gait).seconds * beat).soup, [0, 0, 0], yaw);
+  rowShot('rider-walk', [on(0, 'up', 'walk', 0.1, 0.5), on(1, 'up', 'walk', 0.45, 0.5), on(2, 'up', 'walk', 0.75, 0.35)], { gap: 2.3, w: 1900, h: 1250, top: 4.3, yaw: 0 });
+  rowShot('rider-charge', [on(1, 'low', 'gallop', 0.15, 1.15), on(0, 'low', 'gallop', 0.55, 1.15)], { gap: 3.95, w: 2000, h: 800, top: 2.85, yaw: 0 });
+  const close = (name: string, s: Soup, at: V3): void => shoot(name, join([field, s]), s, { w: 900, h: 900, cam: { eye: [at[0], at[1] + 0.5, 8], at, fov: 12 }, sun: [-0.5, 0.75, 0.95], ss: 2 });
+  close('rider-close-up', on(2, 'up', 'idle', 0, 0.6), [0, 1.85, 0]);
+  close('rider-close-low', on(1, 'low', 'idle', 0, 1.1), [0.1, 1.8, 0]);
+}
+if (want('first') || want('second')) {
   const sky: Soup = join([field]);
-  (['sword', 'block', 'axe', 'bow'] as const).forEach((k) => {
-    const s = firstPerson(k, rollFighter('general', 0, GENERAL[k === 'block' ? 'sword' : k]));
+  ((want('second') ? ['mace', 'crossbow'] : ['sword', 'block', 'axe', 'bow']) as ('sword' | 'mace' | 'crossbow')[]).forEach((k) => {
+    const s = firstPerson(k, rollFighter('general', 0, GENERAL[(k as string) === 'block' ? 'sword' : k]));
     const up = place(s, [0, 1.65, 0]);
     shoot(`first-${k}`, join([sky, up]), up, { w: 940, h: 590, cam: { eye: [0, 1.65, 0], at: [0, 1.65, -1], fov: 72 }, sun: [-0.5, 0.8, 0.7], ss: 2 });
   });
@@ -199,7 +219,7 @@ if (want('game')) {
   shoot('game-far', join([wide, c]), c, { w: 1280, h: 800, cam: over(45), hour: 10, pixel: true });
   shoot('street', join([field, place(ground(-60, 60, -60, 60), [0, -0.01, 0]), c]), c, { w: 1280, h: 800, cam: { eye: [1.2, 1.7, 6.4], at: [-0.7, 1.1, 0], fov: 60 }, hour: 10, pixel: true });
 }
-if (want('count')) for (const k of [...RAIDERS, ...SOLDIERS, ...(['sword', 'axe', 'bow'] as const).map((g): Who => ['general', 0, 0, GENERAL[g]])]) {
+if (want('count')) for (const k of [...RAIDERS, ...SOLDIERS, ...(['sword', 'axe', 'bow', 'mace', 'crossbow'] as const).map((g): Who => ['general', 0, 0, GENERAL[g]])]) {
   const f = rollFighter(k[0], k[1], { kit: k[2], ...k[3] });
   console.log(k[0].padEnd(9), k[2], [f.right, f.left, f.shield].filter(Boolean).join('+').padEnd(26), buildFighter(f, { dirs: 24 }).tris);
 }
@@ -209,9 +229,40 @@ if (want('count')) for (const k of [...RAIDERS, ...SOLDIERS, ...(['sword', 'axe'
 if (check) {
   // Slimmest and stoutest of every role and outfit, in every moment, walks and runs at four beats.
   const G: Partial<Record<Role, number[]>> = { reaver: [0.95, 1.07], scout: [0.88, 0.93], brute: [1.2, 1.26], knight: [0.96, 1.06], sergeant: [1, 1.13], spearman: [0.94, 1.07], archer: [0.9, 1] };
-  const roles = check.split('=')[1]?.split(',') ?? ['reaver', 'scout', 'brute', 'chief', 'knight', 'sergeant', 'captain', 'spearman', 'archer', 'general', 'general-axe', 'general-bow'];
+  const roles = check.split('=')[1]?.split(',') ?? ['reaver', 'scout', 'brute', 'chief', 'knight', 'sergeant', 'captain', 'spearman', 'archer', 'general', 'general-axe', 'general-bow', 'general-mace', 'general-crossbow', 'cavalry'];
   let bad = 0;
-  for (const name of roles) {
+  if (roles.includes('cavalry')) {
+    // The rider: through himself, his gear and the horse, both ways of carrying the lance, in each gait.
+    const worst = new Map<string, [number, string]>(), arms: string[] = [];
+    let n = 0;
+    const see = (k: string, v: number, over: number, w: string): void => { if (v > Math.max(over, worst.get(k)?.[0] ?? 0)) worst.set(k, [v, w]); };
+    for (const carry of ['up', 'low'] as const) {
+      const b = bones(seated(carry).pose);
+      for (const s of [-1, 1]) { const w = wristBend(b, s), a = forearmRoll(b, s); if (w > 43 || a > 66 || a < -83) arms.push(`${carry} ${s < 0 ? 'right' : 'left'} wrist ${w.toFixed(0)} forearm ${a.toFixed(0)}`); }
+      for (let kit = 0; kit < 3; kit++) for (const girth of G.knight!) {
+        const f = cavalry(2 + kit, kit, { girth }), tag = `outfit ${kit} girth ${girth.toFixed(2)} lance ${carry}`;
+        for (const [gait, beats] of [['idle', 3], ['walk', 8], ['gallop', 10]] as const) for (let i = 0; i < beats; i++) {
+          const m = mounted(f, carry, gait, (horse().clip(gait).seconds * i) / beats, 2);
+          n++;
+          for (const [k, d] of sunk(m)) see(`${k} in the horse`, d, 0.01, `${tag} ${gait}@${i}/${beats}`);
+          if (gait !== 'idle' || i) continue;
+          // He sits still on the saddle bone, so once is enough for himself and his gear.
+          const K = m.r.kind, P = m.man.pos, low = (q: number): boolean => /^hand_|^lowerarm_/.test(m.r.b0[q * 3]!);
+          const sets: [(q: number) => boolean, (q: number) => boolean][] = [
+            [(q) => K[q] === 'gear_r', (q) => !/gear_r|hand_r/.test(K[q]!)],
+            [(q) => K[q] === 'shield' && m.r.part[q] !== 'strap', (q) => K[q] !== 'shield'],
+            [(q) => /^hand|^arm/.test(K[q]!) && low(q), (q) => !/^hand|^arm|gear|shield/.test(K[q]!)],
+          ];
+          for (const [A, B] of sets) for (const h of crossings(m.r, P, A, B)) see(`${h.a} x ${h.b}`, h.span, 0.02, tag);
+        }
+      }
+    }
+    console.log(`cavalry: ${n} moments${worst.size + arms.length ? '' : ', clean'}`);
+    for (const [k, [v, w]] of worst) console.log(`   ${(v * 100).toFixed(1)} cm  ${k}  (${w})`);
+    for (const a of arms) console.log(`   ${a}`);
+    bad += worst.size;
+  }
+  for (const name of roles.filter((r) => r !== 'cavalry')) {
     const role = name.split('-')[0] as Role, set = GENERAL[(name.split('-')[1] ?? 'sword') as 'sword'];
     const worst = new Map<string, [number, string]>(), arms: string[] = [];
     let n = 0;
@@ -222,7 +273,7 @@ if (check) {
         n++;
         for (const s of [-1, 1]) { const w = wristBend(b, s), a = forearmRoll(b, s); if (w > 43 || a > 66 || a < -83) arms.push(`${what}@${t.toFixed(2)} ${s < 0 ? 'right' : 'left'} wrist ${w.toFixed(0)} forearm ${a.toFixed(0)}`); }
         const two = m.on.find(([h, w]) => h !== w);
-        if (two) { const R = HOLD[f.right!], a = gripNow(b, -1, R), c = gripNow(b, 1, R), d = sub(c.o, a.o), off = len(mad(d, a.y, -dot(d, a.y))); if (off > 0.003) arms.push(`${what} off hand ${(off * 1000).toFixed(1)} mm off the haft`); }
+        if (two && f.right !== 'general-crossbow') { const R = HOLD[f.right!], a = gripNow(b, -1, R), c = gripNow(b, 1, R), d = sub(c.o, a.o), off = len(mad(d, a.y, -dot(d, a.y))); if (off > 0.003) arms.push(`${what} off hand ${(off * 1000).toFixed(1)} mm off the haft`); }
         const low = (i: number): boolean => /^hand_|^lowerarm_/.test(g.b0[i * 3]!);
         const sets: [(i: number) => boolean, (i: number) => boolean][] = [
           [(i) => K[i] === 'gear_r', (i) => !/gear_r|hand_r/.test(K[i]!) && !(K[i] === 'hand_l' && !!two)],
@@ -241,5 +292,5 @@ if (check) {
     for (const a of new Set(arms)) console.log(`   ${a}`);
     bad += worst.size;
   }
-  console.log(bad ? `${bad} crossings over 2 cm` : 'PASS');
+  console.log(bad ? `${bad} touches over the limit (2 cm, 1 cm into a horse)` : 'PASS');
 }

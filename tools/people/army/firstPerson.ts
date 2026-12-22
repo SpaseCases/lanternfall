@@ -8,7 +8,7 @@ import { buildFighter, type Fighter } from './cast.ts';
 import { gripFrame } from './hand.ts';
 import { mm, mp, type Bones, type M } from './rig.ts';
 import { BIND, joint, pose, type Rigged } from './skin.ts';
-import { DRAWN, HOLD, shieldFrame } from './weapons.ts';
+import { CROSS, DRAWN, FAR, HOLD, shieldFrame } from './weapons.ts';
 
 const FORE = 0.4, UPPER = 0.44;
 const mat = (f: Frame, k = 1): M => [f.x[0], f.y[0] * k, f.z[0], f.o[0], f.x[1], f.y[1] * k, f.z[1], f.o[1], f.x[2], f.y[2] * k, f.z[2], f.o[2]];
@@ -21,7 +21,7 @@ function elbow(s: V3, h: V3, pole: V3): V3 {
 }
 const rot = (q: number[], v: V3): V3 => { const u: V3 = [q[0]!, q[1]!, q[2]!], w = q[3]!, t = mul(cross(u, v), 2); return add(add(v, mul(t, w)), cross(u, t)); };
 
-export function firstPerson(what: 'sword' | 'block' | 'axe' | 'bow', f: Fighter): Soup {
+export function firstPerson(what: 'sword' | 'block' | 'axe' | 'bow' | 'mace' | 'crossbow', f: Fighter): Soup {
   const now: Bones = new Map();
   const arm = (s: number, C: M, wrist: V3, E: V3): void => {
     const e = s > 0 ? 'l' : 'r', be = joint(`lowerarm_${e}`), bw = joint(`hand_${e}`), bs = joint(`upperarm_${e}`);
@@ -32,9 +32,9 @@ export function firstPerson(what: 'sword' | 'block' | 'axe' | 'bow', f: Fighter)
     now.set(`upperarm_${e}`, mm(lay(bs, be, [s > 0 ? -0.22 : 0.22, -0.36, 0.1], E), BIND.get(`upperarm_${e}`)!));
   };
   /** A fist at `o` round a handle along `y`; its back faces the elbow unless `ahead` says where the knuckles look. */
-  const fist = (s: number, o: V3, y: V3, r: number, pole: V3, ahead?: V3): Frame => {
+  const fist = (s: number, o: V3, y: V3, r: number, pole: V3, ahead?: V3, aslant = 0): Frame => {
     const S: V3 = [s > 0 ? -0.22 : 0.22, -0.36, 0.1], E = elbow(S, o, pole), Y = norm(y), k = ahead ?? sub(o, E), x = norm(mad(k, Y, -dot(k, Y)));
-    const F: Frame = { o, x, y: Y, z: cross(x, Y) }, C = mm(mat(F), inv(gripFrame(s, r)));
+    const F: Frame = { o, x, y: Y, z: cross(x, Y) }, C = mm(mat(F), inv(gripFrame(s, r, aslant)));
     arm(s, C, mp(C, joint(s > 0 ? 'hand_l' : 'hand_r')), E);
     return F;
   };
@@ -53,6 +53,15 @@ export function firstPerson(what: 'sword' | 'block' | 'axe' | 'bow', f: Fighter)
     const y = norm([0.05, 1, 0.45] as V3), o: V3 = [0.2, -0.24, -0.6];
     const a = fist(-1, o, y, HOLD['general-axe'], [0.55, -1, 0.25], [0, 0.1, -1]);
     fist(1, mad(a.o, y, -0.17), y, HOLD['general-axe'], [-0.55, -1, 0.25]);
+  } else if (what === 'mace') {
+    fist(-1, [0.27, -0.27, -0.6], [-0.1, 1, -0.12], HOLD['general-mace'], [0.6, -0.75, -0.27]);
+  } else if (what === 'crossbow') {
+    // Low to the right of the middle, the bolt at the crosshair; the left palm under the fore-end.
+    const F = norm([-0.075, 0.09, -1] as V3), U = norm(mad([0, 1, 0], F, -F[1])), [c, n] = CROSS.f;
+    const g = fist(-1, [0.1, -0.27, -0.42], add(mul(F, n), mul(U, c)), HOLD['general-crossbow'], [0.8, -0.9, 0.2], sub(mul(F, c), mul(U, n)));
+    const far = FAR['general-crossbow']!, at = CROSS.at(0.3, 0.052);
+    fist(1, add(g.o, add(mul(g.x, at[0]), mul(g.y, at[1]))), F, far.r, [-0.7, -1, 0.1], g.z, far.aslant);
+    nock = [0, 0, 0];
   } else {
     const o: V3 = [0.08, -0.27, -0.72];
     const g = fist(1, o, [-0.06, 1, 0], HOLD['general-bow'], [-1, -0.4, 0], [-0.02, 0.05, -1]);
@@ -62,9 +71,10 @@ export function firstPerson(what: 'sword' | 'block' | 'axe' | 'bow', f: Fighter)
     const v = sub(h, g.o);
     nock = [dot(v, g.x), dot(v, g.y), dot(v, g.z)];
   }
-  const r = buildFighter(f, { dirs: 40, nock, arrow: !!nock });
+  const r = buildFighter(f, { dirs: 40, nock, arrow: !!nock && what === 'bow' });
   const keep: number[] = [];
-  r.kind.forEach((k, i) => { if (/^(hand|gear|shield|arrow)/.test(k) || (/^arm/.test(k) && [0, 1, 2].some((c) => /lowerarm|hand/.test(r.b0[i * 3 + c]!)))) keep.push(i); });
+  const shown = (i: number): boolean => what !== 'mace' || ![0, 1, 2].some((c) => r.b0[i * 3 + c]!.endsWith('_l')); // one-handed: the left arm hangs out of sight
+  r.kind.forEach((k, i) => { if (!shown(i)) return; if (/^(hand|gear|shield|arrow)/.test(k) || (/^arm/.test(k) && [0, 1, 2].some((c) => /lowerarm|hand/.test(r.b0[i * 3 + c]!)))) keep.push(i); });
   const cut = (v: Float32Array, n: number): Float32Array => new Float32Array(keep.flatMap((t) => [...v.subarray(t * n, t * n + n)]));
   const three = (l: string[]): string[] => keep.flatMap((t) => l.slice(t * 3, t * 3 + 3));
   const part: Rigged = { ...r, pos: cut(r.pos, 9), nor: cut(r.nor, 9), col: cut(r.col, 9), w0: cut(r.w0, 3), b0: three(r.b0), b1: three(r.b1), part: keep.map((t) => r.part[t]!), kind: keep.map((t) => r.kind[t]!), tris: keep.length };

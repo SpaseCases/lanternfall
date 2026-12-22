@@ -206,7 +206,7 @@ Planning session on Opus, 28 questions. Where each item went: `FEEDBACK.md`; the
 - **Weather and light are seeded sim state, because they change fights.** The "turn it off" setting changes only the drawing, never the rules (same state hash).
 - **Creeks are shallow and walkable** (default): no fords or bridges, roads cross them, buildings can't stand in them. Small hills go into the sim's heights, the one source of height since 6d.
 - **Scouting:** owner: "Scout post or you can use squads. Also make spoils of battle from camps and such be a thing."
-- **General:** starts with sword, shield and torch; axe and bow from the smithy, separately; horse from the stable.
+- **General:** starts with sword, shield and torch; axe and bow from the smithy, separately; horse from the stable. (2026-12-21: plus a mace, a crossbow and a lance, see the end.)
 - **Six original houses, one bonus each, then a crest you make.** No drawbacks or special units (balance and content cost).
 - **Viewers first.** Every later milestone makes models. Held things are tuned by the owner in the socket viewer: they move the object, the arm is solved, and the checks run live (`holds.md`). First version covers the general's hands, the crowd's weapons, and riders and tools. Hats were on the list but not picked in the question round, so they wait; the file format allows any bone.
 - **The horse and deer are made by us, in code** (owner: "Maybe make the deer and horse"). It matches the code-built cast, and one four-legged skeleton with different proportions covers both, and probably cow, pig and sheep. The risk is stiff legs, so the horse is a test piece the owner judges first. Fallback: CC0 Quaternius packs have a horse, cow and pig (FBX, not glTF); the search found no deer or fish.
@@ -300,3 +300,12 @@ The owner asked for a review of "the models assigned to them with a new 5.6 both
 - **Not tested here:** neither model was run on a sample milestone at two levels. 9e is the first Sonnet one, and it shows whether the other three should follow.
 - **Instructions:** nothing added to make up for a model's habits, since Anthropic advises adding such lines only once the habit shows up. Fixed instead: rules that contradicted each other for Duet, skills Duet can't load, stale lists.
 - **Left for later:** the code map is about two thirds of `CLAUDE.md` and loads into every session. Anthropic advises keeping file layouts out of that file. Moving it to its own file waits for open branches to merge, since each adds rows.
+
+## 2026-12-21 · Mace, crossbow and cavalry lance (Duet)
+Owner: "Add a mace and crossbow weapon along with a calvery lance. Same deal with the upgrade process for general and maybe have the calavery hold the lance."
+- **Read as:** the general buys each one separately at the smithy, like the axe and the bow (8b). The lance is the cavalry's main weapon (7h), and he can buy one for the saddle.
+- **Only the models exist so far.** Prices, damage, reach, the crossbow's reload time and whether the mace goes with the shield are open, for the question rounds of 8b and 7h.
+- **The rider sits on the 7g horse unchanged;** the horse and its armour are paused at the owner's word.
+
+## 2026-12-21 · Army movements kept as they are, two fixes written down (Duet)
+Owner, on the new army movements and two named fixes (stances too low, arm guards brushing a strap): "Keep it for now, add those to a note somewhere tho." They are listed in `milestones/army-raider-look.md` and not made. Death animations became milestone 7k, not started: "don't do it yet".

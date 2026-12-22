@@ -9,7 +9,7 @@ import { dye } from '../villager.ts';
 import { brim, BRASS, BRIGHT, cowl, dome, Fig, GOLD, GOLD_D, IRON, IRON_D, LEATHER, LEATHER_D, MAIL, MAIL_D, mask, nasal, onDome, ringmail, STEEL, STEEL_D, warpaint, wolf, type Dome } from './figure.ts';
 import { buildHand, gripFrame, type HandLook } from './hand.ts';
 import { finishRig, HANG, HEAD, NECK, RIDE, RigMesh, TORSO, type Rigged, type SkinFn } from './skin.ts';
-import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, HOLD, quiverFrame, shieldFrame, STRING_X, type Held, type Shield } from './weapons.ts';
+import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, FAR, HOLD, quiverFrame, shieldFrame, STRING_X, type Held, type Shield } from './weapons.ts';
 
 export type Role = 'reaver' | 'scout' | 'brute' | 'chief' | 'knight' | 'sergeant' | 'captain' | 'spearman' | 'archer' | 'general';
 export interface Fighter {
@@ -32,6 +32,10 @@ export interface Fighter {
   girth: number;
   height: number;
   face: Face;
+  /** Dressed for the saddle: his skirts are split over the thighs. */
+  mounted?: boolean;
+  /** His lance's pennon, radians back along the shaft (lowered in the charge). */
+  fly?: number;
 }
 
 const FAIR = ['#b08a52', '#c2a068', '#8f6a3c', '#a07844'], RED = ['#93451f', '#a3582c', '#7c3a1f'], BROWN = ['#4d3220', '#5f4029', '#3b271b', '#6d4c30'], DARK = ['#241914', '#2e2019', '#1b1411'], GREY = ['#a8a196', '#8b857b'];
@@ -79,7 +83,7 @@ export function tintsOf(f: Fighter): V3[] {
 
 /** Radius of a loose empty hand's hold. */
 const LOOSE = 0.017;
-const TWO = new Set(['greataxe', 'general-axe']);
+const TWO = new Set(['greataxe', 'general-axe', 'general-crossbow']);
 export const GRIP = (f: Fighter, s: number): number => { const h = s < 0 ? f.right : f.shield ? 'sword' : f.right && TWO.has(f.right) ? f.right : f.left; return h ? HOLD[h] : LOOSE; };
 
 export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean; /** For the game's files: torch, bowstring, limbs and arrow on bones of their own. */ rig?: boolean; /** Keep what clothes cover: the far body folds, and holes would show. */ whole?: boolean } = {}): Rigged {
@@ -111,6 +115,8 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
       const holds = s < 0 ? f.right : f.left ?? (o.one ? null : f.right && TWO.has(f.right) ? f.right : null);
       const fist = holds || (s > 0 && f.shield) || (role === 'archer' && s < 0) || (o.rig && f.quiver);
       const lit = o.rig && s > 0 && (role === 'reaver' || role === 'scout'), string = s < 0 && (o.arrow || (o.rig && f.quiver));
+      const far = s > 0 && f.right ? FAR[f.right] : undefined;
+      if (far) { buildHand(m, s, { ...look(s), cup: { aslant: far.aslant, half: 0.0195 } }, far.r); continue; }
       buildHand(m, s, look(s), string ? DRAWN : lit ? HOLD.torch : fist ? GRIP(f, s) : LOOSE, fist || lit ? 0 : 0.35);
     }
   };
@@ -244,13 +250,15 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
     const pad = plain(TOWN[f.seed % 4]![0]);
     const halved = role === 'spearman' || (role === 'sergeant' && kit === 1);
     const coat = (a: number, k = 1): Col => shade(halved && Math.sin(a) < 0 ? CH : CR, k);
-    fig.dressLegs(mail ? shade(MAIL, 0.78) : shade(B, 0.85), { from: 0.35, shoe: 'boot', leather: leather });
+    fig.dressLegs(mail ? shade(MAIL, 0.78) : shade(B, 0.85), { from: f.mounted ? 0.12 : 0.35, shoe: 'boot', leather: leather });
     if (mail) {
       // Mail to the knee, the crest's surcoat over it.
-      fig.tail(hem, 0, (v, j) => (v > 0.88 ? MAIL_D : ringmail(MAIL, Math.round(v * 12) >> 1, j)), { vs: [0.5, 0.7, 0.8, 0.9, 1], strip: true });
+      if (f.mounted) fig.splitTail({ yoke: 0.87, hem: 0.535, off: 0, drop: 0.12, name: 'mail', col: (v, u) => ringmail(MAIL, Math.round(v * 12), Math.round(u * 9)), edge: MAIL_D, inner: shade(MAIL_D, 0.5) });
+      else fig.tail(hem, 0, (v, j) => (v > 0.88 ? MAIL_D : ringmail(MAIL, Math.round(v * 12) >> 1, j)), { vs: [0.5, 0.7, 0.8, 0.9, 1], strip: true });
       fig.trunk((y, a) => coat(a, 0.96 + 0.05 * Math.sin(a * 5 + y * 14)), { top: 1.44, off: 0.008 });
       const h2 = hem + (role === 'captain' ? 0.05 : 0.085);
-      fig.tail(h2, 0.013, (v, j) => (v > 0.93 ? CH : coat(((j + 0.5) / 24) * Math.PI * 2, 1 - 0.12 * v)), { vs: [0, 0.18, 0.4, 0.66, 0.92, 1], strip: true, name: 'surcoat', cut: (j) => (j === 0 || j === 12 ? 0.12 : 0), inner: shade(CR, 0.3) });
+      if (f.mounted) fig.splitTail({ yoke: 0.86, hem: 0.6, off: 0.013, drop: 0.17, name: 'surcoat', col: (v) => shade(CR, 1 - 0.12 * v), edge: CH, inner: shade(CR, 0.3) });
+      else fig.tail(h2, 0.013, (v, j) => (v > 0.93 ? CH : coat(((j + 0.5) / 24) * Math.PI * 2, 1 - 0.12 * v)), { vs: [0, 0.18, 0.4, 0.66, 0.92, 1], strip: true, name: 'surcoat', cut: (j) => (j === 0 || j === 12 ? 0.12 : 0), inner: shade(CR, 0.3) });
       for (const s of [1, -1]) {
         fig.mailArm(s, 1.86);
         if (role === 'captain') fig.spaulder(s, STEEL, { lames: 3, trim: BRASS, size: 1.08 });
@@ -322,12 +330,12 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   }
   // ---- What he carries
   m.warp = (p) => p;
-  const give = (what: Held, frame: Frame, kind: string, skin: SkinFn, how: { nock?: V3; rigged?: boolean } = {}): void => {
+  const give = (what: Held, frame: Frame, kind: string, skin: SkinFn, how: { nock?: V3; rigged?: boolean; fly?: number } = {}): void => {
     m.skin = skin;
     buildHeld(m, what, frame, how);
     m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === skin) m.kinds[i] = kind; });
   };
-  if (f.right) give(f.right, gripFrame(-1, HOLD[f.right]), 'gear_r', RIDE('hand_r'));
+  if (f.right) give(f.right, gripFrame(-1, HOLD[f.right]), 'gear_r', RIDE('hand_r'), f.right === 'general-crossbow' ? { nock: o.nock } : f.fly ? { fly: f.fly } : {});
   if (f.left) {
     const g = gripFrame(1, HOLD[f.left]);
     // The string's middle rides the drawing hand, its ends the limbs, and the limbs bend from near the grip.
@@ -432,7 +440,8 @@ function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown,
   // Tabard: chest, back and two long flaps.
   const flap = (a0: number, a1: number, n: number, sway: number): void => {
     fig.on('body', TORSO);
-    fig.panel('tabard', a0, a1, [1.44, 1.38, 1.28, 1.17, 1.1, fig.waist], n, (v) => 0.021 + 0.004 * v, (v, u) => shade(CRIM, 0.96 + 0.05 * Math.sin(u * 14 + v * 5)), { inner: CRIM_D });
+    // Rows level with the breastplate's (`trunk`), so both bend the same way and the plate stays under it.
+    fig.panel('tabard', a0, a1, [1.44, 1.385, 1.3, 1.2, 1.125, 1.092, fig.waist], n, (v) => 0.021 + 0.004 * v, (v, u) => shade(CRIM, 0.96 + 0.05 * Math.sin(u * 14 + v * 5)), { inner: CRIM_D });
     fig.on('skirt', (p) => { const d = clamp((0.99 - p[1]) / 0.2), k = 0.95 * d * (0.35 + 0.65 * clamp(Math.abs(p[0]) / 0.08)); return [['pelvis', 1 - k], [`thigh_${p[0] > 0 ? 'l' : 'r'}`, k]]; });
     const ys = [1.045, 0.96, 0.86, 0.76, 0.66, 0.56, 0.545, 0.5];
     m.part('tabard', 40, true);

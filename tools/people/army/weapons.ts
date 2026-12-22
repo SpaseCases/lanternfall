@@ -320,7 +320,7 @@ function crossbow(m: RigMesh, span: boolean): void {
   const wood = DARKWOOD;
   // The stock: rows along it of [ahead, underside, top, half width].
   const T = CROSS.top;
-  const rows: [number, number, number, number][] = [[CROSS.butt, 0.02, 0.098, 0.0165], [-0.17, 0.018, 0.101, 0.019], [-0.09, 0.052, 0.1, 0.0175], [-0.03, 0.058, T, 0.0175], [0.05, 0.052, T, 0.02], [0.14, 0.047, T, 0.0215], [0.24, 0.052, T, 0.0195], [0.42, 0.053, T, 0.0185], [0.5, 0.055, T - 0.004, 0.0165]];
+  const rows: [number, number, number, number][] = [[CROSS.butt, 0.03, 0.098, 0.0165], [-0.17, 0.03, 0.101, 0.019], [-0.09, 0.066, 0.1, 0.0165], [-0.03, 0.066, T, 0.0165], [0.05, 0.052, T, 0.02], [0.14, 0.047, T, 0.0215], [0.24, 0.052, T, 0.0195], [0.42, 0.053, T, 0.0185], [0.5, 0.055, T - 0.004, 0.0165]];
   const ring = ([f, a, b, w]: [number, number, number, number]): V3[] => {
     const d = Math.min(0.012, (b - a) * 0.3);
     return ([[w, a + d], [w, b - d * 0.45], [w * 0.72, b], [-w * 0.72, b], [-w, b - d * 0.45], [-w, a + d], [-w * 0.55, a], [w * 0.55, a]] as P2[]).map(([z, u]) => stockAt(f, u, z));
@@ -390,7 +390,7 @@ function crossbow(m: RigMesh, span: boolean): void {
 
 /** The cavalry's lance, 2.9 m: held a quarter up, a steel hand guard, a two-tailed pennon in the crest's colours. */
 export const LANCE = { butt: -0.66, tip: 2.24 };
-function lance(m: RigMesh, sway = 0): void {
+function lance(m: RigMesh, fly = 0): void {
   const r = HOLD.lance;
   wrap(m, -0.075, 0.07, r, LEATHER, 7);
   m.part('haft', 50);
@@ -408,9 +408,9 @@ function lance(m: RigMesh, sway = 0): void {
   m.part('socket', 35);
   stick(m, [[0, 1.945, 0], [0, 1.99, 0], [0, 2.07, 0]], [0.0195, 0.0185, 0.0115], 8, (i) => [IRON, DARKSTEEL, STEEL][i]!, { cap0: IRON_D });
   blade(m, [[2.05, -0.009, 0.009, 0.009], [2.09, -0.026, 0.026, 0.0095], [2.13, -0.0295, 0.0295, 0.0085], [2.19, -0.018, 0.018, 0.006]], 0.5, STEEL, BRIGHT, [0, LANCE.tip, 0]);
-  // The pennon flies back from the shaft, away from his knuckles' side.
+  // The pennon flies back from the upright shaft, away from his knuckles' side; with the lance lowered (fly) it streams along it.
   m.part('pennon', 60, true);
-  const hang = (t: number, v: number): V3 => { const w = 0.115 * (1 - 0.35 * t); return [-0.018 - t * 0.36, 1.77 + (v - 0.5) * 2 * w - 0.05 * t * t - sway * t, 0.024 * Math.sin(t * 7) * t]; };
+  const hang = (t: number, v: number): V3 => { const w = 0.115 * (1 - 0.35 * t); return [-0.018 - t * 0.36 * Math.cos(fly), 1.77 + (v - 0.5) * 2 * w - 0.05 * t * t * Math.cos(fly) - t * 0.36 * Math.sin(fly), 0.024 * Math.sin(t * 7) * t]; };
   const ts = [0, 0.2, 0.4, 0.6];
   const stripe = (a: number, b: number, c: Col): void => m.loft(ts.map((t) => [hang(t, a), hang(t, b)]), () => c, { closed: false, out: [0, 0, 1], inner: shade(c, 0.85) });
   stripe(0, 0.36, slot(5)); stripe(0.36, 0.64, slot(6)); stripe(0.64, 1, slot(5));
@@ -420,7 +420,7 @@ function lance(m: RigMesh, sway = 0): void {
 }
 
 /** Builds a held thing in weapon space (picture sheets), or in a hand (`f` = its grip frame). */
-export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean; /** For his own view: the axe with room for both hands, the arrow's feathers clear of his knuckles. */ long?: boolean } = {}): void {
+export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { /** The lance's pennon, radians from square to the shaft. */ fly?: number; nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean; /** For his own view: the axe with room for both hands, the arrow's feathers clear of his knuckles. */ long?: boolean } = {}): void {
   m.kind = 'gear';
   inFrame(m, f, () => {
     if (kind === 'greataxe') greataxe(m);
@@ -431,7 +431,7 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { nock?: V3; /** 
     else if (kind === 'torch') torch(m);
     else if (kind === 'general-mace') mace(m);
     else if (kind === 'general-crossbow') crossbow(m, !!o.nock);
-    else if (kind === 'lance') lance(m);
+    else if (kind === 'lance') lance(m, o.fly);
     else if (kind === 'arrow') arrow(m, false, o.long ? 0.05 : undefined);
     else axe(m, kind, kind === 'general-axe' && o.long);
   });
