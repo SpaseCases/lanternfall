@@ -21,7 +21,7 @@ test('animals: every baked animal has its seven clip slots at 60 fps, moving one
     const h = header(name);
     assert.equal(h.fps, 60, name);
     assert.deepEqual(h.clips.map((c: any) => c.name.split(' ')[0]), Object.keys(ANIMAL_CLIPS), name);
-    for (const c of h.clips) if (c.name === 'walk' || c.name === 'gallop' || c.name === 'trot') assert.ok(c.speed > 0.5, `${name} ${c.name} speed ${c.speed}`);
+    for (const c of h.clips) if (c.name === 'walk' || c.name === 'gallop' || c.name === 'trot') assert.ok(c.speed > (name.startsWith('chicken') ? 0.3 : 0.5), `${name} ${c.name} speed ${c.speed}`);
   }
 });
 

@@ -86,7 +86,7 @@ const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-f
 const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 /** A body's file name; 'villager' on its own is the role, a mix of its bodies. */
-export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` | `sheep${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
+export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` | `sheep${string}` | `chicken${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 

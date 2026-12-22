@@ -3,6 +3,7 @@
 export const FARM_COLOURS = {
   pig: ['pink', 'rusty', 'saddleback', 'spotted'],
   sheep: ['white', 'black-face', 'brown', 'ram'],
+  chicken: ['brown', 'white', 'speckled', 'cock'],
 } as const;
 export type FarmKind = keyof typeof FARM_COLOURS;
 /** The body file of a colour; the first of each kind has the plain name. */

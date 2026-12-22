@@ -1,5 +1,5 @@
 // 7g: the pig, sheep and chicken in motion: does anything pass through anything, come loose, slide or sink?
-//   node tools/farm-motion.ts check pig|sheep|chicken [colour] [--clips=walk,graze] [--every=1]    PASS, or a line per problem; exits 1
+//   node tools/farm-motion.ts check pig|sheep|chicken [colour] [--clips=walk,graze] [--every=1] [--part=1/4]    PASS, or a line per problem; exits 1
 //   node tools/farm-motion.ts strip pig|sheep|chicken <colour> <clip> <out.png> [--n=8] [--yaw=1.57] [--cols=2] [--pixel]
 // Each frame is held against the still the owner approved: what touches there may touch here, nothing else may, and
 // nothing may go more than `DEEP` further in or `LOOSE` further out of the skin it grows from. Run animals side by side.
@@ -34,7 +34,7 @@ function parts(m: Moving): { of: Int32Array; names: string[]; pos: Float32Array;
   return { of, names, pos, bone, skinBase };
 }
 export interface Problem { what: string; worst: number; frames: number; at: string }
-export function motionProblems(m: Moving, clips?: string[], every = 1, tell = false): { problems: Problem[]; frames: number } {
+export function motionProblems(m: Moving, clips?: string[], every = 1, tell = false, part: [number, number] = [1, 1]): { problems: Problem[]; frames: number } {
   const g = m.made.figure, T = g.tris, { of, names, skinBase } = parts(m), found = new Map<string, Problem>(), size = m.size;
   const note = (what: string, worst: number, where: string): void => { const p = found.get(what); if (!p) found.set(what, { what, worst, frames: 1, at: where }); else { p.frames++; if (worst > p.worst) (p.worst = worst), (p.at = where); } };
   // The figure's own corners (before colours were cut in), each once, with their two bones as they are baked.
@@ -104,21 +104,26 @@ export function motionProblems(m: Moving, clips?: string[], every = 1, tell = fa
   // where it crosses a skin and count what is left, leaving out crumbs.
   const grown = g.pieces.map((q, k) => ({ q, k })).filter(({ q }) => q.root && (q.name === 'legs' || !m.skins.has(q.name)) || (q.name === 'head' && m.skins.has('fleece')));
   const pieceOf = new Int32Array(T.length); g.pieces.forEach((q, k) => pieceOf.fill(k, q.from, q.to));
+  const skinsOf = new WeakMap<number[], number[][]>(), bySkin = (host: number[]): number[][] => {
+    let l = skinsOf.get(host);
+    if (!l) { const by = new Map<string, number[]>(); for (const t of host) { const n = names[of[t]!]!.split(':')[0]!; (by.get(n) ?? by.set(n, []).get(n)!).push(t); } skinsOf.set(host, (l = [...by.values()])); }
+    return l;
+  };
   /** Inside a skin: a line from it goes through that skin an odd number of times (two lines out of three). */
   const buried = (p: ArrayLike<number>, v: number, host: number[]): boolean => {
     const o = at(p, v), to = [[0.31, 5, 0.17], [4.9, 0.71, -0.43], [-0.37, 0.53, -5.1]] as V3[];
-    const byName = new Map<string, number[]>(); for (const t of host) { const n = names[of[t]!]!.split(':')[0]!; (byName.get(n) ?? byName.set(n, []).get(n)!).push(t); }
-    return [...byName.values()].some((ts) => to.filter((d) => ts.reduce((n, t) => n + (hit(o, [o[0] + d[0], o[1] + d[1], o[2] + d[2]], ...([0, 1, 2].map((c) => at(p, tri[t * 3 + c]!)) as [V3, V3, V3])) ? 1 : 0), 0) % 2).length > 1);
+    return bySkin(host).some((ts) => to.filter((d) => ts.reduce((n, t) => n + (hit(o, [o[0] + d[0], o[1] + d[1], o[2] + d[2]], ...([0, 1, 2].map((c) => at(p, tri[t * 3 + c]!)) as [V3, V3, V3])) ? 1 : 0), 0) % 2).length > 1);
   };
+  const hosts = grown.map(({ q, k }) => (q.name === 'legs' || q.name === 'head' ? skinTris.filter((t) => pieceOf[t] !== k && names[of[t]!]!.startsWith('fleece')) : m.skins.has(q.name) ? skinTris.filter((t) => pieceOf[t] !== k) : skinTris));
   const pieces = (p: ArrayLike<number>, cut: Uint8Array): Map<string, number> => {
     const out = new Map<string, number>(), up = new Map<number, number>(), find = (x: number): number => { while (up.get(x) !== x) x = up.get(x)!; return x; };
-    for (const { q, k } of grown) {
+    for (const [gi, { q, k }] of grown.entries()) {
       up.clear();
       const id = (v: number): number => same[v]!;
       for (let i = q.from; i < q.to; i++) if (!cut[i]) { const v = [0, 1, 2].map((c) => id(tri[i * 3 + c]!)); for (const x of v) if (!up.has(x)) up.set(x, x); up.set(find(v[0]!), find(v[1]!)); up.set(find(v[1]!), find(v[2]!)); }
       const box = new Map<number, [V3, V3]>();
       for (const v of up.keys()) { const r = find(v), b = box.get(r) ?? [[9, 9, 9], [-9, -9, -9]] as [V3, V3], x = at(p, v); for (let d = 0; d < 3; d++) (b[0][d] = Math.min(b[0][d]!, x[d]!)), (b[1][d] = Math.max(b[1][d]!, x[d]!)); box.set(r, b); }
-      const host = skinTris.filter((t) => pieceOf[t] !== k && (q.name === 'legs' || q.name === 'head' ? /^fleece/ : /./).test(names[of[t]!]!));
+      const host = hosts[gi]!;
       out.set(`${q.name}#${k}`, [...box].filter(([r, [a, b]]) => Math.hypot(...sub(b, a)) > (q.name === 'legs' || q.name === 'head' ? 0.035 : 0.012) * size && !buried(p, r, host)).length);
     }
     return out;
@@ -127,11 +132,13 @@ export function motionProblems(m: Moving, clips?: string[], every = 1, tell = fa
   const cutBy = (p: ArrayLike<number>): Uint8Array => { const cut = new Uint8Array(T.length); crossings(p, (a, b) => !(skinBase[a] || skinBase[b]), cut); return cut; };
   const stillPieces = pieces(P, cutBy(P));
   if (tell) { const by = new Map<string, number>(); for (const q of hold) by.set(label(q.name), (by.get(label(q.name)) ?? 0) + 1); console.log('corners held to a skin:', Object.fromEntries(by), '\nparts outside the skin at rest:', Object.fromEntries([...stillPieces].filter(([k]) => !/bristle/.test(k)))); }
+  // Every sixth corner of each wing, and what share of them is inside the body.
+  const wings = [1, -1].map((s) => [...new Set(g.pieces.flatMap((q) => (m.opens?.has(q.name) ? Array.from({ length: (q.to - q.from) * 3 }, (_, i) => same[tri[q.from * 3 + i]!]!) : [])))].filter((v) => P[v * 3]! * s > 0).filter((_, i) => i % 6 === 0)), inside = (p: ArrayLike<number>, w: number[]): number => w.filter((v) => buried(p, v, skinTris)).length / Math.max(1, w.length), wasIn = wings.map((w) => inside(P, w));
   let n = 0;
   for (const c of m.baked.clips) {
     if (c.name.includes('(') || (clips && !clips.includes(c.name))) continue;
     const mv = m.moves[c.name]!, plant: Record<string, { from: number; z: number; x: number }> = {};
-    for (let f = 0; f < c.count; f += every) {
+    for (let f = Math.ceil((c.count * (part[0] - 1)) / part[1]); f < (c.count * part[0]) / part[1]; f += every) {
       n++;
       const p = place(c.start + f), where = `${c.name} frame ${f}`;
       let low = 9; for (let i = 1; i < p.length; i += 3) low = Math.min(low, p[i]!);
@@ -143,17 +150,21 @@ export function motionProblems(m: Moving, clips?: string[], every = 1, tell = fa
         const span = Math.hypot(...sub(h.hi, h.lo));
         // Two limbs of one skin squeezed together at the joint they share a neighbour in only crease.
         if (skinBase[a] && skinBase[b] && names[a]!.split(':')[0] === names[b]!.split(':')[0] && m.crease(names[a]!.split(':')[1]!, names[b]!.split(':')[1]!)) continue;
-        if (span > 0.004 * size) note(`${c.name}: ${[label(names[a]!), label(names[b]!)].sort().join(' x ')}`, span, `${where} at ${h.lo.map((x, d) => ((x + h.hi[d]!) / 2).toFixed(3)).join(' ')}`);
+        if (m.opens && [names[a]!, names[b]!].some((x) => m.opens!.has(label(x))) && [names[a]!, names[b]!].includes('body:trunk')) continue; // a wing's root; how much of it is inside is counted below
+        const own = m.coat && [names[a]!, names[b]!].every((x) => m.coat!.test(label(x)));
+        if (span > (own ? 0.01 : 0.004 * size)) note(`${c.name}: ${[label(names[a]!), label(names[b]!)].sort().join(' x ')}`, span, `${where} at ${h.lo.map((x, d) => ((x + h.hi[d]!) / 2).toFixed(3)).join(' ')}`);
       }
+      if (m.opens) { const cut = cutBy(p); g.pieces.forEach((q, k) => { if (m.opens!.has(q.name) && !q.name.includes(' ') && !cut.subarray(q.from, q.to).some(Boolean)) note(`${c.name}: ${q.name} parts from the body`, 0.01, `${where} piece ${k}`); }); wings.forEach((w, i) => { const x = inside(p, w); if (x > wasIn[i]! + 0.1) note(`${c.name}: a wing goes into the body`, (x - wasIn[i]!) / 10, `${where}, ${Math.round(x * 100)}% of it, ${Math.round(wasIn[i]! * 100)}% at rest`); }); }
       for (const [k, x] of pieces(p, cutBy(p))) if (x > Math.max(1, stillPieces.get(k)!)) note(`${c.name}: ${label(k)} pokes through the skin again`, 0.01, where);
       for (const q of hold) {
         const h = dot(sub(at(p, q.v), mid(p, q.t)), face(p, q.t));
-        if (q.h > 0.001 * size && h < -0.0008 * size && q.h - h > DEEP * size) note(`${c.name}: ${label(q.name)} sinks into its skin`, q.h - h, where);
-        if (q.h < -0.001 * size && h > 0.0008 * size && h - q.h > LOOSE * size) note(`${c.name}: ${label(q.name)} comes out of its skin`, h - q.h, where);
+        if (!m.opens?.has(label(q.name)) && q.h > 0.001 * size && h < -0.0008 * size && q.h - h > DEEP * size + (m.folds?.[label(q.name)] ?? 0)) note(`${c.name}: ${label(q.name)} sinks into its skin`, q.h - h, where);
+        if (q.h < -0.001 * size && h > 0.0008 * size && h - q.h > LOOSE * size + Math.min(0.004, m.folds?.[label(q.name)] ?? 0) && !m.opens?.has(label(q.name))) note(`${c.name}: ${label(q.name)} comes out of its skin`, h - q.h, where);
       }
       // Planted feet: soles on the ground, going back at the clip's own speed.
       for (const [leg, ids] of Object.entries(m.feet)) {
-        if (!mv.down?.(leg as never, f / c.count)) { delete plant[leg]; continue; }
+        if (Array.from({ length: Math.min(every, f + 1) }, (_, e) => f - e).some((e) => !mv.down?.(leg as never, e / c.count))) delete plant[leg];
+        if (!mv.down?.(leg as never, f / c.count)) continue;
         const v = m.soleOf(p, ids, P), s = plant[leg] ?? (plant[leg] = { from: f, z: v[2], x: v[0] }), go = Math.hypot(v[2] - (s.z - (mv.speed * (f - s.from)) / 60), v[0] - s.x);
         if (go > 0.004 * size) note(`${c.name}: foot ${leg} slides`, go, where);
         if (Math.abs(v[1]) > 0.004 * size) note(`${c.name}: foot ${leg} off the ground`, Math.abs(v[1]), where);
@@ -178,7 +189,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     let bad = 0;
     for (const k of Object.keys(FARM_MOVES[kind]!)) {
       if (colour && k !== colour) continue;
-      const t = Date.now(), { problems, frames } = motionProblems(farmBake(kind, k), opt('clips')?.split(','), Number(opt('every') ?? 1), args.includes('--tell'));
+      const t = Date.now(), { problems, frames } = motionProblems(farmBake(kind, k), opt('clips')?.split(','), Number(opt('every') ?? 1), args.includes('--tell'), opt('part')?.split('/').map(Number) as [number, number] | undefined);
       console.log(`${kind} ${k}: ${problems.length ? `${problems.length} problems` : 'PASS'} (${frames} frames, ${Math.round((Date.now() - t) / 1000)} s)`);
       for (const p of problems) console.log(`  ${(p.worst * 1000).toFixed(1).padStart(6)} mm  ${p.what} (${p.frames} frames; worst ${p.at})`);
       bad += problems.length;

@@ -12,8 +12,8 @@ import { readCrowd } from '../tools/weapon-preview.ts';
 for (const n of ['pig spotted', 'sheep black-face', 'sheep ram', 'chicken speckled', 'chicken cock']) test(`${n} is whole and nothing clips`, () => assert.deepEqual(farmProblems(FARM[n]!()), []));
 
 // Moving: against the still, nothing passes through anything new, comes loose or sinks in; planted feet stay put.
-// Every 24th frame here; `node tools/farm-motion.ts check pig|sheep` does them all.
-for (const [kind, colour] of [['pig', 'pink'], ['sheep', 'ram']] as const) test(`${kind} ${colour} moves without clipping or sliding, and its file is up to date`, () => {
+// Every 24th frame here; `node tools/farm-motion.ts check pig|sheep|chicken` does them all.
+for (const [kind, colour] of [['pig', 'pink'], ['sheep', 'ram'], ['chicken', 'brown'], ['chicken', 'cock']] as const) test(`${kind} ${colour} moves without clipping or sliding, and its file is up to date`, () => {
   const m = farmBake(kind, colour), file = readCrowd(`public/units/${farmBody(kind, colour)}.bin`);
   assert.deepEqual(motionProblems(m, undefined, 24).problems, []);
   assert.ok(Object.values(m.miss).every((x) => x < 0.0005), 'a leg misses its foot');

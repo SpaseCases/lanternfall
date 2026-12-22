@@ -12,9 +12,9 @@ type Q = THREE.Quaternion;
 const v3 = (x: number, y: number, z: number): V => new THREE.Vector3(x, y, z), rad = (d: number): number => (d * Math.PI) / 180;
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const q = (axis: V, deg: number): Q => new THREE.Quaternion().setFromAxisAngle(axis, rad(deg));
-const ease = (a: number, b: number, t: number): number => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+export const ease = (a: number, b: number, t: number): number => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
 /** A quick there-and-back once at `at`, lasting `long` (both in the clip's own 0..1, wrapping). */
-const flick = (t: number, at: number, long: number): number => { const u = ((((t - at) % 1) + 1) % 1) / long; return u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2; };
+export const flick = (t: number, at: number, long: number): number => { const u = ((((t - at) % 1) + 1) % 1) / long; return u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2; };
 
 /** One hoof: where its toe is, how the hoof is turned, fetlock sink and extra fold of knee or hock (radians). */
 export interface Foot { toe: V; turn: Q; sink: number; fold: number }
@@ -35,7 +35,7 @@ export interface Posed { rot: Q[]; pos: V[]; /** How far a leg misses its hoof, 
 
 const PARENTS: [BoneName, BoneName][] = [['hind', 'body'], ['chest', 'body'], ['neck1', 'chest'], ['neck2', 'neck1'], ['neck3', 'neck2'], ['head', 'neck3'], ['tail1', 'hind'], ['tail2', 'tail1'], ['tail3', 'tail2'], ['tail4', 'tail3']];
 /** The turn that takes a bone's rest direction to its new one, its side axis going from X to `side`. */
-function aim(d0: V, d1: V, side: V): Q {
+export function aim(d0: V, d1: V, side: V): Q {
   const basis = (d: V, s0: V): THREE.Matrix4 => { const u = d.clone().normalize(), s = s0.clone().addScaledVector(u, -s0.dot(u)).normalize(); return new THREE.Matrix4().makeBasis(s, u, u.clone().cross(s)); };
   return new THREE.Quaternion().setFromRotationMatrix(basis(d1, side).multiply(basis(d0, X).invert()));
 }
@@ -105,7 +105,7 @@ function gait(sk: Skeleton, g: Omit<Gait, keyof typeof blank>, body: Body): Move
   };
 }
 /** Skinned height of the lowest of some vertices. */
-function lowest(b: Baked, ids: number[], ms: THREE.Matrix4[]): number {
+export function lowest(b: Baked, ids: number[], ms: THREE.Matrix4[]): number {
   let low = 9;
   for (const i of ids) {
     const x = b.positions[i * 3]!, y = b.positions[i * 3 + 1]!, z = b.positions[i * 3 + 2]!;

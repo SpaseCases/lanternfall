@@ -127,6 +127,7 @@ In the game's files now: horse (trot and rear new), stag, doe, cow, bull, and th
 - "Don't worry to much about optimization right now, we have a pass for that at the end."
 - 2026-12-21, asked again (redo the horse, deer, cow and bull too? which coats?): **"Keep all"** and **"No second option for those they are fine"**. Read as: all 12 coats go in as they are, and the horse, deer, cow and bull stay; only the pig, sheep and chicken are new.
 - 2026-12-21, asked whether to animate the pig, sheep and chicken: **"Animate them as they look yes"**.
+- **In the game's files since 2026-12-22:** pig, sheep and chicken, four colours each, with their movements. Item 1 below is done.
 - **Not answered yet:** are the rider and saddle, war armour, trot and rear, and fish okay as they look.
 
 **Left to do, in order**
@@ -157,11 +158,11 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 ## Animals to approve (pushed 2026-12-21, waiting for the owner's okay)
 `node tools/animal-shots.ts look|strip|herd` draws them in the game's light without a browser. In `7g-shots/finish/`: `<animal>-look.png` (three views), `-walk.png` and `-gallop.png` (8 frames each) for horse, stag, doe, cow and bull; `herd-game-look.png` in the pixel look from overhead. Nothing about the five animals was changed.
 
-## Pig, sheep and chicken to approve (2026-12-21, branch `m7g-finish-2`, stills only, not in the game yet)
+## Pig, sheep and chicken as stills (2026-12-21, branch `m7g-finish-2`, approved: "Animate them as they look yes")
 - Pictures in `7g-shots/finish/`: `farm-pig.png`, `farm-sheep.png`, `farm-ram.png`, `farm-chicken.png`, `farm-cock.png` (three-quarter, side, face, from behind), `farm-<animal>-colours.png` (four each), `farm-game-look.png` (all of them by a cow in the pixel look). `node tools/animal-shots.ts farm pig|sheep|chicken|game`.
 - Built in code, no download. `tools/bake/sculpt.ts`: soft volumes blended into one skin, meshed on one half, thinned to flat facets (more kept at the face) and mirrored. `tools/bake/farm.ts`: the three animals; eyes, ears, feet, horns, comb and feathers are closed pieces rooted in the skin; markings cut with the coats' `lay`.
 - Colours: pig pink, rusty, saddleback, spotted; sheep white, black-faced, brown, and a horned ram; hens brown, white, speckled, and a cock with a sickle tail and spurs.
-- Pig and sheep stand on `quadruped.ts`'s 33 bones, so its gaits can drive them. Tried privately at idle, four moments of a walk and head to the ground: skins and wool hold, no leg out of reach. The chicken has 14 bones of its own (`FOWL_BONES`) and hasn't been moved yet.
+- Pig and sheep stand on `quadruped.ts`'s 33 bones, so its gaits can drive them. Tried privately at idle, four moments of a walk and head to the ground: skins and wool hold, no leg out of reach. The chicken has 14 bones of its own (`FOWL_BONES`).
 - `node tools/farm-check.ts [pig|sheep|chicken] [colour]`: PASS for all 12: every piece closed and rooted, no piece through another, none dipping back into the skin past its root, no leg through the wool, eyes showing, feet on the ground. At rest only. `test/farm.test.ts` runs one of each shape.
 - Triangles: pig 9,400 to 12,700, sheep 14,400 to 15,700, chicken 18,300 to 19,600: for the optimising pass, or before 9 puts a flock in the game.
 
@@ -171,6 +172,14 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - `node tools/farm-motion.ts check pig|sheep [colour] [--clips=] [--every=]` holds each frame against the still: new crossings, parts coming out of or sinking into their skin, parts poking through again, sliding or floating feet, jumps at the loop. **PASS on every frame** for the pig and the ram (the ram has the most to hit; the others share its shape less the horns, checked every 8th frame on the white one). Broken on purpose to test it: a displaced head, a turned ear and a drifting hoof are all caught. About 0.4 s a frame: run clips side by side.
 - What had to change in the bodies: each foot's own bone carries the skin in its claws; ears, claws, tail and bristles take the skin's weights at their roots; bare skin inside the fleece goes with the wool; finer facets along the pig's nape.
 - Bake: `node tools/bake-animals.ts --only=pig` (or `sheep`). Pig files 644 to 776 KB, sheep 1.1 to 1.3 MB, plus three frames files of about 545 KB: for the optimising pass.
+
+## Chicken moving (2026-12-22, in the game's files, all four colours)
+- Strips in `7g-shots/finish/`: `farm-hen-idle|walk|run|peck|flap|fall.png`, `farm-cock-walk|flap.png`.
+- `tools/bake/fowlMoves.ts`: walk 0.38 m/s, the head held still over the ground and then thrust forward once a step; run 1.4 m/s; pecking, with the beak's tip on the ground; a flap (in the rear's slot): wings opened down and out, three beats, folded again; the fall, onto its side. The trot's slot shows the idle. The cock is a shape of his own with his own frames file; the white and speckled hens use the brown hen's.
+- `node tools/farm-motion.ts check chicken`: **PASS on every frame** of every movement for the brown hen and the cock; the white and speckled hens (the same shape) on every 24th. New in the check for wings: an opened wing must stay joined to the body and may not sink further into it than when folded. Broken on purpose: a wing pushed in, a wing pulled off and a shifted head are all caught.
+- **What the check lets by on purpose:** feathers lie on each other, so neck feathers, wing feathers and the ear lobes may shuffle up to 10 mm along each other and their own skin; the shank may go 16 mm deeper into the thigh where the leg folds; and an opened wing's root may cross the body's skin.
+- What had to change in the body: the wing's share of the skin fades into the neck over a longer stretch; each neck feather goes with the skin right under it; the lowest two rows of neck feathers arch a little more. The game's crowd shader uses two bones a corner, so body, neck and thigh are shared out between neighbours only.
+- Bake: `node tools/bake-animals.ts --only=chicken`: 1.6 to 1.7 MB a body and two frames files of 235 KB. The heaviest farm animal by far for its size: first in line for the optimising pass.
 
 ## Lance rider, saddle and reins to approve (2026-12-21, stills only, not in the game yet)
 - Pictures: `7g-shots/finish/rider-whole.png`, `rider-close.png`, `rider-kits.png` (`node tools/rider-shots.ts`).

@@ -4,7 +4,7 @@
 //
 //   node tools/bake-animals.ts             every animal in ANIMAL_BAKES into public/units/
 //   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts, and its rider)
-//   node tools/bake-animals.ts --only=pig   (or sheep: built in code, tools/bake/farm.ts, moved by farmMoves.ts; every colour)
+//   node tools/bake-animals.ts --only=pig   (or sheep, chicken: built in code, tools/bake/farm.ts, moved by farmMoves.ts and fowlMoves.ts; every colour)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
 //                                          2026-12-21) into reference/baked-animals/horse-code.bin
 //

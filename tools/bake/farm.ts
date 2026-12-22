@@ -206,7 +206,7 @@ export function skeletonOf(j: Joints): Skeleton {
   const size = j.withers / 1.55;
   return { build: { size, leg: 1, neck: 1, length: 1, girth: 1, head: 1, neckLean: 52 }, head, muzzle: v(j.muzzle), tailEnd: v(j.tailEnd), toe, heel, len: ln, withers: j.withers };
 }
-export interface Made { baked: Baked; figure: Figure; bones: readonly string[]; skeleton?: Skeleton; /** Where each ear turns, left and right (pig and sheep). */ ears?: [V3, V3]; /** Ears that stand up (the pig's) tip forward; ears out to the side swing forward. */ upright?: boolean }
+export interface Made { /** The chicken's joints, standing (the left side's). */ joints?: Record<string, V3>; baked: Baked; figure: Figure; bones: readonly string[]; skeleton?: Skeleton; /** Where each ear turns, left and right (pig and sheep). */ ears?: [V3, V3]; /** Ears that stand up (the pig's) tip forward; ears out to the side swing forward. */ upright?: boolean }
 
 // ---------- pig ----------
 export interface PigCoat { hide: string; snout: string; horn: string; bristle: string; ear: string; lid: string; marks: (skin: string[]) => Mark[] }
@@ -381,22 +381,38 @@ export function buildChicken(c: FowlCoat): Made {
     ball(W.body, [0, y(0.196), -0.055], [0.058, 0.056, 0.068], 0.04),
     limb(W.neck1, [0, y(0.248), 0.062], n2, 0.052, 0.031, 0.035), limb(W.neck2, n2, plus(hd, [0, -0.012, -0.004]), 0.031, 0.021, 0.02),
     limb(W.tail, [0, y(0.25), -0.082], [0, y(0.297), -0.142], 0.046, 0.02, 0.03),
-    both(ball(W.thigh_l, [0.04, y(0.172), 0.006], [0.031, 0.052, 0.043], 0.02, 0.2)), both(limb(W.thigh_l, [0.042, y(0.15), 0.002], [0.0432, 0.118 + up * 0.5, -0.01], 0.026, 0.0115, 0.02)),
+    both(ball(W.thigh_l, [0.04, y(0.172), 0.006], [0.031, 0.052, 0.043], 0.02, 0.2)), both(limb(W.thigh_l, [0.042, y(0.15), 0.002], [0.0432, 0.118 + up * 0.5, -0.01], 0.026, c.cock ? 0.0142 : 0.0115, 0.02)),
   ];
+  const skull: Blob[] = [limb(W.neck2, plus(hd, [0, -0.03, -0.008]), plus(hd, [0, -0.012, -0.002]), 0.0205, 0.02), ball(W.head, plus(hd, [0, 0.002, 0.004]), [0.0205, 0.0215, 0.0265], 0.012), both(ball(W.head, plus(hd, [0.0095, -0.006, 0.012]), [0.0105, 0.0125, 0.014], 0.008))];
+  // One field of weights for body, neck, hackles and skull, so they bend as one: loose along the neck, firm at the head and thighs.
+  const part = (a: number, b: number, v: number): number => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const lean = [...base, ...skull], soft = (p: V3): number => 0.018 + 0.018 * part(y(0.2), y(0.25), p[1]) - 0.027 * part(hd[1] - 0.034, hd[1] - 0.012, p[1]), own = g.held(lean, soft);
+  // The folded wing, and how far a point is from lying on it.
+  const wingBall = ball(0, [0.0585, y(0.234), -0.018], [0.0165, 0.045, 0.064], 0, -0.32), offWing = (p: V3): number => wingBall.d([Math.abs(p[0]), p[1], p[2]]);
+  // What lies under the wing stays with the body: the top of the thigh, the skin at the tail's root, the neck's at the shoulder. The skull is all head.
+  const firm: Weights = (p, m) => {
+    const o = new Map(m), move = (from: number, to: number, k: number): void => { const w = (o.get(from) ?? 0) * k; if (w > 0) o.set(from, o.get(from)! - w), o.set(to, (o.get(to) ?? 0) + w); }, by = part(0.046, 0.01, offWing(p));
+    for (const b of [W.thigh_l, W.thigh_r]) move(b, W.body, part(y(0.14), y(0.176), p[1]));
+    move(W.tail, W.body, 1 - part(0.098, 0.128, -p[2])); move(W.neck1, W.body, by); move(W.neck2, W.body, by);
+    move(W.neck2, W.head, part(hd[1] - 0.026, hd[1] - 0.008, p[1]));
+    // A corner can only follow two bones. Where three pull, the outer two give to the one between them, so none is dropped with a jolt.
+    for (const [a, mid, b] of [[W.body, W.neck1, W.neck2], [W.thigh_l, W.body, W.neck1], [W.thigh_r, W.body, W.neck1], [W.thigh_l, W.body, W.thigh_r], [W.tail, W.body, W.thigh_l], [W.tail, W.body, W.thigh_r]] as const) { const k = Math.min(o.get(a) ?? 0, o.get(b) ?? 0); if (k > 0) o.set(a, o.get(a)! - k), o.set(b, o.get(b)! - k), o.set(mid, (o.get(mid) ?? 0) + 2 * k); }
+    return o;
+  }, held = (p: V3): Map<number, number> => firm(p, own(p));
   // Body feathers as shingles, each one's hind edge standing clear of the next.
   const shade = ball(0, [0.0585, y(0.232), -0.036], [0.08, 0.043, 0.084], 0, -0.32);
   const scal = clumps(base, (p) => (p[1] > hd[1] - 0.04 || (p[2] > 0.03 && p[1] > y(c.cock ? 0.2 : 0.214)) || (p[0] > 0.028 && shade.d(p) < 0) ? null : { gap: 0.0185, r: [0.0175, 0.0125, 0.0048], off: 0.0006, lift: 0.2 }), (p) => (p[2] > 0.05 ? [0, -1, -0.25] : [0, -0.42, -1]), [[0, 0.09, -0.17], [0.09, y(0.36), 0.14]], 0.005, 9);
   const body = [...base, scal.all], bf = blend(base), f = blend(body);
   const col = { body: rgb(c.body), edge: rgb(c.edge), breast: rgb(c.breast) };
-  g.skin('body', 'plume', mirror(thin(meshHalf(f, [0, 0.085, -0.19], [0.1, y(0.42), 0.17], 0.0036), 2100, () => 3.2, () => 0.03)), body, 0.018, (p) => {
+  g.skin('body', 'plume', mirror(thin(meshHalf(f, [0, 0.085, -0.19], [0.1, y(0.42), 0.17], 0.0036), 2100, () => 3.2, () => 0.03)), body, soft, (p) => {
     const i = nearest(scal.at, p), q = scal.at[i]!, along = (p[2] > 0.05 ? q[1] - p[1] : q[2] - p[2]) / 0.0175, front = Math.max(0, Math.min(1, (p[2] - 0.01) / 0.05 + (y(0.2) - p[1]) * 6)), k = speck(i);
     if (p[1] > y(0.22) + Math.max(0, 0.07 - p[2]) * 0.6 && p[2] > 0.012) return tint(rgb(c.hackle), 0.78);
     const b = mix3(col.body, col.breast, front);
     return tint(mix3(b, col.edge, (along > 0.35 ? 0.75 : 0) * (c.fleck ? (k < c.fleck ? 1 : 0.15) : 0.7)), 0.92 + 0.16 * speck(i, 3));
-  }, null, 0.45, base);
+  }, null, 0.45, lean, firm);
   // Feathers that stand on their own: a leaf from a root in the body to its tip.
   const plume = (name: string, bone: number, root: V3, tip: V3, face: V3, wide: number, thick: number, bend: V3, tone: (front: boolean, i: number, k: number) => V3, o: { rows?: number; cup?: number; sharp?: number; into?: Field } = {}): void =>
-    g.add(name, 'feather', leaf({ at: (t) => plus(mix3(root, tip, t), bend, 4 * t * (1 - t)), face: () => face, wide: (t) => wide * Math.min(1, 0.45 + 2.2 * t) * (1 - Math.max(0, (t - 0.45) / 0.55) ** (o.sharp ?? 3)) , thick, cup: o.cup ?? -0.12, rows: o.rows ?? 4, cols: 2, col: tone }), bone, o.into ?? f);
+    g.add(name, 'feather', leaf({ at: (t) => plus(mix3(root, tip, t), bend, 4 * t * (1 - t)), face: () => face, wide: (t) => wide * Math.min(1, 0.45 + 2.2 * t) * (1 - Math.max(0, (t - 0.45) / 0.55) ** (o.sharp ?? 3)) , thick, cup: o.cup ?? -0.12, rows: o.rows ?? 4, cols: 2, col: tone }), g.grown(f, held, bone, 0.012), o.into ?? f);
   const wing = rgb(c.wing), bar = rgb(c.bar), fly = rgb(c.flight);
   for (const m of [1, -1]) {
     const wb = m > 0 ? W.wing_l : W.wing_r;
@@ -419,14 +435,16 @@ export function buildChicken(c: FowlCoat): Made {
     row(6, 0.024, 0.022, 0.265, 0.206, 0.046, 0.0078, 0.008, wing, 0.12, 0.1);
   }
   // Hackles: collars of narrow feathers down the neck like shingles, root in the skin and tip over the next collar; the last goes over the wing's shoulder.
-  const hk = rgb(c.hackle), he = rgb(c.hackleEdge), nLen = c.cock ? 1.22 : 1, wide0: Blob = { bone: 0, melt: 0.022, d: (p) => ball(0, [0.0585, y(0.234), -0.018], [0.0165, 0.045, 0.064], 0, -0.32).d([Math.abs(p[0]), p[1], p[2]]) - 0.015 };
+  const hk = rgb(c.hackle), he = rgb(c.hackleEdge), nLen = c.cock ? 1.22 : 1, wide0: Blob = { bone: 0, melt: 0.022, d: (p) => offWing(p) - 0.015 };
+  // Hackles go with the skin right under them.
+  const under = (p: V3): V3 => { const s: V3 = [Math.abs(p[0]), p[1], p[2]], d = bf(s); return d > 0 ? flip(plus(s, norm(slope(bf, s, 0.004)), -d), p[0] < 0 ? -1 : 1) : p; };
   const cape = blend([...base, wide0]), collars = [[0.02, 20, 0.046, 0.0092], [0.2, 20, 0.044, 0.0085], [0.4, 19, 0.042, 0.0076], [0.62, 17, 0.038, 0.0066], [0.84, 15, 0.031, 0.0056]] as const;
   for (const [r, [t0, count, long, wide]] of collars.entries()) for (let i = 0; i < count; i++) {
     const a = ((i + (r % 2) * 0.5) / count) * Math.PI * 2, front = Math.max(0, Math.cos(a)), t = t0 - (r > 2 ? 0.07 * front ** 2 : 0), low: V3 = [0, y(0.26), 0.066], mid = t < 0.5 ? mix3(low, n2, t * 2) : mix3(n2, plus(hd, [0, -0.008, -0.003]), (t - 0.5) * 2), ax = norm(t < 0.5 ? sub(n2, low) : sub(hd, n2)), fw = norm(cross([1, 0, 0], ax));
     if (r === 0 && Math.cos(a) < -0.6) continue; // the back's own feathers take over there
     const dir: V3 = [Math.sin(a), fw[1] * Math.cos(a), fw[2] * Math.cos(a)], from = touch(bf, plus(mid, dir, 0.12), [-dir[0], -dir[1], -dir[2]]), L = long * nLen * (0.93 + 0.14 * speck(i, r)) * (1 - 0.12 * front);
-    const way = follow(bf, from, [0, -ax[1], -ax[2]], L, (u) => -0.0026 + (r ? 0.0072 : 0.0078) * u, cape), turn = cross(ax, dir);
-    g.add('hackle', 'feather', leaf({ at: way.at, face: (u) => norm(plus(way.face(u), turn, 0.26)), wide: (u) => wide * Math.min(1, 0.6 + 1.6 * u) * (1 - u ** 2.8), thick: 0.0018, cup: -0.1, rows: 5, cols: 2, col: (fr, q) => tint(q > 3 ? he : q > 2 ? mix3(hk, he, 0.45) : hk, (fr ? 1 : 0.8) * (0.94 + 0.12 * speck(i, r + 5))) }), r > 2 ? W.neck2 : W.neck1, f);
+    const way = follow(bf, from, [0, -ax[1], -ax[2]], L, (u) => -0.0026 + (r ? 0.0072 : 0.0078) * u + (r < 2 ? 0.0034 * Math.sin(Math.PI * u) : 0), cape), turn = cross(ax, dir);
+    g.add('hackle', 'feather', leaf({ at: way.at, face: (u) => norm(plus(way.face(u), turn, 0.26)), wide: (u) => wide * Math.min(1, 0.6 + 1.6 * u) * (1 - u ** 2.8), thick: 0.0018, cup: -0.1, rows: 5, cols: 2, col: (fr, q) => tint(q > 3 ? he : q > 2 ? mix3(hk, he, 0.45) : hk, (fr ? 1 : 0.8) * (0.94 + 0.12 * speck(i, r + 5))) }), (p) => held(under(p)), f);
   }
   // The tail: a tent of broad feathers, two rows; the cock's sickles arch over it.
   const tl = rgb(c.tail), tr: V3 = [0, y(0.286), -0.124];
@@ -438,12 +456,12 @@ export function buildChicken(c: FowlCoat): Made {
     }
     if (c.cock) for (let i = 0; i < 5; i++) {
       const L = [0.215, 0.185, 0.155, 0.125, 0.1][i]!, a0 = [1.32, 1.12, 0.95, 0.78, 0.6][i]!, root: V3 = [m * (0.022 + 0.0031 * i), tr[1] - 0.002 - 0.006 * i, tr[2] + 0.022], out = 0.13 + 0.02 * i, at = (t: number): V3 => { const n = 8; let p = root; for (let q = 0; q < n; q++) { const s = (q + 0.5) / n; if (s > t) break; const a = a0 - 2.5 * s ** 1.35; p = plus(p, [m * out, Math.sin(a), -Math.cos(a)], L / n); } return plus(p, [m * out, Math.sin(a0 - 2.5 * t ** 1.35), -Math.cos(a0 - 2.5 * t ** 1.35)], (L * ((t * n) % 1 - 0.5)) / n * (t > 0 && t < 1 ? 1 : 0)); };
-      g.add('sickle', 'feather', leaf({ at, face: () => [m, 0, 0], wide: (t) => 0.0125 * Math.min(1, 0.4 + 3 * t) * (1 - t ** 3.5), thick: 0.0022, cup: 0, rows: 9, cols: 2, col: (_, r, k) => tint(mix3(tl, rgb('#2f5a4a'), 0.45), (k ? 0.88 : 1.12) * (0.95 + 0.012 * r)) }), W.tail, f);
+      g.add('sickle', 'feather', leaf({ at, face: () => [m, 0, 0], wide: (t) => 0.0125 * Math.min(1, 0.4 + 3 * t) * (1 - t ** 3.5), thick: 0.0022, cup: 0, rows: 9, cols: 2, col: (_, r, k) => tint(mix3(tl, rgb('#2f5a4a'), 0.45), (k ? 0.88 : 1.12) * (0.95 + 0.012 * r)) }), g.grown(f, held, W.tail, 0.012), f);
     }
   }
   // Head: skull and cheeks are the neck's own skin; then beak, comb, wattles, ear lobes.
-  const skull: Blob[] = [limb(W.neck2, plus(hd, [0, -0.03, -0.008]), plus(hd, [0, -0.012, -0.002]), 0.0205, 0.02), ball(W.head, plus(hd, [0, 0.002, 0.004]), [0.0205, 0.0215, 0.0265], 0.012), both(ball(W.head, plus(hd, [0.0095, -0.006, 0.012]), [0.0105, 0.0125, 0.014], 0.008))], sf = blend(skull), fuzz = clumps(skull, (p) => (p[2] > hd[2] + 0.021 || (p[0] > 0.007 && Math.hypot(p[1] - hd[1] - 0.0035, p[2] - hd[2] - 0.0115) < 0.0155) || Math.hypot(p[1] - hd[1] + 0.0095, p[2] - hd[2] + 0.006) < 0.0105 ? null : { gap: 0.0088, r: [0.0085, 0.0054, 0.0024], off: 0.0002, lift: 0.16 }), () => [0, -0.45, -1], [[0, hd[1] - 0.05, 0.07], [0.035, hd[1] + 0.03, 0.18]], 0.0035, 4), plumed = [...skull, fuzz.all];
-  g.skin('skull', 'head', mirror(thin(meshHalf(blend(plumed), [0, hd[1] - 0.06, 0.07], [0.035, hd[1] + 0.032, 0.18], 0.0019), 460, () => 5, () => 0.012)), plumed, 0.01, (p) => tint(rgb(c.hackle), 0.9 + 0.2 * speck(nearest(fuzz.at, p))), f, 0.5, skull);
+  const sf = blend(skull), fuzz = clumps(skull, (p) => (p[2] > hd[2] + 0.021 || (p[0] > 0.007 && Math.hypot(p[1] - hd[1] - 0.0035, p[2] - hd[2] - 0.0115) < 0.0155) || Math.hypot(p[1] - hd[1] + 0.0095, p[2] - hd[2] + 0.006) < 0.0105 ? null : { gap: 0.0088, r: [0.0085, 0.0054, 0.0024], off: 0.0002, lift: 0.16 }), () => [0, -0.45, -1], [[0, hd[1] - 0.05, 0.07], [0.035, hd[1] + 0.03, 0.18]], 0.0035, 4), plumed = [...skull, fuzz.all];
+  g.skin('skull', 'head', mirror(thin(meshHalf(blend(plumed), [0, hd[1] - 0.06, 0.07], [0.035, hd[1] + 0.032, 0.18], 0.0019), 460, () => 5, () => 0.012)), plumed, soft, (p) => tint(rgb(c.hackle), 0.9 + 0.2 * speck(nearest(fuzz.at, p))), f, 0.5, lean, firm);
   const bk = rgb(c.beak), beak = (top: boolean): Face[] => { const z0 = hd[2] + 0.02, k = top ? 1 : -1; return loft([0, 0.35, 0.7, 1].map((t) => Array.from({ length: 6 }, (_, i) => { const a = (i / 5) * Math.PI, w = (top ? 0.0088 : 0.0074) * (1 - t) ** 0.8 + 0.0008, h = (top ? 0.0092 : 0.0052) * (1 - t) ** 0.75 + 0.0008, len0 = top ? 0.031 : 0.023; return [Math.cos(a) * w, hd[1] - 0.0055 + k * (0.0004 + Math.sin(a) * h) - (top ? 0.0065 * t ** 2.2 : 0.002 * t), z0 + len0 * t] as V3; })), (i) => tint(bk, top ? 1.06 - 0.08 * i : 0.85)); };
   g.add('beak', 'beak', beak(true), W.head, sf); g.add('lower beak', 'beak', beak(false), W.beak, sf);
   const red = rgb(c.comb), K = c.cock ? 1.55 : 0.85, comb: V3[] = [];
@@ -456,7 +474,7 @@ export function buildChicken(c: FowlCoat): Made {
     const L = c.cock ? 0.034 : 0.017, wr: V3 = [m * 0.0092, hd[1] - 0.0095, hd[2] + 0.021];
     g.add('wattle', 'red', leaf({ at: (t) => plus(wr, [m * 0.003 * t, -L * t, (c.cock ? 0.011 : 0.006) * t]), face: () => norm([m * 0.7, 0, 0.7]), wide: (t) => (c.cock ? 0.0102 : 0.0068) * Math.sin(Math.PI * Math.min(1, 0.2 + 0.72 * t)) ** 0.7, thick: 0.005, rows: 4, cols: 2, col: () => red }), W.head, sf);
     const lb = touch(sf, [m * 0.08, hd[1] - 0.0075, hd[2] - 0.006], [-m, 0, 0]);
-    g.add('ear lobe', 'red', leaf({ at: (t) => plus(lb, [m * (0.0002 + 0.001 * t), 0.0045 - 0.0145 * t, 0]), face: () => [m, 0, 0], wide: (t) => 0.0052 * Math.sin(Math.PI * (0.2 + 0.7 * t)), thick: 0.0042, rows: 3, cols: 2, col: () => rgb(c.lobe) }), W.head, sf);
+    g.add('ear lobe', 'red', leaf({ at: (t) => plus(lb, [m * (0.0002 + 0.001 * t), 0.0045 - 0.0145 * t, 0]), face: () => [m, 0, 0], wide: (t) => 0.0052 * Math.sin(Math.PI * (0.2 + 0.7 * t)), thick: 0.0042, rows: 3, cols: 2, col: () => rgb(c.lobe) }), held, sf);
   }
   eye(g, sf, [0, hd[1] + 0.0045, hd[2] + 0.0135], 0.0039, W.head, { lid: tint2(c.comb, 0.86), ball: c.eye, pupil: '#120e0b', tall: 0.95, hood: 0.12 });
   // Legs: scaled shanks (rings a shade apart), a knuckled hock, three toes ahead and one behind, a spur on the cock.
@@ -464,7 +482,7 @@ export function buildChicken(c: FowlCoat): Made {
   for (const m of [1, -1]) {
     const hock: V3 = [m * J.shank_l![0], J.shank_l![1] + up * 0.5, J.shank_l![2]], ft: V3 = [m * J.foot_l![0], 0.0165, J.foot_l![2]], sb = m > 0 ? W.shank_l : W.shank_r, fb = m > 0 ? W.foot_l : W.foot_r, k = c.cock ? 1.18 : 1, n = 11;
     const pts = [plus(hock, [0, 0.016, 0.004]), plus(hock, [0, 0.006, 0.001]), ...Array.from({ length: n }, (_, i) => mix3(hock, ft, (i + 0.4) / n)), plus(ft, [0, -0.003, 0.001])];
-    g.add('shank', 'leg', tube(pts, pts.map((_, i) => k * (i < 2 ? [0.0068, 0.0088][i]! : i === 2 ? 0.0074 : (i % 2 ? 0.0056 : 0.0063))), 7, (i) => tint(lg, i % 2 ? 0.9 : 1.05), [0, 0, 1]), sb, f);
+    g.add('shank', 'leg', tube(pts, pts.map((_, i) => k * (i < 2 ? [0.0068, 0.0088][i]! : i === 2 ? 0.0074 : (i % 2 ? 0.0056 : 0.0063))), 7, (i) => tint(lg, i % 2 ? 0.9 : 1.05), [0, 0, 1]), (p) => mixed(new Map([[sb, 1]]), new Map([[m > 0 ? W.thigh_l : W.thigh_r, 1]]), part(hock[1] - 0.003, hock[1] + 0.007, p[1])), f);
     for (const [ang, L, back] of [[0, 0.047, 0], [0.62 * m, 0.039, 0], [-0.62 * m, 0.038, 0], [Math.PI - 0.25 * m, 0.022, 1]] as const) {
       const d: V3 = [Math.sin(ang), 0, Math.cos(ang)], q = [-0.002, 0.18, 0.4, 0.6, 0.8, 1].map((t, i) => plus(plus(ft, d, L * k * t), [0, [-0.004, -0.0065, -0.0092, -0.0092, -0.0108, -0.0118][i]! + (back ? 0.0006 : 0), 0])), r = [0.0055, 0.0053, 0.0047, 0.0052, 0.0042, 0.0038].map((x) => x * k);
       g.add('toe', 'leg', tube(q.map((p, i) => [p[0], Math.max(p[1], r[i]! * 0.86), p[2]] as V3), r, 6, (i) => tint(lg, i % 2 ? 0.92 : 1.05), [0, 1, 0], 0.86), fb, (p) => Math.min(9, len(sub(p, ft)) - 0.0075));
@@ -476,7 +494,7 @@ export function buildChicken(c: FowlCoat): Made {
   const low = g.drop = Math.min(...g.tris.flatMap((t) => t.v.map((v) => v.p[1])));
   for (const t of g.tris) for (const v of t.v) if (!(v as { set?: boolean }).set) (v.p = [v.p[0], v.p[1] - low, v.p[2]]), ((v as { set?: boolean }).set = true);
   const bare: Mark = { colour: tint2(c.comb, 0.88), on: ['head'], fine: 0.004, at: (p) => 0.0118 - Math.hypot((p[2] - hd[2] - 0.0125) * 0.8, (p[1] + low - hd[1] - 0.001) * 1.02) + 0.001 * Math.sin(p[2] * 900) };
-  return { baked: g.finish(FOWL_BONES, [bare], ['plume'], { plume: 0.02 }), figure: g, bones: FOWL_BONES };
+  return { baked: g.finish(FOWL_BONES, [bare], ['plume'], { plume: 0.02 }), figure: g, bones: FOWL_BONES, joints: Object.fromEntries(Object.entries(J).map(([k, v]) => [k, [v[0], v[1] - low + (k === 'shank_l' ? up * 0.5 : 0), v[2]] as V3])) };
 }
 const tint2 = (h: string, k: number): string => '#' + rgb(h).map((x) => Math.round(Math.min(255, x * k)).toString(16).padStart(2, '0')).join('');
 export const CHICKENS: Record<string, FowlCoat> = {
