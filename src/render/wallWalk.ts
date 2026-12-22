@@ -4,15 +4,17 @@
 // man up there is drawn, how high his feet are, and how far to the side the player's general may step.
 // Also the stair towers' floors and doorsteps. Render-only and pure (no THREE, no DOM).
 
-import { TILE, WALK } from '../sim/config.ts';
+import { GRID, TILE, WALK } from '../sim/config.ts';
 import { FLOOR, OUT, outOf, SLOTS, floorsAt } from '../sim/stairTower.ts';
 import { planSlot, toPlan, type StairPlan } from '../sim/stairs.ts';
-import type { Building, Unit } from '../sim/types.ts';
+import { findBuilding } from '../sim/grid.ts';
+import type { Building, SimState, Unit } from '../sim/types.ts';
 
 /** What stands at a line's end: a pier, a gate, a small tower, a stair tower; 'loop' for a ring. */
 export type LineEnd = 'pier' | 'gate' | 'tower' | 'stair' | 'loop';
 /** A stretch of stone wall: points [x, y, z] along its middle, its foot's height, its town side to the right hand of its way (as the spans' +z). */
-export interface WalkLine { pts: [number, number, number][]; ends: [LineEnd, LineEnd] }
+/** `log`: a palisade, with no walk on it: only something to keep off. */
+export interface WalkLine { pts: [number, number, number][]; ends: [LineEnd, LineEnd]; log?: boolean }
 export interface DrawnStair { b: Building; plan: StairPlan; base: number }
 
 /** How far (metres) a man's middle may be from the walk's: toward the parapet, and toward the town. Clear of every look's parapet, kerb and rail. */
@@ -21,7 +23,7 @@ export const SIDE_IN = 0.15;
 /** Round the middle of a pier. */
 const ON_PIER = 0.3;
 
-interface Seg { ax: number; ay: number; az: number; ux: number; uz: number; len: number; rise: number; a: LineEnd | null; b: LineEnd | null }
+interface Seg { ax: number; ay: number; az: number; ux: number; uz: number; len: number; rise: number; a: LineEnd | null; b: LineEnd | null; log: boolean }
 let cells = new Map<number, Seg[]>();
 let stairs = new Map<number, DrawnStair>();
 const CELL = 4;
@@ -38,7 +40,7 @@ export function setWalks(lines: readonly WalkLine[], towers: readonly DrawnStair
       const [bx, by, bz] = l.pts[k + 1]!;
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-6) continue;
-      const s: Seg = { ax, ay, az, ux: (bx - ax) / len, uz: (bz - az) / len, len, rise: (by - ay) / len, a: k === 0 && l.ends[0] !== 'loop' ? l.ends[0] : null, b: k + 2 === l.pts.length && l.ends[1] !== 'loop' ? l.ends[1] : null };
+      const s: Seg = { ax, ay, az, ux: (bx - ax) / len, uz: (bz - az) / len, len, rise: (by - ay) / len, a: k === 0 && l.ends[0] !== 'loop' ? l.ends[0] : null, b: k + 2 === l.pts.length && l.ends[1] !== 'loop' ? l.ends[1] : null, log: !!l.log };
       const at = (v: number): number => Math.floor(v / CELL);
       for (let j = at(Math.min(az, bz) - REACH); j <= at(Math.max(az, bz) + REACH); j++) {
         for (let i = at(Math.min(ax, bx) - REACH); i <= at(Math.max(ax, bx) + REACH); i++) (cells.get(key(i, j)) ?? cells.set(key(i, j), []).get(key(i, j))!).push(s);
@@ -63,6 +65,7 @@ export function onWalk(x: number, z: number): OnWalk | null {
   let bt = 0;
   let bd = REACH * REACH;
   for (const s of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    if (s.log) continue;
     const t = Math.max(0, Math.min(s.len, (x - s.ax) * s.ux + (z - s.az) * s.uz));
     const d = (s.ax + s.ux * t - x) ** 2 + (s.az + s.uz * t - z) ** 2;
     if (d < bd - 1e-9) (bd = d), (bt = t), (best = s);
@@ -92,6 +95,55 @@ export function onWalk(x: number, z: number): OnWalk | null {
     }
   }
   return { x: qx + nx, z: qz + nz, y: s.ay + s.rise * bt, off: Math.hypot(ex - nx, ez - nz) };
+}
+
+/** Half a wall's thickness at its foot: stone, logs. */
+const HALF = { stone: 0.87, log: 0.4 };
+
+/**
+ * Someone on the ground at (x, z), `r` round, kept out of the walls as they're drawn; the place comes
+ * back in `out`. (ux, uz) is where the sim has him: the side of the wall's own tiles he's on is his side.
+ */
+export function offWalls(s: SimState, x: number, z: number, r: number, ux: number, uz: number, out: [number, number]): void {
+  out[0] = x;
+  out[1] = z;
+  for (const g of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    const t = Math.max(0, Math.min(g.len, (out[0] - g.ax) * g.ux + (out[1] - g.az) * g.uz));
+    // Past the line's end there's a gate, a pier or a tower: those have their own tiles.
+    if ((t <= 0 && g.a) || (t >= g.len && g.b)) continue;
+    const [ex, ez] = [out[0] - g.ax - g.ux * t, out[1] - g.az - g.uz * t];
+    const need = (g.log ? HALF.log : HALF.stone) + r;
+    const side = -ex * g.uz + ez * g.ux;
+    // (Up to 1.7 m through it, on a curve.)
+    if (ex * ex + ez * ez >= (need + 1.7) ** 2) continue;
+    const mine = sideOf(s, g, ux, uz);
+    if (!mine || side * mine >= need || (side * mine > 0 && ex * ex + ez * ez >= need * need)) continue;
+    out[0] += -g.uz * (need * mine - side);
+    out[1] += g.ux * (need * mine - side);
+  }
+}
+
+/** Points every 10 cm along the middle of every wall as drawn, for the tests. */
+export function drawnMiddle(): [number, number][] {
+  const out: [number, number][] = [];
+  for (const g of new Set([...cells.values()].flat())) for (let t = 0; t <= g.len; t += 0.1) out.push([g.ax + g.ux * t, g.az + g.uz * t]);
+  return out;
+}
+
+/** Which side of a wall's line (1 its town side) someone in the sim is on: by the wall tile nearest to him. */
+function sideOf(s: SimState, g: Seg, ux: number, uz: number): number {
+  const [i, j] = [Math.floor(ux / TILE), Math.floor(uz / TILE)];
+  let best = Infinity;
+  let mine = 0;
+  for (let y = j - 2; y <= j + 2; y++) {
+    for (let x = i - 2; x <= i + 2; x++) {
+      if (x < 0 || y < 0 || x >= GRID || y >= GRID || findBuilding(s, s.grid[y * GRID + x]!)?.kind !== 'wall') continue;
+      const [dx, dz] = [ux - (x + 0.5) * TILE, uz - (y + 0.5) * TILE];
+      const d = dx * dx + dz * dz;
+      if (d < best - 1e-9) (best = d), (mine = Math.sign(-dx * g.uz + dz * g.ux));
+    }
+  }
+  return mine;
 }
 
 /** How far out of the tower's face a spot (in its plan) is, in metres; 0 or less inside. */

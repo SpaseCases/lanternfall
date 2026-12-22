@@ -16,10 +16,10 @@ import { planAt, planSlot, SLOT_TILE, toWorld } from '../src/sim/stairs.ts';
 import { onWall } from '../src/sim/walks.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
 import { CLANS, DEFAULT_CLAN, wearClan } from '../src/render/city/clanWalls.ts';
-import { steerGeneral } from '../src/render/motion.ts';
+import { createMotion, steerGeneral } from '../src/render/motion.ts';
 import { createTownView } from '../src/render/townView.ts';
 import { feetAt } from '../src/render/unitView.ts';
-import { drawnAt, EYE_NEAR, EYE_NEAR_INSIDE, onWalk, SIDE_IN, SIDE_OUT } from '../src/render/wallWalk.ts';
+import { drawnAt, drawnMiddle, EYE_NEAR, EYE_NEAR_INSIDE, onWalk, SIDE_IN, SIDE_OUT } from '../src/render/wallWalk.ts';
 import { menOf, squadOut } from '../tools/squad-check.ts';
 
 const mid = (t: number): number => (t + 0.5) * TILE;
@@ -151,6 +151,60 @@ test('men sent up onto a curved wall are drawn on its walk, all the way there an
   assert.ok(SIDE_IN + SIDE_OUT > 0.2 && b.hp > 0);
 });
 
+test('on the ground beside a curved wall, inside and outside, the general and the squads keep out of the stone as drawn', () => {
+  for (const grade of [1, 0] as const) {
+    const { s, tiles } = town(...(CASES[0]!.slice(1) as [[number, number][], (t: [number, number][]) => [number, number]]));
+    if (!grade) {
+      for (const [x, y] of tiles) buildingAt(s, x, y)!.grade = 0;
+      s.gridRev++;
+      createTownView(new THREE.Scene()).update(s, 1);
+    }
+    const k = keepOf(s)!;
+    const [cx, cz] = [(k.x + 1.5) * TILE, (k.y + 1.5) * TILE];
+    step(s, [{ t: 'general', on: true }]);
+    const g = s.units.find((u) => u.kind === 'general')!;
+    const lines = drawnMiddle();
+    const toWall = (x: number, z: number): number => lines.reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - z)), Infinity);
+    let least = Infinity;
+    for (const side of [-1, 1]) {
+      // Along the curve up to the tower, leaning on the wall all the way.
+      let a = 200;
+      const r = (14 + side * 2.2) * TILE;
+      [g.x, g.z] = [cx + r * Math.cos((a * Math.PI) / 180), cz + r * Math.sin((a * Math.PI) / 180)];
+      for (let t = 0; t < 1500 && a < 252; t++) {
+        a = ((Math.atan2(g.z - cz, g.x - cx) * 180) / Math.PI + 360) % 360;
+        const [c, d] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+        const lean = t % 20 < 10 ? 0.5 : 0; // easing off now and then, or a step in the tiles holds him
+        step(s, [{ t: 'gen', input: steerGeneral(none, s, g, press(-d * 0.8 - side * c * lean, c * 0.8 - side * d * lean)) }]);
+        if (t > 40) least = Math.min(least, toWall(g.x, g.z));
+      }
+      assert.ok(a >= 250, `grade ${grade}, side ${side}: he got along it, only to ${a.toFixed(0)} degrees`);
+    }
+    assert.ok(least > (grade ? 1.2 : 0.75), `grade ${grade}: the general ${least.toFixed(2)} m from the drawn wall's middle`);
+    // Swordsmen posted at its foot, as the game draws them.
+    const motion = createMotion();
+    motion.obstacles.setBuildings(s);
+    const q = squadOut(s, 'sword', 12, mid(k.x), mid(k.y - 3));
+    const [tx, ty] = tiles[Math.floor(tiles.length / 2) - 5]!;
+    step(s, [{ t: 'order', squad: q.id, order: 'walls', x: mid(tx), z: mid(ty) }]);
+    let foot = 0;
+    for (let i = 0; i < 45 * TICK_HZ; i++) {
+      motion.tick(s);
+      step(s);
+      motion.place(s, (u) => [u.x, u.z], 1 / TICK_HZ);
+      if (i < 40 * TICK_HZ) continue;
+      for (const u of menOf(s, q) as Unit[]) {
+        const o = motion.body(u.id)!;
+        if (o.hi) continue;
+        foot++;
+        const d = toWall(o.x, o.z);
+        assert.ok(d > (grade ? 1.1 : 0.65), `grade ${grade}: a man at the foot ${d.toFixed(2)} m from the drawn wall's middle`);
+      }
+    }
+    assert.ok(foot > 0, `grade ${grade}: men at its foot`);
+  }
+});
+
 /** Every triangle drawn within `r` metres of (x, z), with its box. */
 function drawnNear(s: SimState, x: number, z: number, r: number): { t: THREE.Triangle; box: THREE.Box3 }[] {
   const scene = new THREE.Scene();
@@ -190,7 +244,7 @@ for (const clan of ['frontier', 'bastion', 'merchant'] as const) {
       const q = new THREE.Vector3();
       const eye = new THREE.Vector3();
       const push = (mx: number, mz: number): void => step(s, [{ t: 'gen', input: steerGeneral(none, s, g, press(mx, mz)) }]);
-      /** A near plane's corner on a wide screen (21:9) at 72° is 2.1 times as far off as its middle. */
+      /** A near plane's corner on a wide screen (21:9) at 72Â° is 2.1 times as far off as its middle. */
       const ray = new THREE.Ray();
       const hit = new THREE.Vector3();
       let last = eye.clone();

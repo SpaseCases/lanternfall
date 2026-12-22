@@ -12,7 +12,7 @@ import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
 import { atStairDoor } from '../sim/stairs.ts';
 import { isFoot, isHigh, onWall, strandedDrop, walksOf } from '../sim/walks.ts';
-import { drawnAt, onWalk } from './wallWalk.ts';
+import { drawnAt, offWalls, onWalk } from './wallWalk.ts';
 import { CLIP } from './crowd.ts';
 import type { Rolling } from './haulModels.ts';
 
@@ -317,6 +317,13 @@ export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimStat
   const R = RADIUS.general;
   const to: [number, number] = [0, 0];
   keepOff(o, u.x, u.z, input.mx, input.mz, step, R, to);
+  // 7m: and off the walls as they're drawn, where a curve leaves its tiles.
+  const off: [number, number] = [0, 0];
+  offWalls(s, u.x + to[0] * step, u.z + to[1] * step, R, u.x, u.z, off);
+  to[0] = (off[0] - u.x) / step;
+  to[1] = (off[1] - u.z) / step;
+  const most = Math.hypot(to[0], to[1]);
+  if (most > 1) (to[0] /= most), (to[1] /= most);
   const door = atStairDoor(walksOf(s).towers, u.x, u.z);
   /** A building on tile (i, j) he can't walk into from the tile (fi, fj) before it. */
   const solid = (i: number, j: number, fi: number, fj: number): boolean => {
@@ -550,6 +557,7 @@ export function createMotion(): Motion {
         const gatesOpen = u.kind !== 'raider';
         const folkly = u.kind === 'villager';
         obstacles.resolve(cx, cz, r, gatesOpen, out, folkly);
+        if (!player) offWalls(state, out[0], out[1], r, bx, bz, out);
         let tx = out[0] - b.sx;
         let tz = out[1] - b.sz;
         const len = Math.hypot(tx, tz);
@@ -566,6 +574,7 @@ export function createMotion(): Motion {
         }
         // A last hard push out of anything static, so a body never sinks into a trunk or a wall.
         obstacles.resolve(b.sx + b.ox, b.sz + b.oz, r, gatesOpen, out, folkly);
+        if (!player) offWalls(state, out[0], out[1], r, bx, bz, out);
         if (!player && dt > 0) goRound(b, u, r, gatesOpen, dt);
         b.ox = out[0] - b.sx;
         b.oz = out[1] - b.sz;

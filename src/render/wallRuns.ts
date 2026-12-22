@@ -218,7 +218,7 @@ const DIAG: [number, number][] = [
 /**
  * Every piece that draws these wall, gate and tower tiles' walls (gates and towers draw themselves;
  * only the walls up to them come from here). `town`: where the keep stands (metres), so every span
- * turns its inside (+z) to it. `lines` takes the stone walls' walks (wallWalk.ts).
+ * turns its inside (+z) to it. `lines` takes the walls' middle lines (wallWalk.ts).
  */
 export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ, lines: WalkLine[] = []): WallPiece[] {
   const key = (x: number, y: number): number => y * 100003 + x;
@@ -463,7 +463,7 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
       if (whole) ys[n] = ys[0] = Math.max(ys[0]!, ys[n]!);
       else (ys[0] = e0.y), (ys[n] = e1.y);
       const ry = joints.slice(1).map((q, k) => turnOf(q[0] - joints[k]![0], q[1] - joints[k]![1]));
-      if (st.grade === 1) {
+      {
         const pts = joints.map(([x, z], k): [number, number, number] => [x, ys[k]!, z]);
         const kind = (inside: boolean, i: number): LineEnd => (inside || closed || tiles[i]!.kind === 'wall' ? 'pier' : (tiles[i]!.kind as 'gate' | 'tower' | 'stair'));
         const ends: [LineEnd, LineEnd] = whole ? ['loop', 'loop'] : [kind(st.ends[0], a), kind(st.ends[1], b)];
@@ -475,7 +475,7 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
         };
         short(ends[0], 0, 1);
         short(ends[1], pts.length - 1, pts.length - 2);
-        lines.push({ pts: [...reach(ends[0], st.s0, ys[0]!), ...pts, ...reach(ends[1], st.s1, ys[n]!)], ends });
+        lines.push({ pts: [...reach(ends[0], st.s0, ys[0]!), ...pts, ...reach(ends[1], st.s1, ys[n]!)], ends, log: st.grade !== 1 });
       }
       /** The cut that lies flat against a stair tower's face. */
       const faced = (i: number, turn: number): number => {
