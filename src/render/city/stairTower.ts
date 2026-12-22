@@ -4,6 +4,7 @@
 // single panel for a broken one. Panels are built for the +z side: `A` its left half (x < 0), `B` its right.
 
 import { DOOR_H, DOOR_W, EDGE, FLOOR, FOOT, HATCH, IN, LAND, OUT, quarter, RAIL, RAIL_H, RISE, ROOF, TOP, TREAD, TREAD_N } from '../../sim/stairTower.ts';
+import { STEP_DROP, STEP_OUT, STEPS } from '../wallWalk.ts';
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, box, C, cyl, shade } from './kit.ts';
@@ -100,12 +101,12 @@ function floors(k: StairLook): Part[] {
 function core(k: StairLook): Model {
   const p: Part[] = [...floors(k), ...stairs(k), ...rails(k)];
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    p.push(box(sx * MID, -SKIRT, sz * MID, WALL, ROOF + SKIRT, WALL, k.body));
     let y = -SKIRT;
     for (const [top, out, c] of k.plinth) {
       p.push(box(sx * (MID + out / 2), y, sz * (MID + out / 2), WALL + out, top - y, WALL + out, c));
       y = top;
     }
+    p.push(box(sx * MID, y, sz * MID, WALL, ROOF - y, WALL, k.body));
   }
   p.push(...k.corners(k.plinth[k.plinth.length - 1]![0] + 0.02, ROOF - 0.75));
   for (let s = 0; s < 4; s++) p.push(...at(k.parapet(s), 0, 0, (s * Math.PI) / 2));
@@ -128,9 +129,15 @@ function panel(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number): Part
       if (h1 - h0 > 1e-6) p.push(box((x0 + x1) / 2, h0, (IN + OUT + out) / 2, x1 - x0, h1 - h0, WALL + out, c));
     };
     if (y1 <= lo || y0 >= hi) return put(0, IN, y0, y1);
-    put(0, IN, y0, Math.max(y0, lo));
-    put(0, a, Math.max(y0, lo), Math.min(y1, hi));
-    put(b, IN, Math.max(y0, lo), Math.min(y1, hi));
+    // A doorway's sill lies a hair under the walk that runs in over it.
+    put(0, IN, y0, Math.max(y0, kind === 'walk' ? lo - 0.004 : lo));
+    // The foot's steps stop at the opening's dressed stones.
+    const proud = out;
+    for (const [x0, x1, o] of proud ? ([[0, a - 0.13, proud], [a - 0.13, a, 0], [b, IN, 0]] as const) : ([[0, a, 0], [b, IN, 0]] as const)) {
+      out = o;
+      put(x0, x1, Math.max(y0, lo), Math.min(y1, hi));
+    }
+    out = proud;
     put(0, IN, Math.min(y1, hi), y1);
   };
   let y = -SKIRT;
@@ -143,17 +150,17 @@ function panel(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number): Part
   // Inside: the same stone, laid barer, with the slits' light.
   const within: Hole[] = kind === 'side' ? [] : [[a - 0.12, b + 0.12, lo - 0.1, hi + 0.1]];
   for (const s of slits) within.push([0.8, 1.2, s - 0.1, s + 0.9]);
-  p.push(...at(k.face(seed + 7, -IN + 0.05, -0.02, 0.05, ROOF - 0.25, -IN, within.map(([x0, x1, h0, h1]): Hole => [-x1, -x0, h0, h1])).filter((_, i) => i % 3 === 0), 0, 0, Math.PI));
+  p.push(...at(k.face(seed + 7, -IN + 0.05, -0.02, 0.06, ROOF - 0.25, -IN, within.map(([x0, x1, h0, h1]): Hole => [-x1, -x0, h0, h1])).filter((_, i) => i % 3 === 0), 0, 0, Math.PI));
   for (const s of slits) p.push(box(1, s, IN - 0.012, 0.12, 0.8, 0.03, 0xb9c4c8), box(1, s - 0.09, IN - 0.03, 0.4, 0.07, 0.1, k.trim));
   if (kind === 'side') return p;
   // Dressed stones round the opening, a deep lintel over it.
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) p.push(box(1 + s * (DOOR_W / 2 + (s > 0 ? 0.055 : 0.07)), lo + 0.02 + (i * DOOR_H) / 4, OUT + 0.02, s > 0 ? 0.11 : 0.14, DOOR_H / 4 - 0.03, 0.09, shade(k.trim, i % 2 ? 0.93 : 1.03)));
-  p.push(box(1, hi, OUT + 0.03, DOOR_W + 0.32, 0.24, 0.12, k.trim));
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) p.push(box(1 + s * (DOOR_W / 2 + (s > 0 ? 0.043 : 0.058)), lo + 0.02 + (i * DOOR_H) / 4, OUT + 0.02, s > 0 ? 0.11 : 0.14, DOOR_H / 4 - 0.03, 0.09, shade(k.trim, i % 2 ? 0.93 : 1.03)));
+  p.push(box(1, hi - 0.012, OUT + 0.03, DOOR_W + 0.32, 0.24, 0.12, k.trim));
   if (kind === 'walk') return p;
   // The door stands open against the wall beside it; steps down where the ground falls away.
-  p.push(box(IN - 0.055, 0.03, IN - 0.5, 0.06, DOOR_H - 0.08, 0.92, C.DOOR), ...[0.35, 1.5].map((h) => box(IN - 0.095, h, IN - 0.5, 0.025, 0.07, 0.9, C.IRON)));
+  p.push(box(IN - 0.035, 0.03, IN - 0.45, 0.06, DOOR_H - 0.08, 0.92, C.DOOR), ...[0.35, 1.5].map((h) => box(IN - 0.075, h, IN - 0.45, 0.025, 0.07, 0.9, C.IRON)));
   p.push({ ...box(1, -SKIRT, (IN + OUT) / 2 + 0.02, DOOR_W, SKIRT + 0.005, WALL + 0.04, shade(k.step, 0.96)), door: true });
-  for (let i = 0; i < 3; i++) p.push(box(1, -1, OUT + 0.02 + 0.2 * (i + 1), 1.3, 0.985 - i * RISE, 0.4 * (i + 1), shade(k.step, 1 - i * 0.05)));
+  for (let i = 0; i < STEPS; i++) p.push(box(1, -1.4, OUT + 0.02 + (STEP_OUT / 2) * (i + 1), 1.3, 1.385 - i * STEP_DROP, STEP_OUT * (i + 1), shade(k.step, 1 - i * 0.03)));
   return p;
 }
 

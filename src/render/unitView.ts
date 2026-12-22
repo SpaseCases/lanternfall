@@ -7,10 +7,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundAt } from './city/terrain.ts';
-import { drawnWalls, footingSpan } from './townView.ts';
-import { deckTile, heightOf } from '../sim/walks.ts';
+import { footingSpan } from './townView.ts';
+import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
+import { climbTicks, deckOf, deckTile, edgeOf, heightOf, isHigh, onWall } from '../sim/walks.ts';
+import { buildingAt } from '../sim/grid.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
-import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE } from '../sim/config.ts';
+import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
@@ -622,13 +624,21 @@ function nearestBuilding(state: SimState, x: number, z: number, byId: Map<number
 /** 7j: where a unit's feet are: the land, or a wall walk's or a tower's floor over its footing (eased on a ladder). */
 export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
   const g = groundAt(x, z);
+  if (u.climbTo < 0) {
+    // 7m: in a stair tower and on a wall, by what's drawn there.
+    const f = u.tw >= 0 || (u.up && onWall(state, u)) ? floorAt(u, x, z, g) : null;
+    if (f !== null) return f;
+    if (!u.up) return Math.max(g, doorstepAt(x, z));
+  }
   const h = heightOf(state, u);
   if (h <= 0) return g;
-  const t = u.climbTo >= 0 && !u.up ? u.climbTo : deckTile(state, u.x, u.z);
-  if (t < 0) return g + h;
-  // 7m: a wall's walk follows the ground as a slope.
-  const w = drawnWalls.get(t);
-  const base = w ? w.y + w.climb * ((x - w.x) * Math.cos(w.ry) - (z - w.z) * Math.sin(w.ry)) : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
-  if (w) return Math.max(g, base + h);
-  return Math.max(g, base) + h;
+  const floor = (t: number): number => (t < 0 ? g : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0]);
+  const here = u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : -1;
+  if (u.climbTo < 0) return Math.max(g, floor(here)) + h;
+  // On a ladder, or down a wall's face: from the floor he left to the one he's bound for.
+  const from = (u.tw >= 0 || (u.up && onWall(state, u)) ? floorAt(u, x, z, g) : null) ?? (u.up ? floor(here) + deckOf(state, here) : g);
+  const [cx, cz] = [((u.climbTo % GRID) + 0.5) * TILE, (Math.floor(u.climbTo / GRID) + 0.5) * TILE];
+  const to = !isHigh(state, u.climbTo) ? groundAt(cx, cz) : buildingAt(state, u.climbTo % GRID, Math.floor(u.climbTo / GRID))?.kind === 'wall' ? (onWalk(cx, cz)?.y ?? floor(u.climbTo)) + WALK.deck.wall : floor(u.climbTo) + deckOf(state, u.climbTo);
+  const left = Math.max(0, Math.min(1, u.climb / climbTicks(state, u)));
+  return from * left + to * (1 - left);
 }

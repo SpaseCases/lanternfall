@@ -11,15 +11,27 @@
 // all draw from it.
 
 import { towerKindAt } from '../sim/towerKind.ts';
+import { outOf, SLOTS } from '../sim/stairTower.ts';
 import { TILE } from '../sim/config.ts';
 import type { ModelName } from './city/buildings.ts';
+import type { LineEnd, WalkLine } from './wallWalk.ts';
 
 export interface RunTile {
   x: number;
   y: number;
-  kind: 'wall' | 'gate' | 'tower';
+  /** 'stair': the place on a stair tower's face where one wall meets it (`stairEnd`), not a tile. */
+  kind: 'wall' | 'gate' | 'tower' | 'stair';
   /** Walls: 0 palisade, 1 stone. */
   grade: number;
+  /** For 'stair': the wall's tile, the way out of the face, and the tower's first tile. */
+  stair?: { to: [number, number]; out: [number, number]; tower: [number, number] };
+}
+
+/** 7m: where a wall joined at world slot `slot` of the stair tower at (x, y) meets its face, for the wall on tile `to`. */
+export function stairEnd(x: number, y: number, slot: number, to: [number, number]): RunTile {
+  const [sx, sz] = SLOTS[slot]!;
+  const [ox, oz] = outOf(slot);
+  return { x: x + 0.5 + (sx - ox * 0.01) / TILE, y: y + 0.5 + (sz - oz * 0.01) / TILE, kind: 'stair', grade: 1, stair: { to, out: [ox, oz], tower: [x, y] } };
 }
 
 /** One model to place: at (x, z) metres, turned `ry` (radians), stretched `sx` along its own x; `tile` is the index of the input tile it belongs to. */
@@ -206,25 +218,36 @@ const DIAG: [number, number][] = [
 /**
  * Every piece that draws these wall, gate and tower tiles' walls (gates and towers draw themselves;
  * only the walls up to them come from here). `town`: where the keep stands (metres), so every span
- * turns its inside (+z) to it.
+ * turns its inside (+z) to it. `lines` takes the stone walls' walks (wallWalk.ts).
  */
-export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ): WallPiece[] {
+export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ, lines: WalkLine[] = []): WallPiece[] {
   const key = (x: number, y: number): number => y * 100003 + x;
   const index = new Map<number, number>();
-  tiles.forEach((t, i) => index.set(key(t.x, t.y), i));
+  /** The stair towers' own tiles: no wall reaches over them. */
+  const towers = new Set<number>();
+  tiles.forEach((t, i) => {
+    if (!t.stair) return void index.set(key(t.x, t.y), i);
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) towers.add(key(t.stair.tower[0] + dx, t.stair.tower[1] + dy));
+  });
+  const free = (x: number, y: number): boolean => at(x, y) < 0 && !towers.has(key(x, y));
   const at = (x: number, y: number): number => index.get(key(x, y)) ?? -1;
 
   // Links, as wallLinks: straight neighbours, and diagonals with both tiles between them free.
   // A gate or tower links only to walls (two gates side by side are no wall between them).
   const links: number[][] = tiles.map(() => []);
   tiles.forEach((t, i) => {
+    if (t.stair) {
+      const j = at(...t.stair.to);
+      if (j >= 0 && tiles[j]!.kind === 'wall') links[i]!.push(j), links[j]!.push(i);
+      return;
+    }
     const add = (j: number): void => {
       if (j < 0 || j === i) return;
       if (t.kind !== 'wall' && tiles[j]!.kind !== 'wall') return;
       links[i]!.push(j);
     };
     for (const [dx, dy] of STRAIGHT) add(at(t.x + dx, t.y + dy));
-    for (const [dx, dy] of DIAG) if (at(t.x + dx, t.y) < 0 && at(t.x, t.y + dy) < 0) add(at(t.x + dx, t.y + dy));
+    for (const [dx, dy] of DIAG) if (free(t.x + dx, t.y) && free(t.x, t.y + dy)) add(at(t.x + dx, t.y + dy));
   });
   const fixed = (i: number): boolean => tiles[i]!.kind !== 'wall' || links[i]!.length !== 2;
 
@@ -291,6 +314,8 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
   const turnOf = (ux: number, uz: number): number => Math.atan2(-uz, ux);
   /** Per hard point: the way its first line leaves it (a pier stands square to that). */
   const meet = new Map<number, [number, number]>();
+  /** Per hard point: the ways stone walls leave it, which its pier is open to. */
+  const ways = new Map<number, XZ[]>();
   const paths: { path: Path; a: number; b: number; tiles: number[] }[] = [];
   for (const ch of chains) {
     const c = ch.tiles;
@@ -339,6 +364,11 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
           const p1 = path.dir(path.length);
           if (!meet.has(ta)) meet.set(ta, p0);
           if (!meet.has(tb)) meet.set(tb, [-p1[0], -p1[1]]);
+          const leaves = (i: number, d: XZ, next: number): void => {
+            if (tiles[next]!.kind !== 'wall' || tiles[next]!.grade === 1) (ways.get(i) ?? ways.set(i, []).get(i)!).push(d);
+          };
+          leaves(ta, p0, part[1]!);
+          leaves(tb, [-p1[0], -p1[1]], part[part.length - 2]!);
         }
       }
       from = j;
@@ -347,10 +377,13 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
 
   // What stands at each hard point: a gate or tower (itself) or a pier.
   const pierAt = (i: number): boolean => tiles[i]!.kind === 'wall';
-  const pier = (i: number, x: number, z: number, ry: number, grade: number): void => {
-    out.push({ model: grade === 1 ? 'wallPier' : 'palisadePier', x, z, ry, sx: 1, tile: i, y: highest(ground, x - 0.7, z - 0.7, 1.4), rise: 0, cut0: 0, cut1: 0 });
+  const pier = (i: number, x: number, z: number, ry: number, grade: number, open: XZ[] = []): void => {
+    const one: WallPiece = { model: grade === 1 ? 'wallPier' : 'palisadePier', x, z, ry, sx: 1, tile: i, y: highest(ground, x - 0.7, z - 0.7, 1.4), rise: 0, cut0: 0, cut1: 0 };
+    out.push(one);
+    // 7m: a stone pier's top is part of the walk: posts and parapet only where no wall comes in.
+    if (grade === 1) for (const d of pierDress(ry, open)) out.push({ ...one, ...d });
   };
-  for (const [i, d] of meet) if (pierAt(i)) pier(i, ...mid(i), turnOf(d[0], d[1]), tiles[i]!.grade);
+  for (const [i, d] of meet) if (pierAt(i)) pier(i, ...mid(i), turnOf(d[0], d[1]), tiles[i]!.grade, ways.get(i));
   // A lone wall with no neighbours: a pier.
   tiles.forEach((t, i) => {
     if (t.kind === 'wall' && !links[i]!.length) pier(i, ...mid(i), 0, t.grade);
@@ -360,7 +393,9 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
   const endOf = (i: number, ux: number, uz: number, grade: number): { off: number; y: number; top: boolean } => {
     const t = tiles[i]!;
     const [x, z] = mid(i);
-    if (t.kind === 'wall') return { off: grade === 1 ? 0.3 : 0.25, y: highest(ground, x - 0.7, z - 0.7, 1.4), top: true };
+    // 7m: a stone wall stops short of its pier's middle, so its parapet leaves the corner open to walk round.
+    if (t.stair) return { off: 0, y: highest(ground, t.stair.tower[0] * TILE, t.stair.tower[1] * TILE, 2 * TILE), top: true };
+    if (t.kind === 'wall') return { off: grade === 1 ? PIER_OFF : 0.25, y: highest(ground, x - 0.7, z - 0.7, 1.4), top: true };
     const y = highest(ground, t.x * TILE, t.y * TILE, TILE);
     return t.kind === 'gate' ? { off: 1 / Math.max(Math.abs(ux), Math.abs(uz)), y, top: false } : { off: 0.5, y, top: true };
   };
@@ -385,7 +420,7 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
         const stone = g === 1 ? along[k - 1]!.i : along[k]!.i;
         const [px, pz] = path.at(s1);
         const [ux, uz] = path.dir(s1);
-        pier(stone, px, pz, turnOf(ux, uz), 1);
+        pier(stone, px, pz, turnOf(ux, uz), 1, [g === 1 ? [-ux, -uz] : [ux, uz]]);
       }
       s0 = s1;
     }
@@ -393,12 +428,14 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
     const whole = closed && stretches.length === 1;
     if (closed && !whole) {
       const [px, pz] = path.at(0);
-      pier(walls[0]!, px, pz, turnOf(...path.dir(0)), 1);
+      const [ux, uz] = path.dir(0);
+      const last = stretches[stretches.length - 1]!.grade === 1;
+      pier(walls[0]!, px, pz, turnOf(ux, uz), 1, [...(stretches[0]!.grade === 1 ? [[ux, uz] as XZ] : []), ...(last ? [[-ux, -uz] as XZ] : [])]);
     }
     for (const st of stretches) {
       const inner = (s: number): { off: number; y: number; top: boolean } => {
         const [x, z] = path.at(s);
-        return { off: 0.3, y: highest(ground, x - 0.7, z - 0.7, 1.4), top: true };
+        return { off: PIER_OFF, y: highest(ground, x - 0.7, z - 0.7, 1.4), top: true };
       };
       const d0 = path.dir(st.s0);
       const d1 = path.dir(st.s1);
@@ -426,6 +463,27 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
       if (whole) ys[n] = ys[0] = Math.max(ys[0]!, ys[n]!);
       else (ys[0] = e0.y), (ys[n] = e1.y);
       const ry = joints.slice(1).map((q, k) => turnOf(q[0] - joints[k]![0], q[1] - joints[k]![1]));
+      if (st.grade === 1) {
+        const pts = joints.map(([x, z], k): [number, number, number] => [x, ys[k]!, z]);
+        const kind = (inside: boolean, i: number): LineEnd => (inside || closed || tiles[i]!.kind === 'wall' ? 'pier' : (tiles[i]!.kind as 'gate' | 'tower' | 'stair'));
+        const ends: [LineEnd, LineEnd] = whole ? ['loop', 'loop'] : [kind(st.ends[0], a), kind(st.ends[1], b)];
+        // On to a pier's or a small tower's middle; a body's width short of a gate.
+        const reach = (e: LineEnd, s: number, y: number): [number, number, number][] => (e === 'pier' || e === 'tower' ? [[path.at(s)[0], y, path.at(s)[1]]] : []);
+        const short = (e: LineEnd, i: number, j: number): void => {
+          const l = Math.hypot(pts[j]![0] - pts[i]![0], pts[j]![2] - pts[i]![2]);
+          if (e === 'gate' && l > 0.3) pts[i] = pts[i]!.map((v, k) => v + ((pts[j]![k]! - v) * 0.25) / l) as [number, number, number];
+        };
+        short(ends[0], 0, 1);
+        short(ends[1], pts.length - 1, pts.length - 2);
+        lines.push({ pts: [...reach(ends[0], st.s0, ys[0]!), ...pts, ...reach(ends[1], st.s1, ys[n]!)], ends });
+      }
+      /** The cut that lies flat against a stair tower's face. */
+      const faced = (i: number, turn: number): number => {
+        const o = tiles[i]!.stair?.out;
+        if (!o) return 0;
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        return Math.max(-1.2, Math.min(1.2, -(s * o[0] + c * o[1]) / (c * o[0] - s * o[1])));
+      };
       const half = (p: number, q: number): number => Math.tan(Math.atan2(Math.sin(q - p), Math.cos(q - p)) / 2);
       for (let k = 0; k < n; k++) {
         const [x0, z0] = joints[k]!;
@@ -443,21 +501,40 @@ export function wallPieces(tiles: RunTile[], ground: Ground = () => 0, town?: XZ
         }
         // Merlons stay off the spans beside piers and towers (they carry their own).
         const d = (k + 0.5) * step;
-        const nearTop = !whole && ((e0.top && d + e0.off < 0.95) || (e1.top && use - d + e1.off < 0.95));
+        const nearTop = !whole && ((e0.top && d + e0.off < 1.1) || (e1.top && use - d + e1.off < 1.1));
         const vary = serial++;
         const model: ModelName = st.grade === 1 ? (nearTop ? 'wallSpanPlain' : (['wallSpanA', 'wallSpanB', 'wallSpanC'] as const)[vary % 3]!) : vary % 2 ? 'palisadeSpanB' : 'palisadeSpanA';
         out.push({
           model, x, z, ry: ry[k]!, sx: Math.hypot(x1 - x0, z1 - z0), tile: best,
           y: (ys[k]! + ys[k + 1]!) / 2,
           rise: ys[k + 1]! - ys[k]!,
-          cut0: k > 0 || whole ? -half(ry[(k + n - 1) % n]!, ry[k]!) : 0,
-          cut1: k < n - 1 || whole ? half(ry[k]!, ry[(k + 1) % n]!) : 0,
+          cut0: k > 0 || whole ? -half(ry[(k + n - 1) % n]!, ry[k]!) : st.ends[0] || closed ? 0 : faced(a, ry[k]!),
+          cut1: k < n - 1 || whole ? half(ry[k]!, ry[(k + 1) % n]!) : st.ends[1] || closed ? 0 : faced(b, ry[k]!),
         });
       }
     }
   }
   return out;
 }
+
+/** 7m: how far from a stone pier's middle its walls start. */
+const PIER_OFF = 0.8;
+
+/** 7m: what stands on a stone pier's top (turned `ry`) that's open to the walls leaving it by `open`: a post at each corner and a parapet on each side with no wall. */
+export function pierDress(ry: number, open: readonly XZ[]): { model: ModelName; ry: number }[] {
+  const out: { model: ModelName; ry: number }[] = [];
+  const toward = (turn: number, most: number): boolean => open.some(([x, z]) => x * Math.sin(turn) + z * Math.cos(turn) > most);
+  for (let q = 0; q < 4; q++) {
+    const turn = ry + (q * Math.PI) / 2;
+    if (!toward(turn, 0.6)) out.push({ model: 'wallPierSide', ry: turn });
+    if (!toward(turn + Math.PI / 4, 0.92)) out.push({ model: 'wallPierPost', ry: turn });
+  }
+  return out;
+}
+
+/** 7m: a torch or a brazier on a stone wall stands on its parapet, out of the walk: metres out from the wall's middle, and up. */
+export const FIRE_OUT = { wallTorch: 0.72, brazierWall: 0.95 } as const;
+export const FIRE_UP = { wallTorch: 0.45, brazierWall: 0 } as const;
 
 /** 7m: where the drawn wall passes a wall tile: the point nearest the tile's middle, its height there, the run's turn and its climb per metre. */
 export interface WallSpot { x: number; z: number; y: number; ry: number; climb: number }

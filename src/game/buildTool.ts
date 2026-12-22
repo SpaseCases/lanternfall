@@ -15,6 +15,8 @@ import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { gateGround } from '../sim/territory.ts';
+import { planAt, planSlot } from '../sim/stairs.ts';
+import { panelFor } from '../render/city/stairTower.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan, townOf } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
@@ -310,6 +312,10 @@ export class BuildTool {
       return;
     }
     const kind = this.tool as BuildableKind;
+    if (kind === 'stairtower') {
+      this.updateStair(s);
+      return;
+    }
     // The gate tool on a timber gate: build it up into a stone gatehouse.
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
       const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
@@ -325,6 +331,31 @@ export class BuildTool {
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
     this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
+  }
+
+  /** 7m: the stair tower as it will stand: its turn, door and doorways, by the plan the sim makes when it's built. */
+  private updateStair(s: SimState): void {
+    const [x, y] = this.anchor(this.hover!);
+    const problem = buildProblem(s, 'stairtower', x, y);
+    this.problem = problem ? PROBLEM_SAY[problem] : null;
+    const plan = planAt(s, x, y);
+    const own = (k: number): number => planSlot(k, plan.turn);
+    const ry = (-plan.turn * Math.PI) / 2;
+    const y0 = footingSpan(x * TILE, y * TILE, 2 * TILE)[0] + 0.02;
+    const m = new THREE.Matrix4();
+    const put = (name: ModelName, turn: number): void => {
+      const mesh = this.lineGhost(name);
+      m.makeRotationY(turn).setPosition((x + 1) * TILE, y0, (y + 1) * TILE);
+      mesh.setMatrixAt(mesh.count, m);
+      mesh.setColorAt(mesh.count++, problem === null ? OK : BAD);
+    };
+    put('stairCore', ry);
+    for (let k = 0; k < 8; k++) {
+      const q = panelFor(k, plan.door < 0 ? -1 : own(plan.door), plan.walks.map((j) => own(j.slot)));
+      put(q.model, ry + q.ry);
+    }
+    this.flushLines();
+    if (!problem && plan.crowded) this.problem = 'Too many walls meet here: one gets no doorway';
   }
 
   /** A gate lines up with the wall it sits in (as townView turns it). */

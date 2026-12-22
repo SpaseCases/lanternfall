@@ -97,6 +97,19 @@ export function wallTown(): SimState {
     step(s, [{ t: 'build', kind: 'tower', x: ox + 5, y: ty }, { t: 'build', kind: 'tower', x: ox + 12, y: ty }, { t: 'build', kind: 'tower', x: ox + 3, y: ty + 7 }]);
     finishAll(s);
   }
+  // 7m: stair towers: on a straight run, on a corner, on a 45° run, round a curve, and alone.
+  const sy = B + 145;
+  step(s, [
+    { t: 'wall', x0: B, y0: sy, x1: B + 14, y1: sy, grade: 1 },
+    { t: 'wall', x0: B + 14, y0: sy, x1: B + 14, y1: sy - 8, grade: 1 },
+    { t: 'wall', x0: B + 20, y0: sy - 10, x1: B + 30, y1: sy, grade: 1 },
+    { t: 'wall', x0: B + 36, y0: sy, x1: B + 40, y1: sy - 7, grade: 1 },
+    { t: 'wall', x0: B + 40, y0: sy - 7, x1: B + 48, y1: sy - 10, grade: 1 },
+    { t: 'wall', x0: B + 48, y0: sy - 10, x1: B + 56, y1: sy - 8, grade: 1 },
+  ]);
+  finishAll(s);
+  for (const [x, y] of [[B + 5, sy], [B + 13, sy - 1], [B + 25, sy - 5], [B + 44, sy - 9], [B + 60, sy]] as const) step(s, [{ t: 'build', kind: 'stairtower', x, y }]);
+  finishAll(s);
   // A tower on its own: the fire lookout.
   step(s, [{ t: 'build', kind: 'tower', x: B + 60, y: ty }]);
   finishAll(s);

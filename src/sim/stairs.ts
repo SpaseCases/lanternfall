@@ -27,6 +27,8 @@ export interface Join {
   open: boolean;
   /** Stone (finished or not): it wants a doorway. */
   stone: boolean;
+  /** A wall running past this side meets both its slots: one doorway does, and this is the other. */
+  spare?: boolean;
 }
 
 export interface StairPlan {
@@ -93,9 +95,12 @@ export function planAt(s: SimState, x: number, y: number, turn = -1): StairPlan 
     }
     return { slot: best, d: bd };
   };
+  /** The other slot of this one's side, when stone meets both. */
+  const pair = (j: Join): Join | undefined => (j.stone && !j.side ? joins.find((o) => o.slot === (j.slot ^ 1) && o.stone && !o.side) : undefined);
   const serves = (q: number): boolean => {
     const shut = closedSlots(q);
-    return !joins.some((j) => j.stone && shut.includes(j.slot));
+    // Of two slots a side only one is ever closed, so a pair always keeps a doorway.
+    return !joins.some((j) => j.stone && shut.includes(j.slot) && !pair(j));
   };
   let pick = -1;
   if (turn >= 0 && serves(turn)) pick = turn;
@@ -114,12 +119,16 @@ export function planAt(s: SimState, x: number, y: number, turn = -1): StairPlan 
   const q = crowded ? Math.max(0, turn) : pick;
   const shut = closedSlots(q);
   const door = doorOf(q).slot;
+  for (const j of joins) {
+    const o = pair(j);
+    if (o && (shut.includes(j.slot) || (!shut.includes(o.slot) && ((o.open && !j.open) || (o.open === j.open && o.slot < j.slot))))) j.spare = true;
+  }
   return {
     turn: q,
     door,
     doorTile: door < 0 ? -1 : tileIndex(x + SLOT_TILE[door]![0], y + SLOT_TILE[door]![1]),
     joins,
-    walks: joins.filter((j) => j.open && !shut.includes(j.slot)),
+    walks: joins.filter((j) => j.open && !j.spare && !shut.includes(j.slot)),
     crowded,
   };
 }

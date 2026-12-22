@@ -11,7 +11,8 @@ import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.t
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
 import { atStairDoor } from '../sim/stairs.ts';
-import { isFoot, isHigh, walksOf } from '../sim/walks.ts';
+import { isFoot, isHigh, onWall, strandedDrop, walksOf } from '../sim/walks.ts';
+import { drawnAt, onWalk } from './wallWalk.ts';
 import { CLIP } from './crowd.ts';
 import type { Rolling } from './haulModels.ts';
 
@@ -299,9 +300,20 @@ export function keepOff(o: Pick<Obstacles, 'near' | 'diggings'>, x: number, z: n
  * top, on a ladder or inside a stair tower (the sim holds his whole body off its walls) there's
  * nothing to keep off.
  */
-export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Pick<Unit, 'x' | 'z' | 'up' | 'climbTo' | 'tw'>, input: GeneralInput): GeneralInput {
-  if (u.up || u.climbTo >= 0 || u.tw >= 0 || (!input.mx && !input.mz)) return input;
+export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Unit, input: GeneralInput): GeneralInput {
   const step = (input.sprint ? GENERAL.sprint : GENERAL.walk) / TICK_HZ;
+  if (u.up && u.climbTo < 0 && onWall(s, u)) {
+    // 7m: along the walk as it's drawn, between its parapet and its kerb, wherever that leaves the tiles.
+    if ((input.mx || input.mz) && strandedDrop(s, u, input.mx, input.mz) >= 0) return input;
+    const q = onWalk(u.x + input.mx * step, u.z + input.mz * step);
+    if (!q || q.off < 1e-3) return input;
+    let mx = (q.x - u.x) / step;
+    let mz = (q.z - u.z) / step;
+    const l = Math.hypot(mx, mz);
+    if (l > 1) (mx /= l), (mz /= l);
+    return { ...input, mx, mz };
+  }
+  if (u.up || u.climbTo >= 0 || u.tw >= 0 || (!input.mx && !input.mz)) return input;
   const R = RADIUS.general;
   const to: [number, number] = [0, 0];
   keepOff(o, u.x, u.z, input.mx, input.mz, step, R, to);
@@ -498,6 +510,10 @@ export function createMotion(): Motion {
         if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;
           b.z = b.sz;
+          if (!player && u.climbTo < 0 && (u.tw >= 0 || (u.up && onWall(state, u)))) {
+            drawnAt(u, b.sx, b.sz, out);
+            [b.x, b.z] = out;
+          }
           continue;
         }
         // Where it would stand: the sim's place plus what's left of the last push.

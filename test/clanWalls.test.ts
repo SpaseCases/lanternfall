@@ -23,7 +23,7 @@ test('a clan brings its own walls, towers and gate colours, and going back leave
   for (const k of CLAN_IDS) {
     wearClan(k);
     seen.add(look());
-    for (const m of WALL_MODELS) assert.ok(MODELS[m].parts.length > 3, `${k} ${m}`);
+    for (const m of WALL_MODELS) assert.ok(MODELS[m].parts.length > (m.startsWith('wallPier') ? 1 : 3), `${k} ${m}`);
   }
   assert.equal(seen.size, 6);
   wearClan(DEFAULT_CLAN);

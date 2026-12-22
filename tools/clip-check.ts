@@ -21,18 +21,21 @@ import { treePos } from '../src/sim/nodes.ts';
 import { roadMask } from '../src/sim/roads.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
+import { outOf, SLOTS } from '../src/sim/stairTower.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
 import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
+import { stairTowerParts } from '../src/render/city/stairTower.ts';
 import { isSpan, slid } from '../src/render/city/wallCut.ts';
+import { FIRE_OUT, FIRE_UP, pierDress } from '../src/render/wallRuns.ts';
 
 const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: p.y + y }));
 const of = (k: ModelName): Part[] => MODELS[k].parts;
 
 /** Drawn only in runs, and judged there. */
-const IN_RUNS = /^(wallSpan|palisadeSpan|wallArm|palisadeArm)/;
+const IN_RUNS = /^(wallSpan|palisadeSpan|wallArm|palisadeArm|wallPierPost|wallPierSide|stair)/;
 
 /** Everything drawn as one: each model alone, and each set the town view stacks on one spot. */
 export function sets(): Record<string, Part[]> {
@@ -45,27 +48,50 @@ export function sets(): Record<string, Part[]> {
   for (const k of ['seatCamp', 'seatHall', 'seatManor'] as const) out[`${k}+raiseScaffold`] = [...of(k), ...of('raiseScaffold').map((p) => ({ ...p, g: p.g ?? -1 }))];
   for (const [k, y] of Object.entries(BRAZIER_LIFT)) out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
   for (const k of Object.keys(cropModels) as CropModel[]) out[`farm+${k}`] = [...of('farm'), ...PATCHES.flatMap((q) => at(of(k), q.x, q.z))];
-  // Wall runs as they're laid: a pier, a run of spans, a pier; steps up the inside; a torch or brazier on top.
-  const run = (pier: ModelName, spans: ModelName[]): Part[] => [...of(pier), ...spans.flatMap((k, i) => at(of(k), 0.5 + i, 0)), ...at(of(pier), spans.length, 0)];
-  const stone = run('wallPier', ['wallSpanPlain', 'wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanA', 'wallSpanPlain']);
+  // Wall runs as they're laid: a pier, a run of spans, a pier; a torch or brazier on its parapet.
+  // 7m: a stone pier wears its posts and parapets on the sides no wall leaves by; its walls start 0.8 m from its middle, log ones 0.25 m.
+  const dressed = (open: [number, number][]): Part[] => [...of('wallPier'), ...pierDress(0, open).flatMap((d) => at(of(d.model), 0, 0, d.ry))];
+  out['wallPier'] = dressed([]);
+  const pierOf = (pier: ModelName, open: [number, number][]): Part[] => (pier === 'wallPier' ? dressed(open) : of(pier));
+  const offOf = (pier: ModelName): number => (pier === 'wallPier' ? 0.8 : 0.25);
+  const run = (pier: ModelName, spans: ModelName[]): Part[] => {
+    const o = offOf(pier);
+    return [...pierOf(pier, [[1, 0]]), ...spans.flatMap((k, i) => at(of(k), o + 0.5 + i, 0)), ...at(pierOf(pier, [[-1, 0]]), spans.length + 2 * o, 0)];
+  };
+  const stone = run('wallPier', ['wallSpanC', 'wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanA', 'wallSpanB']);
   out['stone run'] = stone;
-  out['stone run+wallStairs'] = [...stone, ...at(of('wallStairs'), 3, 0)];
-  for (const k of ['wallTorch', 'brazierWall'] as const) out[`stone run+${k}`] = [...stone, ...at(of(k), 3, 0)];
+  for (const k of ['wallTorch', 'brazierWall'] as const) out[`stone run+${k}`] = [...stone, ...at(lift(of(k), FIRE_UP[k]), 3.8, -FIRE_OUT[k])];
+  // A corner, a T and a crossing.
+  for (const [name, ways] of [['corner', [0, 1]], ['tee', [0, 1, 2]], ['cross', [0, 1, 2, 3]]] as const) {
+    out[`stone ${name}`] = [...dressed(ways.map((q) => [[1, 0], [0, -1], [-1, 0], [0, 1]][q] as [number, number])), ...ways.flatMap((q) => at([...at(of('wallSpanPlain'), 1.3, 0), ...at(of('wallSpanPlain'), 2.3, 0), ...at(dressed([[-1, 0]]), 3.6, 0)], 0, 0, (q * Math.PI) / 2))];
+  }
   out['palisade run'] = run('palisadePier', ['palisadeSpanA', 'palisadeSpanB', 'palisadeSpanA', 'palisadeSpanB']);
   // A tower with walls on all four sides, each ending in a pier. As the game lays them, the span beside a pier or a stone tower has no merlon (`nearTop` in wallRuns.ts).
-  const round = (t: ModelName, spans: ModelName[], pier: ModelName): Part[] => [...of(t), ...[0, 1, 2, 3].flatMap((q) => at([...spans.flatMap((k, i) => at(of(k), 0.5 + i, 0)), ...at(of(pier), spans.length, 0)], 0, 0, (q * Math.PI) / 2))];
+  const round = (t: ModelName, spans: ModelName[], pier: ModelName): Part[] => [...of(t), ...[0, 1, 2, 3].flatMap((q) => at([...spans.flatMap((k, i) => at(of(k), 1 + i, 0)), ...at(pierOf(pier, [[-1, 0]]), spans.length + 0.5 + offOf(pier), 0)], 0, 0, (q * Math.PI) / 2))];
   for (const k of ['wallSpanA', 'wallSpanB', 'wallSpanC'] as const) out[`towerWall with ${k}`] = round('towerWall', ['wallSpanPlain', k, k, 'wallSpanPlain'], 'wallPier');
   out['towerWall beside wallPier'] = round('towerWall', ['wallSpanPlain', 'wallSpanPlain'], 'wallPier');
   out['towerTimber with palisadeSpanA'] = round('towerTimber', ['palisadeSpanA', 'palisadeSpanB'], 'palisadePier');
   out['towerTimber with palisadeSpanB'] = round('towerTimber', ['palisadeSpanB', 'palisadeSpanA'], 'palisadePier');
-  const ends = (k: ModelName): Part[] => [...at(of(k), 3, 0), ...at(of(k), -3, 0)];
+  const ends = (k: ModelName): Part[] => [...at(pierOf(k, [[-1, 0]]), 3 + offOf(k), 0), ...at(pierOf(k, [[1, 0]]), -3 - offOf(k), 0)];
   out['gate in stone run'] = [...ends('wallPier'), ...of('gate'), ...of('gateDoorsShut'), ...at(of('wallSpanPlain'), 1.5, 0), ...at(of('wallSpanPlain'), 2.5, 0), ...at(of('wallSpanPlain'), -1.5, 0), ...at(of('wallSpanPlain'), -2.5, 0)];
   out['gate in palisade run'] = [...ends('palisadePier'), ...of('gateTimber'), ...of('gateLeavesShut'), ...at(of('palisadeSpanA'), 1.5, 0), ...at(of('palisadeSpanB'), 2.5, 0), ...at(of('palisadeSpanB'), -1.5, 0), ...at(of('palisadeSpanA'), -2.5, 0)];
+  // 7m: the stair tower whole (its panels are never drawn alone): door on either half, doorways, walls run up to them.
+  const stair = MODELS as unknown as Parameters<typeof stairTowerParts>[0];
+  const joined = (k: number): Part[] => {
+    // The wall leaves slot k's face; two spans of it and a pier.
+    const [x, z] = SLOTS[k]!;
+    const [ox, oz] = outOf(k);
+    return at([...at(of('wallSpanPlain'), 0.49, 0), ...at(of('wallSpanPlain'), 1.49, 0), ...at(dressed([[-1, 0]]), 2.79, 0)], x, z, Math.atan2(-oz, ox));
+  };
+  for (const [name, door, walks] of [['alone', 4, []], ['door B', 5, [2]], ['through', 4, [2, 7]], ['corner', 5, [2, 7]], ['three walls', 4, [2, 6, 7]]] as [string, number, number[]][]) {
+    out[`stair tower ${name}`] = stairTowerParts(stair, 0, door, walks);
+    if (walks.length) out[`stair tower ${name}+walls`] = [...stairTowerParts(stair, 0, door, walks), ...walks.flatMap(joined)];
+  }
   return out;
 }
 
 /** Pieces that are only ever drawn joined to something else, so parts of them may hang free alone. */
-const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'wallStairs', ...Object.keys(cropModels)]);
+const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', ...Object.keys(cropModels)]);
 
 export function problemsOf(id: string, parts: Part[]): Problem[] {
   const fx = MODELS[id as ModelName]?.fx ?? [];
@@ -84,7 +110,7 @@ interface Placed {
 }
 
 /** Walls, gates, towers and what hangs on them are built into each other on purpose: only flicker counts between them. */
-const JOINED = /^(wall|palisade|gate|tower|brazier)/;
+const JOINED = /^(wall|palisade|gate|tower|brazier|stair)/;
 /** Drawn on one spot as one building (checked in `sets`). */
 const STACKED = /^(raiseScaffold|crop\w+)$/;
 

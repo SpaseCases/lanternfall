@@ -4,7 +4,7 @@
 //   up-lookout.png     archers up a fire lookout (alone, any side), close and from further off
 //   up-log-tower.png   archers up a log tower in a palisade (the palisade has no walk: the rest stand behind it)
 //   up-stone-walk.png  archers on a stone wall's walk and its stone tower, from outside and inside
-//   up-stairs.png      the stone steps up the inside of a stone wall, and archers climbing them
+//   up-stairs.png      the stair tower on the stone wall (7m), from the town side and from outside
 //   up-general.png     the general's eyes from the stone tower's floor, raiders below; and him up there from outside
 //   up-raid.png        the same band against all three, a few seconds into the fight, from above
 //
@@ -19,8 +19,9 @@ import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { addRaider, createState } from '../src/sim/state.ts';
 import type { GeneralInput, SimState, Squad, Unit } from '../src/sim/types.ts';
-import { deckTile, heightOf } from '../src/sim/walks.ts';
-import { createTownView, footingSpan } from '../src/render/townView.ts';
+import { heightOf } from '../src/sim/walks.ts';
+import { createTownView } from '../src/render/townView.ts';
+import { feetAt } from '../src/render/unitView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
 import { sheet, toBytes, writePng } from './weapon-preview.ts';
 import { groundMesh, render, townMeshes } from './wall-preview.ts';
@@ -45,6 +46,8 @@ function town(): { s: SimState; squads: Squad[] } {
     { t: 'wall', x0: LOG.x0, y0: LOG.y, x1: LOG.x1, y1: LOG.y, grade: 0 },
   ]);
   finishAll(s);
+  // 7m: a stair tower on the wall's outer half, its walls meeting its sides.
+  step(s, [{ t: 'build', kind: 'stairtower', x: STONE.x0 + 3, y: STONE.y }]);
   step(s, [
     { t: 'build', kind: 'tower', x: STONE.tower, y: STONE.y },
     { t: 'build', kind: 'tower', x: LOG.tower, y: LOG.y },
@@ -67,12 +70,7 @@ function town(): { s: SimState; squads: Squad[] } {
 
 /** Where a unit's feet are drawn: unitView's feetAt (the land, or the floor up top over its footing). */
 function feet(s: SimState, u: Unit): number {
-  const g = terrainHeight(u.x, u.z);
-  const h = heightOf(s, u);
-  if (h <= 0) return g;
-  const t = u.climbTo >= 0 && !u.up ? u.climbTo : deckTile(s, u.x, u.z);
-  if (t < 0) return g + h;
-  return Math.max(g, footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0]) + h;
+  return feetAt(s, u, u.x, u.z);
 }
 
 /** People as plain figures: archers in blue with a bow stave, raiders red, the general in steel. */

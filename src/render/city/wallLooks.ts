@@ -51,17 +51,16 @@ function fortSpan(seed: number, merlon: boolean): Model {
   return { parts: p };
 }
 
+/** The piers: a floor level with the walk. What stands on it is laid by the ways in (`pierDress` in wallRuns.ts): a post for a corner, a parapet for a side (built on +z). */
 function fortPier(): Model {
   const W = 1.98;
-  const top = WALK + 1.0;
-  const p: Part[] = [box(0, -0.3, 0, W + 0.44, 0.6, W + 0.44, C.STONE_D), box(0, 0.3, 0, W + 0.22, 0.26, W + 0.22, shade(C.STONE_D, 1.1)), box(0, 0.56, 0, W, top - 0.56, W, shade(C.STONE_D, 0.86))];
-  p.push(...quoins(W, W, 0.58, top - 0.34, C.STONE_L, 0.42), box(0, top - 0.2, 0, W + 0.3, 0.2, W + 0.3, C.STONE_L), box(0, top, 0, W + 0.1, 0.3, W + 0.1, C.STONE));
-  p.push(...around((f) => [
-    ...dressed(300 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.58, top - 0.3, W / 2),
-    ...[-0.62, 0.62].flatMap((x) => [box(x, top + 0.3, W / 2 - 0.1, 0.5, 0.46, 0.3, C.STONE), box(x, top + 0.76, W / 2 - 0.1, 0.56, 0.08, 0.38, C.STONE_L)]),
-  ]));
+  const p: Part[] = [box(0, -0.3, 0, W + 0.44, 0.6, W + 0.44, C.STONE_D), box(0, 0.3, 0, W + 0.22, 0.26, W + 0.22, shade(C.STONE_D, 1.1)), box(0, 0.56, 0, W, WALK - 0.62, W, shade(C.STONE_D, 0.86))];
+  p.push(...quoins(W, W, 0.58, WALK - 0.2, C.STONE_L, 0.42), box(0, WALK - 0.18, 0, W + 0.24, 0.14, W + 0.24, C.STONE_L), box(0, WALK - 0.06, 0, W + 0.06, 0.075, W + 0.06, shade(C.STONE_L, 0.88)));
+  p.push(...around((f) => dressed(300 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.58, WALK - 0.2, W / 2)));
   return { parts: p };
 }
+const fortPost = (): Model => ({ parts: [box(0.8, WALK, 0.8, 0.4, 1.12, 0.4, C.STONE), box(0.8, WALK + 1.1, 0.8, 0.5, 0.09, 0.5, C.STONE_L), roof(0.8, WALK + 1.18, 0.8, 0.42, 0.14, 0.44, C.STONE)] });
+const fortSide = (): Model => ({ parts: [box(0, WALK, 0.82, 1.22, 0.7, 0.32, shade(C.STONE_D, 0.86)), box(0, WALK + 0.69, 0.82, 1.24, 0.07, 0.42, C.STONE_L), ...[-0.3, 0.3].flatMap((x) => [box(x, WALK + 0.03, 0.97, 0.56, 0.62, 0.05, C.STONE), box(x, WALK + 0.03, 0.67, 0.56, 0.62, 0.05, shade(C.STONE, 0.95))])] });
 
 function fortTower(): Model {
   const O = 0.34;
@@ -131,14 +130,16 @@ function rubble(seed: number, x0: number, x1: number, y0: number, y1: number, z:
 const squared = (p: Part[]): Part[] => p.map((q, i) => ({ ...q, c: shade(FIELD[(i * 5 + (i >> 2)) % FIELD.length]!, 0.95 + ((i * 7) % 4) * 0.04) }));
 
 function fieldSpan(seed: number, merlon: boolean): Model {
+  // The plain span stands beside towers: this pattern's stones miss theirs.
+  if (!merlon) seed += 2;
   const p: Part[] = [
     box(0, -SKIRT, 0, 1, SKIRT + 0.34, T + 0.3, shade(MORTAR, 0.9)),
     box(0, 0.34, 0, 1, WALK - 0.34, T - 0.06, MORTAR),
     // A plank walk on joists, its rail on the town side.
-    box(0, WALK - 0.04, 0.12, 1, 0.07, T - 0.12, C.TIMBER_L),
+    box(0, WALK - 0.04, 0.174, 1, 0.07, 1.052, C.TIMBER_L),
     box(0, WALK - 0.18, 0.4, 0.12, 0.14, 0.84, C.TIMBER),
     box(0, WALK + 0.03, 0.72, 0.09, 0.67, 0.09, C.TIMBER),
-    box(0, WALK + 0.66, 0.72, 1, 0.08, 0.1, C.TIMBER_L),
+    box(0, WALK + 0.667, 0.72, 1, 0.08, 0.116, C.TIMBER_L),
     box(0, WALK + 0.37, 0.72, 1, 0.06, 0.06, C.TIMBER_L),
     box(0, WALK - 0.02, -0.5, 1, 0.6, 0.3, MORTAR),
     ...rubble(seed, -0.5, 0.5, 0.36, WALK - 0.2, T / 2 - 0.03),
@@ -152,22 +153,23 @@ function fieldSpan(seed: number, merlon: boolean): Model {
 }
 
 function fieldPier(): Model {
-  const W = 1.66;
-  const top = WALK + 0.9;
-  const p: Part[] = [box(0, -0.3, 0, W + 0.36, 0.66, W + 0.36, shade(MORTAR, 0.9)), box(0, 0.36, 0, W, top - 0.36, W, MORTAR), box(0, top, 0, W + 0.24, 0.14, W + 0.24, 0xa0957f), ...squared(quoins(W, W, 0.38, top - 0.02, C.STONE, 0.36))];
-  p.push(...around((f) => squared(ashlar(400 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.38, top - 0.02, W / 2, [], 1, 0.36))));
-  // A little shingled roof on four posts.
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) p.push(box(x * 0.6, top + 0.14, z * 0.6, 0.14, 0.8, 0.14, C.TIMBER));
-  p.push(box(0, top + 0.9, 0, 1.4, 0.1, 1.4, C.TIMBER), cone(0, top + 1.0, 0, 1.05, 0.8, 0x6b4d35, 4, Math.PI / 4), cone(0, top + 1.38, 0, 0.68, 0.5, 0x7a593d, 4, Math.PI / 4));
+  const W = 1.64;
+  const top = WALK + 2.05;
+  const p: Part[] = [box(0, -0.3, 0, W + 0.36, 0.66, W + 0.36, shade(MORTAR, 0.9)), box(0, 0.36, 0, W, WALK - 0.44, W, MORTAR), box(0, WALK - 0.09, 0, W + 0.1, 0.105, W + 0.1, C.TIMBER_L), ...squared(quoins(W, W, 0.38, WALK - 0.1, C.STONE, 0.36))];
+  p.push(...around((f) => squared(ashlar(400 + f, -W / 2 + 0.4, W / 2 - 0.4, 0.38, WALK - 0.1, W / 2, [], 1, 0.36))));
+  // A little shingled roof over it, on the corners' posts.
+  p.push(...around(() => [box(0, top - 0.12, 0.66, 1.5, 0.12, 0.12, C.TIMBER)]), box(0, top, 0, 1.62, 0.07, 1.62, C.TIMBER), cone(0, top + 0.07, 0, 1.28, 0.75, 0x6b4d35, 4, Math.PI / 4), cone(0, top + 0.42, 0, 0.8, 0.5, 0x7a593d, 4, Math.PI / 4));
   return { parts: p };
 }
+const fieldPost = (): Model => ({ parts: [box(0.66, WALK, 0.66, 0.17, 1.94, 0.17, C.TIMBER), box(0.66, WALK, 0.66, 0.3, 0.62, 0.3, MORTAR), box(0.66, WALK + 0.61, 0.66, 0.36, 0.07, 0.36, 0xa0957f)] });
+const fieldSide = (): Model => ({ parts: [box(0, WALK, 0.66, 1.03, 0.56, 0.26, MORTAR), box(0, WALK + 0.55, 0.66, 1.04, 0.08, 0.36, 0xa0957f), ...rubble(431, -0.5, 0.5, WALK + 0.02, WALK + 0.54, 0.79), ...at(rubble(432, -0.5, 0.5, WALK + 0.02, WALK + 0.54, 0), 0, 0.53, Math.PI)] });
 
 function fieldTower(): Model {
   const O = 0.3;
   const W = S + O * 2;
   const p: Part[] = [box(0, -0.3, 0, S + 0.5, 0.8, S + 0.5, shade(MORTAR, 0.9)), box(0, 0.5, 0, S, DECK - 0.5, S, MORTAR), ...squared(quoins(S, S, 0.56, DECK - 0.3, C.STONE, 0.38))];
   p.push(...around((f) => {
-    const q: Part[] = [...squared(ashlar(480 + f, -S / 2 + 0.44, S / 2 - 0.44, 0.565, DECK - 0.33, S / 2, [loopHole(0.1, 1.9, 0.8), loopHole(-0.2, 3.7, 0.8)], 1, 0.37)), ...loop(0.1, 1.9, S / 2, 0.8, 0xa0957f), ...loop(-0.2, 3.7, S / 2, 0.8, 0xa0957f)];
+    const q: Part[] = [...squared(ashlar(480 + f, -S / 2 + 0.44, S / 2 - 0.44, 0.578, DECK - 0.33, S / 2, [loopHole(0.1, 1.9, 0.8), loopHole(-0.2, 3.7, 0.8)], 1, 0.37)), ...loop(0.1, 1.9, S / 2, 0.8, 0xa0957f), ...loop(-0.2, 3.7, S / 2, 0.8, 0xa0957f)];
     // A timber gallery hung out on braces: planks below, posts, a rail to shoot over.
     for (const x of [-0.95, 0, 0.95]) q.push({ ...box(x, DECK - 0.62, S / 2 + 0.17, 0.12, 0.56, 0.12, C.TIMBER), rx: 0.55 });
     q.push(box(0, DECK - 0.14, S / 2 + O - 0.08, W, 0.16, 0.16, C.TIMBER));
@@ -186,13 +188,13 @@ function fieldTower(): Model {
 const FIELD_STAIR: StairLook = {
   body: MORTAR, trim: 0xa0957f, floor: C.TIMBER_L, step: 0xa0957f, rail: C.TIMBER,
   plinth: [[0.5, 0.25, shade(MORTAR, 0.9)]],
-  face: (seed, x0, x1, y0, y1, z, holes) => squared(ashlar(seed, x0, x1, y0, y1, z, holes, 1, 0.37)),
+  face: (seed, x0, x1, y0, y1, z, holes) => squared(ashlar(seed, x0, x1, y0 + 0.012, y1, z, holes, 1, 0.37)),
   corners: (y0, y1) => squared(quoins(4, 4, y0, y1, C.STONE, 0.38)),
   parapet: (f) => {
     const [W, D, O] = [4.6, STAIR_ROOF, 0.3];
     const q: Part[] = [];
     for (const x of [-1.8, -0.9, 0, 0.9, 1.8]) q.push({ ...box(x, D - 0.62, 2.17, 0.12, 0.56, 0.12, C.TIMBER), rx: 0.55 });
-    q.push(box(0, D - 0.14, 2 + O - 0.08, W, 0.16, 0.16, C.TIMBER));
+    q.push(box(0, D - 0.14, 2 + O / 2 - 0.005, W, 0.16, O + 0.01, C.TIMBER));
     for (let i = 0; i < 15; i++) q.push(box(-W / 2 + 0.17 + (i * (W - 0.34)) / 14, D - 0.1, 2 + O - 0.02, 0.29, 0.92 + (i % 2) * 0.04, 0.07, shade(C.TIMBER_L, 0.92 + ((i * 5 + f) % 4) * 0.07)));
     q.push(box(0, D + 0.84, 2 + O - 0.02, W + 0.06, 0.09, 0.14, C.TIMBER));
     // Posts with shutters hung between them.
@@ -225,7 +227,7 @@ function limeSpan(seed: number, merlon: boolean): Model {
     box(0, -SKIRT, 0, 1, SKIRT + 0.5, T + 0.24, C.WARM_D),
     box(0, 0.5, 0, 1, 0.08, T + 0.14, C.WARM),
     box(0, 0.58, 0, 1, WALK - 0.58, T, LIME),
-    box(0, WALK - 0.02, 0, 1, 0.05, T - 0.1, 0xa96a4c),
+    box(0, WALK - 0.02, 0.03, 1, 0.05, 0.846, 0xa96a4c),
     box(0, WALK, -0.52, 1, 0.56, 0.26, LIME),
     box(0, WALK - 0.135, 0.62, 1, 0.12, 0.18, BRICK),
     box(0, WALK, 0.55, 1, 0.22, 0.2, LIME),
@@ -243,11 +245,12 @@ function limeSpan(seed: number, merlon: boolean): Model {
 
 function limePier(): Model {
   const W = 1.66;
-  const top = WALK + 0.85;
-  const p: Part[] = [box(0, -0.3, 0, W + 0.3, 0.84, W + 0.3, C.WARM_D), box(0, 0.54, 0, W + 0.12, 0.1, W + 0.12, C.WARM), box(0, 0.64, 0, W, top - 0.64, W, LIME), ...quoins(W, W, 0.66, top - 0.12, C.WARM, 0.4), box(0, top, 0, W + 0.18, 0.12, W + 0.18, BRICK)];
-  p.push(...around((f) => [...bricks(-0.4, 0.4, 1.28, W / 2, f), ...(f % 2 ? [] : loop(0, 1.6, W / 2, 0.7, C.WARM)), ...[-0.5, 0.5].flatMap((x) => tail(x, top + 0.12, W / 2 - 0.2, 0.52, 0.8, 0.26, LIME, BRICK))]));
+  const p: Part[] = [box(0, -0.3, 0, W + 0.3, 0.84, W + 0.3, C.WARM_D), box(0, 0.54, 0, W + 0.12, 0.1, W + 0.12, C.WARM), box(0, 0.64, 0, W, WALK - 0.72, W, LIME), ...quoins(W, W, 0.66, WALK - 0.18, C.WARM, 0.4), box(0, WALK - 0.17, 0, W + 0.18, 0.12, W + 0.18, BRICK), box(0, WALK - 0.06, 0, W + 0.04, 0.075, W + 0.04, 0xa96a4c)];
+  p.push(...around((f) => bricks(-0.4, 0.4, 1.28, W / 2, f)));
   return { parts: p };
 }
+const limePost = (): Model => ({ parts: [box(0.68, WALK, 0.68, 0.32, 0.7, 0.32, LIME), box(0.68, WALK + 0.69, 0.68, 0.38, 0.08, 0.38, BRICK), ...tail(0.68, WALK + 0.76, 0.68, 0.34, 0.6, 0.28, LIME, BRICK)] });
+const limeSide = (): Model => ({ parts: [box(0, WALK, 0.7, 1.05, 0.56, 0.24, LIME), box(0, WALK + 0.55, 0.7, 1.05, 0.07, 0.32, BRICK)] });
 
 function limeTower(): Model {
   const O = 0.28;
@@ -276,13 +279,13 @@ const LIME_STAIR: StairLook = {
   plinth: [[0.56, 0.2, C.WARM_D], [0.68, 0.1, C.WARM]],
   // Bands of brick, the limewash between them left almost plain.
   face: (seed, x0, x1, y0, y1, z, holes) => [
-    ...[1.28, 2.6, 3.95].filter((y) => y > y0 && y + 0.15 < y1).flatMap((y) => bricks(x0, x1, y, z, seed + Math.round(y)).filter((b) => holes.every(([h0, h1, v0, v1]) => b.x + b.w / 2 <= h0 || b.x - b.w / 2 >= h1 || y + 0.11 <= v0 || y >= v1))),
+    ...[1.3, 2.6, 3.965].filter((y) => y > y0 && y + 0.15 < y1).flatMap((y) => bricks(x0, x1, y, z, seed + Math.round(y)).filter((b) => holes.every(([h0, h1, v0, v1]) => b.x + b.w / 2 <= h0 || b.x - b.w / 2 >= h1 || y + 0.11 <= v0 || y >= v1))),
     ...[[y0 + 0.05, 1.2], [1.45, 2.5], [2.78, 3.85], [4.12, y1]].flatMap(([a, b], i) => ashlar(seed + i, x0, x1, a!, b!, z, holes, 0.32, 0.3, LIME)),
   ],
   corners: (y0, y1) => quoins(4, 4, y0, y1, C.WARM, 0.42),
   parapet: () => {
     const [W, D, O] = [4.56, STAIR_ROOF, 0.28];
-    const q: Part[] = [...crest(0, 4.2, 2.03, 0.8)];
+    const q: Part[] = [...crest(0, 4.2, 2.045, 0.8)];
     for (let i = 0; i < 10; i++) {
       const x = -W / 2 + 0.2 + (i * (W - 0.4)) / 9;
       q.push(box(x, D - 0.66, 2.1, 0.16, 0.24, 0.22, BRICK), box(x, D - 0.43, 2 + O / 2, 0.2, 0.36, O, LIME));
@@ -427,7 +430,7 @@ const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plan
 const DARKLOG = [0x6f4e31, 0x7b5838, 0x65462b, 0x745233];
 
 function laidSpan(seed: number): Model {
-  const p: Part[] = [box(0, -SKIRT, 0, 1, SKIRT + 0.2, 0.62, C.ROCK_D)];
+  const p: Part[] = [box(0, -SKIRT, 0, 1, SKIRT + 0.183, 0.62, C.ROCK_D)];
   const R = 0.19;
   for (let i = 0; i < 6; i++) p.push(log(0, 0.18 + i * 0.355, 0, R, 1, DARKLOG[(i * 3 + i) % 4]!, 0, 8));
   // A post either side of the logs every other metre, pegged through; short stakes along the top.
@@ -458,17 +461,17 @@ function laidTower(): Model {
 const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: LOOKOUT_PITCH.C, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
 
 const STONE: Record<StoneLook, () => Look> = {
-  A: () => stone(fortSpan, fortPier, fortTower, FORT_STAIR),
-  B: () => stone(fieldSpan, fieldPier, fieldTower, FIELD_STAIR),
-  C: () => stone(limeSpan, limePier, limeTower, LIME_STAIR),
+  A: () => stone(fortSpan, [fortPier(), fortPost(), fortSide()], fortTower, FORT_STAIR),
+  B: () => stone(fieldSpan, [fieldPier(), fieldPost(), fieldSide()], fieldTower, FIELD_STAIR),
+  C: () => stone(limeSpan, [limePier(), limePost(), limeSide()], limeTower, LIME_STAIR),
 };
 const LOGS: Record<LogLook, () => Look> = {
   A: () => logs(stoutSpan, stoutPier, stoutTower, stoutLookout),
   B: () => logs(paintedSpan, paintedPier, paintedTower, paintedLookout),
   C: () => logs(laidSpan, laidPier, laidTower, laidLookout),
 };
-function stone(span: (seed: number, merlon: boolean) => Model, pier: () => Model, tower: () => Model, stair: StairLook): Look {
-  return { ...stairModels(stair), wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier(), towerWall: tower() };
+function stone(span: (seed: number, merlon: boolean) => Model, [pier, post, side]: [Model, Model, Model], tower: () => Model, stair: StairLook): Look {
+  return { ...stairModels(stair), wallSpanA: span(81, true), wallSpanB: span(93, true), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier, wallPierPost: post, wallPierSide: side, towerWall: tower() };
 }
 function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): Look {
   return { palisadeSpanA: span(0), palisadeSpanB: span(1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() };
@@ -478,7 +481,7 @@ function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Mod
 export type StoneLook = 'A' | 'B' | 'C';
 /** A: stout peeled logs, B: painted, C: laid logs and stakes. */
 export type LogLook = 'A' | 'B' | 'C';
-export const WALL_MODELS = ['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'wallPier', 'towerWall', 'palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout', ...STAIR_MODELS] as const;
+export const WALL_MODELS = ['wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanPlain', 'wallPier', 'wallPierPost', 'wallPierSide', 'towerWall', 'palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout', ...STAIR_MODELS] as const;
 export type WallModel = (typeof WALL_MODELS)[number];
 export const wallModels = (s: StoneLook, l: LogLook): Look => ({ ...STONE[s](), ...LOGS[l]() });
 /** How high a brazier stands on each tower: on the stone one's floor, on the roof's peak of the timber ones. */

@@ -532,20 +532,6 @@ function lampPost(): Model {
   return { parts: thing(p), lights: [[0, 2.13, 0], [0, 1.68, 0.52]] };
 }
 
-/** 7j: stone steps up the inside of a stone wall to its walk: the wall runs along x, the steps stand against its inside face (+z), rising toward +x. */
-function wallStairs(): Model {
-  const p: Part[] = [];
-  const n = 7;
-  const run = 1.9 / n;
-  const rise = WALK_Y / n;
-  const z = WALL_T / 2 + 0.38;
-  // Each step a block from the ground; the top one is flush with the walk.
-  for (let i = 0; i < n; i++) p.push(box(-0.935 + (i + 0.5) * run, 0, z, run, rise * (i + 1) - 0.008, 0.76, C.STONE));
-  // A worn tread line on each step.
-  for (let i = 0; i < n; i++) p.push(box(-0.935 + (i + 0.5) * run, rise * (i + 1) - 0.008, z, run * 0.8, 0.02, 0.7, C.STONE_L));
-  return { parts: p };
-}
-
 /** 7i: a torch on a wall: an iron cresset (a basket of burning pitch) on a pole standing up through the wall's top. */
 function wallTorch(): Model {
   const p: Part[] = [];
@@ -630,7 +616,6 @@ export const MODELS = {
   outpost: outpost(),
   lamp: lampPost(),
   wallTorch: wallTorch(),
-  wallStairs: wallStairs(),
   brazierWall: brazierWall(),
   brazierTop: brazierTop(),
   camp: camp(),

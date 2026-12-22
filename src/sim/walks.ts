@@ -486,5 +486,11 @@ export const offGround = (u: Unit): boolean => u.up || u.climbTo >= 0 || u.tw >=
 /** On a floor he can shoot from: a wall's walk, a small tower, or a stair tower's roof (not on its stairs or in its rooms). */
 export const onTop = (u: Unit): boolean => u.climbTo < 0 && (u.up || (u.tw >= 0 && u.h > ROOF - 0.1));
 
+/** Is a man up top on a wall's own walk, not on a small tower's floor? */
+export function onWall(s: SimState, u: Unit): boolean {
+  const t = u.up ? deckTile(s, u.x, u.z, edgeOf(u)) : -1;
+  return t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'wall';
+}
+
 /** Building helper for tests and tools: a finished building's floor (or -1). */
 export const deckOfBuilding = (s: SimState, b: Building): number => deckAt(s, b.x, b.y);

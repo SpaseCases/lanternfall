@@ -212,8 +212,9 @@ export function flicker(a: Solid, b: Solid, all: Solid[], floor = 0): number {
   for (const f of a.faces) {
     for (const g of b.faces) {
       if (f.n.dot(g.n) < 0.99995) continue;
-      // The planes meet to within PLANE at the overlap.
-      if (Math.abs(f.d - g.d) > PLANE) continue;
+      // The planes meet to within PLANE at the overlap (measured from one of f's own corners: from the map's
+      // corner, hundreds of metres off, a turned face's rounding alone is a centimetre).
+      if (Math.abs(f.n.dot(mid.subVectors(g.tris[0]![0], f.tris[0]![0]))) > PLANE) continue;
       for (const s of f.tris) {
         for (const t of g.tris) {
           const poly = overlap(s, t, g.n);
@@ -283,6 +284,8 @@ function poke(a: Solid, b: Solid, all: Solid[]): number {
 function roofPoke(a: Solid, b: Solid, all: Solid[]): number {
   if (b.p.s !== 'roof' && !(b.p.s === 'cone' && b.p.w > 1.2)) return 0;
   if (a.p.s === 'roof' || a.p.s === 'cone' || a.p.c === b.p.c) return 0;
+  // 7m: a prism stood on its end (a corner step) isn't a roof.
+  if (Math.abs(b.p.rz ?? 0) > 0.1) return 0;
   // A whole round tower standing in a roof is a join.
   if (a.p.s === 'cyl' && a.p.w > 1) return 0;
   const slopes = b.faces.filter((f) => f.n.y > 0.2);
