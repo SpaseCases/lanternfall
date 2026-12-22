@@ -16,6 +16,8 @@ import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { DEFAULT_CLAN, isClan, wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
 import { steerGeneral } from './render/motion.ts';
+import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
+import { horseClip, RIDERS } from './data/riders.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
@@ -611,11 +613,13 @@ window.__lanternfall = {
     pending.length = 0;
   },
   /** Render-only crowd: n characters in a block around (x, z), mixed clips. */
-  crowdTest(n: number, opts: { kind?: Extra['kind']; x?: number; z?: number; spacing?: number } = {}) {
+  crowdTest(n: number, opts: { kind?: Extra['kind']; slot?: number; x?: number; z?: number; spacing?: number } = {}) {
     const kind = opts.kind ?? 'raider';
     // 7g: animals load on first use (they draw once loaded) and need more room.
     const animal = isAnimal(kind);
     if (animal) void units.wantBody(kind);
+    // 7g: a lance rider (src/data/riders.ts) gets a horse of any coat under him, both in the same movement from the same start.
+    const ridden = RIDERS.includes(kind);
     const side = Math.ceil(Math.sqrt(n));
     const sp = opts.spacing ?? (animal ? 3.2 : 1.6);
     const cx = opts.x ?? SPAN / 2;
@@ -624,6 +628,13 @@ window.__lanternfall = {
     for (let i = 0; i < n; i++) {
       const r = Math.floor(i / side);
       const c = i % side;
+      if (ridden) {
+        const coat = horseBody(HORSE_COATS[i % HORSE_COATS.length]!) as Extra['kind'];
+        void units.wantBody(coat);
+        const slot = opts.slot ?? [2, 2, 1, 6][i % 4]!, at = { x: cx + (c - side / 2) * sp, z: cz + (r - side / 2) * sp, yaw: Math.PI * (r % 2 ? 0.1 : 0.9), clip: 'idle' as const, exact: true, start: -i * 0.37 };
+        units.extras.push({ kind, ...at, slot }, { kind: coat, ...at, slot: horseClip(slot) });
+        continue;
+      }
       units.extras.push({ kind, x: cx + (c - side / 2) * sp, z: cz + (r - side / 2) * sp, yaw: Math.PI * (r % 2 ? 0.1 : 0.9), clip: animal ? (i % 4 === 3 ? 'walk' : i % 4 === 2 ? 'idle' : 'run') : i % 4 === 3 ? 'chop' : i % 4 === 2 ? 'idle' : 'run' });
     }
     return units.extras.length;

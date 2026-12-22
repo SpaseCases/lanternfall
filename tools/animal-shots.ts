@@ -55,7 +55,7 @@ export const bounds = (s: Soup): [V3, V3] => {
   for (let i = 0; i < s.pos.length; i++) (lo[i % 3] = Math.min(lo[i % 3]!, s.pos[i]!)), (hi[i % 3] = Math.max(hi[i % 3]!, s.pos[i]!));
   return [lo, hi];
 };
-const field = ground(-12, 12, -40, 9);
+const field = ground(-16, 16, -40, 24);
 /** One model framed to fill the picture from `yaw`, looking down by `pitch`; `on` frames a part of it. */
 export function view(s: Soup, yaw: number, o: { w?: number; h?: number; pitch?: number; on?: [V3, number]; pixel?: boolean; ss?: number; floor?: Soup } = {}): Pic {
   const q = place(s, [0, 0, 0], yaw), [lo, hi] = bounds(q), w = o.w ?? 900, h = o.h ?? 760, fov = 14, pitch = o.pitch ?? 0.12;

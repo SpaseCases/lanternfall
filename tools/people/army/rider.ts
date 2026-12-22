@@ -1,19 +1,17 @@
 // Army look study: the cavalry. A knight dressed for the saddle on the game's own horse (mount.ts),
 // the lance upright at his side or lowered under his arm, the shield on the rein arm. He sits in a war
 // saddle, feet in the stirrups, reins from the bit to his fist (tack.ts, rein.ts). Only the rider and what the
-// horse wears are made here; the horse is read from the game's file and never changed.
+// horse wears are made here; the horse is read from the game's file and never changed. How the two move: ridden.ts.
 
-import { add, len, mad, norm, sub, type Soup, type V3 } from '../mesh.ts';
-import { join } from '../soft.ts';
+import { add, mad, norm, sub, type Soup, type V3 } from '../mesh.ts';
 import { barding } from './barding.ts';
 import { buildFighter, rollFighter, tintsOf, type Fighter } from './cast.ts';
 import { chest, dirs, hold, lean, shieldTo } from './moments.ts';
-import { horse, ride } from './mount.ts';
+import { horse } from './mount.ts';
 import { carried, gripNow } from './pose.ts';
-import { leather, rope, Solid } from './rein.ts';
-import { bones, mp, mv, org, qfrom, sample, turn, type Pose } from './rig.ts';
-import { bend, pose, type Rigged } from './skin.ts';
-import { BIT, buildTack, finishTack, HEAD, SADDLE, STRAP, STRAP_D, type Foot } from './tack.ts';
+import { bones, mv, org, qfrom, sample, turn, type Pose } from './rig.ts';
+import { pose, type Rigged } from './skin.ts';
+import { buildTack, finishTack, type Foot } from './tack.ts';
 import { HOLD, shieldFrame } from './weapons.ts';
 
 export type Carry = 'up' | 'low';
@@ -21,8 +19,8 @@ export type Carry = 'up' | 'low';
 export const SEAT = { up: 0.161, ahead: -0.012, thigh: [0.75, -0.37, 0.8] as V3, calf: [-0.105, -1, -0.294] as V3, foot: [0.2, -0.12, 1] as V3 };
 /** The lance: the grip (from the right shoulder), where it points, the elbow; the rein hand on the chest, the shield's face. */
 export const LANCED: Record<Carry, { at: V3; f: V3; elbow: V3; rein: V3; pole: V3; face: V3; lean: number }> = {
-  up: { at: [-0.289, -0.349, 0.254], f: [-0.049, 1, 0.08], elbow: [-0.662, -0.591, -0.512], rein: [0.271, 1.295, 0.256], pole: [0.803, -0.507, -0.735], face: [1.649, 0.002, 0.296], lean: 2 },
-  low: { at: [-0.063, -0.31, 0.049], f: [0.02, -0.007, 1], elbow: [-0.882, -0.581, 0.143], rein: [0.276, 1.325, 0.252], pole: [0.694, -0.421, -0.659], face: [0.849, 0, 0.296], lean: 9 },
+  up: { at: [-0.325, -0.349, 0.254], f: [-0.049, 1, 0.08], elbow: [-0.662, -0.591, -0.512], rein: [0.285, 1.36, 0.27], pole: [0.803, -0.507, -0.735], face: [1.649, 0.002, 0.296], lean: 2 },
+  low: { at: [-0.1, -0.26, 0.05], f: [0.02, -0.007, 1], elbow: [-0.882, -0.581, 0.143], rein: [0.3, 1.375, 0.27], pole: [0.694, -0.421, -0.659], face: [0.849, 0, 0.296], lean: 9 },
 };
 const flip = (v: V3, s: number): V3 => [v[0] * s, v[1], v[2]];
 
@@ -48,7 +46,7 @@ export function seated(carry: Carry): { pose: Pose; hips: V3 } {
 }
 
 /** Where he goes on the horse at rest. */
-const place = (hips: V3): V3 => add(sub(horse().seat, hips), [0, SEAT.up, SEAT.ahead]);
+export const place = (hips: V3): V3 => add(sub(horse().seat, hips), [0, SEAT.up, SEAT.ahead]);
 /** His boots on the horse at rest, the right one laid over the left: what the stirrups are fitted to. */
 export function boot(): Foot {
   const { pose: p, hips } = seated('up'), b = bones(p), by = place(hips), r = buildFighter(cavalry(1, 0), { dirs: 24, whole: true }), s = pose(r, b), shoe: V3[] = [];
@@ -70,30 +68,7 @@ export function reinHand(p: Pose, hips: V3): V3 {
   return add(mad(mad(g.o, g.y, -0.05), out, -0.042), place(hips));
 }
 const men = new Map<string, Rigged>();
-const dressed = (f: Fighter, dirs_: number): Rigged => { const k = JSON.stringify([f, dirs_]), v = men.get(k) ?? buildFighter(f, { dirs: dirs_ }); men.set(k, v); return v; };
-const reach = new Map<string, number>();
-/** How long the reins are held in a gait: just enough for the furthest the head goes. */
-function reinLength(gait: string, hand: V3): number {
-  const h = horse(), k = `${gait},${hand.map((v) => v.toFixed(3))}`, v = reach.get(k);
-  if (v !== undefined) return v;
-  let L = 0;
-  for (let i = 0; i < h.clip(gait).count; i++) { const m = h.mats(gait, i); for (const s of [1, -1]) L = Math.max(L, len(sub(mp(m.get(HEAD)!, [BIT.ring[0] * s, BIT.ring[1], BIT.ring[2]]), mp(m.get(SADDLE)!, hand)))); }
-  reach.set(k, L * 1.025);
-  return L * 1.025;
-}
-export interface Mounted { soup: Soup; man: Soup; r: Rigged; beast: Soup; tack: Rigged; worn: Soup; reins: Soup; lines: V3[][] }
-/** What the horse wears without its linings, which face inward and would draw the reins in. */
-const outside = (s: Soup, r: Rigged): Soup => { const keep = (a: Float32Array): Float32Array => a.filter((_, i) => !/lining/.test(r.part[Math.floor(i / 9)]!)); return { pos: keep(s.pos), nor: keep(s.nor), col: keep(s.col) }; };
-/** The pair at a moment of one of the horse's clips. `from`: the reins a moment ago. */
-export function mounted(f: Fighter, carry: Carry, gait = 'idle', t = 0, dirs_ = 48, from?: V3[][], war = false): Mounted {
-  const h = horse(), { pose: p, hips } = seated(carry), r = dressed(carry === 'low' ? { ...f, fly: 1.0 } : f, dirs_);
-  const at = h.at(gait, t), man = ride(pose(r, bones(p)), at.saddle, place(hips)), tack = tackFor(f, dirs_, war), m = h.mats(gait, Math.floor(t * h.fps)), on = bend(tack, (b) => m.get(b)!);
-  const hand = reinHand(p, hips), L = reinLength(gait, hand), solid = new Solid([at.soup, outside(on, tack)], (lo, hi) => hi[2] > -0.15 && hi[1] > 1.1 && lo[2] < 1.4);
-  const lines = [1, -1].map((s, i) => rope(mp(m.get(HEAD)!, [BIT.ring[0] * s, BIT.ring[1] - 0.012, BIT.ring[2]]), mp(at.saddle, add(hand, [0.006 * s, 0, 0])), L, solid, from?.[i]));
-  const reins = join(lines.map((l) => leather(l, solid, STRAP.c, STRAP_D.c)));
-  return { soup: join([man, at.soup, on, reins]), man, r, beast: at.soup, tack, worn: on, reins, lines };
-}
-
+export const dressed = (f: Fighter, dirs_: number): Rigged => { const k = JSON.stringify([f, dirs_]), v = men.get(k) ?? buildFighter(f, { dirs: dirs_ }); men.set(k, v); return v; };
 const CELL = 0.02;
 type Hide = { side: Map<string, number>; top: Map<string, number> };
 const hides = new Map<Soup, Hide>();
@@ -119,7 +94,7 @@ function hide(beast: Soup): Hide {
   return h;
 }
 /** How deep the rider and his gear go into the horse, metres, by part: under its hide from the side and from above. */
-export function sunk(m: Pick<Mounted, 'man' | 'r' | 'beast'>): Map<string, number> {
+export function sunk(m: { man: Soup; r: Pick<Rigged, 'kind' | 'part'>; beast: Soup }): Map<string, number> {
   const { side, top } = hide(m.beast), o = new Map<string, number>(), M = m.man.pos;
   for (let t = 0; t < M.length / 9; t++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.33, 0.33]] as const) {
     const p = [0, 1, 2].map((k) => M[t * 9 + k]! * (1 - a - b) + M[t * 9 + 3 + k]! * a + M[t * 9 + 6 + k]! * b) as V3;

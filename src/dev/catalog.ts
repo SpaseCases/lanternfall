@@ -9,6 +9,7 @@
 //          shows it on the baked person named in `on`
 // test/catalog.test.ts checks nothing is missing (every MODELS key, weapon and baked body).
 
+import { RIDERS } from '../data/riders.ts';
 import { FARM_BODIES } from '../data/farmAnimals.ts';
 import { FISH_BODIES } from '../data/fish.ts';
 import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
@@ -76,6 +77,8 @@ export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `
 /** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, RIDER_BAKES, the horse's coats, the farm animals and the fish). Clip slots: idle, walk,
  *  run = gallop, chop = graze, death = fall, interact = rear, then a seventh of their own, the trot (ANIMAL_CLIPS). */
 export const ANIMALS: readonly string[] = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES];
+/** 7g: the lance riders (tools/bake-riders.ts), drawn with a horse under them: src/data/riders.ts. */
+export { RIDERS };
 /** 7g: animal motion names → the crowd's clip slots. */
 export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact', trot: 'trot' } as const;
 
@@ -139,6 +142,7 @@ function entries(): Entry[] {
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k, on }) });
   for (const name of [...PEOPLE, ...VILLAGERS]) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
   for (const name of ANIMALS) out.push({ id: `animal:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
+  for (const name of RIDERS) out.push({ id: `rider:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
   for (const weapon of ['sword', 'axe', 'bow'] as const) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
   return out;
 }

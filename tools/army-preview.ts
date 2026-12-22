@@ -15,7 +15,8 @@ import { crossings } from './people/army/clip.ts';
 import { firstPerson } from './people/army/firstPerson.ts';
 import { forearmRoll, moment, MOMENTS } from './people/army/moments.ts';
 import { gripNow, wristBend } from './people/army/pose.ts';
-import { cavalry, mounted, seated, sunk, type Carry } from './people/army/rider.ts';
+import { mounted, type RideClip } from './people/army/ridden.ts';
+import { cavalry, seated, sunk, type Carry } from './people/army/rider.ts';
 import { horse } from './people/army/mount.ts';
 import { bones } from './people/army/rig.ts';
 import { RigMesh, RIDE, finishRig, pose } from './people/army/skin.ts';
@@ -171,7 +172,7 @@ if (want('second')) {
 }
 if (want('rider')) {
   // The cavalry on the game's own horse: the lance upright on the walk, lowered in the charge, and both close.
-  const on = (kit: number, carry: Carry, gait: string, beat: number, yaw: number): Soup => place(mounted(cavalry([1, 4, 7][kit]!, kit), carry, gait, horse().clip(gait).seconds * beat).soup, [0, 0, 0], yaw);
+  const on = (kit: number, carry: Carry, gait: string, beat: number, yaw: number): Soup => place(mounted(cavalry([1, 4, 7][kit]!, kit), carry, gait as RideClip, horse().clip(gait).seconds * beat).soup, [0, 0, 0], yaw);
   rowShot('rider-walk', [on(0, 'up', 'walk', 0.1, 0.5), on(1, 'up', 'walk', 0.45, 0.5), on(2, 'up', 'walk', 0.75, 0.35)], { gap: 2.3, w: 1900, h: 1250, top: 4.3, yaw: 0 });
   rowShot('rider-charge', [on(1, 'low', 'gallop', 0.15, 1.15), on(0, 'low', 'gallop', 0.55, 1.15)], { gap: 3.95, w: 2000, h: 800, top: 2.85, yaw: 0 });
   const close = (name: string, s: Soup, at: V3): void => shoot(name, join([field, s]), s, { w: 900, h: 900, cam: { eye: [at[0], at[1] + 0.5, 8], at, fov: 12 }, sun: [-0.5, 0.75, 0.95], ss: 2 });
@@ -242,7 +243,7 @@ if (check) {
       for (let kit = 0; kit < 3; kit++) for (const girth of G.knight!) {
         const f = cavalry(2 + kit, kit, { girth }), tag = `outfit ${kit} girth ${girth.toFixed(2)} lance ${carry}`;
         for (const [gait, beats] of [['idle', 3], ['walk', 8], ['gallop', 10]] as const) for (let i = 0; i < beats; i++) {
-          const m = mounted(f, carry, gait, (horse().clip(gait).seconds * i) / beats, 2);
+          const m = mounted(f, carry, gait as RideClip, (horse().clip(gait).seconds * i) / beats);
           n++;
           for (const [k, d] of sunk(m)) see(`${k} in the horse`, d, 0.01, `${tag} ${gait}@${i}/${beats}`);
           if (gait !== 'idle' || i) continue;

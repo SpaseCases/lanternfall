@@ -63,18 +63,20 @@ export class Solid {
 }
 
 export const REIN = { n: 24, w: 0.015, th: 0.0032, clear: 0.011 };
-/** One rein from `a` (the ring) to `b` (the fist), `L` long. `from`: where it lay a moment ago. */
-export function rope(a: V3, b: V3, L: number, solid: Solid, from?: V3[]): V3[] {
+/** One rein from `a` (the ring) to `b` (the fist), `L` long. `from`: where it lay a moment ago; `floor`: the lowest it may lie;
+ *  `turns`: from where it lay a moment ago it has little left to do. */
+export function rope(a: V3, b: V3, L: number, solid: Solid, from?: V3[], floor = -9, turns = from ? 50 : 160): V3[] {
   const n = REIN.n, seg = Math.max(L, len(sub(b, a)) * 1.003) / n;
   let p: V3[] = from && from.length === n + 1 ? from.map((v) => [...v] as V3) : Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return add(mad(mul(a, 1 - t), b, t), [0, 0.1 * Math.sin(t * Math.PI), 0]); });
-  p[0] = a; p[n] = b;
+  // Let go, the end is only drawn that way: it goes as far as the leather lets it.
+  const loose = floor > -9;
+  p[0] = a; p[n] = loose && from ? add(mul(p[n]!, 0.6), mul(b, 0.4)) : b;
   const push = (v: V3, i: number): V3 => {
-    // Free by the ring and by the fist, which it leaves from.
-    const c = REIN.clear * Math.min(1, i / 2, (n - i) / 2), h = solid.over(v);
-    return h && h.d < c && h.d > -0.09 ? mad(v, h.n, c - h.d) : v;
+    // Free by the ring and by the fist, which it leaves from (let go, only by the ring).
+    const c = REIN.clear * Math.min(1, i / 2, loose ? 1 : (n - i) / 2), h = solid.over(v);
+    const o = h && h.d < c && h.d > -0.09 ? mad(v, h.n, c - h.d) : v;
+    return o[1] < floor ? [o[0], floor, o[2]] : o;
   };
-  // From where it lay a moment ago it has little left to do.
-  const turns = from ? 50 : 160;
   for (let it = 0; it < turns; it++) {
     const g = 0.0022 * (1 - it / turns) + 0.0002;
     for (let i = 1; i < n; i++) p[i] = add(p[i]!, [0, -g, 0]);
@@ -82,11 +84,11 @@ export function rope(a: V3, b: V3, L: number, solid: Solid, from?: V3[]): V3[] {
       for (let j = 0; j < n; j++) {
         const i = k % 2 ? n - 1 - j : j, d = sub(p[i + 1]!, p[i]!), l = len(d) || 1e-6, e = (l - seg) / l;
         if (e < 0 && it > 20) continue; // a leather can fold up, not push
-        const x = i === 0 ? 0 : i === n - 1 ? 1 : 0.5;
+        const x = i === 0 ? 0 : i === n - 1 && !loose ? 1 : 0.5;
         p[i] = mad(p[i]!, d, e * x);
         p[i + 1] = mad(p[i + 1]!, d, -e * (1 - x));
       }
-      for (let i = 1; i < n; i++) p[i] = push(p[i]!, i);
+      for (let i = 1; i < n + (loose ? 1 : 0); i++) p[i] = push(p[i]!, i);
       // Halfway between points too, so no straight piece cuts a ridge.
       if (k > 3) for (let i = 1; i + 1 < n; i++) { const q = mul(add(p[i]!, p[i + 1]!), 0.5), d = sub(push(q, i), q); if (len(d) > 1e-5) (p[i] = add(p[i]!, d)), (p[i + 1] = add(p[i + 1]!, d)); }
     }

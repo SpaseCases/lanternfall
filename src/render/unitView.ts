@@ -28,6 +28,7 @@ import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
+import { HORSE_SLOTS, horseClip, RIDERS } from '../data/riders.ts';
 import { createCarts } from './carts.ts';
 import { rollOn } from './haulModels.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -43,6 +44,9 @@ export interface Extra {
   yaw: number;
   /** One of everyone's clips, or an armed body's own (src/data/armyClips.ts). */
   clip: ClipName | ArmyClip;
+  /** 7g: a clip by its place in the body's own file instead (a trot, a lowered lance), and its start: a rider and his horse share both, or they come apart. */
+  slot?: number;
+  start?: number;
 }
 
 export interface UnitView {
@@ -76,7 +80,7 @@ const CHARS = [
   'horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull',
 ] as const;
 /** 7g: the horse in its other coats, the farm animals and the fish. */
-const COATS = [...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES];
+const COATS = [...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES, ...RIDERS];
 const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...COATS]);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
@@ -89,7 +93,7 @@ const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-f
 const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 /** A body's file name; 'villager' on its own is the role, a mix of its bodies. */
-export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` | `sheep${string}` | `chicken${string}` | `fish-${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
+export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` | `sheep${string}` | `chicken${string}` | `fish-${string}` | `lancer${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 
@@ -536,7 +540,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (ex.clip.endsWith('-torch') && torchesOn) torchGlow(nt++, ACLIP[ex.clip as ArmyClip], k);
           if (!ex.exact || ARMY.includes(body)) body = lodOf(body, eye ? eye.distanceToSquared(pos) : 0, false);
         }
-        put(body, m, ACLIP[ex.clip], ex.clip === 'death' ? 0 : -phase(id), ex.clip !== 'death', 1, tintFor(body, id, tint));
+        const once = ex.slot === undefined ? ex.clip === 'death' : LAZY.has(body) && HORSE_SLOTS[horseClip(ex.slot)] === 'fall';
+        put(body, m, ex.slot ?? ACLIP[ex.clip], ex.start ?? (once ? 0 : -phase(id)), !once, 1, tintFor(body, id, tint));
       });
       for (const ch of FILES) {
         const c = crowds.get(ch);

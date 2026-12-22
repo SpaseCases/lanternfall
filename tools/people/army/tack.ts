@@ -69,7 +69,7 @@ export class Coat {
 let seen: Map<string, M>[] | undefined;
 /** The first of them: standing, walk and gallop. */
 export const RIDDEN = 2 + 35 + 37;
-export const moments = (): Map<string, M>[] => (seen ??= ([['idle', 2], ['walk', 35], ['gallop', 37], ['fall', 6], ['rear', 6]] as [string, number][]).flatMap(([c, n]) => { const h = horse(), N = h.clip(c).count; return Array.from({ length: n }, (_, i) => h.mats(c, Math.floor((i * N) / n)) as Map<string, M>); }));
+export const moments = (): Map<string, M>[] => (seen ??= ([['idle', 2], ['walk', 35], ['gallop', 37], ['fall', 20], ['rear', 16], ['trot', 8]] as [string, number][]).flatMap(([c, n]) => { const h = horse(), N = h.clip(c).count; return Array.from({ length: n }, (_, i) => h.mats(c, Math.floor((i * N) / n)) as Map<string, M>); }));
 /** The skin alone (no mane, forelock or tail) at each of those moments. */
 const skins: (Solid[] | undefined)[] = [];
 export const isHair = (k: V3): boolean => Math.max(...k) < 0.04 && Math.max(...k) - Math.min(...k) < 0.004;
@@ -343,7 +343,7 @@ function cloth(m: RigMesh, c: Coat, look: TackLook, z1 = -0.57): (p: V3) => V3 {
     }
     // Down the side it is pushed out, not down: else the hem's corners drop.
     const n = rows.map((r, i) => r.map((_, j) => { const v = nrm(i, j); return j > na / 2 ? norm([v[0], v[1] * 0.15, v[2] * 0.2]) : v; }));
-    clear(rows, (i, j) => n[i]![j]!, lie, 0.0067, false, 0.055);
+    clear(rows, (i, j) => n[i]![j]!, lie, 0.0067, false, 0.075);
     sides.set(s, rows.map((r, i) => r.map((p, j) => mad(p, n[i]![j]!, T + 0.004))));
     m.kind = 'cloth'; m.skin = lie;
     // Field and border: the border is the last row down the side and the end rows.
@@ -477,7 +477,7 @@ function straps(m: RigMesh, c: Coat, look: TackLook, over: (p: V3) => V3, armour
     medal(m, h.mid[e]!, h.n[e]!, 0.034, look, on);
   }
   const j = cr.mid.reduce((a, p, i) => (Math.abs(p[2] + 0.7) < Math.abs(cr.mid[a]![2] + 0.7) ? i : a), 0);
-  medal(m, mad(cr.mid[j]!, cr.n[j]!, 0.001), cr.n[j]!, 0.03, look, on);
+  medal(m, mad(cr.mid[j]!, cr.n[j]!, 0.003), cr.n[j]!, 0.03, look, on);
 }
 
 /** Bridle and bit: crown behind the ears, brow and nose bands, cheek straps, throat strap; a curb bit with long arms. */

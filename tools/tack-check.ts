@@ -1,5 +1,5 @@
 // 7g: does anything a ridden horse wears or carries pass through anything else?
-//   node tools/tack-check.ts [--clips=idle,walk,gallop,fall] [--carry=up,low] [--kits=0] [--every=1] [--part=1/2] [--war] [--mm=2]
+//   node tools/tack-check.ts [--clips=idle,walk,trot,gallop,rear,fall] [--carry=up,low] [--kits=0] [--every=1] [--part=1/2] [--war] [--mm=2]
 // Every frame of the horse's movements. Things that lie on others (straps and cloth on the hide, saddle and girth on
 // the cloth) may touch them underneath: they fail when what's below comes up through their outer face. The rider, his
 // arms, the stirrups and the reins may not cross anything. Left and right apart. A line per problem; exits 1.
@@ -7,7 +7,8 @@
 
 import { cross, dot, norm, sub, type Soup, type V3 } from './people/mesh.ts';
 import { crossings } from './people/army/clip.ts';
-import { cavalry, mounted, type Carry } from './people/army/rider.ts';
+import { figure, pair, some, take, type RideClip } from './people/army/ridden.ts';
+import { cavalry, type Carry } from './people/army/rider.ts';
 import { horse } from './people/army/mount.ts';
 import { Solid } from './people/army/rein.ts';
 import type { Rigged } from './people/army/skin.ts';
@@ -29,18 +30,24 @@ function through(top: Soup, use: (t: number) => boolean, name: (t: number) => st
     }
   }
 }
+/** What he and his gear do to himself: lance and shield through him, hands and forearms through his clothes. */
+function own(r: Rigged, s: Soup): Map<string, { span: number; at: V3 }> {
+  const K = r.kind, low = (t: number): boolean => /^hand_|^lowerarm_/.test(r.b0[t * 3]!), o = new Map<string, { span: number; at: V3 }>();
+  for (const [A, B] of [[(t) => K[t] === 'gear_r', (t) => !/gear_r|hand_r/.test(K[t]!)], [(t) => K[t] === 'shield' && r.part[t] !== 'strap', (t) => K[t] !== 'shield'], [(t) => /^hand|^arm/.test(K[t]!) && low(t), (t) => !/^hand|^arm|gear|shield/.test(K[t]!)]] as [(t: number) => boolean, (t: number) => boolean][])
+    for (const c of crossings(r, s.pos, A, B)) { const k = `${c.a} x ${c.b} (himself)`; if (c.span > (o.get(k)?.span ?? 0)) o.set(k, c); }
+  return o;
+}
 const all = (name: string, s: Soup): Group => { const n = s.pos.length / 9; return { name, kind: new Array(n).fill(name), part: new Array(n).fill(name), s }; };
 const worst = new Map<string, { span: number; n: number; at: string }>();
 let names: string[] = [];
 let frames = 0, bad = 0, where = '';
 const note = (k: string, span: number, at: V3): void => { const w = worst.get(k); bad++; if (!w || span > w.span) worst.set(k, { span, n: (w?.n ?? 0) + 1, at: `${where} at ${at.map((v) => v.toFixed(2)).join(' ')}` }); else w.n++; };
 const t0 = Date.now();
-for (const kit of opt('kits', '0').split(',').map(Number)) for (const clip of opt('clips', 'idle,walk,gallop,fall').split(',')) for (const carry of opt('carry', clip === 'gallop' ? 'low,up' : 'up').split(',') as Carry[]) {
-  let from: Parameters<typeof mounted>[5];
-  const [pt, of_] = opt('part', '1/1').split('/').map(Number) as [number, number], N = h.clip(clip).count;
+for (const kit of opt('kits', '0').split(',').map(Number)) for (const clip of opt('clips', 'idle,walk,trot,gallop,rear,fall').split(',') as RideClip[]) for (const carry of opt('carry', 'up,low').split(',') as Carry[]) {
+  const war = args.includes('--war'), f = cavalry(2 + kit, kit, { girth: 1.06 }), [pt, of_] = opt('part', '1/1').split('/').map(Number) as [number, number], N = take(f, clip, carry, war).frames.length, F = figure(f, war), man = some(F.r, 0, F.man), tack = some(F.r, F.man, F.man + F.tack), still = own(man, pair(f, 'idle', 0, carry, war).man);
   for (let i = Math.floor((N * (pt - 1)) / of_); i < Math.floor((N * pt) / of_); i += every) {
-    const m = mounted(cavalry(2 + kit, kit, { girth: 1.06 }), carry, clip, (i + 0.5) / h.fps, 48, from, args.includes('--war'));
-    from = m.lines;
+    const q = pair(f, clip, i, carry, war);
+    const m = { ...q, r: man, tack };
     frames++;
     where = `${clip} ${carry} frame ${i} kit ${kit}`;
     // Horse, tack, rider and reins as one figure, by group.
@@ -64,6 +71,8 @@ for (const kit of opt('kits', '0').split(',').map(Number)) for (const clip of op
       if (/reins/.test(c.a + c.b) && /hand_l|bit\/ring/.test(c.a + c.b)) continue;
       note([c.a, c.b].sort().join(' x '), c.span, c.at);
     }
+    // Against himself: nothing that isn't there in the approved still, or that much deeper than in it.
+    for (const [k, c] of own(man, m.man)) if (c.span > Math.max(least, (still.get(k)?.span ?? 0) + 0.004)) note(k, c.span, c.at);
     // Under and over: the hide, then the saddle cloth.
     const T = m.tack, pick = (s: Soup, use: (t: number) => boolean): Soup => { const l: number[] = []; for (let t = 0; t < s.pos.length / 9; t++) if (use(t)) l.push(t); const f = (a: Float32Array): Float32Array => Float32Array.from(l.flatMap((t) => [...a.subarray(t * 9, t * 9 + 9)])); return { pos: f(s.pos), nor: f(s.nor), col: f(s.col) }; }, hide = new Solid([pick(m.beast, (t) => !isHair([m.beast.col[t * 9]!, m.beast.col[t * 9 + 1]!, m.beast.col[t * 9 + 2]!]))], (lo) => lo[1] > 0.6 || clip === 'fall');
     const label = (o: number) => (t: number): string => `${T.kind[t]}/${names[o + t]}`, at = m.r.part.length, deep = new Map<string, [number, V3]>(), sink = (over: string) => (k: string, d: number, p: V3): void => { const w = deep.get(`${over} up through ${k}`); if (!w || d > w[0]) deep.set(`${over} up through ${k}`, [d, p]); };

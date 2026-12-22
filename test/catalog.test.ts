@@ -7,7 +7,7 @@ import { MODELS } from '../src/render/city/buildings.ts';
 import { GOODS } from '../src/render/haulModels.ts';
 import { MODELS as YARD } from '../src/render/city/townProps.ts';
 import fs from 'node:fs';
-import { ANIMALS, CATALOG, closestIds, findEntry, GEAR_ON, PEOPLE, VILLAGERS } from '../src/dev/catalog.ts';
+import { ANIMALS, CATALOG, closestIds, findEntry, GEAR_ON, PEOPLE, RIDERS, VILLAGERS } from '../src/dev/catalog.ts';
 
 test('catalog: every building, yard prop, gear kind, person and weapon set is listed once', () => {
   const ids = CATALOG.map((e) => e.id);
@@ -21,6 +21,8 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   for (const w of ['sword', 'axe', 'bow']) assert.ok(findEntry(`fp:${w}`), `general ${w}`);
   // 7g: every baked animal file is listed.
   for (const n of ANIMALS) assert.ok(findEntry(`animal:${n}`), `animal ${n}`);
+  for (const n of RIDERS) assert.ok(findEntry(`rider:${n}`), `rider ${n}`);
+  assert.deepEqual(fs.readdirSync('public/units').filter((f) => /^lancer/.test(f)).map((f) => f.replace(/\.bin$/, '')).sort(), [...RIDERS].sort(), 'RIDERS must match the baked riders');
   const baked = fs.readdirSync('public/units').filter((f) => /^horse/.test(f)).map((f) => f.replace(/\.bin$/, ''));
   for (const n of baked) assert.ok((ANIMALS as readonly string[]).includes(n), `animal file ${n} not in ANIMALS`);
   assert.ok(CATALOG.filter((e) => e.group === 'nature').length >= 15);

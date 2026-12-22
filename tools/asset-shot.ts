@@ -19,6 +19,7 @@ import { createViewModel } from '../src/render/general/viewModel.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import type { Part } from '../src/render/props.ts';
 import { BOW, MELEE, type Season } from '../src/sim/config.ts';
+import { horseClip, RIDERS } from '../src/data/riders.ts';
 import { Canvas, drawObject, FP_VIEW, fakeGeneral, readCrowd, sheet, skinnedMesh, toBytes, writePng, type View } from './weapon-preview.ts';
 
 const SS = 2;
@@ -72,6 +73,12 @@ function crowdShot(id: string, name: string, clip: string, phase: number, units:
   const names: Record<string, string> = { idle: 'Idle', walk: 'Walk', run: 'Jog', chop: '', death: 'Death', interact: 'Interact' };
   const order = ['idle', 'walk', 'run', 'chop', 'death', 'interact'];
   // 7g: animal motion names map onto the same slots.
+  // 7g: a lance rider is drawn on a horse in the same frame; his own clips keep the horse's names.
+  if (RIDERS.includes(name)) {
+    const k = c.clips.find((x) => x.name === clip) ?? c.clips[0]!, f = Math.min(k.count - 1, Math.round(k.count * phase)), h = readCrowd(path.join(units, 'horse.bin')), b = h.clips[horseClip(c.clips.indexOf(k))]!;
+    const root = new THREE.Group().add(skinnedMesh(c, k.start + f), skinnedMesh(h, b.start + Math.min(b.count - 1, f)));
+    return { id, root, ground: true, tris: (c.index.length + h.index.length) / 3, parts: `${k.name} frame ${f} of ${k.count}, on a horse`, checks: [] };
+  }
   clip = ({ gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as Record<string, string>)[clip] ?? clip;
   // A villager's clips are named as the game names them.
   const k = c.clips.find((x) => x.name === clip) ?? c.clips[order.indexOf(clip)] ?? c.clips.find((x) => x.name.startsWith(names[clip] ?? 'Idle')) ?? c.clips[0]!;

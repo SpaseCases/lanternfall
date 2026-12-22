@@ -185,7 +185,20 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - What had to change in the body: the wing's share of the skin fades into the neck over a longer stretch; each neck feather goes with the skin right under it; the lowest two rows of neck feathers arch a little more. The game's crowd shader uses two bones a corner, so body, neck and thigh are shared out between neighbours only.
 - Bake: `node tools/bake-animals.ts --only=chicken`: 1.6 to 1.7 MB a body and two frames files of 235 KB. The heaviest farm animal by far for its size: first in line for the optimising pass.
 
-## Lance rider, saddle and reins (look approved 2026-12-22; stills only, not in the game yet)
+## Lance rider moving, plain and in armour (2026-12-22, in the game's files)
+- Six bodies: `lancer`, `lancer-b`, `lancer-c` and, with the horse armoured, `lancer-war`, `-war-b`, `-war-c`. Each holds the man, lance, shield, saddle, bridle, reins and armour, **not the horse**. `src/data/riders.ts` has the names and clip numbers.
+- **What 7h does to draw one:** draw a horse body of any coat (`horseBody(coatFor(r))`) and the rider's body at the same place, facing and size 1, playing the same movement **from the same start at the same rate**. The rider's clip is `riderClip(slot, low)`: slots 0 to 6 are the horse's own (idle, walk, gallop, graze, fall, rear, trot) with the lance up, 7 to 13 the same with it lowered. Load both with `wantBody`. A ridden horse doesn't graze (that slot is his idle).
+- **The fall:** both play it once and hold the last frame. He is thrown clear to the horse's left, the lance topples to its right, reins and stirrups drop. His runs 100 frames, the horse's 60.
+- The old `horse-knight` stays until 7h draws the new riders; 7h should then delete it (`RIDER_BAKES`, `CHARS`, `ANIMALS`, its test).
+- `ridden.ts` poses him in every frame (back, arms, pennon, reins as ropes solved frame after frame), `thrown.ts` is the fall. Pictures, `tack-check` and `tools/bake-riders.ts` all read the same frames. One set of frames is solved for the first outfit and shared by the three.
+- Bake: `node tools/bake-riders.ts --only=plain` and `--only=war` side by side (about a minute); again after any change to `horse.bin`. Strips: `node tools/rider-strips.ts [--war]`; `7g-shots/finish/rider-<movement>[-low].png` and `war-…`.
+- **Changed from the approved still:** lance and shield are held about 4 cm further out. In the still the lance's shaft crossed his skirt and leg by 58 mm.
+- Owner, 2026-12-22: "Don't worry about it if there are a few very small overlaps or clipping, this game is majority played from above".
+- **Clipping, plain, every frame, both carries:** idle, walk, trot, rear and fall pass; at a gallop the hide touches the cheek straps by 2 mm.
+WAR_RESULTS
+- Lying on its side the horse itself sinks 21 to 58 mm into the ground (its own clip), and its bridle and saddle up to 35 mm with it.
+
+## Lance rider, saddle and reins (look approved 2026-12-22)
 - Pictures: `7g-shots/finish/rider-whole.png`, `rider-close.png`, `rider-kits.png` (`node tools/rider-shots.ts`).
 - `tack.ts` builds what the horse wears on the baked horse at rest: cloth and frame in the crest's two colours, two girths, breast strap, crupper with a padded loop under the tail, hip straps, bridle, curb bit, stirrups fitted to his boots. About 6,200 triangles with the bosses (the optimising pass can thin it). The horse's file isn't touched.
 - Soft tack hangs on the two bones that keep it closest to where the hide goes, over the idle, walk, gallop, fall and rear (`follow`), then lifts itself until it clears the moving hide (`clear`). The saddle, cantle, stirrups and rider are rigid on `Torso`; the bit on `Head`.
@@ -194,7 +207,7 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - `SEAT` in `rider.ts` was solved again on the solid saddle: up 0.161, ahead -0.012, thigh (0.75, -0.37, 0.8), calf (-0.105, -1, -0.294).
 - `node tools/tack-check.ts`: PASS on every frame of walk and gallop (both lance carries), every 8th of idle, and every 5th of walk and gallop for the other two outfits. **The fall isn't solved:** the reins cross the neck and shield, so the rider should come off or drop them.
 
-## War horse armour (look approved 2026-12-22; stills only, not in the game yet)
+## War horse armour (look approved 2026-12-22)
 - Pictures: `7g-shots/finish/war-whole.png`, `war-close.png`, `war-kits.png` (`node tools/rider-shots.ts --only=war`).
 - `barding.ts`: a steel face plate with a ridge, brass rim and the crest's boss; mail on the neck over the mane; a cloth trapper in two halves in the crest's colours, ending above elbow and stifle so the legs swing free. It goes over the saddle and bridle (`mounted(..., war = true)`); the hip straps are left out. About 8,400 triangles with the tack.
 - Cloth hung point by point creased where the hide under it changes bones. Now each rear half hangs on one pair of bones (`drape`), and the chest cloth and mail follow a smoothed movement (`soft`); the breast strap rides on the same skin as the cloth under it. Medals, studs and buckles are rigid.

@@ -20,6 +20,8 @@ import { tintFor } from '../render/castLooks.ts';
 import { SEASON_GRASS } from '../render/city/terrain.ts';
 import { setCrest } from '../render/crest.ts';
 import { createCrowd, loadCrowd } from '../render/crowd.ts';
+import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
+import { horseClip } from '../data/riders.ts';
 import { ARMY_CLIPS } from '../data/armyClips.ts';
 import { VILLAGER_CLIPS } from '../data/villagerClips.ts';
 import { createViewModel, VIEW_LAYER } from '../render/general/viewModel.ts';
@@ -29,12 +31,12 @@ import { createTownMaterials, tickTown } from '../render/city/townMaterial.ts';
 import { tickWind } from '../render/city/wind.ts';
 import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
-import { ANIMALS, ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
+import { ANIMALS, ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, RIDERS, tintOf, type Source } from './catalog.ts';
 
 /** The clips a body's file holds, in its order: the army's (src/data/armyClips.ts) or the villagers', whose first six everyone has. */
-const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/.test(name) ? ARMY_CLIPS.filter((c) => /^raider(-scout)?(-[bc])?(-far)?$/.test(name) || !c.endsWith('-torch')) : (ANIMALS as readonly string[]).includes(name) ? Object.values(ANIMAL_CLIPS) : VILLAGER_CLIPS);
+const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/.test(name) ? ARMY_CLIPS.filter((c) => /^raider(-scout)?(-[bc])?(-far)?$/.test(name) || !c.endsWith('-torch')) : RIDERS.includes(name) ? ['', '-low'].flatMap((l) => Object.values(ANIMAL_CLIPS).map((c) => c + l)) : (ANIMALS as readonly string[]).includes(name) ? Object.values(ANIMAL_CLIPS) : VILLAGER_CLIPS);
 /** 7g: animal motion names (gallop, graze, fall, rear) → the crowd's clip slots; other names pass through. */
-const slotOf = (c: string): string => (ANIMAL_CLIPS as Record<string, string>)[c] ?? c;
+const slotOf = (c: string): string => { const [, m, low] = /^(.*?)(-low)?$/.exec(c)!; return ((ANIMAL_CLIPS as Record<string, string>)[m!] ?? m!) + (low ?? ''); };
 
 const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
 const POSES = ['rest', 'block', 'swing0', 'swing1', 'half', 'full'] as const;
@@ -226,6 +228,8 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   const angs = S.ang ? S.ang.split(',').map((a) => THREE.MathUtils.degToRad(Number(a))) : [0];
   const tint = tintFor(name.replace(/-far$/, ''), S.tint);
   const crowd = createCrowd(scene, data, Math.max(1, clips.length * angs.length), true, { smooth: /^(villager|raider|knight|general)/.test(name) });
+  // 7g: a lance rider comes with a horse under him, its coat by the tint number, in the same movement from the same start.
+  const mount = RIDERS.includes(name) ? createCrowd(scene, await loadCrowd(`./units/${horseBody(HORSE_COATS[S.tint % HORSE_COATS.length]!)}.bin`), Math.max(1, clips.length * angs.length), true) : null;
   const m = new THREE.Matrix4();
   const box = new THREE.Box3();
   data.geometry.computeBoundingBox();
@@ -240,23 +244,31 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
       // As cast.html did: each clip a row, stacked downward; each angle a column.
       m.makeRotationY(yaw).setPosition(c * CELL, -r * CELL, 0);
       // The crowd's clock runs from 0; a start of -t shows time t into the clip.
-      crowd.set(i++, m, all.indexOf(clip), -S.phase * info.seconds, true, 1, tint);
+      mount?.set(i, m, horseClip(all.indexOf(clip)), -S.phase * info.seconds, !clip.startsWith('death'), 1);
+      crowd.set(i++, m, all.indexOf(clip), -S.phase * info.seconds, !mount || !clip.startsWith('death'), 1, tint);
       box.union(one.clone().applyMatrix4(m));
     });
   });
   crowd.finish(i);
   crowd.setTime(0);
+  mount?.finish(i);
+  mount?.setTime(0);
+  const root = mount ? new THREE.Group().add(crowd.mesh, mount.mesh) : crowd.mesh;
   return {
-    root: crowd.mesh,
+    root,
     box,
-    tris: data.triangles,
+    tris: data.triangles + (mount?.data.triangles ?? 0),
     parts: clips.length * angs.length > 1 ? `${clips.length} clips × ${angs.length} angles` : `clip ${clips[0]} at ${S.phase}`,
     lights: [],
     note,
     gallery: clips.length * angs.length > 1,
-    update: (t) => crowd.setTime(S.play ? t : 0),
+    update: (t) => {
+      crowd.setTime(S.play ? t : 0);
+      mount?.setTime(S.play ? t : 0);
+    },
     dispose: () => {
       crowd.dispose();
+      mount?.dispose();
       data.geometry.dispose();
     },
   };
