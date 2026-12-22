@@ -34,6 +34,7 @@ import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
 import { buildGeometry } from '../src/render/props.ts';
 import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
 import { wallPieces } from '../src/render/wallRuns.ts';
+import { cutGeometry, pieceMatrix } from '../src/render/city/wallCut.ts';
 import { wallPlan } from '../src/sim/build.ts';
 import { roadPlan } from '../src/sim/roads.ts';
 import { roadGateTiles } from '../src/sim/walls.ts';
@@ -118,7 +119,7 @@ export function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): 
       im.getMatrixAt(i, m);
       p.setFromMatrixPosition(m);
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > r) continue;
-      const mesh = new THREE.Mesh(im.geometry, new THREE.MeshBasicMaterial());
+      const mesh = new THREE.Mesh(cutGeometry(im.geometry, i, m), new THREE.MeshBasicMaterial());
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(m);
       out.add(mesh);
@@ -203,10 +204,10 @@ function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: numb
   const plan = wallPlan(s, x0, y0, x1, y1, grade);
   for (const st of plan) if (st.what === 'gate') g.add(ghostRad('gateTimber', st.x, st.y, 1, 0, 0xf2c14e));
   const run = plan.map((st) => ({ x: st.x, y: st.y, kind: st.what === 'gate' ? ('gate' as const) : ('wall' as const), grade }));
-  for (const w of wallPieces(run)) {
+  for (const w of wallPieces(run, terrainHeight)) {
     const m = ghostRad(w.model, 0, 0, 1, w.ry, 0x58e06a);
-    m.position.set(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
-    m.scale.x = w.sx;
+    m.matrixAutoUpdate = false;
+    pieceMatrix(w, 0.02, m.matrix);
     g.add(m);
   }
   return g;

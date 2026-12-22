@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { billow, FX_LIFE, type Fx, puffAt, wave, WINTER_SMOKE } from '../render/city/moving.ts';
 import { smoothGeometry, type Part } from '../render/props.ts';
+import { slid } from '../render/city/wallCut.ts';
 
 /** Metres. Two faces closer than this share a plane (at 60 m the depth buffer can't part 1 mm). */
 export const PLANE = 0.0015;
@@ -45,8 +46,10 @@ export interface Solid {
 const EPS = 1e-4;
 
 /** A part as a convex solid, moved by `m` when it stands in a town. */
-export function solidOf(p: Part, i: number, m?: THREE.Matrix4): Solid {
+export function solidOf(p: Part, i: number, m?: THREE.Matrix4, cut?: [number, number]): Solid {
   const g = smoothGeometry([p.open ? { ...p, open: false } : p]);
+  // 7m: a wall span's ends are cut to meet its neighbours'.
+  if (m && cut) g.setAttribute('position', slid(g.getAttribute('position'), cut[0], cut[1], m));
   if (m) g.applyMatrix4(m);
   const pos = g.getAttribute('position');
   const verts: V[] = [];
@@ -79,7 +82,7 @@ export function solidOf(p: Part, i: number, m?: THREE.Matrix4): Solid {
   return { p, i, verts, faces, edges, box };
 }
 
-export const solidsOf = (parts: Part[], m?: THREE.Matrix4): Solid[] => parts.map((p, i) => solidOf(p, i, m));
+export const solidsOf = (parts: Part[], m?: THREE.Matrix4, cut?: [number, number]): Solid[] => parts.map((p, i) => solidOf(p, i, m, cut));
 
 const boxGap = (a: THREE.Box3, b: THREE.Box3): number =>
   Math.max(a.min.x - b.max.x, b.min.x - a.max.x, a.min.y - b.max.y, b.min.y - a.max.y, a.min.z - b.max.z, b.min.z - a.max.z);

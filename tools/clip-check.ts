@@ -25,6 +25,7 @@ import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
+import { isSpan, slid } from '../src/render/city/wallCut.ts';
 
 const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: p.y + y }));
 const of = (k: ModelName): Part[] => MODELS[k].parts;
@@ -74,6 +75,7 @@ interface Placed {
   at: THREE.Vector3;
   box: THREE.Box3;
   m: THREE.Matrix4;
+  cut?: [number, number];
   solids(): Solid[];
 }
 
@@ -92,7 +94,7 @@ function partsOf(model: string): Part[] {
 
 function placedIn(scene: THREE.Scene, s: SimState): Placed[] {
   const out: Placed[] = [];
-  const add = (model: string, m: THREE.Matrix4): void => {
+  const add = (model: string, m: THREE.Matrix4, cut?: [number, number]): void => {
     let b = boxCache.get(model);
     if (!b) {
       b = new THREE.Box3();
@@ -100,7 +102,7 @@ function placedIn(scene: THREE.Scene, s: SimState): Placed[] {
       boxCache.set(model, b);
     }
     let cache: Solid[] | null = null;
-    out.push({ model, m, at: new THREE.Vector3().setFromMatrixPosition(m), box: b.clone().applyMatrix4(m), solids: () => (cache ??= solidsOf(partsOf(model), m)) });
+    out.push({ model, m, cut, at: new THREE.Vector3().setFromMatrixPosition(m), box: b.clone().applyMatrix4(m), solids: () => (cache ??= solidsOf(partsOf(model), m, cut)) });
   };
   for (const o of scene.children) {
     const im = o as THREE.InstancedMesh;
@@ -108,7 +110,8 @@ function placedIn(scene: THREE.Scene, s: SimState): Placed[] {
     for (let i = 0; i < im.count; i++) {
       const m = new THREE.Matrix4();
       im.getMatrixAt(i, m);
-      add(im.name, m);
+      const cut = im.geometry.getAttribute('cut');
+      add(im.name, m, cut && [cut.getX(i), cut.getY(i)]);
     }
   }
   // The trees' trunks, as plain posts (the forest itself is drawn by forest.ts).
@@ -119,6 +122,26 @@ function placedIn(scene: THREE.Scene, s: SimState): Placed[] {
     const p = treePos(n, v);
     const near = out.find((q) => q.model.startsWith('prop:') && Math.hypot(q.at.x - p.x, q.at.z - p.z) < 3);
     if (near) add('tree', new THREE.Matrix4().setPosition(p.x, near.at.y, p.z));
+  }
+  return out;
+}
+
+/** 7m (owner: "the staggering as it goes around the corner"): two wall spans that should meet but step, gape or overlap where they do. */
+function jointProblems(all: Placed[]): string[] {
+  const ends = all.filter((p) => isSpan(p.model)).flatMap((p) => [-0.5, 0.5].map((x) => {
+    const pts = new THREE.BufferAttribute(new Float32Array([-0.65, 0, 0.65].flatMap((z) => [x, 0, z])), 3);
+    const q = slid(pts, ...(p.cut ?? [0, 0]), p.m);
+    return { p, x, v: [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(q, k).applyMatrix4(p.m)) };
+  }));
+  const piers = all.filter((p) => /Pier$/.test(p.model));
+  const out: string[] = [];
+  for (const a of ends) {
+    if (a.x < 0 || piers.some((p) => Math.hypot(p.at.x - a.v[1]!.x, p.at.z - a.v[1]!.z) < 0.5)) continue;
+    // The start of the next span along: the nearest one that isn't beyond a pier, gate or tower.
+    const b = ends.filter((e) => e.x < 0 && e.p !== a.p).sort((e, f) => e.v[1]!.distanceTo(a.v[1]!) - f.v[1]!.distanceTo(a.v[1]!))[0];
+    if (!b || b.v[1]!.distanceTo(a.v[1]!) > 0.4) continue;
+    const off = Math.max(...a.v.map((v, k) => v.distanceTo(b.v[k]!)));
+    if (off > 0.01) out.push(`joint     ${(off * 100).toFixed(1)} cm off between ${a.p.model} and ${b.p.model} at (${a.v[1]!.x.toFixed(1)}, ${a.v[1]!.z.toFixed(1)})`);
   }
   return out;
 }
@@ -165,6 +188,7 @@ export function townProblems(s: SimState): string[] {
       if (cm2 >= MIN_CM2 * 10) out.push(`flicker   ${cm2.toFixed(0)} cm²  ${spot(a)} × ${spot(b)}  ${what}`);
     }
   }
+  out.push(...jointProblems(all));
   for (const d of all) {
     if (JOINED.test(d.model) || d.model === 'tree') continue;
     for (const p of partsOf(d.model)) {

@@ -17,12 +17,13 @@ import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
-import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
+import { SKIRT, towerLook, wallPieces, wallSpots, type RunTile, type WallPiece, type WallSpot } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
 import { type CropModel, cropLook, cropModels, growingTime, PATCHES, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
 import { type Fx, WINTER_SMOKE } from './city/moving.ts';
 import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
+import { addCut, cutShadow, isSpan, pieceMatrix } from './city/wallCut.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
@@ -148,7 +149,12 @@ interface Placed {
   model: ModelName;
   matrix: THREE.Matrix4;
   building: Building;
+  /** 7m: a wall span's end cuts (city/wallCut.ts). */
+  cut?: [number, number];
 }
+
+/** 7m: where the drawn wall passes each wall tile (by tile index), as last laid out: who stands up there, and torches and braziers, go by it. */
+export const drawnWalls = new Map<number, WallSpot>();
 
 /** Metres past a building's walls within which its people count as working at it. */
 const WORK_NEAR = 3;
@@ -192,6 +198,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     return g;
   };
   const materials = createTownMaterials();
+  const spanShadow = cutShadow();
   const lives = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
   const fx = createBuildingFx(scene);
   const meshes = new Map<ModelName, THREE.InstancedMesh>();
@@ -205,7 +212,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     }
     const geo = geoFor(name);
     lives.set(name, addLife(geo, cap));
+    if (isSpan(name)) addCut(geo, cap);
     const mesh = new THREE.InstancedMesh(geo, materials.of(geo), cap);
+    if (isSpan(name)) mesh.customDepthMaterial = spanShadow;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
@@ -360,9 +369,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           break;
         }
         case 'wall':
-          // 7c round 2: drawn as straight runs, below. 7i: its torch, if it has one.
-          if (b.brazier) put('brazierWall', b, cx, cz, 0);
-          else if (b.torch) put('wallTorch', b, cx, cz, 0);
+          // 7c round 2: drawn as straight runs, below, with its torch or brazier (7i).
           break;
         case 'lamp':
           put('lamp', b, cx, cz, (turn * Math.PI) / 2);
@@ -378,21 +385,30 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       runOwners.push(b);
     }
     const sm = new THREE.Matrix4();
-    const pieces = wallPieces(runTiles);
+    const pieces = wallPieces(runTiles, terrainHeight);
+    drawnWalls.clear();
+    for (const [i, spot] of wallSpots(pieces, runTiles)) {
+      const b = runOwners[i]!;
+      drawnWalls.set(b.y * GRID + b.x, spot);
+      if (!b.brazier && !b.torch) continue;
+      y = spot.y;
+      put(b.brazier ? 'brazierWall' : 'wallTorch', b, spot.x, spot.z, spot.ry);
+    }
     // 7j: steps up the inside of a stone wall every few metres (it can be climbed from any tile's
     // foot). Buildings pass: laid along the drawn run, and only where no pier, gate, tower or
     // other wall stands in their way.
     for (const w of stairSpots(state, pieces, runTiles, runOwners)) {
-      y = footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0];
+      y = w.y;
       put('wallStairs', runOwners[w.tile]!, w.x, w.z, w.ry);
     }
     for (const w of pieces) {
       const b = runOwners[w.tile]!;
-      const [hi, lo] = footingSpan(w.x - 0.7, w.z - 0.7, 1.4);
-      const m = new THREE.Matrix4().makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, hi, w.z);
-      placed.push({ model: w.model, matrix: m, building: b });
-      if (hi - lo > 0.06 && nf < FOOTINGS) {
-        fm.makeRotationY(w.ry).multiply(sm.makeScale(Math.max(w.sx, 1.2), hi - lo + 0.4, b.grade === 1 ? 1.2 : 0.6)).setPosition(w.x, lo - 0.35, w.z);
+      const lo = footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[1];
+      placed.push({ model: w.model, matrix: pieceMatrix(w), building: b, cut: [w.cut0, w.cut1] });
+      // 7m: a span's foot reaches SKIRT below its line by itself; only a steeper drop needs more under it.
+      const deep = isSpan(w.model) ? SKIRT - 0.05 : 0.06;
+      if (w.y - lo > deep && nf < FOOTINGS) {
+        fm.makeRotationY(w.ry).multiply(sm.makeScale(Math.max(w.sx, 1.2), w.y - lo - (isSpan(w.model) ? 0.3 : 0) + 0.4, b.grade === 1 ? 1.2 : 0.6)).setPosition(w.x, lo - 0.35, w.z);
         footings.setMatrixAt(nf++, fm);
       }
     }
@@ -406,7 +422,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     for (const p of placed) {
       const i = idx.get(p.model) ?? 0;
       idx.set(p.model, i + 1);
-      meshes.get(p.model)!.setMatrixAt(i, p.matrix);
+      const mesh = meshes.get(p.model)!;
+      mesh.setMatrixAt(i, p.matrix);
+      if (p.cut && isSpan(p.model)) (mesh.geometry.getAttribute('cut') as THREE.InstancedBufferAttribute).setXY(i, ...p.cut).needsUpdate = true;
     }
     for (const k of NAMES) {
       if (OWN_LAYOUT.has(k)) continue;
@@ -615,6 +633,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       for (const k of NAMES) {
         const g = geoFor(k);
         lives.set(k, addLife(g, capacity.get(k)!));
+        // The walls stand as they were laid, so they keep their cuts.
+        if (isSpan(k)) g.setAttribute('cut', meshes.get(k)!.geometry.getAttribute('cut'));
         meshes.get(k)!.geometry = g;
         meshes.get(k)!.material = materials.of(g);
       }

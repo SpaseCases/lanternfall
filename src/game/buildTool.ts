@@ -20,6 +20,8 @@ import { footingSpan } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
+import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts';
+import { terrainHeight } from '../render/city/terrain.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'cobble' | 'demolish';
@@ -118,6 +120,8 @@ export class BuildTool {
   private modelGhost: THREE.Mesh;
   private modelMat = new THREE.MeshBasicMaterial({ color: OK, transparent: true, opacity: 0.42, depthWrite: false });
   private lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false });
+  /** 7m: the wall spans' ghosts, whose ends are cut to meet. */
+  private cutMat = cutting(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), 'Ghost');
   private lineGhosts = new Map<string, THREE.InstancedMesh>();
   private geos = new Map<ModelName, THREE.BufferGeometry>();
   private scene: THREE.Scene;
@@ -237,8 +241,9 @@ export class BuildTool {
   private lineGhost(name: ModelName | 'slab'): THREE.InstancedMesh {
     let m = this.lineGhosts.get(name);
     if (!m) {
-      const g = name === 'slab' ? new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96).translate(0, 0.06, 0) : this.geo(name);
-      m = new THREE.InstancedMesh(g, this.lineMat, LINE_CAP);
+      const g = name === 'slab' ? new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96).translate(0, 0.06, 0) : isSpan(name) ? this.geo(name as ModelName).clone() : this.geo(name as ModelName);
+      if (isSpan(name)) addCut(g, LINE_CAP);
+      m = new THREE.InstancedMesh(g, isSpan(name) ? this.cutMat : this.lineMat, LINE_CAP);
       m.frustumCulled = false;
       m.renderOrder = 2;
       m.count = 0;
@@ -337,7 +342,6 @@ export class BuildTool {
     const hover = this.hover!;
     const from = this.dragStart ?? hover;
     const m = new THREE.Matrix4();
-    const sm = new THREE.Matrix4();
     const put = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
       const mesh = this.lineGhost(name);
       if (mesh.count >= LINE_CAP) return;
@@ -394,11 +398,11 @@ export class BuildTool {
       run.push({ x: step.x, y: step.y, kind: what === 'gate' ? 'gate' : 'wall', grade });
     }
     // The wall as it will be drawn: straight runs of spans (each span takes its own tile's colour).
-    for (const w of wallPieces(run)) {
+    for (const w of wallPieces(run, terrainHeight)) {
       const mesh = this.lineGhost(w.model);
       if (mesh.count >= LINE_CAP) break;
-      m.makeRotationY(w.ry).multiply(sm.makeScale(w.sx, 1, 1)).setPosition(w.x, footingSpan(w.x - 0.7, w.z - 0.7, 1.4)[0] + 0.02, w.z);
-      mesh.setMatrixAt(mesh.count, m);
+      mesh.setMatrixAt(mesh.count, pieceMatrix(w, 0.02, m));
+      if (isSpan(w.model)) (mesh.geometry.getAttribute('cut') as THREE.InstancedBufferAttribute).setXY(mesh.count, w.cut0, w.cut1).needsUpdate = true;
       mesh.setColorAt(mesh.count++, colours.get(run[w.tile]!.x * 100000 + run[w.tile]!.y)!);
     }
     if (!plan.length) put(grade === 1 ? 'wallCore' : 'palisadeCore', hover[0], hover[1], 0, BAD);

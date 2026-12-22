@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
+import { cutGeometry } from '../src/render/city/wallCut.ts';
 import { BUILDINGS, GRID, LIGHT, TICK_HZ, TILE, TOWER } from '../src/sim/config.ts';
 import { isNight } from '../src/sim/clock.ts';
 import { tileIndex } from '../src/sim/grid.ts';
@@ -173,7 +174,7 @@ function townMeshes(scene: THREE.Scene, focus: THREE.Vector3, r: number): THREE.
       im.getMatrixAt(i, m);
       p.setFromMatrixPosition(m);
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > r) continue;
-      const mesh = new THREE.Mesh(im.geometry, new THREE.MeshBasicMaterial());
+      const mesh = new THREE.Mesh(cutGeometry(im.geometry, i, m), new THREE.MeshBasicMaterial());
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(m);
       outG.add(mesh);

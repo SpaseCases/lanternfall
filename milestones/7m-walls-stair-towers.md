@@ -36,8 +36,13 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - 📷 the three looks; then the chosen wall straight, round a gentle curve (from above, and close up inside and outside, beside `today-curve.png`), diagonal, at a corner and on a slope; the stair tower outside, cut open, and from the general's eyes at the door, on the stairs, at the wall doorway and on the roof; a mixed squad on the wall.
 - Owner playtest: draw a curved wall, put a stair tower on it, walk the general in and out onto the wall, and send swordsmen up.
 
-## Questions (each has a recommended answer; silence keeps it)
-1. **Log walls too?** Recommended: fix their curves and give them a light touch-up, but keep the plain painted logs you asked for. They still have no walk on top.
-2. **Does the small stone tower stay?** Recommended: yes, for archers and a ballista (7n), with its ladder as a slower way up. Only the stair tower has a room inside. The other choice is to make every stone tower the big kind, which takes more room and costs more early on.
-3. **What does a stair tower cost and need?** Recommended: 30 wood + 40 stone, from the manor on (the small one is 20 wood + 10 stone).
-4. **Who stands where on a mixed wall?** Recommended: archers take the tower roofs and the wall first, other squads fill the gaps and strike over the parapet at raiders below, as they already do from the ground.
+## Answers (owner, 2026-12-21, at the start)
+1. **Log walls: "Full redraw too"** (not the recommended light touch-up). They get new looks to pick from as well, beside the stone ones. Still no walk on top.
+2. **The small stone tower stays, with its ladder** as a slower way up onto the wall. Only the stair tower has a room.
+3. **Stair tower: 30 wood + 40 stone, from the manor.**
+4. **Archers first, others fill the gaps** and strike down over the parapet.
+
+5. **Towers get a redraw too** (owner, mid-build: "Towers should also have a redraw while you are at it"): the stone tower, the log watchtower and the fire lookout. Each look shown for the pick includes its matching towers.
+
+## Log
+- Built on the PC in a worktree (`.claude/worktrees/m7m-walls-stair-towers`), while 7g runs in the main folder. Baseline tests pass at 0b5738d.

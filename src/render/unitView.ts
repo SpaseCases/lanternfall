@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundAt } from './city/terrain.ts';
-import { footingSpan } from './townView.ts';
+import { drawnWalls, footingSpan } from './townView.ts';
 import { deckTile, heightOf } from '../sim/walks.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE } from '../sim/config.ts';
@@ -626,6 +626,9 @@ export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
   if (h <= 0) return g;
   const t = u.climbTo >= 0 && !u.up ? u.climbTo : deckTile(state, u.x, u.z);
   if (t < 0) return g + h;
-  const base = footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
+  // 7m: a wall's walk follows the ground as a slope.
+  const w = drawnWalls.get(t);
+  const base = w ? w.y + w.climb * ((x - w.x) * Math.cos(w.ry) - (z - w.z) * Math.sin(w.ry)) : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
+  if (w) return Math.max(g, base + h);
   return Math.max(g, base) + h;
 }

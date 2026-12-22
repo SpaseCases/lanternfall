@@ -5,6 +5,7 @@
 // footprint so units never walk through them.
 
 import type { Part } from '../props.ts';
+import { SKIRT } from '../wallRuns.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, stones, thing } from './kit.ts';
 import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
@@ -40,9 +41,9 @@ const WALK_Y = 2.2;
 const PARAPET_T = 0.26;
 
 /** The base every wall piece shares: a stepped, battered plinth with a damp band. */
-function plinth(cx: number, w: number, d: number): Part[] {
+function plinth(cx: number, w: number, d: number, down = 0): Part[] {
   return [
-    box(cx, 0, 0, w, 0.32, d + 0.26, C.STONE_D),
+    box(cx, -down, 0, w, 0.32 + down, d + 0.26, C.STONE_D),
     box(cx, 0.32, 0, w, 0.18, d + 0.12, shade(C.STONE_D, 1.08)),
     box(cx, 0.5, 0, w, 0.22, d + 0.04, C.DAMP),
   ];
@@ -169,7 +170,7 @@ function palisadePier(): Model {
  */
 function wallSpan(seed: number, merlon = true): Model {
   const p: Part[] = [
-    ...plinth(0, 1, WALL_T),
+    ...plinth(0, 1, WALL_T, SKIRT),
     box(0, 0.5, 0, 1, WALK_Y - 0.5, WALL_T, C.STONE),
     box(0, WALK_Y - 0.02, 0, 1, 0.04, WALL_T - 0.1, C.STONE_D),
     box(0, WALK_Y - 0.28, 0, 1, 0.12, WALL_T + 0.12, C.STONE_L),
@@ -189,7 +190,7 @@ function wallSpan(seed: number, merlon = true): Model {
 
 /** 7c round 2: one metre of palisade centred on x = 0: four logs a quarter metre apart, the rails and the bank; laid end to end like `wallSpan`. */
 function palisadeSpan(seed: number): Model {
-  const p: Part[] = [box(0, 0, 0, 1, 0.16, 0.6, C.SOIL)];
+  const p: Part[] = [box(0, -SKIRT, 0, 1, 0.16 + SKIRT, 0.6, C.SOIL)];
   for (let i = 0; i < 4; i++) {
     const h = PALI_H + [0.06, -0.1, 0.14, -0.04, 0.02, -0.08, 0.1, 0][(i + seed * 4) % 8]!; // no two neighbours the same height
     p.push(...stake(-0.375 + i * 0.25, 0, h, STAKE_TONES[(i + seed) % STAKE_TONES.length]!));

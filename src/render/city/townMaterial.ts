@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { WAVE_GLSL } from './moving.ts';
+import { cutting } from './wallCut.ts';
 import { windUniforms } from './wind.ts';
 
 const uniforms = {
@@ -80,7 +81,8 @@ export interface TownMaterials {
 export function createTownMaterials(): TownMaterials {
   const still = plain();
   const live = moving();
-  return { of: (g) => (g.getAttribute('mv') ? live : still) };
+  const cut = cutting(plain(), 'Wall');
+  return { of: (g) => (g.getAttribute('mv') ? live : g.getAttribute('cut') ? cut : still) };
 }
 
 /** Gives a model's geometry room for `cap` buildings' `life` (working 0, lived in 1 to start). Null for a still model. */
