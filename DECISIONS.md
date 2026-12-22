@@ -379,3 +379,22 @@ Owner: "I'm worried there are too many checks that slow down development when ot
 - **Moved later:** 20-seed economy runs and number tuning to 9k, frame-time tuning to 11a and 13. The economy milestones from 7p on use 4 seeds.
 - **Split:** `test/farm.test.ts` took 204 s of the suite's 206 s, so it is `test/slow/farm.test.ts`, run by `npm run test:animals`.
 - **Kept:** same-seed, save and purity tests, because those bugs are much harder to trace later. The risk taken: with 4 seeds, a town that fails on a rare seed is found at 9k.
+
+## 2026-12-22 · The general works: hunting, fishing and building are one milestone (9n)
+Owner: "Is there anyway for the general to fish or hunt or build? If not, you should make that a milestone", and "Just have it so the general has an interact to put the deer caris or the fish somewhere in there respective huts".
+- **He carries the catch home himself** and puts it away at a spot in its own hut (owner). Not chosen: food going straight into the stores, or villagers fetching it.
+- **Building moves from 8b to 9n.** All three jobs share one interact key and the same kind of first-person hold work, and 8b is full with the weapons, the horse and fighting from the saddle. The cost: helping to build comes later.
+- **After 9d,** which makes the deer, the fish and the huts. 9d's row now asks for deer with a place in the sim, sharing the hut's stock; a herd that is only drawn could not be hunted.
+
+## 2026-12-22 · Engines get a tower of their own, built empty (7n)
+Owner, while it was being built: "Make the engines bigger, they should take up the whole tower", "Should they have their own bigger towers?", "Make them so you can add them to empty towers. Are you doing engine specific towers or no?"
+- **One engine tower for both,** 2×2 and stone, built empty; the engine is added, taken off and swapped later. This overturns 2026-12-21's "one big tower does two jobs": an engine that fills the roof leaves no room for the stairs' head or for archers.
+- **Archer towers and stair towers don't take engines.** Dropped: the ballista on the small stone tower.
+- **Its crew climb ladders on the town side,** and nobody else goes up. In a wall it cuts the walk in two, as a gate does.
+- **The builder's own numbers, open to change:** 30 wood and 60 stone, 1400 hp, two villagers an engine all year; ranges, damage and loading times in `ENGINE`.
+- **Saves:** version 18, carried over from 17.
+
+## 2026-12-22 · The full year runner waits for the balance pass (9k)
+Owner: "What is the point of the runner check? Can that be saved for the balance pass?" It grows 20 bot towns for 5 years with no raids, to see that nobody starves and every town still reaches a keep. That is a balance question.
+- **`year-runner 20 5` runs in 9k.** Where a milestone's row or notes ask for it, a milestone that changes the economy (7p, 9a, 9b and on) runs `year-runner 4 5` instead, so a broken economy is still noticed; the others skip it. (The short run is the builder's default, open to change.)
+- 7n was its last full run: 20/20 towns lost nobody and reached a keep.

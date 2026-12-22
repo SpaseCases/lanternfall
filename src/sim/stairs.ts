@@ -133,6 +133,29 @@ export function planAt(s: SimState, x: number, y: number, turn = -1): StairPlan 
   };
 }
 
+/**
+ * 7n: the slots of an engine tower at (x, y) its crew's ladders lean at: the open one nearest the keep,
+ * and the next one on the town side that leads to another corner of the roof. None: nobody gets up.
+ */
+export function laddersAt(s: SimState, x: number, y: number): number[] {
+  const joins = joinsAt((a, b) => (inGrid(a, b) && s.grid[tileIndex(a, b)] ? buildingById(s, s.grid[tileIndex(a, b)]!) : null), x, y);
+  const keep = keepOf(s);
+  const [kx, ky] = keep ? [keep.x + 1.5, keep.y + 1.5] : [GRID / 2, GRID / 2];
+  const far = (px: number, py: number): number => (px - kx) ** 2 + (py - ky) ** 2;
+  const open: { slot: number; d: number }[] = [];
+  SLOT_TILE.forEach(([dx, dy], slot) => {
+    if (!joins.some((j) => j.slot === slot) && openGround(s, x + dx, y + dy)) open.push({ slot, d: far(x + dx + 0.5, y + dy + 0.5) });
+  });
+  open.sort((a, b) => a.d - b.d || a.slot - b.slot);
+  const first = open[0];
+  if (!first) return [];
+  const corner = (slot: number): number => ((slot + 1) >> 1) % 4;
+  const next = open.find((o) => corner(o.slot) !== corner(first.slot) && o.d < far(x + 1, y + 1));
+  return next ? [first.slot, next.slot] : [first.slot];
+}
+/** The tower's own tile (0 or 1 across and down) behind a slot. */
+export const behindSlot = (slot: number): readonly [number, number] => ([[0, 0], [1, 0], [1, 1], [0, 1]] as const)[((slot + 1) >> 1) % 4]!;
+
 /** A finished tower's id as a unit's `tw`, or null when it's gone. */
 export function towerOf(s: SimState, id: number): Building | null {
   const b = id >= 0 ? buildingById(s, id) : null;

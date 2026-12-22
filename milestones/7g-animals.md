@@ -119,7 +119,7 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 
 # Finishing 7g (branch `m7g-finish-2`, not merged; the older `m7g-finish` is)
 
-## Handoff: where 7g stands (2026-12-22): built, waiting for the owner's "merge"
+## Handoff: where 7g stands (2026-12-22): built and merged on the owner's word
 **In the game's files:** horse (with trot and rear) in 12 coats, stag, doe, cow, bull, pig, sheep and chicken in four colours each, four fish, the lance rider plain and in armour (three outfits each), and the old rider `horse-knight` (7h removes it).
 **Passed (2026-12-22):** all 302 tests, typecheck, production build. **Not done, on the owner's word:** the full clipping check of the armoured rider and the pass through the asset viewer ("Lance rider moving" says what was and wasn't checked).
 

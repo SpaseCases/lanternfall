@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 17;
+export const SIM_VERSION = 18;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -59,6 +59,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   tower: { size: 1, hp: 500, wood: 20, stone: 10, workers: 0, build: 20 },
   /** 7m: a stone tower with a room and stairs inside, the way up onto a stone wall. It doesn't shoot: the men on it do. */
   stairtower: { size: 2, hp: 1400, wood: 30, stone: 40, workers: 0, build: 40 },
+  /** 7n: a stone tower as wide as the stair tower, its whole roof clear for a ballista or a catapult (ENGINE, put on it once it stands). Its crew climb it by ladders on the town side. */
+  enginetower: { size: 2, hp: 1400, wood: 30, stone: 60, workers: 0, build: 40 },
   farm: { size: 3, hp: 100, wood: 20, stone: 0, workers: 2, build: 14 },
   storehouse: { size: 2, hp: 200, wood: 30, stone: 10, workers: 0, build: 24 },
   mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
@@ -94,7 +96,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -161,7 +163,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'outpost', 'barracks', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'barracks', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -186,7 +188,7 @@ export const ROAD = {
  * buildings have to be placed on roads"): the defences and lights, and the outpost, which goes up
  * in land that isn't yours yet. Scripted test towns (territory off) don't ask.
  */
-export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'stairtower', 'lamp', 'outpost']);
+export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'outpost']);
 
 /** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
@@ -435,10 +437,36 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
+
+/**
+ * 7n: engines on engine towers. cost: from the stores; ammo: for one shot, taken as it's loaded. range and
+ * min: how near and far it can hit (m); at night only what its crew can see. height: of the pivot (or
+ * the thrown stone) over the tower's floor. releaseTicks: from the trigger to the shot leaving it.
+ * turn: cosine and sine of the angle it turns in a tick (2 degrees; the catapult 1.5). crew: villagers;
+ * corner: how far out from the roof's middle they stand, each in a corner clear of the turning engine.
+ * lookTicks: how often it looks for a better mark. markHeight: a bolt is aimed to pass its mark this
+ * high, so it goes on through the men behind. ramWorth: men a ram counts as when it picks. The
+ * ballista's width: how close to its line a man is hit; the catapult's flight: seconds in the air,
+ * whatever the distance.
+ */
+export type EngineKind = 'ballista' | 'catapult';
+export const ENGINE = {
+  crew: 2, corner: 1.7, lookTicks: 15, markHeight: 1.2,
+  ballista: {
+    cost: { wood: 40, stone: 0, iron: 10 }, ammo: { wood: 1 }, range: 38, min: 14, height: 1.6,
+    reloadTicks: 6 * TICK_HZ, releaseTicks: 1, turn: { cos: 0.9993908, sin: 0.0348995 }, ramWorth: 8,
+    speed: 45, muzzle: 1.9, width: 0.55, damage: 60, ramDamage: 110,
+  },
+  catapult: {
+    cost: { wood: 80, stone: 20, iron: 20 }, ammo: { stone: 1 }, range: 44, min: 15, height: 2.8,
+    reloadTicks: 8 * TICK_HZ, releaseTicks: 4, turn: { cos: 0.9996573, sin: 0.0261769 }, ramWorth: 2,
+    flight: 2.8, gravity: 9.8, radius: 2.6, damage: 40, ramDamage: 60,
+  },
+} as const;
 
 /**
  * 7j: standing up top. deck: the floor's height (m) by what stands on the tile (the models' own:

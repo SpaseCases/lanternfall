@@ -42,6 +42,7 @@ import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
 import { mountGatePanel } from './ui/gatePanel.ts';
+import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
@@ -129,7 +130,7 @@ const keys = new Keys((code) => {
   } else if (code === 'Escape') {
     if (orders.laying) orders.cancel();
     else if (orders.pending) orders.pending = null;
-    else if (selectedGate !== null) selectedGate = null;
+    else if (selectedGate !== null || selectedEngine !== null) selectedGate = selectedEngine = null;
     else if (tool.tool) tool.select(null);
     else orders.chosen = [];
   }
@@ -160,6 +161,7 @@ function blockedAt(x: number, z: number): boolean {
 }
 /** 7c: the gate whose panel is open (a click on a gate), or null. */
 let selectedGate: number | null = null;
+let selectedEngine: number | null = null;
 const marks = createSquadMarks(world.scene);
 const orders = new OrderInput({
   canvas,
@@ -177,6 +179,7 @@ const orders = new OrderInput({
     const ty = Math.floor(p[1] / TILE);
     const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
     selectedGate = g && g.kind === 'gate' ? g.id : null;
+    selectedEngine = g?.kind === 'enginetower' && g.work === 0 ? g.id : null; // 7n: so does an engine tower, empty or not
   },
 });
 camera.rightOrbits = orders.rightOrbits;
@@ -258,6 +261,12 @@ const gates = mountGatePanel(
   hudEl,
   (id, hold) => queue({ t: 'gate', id, hold }),
   () => (selectedGate = null),
+);
+const engines = mountEnginePanel(
+  hudEl,
+  (id, n) => queue({ t: 'staff', id, n }),
+  (kind, x, y) => queue({ t: 'engine', kind, x, y }),
+  () => (selectedEngine = null),
 );
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
@@ -395,6 +404,7 @@ startLoop(
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     gates.update(state, fp.active ? null : selectedGate);
+    engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },

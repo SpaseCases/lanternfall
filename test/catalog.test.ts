@@ -14,6 +14,7 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   assert.equal(new Set(ids).size, ids.length, 'duplicate ids');
   for (const k of Object.keys(MODELS)) assert.ok(findEntry(k), `building ${k}`);
   for (const k of Object.keys(YARD)) assert.ok(findEntry(`prop:${k}`), `prop ${k}`);
+  for (const k of ['ballista', 'catapult', 'bolt', 'stone']) assert.ok(findEntry(`engine:${k}`), `engine ${k}`);
   for (const g of GOODS) for (const k of ['crate', 'cart']) assert.ok(findEntry(`haul:${k}-${g}`), `${k} of ${g}`);
   const armed = Object.values(ARMY_FILES).flat();
   assert.deepEqual([...PEOPLE].sort(), armed.flatMap((n) => (n.startsWith('general') ? [n] : [n, `${n}-far`])).sort(), 'PEOPLE must match the army files');

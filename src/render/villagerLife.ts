@@ -8,6 +8,7 @@
 // The sim is only read. No three here: the game (unitView.ts), the tests and the pictures
 // without a browser (tools/villager-town.ts) all run this.
 
+import { atEngine } from './engineView.ts';
 import type { VillagerClip } from '../data/villagerClips.ts';
 import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
@@ -245,6 +246,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
   };
   const follow = (s: SimState, u: Unit): void => {
     let f = folk.get(u.id);
+    // 7n: up on a tower at an engine: drawn from the sim until they're down again, then afresh from there.
+    if (atEngine(u)) return void (f && (leaveSlot(f), folk.delete(u.id)));
     if (f && (u.x - f.sx) ** 2 + (u.z - f.sz) ** 2 > 4) (leaveSlot(f), folk.delete(u.id), (f = undefined));
     if (!f) folk.set(u.id, (f = born(s, u)));
     f.sx = u.x;
@@ -771,7 +774,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       lastTick = s.tick;
       syncTown(s);
       let n = 0;
-      for (const u of s.units) if (u.kind === 'villager') (follow(s, u), n++);
+      for (const u of s.units) if (u.kind === 'villager') (follow(s, u), (n += atEngine(u) ? 0 : 1));
       if (folk.size > n) {
         const ids = new Set(s.units.map((u) => u.id));
         for (const f of [...folk.values()]) if (!ids.has(f.id)) (leaveSlot(f), folk.delete(f.id));

@@ -27,7 +27,7 @@ test('a building needs a road along one of its sides; the game says so; defences
   const { s, x, y } = town();
   for (const kind of ['house', 'farm', 'storehouse', 'smelter', 'smithy', 'barracks'] as const) assert.equal(buildProblem(s, kind, x, y), 'noRoad', kind);
   for (const kind of ['wall', 'gate', 'tower', 'lamp'] as const) assert.equal(buildProblem(s, kind, x, y), null, kind);
-  assert.deepEqual([...ROADLESS].sort(), ['gate', 'lamp', 'outpost', 'stairtower', 'tower', 'wall']);
+  assert.deepEqual([...ROADLESS].sort(), ['enginetower', 'gate', 'lamp', 'outpost', 'stairtower', 'tower', 'wall']);
   const wood = s.wood;
   step(s, [{ t: 'build', kind: 'house', x, y }]);
   assert.equal(buildingAt(s, x, y), null);

@@ -125,7 +125,7 @@ export function stepGates(s: SimState): void {
   }
 }
 
-const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower']);
+const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 
 /** One tile of a wall drag: a new wall, a gate where it crosses a road, or a palisade to upgrade. */
 export interface WallStep {

@@ -37,8 +37,9 @@ export interface Shot {
 }
 
 /** What clips in a part-built model, one line each: src/dev/clipChecks.ts says what counts. */
-export function partChecks(parts: Part[]): string[] {
-  return clipProblems(parts.filter((p) => p.s !== 'mesh')).map(line); // leaves and shells of triangles are no solids
+export function partChecks(parts: Part[], mats: (THREE.Matrix4 | undefined)[] = []): string[] {
+  const solid = parts.map((p, i) => ({ p, m: mats[i] })).filter((o) => o.p.s !== 'mesh');
+  return clipProblems(solid.map((o) => o.p), mats.some((m) => m) ? solid.map((o) => o.m) : undefined).map(line); // leaves and shells of triangles are no solids
 }
 
 // ---------- building one entry ----------
@@ -50,6 +51,7 @@ function linear(hex: number): THREE.Color {
 function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: Season): Shot {
   const root = new THREE.Group();
   const all: Part[] = [];
+  const mats: (THREE.Matrix4 | undefined)[] = [];
   let tris = 0;
   for (const p of src.pieces as Piece[]) {
     if (p.only && p.only !== season) continue;
@@ -61,11 +63,13 @@ function partsShot(id: string, src: Extract<Source, { kind: 'parts' }>, season: 
       const col = g.getAttribute('color') as THREE.BufferAttribute;
       for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * t.r, col.getY(i) * t.g, col.getZ(i) * t.b);
     }
-    root.add(new THREE.Mesh(g));
+    const mesh = new THREE.Mesh(g);
+    if (p.at) mesh.applyMatrix4(p.at);
+    root.add(mesh);
     tris += g.getAttribute('position').count / 3;
-    all.push(...p.parts);
+    for (const q of p.parts) all.push(q), mats.push(p.at);
   }
-  return { id, root, ground: true, tris, parts: String(all.length), checks: partChecks(all) };
+  return { id, root, ground: true, tris, parts: String(all.length), checks: partChecks(all, mats) };
 }
 
 function crowdShot(id: string, name: string, clip: string, phase: number, units: string): Shot {

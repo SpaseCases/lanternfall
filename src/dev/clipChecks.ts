@@ -319,9 +319,9 @@ export function doorRoom(d: Part): Part {
   return { s: 'box', x: d.x + s * out, y: d.y + 0.04, z: d.z + c * out, w: d.w * 0.92, h: Math.min(d.h - 0.06, DOOR_UP), d: DOOR_OUT, c: 0, ry: d.ry };
 }
 
-/** Everything wrong with one model (or models drawn as one: pass their parts together). */
-export function clipProblems(parts: Part[]): Problem[] {
-  const all = solidsOf(parts);
+/** Everything wrong with one model (or models drawn as one: pass their parts together; `mats`: where a moving piece's parts are, 7n). */
+export function clipProblems(parts: Part[], mats?: (THREE.Matrix4 | undefined)[]): Problem[] {
+  const all = mats ? parts.map((p, i) => solidOf(p, i, mats[i])) : solidsOf(parts);
   const out: Problem[] = [];
   const up = all.map((_, i) => i);
   const root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i]!)));

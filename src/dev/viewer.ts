@@ -202,6 +202,7 @@ function buildParts(src: Extract<Source, { kind: 'parts' }>): Built {
     const mat = createTownMaterials().of(geo);
     mat.color.setHex(colour);
     const mesh = new THREE.Mesh(geo, mat);
+    if (p.at) mesh.applyMatrix4(p.at);
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
     tris += trisOf(geo);

@@ -403,6 +403,7 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
       if (!held.has(`${r4(mx)},${r4(mz)}`)) high.push([(mx - x) ** 2 + (mz - z) ** 2, mx, mz]);
     };
     for (const n of walksOf(s).nodes.values()) {
+      if (n.engine >= 0) continue; // 7n: room for its crew only
       const half = n.tower ? 1 : 0.5;
       const mx = ((n.t % GRID) + half) * TILE;
       const mz = (Math.floor(n.t / GRID) + half) * TILE;
