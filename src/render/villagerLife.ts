@@ -348,7 +348,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         return inside([0, 3.4], [[0, LANE], [x, LANE], [x, z]], Math.PI, (t) => ((t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
       }
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
-      if (b.kind === 'smelter') return inside([-1.07, 2.5], [[-1.07, 1.6]], Math.PI / 2, () => 'dig');
+      if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
     }
     // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
     const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.75);

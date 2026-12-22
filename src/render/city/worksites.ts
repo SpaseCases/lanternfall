@@ -89,7 +89,7 @@ export function smithy(): Model {
   const zm = (zb + zf) / 2;
   const D = zf - zb;
   const H = 2.05;
-  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.95)), box(0, 0.04, zm + 0.1, W - 0.42, 0.05, D - 0.22, shade(C.STONE_D, 0.9))];
+  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.95)), box(0, 0.04, -0.655, W - 0.42, 0.05, 1.27, shade(C.STONE_D, 0.9))]; // the floor ends at the anvil: the smith stands on the soil before it
   // Stone to the height of a man's chest, boards above, corner posts to the plate.
   const wall = (len: number, out: number, ry: number, z: number, hole: Hole[]): void => void p.push(...at([box(0, 0, out - 0.1, len, 1.15, 0.2, ST), ...ashlar(52 + Math.round(ry * 3 + 9), -len / 2 + 0.05, len / 2 - 0.05, 0.06, 1.1, out, [], 0.7, 0.32, ST), box(0, 1.15, out - 0.09, len, 0.08, 0.26, shade(ST, 1.12)), ...planks(-len / 2, len / 2, 1.23, H, out - 0.1, C.TIMBER_L, 0.22).filter((q) => q.w > 1 || !hole.some((h) => q.x > h[0] && q.x < h[1]))], 0, z, ry));
   wall(W, -zb, Math.PI, 0, [[-0.4, 0.4, 0, 9]]);
@@ -116,7 +116,7 @@ export function smithy(): Model {
   p.push(box(bx, 0.55, hz, 0.62, 0.05, 0.46, T), box(bx, 0.09, hz, 0.1, 0.46, 0.3, T), rod([bx - 0.28, 0.64, hz], [hx + 0.5, 0.8, hz], 0.035, C.IRON, 6), box(bx, 0.6, hz, 0.56, 0.12, 0.4, 0x6b3d28));
   p.push(...working([box(bx + 0.01, 0.7, hz, 0.5, 0.12, 0.36, 0x5a3322), box(bx + 0.03, 0.82, hz, 0.62, 0.045, 0.44, C.TIMBER_L)], [0, -0.05, 0], 3.1, 0, true));
   // The anvil on its stump (its top at 0.67, for the smith's swing), a hammer on it, the quench tub, tongs and horseshoes on the wall.
-  p.push(cyl(0.15, 0.09, -0.12, 0.23, 0.29, C.LOG, 9), box(0.15, 0.38, -0.12, 0.3, 0.09, 0.2, C.IRON), box(0.15, 0.47, -0.12, 0.17, 0.09, 0.14, C.IRON), box(0.13, 0.56, -0.12, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), centred({ s: 'cone', x: 0.5, z: -0.12, w: 0.17, h: 0.24, d: 0.17, c: shade(C.IRON, 1.25), n: 6, rz: -Math.PI / 2 }, 0.61));
+  p.push(cyl(0.15, 0.04, -0.12, 0.23, 0.34, C.LOG, 9), box(0.15, 0.38, -0.12, 0.3, 0.09, 0.2, C.IRON), box(0.15, 0.47, -0.12, 0.17, 0.09, 0.14, C.IRON), box(0.13, 0.56, -0.12, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), centred({ s: 'cone', x: 0.5, z: -0.12, w: 0.17, h: 0.24, d: 0.17, c: shade(C.IRON, 1.25), n: 6, rz: -Math.PI / 2 }, 0.61));
   p.push(box(-0.02, 0.67, -0.12, 0.2, 0.035, 0.05, 0xff8a34));
   p.push(...at(barrel(0, 0, 0.5), 1.06, -0.5).map((q) => ({ ...q, y: q.y + 0.09 })));
   for (let i = 0; i < 3; i++) p.push(box(0.5 + i * 0.2, 1.4, zb + 0.16, 0.035, 0.42 - i * 0.06, 0.04, C.IRON));

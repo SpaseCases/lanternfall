@@ -4,7 +4,6 @@
 // furrows; each stage is one small model drawn once per patch. What a field shows is worked out
 // from the growth the sim already keeps (`Building.held`) and the time of year. Render-only.
 
-import * as THREE from 'three';
 import { CROP, DAYS_PER_SEASON } from '../../sim/config.ts';
 import { dayIndex, hourOf, seasonOf } from '../../sim/clock.ts';
 import type { Motion, Part } from '../props.ts';
@@ -135,7 +134,11 @@ export interface Stand {
   c: readonly [number, number, number];
 }
 
-const linear = (c: number): readonly [number, number, number] => new THREE.Color(c).toArray() as [number, number, number];
+/** sRGB hex to linear, as three's Color does it; by hand so the building models still load without three (tools, tests). */
+const linear = (c: number): readonly [number, number, number] => [c >> 16, (c >> 8) & 255, c & 255].map((v) => {
+  const s = v / 255;
+  return s < 0.04045 ? s * 0.0773993808 : (s * 0.9478672986 + 0.0521327014) ** 2.4;
+}) as unknown as [number, number, number];
 const SPROUT = linear(0x86b547);
 const GREEN = linear(0x6f9a3e);
 const GOLD = linear(0xd2ae4e);
