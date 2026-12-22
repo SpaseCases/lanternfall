@@ -165,6 +165,13 @@ Production builds of `6d05c54` (before) and `ca0582f` (after), same Chrome, 4× 
 - `node tools/farm-check.ts [pig|sheep|chicken] [colour]`: PASS for all 12: every piece closed and rooted, no piece through another, none dipping back into the skin past its root, no leg through the wool, eyes showing, feet on the ground. At rest only. `test/farm.test.ts` runs one of each shape.
 - Triangles: pig 9,400 to 12,700, sheep 14,400 to 15,700, chicken 18,300 to 19,600: for the optimising pass, or before 9 puts a flock in the game.
 
+## Pig and sheep moving (2026-12-21, in the game's files, all eight colours)
+- Strips in `7g-shots/finish/`: `farm-pig-idle|walk|trot|run|root|fall.png`, `farm-sheep-idle|walk|trot|run|graze|fall.png`, `farm-ram-graze.png`. Draw one: `node tools/farm-motion.ts strip pig pink walk out.png --n=6`.
+- `tools/bake/farmMoves.ts`: hooves first, legs solved onto them, starting from the approved still. Pig: walk 0.8 m/s, trot 1.8, run 3.5; it roots with short shoves of the snout. Sheep: 0.75, 1.8, 3.6; it grazes with its neck stretched and one fore hoof back. Both fall onto their right side and lie still. No rear (that slot shows the idle).
+- `node tools/farm-motion.ts check pig|sheep [colour] [--clips=] [--every=]` holds each frame against the still: new crossings, parts coming out of or sinking into their skin, parts poking through again, sliding or floating feet, jumps at the loop. **PASS on every frame** for the pig and the ram (the ram has the most to hit; the others share its shape less the horns, checked every 8th frame on the white one). Broken on purpose to test it: a displaced head, a turned ear and a drifting hoof are all caught. About 0.4 s a frame: run clips side by side.
+- What had to change in the bodies: each foot's own bone carries the skin in its claws; ears, claws, tail and bristles take the skin's weights at their roots; bare skin inside the fleece goes with the wool; finer facets along the pig's nape.
+- Bake: `node tools/bake-animals.ts --only=pig` (or `sheep`). Pig files 644 to 776 KB, sheep 1.1 to 1.3 MB, plus three frames files of about 545 KB: for the optimising pass.
+
 ## Lance rider, saddle and reins to approve (2026-12-21, stills only, not in the game yet)
 - Pictures: `7g-shots/finish/rider-whole.png`, `rider-close.png`, `rider-kits.png` (`node tools/rider-shots.ts`).
 - `tack.ts` builds what the horse wears on the baked horse at rest: cloth and frame in the crest's two colours, two girths, breast strap, crupper with a padded loop under the tail, hip straps, bridle, curb bit, stirrups fitted to his boots. About 6,200 triangles with the bosses (the optimising pass can thin it). The horse's file isn't touched.

@@ -42,12 +42,20 @@ export class Figure {
     this.pieces.push({ name, part, from, to: this.tris.length, root });
   }
   /** A skin: both halves of a blended volume. `tone` colours a facet by its middle. */
-  skin(name: string, part: string, s: Shell, blobs: Blob[], soft: number, tone: (p: V3, n: V3) => V3, root: Field | null = null, round = 0.5, lean: Blob[] = blobs): void {
-    const w = (p: V3): Map<number, number> => { const m = pull(lean, [Math.abs(p[0]), p[1], p[2]], soft); return p[0] < 0 ? new Map([...m].map(([b, x]) => [this.swap(b), x])) : m; };
+  skin(name: string, part: string, s: Shell, blobs: Blob[], soft: number | ((p: V3) => number), tone: (p: V3, n: V3) => V3, root: Field | null = null, round = 0.5, lean: Blob[] = blobs, under?: Weights): void {
+    const w = (p: V3): Map<number, number> => { const m = pull(lean, [Math.abs(p[0]), p[1], p[2]], typeof soft === 'number' ? soft : soft(p)), o = p[0] < 0 ? new Map([...m].map(([b, x]) => [this.swap(b), x])) : m; return under ? under(p, o) : o; };
     const f = blend(blobs);
     this.skins.push((p) => f([Math.abs(p[0]), p[1], p[2]]));
     const own = s.p.map((p) => { const n = norm(slope(f, [Math.abs(p[0]), p[1], p[2]], 0.004)); return [p[0] < 0 ? -n[0] : n[0], n[1], n[2]] as V3; }), held = s.p.map(w), at = new Map(s.p.map((p, i) => [p, i]));
     this.add(name, part, s.t.map(([a, b, c]) => { const [p, q, r] = [s.p[a]!, s.p[b]!, s.p[c]!], mid = [0, 1, 2].map((k) => (p[k]! + q[k]! + r[k]!) / 3) as V3; return [p, q, r, tone(mid, norm(cross(sub(q, p), sub(r, p))))]; }), (p) => held[at.get(p)!]!, root, (p, n) => norm(mix3(n, own[at.get(p)!]!, round)));
+  }
+  /** How a skin's own corners are weighted. */
+  held(lean: Blob[], soft: number | ((p: V3) => number)): (p: V3) => Map<number, number> {
+    return (p) => { const m = pull(lean, [Math.abs(p[0]), p[1], p[2]], typeof soft === 'number' ? soft : soft(p)); return p[0] < 0 ? new Map([...m].map(([b, x]) => [this.swap(b), x])) : m; };
+  }
+  /** A piece growing out of a skin: its root moves with the skin round it, and from `over` metres out it goes with `bone`. */
+  grown(f: Field, held: (p: V3) => Map<number, number>, bone: number, over: number): (p: V3) => Map<number, number> {
+    return (p) => mixed(held(p), new Map([[bone, 1]]), Math.max(0, Math.min(1, f([Math.abs(p[0]), p[1], p[2]]) / over)));
   }
   finish(names: readonly string[], marks: Mark[], hide: string[], mottle: Record<string, number> = {}): Baked {
     const loose = [...new Set(this.tris.map((t) => t.part))];
@@ -67,6 +75,9 @@ export class Figure {
     return { positions: new Float32Array(pos), normals: new Float32Array(nor), colors: new Uint8Array(col), bones: new Uint8Array(bon), weights: new Uint8Array(wgt), index: new Uint32Array(idx), frames: new Float32Array(frames), boneCount: names.length, clips: [{ name: 'rest', start: 0, count: 1, seconds: 1 / 60 }], fps: 60 };
   }
 }
+
+type Weights = (p: V3, own: Map<number, number>) => Map<number, number>;
+function mixed(a: Map<number, number>, b: Map<number, number>, k: number): Map<number, number> { const o = new Map<number, number>(); for (const [x, w] of a) o.set(x, w * (1 - k)); for (const [x, w] of b) o.set(x, (o.get(x) ?? 0) + w * k); return o; }
 
 // ---------- shapes ----------
 /** Rings of points joined into a closed piece; `col(i, k)` colours the band after ring i. */
@@ -139,7 +150,7 @@ function eye(g: Figure, f: Field, at: V3, r: number, bone: number, o: { lid: str
   }
 }
 /** A cloven foot: two claws and two dewclaws behind, under a pastern that ends at `c`. */
-function cloven(g: Figure, f: Field, c: V3, toe: number, heel: number, w: number, bone: number, past: number, horn: V3, dew: { y: number; z: number; r: number }): void {
+function cloven(g: Figure, f: Field, c: V3, toe: number, heel: number, w: number, bone: number, past: number, horn: V3, dew: { y: number; z: number; r: number }, held: (p: V3) => Map<number, number>): void {
   const root: Field = (p) => f([Math.abs(p[0]), p[1], p[2]]);
   for (const s of [1, -1]) {
     for (const k of [1, -1]) {
@@ -147,9 +158,9 @@ function cloven(g: Figure, f: Field, c: V3, toe: number, heel: number, w: number
       const out: [number, number][] = [[0.05, 0], [0.62, 0.02], [0.98, 0.3], [0.9, 0.66], [0.42, 1], [0.1, 0.94], [0.05, 0.5]];
       const row = (y: number, grow: number, lean: number): V3[] => out.map(([a, b]) => [s * (c[0] + k * (0.0022 + a * w * grow)), y, lerp(heel, toe, 0.5 + (b - 0.5) * grow) - lean]);
       const top = c[1];
-      g.add('claw', 'horn', loft([row(0, 0.95, 0), row(top * 0.22, 1, 0.001), row(top * 0.95, 0.8, (toe - heel) * 0.13), row(top * 1.35, 0.5, (toe - heel) * 0.16)], (i) => (horn.map((x) => x * [0.86, 1, 1.12][i]!) as V3)), s > 0 ? bone : g.swap(bone), root);
+      g.add('claw', 'horn', loft([row(0, 0.95, 0), row(top * 0.22, 1, 0.001), row(top * 0.95, 0.8, (toe - heel) * 0.13), row(top * 1.35, 0.5, (toe - heel) * 0.16)], (i) => (horn.map((x) => x * [0.86, 1, 1.12][i]!) as V3)), g.grown(root, held, s > 0 ? bone : g.swap(bone), 0.004), root);
       const d: V3 = [s * (c[0] + k * w * 0.62), dew.y, dew.z];
-      g.add('dewclaw', 'horn', tube([plus(d, [0, dew.r * 0.9, dew.r * 1.6]), d, plus(d, [0, -dew.r * 1.5, -dew.r * 0.75])], [dew.r * 0.7, dew.r, dew.r * 0.4], 5, () => horn), s > 0 ? past : g.swap(past), root);
+      g.add('dewclaw', 'horn', tube([plus(d, [0, dew.r * 0.9, dew.r * 1.6]), d, plus(d, [0, -dew.r * 1.5, -dew.r * 0.75])], [dew.r * 0.7, dew.r, dew.r * 0.4], 5, () => horn), g.grown(root, held, s > 0 ? past : g.swap(past), 0.02), root);
     }
   }
 }
@@ -177,6 +188,9 @@ const tint = (c: V3, k: number): V3 => c.map((x) => Math.min(255, Math.max(0, x 
 
 // ---------- the four-legged skeleton ----------
 type Joints = Record<'body' | 'hind' | 'chest' | 'neck1' | 'neck2' | 'neck3' | 'head' | 'tail1' | 'tail2' | 'tail3' | 'tail4' | 'scap' | 'shoulder' | 'elbow' | 'knee' | 'ffet' | 'fhoof' | 'hip' | 'stifle' | 'hock' | 'hfet' | 'hhoof', V3> & { ftoe: number; fheel: number; htoe: number; hheel: number; muzzle: V3; tailEnd: V3; withers: number };
+/** The pig's and the sheep's bones: the four-legged ones and an ear each side. */
+export const FARM_BONES: readonly string[] = [...BONES, 'ear_l', 'ear_r'];
+const EAR = BONES.length;
 /** An animal's own joints on `quadruped.ts`'s bones, so its gaits can move them. */
 export function skeletonOf(j: Joints): Skeleton {
   const v = (p: V3, s = 1): THREE.Vector3 => new THREE.Vector3(p[0] * s, p[1], p[2]), head = {} as Record<BoneName, THREE.Vector3>, toe = {} as Record<LegId, THREE.Vector3>, heel = {} as typeof toe, ln = {} as Skeleton['len'];
@@ -192,18 +206,18 @@ export function skeletonOf(j: Joints): Skeleton {
   const size = j.withers / 1.55;
   return { build: { size, leg: 1, neck: 1, length: 1, girth: 1, head: 1, neckLean: 52 }, head, muzzle: v(j.muzzle), tailEnd: v(j.tailEnd), toe, heel, len: ln, withers: j.withers };
 }
-export interface Made { baked: Baked; figure: Figure; bones: readonly string[]; skeleton?: Skeleton }
+export interface Made { baked: Baked; figure: Figure; bones: readonly string[]; skeleton?: Skeleton; /** Where each ear turns, left and right (pig and sheep). */ ears?: [V3, V3]; /** Ears that stand up (the pig's) tip forward; ears out to the side swing forward. */ upright?: boolean }
 
 // ---------- pig ----------
 export interface PigCoat { hide: string; snout: string; horn: string; bristle: string; ear: string; lid: string; marks: (skin: string[]) => Mark[] }
 const PIG: Joints = {
   body: [0, 0.5, -0.05], hind: [0, 0.54, -0.26], chest: [0, 0.52, 0.14], neck1: [0, 0.56, 0.3], neck2: [0, 0.57, 0.38], neck3: [0, 0.58, 0.44], head: [0, 0.585, 0.5],
-  tail1: [0, 0.6, -0.56], tail2: [0, 0.6, -0.6], tail3: [0, 0.6, -0.63], tail4: [0, 0.58, -0.65], tailEnd: [0, 0.55, -0.66], muzzle: [0, 0.44, 0.86],
+  tail1: [0, 0.605, -0.59], tail2: [0, 0.6, -0.6], tail3: [0, 0.6, -0.63], tail4: [0, 0.58, -0.65], tailEnd: [0, 0.55, -0.66], muzzle: [0, 0.44, 0.86],
   scap: [0.1, 0.64, 0.2], shoulder: [0.115, 0.48, 0.32], elbow: [0.112, 0.34, 0.22], knee: [0.108, 0.195, 0.25], ffet: [0.106, 0.08, 0.245], fhoof: [0.106, 0.045, 0.262], ftoe: 0.312, fheel: 0.222,
   hip: [0.1, 0.56, -0.36], stifle: [0.125, 0.4, -0.25], hock: [0.106, 0.235, -0.475], hfet: [0.104, 0.08, -0.45], hhoof: [0.104, 0.045, -0.433], htoe: -0.383, hheel: -0.473, withers: 0.74,
 };
 export function buildPig(c: PigCoat): Made {
-  const g = new Figure(BONES), j = PIG;
+  const g = new Figure(FARM_BONES), j = PIG, ears: V3[] = [];
   const skin: Blob[] = [
     ball(B.body, [0, 0.515, -0.08], [0.178, 0.2, 0.36], 0.03),
     ball(B.body, [0, 0.425, -0.09], [0.165, 0.16, 0.3], 0.08),
@@ -226,9 +240,13 @@ export function buildPig(c: PigCoat): Made {
     both(limb(B.cannon_hl, j.hock, j.hfet, 0.037, 0.029, 0.014)),
     both(limb(B.pastern_hl, j.hfet, [0.104, 0.048, -0.436], 0.03, 0.034, 0.015)),
   ];
-  const f = blend(skin), hide = rgb(c.hide), headward = (p: V3): number => p[2] - 0.45;
-  const s = mirror(thin(meshHalf(f, [0, -0.02, -0.66], [0.24, 0.8, 0.92], 0.0125), 1250, (p) => (headward(p) > 0.05 ? 2.6 : p[1] < 0.3 ? 1.9 : 1), (p) => (headward(p) > 0.05 ? 0.07 : p[1] < 0.3 ? 0.08 : 0.15)));
-  g.skin('skin', 'hide', s, skin, 0.055, () => hide);
+  const f = blend(skin), hide = rgb(c.hide), headward = (p: V3): number => p[2] - 0.45, nape = (p: V3): boolean => p[0] < 0.05 && p[1] > 0.62 && p[2] > 0.12 && p[2] < 0.56;
+  const s = mirror(thin(meshHalf(f, [0, -0.02, -0.66], [0.24, 0.8, 0.92], 0.0125), 1330, (p) => (nape(p) ? 4 : headward(p) > 0.05 ? 2.6 : p[1] < 0.3 ? 1.9 : 1), (p) => (nape(p) ? 0.032 : headward(p) > 0.05 ? 0.07 : p[1] < 0.3 ? 0.08 : 0.15)));
+  // Stiffer round the head and the feet, which carry ears and claws.
+  const soft = (p: V3): number => (p[1] < 0.13 ? 0.012 : lerp(0.055, 0.016, Math.max(0, Math.min(1, (p[2] - 0.4) / 0.08))));
+  // Each foot's own bone carries the skin inside its claws.
+  const lean = [...skin, both(ball(B.hoof_fl, [0.106, 0.024, 0.262], [0.05, 0.036, 0.06])), both(ball(B.hoof_hl, [0.104, 0.024, -0.433], [0.05, 0.036, 0.06]))], held = g.held(lean, soft);
+  g.skin('skin', 'hide', s, skin, soft, () => hide, null, 0.5, lean);
   // The snout: a disc with its own rim and two nostrils sunk into it.
   const ax = norm([0, -0.2, 1]), sc: V3 = [0, 0.4515, 0.838], up = cross(ax, [1, 0, 0]).map((x) => -x) as V3;
   const disc: Blob = { bone: B.head, melt: 0, d: (p) => { const q = sub(p, sc), h = dot(q, ax), v = dot(q, up), r = Math.hypot(q[0] / 1.08, v) - 0.0485 + 0.005 * Math.cos(Math.atan2(v, Math.abs(q[0])) * 2), z = Math.abs(h) - 0.02; return Math.min(Math.max(r + 0.008, z + 0.008), 0) + Math.hypot(Math.max(r + 0.008, 0), Math.max(z + 0.008, 0)) - 0.008; } };
@@ -240,26 +258,27 @@ export function buildPig(c: PigCoat): Made {
   const ear = rgb(c.ear), outer = tint(hide, 0.94);
   for (const m of [1, -1]) {
     const r0 = touch(f, [0.075, 0.8, 0.525], [0, -1, 0]), root = flip(plus(r0, [0, -0.02, 0]), m);
-    g.add('ear', 'ear', leaf({ at: (t) => plus(root, [m * (0.06 * t - 0.02 * t * t), 0.142 * t - 0.055 * t ** 3, 0.012 * t + 0.092 * t ** 2.2]), face: (t) => norm([m * 0.62, -0.05 - 0.6 * t, 1]), wide: (t) => 0.062 * Math.sin(Math.PI * Math.min(1, 0.27 + 0.72 * t)) ** 0.8 * (1 - 0.05 * t), thick: 0.015, cup: 0.42, rows: 5, cols: 4, col: (front, i, k) => (front && k > 0 && k < 3 && i > 0 ? ear : outer) }), B.head, f);
+    ears.push(root);
+    g.add('ear', 'ear', leaf({ at: (t) => plus(root, [m * (0.06 * t - 0.02 * t * t), 0.142 * t - 0.055 * t ** 3, 0.012 * t + 0.092 * t ** 2.2]), face: (t) => norm([m * 0.62, -0.05 - 0.6 * t, 1]), wide: (t) => 0.062 * Math.sin(Math.PI * Math.min(1, 0.27 + 0.72 * t)) ** 0.8 * (1 - 0.05 * t), thick: 0.015, cup: 0.42, rows: 5, cols: 4, col: (front, i, k) => (front && k > 0 && k < 3 && i > 0 ? ear : outer) }), g.grown(f, held, EAR + (m > 0 ? 0 : 1), 0.03), f);
   }
-  cloven(g, f, [0.106, 0.045, 0], 0.312, 0.222, 0.0345, B.hoof_fl, B.pastern_fl, rgb(c.horn), { y: 0.064, z: 0.222, r: 0.0095 });
-  cloven(g, f, [0.104, 0.045, 0], -0.383, -0.473, 0.033, B.hoof_hl, B.pastern_hl, rgb(c.horn), { y: 0.066, z: -0.474, r: 0.0095 });
+  cloven(g, f, [0.106, 0.045, 0], 0.312, 0.222, 0.0345, B.hoof_fl, B.pastern_fl, rgb(c.horn), { y: 0.064, z: 0.222, r: 0.0095 }, held);
+  cloven(g, f, [0.104, 0.045, 0], -0.383, -0.473, 0.033, B.hoof_hl, B.pastern_hl, rgb(c.horn), { y: 0.066, z: -0.474, r: 0.0095 }, held);
   // Bristles: tufts leaning back in a row from the poll to the loins, tallest over the shoulder.
   const br = rgb(c.bristle), rand = rng(11);
   for (let i = 0; i < 42; i++) {
-    const z = lerp(0.52, -0.3, i / 41), top = touch(f, [0, 0.95, z], [0, -1, 0]), h = 0.018 + 0.026 * Math.exp(-(((z - 0.2) / 0.2) ** 2)) * (0.8 + 0.4 * rand()), x = (rand() - 0.5) * 0.012, w = pull(skin, top, 0.055);
-    g.add('bristle', 'hair', leaf({ at: (t) => [x + (i % 2 ? 0.004 : -0.004) * (1 + t), top[1] - 0.014 + (h + 0.012) * t * (1.25 - 0.45 * t), z - (0.02 + h * 1.15) * t], face: () => [1, 0, 0], wide: (t) => 0.019 * (1 - t) ** 0.6, thick: 0.012, rows: 2, cols: 2, col: () => tint(br, 0.9 + 0.25 * speck(i)) }), () => w, f);
+    const z = lerp(0.52, -0.3, i / 41), top = touch(f, [0, 0.95, z], [0, -1, 0]), h = 0.018 + 0.026 * Math.exp(-(((z - 0.2) / 0.2) ** 2)) * (0.8 + 0.4 * rand()), x = (rand() - 0.5) * 0.012;
+    g.add('bristle', 'hair', leaf({ at: (t) => [x + (i % 2 ? 0.004 : -0.004) * (1 + t), top[1] - 0.022 + (h + 0.02) * t * (1.25 - 0.45 * t), z - (0.02 + h * 1.15) * t], face: () => [1, 0, 0], wide: (t) => 0.019 * (1 - t) ** 0.6, thick: 0.012, rows: 2, cols: 2, col: () => tint(br, 0.9 + 0.25 * speck(i)) }), (p) => { const on = touch(f, [0, 0.95, p[2]], [0, -1, 0]); return held(on); }, f);
   }
   // The tail: one turn of a corkscrew and a tuft.
   const tr = touch(f, [0, 0.6, -0.9], [0, 0, 1]), tail = Array.from({ length: 17 }, (_, i): V3 => { const t = i / 16, a = t * Math.PI * 2.7, r = 0.03 * Math.min(1, t * 3); return [Math.sin(a) * r, tr[1] + 0.012 - 0.045 * t + (1 - Math.cos(a)) * r * 0.9, tr[2] + 0.025 - 0.095 * t]; });
-  g.add('tail', 'hide2', tube(tail, tail.map((_, i) => lerp(0.0135, 0.0062, i / 16)), 6, () => tint(hide, 0.96)), B.tail1, f);
+  g.add('tail', 'hide2', tube(tail, tail.map((_, i) => lerp(0.0135, 0.0062, i / 16)), 6, () => tint(hide, 0.96)), g.grown(f, held, B.tail1, 0.02), f);
   const end = tail.at(-1)!, go = norm(sub(end, tail.at(-2)!));
   g.add('tail tuft', 'hair', leaf({ at: (t) => plus(plus(end, go, -0.012 + 0.05 * t), [0, -0.018 * t * t, 0]), face: () => [1, 0, 0], wide: (t) => 0.011 * Math.sin(Math.PI * (0.22 + 0.76 * t)), thick: 0.008, rows: 3, cols: 2, col: () => br }), B.tail1, null);
   // The mouth: a dark line from under the snout back to the cheek, turned up at its corner.
   const mouth: Mark = { colour: '#4a2c26', on: ['hide'], fine: 0.0055, true: true, at: (p) => { const y = 0.4365 + (0.8 - p[2]) * 0.24 + 1.6 * Math.max(0, 0.68 - p[2]) ** 1.5; return p[2] < 0.625 || p[2] > 0.84 || p[1] > 0.52 ? -1 : 0.003 * Math.min(1, (p[2] - 0.625) / 0.03) - Math.abs(p[1] - y); } };
   const nostrils: Mark = { colour: '#3a201c', on: ['snout'], fine: 0.006, at: (p) => (dot(sub(p, sc), ax) < 0.002 ? -1 : -inNose(p) * 0.01) };
   const marks = [...c.marks(['hide', 'hide2', 'ear']), mouth, nostrils];
-  return { baked: g.finish(BONES, marks, ['hide'], { hide: 0.018, snout: 0.02 }), figure: g, bones: BONES, skeleton: skeletonOf(j) };
+  return { baked: g.finish(FARM_BONES, marks, ['hide'], { hide: 0.018, snout: 0.02 }), figure: g, bones: FARM_BONES, skeleton: skeletonOf(j), ears: ears as [V3, V3], upright: true };
 }
 const lumps = (p: V3, k: number, a = 0): number => Math.sin(p[0] * k + a) * 0.5 + Math.sin(p[2] * k * 1.13 + a * 2.1 + p[1] * k * 0.6) * 0.5;
 const patch = (colour: string, on: string[], balls: [number, number, number, number][]): Mark => ({ colour, on, fine: 0.035, at: (p) => Math.max(...balls.map(([x, y, z, r]) => r - Math.hypot((p[0] - x) * 0.8, p[1] - y, p[2] - z))) + 0.018 * lumps(p, 34, 1) });
@@ -274,13 +293,13 @@ export const PIGS: Record<string, PigCoat> = {
 // ---------- sheep ----------
 export interface SheepCoat { wool: string; /** The shade between the locks. */ deep: string; face: string; horn: string; ear: string; eye: string; lid: string; ram?: boolean; marks?: Mark[] }
 const SHEEP_AT: Joints = {
-  body: [0, 0.47, -0.04], hind: [0, 0.5, -0.22], chest: [0, 0.48, 0.13], neck1: [0, 0.53, 0.25], neck2: [0, 0.6, 0.325], neck3: [0, 0.67, 0.385], head: [0, 0.735, 0.43],
+  body: [0, 0.47, -0.04], hind: [0, 0.5, -0.22], chest: [0, 0.48, 0.13], neck1: [0, 0.585, 0.24], neck2: [0, 0.625, 0.325], neck3: [0, 0.67, 0.385], head: [0, 0.735, 0.43],
   tail1: [0, 0.56, -0.41], tail2: [0, 0.52, -0.45], tail3: [0, 0.46, -0.465], tail4: [0, 0.4, -0.47], tailEnd: [0, 0.33, -0.465], muzzle: [0, 0.6, 0.68],
   scap: [0.08, 0.58, 0.18], shoulder: [0.092, 0.44, 0.29], elbow: [0.09, 0.325, 0.2], knee: [0.086, 0.195, 0.225], ffet: [0.085, 0.075, 0.22], fhoof: [0.085, 0.042, 0.234], ftoe: 0.276, fheel: 0.2,
   hip: [0.085, 0.51, -0.3], stifle: [0.102, 0.38, -0.2], hock: [0.085, 0.23, -0.385], hfet: [0.084, 0.075, -0.365], hhoof: [0.084, 0.042, -0.35], htoe: -0.308, hheel: -0.384, withers: 0.66,
 };
 export function buildSheep(c: SheepCoat): Made {
-  const g = new Figure(BONES), j = SHEEP_AT, face = rgb(c.face);
+  const g = new Figure(FARM_BONES), j = SHEEP_AT, ears: V3[] = [], face = rgb(c.face);
   // Bare skin: the head and neck, and each leg, running up inside the fleece.
   const headSkin: Blob[] = [
     limb(B.neck2, [0, 0.58, 0.3], [0, 0.665, 0.4], 0.06, 0.052, 0.01),
@@ -292,10 +311,9 @@ export function buildSheep(c: SheepCoat): Made {
     both(ball(B.head, [0.037, 0.738, 0.519], [0.018, 0.016, 0.027], 0.018, 0.5)),
   ];
   const hf = blend(headSkin);
-  g.skin('head', 'face', mirror(thin(meshHalf(hf, [0, 0.5, 0.22], [0.1, 0.83, 0.71], 0.0075), 560, () => 2.4, () => 0.05)), headSkin, 0.03, () => face);
   const legSkin: Blob[][] = [
-    [limb(B.humerus_l, [0.088, 0.42, 0.24], j.elbow, 0.055, 0.05), limb(B.forearm_l, j.elbow, j.knee, 0.045, 0.0245, 0.02), ball(B.cannon_fl, [0.086, 0.198, 0.229], [0.0255, 0.03, 0.0275], 0.015), limb(B.cannon_fl, j.knee, j.ffet, 0.0225, 0.019, 0.01), limb(B.pastern_fl, j.ffet, [0.085, 0.046, 0.23], 0.0215, 0.0245, 0.01)],
-    [limb(B.femur_l, [0.088, 0.45, -0.28], [0.094, 0.37, -0.28], 0.058, 0.05), limb(B.tibia_l, [0.094, 0.365, -0.285], j.hock, 0.05, 0.0265, 0.03, 0.85), ball(B.cannon_hl, [0.085, 0.238, -0.39], [0.0225, 0.032, 0.026], 0.015), limb(B.cannon_hl, j.hock, j.hfet, 0.0245, 0.0195, 0.01), limb(B.pastern_hl, j.hfet, [0.084, 0.046, -0.353], 0.0215, 0.0245, 0.01)],
+    [limb(B.humerus_l, [0.088, 0.365, 0.215], j.elbow, 0.046, 0.05), limb(B.forearm_l, j.elbow, j.knee, 0.045, 0.0245, 0.02), ball(B.cannon_fl, [0.086, 0.198, 0.229], [0.0255, 0.03, 0.0275], 0.015), limb(B.cannon_fl, j.knee, j.ffet, 0.0225, 0.019, 0.01), limb(B.pastern_fl, j.ffet, [0.085, 0.046, 0.23], 0.0215, 0.0245, 0.01)],
+    [limb(B.femur_l, [0.09, 0.405, -0.27], [0.094, 0.37, -0.28], 0.046, 0.05), limb(B.tibia_l, [0.094, 0.365, -0.285], j.hock, 0.05, 0.0265, 0.03, 0.85), ball(B.cannon_hl, [0.085, 0.238, -0.39], [0.0225, 0.032, 0.026], 0.015), limb(B.cannon_hl, j.hock, j.hfet, 0.0245, 0.0195, 0.01), limb(B.pastern_hl, j.hfet, [0.084, 0.046, -0.353], 0.0215, 0.0245, 0.01)],
   ];
   // The fleece: a rounded body, wool down to elbow and stifle, up the neck to the poll, a hanging tail; then locks all over it.
   const base: Blob[] = [
@@ -311,7 +329,10 @@ export function buildSheep(c: SheepCoat): Made {
     return { gap: 0.052 * k, r: [0.048 * k, 0.033 * k, 0.025 * k], off: 0.004 * k, lift: -0.34 };
   }, (p) => (p[1] > 0.7 && p[2] > 0.37 ? [p[0] * 6, -0.2, 1] : [p[0] * 1.2, -1, -0.35]), [[0, 0.24, -0.56], [0.24, 0.86, 0.56]], 0.012, 5);
   const wool = [...base, locks.all], ff = blend(wool), w = rgb(c.wool), deep = rgb(c.deep), bf = blend(base);
-  g.skin('fleece', 'wool', mirror(thin(meshHalf(ff, [0, 0.22, -0.58], [0.26, 0.88, 0.58], 0.0085), 3800, (p) => (p[2] > 0.3 ? 1.5 : 1), () => 0.075)), wool, 0.05, (p) => {
+  // Wool gives over the body and holds firm on the poll. Skin inside it goes with the wool, so it can't work its way out.
+  const give = (p: V3): number => lerp(0.1, 0.03, Math.max(0, Math.min(1, (p[2] - 0.36) / 0.06))), woolly = g.held(base, give), inside: Weights = (p, own) => mixed(own, woolly(p), Math.max(0, Math.min(1, -ff([Math.abs(p[0]), p[1], p[2]]) / 0.014)));
+  g.skin('head', 'face', mirror(thin(meshHalf(hf, [0, 0.5, 0.22], [0.1, 0.83, 0.71], 0.0075), 560, () => 2.4, () => 0.05)), headSkin, 0.03, () => face, null, 0.5, headSkin, inside);
+  g.skin('fleece', 'wool', mirror(thin(meshHalf(ff, [0, 0.22, -0.58], [0.26, 0.88, 0.58], 0.0085), 3800, (p) => (p[2] > 0.3 ? 1.5 : 1), () => 0.075)), wool, give, (p) => {
     const d = bf([Math.abs(p[0]), p[1], p[2]]), k = Math.max(0, Math.min(1, (d - 0.002) / 0.016));
     return tint(mix3(deep, w, k), 0.95 + 0.09 * speck(nearest(locks.at, p)));
   }, hf, 0.62, base);
@@ -319,15 +340,16 @@ export function buildSheep(c: SheepCoat): Made {
     const lf = blend(s), box: [V3, V3] = s === legSkin[0] ? [[0, 0.02, 0.1], [0.2, 0.5, 0.34]] : [[0, 0.02, -0.48], [0.2, 0.56, -0.14]];
     // Not on the middle plane: the half is a whole leg, mirrored as its own piece.
     const half = thin(meshHalf(lf, box[0], box[1], 0.0065), 260, (p) => (p[1] < 0.32 ? 2.2 : 0.6), (p) => (p[1] < 0.1 ? 0.03 : 0.065));
-    g.skin('legs', 'face', mirror(half), s, 0.03, () => face, ff);
-    const fore = s === legSkin[0];
-    cloven(g, lf, fore ? [0.085, 0.042, 0] : [0.084, 0.042, 0], fore ? 0.276 : -0.308, fore ? 0.2 : -0.384, 0.0265, fore ? B.hoof_fl : B.hoof_hl, fore ? B.pastern_fl : B.pastern_hl, rgb(c.horn), { y: 0.06, z: fore ? 0.206 : -0.38, r: 0.007 });
+    const fore = s === legSkin[0], lean = [...s, fore ? ball(B.hoof_fl, [0.085, 0.022, 0.234], [0.04, 0.034, 0.055]) : ball(B.hoof_hl, [0.084, 0.022, -0.35], [0.04, 0.034, 0.055])], soft = (p: V3): number => (p[1] < 0.12 ? 0.01 : 0.03);
+    g.skin('legs', 'face', mirror(half), s, soft, () => face, ff, 0.5, lean, inside);
+    cloven(g, lf, fore ? [0.085, 0.042, 0] : [0.084, 0.042, 0], fore ? 0.276 : -0.308, fore ? 0.2 : -0.384, 0.0265, fore ? B.hoof_fl : B.hoof_hl, fore ? B.pastern_fl : B.pastern_hl, rgb(c.horn), { y: 0.06, z: fore ? 0.206 : -0.38, r: 0.007 }, g.held(lean, soft));
   }
   eye(g, hf, [0, 0.7245, 0.531], 0.0125, B.head, { lid: c.lid, ball: c.eye, tilt: -0.55, tall: 0.74, hood: 0.35 });
   const inner = rgb(c.ear), outer = tint(face, 0.96);
   for (const m of [1, -1]) {
     const root = flip(plus(touch(hf, [0.3, c.ram ? 0.737 : 0.742, 0.455], [-1, 0, 0]), [-0.016, 0, 0]), m), ram = !!c.ram;
-    g.add('ear', 'ear', leaf({ at: (t) => plus(root, ram ? [m * 0.135 * t, -0.006 * t - 0.012 * t * t, 0.004 * t] : [m * (0.128 * t - 0.01 * t * t), 0.018 * t - 0.05 * t * t, 0.02 * t - 0.028 * t * t]), face: (t) => norm([m * -0.1, 0.35 - 0.2 * t, 1]), wide: (t) => (ram ? 0.024 : 0.029) * Math.sin(Math.PI * Math.min(1, 0.2 + 0.77 * t)) ** 0.75, thick: 0.009, cup: 0.5, rows: 5, cols: 4, col: (front, i, k) => (front && k > 0 && k < 3 && i > 0 ? inner : outer) }), B.head, hf);
+    ears.push(root);
+    g.add('ear', 'ear', leaf({ at: (t) => plus(root, ram ? [m * 0.135 * t, -0.006 * t - 0.012 * t * t, 0.004 * t] : [m * (0.128 * t - 0.01 * t * t), 0.018 * t - 0.05 * t * t, 0.02 * t - 0.028 * t * t]), face: (t) => norm([m * -0.1, 0.35 - 0.2 * t, 1]), wide: (t) => (ram ? 0.024 : 0.029) * Math.sin(Math.PI * Math.min(1, 0.2 + 0.77 * t)) ** 0.75, thick: 0.009, cup: 0.5, rows: 5, cols: 4, col: (front, i, k) => (front && k > 0 && k < 3 && i > 0 ? inner : outer) }), g.grown(hf, g.held(headSkin, 0.03), EAR + (m > 0 ? 0 : 1), 0.03), hf);
     if (c.ram) {
       // One turn of horn: up off the crown, back, down, forward and up again round the ear, opening outward; ridged, to a point.
       const n = 38, pts = [flip([0.018, 0.752, 0.476], m), ...Array.from({ length: n + 1 }, (_, i): V3 => { const t = i / n, a = 1.3 + t * 6.0, r = lerp(0.072, 0.062, t); return [m * (0.036 + 0.108 * t ** 0.62), 0.735 + Math.sin(a) * r, 0.452 + Math.cos(a) * r * 1.05]; })];
@@ -336,7 +358,7 @@ export function buildSheep(c: SheepCoat): Made {
   }
   const nose: Mark = { colour: '#3b2f2b', on: ['face'], fine: 0.0035, true: true, at: (p) => { if (p[2] < 0.61) return -1; const u = Math.abs(p[0]), slit = 0.0042 - Math.abs((p[1] - 0.6185) - (u - 0.0125) * 0.95), l = 0.009 - Math.abs(u - 0.0145), cleft = Math.min(0.0017 - u, 0.0085 - Math.abs(p[1] - 0.602)); return p[2] < 0.645 ? Math.min(slit, l) : Math.max(Math.min(slit, l), cleft); } };
   const mouth: Mark = { colour: '#3b2f2b', on: ['face'], fine: 0.0035, true: true, at: (p) => (p[2] < 0.575 || p[1] > 0.66 || p[2] > 0.69 ? -1 : 0.0021 * Math.min(1, (p[2] - 0.575) / 0.02) - Math.abs(p[1] - (0.592 + (0.66 - p[2]) * 0.42))) };
-  return { baked: g.finish(BONES, [...(c.marks ?? []), nose, mouth], ['face'], { face: 0.018, wool: 0.02 }), figure: g, bones: BONES, skeleton: skeletonOf(j) };
+  return { baked: g.finish(FARM_BONES, [...(c.marks ?? []), nose, mouth], ['face'], { face: 0.018, wool: 0.02 }), figure: g, bones: FARM_BONES, skeleton: skeletonOf(j), ears: ears as [V3, V3] };
 }
 export const SHEEP: Record<string, SheepCoat> = {
   white: { wool: '#cdc3af', deep: '#ada18a', face: '#b3a48f', horn: '#57493c', ear: '#a9826f', eye: '#241c14', lid: '#85745f' },

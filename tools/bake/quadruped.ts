@@ -272,7 +272,7 @@ function legPhase(g: Gait, leg: LegId, t: number): { down: boolean; s: number } 
 }
 
 /** The toe's place and the hoof's pitch for a leg at t, in model space (the clip runs in place). */
-function hoofAt(sk: Skeleton, g: Gait, leg: LegId, t: number): { toe: V; pitch: number; sink: number; fold: number; down: boolean } {
+export function hoofAt(sk: Skeleton, g: Gait, leg: LegId, t: number): { toe: V; pitch: number; sink: number; fold: number; down: boolean } {
   const base = sk.toe[leg];
   if (g.duty >= 1) return { toe: base.clone(), pitch: 0, sink: 0, fold: 0, down: true };
   const front = isFront(leg);

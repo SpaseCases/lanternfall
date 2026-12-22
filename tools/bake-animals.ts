@@ -4,6 +4,7 @@
 //
 //   node tools/bake-animals.ts             every animal in ANIMAL_BAKES into public/units/
 //   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts, and its rider)
+//   node tools/bake-animals.ts --only=pig   (or sheep: built in code, tools/bake/farm.ts, moved by farmMoves.ts; every colour)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
 //                                          2026-12-21) into reference/baked-animals/horse-code.bin
 //
@@ -13,10 +14,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { FARM_COLOURS, farmBody, type FarmKind } from '../src/data/farmAnimals.ts';
 import { HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
 import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, RIDER_BAKES, slide, type AnimalBake } from './bake/animals.ts';
 import { COATS, paint } from './bake/coats.ts';
+import { farmBake } from './bake/farmBake.ts';
 import { CAST } from './bake/cast.ts';
 import { bakeQuaternius } from './bake/quaternius.ts';
 import { mountRider } from './bake/rider.ts';
@@ -59,6 +62,14 @@ else {
     if (!only || only === a.name) report(a.name, b);
     // The other coats: bodies of their own on the horse's frames file.
     if (a.name === 'horse' && (!only || only === 'horse')) for (const c of HORSE_COATS.slice(1)) console.log(write(horseBody(c), paint(b.baked, b.boneNames!, COATS[c])));
+  }
+  for (const k of Object.keys(FARM_COLOURS) as FarmKind[]) {
+    if (only && only !== k) continue;
+    for (const c of FARM_COLOURS[k]) {
+      const m = farmBake(k, c), far = Math.max(...Object.values(m.miss));
+      if (m.baked.positions.length / 3 >= 65536) throw new Error(`${k} ${c}: too many corners for one file`);
+      console.log(write(farmBody(k, c), m.baked) + (far > 0.0005 ? `; a leg misses its foot by ${(far * 1000).toFixed(1)} mm` : ''));
+    }
   }
   for (const r of RIDER_BAKES) {
     const a = baked.get(r.animal);

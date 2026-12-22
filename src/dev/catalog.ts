@@ -9,6 +9,7 @@
 //          shows it on the baked person named in `on`
 // test/catalog.test.ts checks nothing is missing (every MODELS key, weapon and baked body).
 
+import { FARM_BODIES } from '../data/farmAnimals.ts';
 import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
 import { MODELS, type Model } from '../render/city/buildings.ts';
 import * as N from '../render/city/nature.ts';
@@ -71,9 +72,9 @@ export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMa
 /** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
 export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 
-/** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, RIDER_BAKES and the horse's coats). Clip slots: idle, walk,
+/** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, RIDER_BAKES, the horse's coats and the farm animals). Clip slots: idle, walk,
  *  run = gallop, chop = graze, death = fall, interact = rear, then a seventh of their own, the trot (ANIMAL_CLIPS). */
-export const ANIMALS: readonly string[] = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...HORSE_COATS.slice(1).map(horseBody)];
+export const ANIMALS: readonly string[] = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES];
 /** 7g: animal motion names → the crowd's clip slots. */
 export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact', trot: 'trot' } as const;
 

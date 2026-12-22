@@ -26,7 +26,7 @@ const about = (p: THREE.Vector3, q: THREE.Quaternion): THREE.Matrix4 =>
 const smooth = (a: number, b: number, t: number): number => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
 
 /** A curve through [time, value] keys that never overshoots them (flat stays flat); `period` makes it a loop. */
-function curve(keys: [number, number][], period = 0): (t: number) => number {
+export function curve(keys: [number, number][], period = 0): (t: number) => number {
   const k = period ? [[keys.at(-1)![0] - period, keys.at(-1)![1]] as [number, number], ...keys, [keys[0]![0] + period, keys[0]![1]] as [number, number], [keys[1]![0] + period, keys[1]![1]] as [number, number]] : keys;
   const d = k.slice(1).map(([t, v], i) => (v - k[i]![1]) / (t - k[i]![0]));
   const m = k.map((_, i) => { const a = d[i - 1], b = d[i]; return a === undefined || b === undefined || a * b <= 0 ? 0 : (2 * a * b) / (a + b); });
