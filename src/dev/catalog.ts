@@ -14,6 +14,8 @@ import { MODELS, type Model } from '../render/city/buildings.ts';
 import * as N from '../render/city/nature.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
+import { cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, WHEEL, wheelParts } from '../render/haulModels.ts';
+import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 
 export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'animal' | 'general';
@@ -67,8 +69,10 @@ export function tintOf(p: Piece, season: Season): number {
 export const PEOPLE = [
   'raider', 'raider-torch', 'raider-brute', 'raider-scout', 'raider-scout-torch', 'raider-chief',
   'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer',
-  'villager', 'villager-woman', 'villager-old', 'villager-girl', 'general', 'general-axe', 'general-bow',
+  'general', 'general-axe', 'general-bow',
 ] as const;
+/** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
+export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 
 /** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES and RIDER_BAKES). Clip slots: idle, walk,
  *  run = gallop, chop = graze, death = fall, interact = rear (ANIMAL_CLIPS). */
@@ -77,8 +81,8 @@ export const ANIMALS = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull'] a
 export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as const;
 
 /** Who carries each gear kind (the page shows the gear on them). */
-export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number]> = {
-  axe: 'raider', hatchet: 'villager', sword: 'knight', shield: 'knight', helm: 'general', torch: 'raider-torch',
+export const GEAR_ON: Record<GearKind, (typeof PEOPLE)[number] | 'villager-labourer'> = {
+  axe: 'raider', hatchet: 'villager-labourer', sword: 'knight', shield: 'knight', helm: 'general', torch: 'raider-torch',
   bow: 'knight-archer', seax: 'raider-scout', greataxe: 'raider-brute', roundshield: 'raider-chief',
   spear: 'knight-spear', quiver: 'knight-archer',
 };
@@ -96,10 +100,6 @@ export const HOLDS: Record<(typeof PEOPLE)[number], { kind: GearKind; joint: str
   'knight-captain': [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'knight-spear': [{ kind: 'spear', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'knight-archer': [{ kind: 'bow', joint: 'hand_l' }, { kind: 'quiver', joint: 'spine_03' }],
-  villager: [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-woman': [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-old': [{ kind: 'hatchet', joint: 'hand_r' }],
-  'villager-girl': [{ kind: 'hatchet', joint: 'hand_r' }],
   general: [{ kind: 'sword', joint: 'hand_r' }, { kind: 'shield', joint: 'lowerarm_l' }],
   'general-axe': [{ kind: 'axe', joint: 'hand_r' }],
   'general-bow': [{ kind: 'bow', joint: 'hand_l' }],
@@ -145,9 +145,15 @@ function entries(): Entry[] {
   const out: Entry[] = [];
   for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts }], lights: m.lights }) });
   for (const [k, f] of Object.entries(YARD)) out.push({ id: `prop:${k}`, group: 'prop', build: () => parts({ parts: f() }) });
+  // What villagers carry and pull, with each kind of goods, and the hearth they sit at.
+  for (const g of GOODS) {
+    out.push({ id: `haul:crate-${g}`, group: 'prop', build: () => parts({ parts: [...crateParts(), ...crateGoods(g)] }) });
+    out.push({ id: `haul:cart-${g}`, group: 'prop', build: () => parts({ parts: [...cartParts(), ...cartGoods(g), ...[1, -1].flatMap((side) => wheelParts(0).map((p) => ({ ...p, x: p.x + side * WHEEL.x, y: p.y + WHEEL.y, z: p.z + WHEEL.z })))] }) });
+  }
+  out.push({ id: 'haul:hearth', group: 'prop', build: () => parts({ parts: hearthParts() }, { parts: hearthFlame() }) });
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k as GearKind, on }) });
-  for (const name of PEOPLE) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
+  for (const name of [...PEOPLE, ...VILLAGERS]) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
   for (const name of ANIMALS) out.push({ id: `animal:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
   for (const weapon of ['sword', 'axe', 'bow'] as const) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
   return out;

@@ -1,0 +1,166 @@
+// What villagers haul goods in: the crate they carry and the handcart they pull, with what's in
+// them (parts as data, like src/render/city/). Pure: the game (haul.ts), the asset viewer and the
+// pictures without a browser (tools/people/things.ts) all build from here. In the villager's own
+// space: +z ahead of them, the cart behind. The hands' places are in src/data/villagerHold.ts;
+// tools/people/rig.ts closes the hands there, so the crate's outside and the shafts stay put.
+import { CRATE, SHAFT } from '../data/villagerHold.ts';
+import type { Resource } from '../sim/config.ts';
+import type { Part } from './props.ts';
+
+/** What a load looks like. */
+export type Goods = 'food' | 'wood' | 'stone' | 'metal';
+export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal'];
+export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
+
+const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
+
+/** A box or cylinder by its middle, tilted or not (props.ts puts a tilted part's middle at y + w / 2). */
+const mid = (s: 'box' | 'cyl', x: number, y: number, z: number, w: number, h: number, d: number, c: number, o: Partial<Part> = {}): Part => ({
+  s, x, z, w, h, d, c, ...o, y: y - (Math.abs(o.rx ?? 0) > 0.1 || Math.abs(o.rz ?? 0) > 0.1 ? w / 2 : h / 2),
+});
+const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, o?: Partial<Part>): Part => mid('box', x, y, z, w, h, d, c, o);
+/** A log along z, its ends paler than its bark. */
+const logZ = (x: number, y: number, z: number, r: number, l: number, c: number, n = 7): Part[] => [
+  mid('cyl', x, y, z, r * 2, l, r * 2, c, { n, rx: Math.PI / 2 }), mid('cyl', x, y, z, r * 1.6, l + 0.012, r * 1.6, 0xc9a26b, { n, rx: Math.PI / 2 }),
+];
+const lump = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, ry = 0): Part => ({ s: 'ico', x, y, z, w, h, d, c, ry });
+/** A full sack standing at y: a round body, drawn in and tied, with an ear of cloth over the tie. */
+const sack = (x: number, y: number, z: number, r: number, c: number, ry = 0): Part[] => [
+  { s: 'cyl', x, y, z, w: r * 2, h: r * 1.7, d: r * 1.7, c, n: 8, t: 0.86, ry },
+  { s: 'cyl', x, y: y + r * 1.7, z, w: r * 1.72, h: r * 0.5, d: r * 1.46, c, n: 8, t: 0.3, ry },
+  { s: 'cyl', x, y: y + r * 2.16, z, w: r * 0.56, h: r * 0.12, d: r * 0.56, c: TIE, n: 6, ry },
+  { s: 'cyl', x, y: y + r * 2.24, z, w: r * 0.4, h: r * 0.34, d: r * 0.34, c, n: 6, t: 1.7, ry },
+];
+
+/** The crate: corner posts, two slats a side with a gap between them, open at the top. */
+export function crateParts(): Part[] {
+  const [x, y, z] = CRATE.at, [w, h, d] = CRATE.size, T = 0.018, P = 0.036;
+  const p: Part[] = [box(x, y - 0.02, z, w - 0.045, h - 0.05, d - 0.045, DARK)];
+  for (const s of [-1, 1] as const) for (const t of [-1, 1] as const) p.push(box(x + s * (w / 2 - T - P / 2), y, z + t * (d / 2 - T - P / 2), P, h, P, OAK_D));
+  for (const [i, v] of [-1, 1].entries()) for (const s of [-1, 1] as const) {
+    const hy = y + v * (h / 4 + 0.002), hh = h / 2 - 0.016;
+    p.push(box(x, hy, z + s * (d / 2 - T / 2), w, hh, T, (i + (s > 0 ? 1 : 0)) % 2 ? OAK : OAK_L));
+    p.push(box(x + s * (w / 2 - T / 2), hy, z, T, hh, d - T * 2, (i + (s > 0 ? 0 : 1)) % 2 ? OAK : OAK_L));
+  }
+  return p;
+}
+
+/** What shows over the crate's rim. */
+export function crateGoods(g: Goods): Part[] {
+  const [x, y, z] = CRATE.at, top = y + CRATE.size[1] / 2;
+  if (g === 'wood') return [-0.115, 0, 0.115].flatMap((o, i) => logAcross(x, top - 0.02 + (i === 1 ? 0.03 : 0), z + o * 0.8, 0.052, 0.34, i % 2 ? 0x5d4530 : 0x6b5138));
+  if (g === 'stone') return [
+    box(x - 0.085, top - 0.02, z - 0.02, 0.17, 0.11, 0.2, 0x9a968c, { ry: 0.12 }), box(x + 0.095, top - 0.03, z + 0.03, 0.15, 0.1, 0.18, 0x88857e, { ry: -0.2 }),
+  ];
+  if (g === 'metal') return [
+    lump(x - 0.1, top - 0.09, z - 0.03, 0.19, 0.15, 0.2, 0x5a4a44), lump(x + 0.09, top - 0.09, z + 0.04, 0.2, 0.17, 0.18, 0x6e4a38, 0.8), lump(x + 0.02, top - 0.07, z - 0.07, 0.15, 0.13, 0.14, 0x7d5a44, 2),
+  ];
+  // Bread and roots.
+  return [
+    lump(x - 0.1, top - 0.075, z - 0.04, 0.2, 0.12, 0.17, 0xb87f42, 0.4), lump(x + 0.09, top - 0.07, z - 0.06, 0.18, 0.12, 0.15, 0xc48e4e, 1.3), lump(x - 0.03, top - 0.075, z + 0.075, 0.2, 0.12, 0.13, 0xa87038, 0.1),
+    lump(x + 0.12, top - 0.07, z + 0.07, 0.1, 0.11, 0.1, 0x8d9a4a), lump(x + 0.01, top - 0.035, z - 0.01, 0.13, 0.1, 0.12, 0xc99a58, 0.9),
+  ];
+}
+const logAcross = (x: number, y: number, z: number, r: number, l: number, c: number): Part[] => [
+  mid('cyl', x, y, z, r * 2, l, r * 2, c, { n: 7, rz: Math.PI / 2 }), mid('cyl', x, y, z, r * 1.6, l + 0.01, r * 1.6, 0xc9a26b, { n: 7, rz: Math.PI / 2 }),
+];
+
+/** The cart's wheels: their middle and size. */
+export const WHEEL = { x: 0.535, y: 0.41, z: -1.25, r: 0.41 } as const;
+/** A cart on the move: where its axle's middle was last, and how far its wheels have turned (radians). */
+export interface Rolling { x: number; z: number; roll: number }
+/** Turns a cart's wheels by the ground its axle covered the way it points, so they never slip: the one pulling it (`size` tall) now stands at x, z facing `yaw`. */
+export function rollOn(r: Rolling | undefined, x: number, z: number, yaw: number, size: number): Rolling {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), ax = x + fx * WHEEL.z * size, az = z + fz * WHEEL.z * size;
+  if (!r) return { x: ax, z: az, roll: 0 };
+  r.roll += ((ax - r.x) * fx + (az - r.z) * fz) / (WHEEL.r * size);
+  r.x = ax;
+  r.z = az;
+  return r;
+}
+const BED = { top: 0.6, x: 0.43, back: -1.8, front: -0.72 } as const;
+
+/** One wheel standing round the origin, its axle along x: twelve felloes, six spokes, a hub: it looks the same every sixth of a turn. `roll` turns it. */
+export function wheelParts(roll = 0): Part[] {
+  const p: Part[] = [], N = 12, R = WHEEL.r, F = 0.075;
+  for (let i = 0; i < N; i++) {
+    const a = roll + (i / N) * Math.PI * 2, r = R - F / 2;
+    p.push(turned(0, Math.cos(a) * r, Math.sin(a) * r, 0.055, F, 2 * R * Math.tan(Math.PI / N) * 1.02, i % 2 ? 0x5d4229 : 0x664a30, a));
+  }
+  for (let i = 0; i < 3; i++) p.push(turned(0, 0, 0, 0.036, 2 * (R - F * 0.7), 0.05, 0x7a5a3a, roll + (i / 3) * Math.PI + 0.16));
+  p.push(mid('cyl', 0, 0, 0, 0.15, 0.13, 0.15, OAK_D, { n: 8, rz: Math.PI / 2 }), mid('cyl', 0, 0, 0, 0.075, 0.155, 0.075, IRON, { n: 6, rz: Math.PI / 2 }));
+  return p;
+}
+/** A box turned about x by any angle, kept off the untilted case (props.ts treats that apart). */
+const turned = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, a: number): Part => {
+  let r = a % Math.PI;
+  if (Math.abs(r) <= 0.1) r += Math.PI;
+  return box(x, y, z, w, h, d, c, { rx: r });
+};
+
+/** The handcart without its wheels: axle, rails, plank bed, slatted sides on stakes, shafts to the hands. */
+export function cartParts(): Part[] {
+  const p: Part[] = [], len = BED.front - BED.back, zm = (BED.front + BED.back) / 2;
+  p.push(box(0, WHEEL.y, WHEEL.z, 0.98, 0.07, 0.08, IRON));
+  for (const s of [-1, 1] as const) {
+    p.push(box(s * 0.33, WHEEL.y + 0.065, WHEEL.z, 0.09, 0.07, 0.2, OAK_D), box(s * 0.33, 0.52, zm, 0.07, 0.08, len, OAK_D));
+    // Stakes, and two boards a side let in behind them.
+    for (const z of [BED.back + 0.06, zm, BED.front - 0.06]) p.push(box(s * (BED.x + 0.018), 0.725, z, 0.036, 0.4, 0.06, OAK_D));
+    for (const [i, y] of [0.69, 0.83].entries()) p.push(box(s * (BED.x - 0.015), y, zm, 0.03, 0.115, len, i ? OAK_L : OAK));
+    p.push(box(s * SHAFT.x, SHAFT.y - 0.35 * SHAFT.slope, SHAFT.z - 0.35, 0.05, 0.05, 1.04, 0x7f5c38, { rx: -Math.atan(SHAFT.slope) }));
+    p.push(box(s * SHAFT.x, 0.625, BED.front + 0.015, 0.075, 0.1, 0.05, IRON));
+  }
+  for (let i = 0; i < 5; i++) p.push(box(-0.336 + i * 0.168, BED.top - 0.02, zm, 0.158, 0.04, len + (i % 2 ? 0.03 : 0), [OAK, OAK_L, 0x7e5c39][i % 3]!));
+  for (const [i, y] of [0.69, 0.83].entries()) p.push(box(0, y, BED.back - 0.012, 0.8, 0.115, 0.03, i ? OAK : OAK_L));
+  p.push(box(0, 0.76, BED.front + 0.012, 0.8, 0.13, 0.03, OAK));
+  p.push(box(0, SHAFT.y - 0.52 * SHAFT.slope, SHAFT.z - 0.52, 0.7, 0.045, 0.045, OAK_D)); // ties the shafts, ahead of the bed
+  return p;
+}
+
+/** What's on the cart. */
+export function cartGoods(g: Goods): Part[] {
+  const y = BED.top, z = WHEEL.z;
+  if (g === 'wood') {
+    const p: Part[] = [], bark = [0x5d4530, 0x6b5138, 0x4f3b2a];
+    for (const [i, x] of [-0.27, 0, 0.27].entries()) p.push(...logZ(x, y + 0.13, z + (i - 1) * 0.03, 0.13, 1.0, bark[i]!));
+    for (const [i, x] of [-0.135, 0.14].entries()) p.push(...logZ(x, y + 0.35, z + 0.03 - i * 0.06, 0.125, 0.98, bark[2 - i]!));
+    p.push(...logZ(0, y + 0.555, z, 0.11, 0.94, bark[1]!));
+    return p;
+  }
+  if (g === 'stone') return [
+    box(-0.2, y + 0.14, -1.55, 0.36, 0.28, 0.38, 0x9a968c), box(0.2, y + 0.12, -1.53, 0.34, 0.24, 0.42, 0x88857e, { ry: 0.05 }), box(-0.19, y + 0.12, -1.07, 0.38, 0.24, 0.44, 0x8f8b83, { ry: -0.04 }),
+    box(0.21, y + 0.15, -1.06, 0.32, 0.3, 0.4, 0xa6a298), box(-0.02, y + 0.41, -1.4, 0.42, 0.24, 0.34, 0x9f9b91, { ry: 0.3 }), lump(0.12, y + 0.27, -1.0, 0.26, 0.2, 0.24, 0x7c7972, 0.5),
+  ];
+  if (g === 'metal') return [
+    box(0, y + 0.1, z, 0.74, 0.2, 0.94, 0x4a3d38),
+    ...([[-0.2, -1.52, 0.38, 0x5a4a44], [0.18, -1.5, 0.4, 0x6e4a38], [-0.17, -1.12, 0.42, 0x7d5a44], [0.19, -1.04, 0.38, 0x554640], [0, -1.3, 0.42, 0x6a5148], [0.02, -0.98, 0.3, 0x86624a]] as const).map(([x, zz, r, c], i) => lump(x, y + 0.1 + (i === 4 ? 0.12 : 0), zz, r, r * 0.75, r, c, i * 1.1)),
+  ];
+  return [
+    ...sack(-0.2, y, -1.56, 0.19, SACK, 0.2), ...sack(0.2, y, -1.54, 0.19, SACK_D, -0.3), ...sack(-0.2, y, -1.15, 0.185, SACK_D, 0.5), ...sack(0.01, y + 0.36, -1.36, 0.16, SACK, 0.9),
+    // A basket of roots and greens at the front.
+    { s: 'cyl', x: 0.2, y, z: -1.08, w: 0.34, h: 0.24, d: 0.34, c: 0x9b7a48, n: 9, t: 1.12 }, { s: 'cyl', x: 0.2, y: y + 0.225, z: -1.08, w: 0.4, h: 0.035, d: 0.4, c: 0x7f6238, n: 9 },
+    lump(0.13, y + 0.2, -1.12, 0.16, 0.14, 0.16, 0xc0603a), lump(0.27, y + 0.2, -1.13, 0.15, 0.13, 0.15, 0x7d9a42, 1), lump(0.2, y + 0.21, -1.0, 0.17, 0.14, 0.15, 0xc97b3c, 2),
+  ];
+}
+
+/** The hearth's still part: a ring of stones on scorched ground, burning logs, a pot on a tripod. */
+export function hearthParts(): Part[] {
+  const p: Part[] = [mid('cyl', 0, 0.012, 0, 1.5, 0.024, 1.5, 0x4a3f34, { n: 12 }), mid('cyl', 0, 0.03, 0, 0.72, 0.03, 0.72, 0x241d19, { n: 10 })];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, k = 0.85 + 0.3 * ((i * 7) % 5) / 4;
+    p.push(lump(Math.sin(a) * 0.45, -0.03, Math.cos(a) * 0.45, 0.26 * k, 0.24 * k, 0.21, [0x8a857b, 0x77736b, 0x9a958a][i % 3]!, a));
+  }
+  for (const [a, y] of [[0.3, 0.09], [1.35, 0.13], [2.4, 0.17]] as const) p.push(mid('cyl', 0, y, 0, 0.1, 0.62, 0.1, 0x3b271a, { n: 6, rz: Math.PI / 2, ry: a }));
+  // Three poles meet over the fire; the pot hangs from them on a chain.
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.55, r = 0.62, h = 1.34, tilt = Math.atan2(r, h);
+    p.push(mid('cyl', (Math.sin(a) * r) / 2, h / 2, (Math.cos(a) * r) / 2, 0.045, Math.hypot(r, h) + 0.16, 0.045, OAK_D, { n: 5, rx: -tilt, ry: a }));
+  }
+  p.push(mid('cyl', 0, 1.02, 0, 0.018, 0.5, 0.018, IRON, { n: 4 }), mid('cyl', 0, 0.66, 0, 0.36, 0.24, 0.36, 0x2b2b30, { n: 9, t: 0.86 }), mid('cyl', 0, 0.79, 0, 0.35, 0.035, 0.35, 0x3a3b40, { n: 9 }), mid('cyl', 0, 0.805, 0, 0.28, 0.02, 0.28, 0x8f6a3a, { n: 9 }));
+  return p;
+}
+/** Its flame, from the ground up. */
+export function hearthFlame(): Part[] {
+  const f = (x: number, z: number, w: number, h: number, c: number, n = 5): Part => ({ s: 'cone', x, y: 0, z, w, h, d: w, c, n });
+  return [f(0, 0, 0.4, 0.4, 0xff6a1a, 6), f(0.1, -0.07, 0.24, 0.46, 0xff8f2a), f(-0.09, 0.08, 0.22, 0.34, 0xffb040), f(0.02, 0.05, 0.16, 0.3, 0xffd860)];
+}

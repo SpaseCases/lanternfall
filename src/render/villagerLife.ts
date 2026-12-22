@@ -1,0 +1,701 @@
+// What the villagers are seen doing, render-only: the sim moves them at a trot from job to job
+// (2.2 m/s, 3 and more on a road), and Case wants a town that walks. So the drawn villager
+// follows the sim one's trail at a walk, taking in its stops: they go to a proper place at the
+// tree, the field or the site, work there as long as the sim one did, and carry what it carried.
+// Round trips they can't keep up with are left out where the trail crosses itself. With nothing
+// to do they sit at the hearth, warm their hands, talk or stretch. When a raid sends the sim one
+// to shelter they drop everything and run for it; some cower by the keep until it's too close.
+// The sim is only read. No three here: the game (unitView.ts), the tests and the pictures
+// without a browser (tools/villager-town.ts) all run this.
+
+import type { VillagerClip } from '../data/villagerClips.ts';
+import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
+import { hourOf, seasonOf } from '../sim/clock.ts';
+import { landBlocked } from '../sim/field.ts';
+import { buildingCentre, keepOf } from '../sim/grid.ts';
+import { plantSpot, treePos } from '../sim/nodes.ts';
+import { hash2 } from '../sim/rng.ts';
+import { isRoad } from '../sim/roads.ts';
+import type { Building, SimState, Unit } from '../sim/types.ts';
+import { goodsOf, type Goods } from './haulModels.ts';
+import { personOf } from './villagerLooks.ts';
+
+/** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
+export const WALK = { ease: 1.55, most: 1.85, from: 15, over: 60 } as const;
+/** How fast they run for shelter. */
+const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
+/** Raiders this near (m) send those cowering outside in. */
+const TOO_CLOSE = 28;
+/** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
+export const SMITH = [-0.02, 0.47] as const;
+/** Room (m) someone at rest keeps from the next one. */
+const ELBOW = 1.15;
+/** Villagers this near (m) the hearth go to it when idle. */
+const HEARTH_REACH = 45;
+
+type Load = 0 | 1 | 2;
+type V2 = [number, number];
+interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'swap'; b: number; node: number; plant: number; sec: number; open: boolean }
+/** A place on the sim villager's trail: how far along, what they carried from there, what they did there. */
+interface Pt { x: number; z: number; s: number; load: Load; goods: Goods; stop: Stop | null }
+interface Spot { x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
+interface Slot { x: number; z: number; face: number; kind: 'fire' | 'chat'; mate: number }
+
+/** One villager as drawn. */
+export interface Living {
+  x: number;
+  z: number;
+  /** Which way they want to face (radians, 0 = +z). */
+  face: number;
+  /** Ground speed (m/s). */
+  speed: number;
+  /** Running for shelter. */
+  scared: boolean;
+  /** What they do, or null: walking or standing with their load. */
+  act: VillagerClip | null;
+  load: Load;
+  goods: Goods;
+  /** Safe inside the keep. */
+  hidden: boolean;
+  /** Standing exactly where they are (at work, at rest): nothing pushes them. */
+  fixed: boolean;
+}
+interface Folk extends Living {
+  id: number;
+  // The sim one.
+  pts: Pt[];
+  sx: number;
+  sz: number;
+  s: number;
+  outX: number;
+  outZ: number;
+  simLoad: Load;
+  simGoods: Goods;
+  open: Stop | null;
+  idle: number;
+  fear: boolean;
+  safe: boolean;
+  // The drawn one.
+  mode: 'trail' | 'goto' | 'work' | 'rest' | 'cower' | 'in';
+  way: V2[];
+  /** The next place on the trail. */
+  i: number;
+  stop: Stop | null;
+  spot: Spot | null;
+  /** Seconds at this, and how long it's for (rest, coming out). */
+  t: number;
+  until: number;
+  slot: number;
+  /** Seconds till the next look for a short cut. */
+  look: number;
+  turns: number;
+  /** Seconds the sim one has been off again while this one rests. */
+  called: number;
+}
+
+export interface Hearth { x: number; z: number }
+export interface Life {
+  /** Once a tick, before the sim steps. */
+  tick(state: SimState): void;
+  /** Once a frame: `dt` game seconds. */
+  move(state: SimState, dt: number): void;
+  at(id: number): Living | undefined;
+  /** The town's hearth, by the keep, once there's room for one. */
+  hearth(): Hearth | null;
+}
+
+const loadOf = (carry: number): Load => (carry <= 0 ? 0 : carry < HAUL_LOAD ? 1 : 2);
+const tileAt = (x: number, z: number): number => Math.min(GRID - 1, Math.max(0, Math.floor(z / TILE))) * GRID + Math.min(GRID - 1, Math.max(0, Math.floor(x / TILE)));
+
+/** `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't know); `clearRev` goes up when those change. */
+export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0): Life {
+  const folk = new Map<number, Folk>();
+  let world: SimState | null = null;
+  let lastTick = -1;
+  let rev = '';
+  let byId = new Map<number, Building>();
+  let hearth: Hearth | null = null;
+  let slots: Slot[] = [];
+  let taken: number[] = [];
+
+  // ---- The town
+
+  /** Whether a villager can walk over this tile: no building but a gate or a lamp post, no deep water. */
+  const open = (s: SimState, t: number): boolean => {
+    if (landBlocked(s)[t]) return false;
+    const id = s.grid[t]!;
+    if (!id) return true;
+    const k = byId.get(id)?.kind;
+    return k === 'gate' || k === 'lamp' || k === undefined;
+  };
+  const free = (s: SimState, x: number, z: number): boolean => open(s, tileAt(x, z));
+  const syncTown = (s: SimState): void => {
+    const now = `${s.gridRev}|${clearRev()}|${s.buildings.length}`;
+    if (now === rev) return;
+    rev = now;
+    byId = new Map(s.buildings.map((b) => [b.id, b]));
+    if (hearth && !hearthFits(s, hearth.x, hearth.z)) hearth = null;
+    if (!hearth) placeHearth(s);
+  };
+  const hearthFits = (s: SimState, x: number, z: number): boolean => {
+    for (const [dx, dz] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]] as const) {
+      const t = tileAt(x + dx, z + dz);
+      if (s.grid[t] || landBlocked(s)[t] || isRoad(s, t)) return false;
+    }
+    return clear(x, z, 1.7);
+  };
+  const placeHearth = (s: SimState): void => {
+    const keep = keepOf(s);
+    slots = [];
+    taken = [];
+    if (!keep) return;
+    const c = buildingCentre(keep);
+    const trees = s.nodes.filter((n) => n.left > 0).map((n) => (n.kind === 'tree' ? treePos(n) : { x: ((n.t % GRID) + 0.5) * TILE, z: (Math.floor(n.t / GRID) + 0.5) * TILE })).filter((p) => Math.hypot(p.x - c.x, p.z - c.z) < 24);
+    let best = Infinity;
+    for (let dz = -14; dz <= 14; dz++) {
+      for (let dx = -14; dx <= 14; dx++) {
+        const d = Math.hypot(dx, dz);
+        if (d < 6 || d > 14) continue;
+        const x = c.x + dx, z = c.z + dz;
+        // Near, and rather in front of the keep than behind it.
+        const cost = Math.abs(d - 8) - (dz / d) * 2.5 + hash2(s.seed + dx, dz + 77) * 0.5;
+        if (cost >= best || !hearthFits(s, x, z) || trees.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2)) continue;
+        best = cost;
+        hearth = { x, z };
+      }
+    }
+    if (!hearth) return;
+    const h = hearth;
+    const add = (list: Slot[]): void => {
+      if (list.every((o) => free(s, o.x, o.z) && !isRoad(s, tileAt(o.x, o.z)) && clear(o.x, o.z, 0.3) && !trees.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 0.7))) slots.push(...list);
+    };
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + 0.3;
+      add([{ x: h.x + Math.sin(a) * 1.3, z: h.z + Math.cos(a) * 1.3, face: a + Math.PI, kind: 'fire', mate: -1 }]);
+    }
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + 0.9, x = h.x + Math.sin(a) * 3.3, z = h.z + Math.cos(a) * 3.3, q = a + Math.PI / 2 + (hash2(k, s.seed) - 0.5);
+      const n = slots.length, o = CHAT / 2;
+      add([
+        { x: x + Math.sin(q) * o, z: z + Math.cos(q) * o, face: q + Math.PI, kind: 'chat', mate: n + 1 },
+        { x: x - Math.sin(q) * o, z: z - Math.cos(q) * o, face: q, kind: 'chat', mate: n },
+      ]);
+    }
+    taken = slots.map(() => -1);
+    for (const f of folk.values()) f.slot = -1;
+  };
+
+  // ---- The sim one's trail
+
+  /** A place just outside whatever stands at (x, z). */
+  const outside = (s: SimState, x: number, z: number): V2 => {
+    if (free(s, x, z)) return [x, z];
+    const t = tileAt(x, z), tx = t % GRID, tz = (t - tx) / GRID;
+    let best: V2 = [x, z], bd = Infinity;
+    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+      const nx = tx + dx, nz = tz + dz;
+      if (nx < 0 || nz < 0 || nx >= GRID || nz >= GRID || !open(s, nz * GRID + nx)) continue;
+      const px = Math.min((nx + 1) * TILE - 0.4, Math.max(nx * TILE + 0.4, x)), pz = Math.min((nz + 1) * TILE - 0.4, Math.max(nz * TILE + 0.4, z));
+      const d = Math.hypot(px - x, pz - z);
+      if (d < bd) (bd = d), (best = [px, pz]);
+    }
+    return best;
+  };
+  const born = (s: SimState, u: Unit): Folk => {
+    const [x, z] = outside(s, u.x, u.z);
+    const load = loadOf(u.carry), goods = goodsOf(u.carryRes);
+    return {
+      x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: u.task === 'sheltered', fixed: false,
+      id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: false,
+      mode: u.task === 'sheltered' ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0,
+    };
+  };
+  const mark = (f: Folk, stop: Stop | null): void => {
+    f.pts.push({ x: f.outX, z: f.outZ, s: f.s, load: f.simLoad, goods: f.simGoods, stop });
+  };
+  const follow = (s: SimState, u: Unit): void => {
+    let f = folk.get(u.id);
+    if (f && (u.x - f.sx) ** 2 + (u.z - f.sz) ** 2 > 4) (leaveSlot(f), folk.delete(u.id), (f = undefined));
+    if (!f) folk.set(u.id, (f = born(s, u)));
+    f.sx = u.x;
+    f.sz = u.z;
+    const isIn = !free(s, u.x, u.z);
+    if (!isIn) {
+      const d = Math.hypot(u.x - f.outX, u.z - f.outZ);
+      if (d > 0) (f.s += d), (f.outX = u.x), (f.outZ = u.z);
+    }
+    const last = f.pts[f.pts.length - 1];
+    f.idle = u.task === 'idle' ? f.idle + 1 / TICK_HZ : 0;
+    const working = u.task === 'work' || u.task === 'build';
+    if (working) {
+      const b = u.task === 'build' ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
+      if (o && o.b === b && o.node === u.node && o.plant === u.plant) o.sec += 1 / TICK_HZ;
+      else {
+        if (o) o.open = false;
+        f.open = { kind: u.task === 'build' ? 'build' : u.node >= 0 ? 'fell' : u.plant >= 0 ? 'plant' : 'job', b, node: u.node, plant: u.plant, sec: 0, open: true };
+        mark(f, f.open);
+      }
+    } else if (f.open) (f.open.open = false), (f.open = null);
+    const load = loadOf(u.carry), goods = u.carry > 0 ? goodsOf(u.carryRes) : f.simGoods;
+    if (load !== f.simLoad || goods !== f.simGoods) {
+      f.simLoad = load;
+      f.simGoods = goods;
+      // Taken from or put into a building: a moment at its wall.
+      mark(f, isIn && !last?.stop ? { kind: 'swap', b: s.grid[tileAt(u.x, u.z)]!, node: -1, plant: -1, sec: 0.9, open: false } : null);
+    } else if (!last || f.s - last.s > 0.35 || (f.idle > 0 && f.s > last.s)) mark(f, null);
+    const fear = u.task === 'shelter' || u.task === 'sheltered';
+    if (fear && !f.fear) fright(s, f);
+    if (!fear && f.fear) relief(f);
+    f.fear = fear;
+    f.safe = u.task === 'sheltered';
+  };
+
+  // ---- Ways round things
+
+  /** Whether a villager can walk straight from a to b. */
+  const straight = (s: SimState, a: V2, b: V2, from: number, to: number): boolean => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz), n = Math.ceil(d / 0.5), px = (-dz / (d || 1)) * 0.35, pz = (dx / (d || 1)) * 0.35;
+    for (let k = 1; k < n; k++) {
+      const x = a[0] + (dx * k) / n, z = a[1] + (dz * k) / n;
+      for (const o of [-1, 1]) {
+        const t = tileAt(x + px * o, z + pz * o);
+        if (t !== from && t !== to && !open(s, t)) return false;
+      }
+    }
+    return true;
+  };
+  /** A way from a to b round the buildings: tiles searched outward, then the corners pulled straight. */
+  const route = (s: SimState, a: V2, b: V2): V2[] => {
+    const from = tileAt(...a), to = tileAt(...b);
+    if (from === to || straight(s, a, b, from, to)) return [b];
+    const fx = from % GRID, fz = (from - fx) / GRID, tx = to % GRID, tz = (to - tx) / GRID;
+    const x0 = Math.max(0, Math.min(fx, tx) - 8), z0 = Math.max(0, Math.min(fz, tz) - 8), w = Math.min(GRID, Math.max(fx, tx) + 9) - x0, h = Math.min(GRID, Math.max(fz, tz) + 9) - z0;
+    if (w * h > 6400) return [b];
+    const back = new Int32Array(w * h).fill(-1), start = (tz - z0) * w + tx - x0, goal = (fz - z0) * w + fx - x0;
+    const queue = [start];
+    back[start] = start;
+    for (let q = 0; q < queue.length && back[goal]! < 0; q++) {
+      const c = queue[q]!, cx = c % w, cz = (c - cx) / w;
+      for (const [dx, dz] of NEXT) {
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+        const n = nz * w + nx;
+        if (back[n]! >= 0) continue;
+        const ok = (x: number, z: number): boolean => { const i = z * w + x; return i === goal || i === start || open(s, (z + z0) * GRID + x + x0); };
+        if (!ok(nx, nz) || (dx && dz && (!ok(cx + dx, cz) || !ok(cx, cz + dz)))) continue;
+        back[n] = c;
+        queue.push(n);
+      }
+    }
+    if (back[goal]! < 0) return [b];
+    const all: V2[] = [a];
+    for (let c = goal; c !== start; c = back[c]!) if (c !== goal) all.push([(x0 + (c % w) + 0.5) * TILE, (z0 + Math.floor(c / w) + 0.5) * TILE]);
+    all.push(b);
+    const way: V2[] = [];
+    for (let i = 0; i < all.length - 1; ) {
+      let j = Math.min(all.length - 1, i + 24);
+      while (j > i + 1 && !straight(s, all[i]!, all[j]!, from, to)) j--;
+      way.push(all[j]!);
+      i = j;
+    }
+    return way;
+  };
+
+  // ---- Places to work
+
+  const spotFor = (s: SimState, f: Folk, o: Stop): Spot | null => {
+    const from: V2 = [f.x, f.z];
+    if (o.kind === 'fell' || o.kind === 'plant') {
+      const n = o.kind === 'fell' ? s.nodes[o.node] : undefined;
+      if (o.kind === 'fell' && (!n || n.kind !== 'tree' || (n.left <= 0 && !o.open))) return null;
+      const p = n ? treePos(n) : plantSpot(o.plant), size = personOf(f.id).size;
+      const reach = (n ? 1.15 : 0.66) * size;
+      let a = Math.atan2(f.x - p.x, f.z - p.z);
+      // Round the trunk to where nothing is in the way.
+      for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;
+      const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach;
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
+    }
+    const b = byId.get(o.b);
+    if (!b || (o.kind === 'build') !== b.work > 0) return null;
+    const c = buildingCentre(b), th = (b.turn * Math.PI) / 2, cs = Math.cos(th), sn = Math.sin(th);
+    const out = (x: number, z: number): V2 => [c.x + x * cs + z * sn, c.z - x * sn + z * cs];
+    const k = Math.max(0, b.workers.indexOf(f.id)), r = hash2(f.id, 91);
+    /** Inside its fence or yard: by its gate, then these places, the last one where they work. */
+    const inside = (door: V2, path: V2[], face: number, clip: Spot['clip']): Spot => {
+      const p = path.map((q) => out(...q)), at = p[p.length - 1]!;
+      return { x: at[0], z: at[1], face: face + th, way: [...route(s, from, out(...door)), ...p], clip };
+    };
+    if (o.kind === 'job') {
+      if (b.kind === 'farm') {
+        const [x, z] = PLOTS[(k + b.id * 2) % PLOTS.length]!;
+        const reaping = seasonOf(s.tick) === 'autumn';
+        return inside([0, 3.4], [[0, 2.45], [x, 2.35], [x, z]], Math.PI, (t) => (reaping ? 'reap' : (t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
+      }
+      if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
+      if (b.kind === 'smelter') return inside([-1.07, 2.5], [[-1.07, 1.6]], Math.PI / 2, () => 'dig');
+    }
+    // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
+    const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.75);
+    const dx = f.x - c.x, dz = f.z - c.z;
+    const crowd = o.kind === 'build' ? Math.floor(r * 8) : k;
+    for (let q = 0; q < 8; q++) {
+      const g = crowd + q;
+      let nx = 0, nz = 0;
+      if (Math.abs(dx) > Math.abs(dz)) nx = Math.sign(dx); else nz = Math.sign(dz) || 1;
+      if (o.kind === 'build' || q > 2) for (let e = Math.floor(g / 2) % 4; e > 0; e--) [nx, nz] = [-nz, nx];
+      const along = ((g % 3) - 1) * Math.min(1.3, half - 0.5);
+      const x = c.x + nx * off + nz * along, z = c.z + nz * off - nx * along;
+      if (!free(s, x, z) || !clear(x, z, 0.25)) continue;
+      if ([...folk.values()].some((v) => v !== f && v.spot && Math.hypot(v.spot.x - x, v.spot.z - z) < 0.8)) continue;
+      const total = b.work;
+      return { x, z, face: Math.atan2(-nx, -nz), way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (b.work > total * 0.75 && r < 0.5 ? 'dig' : 'hammer') };
+    }
+    return null;
+  };
+
+  // ---- The drawn one
+
+  const leaveSlot = (f: Folk): void => {
+    if (f.slot >= 0 && taken[f.slot] === f.id) taken[f.slot] = -1;
+    f.slot = -1;
+  };
+  /** Back the way they came in, if they stand inside a fence or a yard. */
+  const wayOut = (f: Folk): V2[] => (f.spot ? f.spot.way.slice(-4, -1).reverse() : []);
+  /** Back onto the trail, at the place ahead that's nearest (before the next stop, with the same load). */
+  const rejoin = (s: SimState, f: Folk): void => {
+    const out = f.mode === 'work' || f.mode === 'goto' ? (f.mode === 'work' && f.spot && f.spot.way.length > 1 ? wayOut(f) : []) : [];
+    const from: V2 = out[out.length - 1] ?? [f.x, f.z];
+    let best = f.i, bd = Infinity;
+    for (let j = f.i; j < f.pts.length; j++) {
+      const p = f.pts[j]!;
+      if (!f.fear && p.load !== f.load) break;
+      const d = Math.hypot(p.x - from[0], p.z - from[1]);
+      if (d <= bd) (bd = d), (best = j);
+      if (p.stop && p.stop.kind !== 'swap' && !f.fear) break;
+    }
+    f.i = best;
+    const p = f.pts[best];
+    f.way = p ? [...out, ...route(s, from, [p.x, p.z])] : out;
+    f.mode = 'trail';
+    f.act = null;
+    f.fixed = false;
+    f.stop = null;
+    f.spot = null;
+    leaveSlot(f);
+  };
+  function fright(s: SimState, f: Folk): void {
+    if (f.mode === 'in') return;
+    f.fear = true;
+    f.look = 0;
+    rejoin(s, f);
+  }
+  function relief(f: Folk): void {
+    if (f.mode !== 'in' && f.mode !== 'cower') return;
+    // Out again one by one.
+    f.t = 0;
+    f.until = hash2(f.id, f.turns++) * 5;
+  }
+  /** Takes up the stop at place j of the trail, if there's still something to do there. */
+  const begin = (s: SimState, f: Folk, j: number): boolean => {
+    const o = f.pts[j]!.stop!;
+    f.i = j + 1;
+    const spot = spotFor(s, f, o);
+    if (!spot) return false;
+    f.stop = o;
+    f.spot = spot;
+    f.way = spot.way.slice();
+    f.mode = 'goto';
+    f.t = 0;
+    return true;
+  };
+  const rest = (s: SimState, f: Folk): void => {
+    const r = hash2(f.id * 7 + 3, f.turns++), r2 = hash2(f.id * 11 + 5, f.turns);
+    const hour = hourOf(s.tick), cold = seasonOf(s.tick) === 'winter' || hour > 18.5 || hour < 7;
+    leaveSlot(f);
+    f.mode = 'rest';
+    f.stop = null;
+    f.spot = null;
+    f.way = [];
+    f.t = 0;
+    f.called = 0;
+    const near = hearth && Math.hypot(hearth.x - f.x, hearth.z - f.z) < HEARTH_REACH && f.load === 0;
+    if (near && r < 0.85) {
+      let best = -1, bw = 0;
+      slots.forEach((o, k) => {
+        if (taken[k]! >= 0) return;
+        const w = (o.kind === 'fire' ? (cold ? 2.2 : 1) : taken[o.mate]! >= 0 ? 4 : 0.55) * (0.4 + hash2(f.id + k * 13, f.turns));
+        if (w > bw) (bw = w), (best = k);
+      });
+      if (best >= 0) {
+        const o = slots[best]!;
+        taken[best] = f.id;
+        f.slot = best;
+        f.way = route(s, [f.x, f.z], [o.x, o.z]);
+        f.until = (o.kind === 'fire' ? 25 : 18) + r2 * 25;
+        return;
+      }
+    }
+    f.until = 6 + r2 * 12;
+    // Not on top of anyone who stands, sits or is about to there: a step or two aside.
+    const others = [...folk.values()].filter((v) => v !== f && !v.hidden && Math.abs(v.x - f.x) < 9 && Math.abs(v.z - f.z) < 9 && (v.mode === 'rest' || v.mode === 'work' || v.mode === 'goto' || v.idle > 0.5));
+    const open = (x: number, z: number): boolean => others.every((v) => { const [vx, vz] = v.way[v.way.length - 1] ?? [v.x, v.z]; return Math.hypot(vx - x, vz - z) > ELBOW; }) && slots.every((o) => Math.hypot(o.x - x, o.z - z) > ELBOW);
+    if (open(f.x, f.z)) return;
+    for (let k = 0; k < 40; k++) {
+      const a = r2 * 6.28 + k * 2.4, d = ELBOW + 0.08 * k, x = f.x + Math.sin(a) * d, z = f.z + Math.cos(a) * d;
+      if (!free(s, x, z) || !clear(x, z, 0.3) || !open(x, z)) continue;
+      f.way = route(s, [f.x, f.z], [x, z]);
+      return;
+    }
+  };
+  /** What someone at rest is doing now. */
+  const resting = (f: Folk): VillagerClip | null => {
+    const r = hash2(f.id * 5 + 1, f.turns);
+    const o = f.slot < 0 ? undefined : slots[f.slot];
+    if (f.load) return null;
+    if (o?.kind === 'fire') return r < 0.55 ? 'sit' : 'warm';
+    if (o) {
+      const m = folk.get(taken[o.mate]!);
+      return m && m.mode === 'rest' && !m.way.length ? 'chat' : f.t > 5 && r < 0.4 ? 'stretch' : null;
+    }
+    return r < 0.35 ? 'stretch' : r < 0.6 ? 'sit' : null;
+  };
+  const raiderNear = (s: SimState, x: number, z: number, r: number): boolean => s.units.some((u) => (u.kind === 'raider' || u.kind === 'ram') && u.camp < 0 && u.hp > 0 && Math.abs(u.x - x) < r && Math.abs(u.z - z) < r && Math.hypot(u.x - x, u.z - z) < r);
+
+  /** The latest place ahead that's here too, with the same load: what lies between is a round trip to leave out. */
+  const shortCut = (s: SimState, f: Folk, behind: number): void => {
+    const here = f.pts[f.i];
+    if (!here) return;
+    // The further behind, the wider they look (and the way there goes round what's between).
+    const r = f.fear ? 2.5 : behind > 80 ? 6 : behind > 30 ? 3 : 1;
+    for (let j = f.pts.length - 1; j > f.i; j--) {
+      const p = f.pts[j]!;
+      if (p.s < here.s + (f.fear ? 1 : 4)) return;
+      if ((f.fear || p.load === f.load) && Math.abs(p.x - f.x) < r && Math.hypot(p.x - f.x, p.z - f.z) < r) {
+        f.i = j;
+        if (r > 1) f.way = route(s, [f.x, f.z], [p.x, p.z]);
+        return;
+      }
+    }
+  };
+  const speedOf = (f: Folk): number => {
+    const who = personOf(f.id), own = 0.94 + hash2(f.id, 17) * 0.12;
+    if (f.fear) return Math.min(f.load ? FLIGHT.loaded : 9, who.old ? FLIGHT.old : who.woman ? FLIGHT.woman : FLIGHT.man) * own;
+    const behind = f.s - (f.pts[f.i]?.s ?? f.s);
+    const most = WALK.ease + (WALK.most - WALK.ease) * Math.min(1, Math.max(0, (behind - WALK.from) / WALK.over));
+    return most * own * (who.old ? 0.88 : 1) * (f.load === 2 ? 0.95 : 1);
+  };
+
+  const live = (s: SimState, f: Folk, dt: number): void => {
+    f.t += dt;
+    f.scared = f.fear;
+    if (f.mode === 'in' || f.mode === 'cower') {
+      if (f.fear) {
+        if (f.mode === 'cower' && !f.way.length) {
+          f.act = 'cower';
+          f.fixed = true;
+          f.speed = 0;
+          f.look -= dt;
+          if (f.look > 0) return;
+          f.look = 0.5;
+          if (!raiderNear(s, f.x, f.z, TOO_CLOSE)) return;
+          // Too close: in with the others.
+          f.act = null;
+          f.fixed = false;
+          f.way = [[f.outX, f.outZ]];
+          f.until = -1;
+        }
+        if (f.mode === 'in') return;
+      } else {
+        if (f.t < f.until) return;
+        f.hidden = false;
+        rejoin(s, f);
+      }
+    }
+    if (f.mode === 'work') {
+      const o = f.stop!, sec = Math.max(o.sec, STINT[o.kind]), b = o.b >= 0 ? byId.get(o.b) : undefined;
+      const over = o.kind === 'swap' ? f.t >= sec : (!o.open && f.t >= sec) || (o.b >= 0 && (!b || (o.kind === 'build' && b.work === 0))) || (o.kind === 'fell' && !o.open && f.t > o.sec && (s.nodes[o.node]?.left ?? 0) <= 0);
+      if (!over) {
+        f.speed = 0;
+        f.act = o.kind === 'swap' ? null : f.spot!.clip(f.t);
+        return;
+      }
+      // Straight on with the next stint at the same place.
+      const at = f.pts[f.i - 1]!;
+      for (let j = f.i; o.b >= 0 && o.kind !== 'swap' && j < f.pts.length && f.pts[j]!.s < at.s + 4; j++) {
+        const p = f.pts[j]!;
+        if (p.stop && p.stop.b === o.b && p.stop.kind === o.kind && b && p.load === f.load) {
+          f.i = j + 1;
+          f.stop = p.stop;
+          f.t = 0;
+          return;
+        }
+      }
+      // The sim one hasn't gone on yet: finish the stroke.
+      if (f.i >= f.pts.length && f.idle < 0.8 && !f.fear && f.t < sec + 2) return;
+      const next = f.pts[f.i];
+      if (next && o.kind !== 'swap') (f.load = next.load), (f.goods = next.goods);
+      if (o.kind === 'swap') (f.mode = 'trail'), (f.stop = null), (f.fixed = false);
+      else rejoin(s, f);
+    }
+    if (f.mode === 'rest') {
+      const off = f.idle === 0;
+      f.called = off ? f.called + dt : 0;
+      if (off && (f.called > 1.2 || f.fear)) {
+        const p = f.pts[f.i];
+        if (p && !f.load) (f.load = f.pts[f.i]!.load), (f.goods = p.goods);
+        rejoin(s, f);
+      } else if (!f.way.length) {
+        f.speed = 0;
+        f.fixed = true;
+        f.act = resting(f);
+        const o = f.slot < 0 ? undefined : slots[f.slot];
+        if (o) f.face = o.face;
+        if (f.t > f.until) (f.fixed = false), rest(s, f);
+        return;
+      } else {
+        f.act = null;
+        f.fixed = false;
+      }
+    }
+    f.look -= dt;
+    if (f.look <= 0) {
+      f.look = f.fear ? 0.3 : 0.5;
+      const behind = f.s - (f.pts[f.i]?.s ?? f.s);
+      if (f.mode === 'trail' && !f.way.length && behind > (f.fear ? 1 : 6)) shortCut(s, f, behind);
+    }
+    // ---- On foot
+    let left = speedOf(f) * dt;
+    const most = left;
+    for (let guard = 0; left > 1e-6 && guard < 400; guard++) {
+      const onWay = f.way.length > 0;
+      if (!onWay && f.mode === 'trail' && !f.fear) {
+        // A stop just ahead: straight to its place, not first to where the sim one stood.
+        const here = f.pts[f.i];
+        let begun = false;
+        for (let j = f.i; here && j < f.pts.length && f.pts[j]!.s <= here.s + 2.5; j++) {
+          const o = f.pts[j]!.stop;
+          if (o?.kind === 'swap') break;
+          if (o) { begun = begin(s, f, j); break; }
+        }
+        if (begun) continue;
+      }
+      const p = onWay ? null : f.mode === 'trail' ? f.pts[f.i] : undefined;
+      const wx = onWay ? f.way[0]![0] : p?.x, wz = onWay ? f.way[0]![1] : p?.z;
+      if (wx === undefined || wz === undefined) break;
+      const dx = wx - f.x, dz = wz - f.z, d = Math.hypot(dx, dz);
+      if (d > 0.02) f.face = Math.atan2(dx, dz);
+      if (d > left) {
+        f.x += (dx / d) * left;
+        f.z += (dz / d) * left;
+        left = 0;
+        break;
+      }
+      f.x = wx;
+      f.z = wz;
+      left -= d;
+      if (onWay) {
+        f.way.shift();
+        if (f.way.length) continue;
+        if (f.mode === 'goto') {
+          f.mode = 'work';
+          f.fixed = true;
+          f.t = 0;
+          f.face = f.spot!.face;
+          break;
+        }
+        if (f.mode === 'rest' || (f.mode === 'cower' && f.until >= 0)) { f.t = 0; if (f.mode === 'cower') f.face = f.spot!.face; break; }
+        if (f.mode === 'cower') { goIn(f); break; }
+        continue;
+      }
+      f.i++;
+      f.load = p!.load;
+      f.goods = p!.goods;
+      if (p!.stop?.kind === 'swap' && !f.fear) {
+        const b = byId.get(p!.stop.b);
+        if (!b) continue;
+        const c = buildingCentre(b);
+        f.stop = p!.stop;
+        f.mode = 'work';
+        f.fixed = true;
+        f.t = 0;
+        f.face = Math.atan2(c.x - f.x, c.z - f.z);
+        break;
+      }
+    }
+    const went = most - left;
+    f.speed = went > 0 ? went / dt : 0;
+    if (f.i > 256) (f.pts.splice(0, f.i - 1), (f.i = 1));
+    // ---- Caught up
+    if (f.mode !== 'trail' || f.way.length || f.i < f.pts.length) return;
+    if (f.fear && f.safe) {
+      // At the keep: in, or down by its wall while they're still far off.
+      const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
+      // (Not the smith: his leather apron won't fold small.)
+      if (keep && r < 0.35 && personOf(f.id).body !== 'smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
+        const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.2, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 0.9);
+        const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
+        const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;
+        if (free(s, x, z) && ![...folk.values()].some((v) => v !== f && v.mode === 'cower' && Math.hypot(v.x - x, v.z - z) < 0.75 + (v.way.length ? 1 : 0))) {
+          f.mode = 'cower';
+          f.way = [[x, z]];
+          f.spot = { x, z, face: Math.atan2(nx, nz), way: [], clip: () => 'cower' };
+          f.until = 0;
+          f.look = 1;
+          f.load = 0;
+          return;
+        }
+      }
+      goIn(f);
+    } else if (f.idle > 1.5) rest(s, f);
+  };
+  const goIn = (f: Folk): void => {
+    f.mode = 'in';
+    f.hidden = true;
+    f.way = [];
+    f.spot = null;
+    f.act = null;
+    f.fixed = false;
+    f.speed = 0;
+    f.load = 0;
+    f.x = f.outX;
+    f.z = f.outZ;
+  };
+
+  const reset = (s: SimState): void => {
+    world = s;
+    lastTick = -1;
+    folk.clear();
+    hearth = null;
+    rev = '';
+  };
+
+  return {
+    tick(s) {
+      if (s !== world || s.tick < lastTick) reset(s);
+      lastTick = s.tick;
+      syncTown(s);
+      let n = 0;
+      for (const u of s.units) if (u.kind === 'villager') (follow(s, u), n++);
+      if (folk.size > n) {
+        const ids = new Set(s.units.map((u) => u.id));
+        for (const f of [...folk.values()]) if (!ids.has(f.id)) (leaveSlot(f), folk.delete(f.id));
+      }
+    },
+    move(s, dt) {
+      if (s !== world) reset(s); // another town: nobody of the old one
+      if (dt <= 0) return;
+      for (const f of folk.values()) for (let left = dt; left > 1e-6; left -= 0.25) live(s, f, Math.min(0.25, left));
+    },
+    at: (id) => folk.get(id),
+    hearth: () => hearth,
+  };
+}
+
+/** At least this long (s) at a piece of work: a few good strokes, however quick the sim is. */
+const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, swap: 0.9 };
+const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+/** How far apart two people stand to talk. */
+const CHAT = 0.95;
+/** Where people work a field, in the farm's own space (its gate at +z, the shed at the back right). */
+const PLOTS: readonly V2[] = [[-2, 0.2], [1.3, 1.1], [-2.1, 2.35], [0.2, -0.4], [0.35, 2.35], [-0.9, 0.9]];
