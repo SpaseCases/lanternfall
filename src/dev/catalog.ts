@@ -14,6 +14,7 @@ import { MODELS, type Model } from '../render/city/buildings.ts';
 import * as N from '../render/city/nature.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
+import { cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, WHEEL, wheelParts } from '../render/haulModels.ts';
 import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 
@@ -131,6 +132,12 @@ function entries(): Entry[] {
   const out: Entry[] = [];
   for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts }], lights: m.lights }) });
   for (const [k, f] of Object.entries(YARD)) out.push({ id: `prop:${k}`, group: 'prop', build: () => parts({ parts: f() }) });
+  // What villagers carry and pull, with each kind of goods, and the hearth they sit at.
+  for (const g of GOODS) {
+    out.push({ id: `haul:crate-${g}`, group: 'prop', build: () => parts({ parts: [...crateParts(), ...crateGoods(g)] }) });
+    out.push({ id: `haul:cart-${g}`, group: 'prop', build: () => parts({ parts: [...cartParts(), ...cartGoods(g), ...[1, -1].flatMap((side) => wheelParts(0).map((p) => ({ ...p, x: p.x + side * WHEEL.x, y: p.y + WHEEL.y, z: p.z + WHEEL.z })))] }) });
+  }
+  out.push({ id: 'haul:hearth', group: 'prop', build: () => parts({ parts: hearthParts() }, { parts: hearthFlame() }) });
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k as GearKind, on }) });
   for (const name of [...PEOPLE, ...VILLAGERS]) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });

@@ -4,8 +4,15 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
 import { haulOf, villagerGait } from '../src/render/villagerActs.ts';
+import { createLife } from '../src/render/villagerLife.ts';
 import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
-import { HAUL_LOAD } from '../src/sim/config.ts';
+import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
+import { DAY_TICKS, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
+import { hashState } from '../src/sim/hash.ts';
+import { NO_RAIDS } from '../src/sim/raids.ts';
+import { step } from '../src/sim/sim.ts';
+import { createState } from '../src/sim/state.ts';
+import type { SimState } from '../src/sim/types.ts';
 import { check, LIMIT } from '../tools/villager-check.ts';
 import { VILLAGERS } from '../tools/people/cast.ts';
 import { skinned } from '../tools/people/crowdBin.ts';
@@ -26,7 +33,7 @@ test('every villager body is baked, near and far, with the clips the game counts
     assert.deepEqual(h.clips.map((c) => c.name), [...VILLAGER_CLIPS], `${b.name}${far}: bake again (node tools/bake-villagers.ts)`);
     const f = JSON.stringify(h).match(/frames-[0-9a-f]{10}\.bin/)?.[0];
     assert.ok(f && fs.existsSync(new URL(f, DIR)), `${b.name}${far}: its frames file`);
-    used.add(f);
+    used.add(f!);
   }
   assert.equal(used.size, 3, 'men, women and the elder share one frames file each');
 });
@@ -44,19 +51,58 @@ test('a villager looks the same every time, and a town is varied and mostly fair
   for (const p of town) if (['#8f5f40', '#6a432e'].includes(p.skin) && !p.old) assert.ok(parseInt(p.hair.slice(1, 3), 16) < 0x50, `${p.skin} ${p.hair}`);
 });
 
-test('a villager stands, walks and runs by speed, with the hands their load needs', () => {
+test('a villager stands or walks by speed, and runs only when scared, with the hands their load needs', () => {
   const P = { walk: 1.3, run: 3 };
-  const at = (v: number, now: number, load: number) => VILLAGER_CLIPS[villagerGait(v, now, haulOf(load), P, 1).clip];
+  const at = (v: number, now: number, load: number, scared = false) => VILLAGER_CLIPS[villagerGait(v, now, haulOf(load), P, 1, scared).clip];
   assert.equal(at(0, VCLIP.walk, 0), 'idle');
-  assert.equal(at(2.2, VCLIP.idle, 0), 'walk');
-  assert.equal(at(3.08, VCLIP.walk, 0), 'run');
-  assert.equal(at(2.5, VCLIP.run, 0), 'run', 'no flicker between walk and run');
-  assert.equal(at(2.2, VCLIP.idle, 1), 'carry');
-  assert.equal(at(2.2, VCLIP.idle, HAUL_LOAD), 'pull');
+  assert.equal(at(1.6, VCLIP.idle, 0), 'walk');
+  assert.equal(at(3.08, VCLIP.walk, 0), 'walk', 'nobody runs on an everyday trip');
+  assert.equal(at(3.6, VCLIP.walk, 0, true), 'flee');
+  assert.equal(at(3, VCLIP.carry, 1, true), 'carryrun');
+  assert.equal(at(3, VCLIP.pull, HAUL_LOAD, true), 'pullrun');
+  assert.equal(at(1.6, VCLIP.idle, 1), 'carry');
+  assert.equal(at(1.6, VCLIP.idle, HAUL_LOAD), 'pull');
   assert.equal(at(0, VCLIP.pull, HAUL_LOAD), 'pullstand');
   // Feet matched to the ground at a villager's walk.
-  const g = villagerGait(2.2, VCLIP.walk, '', P, 1);
-  assert.ok(Math.abs(g.rate * P.walk - 2.2) < 1e-9);
+  const g = villagerGait(1.9, VCLIP.walk, '', P, 1);
+  assert.ok(Math.abs(g.rate * P.walk - 1.9) < 1e-9);
+});
+
+test('a town is seen walking, working and resting; a raid sends it running, then hiding, then back; the sim never notices', () => {
+  const grow = (): SimState => {
+    const s = createState(1);
+    s.nextRaid = NO_RAIDS;
+    while (s.tick < 5 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    return s;
+  };
+  const s = grow(), plain = JSON.parse(JSON.stringify(s)) as SimState, life = createLife();
+  const RAID = 2400;
+  const go = (st: SimState, i: number): void => {
+    if (i === RAID + 900) for (const r of st.raids) r.done = true;
+    step(st, i === RAID ? [{ t: 'raid', size: 8 }] : st.tick % BOT_EVERY === 0 ? botCommands(st) : []);
+  };
+  const seen = new Set<string>(), last = new Map<number, [number, number]>();
+  let ran = 0, hid = 0, back = 0;
+  for (let i = 0; i < RAID + 1500; i++) {
+    life.tick(s);
+    go(s, i);
+    life.move(s, 1 / TICK_HZ);
+    for (const u of s.units) {
+      const a = u.kind === 'villager' ? life.at(u.id) : undefined;
+      if (!a) continue;
+      if (a.hidden) { hid++; last.delete(u.id); continue; }
+      const p = last.get(u.id);
+      if (p) assert.ok(Math.hypot(a.x - p[0], a.z - p[1]) < 0.35, `villager ${u.id} jumps at tick ${i}`);
+      last.set(u.id, [a.x, a.z]);
+      if (i < RAID) { assert.ok(!a.scared && a.speed < 2.05, `villager ${u.id} hurries: ${a.speed}`); if (a.act) seen.add(a.act); }
+      else if (i < RAID + 900) { if (a.speed > 2.5) ran++; }
+      else if (i > RAID + 1300) { assert.ok(!a.scared); back++; }
+    }
+  }
+  assert.ok(seen.has('chop') && (seen.has('sit') || seen.has('warm')), `work seen: ${[...seen]}`);
+  assert.ok(ran > 50 && hid > 50 && back > 50, `ran ${ran}, hid ${hid}, back ${back}`);
+  for (let i = 0; i < RAID + 1500; i++) go(plain, i);
+  assert.equal(hashState(s), hashState(plain));
 });
 
 test('nothing cuts through and no foot slides: one man, one woman, walking and carrying', () => {

@@ -683,6 +683,8 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
   const n = poses.length;
   interface Fr { o: V3; u: V3; side: V3; fwd: V3; k: number; need: number[][]; top: V3[]; base: number[][]; lap: { h: V3; k: V3; a: V3 }[] | null }
   const M = g.name === 'men' ? 0.02 : 0.016;
+  const quick = /run|flee/.test(id) ? 0.02 : 0; // a kicking shin and heel need more room
+  const thighs = g.name === 'men' && (quick || id === 'dig') ? 0.045 : 0;
   const frames: Fr[] = poses.map((q) => {
     const Rp = q.R.get('pelvis')!;
     const o = add(q.P.get('pelvis')!, dirM(Rp, sub([0, y0, -0.022], J.pelvis!)));
@@ -701,13 +703,13 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
     const push = (p: V3, r: number): void => { const v = sub(p, o); balls.push({ s: dot(v, u), x: dot(v, side), z: dot(v, fwd), r }); };
     for (const s of SIDES) {
       const [h, kn, a] = [q.P.get(`thigh_${s}`)!, q.P.get(`calf_${s}`)!, q.P.get(`foot_${s}`)!];
-      for (let i = 1; i <= 7; i++) push(mix3(h, kn, i / 7), lerp(0.09, 0.066, i / 7));
-      for (let i = 1; i <= 7; i++) push(mix3(kn, a, i / 7), lerp(0.068, 0.044, i / 7));
+      for (let i = 1; i <= 7; i++) push(mix3(h, kn, i / 7), lerp(0.09, 0.066, i / 7) + thighs * (i / 7));
+      for (let i = 1; i <= 7; i++) push(mix3(kn, a, i / 7), lerp(0.068, 0.044, i / 7) + (quick * i) / 7);
       if (g.name !== 'men') {
         // A long skirt has the shoe to clear as well, heel and toe.
         const F = q.R.get(`foot_${s}`)!;
-        push(add(a, dirM(F, [0, -0.025, -0.045])), 0.06);
-        push(add(a, dirM(F, [0, -0.035, 0.1])), 0.055);
+        push(add(a, dirM(F, [0, -0.025, -0.045])), 0.06 + quick);
+        push(add(a, dirM(F, [0, -0.035, 0.1])), 0.055 + quick);
       }
     }
     const depth = g.rows.map((y) => (y0 - y) * k);
@@ -785,6 +787,7 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
       const e = ease(rho.map((x) => x[r]![d]!), loop, 2);
       for (let f = 0; f < n; f++) rho[f]![r]![d] = Math.max(e[f]!, frames[f]!.need[r]![d]!);
     }
+  const GIVE = g.name === 'men' && (/run|flee/.test(id) || id === 'dig') ? 1.15 : 1; // a short tunic rides up over a raised thigh
   const rings: V3[][][] = [];
   const bones = frames.map((fr, f) => {
     const P: V3[][] = [fr.top];
@@ -793,7 +796,7 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
       const row: V3[] = [];
       for (let d = 0; d < DIRS; d++) {
         const up = P[r - 1]![d]!;
-        const L = len(sub(restAt(r, d), restAt(r - 1, d)));
+        const L = len(sub(restAt(r, d), restAt(r - 1, d))) * GIVE;
         const c = add(fr.o, add(mul(fr.side, dirs[d]![0] * rho[f]![r]![d]!), mul(fr.fwd, dirs[d]![1] * rho[f]![r]![d]!)));
         // As far down as the cloth is long.
         const v = sub(c, up);
@@ -811,7 +814,8 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
       }
       P.push(row);
     }
-    if (fr.lap) drape(fr.lap, P, (r, d) => len(sub(restAt(r, d), restAt(r - 1, d))), g.name === 'men' ? 0.022 : 0.018);
+    if (!fr.lap && GIVE > 1) offThighs(poses[f]!, P, 0.055);
+    if (fr.lap) drape(fr.lap, P, (r, d) => len(sub(restAt(r, d), restAt(r - 1, d))), g.name === 'men' ? 0.022 : 0.018, g.name !== 'men');
     const out = new Map<string, M34>();
     for (let r = 0; r + 1 < R; r++)
       for (let d = 0; d < DIRS; d++) {
@@ -838,8 +842,19 @@ function skirt(rest: Rest, id: ClipId, poses: Pose[], loop: boolean): { bones: M
   return { bones, rings };
 }
 
+/** Pushes a short tunic's cloth out of the thighs and knees, the shortest way. */
+function offThighs(q: Pose, P: V3[][], room: number): void {
+  for (const s of SIDES) {
+    const h = q.P.get(`thigh_${s}`)!, k = q.P.get(`calf_${s}`)!, v = sub(k, h), l2 = dot(v, v);
+    for (let r = 1; r < P.length; r++) for (let d = 0; d < DIRS; d++) {
+      const p = P[r]![d]!, t = clamp(dot(sub(p, h), v) / l2), at = mad(h, v, t), n = sub(p, at), l = len(n), R = lerp(0.1, 0.075, t) + room;
+      if (l < R && l > 1e-4 && t > 0.1) P[r]![d] = mad(at, n, R / l);
+    }
+  }
+}
+
 /** Lays the front of a skirt along raised thighs and over the knees, keeping its length, clear of the legs. */
-function drape(legs: { h: V3; k: V3; a: V3 }[], P: V3[][], L: (r: number, d: number) => number, M: number): void {
+function drape(legs: { h: V3; k: V3; a: V3 }[], P: V3[][], L: (r: number, d: number) => number, M: number, gown: boolean): void {
   const caps = legs.flatMap((l) => [{ a: l.h, b: l.k, r0: 0.1, r1: 0.075 }, { a: l.k, b: l.a, r0: 0.075, r1: 0.05 }]);
   // Out of the legs, the shortest way, but never down under a thigh.
   const clear = (p: V3, d: number): V3 => {
@@ -879,6 +894,12 @@ function drape(legs: { h: V3; k: V3; a: V3 }[], P: V3[][], L: (r: number, d: num
         }
       }
       for (let d = 0; d < DIRS; d++) {
+        // It lies on the thighs, never up in a peak of its own; between the knees it hangs from one to the other.
+        if (gown && (d === 1 || d === DIRS - 1)) {
+          const c = caps[d === 1 ? 0 : 2]!, v = sub(c.b, c.a), t = clamp(dot(sub(P[r]![d]!, c.a), v) / dot(v, v)), at = mad(c.a, v, t), top = lerp(c.r0, c.r1, t) + M + 0.03;
+          const n = sub(P[r]![d]!, at), l = len(n);
+          if (n[1] > 0 && l > top) P[r]![d] = mad(at, n, top / l);
+        } else if (gown && d === 0) P[r]![0]![1] = Math.min(P[r]![0]![1], (P[r]![1]![1] + P[r]![DIRS - 1]![1]) / 2 + 0.01);
         const up = P[r - 1]![d]!, v = sub(P[r]![d]!, up);
         P[r]![d] = mad(up, norm(v), clamp(len(v), L(r, d) * 0.7, L(r, d) * 1.06));
         if (P[r]![d]![1] < 0.014) P[r]![d]![1] = 0.014;

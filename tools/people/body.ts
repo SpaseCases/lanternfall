@@ -246,6 +246,7 @@ export class Body {
       const top = o.from ?? 0.3;
       const pts = [up(top), up(0.62), up(0.9), dn(0.03), dn(0.14), dn(0.32), dn(0.55), dn(0.8), dn(0.99)].map(lean);
       const rad = [0.083 * g, 0.071 * g, 0.057, 0.0535, 0.052, 0.0585 * g, 0.052, 0.039, 0.036].map((r, i) => r + L * (i < 3 ? 0.01 : 0.012) + (L && i === 7 ? 0.008 : 0));
+      if (top < 0.3) { rad[0] = rad[0]! * 0.55; rad[1] = rad[1]! * 0.88; } // slim under the cloth, so a raised thigh stays behind the hem
       m.tube(pts, rad, 8, (i, k) => shade(o.shin && i > 3 ? o.shin : col, (1 + 0.035 * this.fold[(k * 5 + i) % 24]!) * (i > 6 ? 0.9 : 1)), { bump: (i, a) => (L ? 0.04 : 0.018) * Math.sin(a * 3 + i * 2.2) });
       if (o.wraps) {
         // Winding bands from the ankle to under the knee, each lapping the last, a little askew.

@@ -334,7 +334,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (b.kind === 'smelter') return inside([-1.07, 2.5], [[-1.07, 1.6]], Math.PI / 2, () => 'dig');
     }
     // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
-    const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.7);
+    const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.75);
     const dx = f.x - c.x, dz = f.z - c.z;
     const crowd = o.kind === 'build' ? Math.floor(r * 8) : k;
     for (let q = 0; q < 8; q++) {
@@ -620,7 +620,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (f.fear && f.safe) {
       // At the keep: in, or down by its wall while they're still far off.
       const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
-      if (keep && r < 0.35 && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
+      // (Not the smith: his leather apron won't fold small.)
+      if (keep && r < 0.35 && personOf(f.id).body !== 'smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
         const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.2, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 0.9);
         const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;

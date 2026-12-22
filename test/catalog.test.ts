@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { CAST } from '../tools/bake/cast.ts';
 import { GEAR_KINDS } from '../tools/bake/gear.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
+import { GOODS } from '../src/render/haulModels.ts';
 import { MODELS as YARD } from '../src/render/city/townProps.ts';
 import fs from 'node:fs';
 import { ANIMALS, CATALOG, closestIds, findEntry, HOLDS, PEOPLE, VILLAGERS } from '../src/dev/catalog.ts';
@@ -13,6 +14,7 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   assert.equal(new Set(ids).size, ids.length, 'duplicate ids');
   for (const k of Object.keys(MODELS)) assert.ok(findEntry(k), `building ${k}`);
   for (const k of Object.keys(YARD)) assert.ok(findEntry(`prop:${k}`), `prop ${k}`);
+  for (const g of GOODS) for (const k of ['crate', 'cart']) assert.ok(findEntry(`haul:${k}-${g}`), `${k} of ${g}`);
   for (const k of GEAR_KINDS) assert.ok(findEntry(`gear:${k}`), `gear ${k}`);
   assert.deepEqual([...PEOPLE].sort(), CAST.map((c) => c.name).sort(), 'PEOPLE must match CAST');
   for (const n of [...PEOPLE, ...VILLAGERS]) assert.ok(findEntry(`unit:${n}`), `person ${n}`);

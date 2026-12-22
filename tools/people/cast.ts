@@ -11,7 +11,7 @@ const V = (name: string, group: GroupName, look: Look): VillagerBody => ({ name,
 export const VILLAGERS: VillagerBody[] = [
   V('farmer', 'men', roll(2, { woman: false, age: 1, outfit: 'farmer', hat: 'straw', beard: 'short', hairStyle: 'short', a: '#4f6b84', b: '#9c8c70' })),
   V('hooded', 'men', roll(5, { woman: false, age: 1, outfit: 'hooded', hat: 'hood', beard: 'full', a: '#757245', b: '#6a4c34' })),
-  V('smith', 'men', roll(16, { woman: false, age: 1, outfit: 'smith', hat: 'none', hairStyle: 'crop', beard: 'full', skin: '#d6a27a', hair: '#2e2019', a: '#9c8c70', b: '#54402f', build: { woman: false, girth: 1.14, belly: 0.45, shoulders: 1, stoop: 0, weight: 0 } })),
+  V('smith', 'men', roll(16, { woman: false, age: 1, outfit: 'smith', hat: 'none', hairStyle: 'crop', beard: 'full', skin: '#d6a27a', hair: '#2e2019', a: '#9c8c70', b: '#54402f', build: { woman: false, girth: 1.05, belly: 0.15, shoulders: 1, stoop: 0, weight: 0 } })),
   V('labourer', 'men', roll(3, { woman: false, age: 0, outfit: 'labourer', hat: 'none', hairStyle: 'curls', beard: 'none', skin: '#e4b794', hair: '#a3582c', a: '#a0583a', b: '#3f5468' })),
   V('trader', 'men', roll(18, { woman: false, age: 1, outfit: 'trader', hat: 'bycocket', beard: 'moustache', skin: '#d6a27a', hair: '#241914', a: '#6b7a80', b: '#8f3f2e' })),
   V('kirtle', 'women', roll(6, { woman: true, age: 1, outfit: 'kirtle', hat: 'kerchief', a: '#8f3f2e', b: '#b8944a', prop: 'basket' })),

@@ -33,7 +33,7 @@ if (opt('line', '')) {
     const t = f / fps, moving = who.some(([, c]) => /walk|run|carry|pull(run)?$/.test(c)), go = moving ? v0 * t : 0;
     const folk = who.map(([name, clip], i) => {
       const k = VILLAGERS.find((x) => x.name === name)!.look;
-      const c = head(`villager-${name}`).clips.find((x) => x.name === clip)! as { start: number; count: number; seconds: number; speed?: number };
+      const c = head(`villager-${name}`).clips.find((x) => x.name === clip)! as unknown as { start: number; count: number; seconds: number; speed?: number };
       const rate = c.speed ? v0 / c.speed : 1, turn = (t * rate) / c.seconds + i * 0.31;
       const p = oldPerson(`villager-${name}`, [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)], c.start + Math.floor((turn % 1) * c.count), units);
       const load = loadFor(clip);

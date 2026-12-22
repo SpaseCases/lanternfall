@@ -143,7 +143,7 @@ export function buildVillager(k: Look): { mesh: Mesh; body: Body; tints: V3[]; h
     const lea = plain('#7a5638');
     const cr = (v: number, u: number): Col => shade(lea, 0.94 + 0.1 * Math.sin(u * 9 + v * 4) * v);
     body.panel('bib', -34, 34, [1.35, 1.28, 1.18, 1.1, 1.05], 7, 0.013, cr, { inner: shade(lea, 0.4), top: (u) => -0.03 * (2 * u - 1) ** 2 });
-    apronSkirt(body, m, lea, 0.47, 58, 0.03, cr);
+    apronSkirt(body, m, lea, 0.47, 58, 0.016, cr);
     for (const s of [1, -1]) strap(body, m, s, lea);
     body.belt(shade(lea, 0.72), { rope: true, tail: true });
     sleeves = { kind: 'rolled', c: A };
@@ -309,7 +309,7 @@ function apronSkirt(b: Body, m: Mesh, c: Col, hem: number, half: number, off: nu
   const n = b.s.rows ? Math.round((half * 2) / 7.5) + 1 : 15;
   const w = b.waist;
   const ys = b.s.rows ? b.bends(hem) : [0, 0.12, 0.5, 1].map((v) => lerp(w, hem, v));
-  b.panel('apron', -half, half, ys, n, (v, a) => 0.009 + off * v ** 0.6 + (0.004 + 0.012 * v) * Math.cos(a * 15 + 0.6), col, { inner: shade(c, 0.35), bottom: (u) => 0.02 * (2 * u - 1) ** 2 });
+  b.panel('apron', -half, half, ys, n, (v, a) => 0.009 + off * v ** 0.6 + (0.004 + 0.012 * v) * Math.cos(a * 15 + 0.6), col, { inner: shade(c, 0.35), bottom: (u) => 0.02 * (2 * u - 1) ** 2 + 0.06 * (2 * u - 1) ** 6 });
   void m;
 }
 /** Hair parted under a kerchief. */

@@ -9,6 +9,8 @@ import { atM, basisM, dirM, FPS, IDENT, mulM, turnM, type M34 } from './skeleton
 import { handFrame, reach, setArm, wristFor, type GroupName, type Pose, type Rest } from './rig.ts';
 
 const D = Math.PI / 180;
+/** How high the hands rest on the lap, sitting: over a tunic, a skirt, a gown. */
+const SAT: Record<GroupName, number> = { men: 0.745, women: 0.7, elder: 0.7 };
 type Side = 'l' | 'r';
 
 /** How a key is come into: evenly, gathering speed into a blow, or running out. */
@@ -116,7 +118,7 @@ export const ACTS = {
       { t: 0, p: [0, 0.87, -0.02], tilt: 10, bend: 20, yaw: 0, twist: 4, side: 0, look: [0, 0, 0.7], tip: [0, 0.05, 0.62], at: [-0.07, 1.08, 0.36], edge: [0, 0.3, 0.9], l: 0.46, r: 0.01, hl: 0, hr: 0 },
       { t: 0.13, ease: 'in', p: [0, 0.82, 0.03], tilt: 15, bend: 30, tip: [0, -0.13, 0.66], at: [-0.07, 0.93, 0.42] },
       { t: 0.19, ease: 'line' },
-      { t: 0.35, p: [0, 0.77, -0.06], tilt: 22, bend: 42, tip: [0, -0.05, 0.82], at: [-0.11, 0.79, 0.35], edge: [0, 0.8, 0.5], l: 0.54 },
+      { t: 0.35, p: [0, 0.77, -0.06], tilt: 22, bend: 42, tip: [0, -0.05, 0.84], at: [-0.12, 0.8, 0.4], edge: [0, 0.8, 0.5], l: 0.54 },
       { t: 0.53, p: [0, 0.86, -0.03], tilt: 9, bend: 20, twist: 2, tip: [0.02, 0.58, 1.08], at: [-0.17, 0.92, 0.24], edge: [0, 0.93, 0.32], look: [0.1, 0.4, 0.9] },
       { t: 0.65, ease: 'in', p: [0.03, 0.88, 0], yaw: 12, twist: 36, bend: 14, tip: [0.62, 0.8, 0.9], at: [-0.08, 1.02, 0.36], edge: [0.5, 0.8, 0], look: [0.9, 0.3, 0.9] },
       { t: 0.74, twist: 40, tip: [0.72, 0.74, 0.78], edge: [0.9, 0.3, 0] },
@@ -145,12 +147,12 @@ export const ACTS = {
   /** Reaping: the scythe swept low from the right round to the left, the whole body turning. */
   reap: {
     seconds: 2.2, tool: 'scythe', head: SCYTHE.len, feet: { l: { x: 0.2, z: 0.1, yaw: 18 }, r: { x: -0.2, z: -0.02, yaw: -18 } },
-    palm: { l: [0.2, -0.8, 0.3], r: [0.3, -0.7, 0.3] },
+    palm: { l: [0.2, -0.8, 0.3], r: [0.1, -0.8, 0.4] },
     keys: [
       { t: 0, p: [-0.05, 0.87, -0.02], tilt: 9, bend: 20, yaw: -16, twist: -46, side: -2, look: [-0.4, 0, 1], tip: [-0.92, 0.08, 0.6], at: [0.0, 1.0, 0.36], edge: [0.1, -0.62, -0.75], l: SCYTHE.low, r: SCYTHE.high, hl: 0, hr: 0 },
-      { t: 0.24, ease: 'in', p: [0, 0.85, 0.02], yaw: 0, twist: -4, bend: 25, side: 0, look: [0, 0, 1.1], tip: [-0.14, 0.05, 1.1], at: [0.25, 0.98, 0.32] },
+      { t: 0.24, ease: 'in', p: [0, 0.85, 0.02], yaw: 0, twist: -4, bend: 25, side: 0, look: [0, 0, 1.1], tip: [-0.14, 0.05, 1.1], at: [0.22, 0.98, 0.32] },
       { t: 0.44, ease: 'out', p: [0.05, 0.87, 0], yaw: 16, twist: 40, bend: 20, side: 2, look: [0.4, 0, 0.9], tip: [0.66, 0.08, 0.92], at: [0.4, 1.02, 0.1] },
-      { t: 0.7, p: [0, 0.88, 0], yaw: 0, twist: 0, bend: 16, side: 0, look: [-0.2, 0, 1], tip: [-0.12, 0.24, 1.05], at: [0.27, 1.05, 0.3] },
+      { t: 0.7, p: [0, 0.88, 0], yaw: 0, twist: 0, bend: 16, side: 0, look: [-0.2, 0, 1], tip: [-0.12, 0.24, 1.05], at: [0.24, 1.05, 0.3] },
     ],
   },
   /** Building: a peg held against the timber and driven in, two blows and a look. */
@@ -174,17 +176,17 @@ export const ACTS = {
     seconds: 1.8, tool: 'pick', head: PICK.head, feet: { l: { x: 0.17, z: 0.18, yaw: 10 }, r: { x: -0.17, z: -0.16, yaw: -30 } },
     palm: { l: [-0.4, -0.7, 0.2], r: [0.5, 0.6, 0] }, pole: { l: [1, -0.25, 0] },
     keys: [
-      { t: 0, p: [0, 0.81, 0], tilt: 22, bend: 48, yaw: 0, twist: 6, side: 0, look: [0, 0.2, 0.9], tip: [-0.02, 0.45, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], l: 0.07, r: 0.26, hl: 0, hr: 12 },
+      { t: 0, p: [0, 0.81, 0], tilt: 22, bend: 48, yaw: 0, twist: 6, side: 0, look: [0, 0.2, 0.9], tip: [-0.02, 0.45, 1.0], up: [0.02, -0.38, 0.92], edge: [0.05, -0.97, -0.15], l: 0.07, r: 0.26, hl: 0, hr: 12 },
       { t: 0.1, ease: 'line', bend: 47 },
-      { t: 0.24, p: [0, 0.85, -0.02], tilt: 12, bend: 32, twist: 0, tip: [-0.12, 0.72, 0.92], up: [-0.1, 0.05, 1], r: 0.46 },
+      { t: 0.24, p: [0, 0.85, -0.02], tilt: 12, bend: 32, twist: 0, tip: [-0.12, 0.74, 0.98], up: [-0.1, 0.05, 1], r: 0.46 },
       { t: 0.37, p: [0, 0.88, -0.06], tilt: 5, bend: 14, twist: -8, tip: [-0.34, 1.42, 0.76], up: [-0.28, 0.6, 0.65], edge: [0.08, -0.3, 0.9], r: 0.45 },
       { t: 0.5, p: [0, 0.9, -0.09], tilt: 0, bend: -4, yaw: -8, twist: -18, tip: [-0.46, 1.9, -0.04], up: [-0.36, 0.8, -0.4], edge: [0.1, 0.45, 0.9], r: 0.44, hr: 0 },
       { t: 0.58, bend: -6, tip: [-0.45, 1.93, -0.12], up: [-0.35, 0.76, -0.5] },
       { t: 0.68, ease: 'in', p: [0, 0.86, -0.04], tilt: 9, bend: 18, yaw: -3, twist: -5, tip: [-0.28, 1.4, 0.84], up: [-0.22, 0.5, 0.8], edge: [0.08, -0.4, 0.88], r: 0.36 },
-      { t: 0.74, ease: 'line', p: [0, 0.8, 0.01], tilt: 23, bend: 50, yaw: 0, twist: 7, tip: [-0.02, 0.44, 0.95], up: [0.02, -0.22, 0.97], edge: [0.05, -0.97, -0.15], r: 0.24, hr: 12 },
+      { t: 0.74, ease: 'line', p: [0, 0.8, 0.01], tilt: 23, bend: 50, yaw: 0, twist: 7, tip: [-0.02, 0.44, 1.0], up: [0.02, -0.38, 0.92], edge: [0.05, -0.97, -0.15], r: 0.24, hr: 12 },
       { t: 0.8, ease: 'line', bend: 48 },
     ],
-    things: () => [['rock', still([-0.02, 0, 1.0])]],
+    things: () => [['rock', still([-0.02, 0, 1.05])]],
   },
   /** The smith: tongs hold the bar on the anvil, the hammer comes down on it. */
   smith: {
@@ -212,8 +214,8 @@ export const ACTS = {
       { t: 0.8, bend: 18, look: [-0.7, 1.1, 1.8], twist: -4 },
     ],
     free: (u, _k, g) => ({
-      l: { W: [0.15, g === 'elder' ? 0.755 : 0.73, 0.22], dir: [-0.1, -0.22, 1], palm: [-0.1, -1, -0.1], pole: [1, 0.1, -0.5], close: 0.35 },
-      r: mixFree({ W: [-0.15, g === 'elder' ? 0.755 : 0.725, 0.17], dir: [0.1, -0.22, 1], palm: [0.1, -1, -0.1], pole: [-1, 0.1, -0.5], close: 0.35 }, { W: [-0.17, 0.93, 0.27], dir: [0.15, 0.45, 0.9], palm: [0.6, 0.75, 0], pole: [-0.9, -0.5, -0.4], close: 0.1 }, bump(u, 0.12, 0.2, 0.42, 0.52)),
+      l: { W: [0.15, SAT[g], g === 'men' ? 0.22 : 0.27], dir: [-0.1, -0.22, 1], palm: [-0.1, -1, -0.1], pole: [1, 0.1, -0.5], close: 0.35 },
+      r: mixFree({ W: [-0.15, SAT[g] - 0.005, g === 'men' ? 0.17 : 0.24], dir: [0.1, -0.22, 1], palm: [0.1, -1, -0.1], pole: [-1, 0.1, -0.5], close: 0.35 }, { W: [-0.17, 0.93, 0.27], dir: [0.15, 0.45, 0.9], palm: [0.6, 0.75, 0], pole: [-0.9, -0.5, -0.4], close: 0.1 }, bump(u, 0.12, 0.2, 0.42, 0.52)),
     }),
     things: () => [['stool', still([0, 0, -0.07])]],
   },
@@ -292,7 +294,7 @@ function tongsAt(hand: V3, bar: V3): M34 {
   return atM(basisM(f.x, f.y, f.z), mad(hand, f.y, -(TONGS.len - 0.42)));
 }
 /** Hands over the face, under the brim of any hat: found from the head itself (`head` space, filled in by the solver). */
-const overHead = (s: number, _k: Full): Free => ({ W: [s * 0.085, -0.075, 0.155], dir: [-s * 0.3, 0.95, -0.1], palm: [-s * 0.45, 0.05, -0.9], pole: [s * 1, -0.3, 0.35], close: 0.15, ...HEAD_SPACE });
+const overHead = (s: number, _k: Full): Free => ({ W: [s * 0.085, -0.075, 0.155], dir: [-s * 0.3, 0.95, -0.1], palm: [-s * 0.45, 0.05, -0.9], pole: [s * 1, 0, 0.45], close: 0.15, ...HEAD_SPACE });
 const HEAD_SPACE = { head: true } as object;
 /** Up between a and b, held, down between c and d. */
 function bump(u: number, a: number, b: number, c: number, d: number): number {
