@@ -69,7 +69,7 @@
 | 11a | Better lighting and shaders | 🖥 PC | Opus 5.6 medium |
 | 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
 | 12a | GitHub clean-up and smaller files | 🖥 PC | Sonnet 5.6 medium |
-| 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
+| 13 | Optimization (first the stutter while raiders hit a wall) and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
 **Totals:** 22 on either, 10 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
