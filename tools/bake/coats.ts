@@ -2,6 +2,7 @@
 // and markings laid over them in order. A marking is a field over the standing horse (metres; above 0
 // is inside): the mesh is cut along its edge, so a sock or a patch has a clean outline and the
 // model keeps its flat facets. Bones and frames don't change, so every coat shares the horse's movements.
+import type { HorseCoat } from '../../src/data/horseCoats.ts';
 import type { Baked } from './crowdFile.ts';
 
 type V = [number, number, number];
@@ -73,7 +74,7 @@ const stripe = (colour: string): Mark => ({ colour, on: HIDE, fine: 0.06, at: (p
 const hairWhere = (colour: string, at: (p: V) => number): Mark => ({ colour, on: ['hair'], fine: 0.08, at });
 
 const WHITE = '#e4ddd0', PALE = '#b5a68c';
-export const COATS: Record<string, Coat> = {
+export const COATS: Record<HorseCoat, Coat> = {
   bay: { body: '#6e4b2c', light: '#8c6038', dark: '#543a23', hair: '#323232', muzzle: '#372e21', hoof: '#605b53', marks: [] },
   'dark-bay': { body: '#573a29', light: '#6b4931', dark: '#432c1f', hair: '#2b2827', muzzle: '#2f2520', hoof: '#4a453e', marks: [legs('#2e2825', { fl: 0.62, fr: 0.62, hl: 0.66, hr: 0.66 }, 0.05), legs(WHITE, { hl: 0.2 }), star(WHITE)] },
   chestnut: { body: '#854f2d', light: '#9c633a', dark: '#6c3f24', hair: '#a87a4c', muzzle: '#5e4030', hoof: '#7d705d', marks: [legs(WHITE, { hl: 0.36, hr: 0.3, fl: 0.2 }), blaze(WHITE)] },

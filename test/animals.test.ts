@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { coatFor, HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { ANIMALS, ANIMAL_CLIPS } from '../src/dev/catalog.ts';
 import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, RIDER_BAKES, slide, wholeStance, worstJump } from '../tools/bake/animals.ts';
 import { COATS, paint } from '../tools/bake/coats.ts';
@@ -24,7 +25,8 @@ test('animals: every baked animal has its seven clip slots at 60 fps, moving one
 });
 
 test('animals: ANIMAL_BAKES, RIDER_BAKES and the catalog name the same animals', () => {
-  assert.deepEqual([...ANIMAL_BAKES, ...RIDER_BAKES].map((a) => a.name).sort(), [...ANIMALS].sort());
+  assert.deepEqual([...[...ANIMAL_BAKES, ...RIDER_BAKES].map((a) => a.name), ...HORSE_COATS.slice(1).map(horseBody)].sort(), [...ANIMALS].sort());
+  assert.deepEqual(Object.keys(COATS), [...HORSE_COATS]);
 });
 
 for (const a of ANIMAL_BAKES) {
@@ -162,6 +164,13 @@ test('animals: every horse coat keeps the horse whole and its movements shared',
   const base = [h.baked.clips[0]!.start, run.start + 9].map((f) => edges(h.baked, f));
   for (const [name, coat] of Object.entries(COATS)) {
     const b = paint(h.baked, h.boneNames!, coat);
+    if (name !== 'bay') {
+      // The file in the game is this coat, on the horse's own movements.
+      const file = readCrowd(`public/units/horse-${name}.bin`);
+      assert.deepEqual(header(`horse-${name}`).frames, header('horse').frames, name);
+      assert.deepEqual(header(`horse-${name}`).clips, header('horse').clips, name);
+      assert.ok(file.col.length === b.colors.length && b.colors.every((x, i) => x === file.col[i]), `${name}: bake again (node tools/bake-animals.ts --only=horse)`);
+    }
     assert.equal(b.frames, h.baked.frames, name);
     assert.ok(b.positions.length / 3 < 65536, name);
     [h.baked.clips[0]!.start, run.start + 9].forEach((f, k) => {
@@ -170,4 +179,12 @@ test('animals: every horse coat keeps the horse whole and its movements shared',
       assert.equal(e.open, base[k]!.open, `${name}: edges with no neighbour`);
     });
   }
+});
+
+test('animals: every coat turns up among many horses, the plain ones most', () => {
+  const n = new Map<string, number>();
+  for (let i = 0; i < 2000; i++) { const c = coatFor((i + 0.5) / 2000); n.set(c, (n.get(c) ?? 0) + 1); }
+  assert.equal(n.size, HORSE_COATS.length);
+  assert.ok(n.get('bay')! > n.get('spotted')! * 5);
+  assert.equal(coatFor(0), 'bay');
 });

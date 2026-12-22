@@ -3,7 +3,7 @@
 // planted leg that couldn't reach its hoof.
 //
 //   node tools/bake-animals.ts             every animal in ANIMAL_BAKES into public/units/
-//   node tools/bake-animals.ts --only=horse
+//   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts, and its rider)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
 //                                          2026-12-21) into reference/baked-animals/horse-code.bin
 //
@@ -13,8 +13,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
 import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, RIDER_BAKES, slide, type AnimalBake } from './bake/animals.ts';
+import { COATS, paint } from './bake/coats.ts';
 import { CAST } from './bake/cast.ts';
 import { bakeQuaternius } from './bake/quaternius.ts';
 import { mountRider } from './bake/rider.ts';
@@ -55,6 +57,8 @@ else {
     const b = bakeGlbAnimal(a);
     baked.set(a.name, b);
     if (!only || only === a.name) report(a.name, b);
+    // The other coats: bodies of their own on the horse's frames file.
+    if (a.name === 'horse' && (!only || only === 'horse')) for (const c of HORSE_COATS.slice(1)) console.log(write(horseBody(c), paint(b.baked, b.boneNames!, COATS[c])));
   }
   for (const r of RIDER_BAKES) {
     const a = baked.get(r.animal);

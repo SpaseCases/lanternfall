@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
 import { groundAt } from './city/terrain.ts';
 import { footingSpan } from './townView.ts';
 import { deckTile, heightOf } from '../sim/walks.ts';
@@ -70,19 +71,21 @@ const CHARS = [
   // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`), until 7h puts them in the sim.
   'horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull',
 ] as const;
-const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull']);
+/** 7g: the horse in its other coats. */
+const COATS = HORSE_COATS.slice(1).map(horseBody);
+const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...COATS]);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 /** The villagers (villagerLooks.ts): each body, and its light version for far away. */
 const VILLAGERS = VILLAGER_BODIES.map((b) => `villager-${b.name}`);
 /** The raiders and soldiers (castLooks.ts): three outfits a role, each with its light version. */
 const ARMY = ARMED.flatMap((b) => OUTFITS.map((o) => b + o));
-const FILES: string[] = [...CHARS, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
+const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
 const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 /** A body's file name; 'villager' on its own is the role, a mix of its bodies. */
-export type Char = (typeof CHARS)[number] | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
+export type Char = (typeof CHARS)[number] | `horse-${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
 /** The general's model for the weapon in his hands (M4). */
 const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
 
