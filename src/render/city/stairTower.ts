@@ -123,11 +123,11 @@ function engineCore(k: StairLook): Model {
   return { parts: [slab(-IN, IN, -IN, IN, 0, SKIRT, shade(k.floor, 0.86)), slab(-IN, IN, -IN, IN, ROOF, 0.2, k.floor), ...shell(k, true), cyl(-pole, ROOF, pole, 0.045, 2.9, C.IRON, 5), ...flag(-pole + 0.04, ROOF + 2.2, pole, 1.05, 0.62)] };
 }
 
+/** 7n: how far its foot stands from the face, how far it leans in, how deep it runs on and how long it is (m). */
+export const LADDER = { foot: 0.95, lean: 0.5, down: 0.7, top: ROOF + 0.95 + 0.7 };
 /** 7n: a ladder up its +z face, at x = 0 with the face at z = 0; it hooks over the parapet. Its foot runs on down for sloping ground. */
 function engineLadder(): Model {
-  const DOWN = 0.7;
-  const top = ROOF + 0.95 + DOWN;
-  const p = ladder(0, 0.95, top, 0.5, 0.5).map((q) => ({ ...q, y: q.y - DOWN }));
+  const p = ladder(0, LADDER.foot, LADDER.top, LADDER.lean, 0.5).map((q) => ({ ...q, y: q.y - LADDER.down }));
   for (const s of [-1, 1]) p.push(box(s * 0.25, ROOF + 0.28, 0.38, 0.05, 0.06, 0.22, C.IRON));
   return { parts: p };
 }

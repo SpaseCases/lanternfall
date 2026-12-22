@@ -2,10 +2,13 @@
 // air, the dust where a stone comes down, and what the crew are seen doing. Reads the sim, never writes it.
 
 import * as THREE from 'three';
-import { BUILDINGS, DT, ENGINE, TICK_HZ, TILE } from '../sim/config.ts';
+import { BUILDINGS, DT, ENGINE, GRID, TICK_HZ, TILE } from '../sim/config.ts';
 import { crewSpot, engineSpot } from '../sim/engines.ts';
 import { ROOF } from '../sim/stairTower.ts';
 import type { Building, Shot, SimState, Unit } from '../sim/types.ts';
+import { tileIndex, tileOfMetres } from '../sim/grid.ts';
+import { climbTicks, deckTile, edgeOf, engineTowerAt, standAt } from '../sim/walks.ts';
+import { LADDER } from './city/stairTower.ts';
 import { groundAt } from './city/terrain.ts';
 import { ENGINE_PARTS, engineLook, enginePieces, SCALE, walkClear, windSpot, type EnginePiece } from './engineModels.ts';
 import { smoothGeometry } from './props.ts';
@@ -34,6 +37,45 @@ export interface EngineView {
 
 /** A villager on the way to an engine, at it, or still coming down: drawn where the sim has them. */
 export const atEngine = (u: Unit): boolean => u.kind === 'villager' && (u.task === 'crew' || u.tw >= 0 || !!u.up || u.climbTo >= 0);
+
+/** Someone on an engine tower's ladder: where, how high over the ground at its foot (their feet), facing the rungs. */
+export interface OnLadder {
+  x: number;
+  z: number;
+  /** 0 at the foot to 1 on the roof: how much of the roof's own ground (its footing) counts. */
+  up: number;
+  h: number;
+  face: number;
+}
+/** 7n: a unit going up or down an engine tower's ladder: to its foot, up the rungs, over the parapet into their corner. */
+export function ladderAt(s: SimState, u: Unit): OnLadder | null {
+  if (u.climbTo < 0 || u.tw >= 0) return null;
+  const roof = u.up ? deckTile(s, u.x, u.z, edgeOf(u)) : u.climbTo;
+  const b = engineTowerAt(s, roof);
+  if (!b) return null;
+  const [cx, cz] = standAt(s, roof);
+  const [mx, mz] = [((roof % GRID) + 0.5) * TILE, (Math.floor(roof / GRID) + 0.5) * TILE];
+  const [fx, fz] = u.up ? standAt(s, u.climbTo) : [u.x, u.z];
+  // Straight out of the face the foot lies beyond.
+  const foot = u.up ? u.climbTo : tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+  const ox = (foot % GRID) - (roof % GRID);
+  const oz = Math.floor(foot / GRID) - Math.floor(roof / GRID);
+  const left = Math.max(0, Math.min(1, u.climb / climbTicks(s, u)));
+  const q = u.up ? left : 1 - left;
+  // How far out of the face the rungs are at a height, and a body's breadth more.
+  const out = (h: number): number => TILE / 2 + LADDER.foot - (LADDER.lean * (h + LADDER.down)) / LADDER.top + 0.3;
+  const over = ROOF + 0.92;
+  const face = Math.atan2(-ox, -oz);
+  const mix = (x0: number, z0: number, x1: number, z1: number, k: number, h: number, up: number): OnLadder => ({ x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k, h, up, face });
+  const rung = (h: number): [number, number] => [mx + ox * out(h), mz + oz * out(h)];
+  if (q < 0.08) return mix(fx, fz, ...rung(0), q / 0.08, 0, 0);
+  if (q < 0.84) {
+    const h = (over * (q - 0.08)) / 0.76;
+    return { x: rung(h)[0], z: rung(h)[1], h, up: h / over, face };
+  }
+  const k = (q - 0.84) / 0.16;
+  return mix(...rung(over), cx, cz, Math.min(1, k * 1.25), ROOF + 0.92 * (1 - Math.max(0, (k - 0.7) / 0.3)), 1);
+}
 
 interface Aim {
   tick: number;

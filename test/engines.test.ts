@@ -16,6 +16,9 @@ import { laddersAt, SLOT_TILE } from '../src/sim/stairs.ts';
 import { createState } from '../src/sim/state.ts';
 import type { Building, SimState, Unit } from '../src/sim/types.ts';
 import { engineTowerAt, nodeOf, offGround, onTop } from '../src/sim/walks.ts';
+import { ladderAt } from '../src/render/engineView.ts';
+import { createMotion } from '../src/render/motion.ts';
+import * as T from '../src/sim/stairTower.ts';
 import { menOf, squadOut } from '../tools/squad-check.ts';
 
 // ---- the engines in the town ----
@@ -188,6 +191,43 @@ test('engines: two villagers have it as their job, climb up on the horn and come
   run(s, 60 * TICK_HZ);
   assert.equal(crewUp(s, cat) + crewUp(s, bal), 0, 'down again');
   for (const id of bal.workers) assert.ok(!offGround(s.units.find((u) => u.id === id)!), 'on the ground');
+});
+
+test('engines: the crew are drawn on the rungs all the way, over the parapet, with no jumps', () => {
+  const { s, bal } = town();
+  step(s, [{ t: 'engine', kind: 'ballista', x: bal.x, y: bal.y }]);
+  run(s, 30);
+  const motion = createMotion();
+  const was = new Map<number, [number, number]>();
+  let rungs = 0;
+  let worst = 0;
+  const watch = (): void => {
+    motion.tick(s);
+    const at = new Map(s.units.map((u) => [u.id, [u.x, u.z] as [number, number]]));
+    motion.place(s, (u) => at.get(u.id)!, 1 / TICK_HZ);
+    for (const id of bal.workers) {
+      const u = s.units.find((o) => o.id === id)!;
+      const b = motion.body(id)!;
+      const p = was.get(id);
+      if (p && offGround(u)) worst = Math.max(worst, Math.hypot(b.x - p[0], b.z - p[1]));
+      was.set(id, [b.x, b.z]);
+      const r = ladderAt(s, u);
+      if (!r) continue;
+      rungs++;
+      const c = buildingCentre(bal);
+      const out = Math.max(Math.abs(r.x - c.x), Math.abs(r.z - c.z));
+      if (out < 2.35 && out > 1.9) assert.ok(r.h > T.ROOF + 0.6, `through the parapet at ${out.toFixed(2)} m out, ${r.h.toFixed(2)} up`);
+      if (r.h > 0.1 && r.h < T.ROOF - 0.01) assert.ok(out > 2.35, 'outside the stone');
+    }
+  };
+  alarm(s);
+  for (let i = 0; i < 50 * TICK_HZ; i++) (step(s), pin(s), watch());
+  assert.equal(crewUp(s, bal), 2);
+  for (const u of s.units) if (u.kind === 'raider') u.hp = 0;
+  for (let i = 0; i < 20 * TICK_HZ; i++) (step(s), watch());
+  assert.equal(crewUp(s, bal), 0);
+  assert.ok(rungs > 300, `${rungs} ticks on ladders`);
+  assert.ok(worst < 0.35, `moved ${worst.toFixed(2)} m in a tick`);
 });
 
 test('engines: a bolt goes through a line of men, and a ram stops it', () => {

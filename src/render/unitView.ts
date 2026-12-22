@@ -23,7 +23,7 @@ import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './vil
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
-import { createEngineView } from './engineView.ts';
+import { createEngineView, ladderAt } from './engineView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
@@ -406,6 +406,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (crew && speed < 0.4) {
             motion.play(b, VCLIP[CREW_CLIP[crew.act]], 1, true, animTime, false, animTime - phase(u.id));
             b.yaw = Number.isNaN(b.yaw) ? crew.face : b.yaw + wrap(crew.face - b.yaw) * ease(dt, 0.18);
+          } else if (u.climbTo >= 0) {
+            // On the ladder: hands on the rungs.
+            motion.play(b, VCLIP.climb, 1, true, animTime, false, animTime - phase(u.id));
+            face = ladderAt(state, u)?.face ?? NaN;
           } else if (!own) {
             // On the way there or coming down.
             const who = personFor(u.id);
@@ -570,7 +574,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
 const NEAR_IN = 24;
 const NEAR_OUT = 28;
 /** 7n: what an engine's crew are seen doing. */
-const CREW_CLIP = { wind: 'interact', watch: 'idle', duck: 'cower' } as const;
+const CREW_CLIP = { wind: 'wind', watch: 'idle', duck: 'cower' } as const;
 const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
 /** Room for this many of each body. */
 const BODY_CAP = 1024;
@@ -646,6 +650,11 @@ export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
     const f = u.tw >= 0 || (u.up && onWall(state, u)) ? floorAt(u, x, z, g) : null;
     if (f !== null) return f;
     if (!u.up) return Math.max(g, doorstepAt(x, z));
+  }
+  const rung = u.climbTo >= 0 ? ladderAt(state, u) : null;
+  if (rung) {
+    const b = engineTowerAt(state, u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : u.climbTo)!;
+    return g + (footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] - g) * rung.up + rung.h;
   }
   const h = heightOf(state, u);
   if (h <= 0) return g;

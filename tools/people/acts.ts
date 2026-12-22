@@ -283,6 +283,37 @@ export const ACTS = {
     shake: (u) => ({ p: [0.004 * Math.sin(u * TAU * 23), 0, 0], twist: 0.9 * Math.sin(u * TAU * 19), bend: 0.6 * Math.sin(u * TAU * 27) }),
     free: (_u, k) => ({ l: overHead(1, k), r: overHead(-1, k) }),
   },
+  /** 7n: winding an engine's windlass: both hands round on the crank, the back going with them. */
+  wind: {
+    seconds: 1.4, feet: { l: { x: 0.18, z: 0.12, yaw: 14 }, r: { x: -0.18, z: -0.12, yaw: -22 } },
+    keys: [
+      { t: 0, p: [0, 0.87, -0.05], tilt: 5, bend: 8, yaw: 0, twist: 0, side: 0, look: [0, 1.1, 0.7], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 6 },
+      { t: 0.25, p: [0.03, 0.86, -0.04], bend: 14, twist: 7, side: 3 },
+      { t: 0.5, p: [0, 0.84, -0.03], bend: 20, twist: 0, side: 0 },
+      { t: 0.75, p: [-0.03, 0.86, -0.04], bend: 14, twist: -7, side: -3 },
+    ],
+    free: (u) => {
+      const [x, y] = [0.15 * Math.sin(u * TAU), 1.12 + 0.15 * Math.cos(u * TAU)];
+      const one = (s: number): Free => ({ W: [x + s * 0.075, y - 0.02, s > 0 ? 0.42 : 0.34], dir: [-s * 0.6, 0.15, 0.7], palm: [-s * 0.45, -0.85, -0.1], pole: [s * 0.9, -0.7, -0.4], close: 0.9 });
+      return { l: one(1), r: one(-1) };
+    },
+  },
+  /** 7n: up or down a ladder: hand over hand on the rungs, the weight going from foot to foot. */
+  climb: {
+    seconds: 1, feet: { l: { x: 0.12, z: 0.1, yaw: 4 }, r: { x: -0.12, z: 0.06, yaw: -4 } },
+    keys: [
+      { t: 0, p: [0.03, 0.86, -0.06], tilt: 4, bend: 6, yaw: 0, twist: -8, side: 5, look: [0, 1.9, 0.8], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 42 },
+      { t: 0.5, p: [-0.03, 0.86, -0.06], twist: 8, side: -5, hl: 42, hr: 0 },
+    ],
+    free: (u) => {
+      const one = (s: number): Free => {
+        // Up fast to the next rung, a little off the ladder, then down with the body's rise.
+        const k = (1 + s * Math.cos(u * TAU)) / 2, off = Math.max(0, -Math.sin(u * TAU) * s) * 0.05;
+        return { W: [s * 0.17, 1.2 + 0.38 * k, 0.33 - off], dir: [-s * 0.1, 0.75, 0.55], palm: [0, -0.45, 0.85], pole: [s * 0.8, -0.9, -0.3], close: 0.8 };
+      };
+      return { l: one(1), r: one(-1) };
+    },
+  },
 } satisfies Record<string, Act>;
 export type ActId = keyof typeof ACTS;
 export const isAct = (id: string): id is ActId => id in ACTS;
