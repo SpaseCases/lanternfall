@@ -304,3 +304,9 @@ The owner asked to look at the keep and the other buildings, "Not clipping is a 
 
 ## 2026-12-21 · Buildings pass, round 2: moving parts live in the shader, and only show what the sim knows
 A flag, a saw or a lit window is data on a model's part (`mv`, `lit` in `props.ts`), moved in the vertex shader, so a town costs one more draw call (all smoke, fire and sparks) and almost nothing on the CPU. Working parts run and forges smoke only while a villager is at work there; hearths smoke at meals, and through winter, only where somebody lives. The sim, saves and numbers are untouched. The clip check swings every moving part and follows the smoke (`moves`, `smoke`). Faces nobody can see are left out of the meshes (`hidden.ts`), so the test town went from 453,682 to 429,211 triangles with the richer models; a grown bot town went up 5% (359,718 to 378,991). Not measured: frame time in a browser.
+
+## 2026-12-21 · Buildings pass, round 3: crops, winter smoke, a church and a tavern
+- **The crop shows what the sim already holds.** The stage comes from the farm's stored food, the season and the time. Nothing new is saved and no number changed. Fields, crop choice and food stay in 9b.
+- **Smoke is thicker in winter only** (owner), 1.6 times. Every chimney on a lived-in building smokes: houses at breakfast and supper, one house in three all day, all of them all winter; the keep always; the smithy and smelter while someone works.
+- **The church and tavern are models only,** 3x3 tiles each, so 9c can place them once the owner has seen them. No costs, workers or menu entries.
+- **Triangles:** test town 429,211 before, 426,688 after; a grown bot town 378,991 before, 390,345 after (the crops), one more draw call. Frame rate not measured on a real machine.
