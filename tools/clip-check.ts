@@ -16,18 +16,19 @@ import { at } from '../src/render/city/kit.ts';
 import type { Part } from '../src/render/props.ts';
 import { createTownView } from '../src/render/townView.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { DAY_TICKS } from '../src/sim/config.ts';
+import { DAY_TICKS, type EngineKind } from '../src/sim/config.ts';
+import { engineSolids, type EngineLook } from '../src/render/engineModels.ts';
 import { treePos } from '../src/sim/nodes.ts';
 import { roadMask } from '../src/sim/roads.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
-import { outOf, SLOTS } from '../src/sim/stairTower.ts';
+import { outOf, ROOF, SLOTS } from '../src/sim/stairTower.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
 import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
-import { stairTowerParts } from '../src/render/city/stairTower.ts';
+import { engineTowerParts, stairTowerParts } from '../src/render/city/stairTower.ts';
 import { isSpan, slid } from '../src/render/city/wallCut.ts';
 import { FIRE_OUT, FIRE_UP, pierDress } from '../src/render/wallRuns.ts';
 
@@ -35,7 +36,7 @@ const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: 
 const of = (k: ModelName): Part[] => MODELS[k].parts;
 
 /** Drawn only in runs, and judged there. */
-const IN_RUNS = /^(wallSpan|palisadeSpan|wallArm|palisadeArm|wallPierPost|wallPierSide|stair)/;
+const IN_RUNS = /^(wallSpan|palisadeSpan|wallArm|palisadeArm|wallPierPost|wallPierSide|stair|engineCore|engineLadder)/;
 
 /** Everything drawn as one: each model alone, and each set the town view stacks on one spot. */
 export function sets(): Record<string, Part[]> {
@@ -87,7 +88,46 @@ export function sets(): Record<string, Part[]> {
     out[`stair tower ${name}`] = stairTowerParts(stair, 0, door, walks);
     if (walks.length) out[`stair tower ${name}+walls`] = [...stairTowerParts(stair, 0, door, walks), ...walks.flatMap(joined)];
   }
+  // 7n: the engine tower with its ladders: alone, in a run, on a corner.
+  const eng = MODELS as unknown as Parameters<typeof engineTowerParts>[0];
+  out['engine tower'] = engineTowerParts(eng);
+  out['engine tower in a wall'] = [...engineTowerParts(eng, [4, 5]), ...[2, 7].flatMap(joined)];
+  out['engine tower on a corner'] = [...engineTowerParts(eng, [5, 6]), ...[1, 2].flatMap(joined)];
   return out;
+}
+
+/**
+ * 7n: each engine through a whole shot on its tower, aimed all round: the ballista level
+ * and tilted as far as it goes; the parts with where each one is.
+ */
+export function engineSets(): Record<string, { parts: Part[]; mats: (THREE.Matrix4 | undefined)[] }> {
+  const out: Record<string, { parts: Part[]; mats: (THREE.Matrix4 | undefined)[] }> = {};
+  const tower = engineTowerParts(MODELS as unknown as Parameters<typeof engineTowerParts>[0]);
+  // Only what is near the floor it stands on can touch it.
+  const top = (parts: Part[], floor: number): Part[] => parts.filter((p) => p.y + Math.max(p.h, p.w, p.d) > floor - 0.6);
+  const roof = top(tower, ROOF);
+  const floor = new THREE.Vector3(0, ROOF, 0);
+  const looks = (kind: EngineKind): [string, EngineLook][] => {
+    const l: [string, EngineLook][] = [0, 0.25, 0.5, 0.75].map((draw) => [`${draw * 100}% drawn`, { kind, draw, armed: false, winding: true, drum: -draw * 14, slope: -0.1 }]);
+    l.push(['loaded', { kind, draw: 1, armed: true, winding: false, drum: -14, slope: -0.45 }], ['loosed', { kind, draw: 0, armed: false, winding: false, drum: 0, slope: -0.45 }]);
+    return l;
+  };
+  for (const kind of ['ballista', 'catapult'] as const) {
+    looks(kind).forEach(([name, l], i) => {
+      for (let a = 0; a < 4; a++) {
+        const deg = a * 90 + i * 17;
+        const e = engineSolids(l, floor, (deg * Math.PI) / 180);
+        out[`${kind} on its tower, ${name}, ${deg}°`] = { parts: [...roof, ...e.parts], mats: [...roof.map(() => undefined), ...e.mats] };
+      }
+    });
+  }
+  return out;
+}
+
+/** An engine's own clips, and those with its tower (the tower's top, cut off from what holds it, is checked whole in `sets`). */
+export function engineProblems(e: { parts: Part[]; mats: (THREE.Matrix4 | undefined)[] }): Problem[] {
+  const own = (s?: Solid): boolean => !!s && !!e.mats[s.i];
+  return clipProblems(e.parts, e.mats).filter((p) => own(p.a) || own(p.b));
 }
 
 /** Pieces that are only ever drawn joined to something else, so parts of them may hang free alone. */
@@ -110,7 +150,7 @@ interface Placed {
 }
 
 /** Walls, gates, towers and what hangs on them are built into each other on purpose: only flicker counts between them. */
-const JOINED = /^(wall|palisade|gate|tower|brazier|stair)/;
+const JOINED = /^(wall|palisade|gate|tower|brazier|stair|engine)/;
 /** Drawn on one spot as one building (checked in `sets`). */
 const STACKED = /^(raiseScaffold|crop\w+)$/;
 
@@ -260,10 +300,12 @@ function main(): void {
   const share = args.find((a) => a.startsWith('--part='))?.slice(7).split('/').map(Number);
   let nth = 0;
   let bad = 0;
-  for (const [id, parts] of Object.entries(sets())) {
-    if (ids.length && !ids.includes(id)) continue;
+  const all: [string, () => Problem[]][] = Object.entries(sets()).map(([id, parts]) => [id, () => problemsOf(id, parts)]);
+  for (const [id, e] of Object.entries(engineSets())) all.push([id, () => engineProblems(e)]);
+  for (const [id, check] of all) {
+    if (ids.length && !ids.some((k) => k === id || (k === 'engines' && /^engine tower| on its tower, /.test(id)))) continue;
     if (share && nth++ % share[1]! !== share[0]! - 1) continue;
-    const ps = problemsOf(id, parts);
+    const ps = check();
     bad += ps.length;
     const by = new Map<string, number>();
     for (const p of ps) by.set(p.kind, (by.get(p.kind) ?? 0) + 1);

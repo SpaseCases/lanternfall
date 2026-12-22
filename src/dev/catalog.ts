@@ -17,6 +17,8 @@ import type { Part } from '../render/props.ts';
 import { cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, WHEEL, wheelParts } from '../render/haulModels.ts';
 import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
+import type { Matrix4 } from 'three';
+import { ENGINE_PARTS, enginePieces } from '../render/engineModels.ts';
 
 export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'animal' | 'general';
 export const GROUPS: Group[] = ['building', 'prop', 'nature', 'gear', 'person', 'animal', 'general'];
@@ -28,6 +30,8 @@ export interface Piece {
   parts: Part[];
   /** Tinted per season like the forest's instances (the crowns are near-white). */
   tint?: TintKey;
+  /** Where the piece is in the whole (7n: the engines' moving pieces). */
+  at?: Matrix4;
   /** Shown in this season only (snow on the conifers). */
   only?: Season;
 }
@@ -125,6 +129,9 @@ const NATURE: Record<string, () => Source> = {
 function entries(): Entry[] {
   const out: Entry[] = [];
   for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts }], lights: m.lights }) });
+  // 7n: the engines, loaded, and the shots they throw.
+  for (const kind of ['ballista', 'catapult'] as const) out.push({ id: `engine:${kind}`, group: 'prop', build: () => parts(...enginePieces({ kind, draw: 1, armed: true, winding: false, drum: 0, slope: 0 }).map(({ piece, m }) => ({ parts: ENGINE_PARTS[piece](), at: m }))) });
+  for (const k of ['bolt', 'stone'] as const) out.push({ id: `engine:${k}`, group: 'prop', build: () => parts({ parts: ENGINE_PARTS[k]() }) });
   for (const [k, f] of Object.entries(YARD)) out.push({ id: `prop:${k}`, group: 'prop', build: () => parts({ parts: f() }) });
   // What villagers carry and pull, with each kind of goods, and the hearth they sit at.
   for (const g of GOODS) {

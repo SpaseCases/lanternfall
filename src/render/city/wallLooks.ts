@@ -89,7 +89,7 @@ const FORT_STAIR: StairLook = {
   plinth: [[0.36, 0.3, C.STONE_D], [0.76, 0.2, shade(C.STONE_D, 1.08)], [1.12, 0.12, shade(C.STONE_D, 1.16)]],
   face: (seed, x0, x1, y0, y1, z, holes) => dressed(seed, x0, x1, y0, y1, z, holes),
   corners: (y0, y1) => quoins(4, 4, y0, y1, C.STONE_L, 0.44),
-  parapet: () => {
+  parapet: (_f, low) => {
     const [W, D, O] = [4.68, STAIR_ROOF, 0.34];
     // The band runs over the doorways, not across them.
     const q: Part[] = [box(0, 4.55, 2.03, 3.1, 0.1, 0.1, C.STONE_L)];
@@ -98,7 +98,7 @@ const FORT_STAIR: StairLook = {
       q.push(box(x, D - 0.7, 2.1, 0.2, 0.3, 0.24, C.STONE), box(x, D - 0.42, 2 + O / 2, 0.2, 0.36, O, C.STONE));
     }
     q.push(box(0, D - 0.06, 2 + O - 0.16, W, 0.72, 0.32, C.STONE), box(0, D - 0.12, 2 + O - 0.14, W + 0.06, 0.1, 0.4, C.STONE_L), box(0, D + 0.66, 2 + O - 0.16, W + 0.02, 0.07, 0.4, C.STONE_L));
-    for (const x of [-W / 2 + 0.36, -0.99, 0, 0.99, W / 2 - 0.36]) q.push(box(x, D + 0.73, 2 + O - 0.16, 0.62, 0.66, 0.3, C.STONE), roof(x, D + 1.39, 2 + O - 0.16, 0.68, 0.18, 0.4, C.STONE_L), ...loop(x, D + 0.84, 2 + O - 0.01, 0.4, C.STONE_L));
+    if (!low) for (const x of [-W / 2 + 0.36, -0.99, 0, 0.99, W / 2 - 0.36]) q.push(box(x, D + 0.73, 2 + O - 0.16, 0.62, 0.66, 0.3, C.STONE), roof(x, D + 1.39, 2 + O - 0.16, 0.68, 0.18, 0.4, C.STONE_L), ...loop(x, D + 0.84, 2 + O - 0.01, 0.4, C.STONE_L));
     return q;
   },
 };
@@ -191,13 +191,14 @@ const FIELD_STAIR: StairLook = {
   plinth: [[0.5, 0.25, shade(MORTAR, 0.9)]],
   face: (seed, x0, x1, y0, y1, z, holes) => squared(ashlar(seed, x0, x1, y0 + 0.012, y1, z, holes, 1, 0.37)),
   corners: (y0, y1) => squared(quoins(4, 4, y0, y1, C.STONE, 0.38)),
-  parapet: (f) => {
+  parapet: (f, low) => {
     const [W, D, O] = [4.6, STAIR_ROOF, 0.3];
     const q: Part[] = [];
     for (const x of [-1.8, -0.9, 0, 0.9, 1.8]) q.push({ ...box(x, D - 0.62, 2.17, 0.12, 0.56, 0.12, C.TIMBER), rx: 0.55 });
     q.push(box(0, D - 0.14, 2 + O / 2 - 0.005, W, 0.16, O + 0.01, C.TIMBER));
     for (let i = 0; i < 15; i++) q.push(box(-W / 2 + 0.17 + (i * (W - 0.34)) / 14, D - 0.1, 2 + O - 0.02, 0.29, 0.92 + (i % 2) * 0.04, 0.07, shade(C.TIMBER_L, 0.92 + ((i * 5 + f) % 4) * 0.07)));
     q.push(box(0, D + 0.84, 2 + O - 0.02, W + 0.06, 0.09, 0.14, C.TIMBER));
+    if (low) return q;
     // Posts with shutters hung between them.
     for (const x of [-W / 2 + 0.08, -0.77, 0.77]) q.push(box(x, D, 2 + O - 0.12, 0.14, 1.5, 0.14, C.TIMBER));
     for (const x of [-1.5, 0, 1.5]) q.push(box(x, D + 0.95, 2 + O - 0.03, 0.62, 0.5, 0.06, shade(C.TIMBER_L, 1.08)));
@@ -284,7 +285,7 @@ const LIME_STAIR: StairLook = {
     ...[[y0 + 0.05, 1.2], [1.45, 2.5], [2.78, 3.85], [4.12, y1]].flatMap(([a, b], i) => ashlar(seed + i, x0, x1, a!, b!, z, holes, 0.32, 0.3, LIME)),
   ],
   corners: (y0, y1) => quoins(4, 4, y0, y1, C.WARM, 0.42),
-  parapet: () => {
+  parapet: (_f, low) => {
     const [W, D, O] = [4.56, STAIR_ROOF, 0.28];
     const q: Part[] = [...crest(0, 4.2, 2.045, 0.8)];
     for (let i = 0; i < 10; i++) {
@@ -292,7 +293,7 @@ const LIME_STAIR: StairLook = {
       q.push(box(x, D - 0.66, 2.1, 0.16, 0.24, 0.22, BRICK), box(x, D - 0.43, 2 + O / 2, 0.2, 0.36, O, LIME));
     }
     q.push(box(0, D - 0.1, 2 + O - 0.14, W, 0.6, 0.28, LIME), box(0, D - 0.16, 2 + O - 0.12, W + 0.06, 0.1, 0.34, BRICK));
-    for (const x of [-W / 2 + 0.31, -1.18, -0.39, 0.39, 1.18]) q.push(...tail(x, D + 0.5, 2 + O - 0.14, 0.56, 1.0, 0.26, LIME, BRICK));
+    if (!low) for (const x of [-W / 2 + 0.31, -1.18, -0.39, 0.39, 1.18]) q.push(...tail(x, D + 0.5, 2 + O - 0.14, 0.56, 1.0, 0.26, LIME, BRICK));
     return q;
   },
 };

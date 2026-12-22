@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, Resource, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, EngineKind, Resource, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -38,6 +38,50 @@ export interface Building {
   torch: boolean;
   /** 7i (owner: "tower braziers that ... emit a lot of light"): a wall or tower carries a brazier, a big fire that lights far round it; false for everything else. */
   brazier: boolean;
+  /** 7n: the engine on an engine tower, or null. */
+  engine: Engine | null;
+}
+
+/** 7n: a ballista or catapult on a tower (src/sim/engines.ts). Its crew are the tower's `workers`. */
+export interface Engine {
+  kind: EngineKind;
+  /** Where it points (a level unit direction), and how steeply a ballista is tilted (rise per metre). */
+  ax: number;
+  az: number;
+  slope: number;
+  loaded: boolean;
+  /** Ticks of loading left; 0 when loaded, or with nothing on it yet. */
+  load: number;
+  /** Ticks until the shot leaves the swinging arm or the string; 0: none on its way out. */
+  release: number;
+  /** The tick it was last loosed, or -1. */
+  shot: number;
+  /** The unit it follows, or -1; where that was last tick and how fast it goes (m/s, smoothed). */
+  target: number;
+  tx: number;
+  tz: number;
+  vx: number;
+  vz: number;
+  /** Where the last shot was aimed (m). */
+  lx: number;
+  lz: number;
+}
+
+/** 7n: a bolt or stone in the air. y is above flat ground. */
+export interface Shot {
+  id: number;
+  kind: EngineKind;
+  /** The tower it came from. */
+  from: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  ttl: number;
+  /** Units a bolt has gone through. */
+  hit: number[];
 }
 
 /**
@@ -65,9 +109,10 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
 /**
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
- * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`.
+ * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; crew (7n):
+ * up to their engine and working it, while raiders are about.
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'crew';
 
 export interface Unit {
   id: number;
@@ -353,6 +398,9 @@ export interface SimState {
   arrows: Arrow[];
   /** The general's arrows (M4). */
   bolts: Bolt[];
+  /** 7n: engines' bolts and stones in the air, and where stones came down in the last second (for the drawing). */
+  shots: Shot[];
+  bursts: { x: number; z: number; tick: number }[];
   general: General;
   raids: Raid[];
   /** M7: the army's squads. */
@@ -382,6 +430,8 @@ export type Command =
   | { t: 'torch'; x: number; y: number; on: boolean }
   /** 7i: put a brazier on a wall or tower tile (on) or take it off. */
   | { t: 'brazier'; x: number; y: number; on: boolean }
+  /** 7n: put an engine on the engine tower on tile (x, y), or (null) take it off. */
+  | { t: 'engine'; kind: EngineKind | null; x: number; y: number }
   /** M5: villagers to keep free for building and hauling. */
   | { t: 'reserve'; n: number }
   /** M5: workers wanted at a building. */

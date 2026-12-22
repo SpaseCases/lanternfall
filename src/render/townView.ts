@@ -29,8 +29,8 @@ import type { Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
 import { campCircles, campsOf, pileCircles, pilesOf } from './landSolids.ts';
 import { maxHp } from '../sim/walls.ts';
-import { planAt, planSlot } from '../sim/stairs.ts';
-import { panelFor } from './city/stairTower.ts';
+import { laddersAt, planAt, planSlot, type StairPlan } from '../sim/stairs.ts';
+import { enginePanels, ladderSpot, panelFor } from './city/stairTower.ts';
 import { type DrawnStair, setWalks, type WalkLine } from './wallWalk.ts';
 
 /** The middle of the main building (metres): walls turn their inside to it. */
@@ -61,7 +61,7 @@ const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site
 const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 const CHARRED = new THREE.Color(0x3a140c);
-const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower']);
+const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 /** What walls are drawn up to, tile by tile (a stair tower's walls meet its face: `stairEnd`). */
 const IN_RUN = new Set(['wall', 'gate', 'tower']);
 /** Footing boxes: one per sloped building, and 7c round 2 one per sloped wall span. */
@@ -255,6 +255,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     crops.length = 0;
     townFx = [];
     const stairs: DrawnStair[] = [];
+    /** What the walls run up to: stair towers and (7n) engine towers. */
+    const faces: { b: Building; plan: StairPlan }[] = [];
     let y = 0;
     let nf = 0;
     const fm = new THREE.Matrix4();
@@ -276,7 +278,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       y = hi;
       // A footing under every building that stands on a slope (and always under the big ones);
       // 7c round 2: walls get theirs per span, along the run (below).
-      if (b.kind === 'stairtower') {
+      if (b.kind === 'stairtower' || b.kind === 'enginetower') {
         // Its own foot reaches 0.6 m down; below that, stone as wide as the tower (never up through its floor).
         if (hi - lo > 0.5 && nf < FOOTINGS) {
           fm.makeScale(4.1, hi - lo - 0.1, 4.1).setPosition(cx, lo - 0.35, cz);
@@ -356,6 +358,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
             put(q.model, b, cx, cz, ry + q.ry);
           }
           stairs.push({ b, plan, base: hi });
+          faces.push({ b, plan });
+          break;
+        }
+        case 'enginetower': {
+          // 7n: blank all round, a ladder where its crew climb; the engine on it is engineView's.
+          put('engineCore', b, cx, cz, 0);
+          for (const q of enginePanels) put(q.model, b, cx, cz, q.ry);
+          for (const l of laddersAt(state, b.x, b.y).map(ladderSpot)) put('engineLadder', b, cx + l.x, cz + l.z, l.ry);
+          faces.push({ b, plan: planAt(state, b.x, b.y) });
           break;
         }
         case 'wall':
@@ -374,7 +385,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       runTiles.push({ x: b.x, y: b.y, kind: b.kind as RunTile['kind'], grade: b.grade });
       runOwners.push(b);
     }
-    for (const { b, plan } of stairs) {
+    for (const { b, plan } of faces) {
       for (const j of plan.joins) {
         if (j.spare) continue;
         runTiles.push(stairEnd(b.x, b.y, j.slot, [j.tile % GRID, Math.floor(j.tile / GRID)]));

@@ -9,14 +9,14 @@
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
 import * as THREE from 'three';
-import { BUILDINGS, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind } from '../sim/config.ts';
+import { BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad, roadPlan } from '../sim/roads.ts';
 import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { gateGround } from '../sim/territory.ts';
-import { planAt, planSlot } from '../sim/stairs.ts';
-import { panelFor } from '../render/city/stairTower.ts';
+import { laddersAt, planAt, planSlot } from '../sim/stairs.ts';
+import { enginePanels, ladderSpot, panelFor } from '../render/city/stairTower.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan, townOf } from '../render/townView.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
@@ -25,9 +25,12 @@ import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts';
 import { terrainHeight } from '../render/city/terrain.ts';
 import type { Command, SimState } from '../sim/types.ts';
+import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
+import { engineFloor } from '../render/engineView.ts';
+import { engineGeometry } from '../render/engineModels.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'cobble' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -44,11 +47,14 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   gate: { code: 'Digit0', label: '0' },
   tower: { code: 'KeyT', label: 'T' },
   stairtower: { code: 'KeyY', label: 'Y' },
+  enginetower: { code: 'KeyH', label: 'H' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
   lamp: { code: 'KeyL', label: 'L' },
   torch: { code: 'KeyK', label: 'K' },
   brazier: { code: 'KeyJ', label: 'J' },
+  ballista: { code: 'KeyU', label: 'U' },
+  catapult: { code: 'KeyI', label: 'I' },
   road: { code: 'KeyR', label: 'R' },
   cobble: { code: 'KeyC', label: 'C' },
   demolish: { code: 'KeyX', label: 'X' },
@@ -63,7 +69,8 @@ export function toolForKey(code: string): Tool | null {
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
+const isEngine = (t: Tool): t is EngineKind => t === 'ballista' || t === 'catapult';
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
@@ -127,6 +134,7 @@ export class BuildTool {
   private cutMat = cutting(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), 'Ghost');
   private lineGhosts = new Map<string, THREE.InstancedMesh>();
   private geos = new Map<ModelName, THREE.BufferGeometry>();
+  private engineGeos = new Map<EngineKind, THREE.BufferGeometry>();
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private queue: (c: Command) => void;
@@ -164,6 +172,7 @@ export class BuildTool {
         el.setPointerCapture(e.pointerId);
         return;
       }
+      if (isEngine(this.tool)) return this.queue({ t: 'engine', kind: this.tool, x: this.hover[0], y: this.hover[1] });
       const [x, y] = this.anchor(this.hover);
       if (this.tool === 'demolish') this.queue({ t: 'demolish', x: this.hover[0], y: this.hover[1] });
       else if (this.tool === 'torch') {
@@ -311,11 +320,10 @@ export class BuildTool {
       }
       return;
     }
+    if (isEngine(this.tool)) return this.updateEngine(s, this.tool, this.hover);
     const kind = this.tool as BuildableKind;
-    if (kind === 'stairtower') {
-      this.updateStair(s);
-      return;
-    }
+    if (kind === 'stairtower') return this.updateStair(s);
+    if (kind === 'enginetower') return this.updateEngineTower(s);
     // The gate tool on a timber gate: build it up into a stone gatehouse.
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
       const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
@@ -331,6 +339,45 @@ export class BuildTool {
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
     this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
+  }
+
+  /** 7n: the engine tower as it will stand, with the ladders its crew will climb. */
+  private updateEngineTower(s: SimState): void {
+    const [x, y] = this.anchor(this.hover!);
+    const problem = buildProblem(s, 'enginetower', x, y);
+    this.problem = problem ? PROBLEM_SAY[problem] : null;
+    const y0 = footingSpan(x * TILE, y * TILE, 2 * TILE)[0] + 0.02;
+    const m = new THREE.Matrix4();
+    const put = (name: ModelName, dx: number, dz: number, turn: number): void => {
+      const mesh = this.lineGhost(name);
+      m.makeRotationY(turn).setPosition((x + 1) * TILE + dx, y0, (y + 1) * TILE + dz);
+      mesh.setMatrixAt(mesh.count, m);
+      mesh.setColorAt(mesh.count++, problem === null ? OK : BAD);
+    };
+    put('engineCore', 0, 0, 0);
+    for (const q of enginePanels) put(q.model, 0, 0, q.ry);
+    for (const l of laddersAt(s, x, y).map(ladderSpot)) put('engineLadder', l.x, l.z, l.ry);
+    this.flushLines();
+  }
+
+  /** 7n: a ballista or catapult on the engine tower under the pointer, facing out of the town as it will. */
+  private updateEngine(s: SimState, kind: EngineKind, [x, y]: [number, number]): void {
+    const problem = engineProblem(s, kind, x, y);
+    this.problem = problem ? ENGINE_SAY[problem] : null;
+    const b = buildingAt(s, x, y);
+    if (!b || b.kind !== 'enginetower' || b.engine) {
+      const size = b ? BUILDINGS[b.kind].size : 1;
+      this.placeBox(b ? b.x : x, b ? b.y : y, size, 0.15, BAD, 0.45);
+      return;
+    }
+    let geo = this.engineGeos.get(kind);
+    if (!geo) this.engineGeos.set(kind, (geo = engineGeometry(kind)));
+    const at = engineFloor(b, footingSpan);
+    this.modelGhost.geometry = geo;
+    this.modelGhost.rotation.y = Math.atan2(at.x - (GRID * TILE) / 2, at.z - (GRID * TILE) / 2);
+    this.modelGhost.position.copy(at);
+    this.modelMat.color.copy(problem ? BAD : OK);
+    this.modelGhost.visible = true;
   }
 
   /** 7m: the stair tower as it will stand: its turn, door and doorways, by the plan the sim makes when it's built. */

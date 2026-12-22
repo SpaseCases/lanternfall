@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { groundAt } from './city/terrain.ts';
 import { footingSpan } from './townView.ts';
 import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
-import { climbTicks, deckOf, deckTile, edgeOf, heightOf, isHigh, onWall } from '../sim/walks.ts';
+import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
@@ -23,6 +23,7 @@ import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './vil
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
+import { createEngineView, ladderAt } from './engineView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
 import { createCarts } from './carts.ts';
@@ -123,6 +124,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
   const carts = createCarts(scene); // M5
   const hearth = createHearth(scene);
+  const engines = createEngineView(scene, footingSpan); // 7n
   const crowds = new Map<string, Crowd>();
   const cache = new Map<string, CrowdData>();
   const counts: Record<string, number> = Object.fromEntries(FILES.map((c) => [c, 0]));
@@ -281,6 +283,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const c of crowds.values()) c.mesh.castShadow = on;
       carts.setShadows(on);
       hearth.setShadows(on);
+      engines.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -342,6 +345,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       const won = state.events.some((ev) => ev.type === 'raidSurvived' && state.tick - ev.tick < CHEER_TICKS) && state.raids.some((r) => r.done && !r.leaving);
       life.move(state, Math.min(1, gone));
       motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
+      engines.update(state, alpha, dt);
       const turn = ease(dt, 0.09);
       /** A raider or soldier in his outfit, his size and his colours; returns the size. */
       const armed = (b: Body, u: Unit, clip: number): number => {
@@ -362,8 +366,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (u.camp >= 0 && state.regions[u.camp]?.revealed === false) continue;
         const b = motion.body(u.id);
         if (!b) continue;
-        const x = b.x;
-        const z = b.z;
+        // 7n: an engine's crew at their places: a step in to its windlass, back out to watch.
+        const crew = u.task === 'crew' ? engines.crew(state, u) : null;
+        const x = b.x + (crew?.dx ?? 0);
+        const z = b.z + (crew?.dz ?? 0);
         // Round 2: feet on the land. 7j: up top, on the floor (over the building's footing).
         let bob = feetAt(state, u, x, z);
         const yard = own ? yardAt(state, x, z) : null;
@@ -397,15 +403,28 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.yaw = face; // the player's facing, exactly
         } else if (u.kind === 'villager') {
           // Where they are and what they're at comes from villagerLife.ts, which follows the sim's villager.
-          if (own?.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
+          if (crew && speed < 0.4) {
+            motion.play(b, VCLIP[CREW_CLIP[crew.act]], 1, true, animTime, false, animTime - phase(u.id));
+            b.yaw = Number.isNaN(b.yaw) ? crew.face : b.yaw + wrap(crew.face - b.yaw) * ease(dt, 0.18);
+          } else if (u.climbTo >= 0) {
+            // On the ladder: hands on the rungs.
+            motion.play(b, VCLIP.climb, 1, true, animTime, false, animTime - phase(u.id));
+            face = ladderAt(state, u)?.face ?? NaN;
+          } else if (!own) {
+            // On the way there or coming down.
+            const who = personFor(u.id);
+            const g = villagerGait(speed, b.clip, '', pacesOf(who.body), who.size, true, false);
+            motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
+            if (g.moving) face = Math.atan2(b.vx, b.vz);
+          } else if (own.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
           else {
             const who = personFor(u.id);
-            const g = villagerGait(own?.speed ?? 0, b.clip, HAULS[own?.load ?? 0], pacesOf(who.body), who.size, own?.scared, panics(u.id));
+            const g = villagerGait(own.speed, b.clip, HAULS[own.load], pacesOf(who.body), who.size, own.scared, panics(u.id));
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
           }
-          face = own?.face ?? NaN;
+          if (own) face = own.face;
           // A walker takes a corner in a step or so, not on the spot.
-          if (!Number.isNaN(b.yaw)) b.yaw += wrap(face - b.yaw) * ease(dt, own?.scared ? 0.1 : 0.2);
+          if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, own?.scared ? 0.1 : 0.2);
           if (!Number.isNaN(b.yaw)) face = NaN;
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
@@ -554,6 +573,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
 /** People nearer than this (m) get their full body; past NEAR_OUT they go back to the light one. */
 const NEAR_IN = 24;
 const NEAR_OUT = 28;
+/** 7n: what an engine's crew are seen doing. */
+const CREW_CLIP = { wind: 'wind', watch: 'idle', duck: 'cower' } as const;
 const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
 /** Room for this many of each body. */
 const BODY_CAP = 1024;
@@ -630,9 +651,18 @@ export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
     if (f !== null) return f;
     if (!u.up) return Math.max(g, doorstepAt(x, z));
   }
+  const rung = u.climbTo >= 0 ? ladderAt(state, u) : null;
+  if (rung) {
+    const b = engineTowerAt(state, u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : u.climbTo)!;
+    return g + (footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] - g) * rung.up + rung.h;
+  }
   const h = heightOf(state, u);
   if (h <= 0) return g;
-  const floor = (t: number): number => (t < 0 ? g : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0]);
+  const floor = (t: number): number => {
+    if (t < 0) return g;
+    const b = engineTowerAt(state, t); // 7n: one floor over four tiles
+    return b ? footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] : footingSpan((t % GRID) * TILE, Math.floor(t / GRID) * TILE, TILE)[0];
+  };
   const here = u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : -1;
   if (u.climbTo < 0) return Math.max(g, floor(here)) + h;
   // On a ladder, or down a wall's face: from the floor he left to the one he's bound for.

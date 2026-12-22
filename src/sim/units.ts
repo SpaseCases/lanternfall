@@ -9,7 +9,7 @@ import { damageBuilding } from './combat.ts';
 import { FLOOR } from './stairTower.ts';
 import { COBBLE, roadMask } from './roads.ts';
 import { isOpenGate } from './walls.ts';
-import { deckOf, deckTile, edgeOf, walksOf } from './walks.ts';
+import { deckOf, deckTile, edgeOf, engineTowerAt, walksOf } from './walks.ts';
 import { entersTower, moveInside, stairTowerAt, towerOf } from './stairs.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 
@@ -190,7 +190,7 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
     // On along the floor he's on: a small tower's is higher than the wall's walk (a ladder joins them).
     const ok = (x: number, z: number): boolean => {
       const t = deckTile(s, x, z, edge);
-      return t >= 0 && (here < 0 || Math.abs(deckOf(s, t) - deckOf(s, here)) < 0.5) && !stairTowerAt(s, tileOfMetres(x), tileOfMetres(z));
+      return t >= 0 && (here < 0 || Math.abs(deckOf(s, t) - deckOf(s, here)) < 0.5) && !stairTowerAt(s, tileOfMetres(x), tileOfMetres(z)) && engineTowerAt(s, t) === engineTowerAt(s, here);
     };
     if (ok(u.x + dx, u.z + dz)) {
       u.x += dx;

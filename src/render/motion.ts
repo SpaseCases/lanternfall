@@ -7,6 +7,7 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
+import { atEngine, ladderAt } from './engineView.ts';
 import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
@@ -442,7 +443,8 @@ export function createMotion(): Motion {
       for (const u of state.units) {
         const p = last.get(u.id);
         const b = bodies.get(u.id);
-        if (p && b && u.kind !== 'villager') {
+        // 7n: an engine's crew are drawn where the sim has them; the other villagers go by villagerLife.ts.
+        if (p && b && (u.kind !== 'villager' || atEngine(u))) {
           const vx = (u.x - p[0]) * TICK_HZ;
           const vz = (u.z - p[1]) * TICK_HZ;
           // A jump (respawn, the keep) isn't a velocity.
@@ -476,7 +478,9 @@ export function createMotion(): Motion {
       for (const u of state.units) {
         const own = u.kind === 'villager' ? folk?.(u.id) : undefined;
         if (own ? own.hidden : u.task === 'sheltered') continue;
-        const [bx, bz] = own ? [own.x, own.z] : lerp(u);
+        // 7n: on an engine tower's ladder, on its rungs; just off it, where the sim has them (it moved them in one tick).
+        const rung = u.climbTo >= 0 ? ladderAt(state, u) : null;
+        const [bx, bz] = own ? [own.x, own.z] : rung ? [rung.x, rung.z] : u.climb < 0 && u.task === 'crew' ? [u.x, u.z] : lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
           b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: RADIUS[u.kind] };

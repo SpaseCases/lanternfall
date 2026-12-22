@@ -55,6 +55,13 @@ const STEPS: Record<number, Step> = {
     }
     return s;
   },
+  /** 7n: engines on towers: none yet. */
+  17: (s) => {
+    for (const b of s.buildings as Obj[]) b.engine = null;
+    s.shots = [];
+    s.bursts = [];
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

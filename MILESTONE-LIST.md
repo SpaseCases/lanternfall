@@ -33,7 +33,7 @@
 
 ## To do
 
-**Next:** 7n on either (then 7p, 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
+**Next:** 7p on either (then 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
@@ -41,7 +41,7 @@
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁🖥 Either (if Duet: then a PC look check) | Opus 5.6 medium, both |
 | 7k | Death animations (not started, waits for your word; the morgue needs it: `milestones/7k-death-animations.md`) | Not set | Not set |
 | 7m ✅ | (Built and merged 2026-12-22, waiting for playtest) Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 7n | Ballistas and catapults on towers | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 7n ✅ | (Built 2026-12-22, waiting for playtest) Ballistas and catapults on engine towers | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7r | Fire: buildings burn, it spreads, villagers fight it, small wildfires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 8 | Raids: slingers, archers, horsemen, tactics, torches and fire arrows, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
@@ -92,7 +92,7 @@ Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke
 ## Running two at once
 
 These pairs can run at the same time:
-- 7g on the PC, with one of 7n, 7p, 7r, 9a, 9b or 9c
+- 7g on the PC, with one of 7p, 7r, 9a, 9b or 9c
 - 8b on the PC, with 8, 8a or 8c
 - 9n on the PC, with 9e, 9f or 9t
 

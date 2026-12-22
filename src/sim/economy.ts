@@ -16,6 +16,7 @@ import {
   FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
 } from './config.ts';
 import { hourOf, seasonOf } from './clock.ts';
+import { roomFor } from './engines.ts';
 import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
@@ -28,7 +29,7 @@ import { onFinished } from './territory.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
-  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower',
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
 
@@ -162,8 +163,10 @@ export function removeVillager(s: SimState, u: Unit): void {
 
 // ---- Jobs ----
 
-/** Jobs are filled in this order: food first, then wood, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly BuildingKind[] = ['farm', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
+/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), then wood, then the rest (each kind in the order built). */
+export const JOB_ORDER: readonly (BuildingKind | 'engine')[] = ['farm', 'engine', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
+
+const jobAt = (b: Building): BuildingKind | 'engine' => (b.engine ? 'engine' : b.kind);
 
 /**
  * Keeps `reserve` villagers free for building and hauling and gives the rest jobs, by JOB_ORDER,
@@ -177,7 +180,7 @@ export function assignJobs(s: SimState): void {
   const want = new Map<number, number>();
   for (const kind of JOB_ORDER) {
     for (const b of s.buildings) {
-      if (b.kind !== kind) continue;
+      if (jobAt(b) !== kind) continue;
       const n = Math.min(slots(s, b), left);
       want.set(b.id, n);
       left -= n;
@@ -191,7 +194,7 @@ export function assignJobs(s: SimState): void {
   const units = s.units;
   for (const kind of JOB_ORDER) {
     for (const b of s.buildings) {
-      if (b.kind !== kind) continue;
+      if (jobAt(b) !== kind) continue;
       const w = want.get(b.id)!;
       while (b.workers.length < w) {
         while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
@@ -207,11 +210,12 @@ export function assignJobs(s: SimState): void {
 /** Workers a building takes now: none while it's a site or once its stone or ore is dug out. */
 function slots(s: SimState, b: Building): number {
   const def = BUILDINGS[b.kind];
-  if (def.workers === 0) return 0;
+  const room = roomFor(b);
+  if (room === 0) return 0;
   if (b.work > 0) return 0;
   if (b.kind === 'quarry' && digTiles(s, 'stone', b.x, b.y, def.size).length === 0) return 0;
   if (b.kind === 'mine' && digTiles(s, 'ore', b.x, b.y, def.size).length === 0) return 0;
-  return Math.min(b.staff, def.workers);
+  return Math.min(b.staff, room);
 }
 
 function release(s: SimState, b: Building, id: number): void {
@@ -221,7 +225,7 @@ function release(s: SimState, b: Building, id: number): void {
   u.job = -1;
   u.node = -1;
   u.plant = -1;
-  if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
+  if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew') u.task = 'idle';
 }
 
 /** Sets why a building stands idle. Running out of trees, stone or ore is said once, as an event. */
