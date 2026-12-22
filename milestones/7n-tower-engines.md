@@ -1,33 +1,49 @@
 # Milestone 7n: Ballistas and catapults on towers (☁🖥 Duet or PC, 📷)
 
-Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 7n. Goes after 7m (its stair tower carries the catapult) and before 8, because it changes how strong the defence is.
+Built on the PC, 2026-12-22, branch `m7n-tower-engines`. Goal and done-when: `GAME_DESIGN.md` row 7n. Goes after 7m and before 8, because it changes how strong the defence is.
 
-Owner, 2026-12-21: "Make ballistas, catipults, etc that you have to place on towers". Which towers: a ballista fits any stone tower, a catapult needs the wider 2×2 one, wooden towers stay for archers.
+Owner, 2026-12-21: "Make ballistas, catipults, etc that you have to place on towers". While it was being built, 2026-12-22: "Make the engines bigger, they should take up the whole tower" · "Should they have their own bigger towers?" · "Make them so you can add them to empty towers. Are you doing engine specific towers or no?" · "Don't worry too much about clipping that can't be seen".
 
 ## Rules
-- **An engine is placed on a finished tower,** never on the ground. It shares the tower's fate: when the tower falls, the engine is lost.
-- **Ballista:** small or stair tower. A heavy bolt, far and straight, goes through a line of men and hurts engines most.
-- **Catapult:** stair tower only. A slow, high shot that hits everyone in a small circle, with a dead zone close to the wall.
-- **Light counts** (7i): at night an engine sees no further than an archer does.
-- The tower's own arrows and the men on it stay, with fewer posts when an engine takes the roof. The top of the stairs must stay clear, so the roof needs a drawing before the model.
-- **The models and shots are shared with the raiders' engines in 8a** (their catapult and trebuchet), so put them in a file of their own.
+- **Engines have a tower of their own, built empty.** The engine tower (key H): stone, 2×2 tiles, 30 wood and 60 stone, 1400 hp, from the manor. It stands in a stone wall or by itself. Click it, or use keys U and I, to put a ballista or a catapult on it, take it off, and swap. Small towers and stair towers don't take engines. (The plan was the other way round; the owner's comments above changed it.)
+- **The engine fills the roof** and turns inside the parapet. When the tower falls, the engine is lost.
+- **Two of the crew,** a job like any other, all year. On the horn they climb the ladders on the town side; no shot without both. The panel can send them off. Between raids they build and haul like anyone whose job has nothing to do.
+- **Nobody else goes up:** no archers, no general (he fires one in 9). **In a wall, an engine tower cuts the walk in two,** like a gate, so each side needs its own stair tower. The tooltip says so.
+- **Ballista** (40 wood, 10 iron; 1 wood a bolt): 14 to 38 m, a bolt every 6 s. It goes through everyone in its line (60 each) and stops in a ram (110).
+- **Catapult** (80 wood, 20 stone, 20 iron; 1 stone a shot): 15 to 44 m, a shot every 8 s, 2.8 s in the air, everyone within 2.6 m (40 each, a ram 60). It aims where the thickest bunch will be.
+- **At night** an engine sees no further than an archer (7i). Bandits sitting at their camp aren't shot at from further than a tower's own arrows reach.
 
-## Design (built on the recommended answers; the owner was asked and hadn't answered)
-- **State:** `engine` on the tower's `Building` (kind, aim, load, last shot, target), crew in its `workers`/`staff`, shots in `s.shots`; save version 18. Sim: `src/sim/engines.ts`; numbers: `ENGINE` in `config.ts`.
-- **Small stone tower:** the ballista stands in the middle and takes all three archers' posts; the two of the crew stand behind it and turn with it. A ballista or a brazier, not both. Nobody passes over that tower, and the general can't climb it.
-- **Stair tower's roof** (plan's own turn, metres from the middle): engine at (-0.8, 0.8), nothing of it below head height further out than 0.92; crew at (0.4, 1.2) and (0.32, -0.32); archers keep (1.1, 1.2) and (-1.15, -1.15). The way from the stairs' head runs between the engine and the rails. The flagpole moves out into the parapet's corner (on the small tower too). `test/engines.test.ts` walks every way.
-- **Crew:** a job like any other, right after the farms. On the horn they climb up; no shot without both. Between raids they build and haul like anyone whose job has nothing to do.
-- **Ballista:** nearest thing to a straight line; aimed so it comes down past its mark, through everyone on the way. It can't point steeply down, so it has a small dead zone too. **Catapult:** fixed time in the air, aimed where the mark will be, picks the thickest bunch.
-- **Bandits** sitting at their camp aren't shot at from further than a tower's own arrows reach.
+## Where it is
+- **Sim:** `src/sim/engines.ts`; numbers in `ENGINE` (`config.ts`); ladders and the roof's four corners in `stairs.ts` and `walks.ts`; `engine` on the `Building`, `s.shots`, `s.bursts`; save version 18.
+- **Drawn:** `src/render/engineModels.ts` (the pieces, shared with the raiders' engines in 8a), `engineView.ts` (engines, shots, dust, the crew's places, `ladderAt`), the tower in `city/stairTower.ts`; the panel in `src/ui/enginePanel.ts`.
+- **Two new villager clips,** `wind` and `climb` (all 12 bodies baked again). `climb` is there for 8a's ladders too.
 
-## Checks
-- Tests: placing (which tower, unfinished, taken), range and dead zone, a bolt through a line, the circle, ammunition running out, crew lost, tower destroyed, save bump, same seed same shots.
-- `headless-raid` with and without engines over 20 seeds: write down how much each engine is worth, for 8 and 9k.
-- `clip-check` on both engines, still and through a whole shot, on both towers.
-- 📷 each engine loading and firing, close up and from above; a bolt and a stone in flight; both on a wall in a raid.
-- Owner playtest: break up a raid with one of each.
+## Results
+What each is worth, over 20 seeds (`headless-raid 20 <men> --stone --engines=… --rams=…`, daylight, the whole town in stone, no soldiers), for 8 and 9k:
 
-## Questions (each has a recommended answer; silence keeps it)
+| Raid | Engines | Damage to walls | Keep hp left | Keep fell |
+|---|---|---|---|---|
+| 40 men, 1 ram | none | 544 | 475 | 2/20 |
+| | 1 ballista | 544 | 907 | 0/20 |
+| | 1 catapult | 504 | 886 | 0/20 |
+| | one of each | 518 | 972 | 0/20 |
+| | 4 ballistas, 2 catapults | 76 | 1000 | 0/20 |
+| 70 men, 2 rams | none | 752 | 0 | 20/20 |
+| | 1 ballista | 751 | 217 | 7/20 |
+| | 1 catapult | 806 | 479 | 4/20 |
+| | one of each | 755 | 749 | 1/20 |
+| | 4 ballistas, 2 catapults | 416 | 1000 | 0/20 |
+
+**For 8:** six engines beat 70 men and 2 rams without a soldier. That's fine for a town that paid for them (12 villagers all year), but 8's bigger raids and 8a's engines should be tuned with them standing.
+
+Checks: 15 engine tests (placing, crew, range and dead zone, a bolt through a line, the stone's circle, ammunition, night, a lost tower, the save, same seed same shots, the crew on the rungs) in the full suite; `clip-check` on every model, the test towns and both engines through a shot in three clans' looks; `squad-check` 11/11, `siege-check` 12/12, `collision-check` on 3 towns with a raid; `year-runner 20 5` 20/20.
+
+Pictures from the game (production build, 1280×800, pixel ratio 2) are in `milestones/7n-shots/`.
+
+## Owner playtest
+Break up a raid with one of each. Look at: whether the ladders and an empty tower read clearly; whether loading feels too slow or too fast; whether it's fair that an engine tower cuts the wall's walk; whether two villagers each all year is worth it.
+
+## Questions (built on the recommended answers)
 1. **What else besides the two?** Recommended: nothing more here. Fire shot for both comes with 7r (fire), instead of a third engine. The other choice is a cauldron of boiling oil on a tower beside the gate.
 2. **Who works them?** Recommended: two villagers each, assigned like any job. They climb up when the horn sounds and it can't fire without them.
 3. **Cost and ammunition?** Recommended: ballista 40 wood + 10 iron, a bolt costs 1 wood; catapult 80 wood + 20 stone + 20 iron, a shot costs 1 stone. 7n tunes them.

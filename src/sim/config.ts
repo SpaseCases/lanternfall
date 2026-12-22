@@ -447,10 +447,11 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
  * min: how near and far it can hit (m); at night only what its crew can see. height: of the pivot (or
  * the thrown stone) over the tower's floor. releaseTicks: from the trigger to the shot leaving it.
  * turn: cosine and sine of the angle it turns in a tick (2 degrees; the catapult 1.5). crew: villagers;
- * corner: how far out from the roof's middle they stand, each in a corner clear of the turning engine. lookTicks: how often it looks for a
- * better mark. markHeight: a bolt is aimed to pass its mark this high, so it goes on through the men
- * behind. ramWorth: men a ram counts as when it picks. The ballista's width: how close to its line a
- * man is hit; the catapult's flight: seconds in the air, whatever the distance.
+ * corner: how far out from the roof's middle they stand, each in a corner clear of the turning engine.
+ * lookTicks: how often it looks for a better mark. markHeight: a bolt is aimed to pass its mark this
+ * high, so it goes on through the men behind. ramWorth: men a ram counts as when it picks. The
+ * ballista's width: how close to its line a man is hit; the catapult's flight: seconds in the air,
+ * whatever the distance.
  */
 export type EngineKind = 'ballista' | 'catapult';
 export const ENGINE = {

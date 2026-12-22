@@ -8,6 +8,9 @@ Owner, 2026-12-21: "you need to build a builders hut to keep stuff maintained".
 - Buildings have `hp` and lose it in raids. **Nothing gives it back:** the only fix is to demolish and rebuild.
 - Any free villager builds (`toSite`, `build` in `economy.ts`, at most `BUILDERS_PER_SITE` a site). There is no builder's job or building.
 
+- **Since 7n:** engine towers (2×2, 1400 hp) can carry an engine. A crew is a job in `economy.ts` that only works during a raid (`crew`); the hut's workers can follow the same pattern the other way round. Three kinds of tower now stand on 2×2 or 1 tile (`tower`, `stairtower`, `enginetower`), and all count as "towers" in the repair order. An engine has no condition of its own: keep it that way.
+- `headless-raid --stone --engines=1b1c --rams=1` damages a stone wall by about 500 hp a raid: a ready-made town for the "two raids in a row" check.
+
 ## Rules
 - **A builder's hut** has its own workers. They repair what's damaged with wood or stone, and nobody repairs without one.
 - **Things wear:** each finished building slowly loses condition over the year, and the builders keep it up. Run-down buildings look it (missing shingles, patched planks) and work slower.
@@ -16,7 +19,7 @@ Owner, 2026-12-21: "you need to build a builders hut to keep stuff maintained".
 
 ## Checks
 - Tests: wear over a year, repair by material, the order, no hut, no materials, raiders near, the hut itself worn or destroyed, save bump, same seed same town.
-- `year-runner 20 5` passes with the bot mayor building huts; it prints wood and stone spent on upkeep. `headless-raid` twice in a row on one town, with and without a hut.
+- `year-runner 4 5` (the full 20 seeds wait for 9k, `DECISIONS.md` 2026-12-22) passes with the bot mayor building huts; it prints wood and stone spent on upkeep. `headless-raid` twice in a row on one town, with and without a hut.
 - 📷 one house, one wall and one tower: new, worn and badly worn; a builder repairing a wall.
 - Owner playtest: let a raid break a wall, then watch it get repaired.
 
