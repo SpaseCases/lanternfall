@@ -18,7 +18,7 @@ import { HOUSES, MODELS, SEAT_MODELS, type ModelName } from '../src/render/city/
 import { birchCrown, birchTrunk, oakCrown, oakTrunk, pineCrown, pineTrunk } from '../src/render/city/nature.ts';
 import type { Part } from '../src/render/props.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { BUILDINGS, DAY_TICKS, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, SIM_VERSION, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { treePos } from '../src/sim/nodes.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { seatLevel } from '../src/sim/seat.ts';
@@ -39,7 +39,7 @@ fs.mkdirSync(out, { recursive: true });
 // ---- the town ----
 const seed = Number(opt('seed', '1')), days = Number(opt('days', '9')), hour = Number(opt('hour', '10'));
 function grow(): SimState {
-  const file = path.join(os.tmpdir(), `lanternfall-town-${seed}-${days}.json`);
+  const file = path.join(os.tmpdir(), `lanternfall-town-v${SIM_VERSION}-${seed}-${days}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   const s = createState(seed);
   s.nextRaid = NO_RAIDS;
