@@ -46,7 +46,7 @@
 | 7r | Fire: buildings burn, it spreads, villagers fight it, small wildfires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 8 | Raids: slingers, archers, horsemen, tactics, torches and fire arrows, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8a | The siege: ram, ladders, siege tower, catapult and trebuchet with burning pitch, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
-| 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
+| 8b | General's gear, war horse | 🖥 PC | Opus 5.6 high |
 | 8c | Rival warlords, strongholds, camps that belong to them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
 | 9a | Villagers go home at night and hide in houses in raids | ☁🖥 Either 📷 | Opus 5.6 medium |
@@ -55,6 +55,7 @@
 | 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9d | Hunting, fishing ponds, livestock, smokehouse | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9r | Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9n | The general hunts, fishes and builds, and carries his catch to its hut | 🖥 PC | Opus 5.6 medium |
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
 | 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |
 | 9t | Town events: a few choices a year | ☁🖥 Either | Opus 5.6 medium |
@@ -71,7 +72,7 @@
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 22 on either, 9 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 22 on either, 10 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -93,6 +94,7 @@ Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke
 These pairs can run at the same time:
 - 7g on the PC, with one of 7n, 7p, 7r, 9a, 9b or 9c
 - 8b on the PC, with 8, 8a or 8c
+- 9n on the PC, with 9e, 9f or 9t
 
 Build only one Either milestone at a time, on Duet or the PC, and merge it before starting the next, because most of them change the same files. If both run on the PC, give the second one its own worktree.
 
@@ -151,7 +153,7 @@ Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
 
 To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
 
-For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
+For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9n, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
 ```text
 Make the visuals look better than a first pass: polished and detailed, in the game's look.
 ```

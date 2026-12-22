@@ -31,7 +31,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d ✅ (N, nearest the keep first, again for the next band) |
 | 2026-12-16 | Owner | "build lights and villagers will auto build lights" · "buildings should come lit with torches, like walls" | Lantern posts are drawn props only | 7i |
 | 2026-12-16 | Owner | "some buildings can be upgraded like houses" | New | 9g (main building 7f, walls and gates 7c) |
-| 2026-12-16 | Owner | "the general can help build" | New | 8b |
+| 2026-12-16 | Owner | "the general can help build" | New | 9n (was 8b until 2026-12-22) |
 | 2026-12-16 | Owner | "heraldry and you have to pick a house ... ruler ... perk ... crest and colors" | `setCrest` exists, with no screen to use it | 9j |
 | 2026-12-16 | Owner | "you can't farm in the winter" | Already the rule since M5, but the fields don't show it clearly | 9b |
 | 2026-12-16 | Owner | "Add buildings like a grain mill/windmill" | New | 9b |
@@ -92,3 +92,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-21 | Owner | "Can I save all of them and tie them to different clans?" · "Make them not switchable while playing" | Asked to pick one look | 7m A ✅ (six clan styles), 9j (picker, names, save) |
 | 2026-12-21 | Owner | "Stairs inside towers. Make it have an interior because the general needs to go in. Also make it so other units can go on the wall" | The wall's steps were a solid block against the wall that met a parapet with no opening; only archers were let up | 7m B ✅ (stair tower with a room and real stairs; every foot squad goes up) |
 | 2026-12-22 | Builder | F to take the general sometimes did nothing | First person ended if the general wasn't there yet, and on a fast screen a frame can pass before their first tick (since M4) | 7m B ✅ (`main.ts`) |
+| 2026-12-22 | Owner | "Is there anyway for the general to fish or hunt or build? If not, you should make that a milestone" · "Just have it so the general has an interact to put the deer caris or the fish somewhere in there respective huts" | He can only fight; helping to build was a few words in 8b, hunting and fishing were planned for villagers only | 9n (new), 9d (deer in the sim, a spot in each hut) |

@@ -372,3 +372,9 @@ Owner: "Stairs inside towers. Make it have an interior because the general needs
 - **The sim keeps men on its tiles; only the drawing moves them** onto the walk as drawn, up to 1.7 m away on a curve. Dropped: curved walls in the sim, which would have changed every raid.
 - **The builder's own numbers, open to change:** 1400 hp; the tower shoots nothing itself, the men on it do; 15 damage to men inside when it falls; 3 s and 5 damage to climb down from a wall cut off from its tower.
 - **Saves:** version 17. Versions 12 to 16 are carried over; older ones start a new town.
+
+## 2026-12-22 · The general works: hunting, fishing and building are one milestone (9n)
+Owner: "Is there anyway for the general to fish or hunt or build? If not, you should make that a milestone", and "Just have it so the general has an interact to put the deer caris or the fish somewhere in there respective huts".
+- **He carries the catch home himself** and puts it away at a spot in its own hut (owner). Not chosen: food going straight into the stores, or villagers fetching it.
+- **Building moves from 8b to 9n.** All three jobs share one interact key and the same kind of first-person hold work, and 8b is full with the weapons, the horse and fighting from the saddle. The cost: helping to build comes later.
+- **After 9d,** which makes the deer, the fish and the huts. 9d's row now asks for deer with a place in the sim, sharing the hut's stock; a herd that is only drawn could not be hunted.
