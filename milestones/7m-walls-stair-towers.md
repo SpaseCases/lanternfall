@@ -1,6 +1,6 @@
 # Milestone 7m: Better walls and stair towers (☁🖥 Duet or PC, 📷)
 
-**Built 2026-12-22 (A and B), on branch `m7m-walls-stair-towers`. Waiting for the owner's playtest and OK to push and merge.**
+**Built 2026-12-22 (A and B), on branch `m7m-walls-stair-towers`. Merged into `main` the same day with the owner's OK; the owner's playtest is still to come.**
 
 Notes written on the PC, 2026-12-21, from the owner's list. Goal and done-when: `GAME_DESIGN.md` row 7m. It needs nothing else first and goes before 7n (the catapult stands on its tower), 8 and 8a (ladders climb onto this layer).
 
