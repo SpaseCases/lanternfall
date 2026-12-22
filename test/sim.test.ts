@@ -171,7 +171,7 @@ test('villagers build, then carry wood and stone to the keep', () => {
 
 test('houses add villagers (once built)', () => {
   const s = createState(2);
-  step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }]);
+  step(s, [{ t: 'road', x0: MID - 6, y0: MID - 4, x1: MID - 1, y1: MID - 4 }, { t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }]);
   run(s, 12 * TICK_HZ);
   assert.equal(s.units.filter((u) => u.kind === 'villager').length, 4, 'a site houses nobody');
   run(s, 40 * TICK_HZ);

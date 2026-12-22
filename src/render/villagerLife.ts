@@ -105,6 +105,12 @@ interface Folk extends Living {
   turns: number;
   /** Seconds the sim one has been off again while this one rests. */
   called: number;
+  /** Going round something in the way: on which side (1, -1), 0 when nothing is. */
+  side: number;
+  /** Nearest they've come to the place they're walking to, and seconds since that got any nearer. */
+  best: number;
+  jam: number;
+  goal: number;
 }
 
 export interface Hearth { x: number; z: number }
@@ -121,8 +127,18 @@ export interface Life {
 const loadOf = (carry: number): Load => (carry <= 0 ? 0 : carry < HAUL_LOAD ? 1 : 2);
 const tileAt = (x: number, z: number): number => Math.min(GRID - 1, Math.max(0, Math.floor(z / TILE))) * GRID + Math.min(GRID - 1, Math.max(0, Math.floor(x / TILE)));
 
-/** `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't know); `clearRev` goes up when those change. */
-export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0): Life {
+/** Room (m) a walker keeps between their middle and whatever they go round, and how far ahead they see it. */
+const BERTH = 0.38;
+const AHEAD = 2.2;
+/** Seconds without getting nearer before they give up going round. */
+const JAM = 4;
+
+/**
+ * `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't
+ * know); `clearRev` goes up when those change; `solids`: those touching a box, flat [x, z, r, ...],
+ * which they walk round.
+ */
+export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0, solids: (x0: number, z0: number, x1: number, z1: number) => readonly number[] = () => []): Life {
   const folk = new Map<number, Folk>();
   let world: SimState | null = null;
   let lastTick = -1;
@@ -221,7 +237,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     return {
       x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: u.task === 'sheltered', fixed: false,
       id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: false,
-      mode: u.task === 'sheltered' ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0,
+      mode: u.task === 'sheltered' ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN,
     };
   };
   const mark = (f: Folk, stop: Stop | null): void => {
@@ -313,6 +329,45 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       i = j;
     }
     return way;
+  };
+
+  /**
+   * The heading (unit) from (f.x, f.z) for a place `d` away along (hx, hz): straight there, or along
+   * the edge of what stands in the way, on the side that's shorter, kept till they're past. Returns
+   * null when the place itself is inside something they've come up to: this is as near as it gets.
+   */
+  const heading = (s: SimState, f: Folk, hx: number, hz: number, d: number): V2 | null => {
+    const see = Math.min(d, AHEAD) + BERTH, wx = f.x + hx * d, wz = f.z + hz * d;
+    const l = solids(f.x - see, f.z - see, f.x + see, f.z + see);
+    if (!l.length) return (f.side = 0), [hx, hz];
+    /** The first one on the way that way, as [middle x, z, room to keep]. */
+    const hit = (x: number, z: number): [number, number, number] | null => {
+      let first: [number, number, number] | null = null, fd = Infinity;
+      for (let k = 0; k < l.length; k += 3) {
+        const cx = l[k]! - f.x, cz = l[k + 1]! - f.z, along = cx * x + cz * z, far = Math.hypot(l[k]! - wx, l[k + 1]! - wz);
+        // A place right by it (a tree to fell, a seat at the fire) is walked up to.
+        const room = Math.min(l[k + 2]! + BERTH, far - 0.02), c = Math.hypot(cx, cz);
+        if (room <= 0 || along <= 0 || along - room > Math.min(d, AHEAD) || c >= fd || Math.abs(cx * z - cz * x) >= room - 1e-3) continue;
+        fd = c;
+        first = [cx, cz, room];
+      }
+      return first;
+    };
+    for (let k = 0; k < l.length; k += 3) if (Math.hypot(l[k]! - wx, l[k + 1]! - wz) < l[k + 2]! + 0.12 && Math.hypot(l[k]! - f.x, l[k + 1]! - f.z) < l[k + 2]! + BERTH + 0.06) return null;
+    let c = hit(hx, hz);
+    if (!c) return (f.side = 0), [hx, hz];
+    const was = f.side || (c[0] * hz - c[1] * hx > 0 ? 1 : -1);
+    for (const side of [was, -was]) {
+      let x = hx, z = hz, n = 0;
+      // Turned along the edge of the first, then of whatever that runs into.
+      for (let o: [number, number, number] | null = c; o && n < 6; o = hit(x, z), n++) {
+        const far = Math.hypot(o[0], o[1]) || 1e-6, turn = far <= o[2] ? Math.PI / 2 + Math.min(0.5, (o[2] - far) * 3) : Math.asin(o[2] / far), a = Math.atan2(o[0], o[1]) + side * (turn + 0.01);
+        x = Math.sin(a);
+        z = Math.cos(a);
+      }
+      if (n < 6 && free(s, f.x + x * 0.45, f.z + z * 0.45)) return (f.side = side), [x, z];
+    }
+    return [hx, hz];
   };
 
   // ---- Places to work
@@ -520,7 +575,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
           // Too close: in with the others.
           f.act = null;
           f.fixed = false;
-          f.way = [[f.outX, f.outZ]];
+          f.way = route(s, [f.x, f.z], [f.outX, f.outZ]);
           f.until = -1;
         }
         if (f.mode === 'in') return;
@@ -600,19 +655,40 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         if (begun) continue;
       }
       const p = onWay ? null : f.mode === 'trail' ? f.pts[f.i] : undefined;
+      // The sim one walked over something drawn there, or through a corner of a building: not a place to go, on to the next.
+      if (p && !p.stop && (!free(s, p.x, p.z) || !clear(p.x, p.z, 0.3))) {
+        f.i++;
+        f.load = p.load;
+        f.goods = p.goods;
+        continue;
+      }
       const wx = onWay ? f.way[0]![0] : p?.x, wz = onWay ? f.way[0]![1] : p?.z;
       if (wx === undefined || wz === undefined) break;
       const dx = wx - f.x, dz = wz - f.z, d = Math.hypot(dx, dz);
-      if (d > 0.02) f.face = Math.atan2(dx, dz);
-      if (d > left) {
-        f.x += (dx / d) * left;
-        f.z += (dz / d) * left;
-        left = 0;
-        break;
+      // The sim one came out of a building on another side than it went in: round it, not through.
+      if (!onWay && d > 0.9 && !straight(s, [f.x, f.z], [wx, wz], tileAt(f.x, f.z), tileAt(wx, wz))) {
+        f.way = route(s, [f.x, f.z], [wx, wz]);
+        if (f.way.length > 1) continue;
       }
-      f.x = wx;
-      f.z = wz;
-      left -= d;
+      // Getting nowhere among things too close together: straight on for a moment (motion.ts still keeps them out).
+      const key = wx * 7919 + wz;
+      if (key !== f.goal || d < f.best - 0.05) (f.best = d), (f.jam = 0), (f.goal = key);
+      const go = d > 1e-6 && f.jam < JAM ? heading(s, f, dx / d, dz / d, d) : ([dx / (d || 1), dz / (d || 1)] as V2);
+      if (go && d > 0.02) f.face = Math.atan2(go[0], go[1]);
+      if (go && (d > left || f.side)) {
+        const hop = f.side ? Math.min(left, 0.12) : left;
+        f.x += go[0] * hop;
+        f.z += go[1] * hop;
+        left -= hop;
+        f.jam = f.jam > JAM + 1.5 ? 0 : f.jam + (hop / most) * dt;
+        continue;
+      }
+      if (go) {
+        f.x = wx;
+        f.z = wz;
+        left -= d;
+      }
+      f.side = 0;
       if (onWay) {
         f.way.shift();
         if (f.way.length) continue;
@@ -657,7 +733,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;
         if (free(s, x, z) && ![...folk.values()].some((v) => v !== f && v.mode === 'cower' && Math.hypot(v.x - x, v.z - z) < 0.75 + (v.way.length ? 1 : 0))) {
           f.mode = 'cower';
-          f.way = [[x, z]];
+          f.way = route(s, [f.x, f.z], [x, z]);
           f.spot = { x, z, face: Math.atan2(nx, nz), way: [], clip: () => 'cower' };
           f.until = 0;
           f.look = 1;

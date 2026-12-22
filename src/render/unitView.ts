@@ -245,7 +245,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   const motion = createMotion();
   /** What the villagers are seen doing: walking the sim's trail, working, resting, running for shelter. */
-  const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev);
+  const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1));
   /** The ground speeds a villager's clips were baked at. */
   const pacesOf = (body: string): { walk: number; run: number } => {
     const clips = crowds.get(have(body))?.data.clips;

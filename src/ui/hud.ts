@@ -39,7 +39,7 @@ const TIPS: Record<Tool, string> = {
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
   torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',
   brazier: 'Click a wall or a tower to put a brazier on it (or take it off): a big fire that lights about as far as a tower shoots, so it can see raiders at night. Burns as much firewood as 5 lamps',
-  road: 'Drag a line; free; villagers walk faster on it',
+  road: 'Drag a line; free; houses and other buildings have to stand beside a road; villagers walk faster on it',
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };

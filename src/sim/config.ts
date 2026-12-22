@@ -179,6 +179,13 @@ export const ROAD = {
   cobbleStepCost: 2.5,
 };
 
+/**
+ * What may stand without a road along one of its sides (owner, 2026-12-21: "houses and other
+ * buildings have to be placed on roads"): the defences and lights, and the outpost, which goes up
+ * in land that isn't yours yet. Scripted test towns (territory off) don't ask.
+ */
+export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'lamp', 'outpost']);
+
 /** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
 

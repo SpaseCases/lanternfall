@@ -14,6 +14,7 @@ import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { createTownView } from './render/townView.ts';
+import { steerGeneral } from './render/motion.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
@@ -274,21 +275,29 @@ fps.setInfo(world.renderer.info);
 
 function simStep(): void {
   units.beforeStep(state);
-  if (fp.active) pending.push(fp.command(state));
+  if (fp.active) {
+    const c = fp.command(state);
+    const gu = generalUnit(state);
+    // The sim keeps his middle out of buildings and deep water; this, his body off them and off the trees and yard props as drawn.
+    if (gu && c.t === 'gen') c.input = steerGeneral(units.motion.obstacles, state, gu, c.input);
+    pending.push(c);
+  }
   step(state, pending.splice(0));
   treadPaths(state);
 }
 
-/** Round 5: hands the woods', yards' and buildings' shapes to the unit bodies when they change. */
+/** Round 5: hands the woods', yards', rock piles', camps' and buildings' shapes to the unit bodies when they change. */
 let obstacleKey = '';
 let buildingKey = '';
 let buildingState: SimState | null = null;
 function syncObstacles(): void {
   const o = world.obstacles();
-  if (o.key !== obstacleKey) {
-    obstacleKey = o.key;
-    units.motion.obstacles.setCircles(o.lists);
+  const key = `${o.key}|${town.solidRev}`;
+  if (key !== obstacleKey) {
+    obstacleKey = key;
+    units.motion.obstacles.setCircles([...o.lists, town.solids]);
   }
+  units.motion.obstacles.diggings = town.diggings;
   const k = `${state.gridRev}`;
   if (k !== buildingKey || state !== buildingState) {
     buildingKey = k;

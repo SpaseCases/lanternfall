@@ -7,8 +7,10 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
-import { BUILDINGS, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
-import type { Building, SimState, Unit } from '../sim/types.ts';
+import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
+import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
+import { buildingById } from '../sim/field.ts';
+import { isFoot, isHigh } from '../sim/walks.ts';
 import { CLIP } from './crowd.ts';
 import type { Rolling } from './haulModels.ts';
 
@@ -55,6 +57,10 @@ export interface Body {
   cart?: Rolling | undefined;
   /** 7j: up top or on a ladder (no pushes from the ground, none out of the building it stands on). */
   hi: boolean;
+  /** Going round a trunk or a prop that stood between it and its place: which way (1, -1), 0 when it isn't. */
+  round: number;
+  /** How much of its own width it keeps clear of things (m): little on leaving a place right up against a wall, then all of it. */
+  room: number;
 }
 
 export interface Obstacles {
@@ -63,16 +69,25 @@ export interface Obstacles {
   /** Building rectangles, rebuilt when the grid changes. */
   setBuildings(state: SimState): void;
   /** Pushes (x, z) out of everything static; returns through `out`. */
-  resolve(x: number, z: number, r: number, gatesOpen: boolean, out: [number, number]): void;
+  /** `yards`: the farms, smithies and smelters are open too (villagers work inside; villagerLife.ts takes them in by the gate). */
+  resolve(x: number, z: number, r: number, gatesOpen: boolean, out: [number, number], yards?: boolean): void;
   /** Whether a circle at (x, z) touches none of the trees and yard props. */
   clear(x: number, z: number, r: number): boolean;
+  /** The circles (the hearth too) touching this box, flat [x, z, r, ...]; the list is used again by the next call. */
+  near(x0: number, z0: number, x1: number, z1: number): readonly number[];
   /** Goes up when the circles change. */
   rev: number;
   /** The town's hearth: one more circle to keep out of (`clear` doesn't count it). */
   fire: { x: number; z: number } | null;
+  /** Piles being dug, flat [x, z, r, ...]: only the player's general keeps off them (the diggers work in there). */
+  diggings: Float32Array;
 }
 /** The hearth's stones reach this far (m). */
 const FIRE_R = 0.55;
+/** How fast (m/s) someone pushed off their place gets back to it. */
+const CATCH_UP = 2.5;
+/** A lamp post's foot (m), in the middle of its tile: people walk past it on the same tile. */
+const POST_R = 0.28;
 
 const CELL = 4;
 const SPAN = GRID * TILE; // it was 64 tiles, M1's map: on the 768 m land nothing pushed anyone out of trees or props
@@ -80,11 +95,15 @@ const CELLS = Math.ceil(SPAN / CELL);
 
 export function createObstacles(): Obstacles {
   let circles = new Float32Array(0);
+  /** The lists `setCircles` was given, and the lamp posts from `setBuildings`. */
+  let given: Float32Array = new Float32Array(0);
+  let posts: number[] = [];
   /** Per cell: indices (into circles / 3) of circles overlapping it. */
   let grid: Array<number[] | undefined> = [];
-  /** x0, z0, x1, z1, gate (1/0). */
+  /** x0, z0, x1, z1, what it is (0 solid, 1 a gate, 2 a yard people work inside). */
   let rects: number[] = [];
   let rectGrid: Array<number[] | undefined> = [];
+  const found: number[] = [];
   const cellsOf = (x0: number, z0: number, x1: number, z1: number, cb: (c: number) => void): void => {
     const a = Math.max(0, Math.floor(x0 / CELL));
     const b = Math.min(CELLS - 1, Math.floor(x1 / CELL));
@@ -92,31 +111,43 @@ export function createObstacles(): Obstacles {
     const d = Math.min(CELLS - 1, Math.floor(z1 / CELL));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) cb(j * CELLS + i);
   };
+  const lay = (): void => {
+    circles = new Float32Array(given.length + posts.length);
+    circles.set(given);
+    circles.set(posts, given.length);
+    grid = new Array<number[] | undefined>(CELLS * CELLS);
+    for (let i = 0; i < circles.length / 3; i++) {
+      const x = circles[i * 3]!;
+      const z = circles[i * 3 + 1]!;
+      const r = circles[i * 3 + 2]!;
+      cellsOf(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, (c) => (grid[c] ??= []).push(i));
+    }
+  };
   return {
     rev: 0,
     fire: null,
+    diggings: new Float32Array(0),
     setCircles(lists) {
       this.rev++;
       let n = 0;
       for (const l of lists) n += l.length;
-      circles = new Float32Array(n);
+      given = new Float32Array(n);
       let o = 0;
       for (const l of lists) {
-        circles.set(l, o);
+        given.set(l, o);
         o += l.length;
       }
-      grid = new Array<number[] | undefined>(CELLS * CELLS);
-      for (let i = 0; i < circles.length / 3; i++) {
-        const x = circles[i * 3]!;
-        const z = circles[i * 3 + 1]!;
-        const r = circles[i * 3 + 2]!;
-        cellsOf(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, (c) => (grid[c] ??= []).push(i));
-      }
+      lay();
     },
     setBuildings(state) {
       rects = [];
       rectGrid = new Array<number[] | undefined>(CELLS * CELLS);
+      const lamps: number[] = [];
       for (const b of state.buildings) {
+        if (b.kind === 'lamp') {
+          lamps.push((b.x + 0.5) * TILE, (b.y + 0.5) * TILE, POST_R);
+          continue;
+        }
         const size = BUILDINGS[b.kind].size;
         const inset = INSET[b.kind] ?? 0;
         const x0 = b.x * TILE + inset;
@@ -124,11 +155,16 @@ export function createObstacles(): Obstacles {
         const x1 = (b.x + size) * TILE - inset;
         const z1 = (b.y + size) * TILE - inset;
         const i = rects.length / 5;
-        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : 0);
+        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'farm' || b.kind === 'smithy' || b.kind === 'smelter' ? 2 : 0);
         cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => (rectGrid[c] ??= []).push(i));
       }
+      if (lamps.length !== posts.length || lamps.some((n, i) => n !== posts[i])) {
+        this.rev++;
+        posts = lamps;
+        lay();
+      }
     },
-    resolve(x, z, r, gatesOpen, out) {
+    resolve(x, z, r, gatesOpen, out, yards = false) {
       const ci = Math.min(CELLS - 1, Math.max(0, Math.floor(x / CELL)));
       const cj = Math.min(CELLS - 1, Math.max(0, Math.floor(z / CELL)));
       const cell = cj * CELLS + ci;
@@ -157,7 +193,8 @@ export function createObstacles(): Obstacles {
         }
       }
       for (const i of rectGrid[cell] ?? []) {
-        if (gatesOpen && rects[i * 5 + 4]) continue;
+        const what = rects[i * 5 + 4]!;
+        if ((gatesOpen && what === 1) || (yards && what === 2)) continue;
         const x0 = rects[i * 5]!;
         const z0 = rects[i * 5 + 1]!;
         const x1 = rects[i * 5 + 2]!;
@@ -195,7 +232,106 @@ export function createObstacles(): Obstacles {
       });
       return ok;
     },
+    near(x0, z0, x1, z1) {
+      found.length = 0;
+      const take = (x: number, z: number, r: number): void => {
+        if (x + r < x0 || x - r > x1 || z + r < z0 || z - r > z1) return;
+        for (let k = 0; k < found.length; k += 3) if (found[k] === x && found[k + 1] === z) return; // in two cells
+        found.push(x, z, r);
+      };
+      cellsOf(x0, z0, x1, z1, (c) => {
+        for (const i of grid[c] ?? []) take(circles[i * 3]!, circles[i * 3 + 1]!, circles[i * 3 + 2]!);
+      });
+      if (this.fire) take(this.fire.x, this.fire.z, FIRE_R);
+      return found;
+    },
   };
+}
+
+/** How near the way from (ax, az) to (bx, bz) comes to (x, z). */
+function passes(ax: number, az: number, bx: number, bz: number, x: number, z: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l = dx * dx + dz * dz;
+  const t = l > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l)) : 0;
+  return Math.hypot(ax + dx * t - x, az + dz * t - z);
+}
+
+/**
+ * What's left of a push (mx, mz; at most 1 long, `step` metres a tick) for a body of radius `r` at
+ * (x, z): never into a trunk, a boulder or a yard prop, along it instead; always free to go away
+ * from one. The player's general (main.ts): the sim keeps him out of buildings and water, but
+ * doesn't know these as they're drawn.
+ */
+export function keepOff(o: Pick<Obstacles, 'near' | 'diggings'>, x: number, z: number, mx: number, mz: number, step: number, r: number, out: [number, number]): void {
+  const reach = r + step;
+  const l = [...o.near(x - reach, z - reach, x + reach, z + reach)];
+  const g = o.diggings;
+  for (let k = 0; k < g.length; k += 3) if (Math.hypot(x - g[k]!, z - g[k + 1]!) < g[k + 2]! + reach) l.push(g[k]!, g[k + 1]!, g[k + 2]!);
+  // Twice, so a push turned aside by one doesn't go into the next.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let k = 0; k < l.length; k += 3) {
+      const dx = x - l[k]!;
+      const dz = z - l[k + 1]!;
+      const d = Math.hypot(dx, dz);
+      if (d < 1e-4) continue;
+      const into = -(mx * dx + mz * dz) / d;
+      const room = Math.max(0, d - l[k + 2]! - r) / step;
+      if (into <= room) continue;
+      mx += (dx / d) * (into - room);
+      mz += (dz / d) * (into - room);
+    }
+  }
+  // Wedged between two: neither way is open, so he stands.
+  for (let k = 0; k < l.length; k += 3) {
+    const d = Math.hypot(x + mx * step - l[k]!, z + mz * step - l[k + 1]!);
+    if (d < l[k + 2]! + r - 0.02 && d < Math.hypot(x - l[k]!, z - l[k + 1]!) - 1e-6) mx = mz = 0;
+  }
+  out[0] = mx;
+  out[1] = mz;
+}
+
+/**
+ * The player's push for this tick, kept out of the trunks and props round him (`keepOff`) and his
+ * body's width off buildings: the sim stops only his middle at a building's edge, and his eyes
+ * would look in through the wall. Gates, ladders and wall steps he walks right into. Up top or on
+ * a ladder there's nothing to keep off.
+ */
+export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Pick<Unit, 'x' | 'z' | 'up' | 'climbTo'>, input: GeneralInput): GeneralInput {
+  if (u.up || u.climbTo >= 0 || (!input.mx && !input.mz)) return input;
+  const step = (input.sprint ? GENERAL.sprint : GENERAL.walk) / TICK_HZ;
+  const R = RADIUS.general;
+  const to: [number, number] = [0, 0];
+  keepOff(o, u.x, u.z, input.mx, input.mz, step, R, to);
+  /** A building on tile (i, j) he can't walk into from the tile (fi, fj) before it. */
+  const solid = (i: number, j: number, fi: number, fj: number): boolean => {
+    if (i < 0 || j < 0 || i >= GRID || j >= GRID) return false;
+    const t = j * GRID + i;
+    const b = s.grid[t] ? buildingById(s, s.grid[t]!) : undefined;
+    return !!b && b.kind !== 'gate' && b.kind !== 'lamp' && !(isHigh(s, t) && isFoot(s, t, fj * GRID + fi));
+  };
+  /** One way at a time, so he slides along a wall: `a` goes, `b` is across. */
+  const room = (a: number, b: number, push: number, at: (i: number, j: number, fi: number, fj: number) => boolean): number => {
+    const way = Math.sign(push);
+    const front = a + way * R;
+    const i = Math.floor((front + push * step) / TILE);
+    if (!way || i === Math.floor(a / TILE)) return push;
+    const now = Math.floor(a / TILE);
+    const j = Math.floor(b / TILE);
+    let shut = false;
+    for (const side of [-1, 1]) {
+      const k = Math.floor((b + side * (R - 0.01)) / TILE);
+      // Shoved up against a building beside him (a raider did it): that side doesn't hold him, or he'd stick at its next tile.
+      const beside = k !== j && at(now, k, now, j);
+      if (!beside && at(i, k, i - way, k)) shut = true;
+    }
+    if (!shut && !at(i, j, i - way, j)) return push;
+    const edge = (way > 0 ? i : i + 1) * TILE;
+    return (way * Math.max(0, way * (edge - front) - 1e-3)) / step;
+  };
+  const mx = room(u.x, u.z, to[0], solid);
+  const mz = room(u.z, u.x + mx * step, to[1], (j, i, fj, fi) => solid(i, j, fi, fj));
+  return { ...input, mx, mz };
 }
 
 export const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -234,6 +370,48 @@ export function createMotion(): Motion {
   const near = new Map<number, number[]>();
   const key = (x: number, z: number): number => Math.floor(z / 2) * 1000 + Math.floor(x / 2);
   const attackRate = ATTACK.seconds / (RAIDER.attackTicks / TICK_HZ);
+
+  /**
+   * Pushed out of a trunk, a body whose place has moved on past the middle would come out the far
+   * side at once: through it. Instead it goes round the edge, at its own pace and a bit, until the
+   * way to its place is open. Takes the place wanted from `out` and leaves there where it gets to.
+   */
+  const goRound = (b: Body, u: Unit, r: number, gatesOpen: boolean, dt: number): void => {
+    const dx = out[0] - b.x;
+    const dz = out[1] - b.z;
+    const d = Math.hypot(dx, dz);
+    // A jump (respawn, another town) isn't a walk; nor is standing still.
+    if (d < 1e-3 || d > (u.kind === 'villager' ? 6 : 3.5)) {
+      b.round = 0;
+      return;
+    }
+    let cx = 0;
+    let cz = 0;
+    let first = Infinity;
+    const l = obstacles.near(Math.min(b.x, out[0]) - r, Math.min(b.z, out[1]) - r, Math.max(b.x, out[0]) + r, Math.max(b.z, out[1]) + r);
+    for (let k = 0; k < l.length; k += 3) {
+      const away = Math.hypot(l[k]! - b.x, l[k + 1]! - b.z);
+      if (away >= first || passes(b.x, b.z, out[0], out[1], l[k]!, l[k + 1]!) > l[k + 2]! + r * 0.6) continue;
+      first = away;
+      cx = l[k]!;
+      cz = l[k + 1]!;
+    }
+    const most = Math.min(7, Math.hypot(b.vx, b.vz) * 1.4 + 1.2) * dt;
+    if (first === Infinity && !b.round && (u.kind !== 'villager' || d <= most)) return;
+    if (first === Infinity) {
+      // Past it: catch up, no faster than that.
+      if (d <= most) b.round = 0;
+      // (Out of the walls again: the straight way back may cut a corner.)
+      else obstacles.resolve(b.x + (dx / d) * most, b.z + (dz / d) * most, r, gatesOpen, out, u.kind === 'villager');
+      return;
+    }
+    const ax = (b.x - cx) / first;
+    const az = (b.z - cz) / first;
+    if (!b.round) b.round = (ax * dz - az * dx || (u.id & 1) - 0.5) > 0 ? 1 : -1;
+    obstacles.resolve(b.x - az * b.round * most, b.z + ax * b.round * most, r, gatesOpen, out, u.kind === 'villager');
+    // Nowhere to go that way: try the other.
+    if (Math.hypot(out[0] - b.x, out[1] - b.z) < most * 0.2) b.round = -b.round;
+  };
 
   const m: Motion = {
     obstacles,
@@ -279,7 +457,7 @@ export function createMotion(): Motion {
         const [bx, bz] = own ? [own.x, own.z] : lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
-          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false };
+          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: RADIUS[u.kind] };
           bodies.set(u.id, b);
         }
         b.seen = stamp;
@@ -302,13 +480,17 @@ export function createMotion(): Motion {
         if (own?.fixed) {
           // At work or at rest: exactly there, their tool on what it strikes.
           b.hi = false;
-          b.ox -= b.ox * kOff;
-          b.oz -= b.oz * kOff;
+          // Pushed off it on the way there: the last steps at a walk, not in a flash.
+          const off = Math.hypot(b.ox, b.oz);
+          const back = off > 1e-6 ? Math.min(kOff, dt > 0 ? (CATCH_UP * dt) / off : 1) : 1;
+          b.ox -= b.ox * back;
+          b.oz -= b.oz * back;
           b.x = b.sx + b.ox;
           b.z = b.sz + b.oz;
+          b.room = 0.02;
           continue;
         }
-        const r = RADIUS[u.kind];
+        const r = (b.room = Math.min(RADIUS[u.kind], b.room + dt * 0.9));
         b.hi = u.up || u.climbTo >= 0;
         if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;
@@ -347,7 +529,8 @@ export function createMotion(): Motion {
           }
         }
         const gatesOpen = u.kind !== 'raider';
-        obstacles.resolve(cx, cz, r, gatesOpen, out);
+        const folkly = u.kind === 'villager';
+        obstacles.resolve(cx, cz, r, gatesOpen, out, folkly);
         let tx = out[0] - b.sx;
         let tz = out[1] - b.sz;
         const len = Math.hypot(tx, tz);
@@ -363,7 +546,8 @@ export function createMotion(): Motion {
           b.oz += (tz - b.oz) * kOff;
         }
         // A last hard push out of anything static, so a body never sinks into a trunk or a wall.
-        obstacles.resolve(b.sx + b.ox, b.sz + b.oz, r, gatesOpen, out);
+        obstacles.resolve(b.sx + b.ox, b.sz + b.oz, r, gatesOpen, out, folkly);
+        if (!player && dt > 0) goRound(b, u, r, gatesOpen, dt);
         b.ox = out[0] - b.sx;
         b.oz = out[1] - b.sz;
         b.x = out[0];

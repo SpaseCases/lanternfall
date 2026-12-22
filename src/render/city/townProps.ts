@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
+import { lampAt } from '../../sim/grid.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { depositAt, treePos, treesOn, treeStands } from '../../sim/nodes.ts';
 import type { Building, SimState } from '../../sim/types.ts';
@@ -185,6 +186,8 @@ export interface TownProps {
   obstacleRev: number;
 }
 
+/** The eight tiles round one, in order. */
+const AROUND = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const;
 /** Metres kept free in front of a door. */
 const DOOR_ROOM = 1.2;
 /** Metres from a prop's tile to a tree's middle: the trunk and its root flare. */
@@ -265,6 +268,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
     const road = roadMask(state);
     const used = new Uint8Array(GRID * GRID);
     spots = [];
+    const standing = new Set<number>();
     const valley = state.territory ? valleyFor(state.seed) : null;
     /** A tree on this tile, or one on the next whose trunk reaches over. */
     const tree = (tx: number, ty: number): boolean => {
@@ -285,6 +289,21 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       if (tx < 1 || ty < 1 || tx >= GRID - 1 || ty >= GRID - 1) return false;
       const t = ty * GRID + tx;
       return state.grid[t] === 0 && !road[t] && (onWorn || !bare[t]) && !used[t] && !depositAt(state, t) && !tree(tx, ty);
+    };
+    /**
+     * Where people walk through and a prop would plug the way: the open tiles round this one fall
+     * into two groups or more (an alley, a corner between a house and another prop).
+     */
+    const alley = (tx: number, ty: number): boolean => {
+      const shut = (k: number): boolean => {
+        const [dx, dy] = AROUND[k % 8]!;
+        const x = tx + dx;
+        const y = ty + dy;
+        return (state.grid[y * GRID + x] !== 0 && !lampAt(state, x, y)) || standing.has(y * GRID + x);
+      };
+      let groups = 0;
+      for (let k = 0; k < 8; k++) if (shut(k) && !shut(k + 1)) groups++;
+      return groups > 1;
     };
     const put = (k: PropName, tx: number, ty: number, ry: number, dx = 0, dz = 0): void => {
       // The quality setting thins the clutter by a stable hash, so the same props stay.
@@ -309,6 +328,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       mesh.setMatrixAt(mesh.count++, m.compose(p.set(x, terrainHeight(x, z) - 0.03, z), q, one));
       used[ty * GRID + tx] = 1;
       spots.push(ty * GRID + tx);
+      standing.add(ty * GRID + tx);
       block.push(x, z, BLOCK[k]);
       if (k === 'post') lights.push(new THREE.Vector3(x, terrainHeight(x, z) + 1.95, z));
     };
@@ -344,7 +364,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
       const picks = b.kind === 'house' && hash2(b.id, 9101) < 0.25 ? ['well', ...list] : list;
       for (const [tx, ty] of ring) {
         if (n >= want) break;
-        if (!free(tx, ty, market)) continue;
+        if (!free(tx, ty, market) || alley(tx, ty)) continue;
         const k = picks[Math.floor(hash2(b.id * 7 + n, 9102) * Math.min(picks.length, n === 0 ? 2 : picks.length))] as PropName;
         // Face the building (the long side toward it), with a little jitter.
         const cx = b.x + size / 2 - 0.5;

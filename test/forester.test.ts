@@ -91,6 +91,8 @@ test('6e: the hut needs forest ground of yours in reach (the ghost says why)', (
   assert.ok(found, 'a hut by the keep should be refused for want of forest');
   const r = claimForest(s);
   const [x, y] = hutSpot(s, r);
+  assert.equal(buildProblem(s, 'forester', x, y), 'noRoad', 'all it lacks is a road');
+  step(s, [{ t: 'road', x0: x - 1, y0: y, x1: x - 1, y1: y }]);
   assert.equal(buildProblem(s, 'forester', x, y), null);
 });
 

@@ -14,10 +14,9 @@
 // the villagers (who is at work where, who lives where) four times a second.
 
 import * as THREE from 'three';
-import { BUILDINGS, GRID, NODES, TILE } from '../sim/config.ts';
+import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
-import { treePos, treesOn, treeStands } from '../sim/nodes.ts';
 import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
 import { type CropModel, cropLook, cropModels, growingTime, PATCHES, standsOf } from './city/crops.ts';
@@ -27,7 +26,7 @@ import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
 import { terrainHeight } from './city/terrain.ts';
-import { valleyFor, type Valley } from '../sim/valley.ts';
+import { campCircles, campsOf, pileCircles, pilesOf } from './landSolids.ts';
 import { maxHp } from '../sim/walls.ts';
 import { isFoot } from '../sim/walks.ts';
 
@@ -45,35 +44,6 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
   return [hi, lo];
 }
 
-/** Metres from the middle of a full stone or ore pile to its outermost rock, and from a tree's middle to the bark. */
-const PILE_R = 0.95;
-const TRUNK_R = 0.35;
-
-/** Buildings pass: room for a rock pile on a tile where a tree stands (or leans in from the next): how far to shift it, and its largest scale. */
-function pileRoom(state: SimState, tx: number, ty: number, v: Valley | null): [number, number, number] {
-  const cx = (tx + 0.5) * TILE;
-  const cz = (ty + 0.5) * TILE;
-  const trees: [number, number][] = [];
-  for (let y = ty - 1; y <= ty + 1; y++) {
-    for (let x = tx - 1; x <= tx + 1; x++) {
-      for (const k of treesOn(state, y * GRID + x)) {
-        if (!treeStands(state.nodes[k]!)) continue;
-        const p = treePos(state.nodes[k]!, v);
-        if (Math.hypot(p.x - cx, p.z - cz) < PILE_R + TRUNK_R) trees.push([p.x - cx, p.z - cz]);
-      }
-    }
-  }
-  if (!trees.length) return [0, 0, 1];
-  let best: [number, number, number] = [0, 0, 0.2];
-  for (let i = -4; i <= 4; i++) {
-    for (let j = -4; j <= 4; j++) {
-      const [ox, oz] = [i * 0.14, j * 0.14];
-      const r = Math.min(1 - Math.abs(ox), 1 - Math.abs(oz), ...trees.map(([x, z]) => Math.hypot(x - ox, z - oz) - TRUNK_R));
-      if (r / PILE_R > best[2]) best = [ox, oz, Math.min(1, r / PILE_R)];
-    }
-  }
-  return best;
-}
 
 /** How far (metres) the steps' middle keeps from the middle of a pier, gate or tower, and from the next steps. */
 const STAIR_CLEAR = 2.35;
@@ -167,6 +137,11 @@ export interface TownView {
   brazierPoints: THREE.Vector3[];
   /** M6: the fires of camps still held (torch-like flicker), world positions. */
   campFires: THREE.Vector3[];
+  /** The stone and ore piles and the camps as circles people walk round, flat [x, z, r, ...]; `solidRev` changes with them. */
+  readonly solids: Float32Array;
+  readonly solidRev: number;
+  /** The piles a quarry or a mine is digging: these stop only the player's general. */
+  readonly diggings: Float32Array;
 }
 
 interface Placed {
@@ -457,23 +432,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     let ns = 0;
     let no = 0;
     const need = { stone: 0, ore: 0 };
-    // 6d: deposits in unexplored land stay hidden (the HUD doesn't name them either).
-    const v = state.territory ? valleyFor(state.seed) : null;
-    const hidden = (t: number): boolean => !!v && state.regions[v.regionOf[t]!]?.revealed === false;
-    for (const n of state.nodes) if (n.kind !== 'tree' && n.left > 0 && !state.grid[n.t] && !hidden(n.t)) need[n.kind]++;
+    const piles = pilesOf(state);
+    for (const n of piles) need[n.kind]++;
     if (need.stone > capacity.get('stoneRocks')!) makeMesh('stoneRocks', need.stone);
     if (need.ore > capacity.get('oreRocks')!) makeMesh('oreRocks', need.ore);
     const stone = meshes.get('stoneRocks')!;
     const ore = meshes.get('oreRocks')!;
-    for (const n of state.nodes) {
-      if (n.kind === 'tree' || n.left <= 0 || state.grid[n.t] || hidden(n.t)) continue;
-      const tx = n.t % GRID;
-      const ty = (n.t - tx) / GRID;
-      const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
-      const [ox, oz, room] = pileRoom(state, tx, ty, v);
-      const k = Math.min(room, 0.45 + 0.55 * Math.min(1, n.left / full));
-      const x = (tx + 0.5) * TILE + ox;
-      const z = (ty + 0.5) * TILE + oz;
+    for (const n of piles) {
+      const { x, z, k } = n;
       q.setFromAxisAngle(up, ((n.t * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
       m.compose(pos.set(x, terrainHeight(x, z), z), q, sc.set(k, k, k));
       c.setRGB(1, 1, 1);
@@ -489,11 +455,24 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     ore.count = no;
     stone.instanceMatrix.needsUpdate = true;
     ore.instanceMatrix.needsUpdate = true;
+    solid.piles = pileCircles(piles, false);
+    diggings = new Float32Array(pileCircles(piles, true));
+    settle();
+  };
+  /** What people walk round here, told only when it's really changed. */
+  const solid = { piles: [] as number[], camps: [] as number[] };
+  let solids = new Float32Array(0);
+  let solidRev = 0;
+  let diggings = new Float32Array(0);
+  const settle = (): void => {
+    const next = [...solid.piles, ...solid.camps];
+    if (next.length === solids.length && next.every((n, i) => Math.fround(n) === solids[i])) return;
+    solids = new Float32Array(next);
+    solidRev++;
   };
 
   /** M6: a camp (or its ruin once cleared) at each camp region's heart, set on the lowest ground under it. */
   const layoutCamps = (state: SimState): void => {
-    const v = state.territory ? valleyFor(state.seed) : null;
     const camp = meshes.get('camp')!;
     const ruin = meshes.get('campRuin')!;
     let nc = 0;
@@ -507,12 +486,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const one = new THREE.Vector3(1, 1, 1);
     const tilt = new THREE.Quaternion();
     const turn = new THREE.Quaternion();
-    state.regions.forEach((r, i) => {
-      const vr = v?.regions[i];
-      // 6d: a camp in unexplored land isn't drawn (nor its fire).
-      if (!vr || r.camp === 'none' || !r.revealed) return;
-      const x = (vr.hx + 0.5) * TILE;
-      const z = (vr.hy + 0.5) * TILE;
+    const camps = campsOf(state);
+    camps.forEach(({ x, z, turn: ry, held }) => {
       // Tilted to the ground's slope (camps can stand on 0.8 m of fall), then set down so no
       // edge floats: the lowest point of the ring under it, measured from that plane.
       const h0 = terrainHeight(x, z);
@@ -528,10 +503,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         }
       }
       tilt.setFromUnitVectors(up, normal.set(-gx, 1, -gz).normalize());
-      turn.setFromAxisAngle(up, (((i + 1) * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
+      turn.setFromAxisAngle(up, ry);
       m.compose(pos.set(x, h0 + drop - 0.02, z), tilt.multiply(turn), one);
       c.setRGB(1, 1, 1);
-      if (r.camp === 'held') {
+      if (held) {
         camp.setColorAt(nc, c);
         camp.setMatrixAt(nc++, m);
         campFires.push(new THREE.Vector3(0, 0.6, 0).applyMatrix4(m));
@@ -547,6 +522,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     ruin.instanceMatrix.needsUpdate = true;
     if (camp.instanceColor) camp.instanceColor.needsUpdate = true;
     if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
+    solid.camps = campCircles(camps);
+    settle();
   };
 
   /** The crops as they stand now: which stage, how high, how ripe, how much is cut (crops.ts). Written only when a field looks different. */
@@ -621,6 +598,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     sources,
     setPuffs: (n) => fx.setPuffs(n),
     campFires,
+    get solids() {
+      return solids;
+    },
+    get diggings() {
+      return diggings;
+    },
+    get solidRev() {
+      return solidRev;
+    },
     setKit(next) {
       if (next === kit) return;
       kit = next;

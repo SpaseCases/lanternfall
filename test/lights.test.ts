@@ -2,7 +2,7 @@
 // wall torches, the dusk firewood, the villagers' lamp posts, raiders' torches, the v12 save.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAY_TICKS, GRID, LIGHT, SEAT, SIM_VERSION, TILE, TOWER, type BuildableKind } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, GRID, LIGHT, SEAT, SIM_VERSION, TILE, TOWER } from '../src/sim/config.ts';
 import { buildProblem } from '../src/sim/build.ts';
 import { isNight, seasonOf, tickAt } from '../src/sim/clock.ts';
 import { stepTowers } from '../src/sim/combat.ts';
@@ -191,8 +191,9 @@ function townWithHouses(seed: number, n: number): SimState {
       const a = (k / 8) * Math.PI * 2 + d;
       const x = Math.round(keep.x + Math.cos(a) * d);
       const y = Math.round(keep.y + Math.sin(a) * d);
-      if (buildProblem(s, 'house', x, y) !== null) continue;
-      step(s, [{ t: 'build', kind: 'house' as BuildableKind, x, y }]);
+      // No roads here: they'd bring lamp posts of their own.
+      if (buildProblem(s, 'house', x, y) !== 'noRoad') continue;
+      addBuilding(s, 'house', x, y);
       placed++;
     }
   }

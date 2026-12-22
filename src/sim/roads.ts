@@ -35,6 +35,19 @@ export function roadMask(s: SimState): Uint8Array {
 
 export const isRoad = (s: SimState, t: number): boolean => roadMask(s)[t] !== 0;
 
+/**
+ * Whether a road runs along a side of this footprint. A corner doesn't count, nor does road under
+ * the footprint: the building replaces that.
+ */
+export function besideRoad(s: SimState, x: number, y: number, size: number): boolean {
+  const mask = roadMask(s);
+  const at = (tx: number, ty: number): boolean => inGrid(tx, ty) && mask[tileIndex(tx, ty)] !== 0;
+  for (let i = 0; i < size; i++) {
+    if (at(x + i, y - 1) || at(x + i, y + size) || at(x - 1, y + i) || at(x + size, y + i)) return true;
+  }
+  return false;
+}
+
 /** What a step onto a road of this kind costs a villager's path. */
 export const roadStep = (kind: number): number => (kind === COBBLE ? ROAD.cobbleStepCost : ROAD.stepCost);
 

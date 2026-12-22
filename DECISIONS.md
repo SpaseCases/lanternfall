@@ -345,3 +345,16 @@ The owner's list is in `FEEDBACK.md`. Six new milestones (7m, 7n, 7p, 8a, 9a, 9m
 - **Either builder (owner, same day):** "I'm almost out of duet usage for the week, so make sure it is flagged as both unless it's not". The 18 open Duet milestones are now "Either"; the 7 PC-only ones stay. Still one at a time.
 - **Fire gets its own milestone, 7r, before 8 (owner's ask, same day).** It was split over 8, 9c and 9h, so each would have built part of it. Now 7r builds it once and the others plug in. **Dogs are 9r, after 9d,** because herding needs sheep.
 - **Every fire goes through 7r (owner's ask, same day).** Raiders' fire arrows (8) and burning pitch (8a), lightning (9h) and wildfires all use one "set alight here" call, so spread, firefighting and limits are tuned once. Wildfires have a size limit because he asked for small ones.
+
+## 2026-12-21 · Buildings stand beside roads
+Owner: "Make it so houses and other buildings have to be placed on roads."
+- **Read as:** a road tile (gravel or cobbles) must touch one of the building's sides; a corner doesn't count. Dropping a building onto a road still replaces those tiles.
+- **Exempt** (`ROADLESS`): walls, gates, towers, lamp posts and outposts. The defences follow the wall line, and an outpost is what opens new land to roads.
+- **The road needn't reach the keep, and taking it up later leaves the building.** No starter road is laid ("Make roads not automatic", 2026-12-16); gravel is free.
+- **The bot mayor** lays the road before it builds. It also moves woodcutters to an empty quarry when it has the wood for the next level but not the stone: without that, one of 20 towns missed its keep in 5 years.
+
+## 2026-12-21 · Nobody goes through trees, props or buildings
+Owner: "make it so houses and trees and other stuff have collisions, neither villagers nor the general can just run through them."
+- **The player's general** is stopped before the sim gets his input (`steerGeneral`): trees, boulders, yard props, rock piles and bandit camps as drawn, and 0.4 m off buildings so the camera can't see in through a wall. Gates, ladders and wall steps still work. Stumps can be stepped over.
+- **Villagers** walk round things as drawn (`villagerLife.ts`, `motion.ts`). The sim's villagers still cut through, so the economy's timings are unchanged. No state change, no save bump. Piles a quarry or a mine is digging stop only the general: the workers stand among them.
+- **Lamp posts** are a post, not a solid 2 m square, for everyone drawn. **Yard props** no longer go where they'd plug a gap people walk through.

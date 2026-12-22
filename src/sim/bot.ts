@@ -9,7 +9,8 @@
 //   a long haul from the keep), or when all run short of trees; a mine on ore, a smelter and a
 //   smithy once there are ten villagers. 7e: from autumn on, no house or storehouse while the
 //   wood in hand won't last the winter as firewood; another woodcutter instead.
-//   Each finished building gets a road to the keep's door.
+//   A building that needs a road (all but outposts) gets one to the keep's door just before it's
+//   placed; an outpost gets its road once it's finished.
 // M6: when something it wants has no room on claimed land, or the town needs ore or stone it
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
@@ -20,6 +21,7 @@ import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { digTiles } from './nodes.ts';
 import { roadMask, roadPlan } from './roads.ts';
+import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import type { Building, Command, SimState } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
@@ -90,7 +92,14 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       const cy = y + size / 2;
       const d = Math.sqrt((cx - kx) ** 2 + (cy - ky) ** 2);
       if (d > BOT_REACH && !ANY_DISTANCE.has(kind)) continue;
-      if (!hasLane(s, x, y, size) || buildProblem(s, kind, x, y)) continue;
+      if (!hasLane(s, x, y, size)) continue;
+      const problem = buildProblem(s, kind, x, y);
+      if (problem && problem !== 'noRoad') continue;
+      if (problem) {
+        // It lays the road itself, if the road can end there.
+        const [ex, ey] = roadEnd(keep, x, y, size);
+        if (landBlocked(s)[tileIndex(ex, ey)]) continue;
+      }
       const v = score(x, y, cx, cy, d);
       if (v > bestScore) {
         bestScore = v;
@@ -103,20 +112,28 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
 
 function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof place>[2]): Command[] {
   const at = place(s, kind, score);
-  return at ? [{ t: 'build', kind, x: at[0], y: at[1] }] : [];
+  if (!at) return [];
+  const [x, y] = at;
+  const road = buildProblem(s, kind, x, y) === 'noRoad' ? roadTo(s, x, y, BUILDINGS[kind].size) : [];
+  return [...road, { t: 'build', kind, x, y }];
 }
 
 const near = (_x: number, _y: number, _cx: number, _cy: number, d: number): number => -d;
 
-/** A road from the keep's south door to a building's nearest side, as two straight drags. */
-function roadTo(s: SimState, b: Building): Command[] {
+/** Where the road from the keep's south door meets a footprint: the nearest tile along one of its sides (never a corner). */
+function roadEnd(keep: Building, x: number, y: number, size: number): [number, number] {
+  const tx = Math.max(x - 1, Math.min(x + size, keep.x + 1));
+  const beside = tx < x || tx >= x + size;
+  return [tx, beside ? Math.max(y, Math.min(y + size - 1, keep.y + 3)) : Math.max(y - 1, Math.min(y + size, keep.y + 3))];
+}
+
+/** A road from the keep's south door to a footprint's nearest side, as two straight drags. */
+function roadTo(s: SimState, x: number, y: number, size: number): Command[] {
   const keep = keepOf(s);
-  if (!keep || b === keep) return [];
-  const size = BUILDINGS[b.kind].size;
+  if (!keep) return [];
   const doorX = keep.x + 1;
   const doorY = keep.y + 3;
-  const tx = Math.max(b.x - 1, Math.min(b.x + size, doorX));
-  const ty = Math.max(b.y - 1, Math.min(b.y + size, doorY));
+  const [tx, ty] = roadEnd(keep, x, y, size);
   const a = roadPlan(s, doorX, doorY, tx, doorY).length + roadPlan(s, tx, doorY, tx, ty).length;
   if (!a) return [];
   return [
@@ -139,7 +156,7 @@ function nextRoad(s: SimState): Command[] {
       }
     }
     if (!touched) {
-      const cmds = roadTo(s, b);
+      const cmds = roadTo(s, b.x, b.y, size);
       if (cmds.length) return cmds;
     }
   }
@@ -198,9 +215,30 @@ function claimNext(s: SimState, want: RegionKind | null): Command[] {
   return buildAt(s, 'outpost', (x, y, _cx, _cy, d) => (regionAt(s, x, y) === pick ? -d - Math.abs(x - reg.hx) * 0.01 : -Infinity));
 }
 
+/**
+ * Jobs go to every woodcutter before any quarry, so a small town with three or four of them digs no
+ * stone at all. With the wood for the next level in hand (and the winter's), stone still short and
+ * the quarry empty, the newest manned woodcutter's hands go to the stone, until either changes.
+ */
+function shiftHands(s: SimState, spareWood: number, stoneWanted: number): Command[] {
+  const cutters = s.buildings.filter((b) => b.kind === 'woodcutter' && b.work <= 0);
+  const off = cutters.filter((b) => b.staff === 0);
+  if (off.length && (s.wood < spareWood - 40 || s.stone >= stoneWanted)) return off.map((b) => ({ t: 'staff', id: b.id, n: BUILDINGS.woodcutter.workers }));
+  const idle = s.buildings.some((b) => b.kind === 'quarry' && b.work <= 0 && !b.workers.length && digTiles(s, 'stone', b.x, b.y, BUILDINGS.quarry.size).length > 0);
+  const manned = cutters.filter((b) => b.workers.length > 0);
+  if (!idle || off.length || manned.length < 2 || s.wood < spareWood || s.stone >= stoneWanted) return [];
+  return [{ t: 'staff', id: manned[manned.length - 1]!.id, n: 0 }];
+}
+
 /** What the bot mayor does now. */
 export function botCommands(s: SimState): Command[] {
   if (s.outcome !== 'playing') return [];
+  const next = SEAT.raise[Math.min(3, seatLevel(s) + 1)]!;
+  const hands = shiftHands(s, next.wood + firewoodNeed(s, villagerCount(s)) + 40, seatLevel(s) < 3 ? next.stone : 0);
+  return [...hands, ...buildNext(s)];
+}
+
+function buildNext(s: SimState): Command[] {
   const villagers = villagerCount(s);
   // 7i: the villagers' own lamp posts don't hold the mayor back.
   const sites = s.buildings.filter((b) => b.work > 0 && b.kind !== 'lamp').length;

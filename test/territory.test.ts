@@ -42,7 +42,9 @@ function spotIn(s: SimState, r: number, kind: BuildableKind): [number, number] |
     for (let y = reg.hy - d; y <= reg.hy + d; y++) {
       for (let x = reg.hx - d; x <= reg.hx + d; x++) {
         if (Math.max(Math.abs(x - reg.hx), Math.abs(y - reg.hy)) !== d) continue;
-        if (buildProblem(s, kind, x, y) === null) return [x, y];
+        // A spot that only wants a road will do: the road is laid by whoever builds there.
+        const p = buildProblem(s, kind, x, y);
+        if (p === null || p === 'noRoad') return [x, y];
       }
     }
   }
