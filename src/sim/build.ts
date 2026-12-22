@@ -155,7 +155,7 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
  * 7c: a road drag. Each wall it crosses becomes a gate first (paying the gate's cost; with too
  * little wood that tile stays wall and says so), then the road is laid on the free tiles.
  */
-export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number, y1: number): number {
+export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): number {
   let gates = 0;
   for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1, (x, y) => gateGround(s, x, y) && lockedBy(s, 'gate') === null)) {
     if (s.wood < BUILDINGS.gate.wood) {
@@ -164,7 +164,7 @@ export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number,
     }
     if (build(s, 'gate', x, y)) gates++;
   }
-  return buildRoad(s, x0, y0, x1, y1) + gates;
+  return buildRoad(s, x0, y0, x1, y1, cobble) + gates;
 }
 
 

@@ -2,7 +2,7 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
-import { BUILDINGS, LIGHT, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ROAD, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
@@ -18,7 +18,7 @@ import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Road', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -40,6 +40,7 @@ const TIPS: Record<Tool, string> = {
   torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',
   brazier: 'Click a wall or a tower to put a brazier on it (or take it off): a big fire that lights about as far as a tower shoots, so it can see raiders at night. Burns as much firewood as 5 lamps',
   road: 'Drag a line; free; villagers walk faster on it',
+  cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
 const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', food: 'Food', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
@@ -220,6 +221,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   /** 7f: a tool's cost now (outposts cost more each time), or the level it waits for. */
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
+    if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
     if (t === 'demolish') return { text: '\u00a0', locked: false };
     if (t === 'torch') return { text: `${LIGHT.wallTorch} wood`, locked: false };
     if (t === 'brazier') return { text: `${LIGHT.brazier.wood} wood, ${LIGHT.brazier.stone} stone`, locked: false };

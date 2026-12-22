@@ -10,8 +10,10 @@ import { QUALITY, type Quality } from './quality.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
+import { createPathView } from './city/pathView.ts';
+import { turf } from './city/turf.ts';
 import { createForest } from './city/forest.ts';
-import { createTerrain, resetGroundTable, splitAD, terrainHeight } from './city/terrain.ts';
+import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { veilScene } from './veil.ts';
@@ -207,9 +209,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   // The valley floor (the build area). The ground texture carries the season's grass, meadow
   // patches and the worn paths (src/render/city/ground.ts).
+  // Worn paths: where the villagers walk (src/render/paths.ts), drawn by the floor's shader.
+  const paths = createPathView();
+  /** The painted bare tiles and the trodden ones: yard things keep off both. */
+  const offLimits = new Uint8Array(GRID * GRID);
+  let offKey = '';
+  let offRev = 0;
   let floor!: ReturnType<typeof createGround>;
-  let floorObjs = added(scene, () => (floor = createGround(scene)));
-  const groundMat = new THREE.MeshLambertMaterial({ map: floor.texture });
+  let floorObjs = added(scene, () => (floor = createGround(scene, paths)));
+  const groundMat = turf(new THREE.MeshLambertMaterial({ map: floor.texture }), paths.uniforms);
   // Round 2: the floor follows the land (1 m quads), so the build area has its knolls and dips.
   const ground = new THREE.Mesh(valleyFloorGeometry(), groundMat);
   ground.receiveShadow = true;
@@ -217,6 +225,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // The land beyond: rolling hills to a ridged skyline (src/render/city/terrain.ts) and the
   // woods on them (src/render/city/forest.ts).
   let terrain = createTerrain();
+  /** The land outside has its season's colours, but not yet the floor's along the edge. */
+  let edgeOpen = false;
   scene.add(terrain.mesh);
   let forest!: ReturnType<typeof createForest>;
   let forestObjs = added(scene, () => (forest = createForest(scene)));
@@ -311,13 +321,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyUniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
       skyUniforms.glow.value.copy(day > 0.02 ? tmp.copy(sun.color).multiplyScalar(0.6 * day) : tmp.setRGB(0.05, 0.06, 0.1));
       (scene.background as THREE.Color).copy(hor);
-      water.update(now, hor, day, skyUniforms.sunDir.value);
+      water.update(now, hor, day, skyUniforms.sunDir.value, season === 'winter' ? 1 : 0);
       (scene.fog as THREE.FogExp2).color.copy(hor);
       if (season !== lastSeason) {
         lastSeason = season;
         season_ = season;
         forest.setSeason(season);
         terrain.setSeason(season);
+        edgeOpen = true;
       }
     },
     setGridFocus(p) {
@@ -335,8 +346,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         camera.updateProjectionMatrix();
       }
       skyDome.scale.setScalar(far * 0.85);
-      // Haze thins as the camera pulls back, so the whole valley still reads (0.0021 at the default 70 m).
-      (scene.fog as THREE.FogExp2).density = 0.6 / (Math.max(dist, 5) + 220);
+      // Haze thins as the camera pulls back, so the whole valley still reads (0.00125 at the default 70 m and at eye level).
+      // Nature look: clearer than before (0.6), so the range shows its woods and rock and isn't a flat pale wall.
+      (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220));
       const half = Math.min(260, Math.max(80, dist * 0.8));
       if (half !== shadowHalf) {
         shadowHalf = half;
@@ -351,8 +363,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       focus.set(fx, terrainHeight(fx, fz), fz);
       sun.target.position.copy(focus);
       sun.target.updateMatrixWorld();
-      forest.setView(camera.position.x, camera.position.z, dist);
-      floor.setView(x, z);
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      const above = Math.max(0, camera.position.y - terrainHeight(cx, cz));
+      forest.setView(cx, cz, above, fx, fz, half * 1.45);
+      floor.setView(x, z, cx, cz, above);
     },
     obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
@@ -363,8 +378,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     setTown(state) {
       floor.update(state, season_);
-      forest.update(state, floor.bare, floor.bareRev);
-      props.update(state, floor.bare, floor.bareRev);
+      if (edgeOpen) {
+        edgeOpen = false;
+        terrain.matchEdge(floor.colourAt);
+      }
+      const worn = paths.update(state, season_);
+      if (worn) floor.rewear(worn);
+      forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);
+      const off = `${landRev}|${floor.bareRev}|${paths.troddenRev}`;
+      if (off !== offKey) {
+        offKey = off;
+        offRev++;
+        for (let t = 0; t < offLimits.length; t++) offLimits[t] = floor.bare[t] || paths.trodden[t] ? 1 : 0;
+      }
+      props.update(state, offLimits, offRev);
     },
     setLand() {
       resetGroundTable();
@@ -380,7 +407,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (water.mesh) freeAll(scene, [water.mesh]);
       water = createWater(scene);
       freeAll(scene, floorObjs);
-      floorObjs = added(scene, () => (floor = createGround(scene)));
+      floorObjs = added(scene, () => (floor = createGround(scene, paths)));
       groundMat.map?.dispose();
       groundMat.map = floor.texture;
       groundMat.needsUpdate = true;
@@ -467,6 +494,7 @@ function valleyFloorGeometry(): THREE.BufferGeometry {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
+  seamNormals(geo);
   geo.computeBoundingSphere();
   return geo;
 }

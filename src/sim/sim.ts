@@ -42,7 +42,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'build': build(s, c.kind, c.x, c.y, c.turn); break;
 
       case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
-      case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1); break;
+      case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1, c.cobble === true); break;
       case 'upgrade': upgrade(s, c.x, c.y); break;
       case 'raise': raise(s); break;
       case 'gate': setGateHold(s, c.id, c.hold); break;

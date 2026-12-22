@@ -31,6 +31,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     gridRev: 0,
     pathRev: 0,
     roads: [],
+    cobbles: [],
     roadRev: 0,
     lightRev: 0,
     lightsOut: false,

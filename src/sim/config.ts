@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 15;
+export const SIM_VERSION = 16;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -169,7 +169,15 @@ export type BuildableKind = (typeof BUILDABLE)[number];
  */
 /** Roads: villagers walk faster on them, and a road step costs their pathing far less than open
  *  ground (3 vs STEP_COST 10), so they go out of their way to use one and leave it near the end. */
-export const ROAD = { villagerSpeed: 1.4, stepCost: 3 };
+export const ROAD = {
+  /** Gravel: how much faster villagers walk on it, and a step's path cost. Free. */
+  villagerSpeed: 1.4,
+  stepCost: 3,
+  /** Cobblestone (owner, 2026-12-21): stone a tile, and its own speed and path cost. */
+  cobbleStone: 1,
+  cobbleSpeed: 1.6,
+  cobbleStepCost: 2.5,
+};
 
 /** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
@@ -199,11 +207,16 @@ export const LAND = {
   core: 0.6,
   foot: 0.15,
   peak: 58,
-  /** 6d fix (owner: "slope up then slope down", no "giant grassy back"; then "dramatic, like the idaho sawtooths"): after the flags, a mountain's height is redrawn from the distance inside it: foothills climbing `mtnSlope` m per tile, then from about `treeline` tiles in a steep climb of up to `mtnClimb` m per tile into serrated peaks, soft-capped toward `mtnTop` m; the grid's edge counts as a foot `ridgeEdge` tiles out. `peak` still sets the mask's lift, which decides cores, steep ground and regions. */
+  /** 6d fix (owner: "slope up then slope down", no "giant grassy back"; then "dramatic, like the idaho sawtooths"): after the flags, a mountain's height is redrawn from the distance inside it: foothills climbing `mtnSlope` m per tile, then from about `treeline` tiles in a further climb of about `mtnClimb` m per tile, soft-capped toward `mtnTop` m; nature look (owner: "way too steep"): no face much over `mtnSteep` m per tile (it had 6 and more); the grid's edge counts as a foot `ridgeEdge` tiles out. `peak` still sets the mask's lift, which decides cores, steep ground and regions. */
   mtnSlope: 1.0,
   treeline: 9,
-  mtnClimb: 3.2,
-  mtnTop: 150,
+  mtnClimb: 1.1,
+  mtnTop: 110,
+  mtnSteep: 1.8,
+  /** Nature look, stage 4 (owner: "just make them look better"): gullies carved into the mountains (`ridges.ts`): how steep rock no stream has worn stands (rise over run), the catchment (m²) from which a stream wears it, and how far round (tiles) the carved shape keeps the old height. Drawing only. */
+  mtnRib: 0.95,
+  mtnRill: 90,
+  mtnReach: 7,
   ridgeEdge: 6,
   steep: 0.6,
   /** 7e (owner: "small hills ... shifting levels"): rolling ground up to `hillAmp` m, terraced into ledges `hillStep` m apart whose banks take `hillBank` of each step; none within `hillFrom` tiles of the keep (the vale stays gentle), full strength from `hillFull`. */

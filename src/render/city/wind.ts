@@ -18,8 +18,12 @@ export function tickWind(seconds: number): void {
   uWind.value = seconds;
 }
 
-/** Make a material sway: `amp` metres of sideways drift per metre of height. */
-export function sway<M extends THREE.Material>(mat: M, amp: number): M {
+/**
+ * Make a material sway: `amp` metres of sideways drift per metre of height. `lift` (leaves only):
+ * how much more of the sky's light it takes in shade, for the light
+ * that comes through leaves; more again on the undersides, which else go black in the pixel look.
+ */
+export function sway<M extends THREE.Material>(mat: M, amp: number, lift = 1): M {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = uWind;
     shader.uniforms.uWindAmp = uWindAmp;
@@ -38,7 +42,8 @@ export function sway<M extends THREE.Material>(mat: M, amp: number): M {
         transformed.x += sin(ph) * k;
         transformed.z += cos(ph * 0.83) * k * 0.6;`,
       );
+    if (lift !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `irradiance *= ${lift.toFixed(3)} * (1.0 + 1.1 * max(0.0, -dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));\n#include <lights_fragment_end>`);
   };
-  mat.customProgramCacheKey = () => `sway${amp}`;
+  mat.customProgramCacheKey = () => `sway${amp}/${lift}`;
   return mat;
 }

@@ -13,18 +13,20 @@ import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/c
 import { hash2 } from '../../sim/rng.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
-import { currentValley } from '../../sim/land.ts';
+import { currentValley, landSurface } from '../../sim/land.ts';
+import { BANK_COUNTS, bankPieces, offWater, shoreDistance, type BankKind } from './banks.ts';
 import { tileOfMetres } from '../../sim/grid.ts';
 import { CORE, CREEK, WATER } from '../../sim/landgen.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import {
-  birchCrown, birchTrunk, branches, bush, fallenLog, farBirch, fern, mossyRock, mushrooms, farOak, farPine, oakCrown, oakTrunk, pineCrown, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceSnow, spruceTrunk,
-  sapling, stump,
+  birchCrown, birchFine, birchTrunk, birchTwigs, branches, bush, fallenLog, farBareBirch, farBareOak, farBirch, fern, mossyRock, mushrooms, pebbles, reeds, riverStone, sedge, farOak, farPine, oakCrown, oakFine, oakTrunk, oakTwigs,
+  pineCrown, pineFine, pineSnow, pineTrunk, rock, snag, spruceCrown, spruceFine, spruceSnow, spruceTrunk, sapling, stump,
 } from './nature.ts';
+import { grain, type Grain } from './grain.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
-import { edgeDistance, forestDensity, rockiness, terrainHeight, valueNoise } from './terrain.ts';
+import { edgeDistance, forestDensity, mountainBare, mountainShape, riverPast, rockiness, smooth, terrainHeight, valueNoise } from './terrain.ts';
 
 /** 7e: drawn tree sizes: every tree this much bigger than the sim's size; giants this much (one in about 15 overall). */
 export const TREE_GROW = 1.25;
@@ -32,12 +34,19 @@ export const GIANT = 2;
 const GIANT_BASE = 0.035;
 const GIANT_DEEP = 0.22;
 
+/** Nature look: leaf sprays (trees within `quality.treeFine` of the camera) are drawn on at most this many of a kind. */
+const FINE_CAP = 1500;
+/** Light bouncing about inside leaves: shaded foliage takes this much more of the sky's light than a wall would. */
+const LEAF_LIFT = 1.8;
+
 const SPAN = GRID * TILE;
 /** Near woods reach this far (m) past the valley edge; far woods from there to FAR_REACH. */
 const NEAR_REACH = 55;
 const FAR_REACH = 220;
 const NEAR_TREES = 700;
-const FAR_TREES = 1300;
+const FAR_TREES = 2400;
+/** Nature look: conifers on the lower flanks of the valley's mountains, where nobody walks or builds (render only). */
+const MOUNTAIN_TREES = 1400;
 const BUSHES = 700;
 /** Inside the valley (round 2): at most this many trees, bushes and boulders. */
 /** The sim's tree nodes are these placements (src/sim/nodes.ts, same hashes): draw every one. */
@@ -66,9 +75,9 @@ const VALLEY_MOSSY = 180;
 // red, gold and brown and birches gold in autumn (a few still green, a few already bare), bare
 // broadleaves and snow on the conifers in winter. Dead snags never change.
 type Palette = readonly (readonly [number, number])[]; // [colour, weight]
-const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom', Record<Season, Palette>> = {
-  pine: { spring: [[0x44683f, 1]], summer: [[0x38573a, 1]], autumn: [[0x3b503b, 1]], winter: [[0x3c5243, 1]] },
-  spruce: { spring: [[0x33513f, 1]], summer: [[0x2c463b, 1]], autumn: [[0x2e4539, 1]], winter: [[0x33493f, 1]] },
+const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fern' | 'shroom' | 'reed' | 'sedge' | 'wetStone', Record<Season, Palette>> = {
+  pine: { spring: [[0x4d7647, 1]], summer: [[0x3f6242, 1]], autumn: [[0x435a43, 1]], winter: [[0x445d4c, 1]] },
+  spruce: { spring: [[0x3a5c47, 1]], summer: [[0x324f43, 1]], autumn: [[0x344e40, 1]], winter: [[0x3a5247, 1]] },
   oak: {
     spring: [[0x7e9f45, 3], [0x93b354, 2], [0x6f8f3e, 2]],
     summer: [[0x5e7a3a, 3], [0x557236, 2], [0x6a8440, 1]],
@@ -87,13 +96,32 @@ const PAL: Record<'pine' | 'spruce' | 'oak' | 'birch' | 'bush' | 'farPine' | 'fe
     autumn: [[0x9a3a26, 2], [0xa8622c, 2], [0x8c6838, 2], [0x6f6a34, 1]],
     winter: [[0x6a5c4c, 3], [0x5c5044, 2], [0xa9aeae, 1]],
   },
-  farPine: { spring: [[0x44683f, 1]], summer: [[0x38573a, 1]], autumn: [[0x3b503b, 1]], winter: [[0x7d8f88, 1]] },
+  farPine: { spring: [[0x4d7647, 1]], summer: [[0x3f6242, 1]], autumn: [[0x435a43, 1]], winter: [[0x7d8f88, 1]] },
   // Bracken: bright in spring, rust in autumn, dead brown and flattened-looking in winter.
   fern: {
     spring: [[0x7fa246, 3], [0x8eb050, 2]],
     summer: [[0x5f8037, 3], [0x6b8a3c, 2]],
     autumn: [[0xa2582a, 3], [0xb87434, 2], [0x8d6a36, 1]],
     winter: [[0x6e5440, 3], [0x5e4a3a, 2]],
+  },
+  // Stage 5: reeds and sedge by the water, straw that stands through the winter; river stones, grey and brown, snow-dusted in winter.
+  reed: {
+    spring: [[0x86a34c, 3], [0x9aac5a, 1]],
+    summer: [[0x64853a, 3], [0x748f42, 2]],
+    autumn: [[0xb5924a, 3], [0x9a8444, 2]],
+    winter: [[0xa38d62, 3], [0x927c56, 2]],
+  },
+  sedge: {
+    spring: [[0x7c9f44, 3], [0x8cab4e, 2]],
+    summer: [[0x5c7c36, 3], [0x6d883c, 2]],
+    autumn: [[0x8f8440, 3], [0xa8904a, 2]],
+    winter: [[0x9a875f, 3], [0x857450, 1]],
+  },
+  wetStone: {
+    spring: [[0x8f8c84, 3], [0x7d7a74, 2], [0x968a76, 2]],
+    summer: [[0x928e85, 3], [0x807c75, 2], [0x998c77, 2]],
+    autumn: [[0x8a867e, 3], [0x7a766f, 2], [0x8e816e, 2]],
+    winter: [[0xb4b8ba, 3], [0x9c9d9c, 2], [0xc8ced2, 2]],
   },
   // Mushrooms: browns and tans with the odd red cap; most in autumn, none in winter (hidden).
   shroom: {
@@ -127,7 +155,8 @@ export interface Forest {
   /** Round 4: ferns, forest floor and far woods by the quality setting. */
   setQuality(q: QualityDef): void;
   /** Clears bushes and boulders under buildings, roads and worn paths; valley trees follow the sim's nodes (M5). */
-  update(state: SimState, bare: Uint8Array, bareRev: number): void;
+  /** `trod`: tiles worn into a path (pathView.ts); `trodRev` goes up when they change. */
+  update(state: SimState, bare: Uint8Array, bareRev: number, trod?: Uint8Array, trodRev?: number): void;
   /** Placed: near and far trees outside; bushes; and in the valley, what can be standing. */
   counts: { near: number; far: number; bushes: number; valley: number };
   /**
@@ -136,8 +165,11 @@ export interface Forest {
    */
   obstacles: Float32Array;
   obstacleRev: number;
-  /** 6d: the camera's ground position and zoom; trees near it are full models, the rest far ones. */
-  setView(x: number, z: number, dist: number): void;
+  /**
+   * 6d: the camera's ground position and its height over it; trees near it are full models, the rest far ones.
+   * `sx, sz, sr`: the middle and reach of the ground whose shadows show; only trees in it are drawn into the shadow map.
+   */
+  setView(x: number, z: number, up: number, sx: number, sz: number, sr: number): void;
 }
 
 /** 6d: a tree drawn full near the camera and as a far model past it (the far matrix is slimmer and taller for a spruce). */
@@ -180,6 +212,8 @@ interface ValleyItem {
   tiles: number[];
   /** M5: a valley tree's placement index; the sim's node of that index says tree, stump or gone. */
   tree?: number;
+  /** Stage 5: by the water; drawn while its rank is under the quality's share, and never on a tree, stone or ore. */
+  bank?: number;
   /** Round 5: circles units walk round, [x, z, r, ...] (none for ferns, twigs, mushrooms). */
   block: number[];
   /** 6d: a tree's near and far poses (drawn by the camera split, not with the fixed items). */
@@ -210,30 +244,56 @@ export function createForest(scene: THREE.Scene): Forest {
   let kit: Kit = 'smooth';
   const leafMat = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
   // Round 3: crowns, bushes and ferns sway a little in the wind (vertex shader, no CPU).
-  const pineMat = sway(leafMat(), 0.008);
-  const spruceMat = sway(leafMat(), 0.006);
-  const oakMat = sway(leafMat(), 0.012);
-  const birchMat = sway(leafMat(), 0.016);
-  const bushMat = sway(leafMat(), 0.03);
-  const fernMat = sway(leafMat(), 0.09);
+  const leaves = (amp: number, kind: Grain): THREE.MeshLambertMaterial => grain(sway(leafMat(), amp, LEAF_LIFT), kind);
+  const pineMat = leaves(0.008, 'needle');
+  const spruceMat = leaves(0.006, 'needle');
+  const oakMat = leaves(0.012, 'leaf');
+  const birchMat = leaves(0.016, 'leaf');
+  const bushMat = leaves(0.03, 'leaf');
+  const fernMat = leaves(0.09, 'leaf');
+  fernMat.side = THREE.DoubleSide;
+  // Reeds and sedge are lit like the ground they stand on, as the grass is (thin blades have no dark side).
+  const reedMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+  sway(reedMat, 0.07);
+  const swayed = reedMat.onBeforeCompile;
+  reedMat.onBeforeCompile = (shader, gl) => {
+    swayed.call(reedMat, shader, gl);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+  };
+  reedMat.customProgramCacheKey = () => 'reeds';
+  // The leaf sprays move with their crown (same sway) and show from both sides.
+  const fineMat = (amp: number, kind: Grain): THREE.MeshLambertMaterial => {
+    const mat = leaves(amp, kind);
+    mat.side = THREE.DoubleSide;
+    return mat;
+  };
   const shroomMat = leafMat();
-  const farPineMat = leafMat();
+  const farPineMat = sway(leafMat(), 0, LEAF_LIFT);
   const snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f5f8, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const barkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'bark');
+  const birchBarkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'birch');
+  // No depth: at a few centimetres each, the pixel looks' outlines would draw them all black (they're drawn after the ground).
+  const pebbleMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, depthWrite: false });
+  // Lit mostly from above, or all you see from the bank is their dark sides.
+  pebbleMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal * 0.45 + (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+  };
+  pebbleMat.customProgramCacheKey = () => 'pebbles';
   const saplingMat = sway(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.03);
-  const near = NEAR_TREES + VALLEY_TREES + PLANTED;
+  const near = NEAR_TREES + VALLEY_TREES + MOUNTAIN_TREES + PLANTED;
   // [parts, material, cap, casts shadow, voxel size]
   const kinds: [() => Part[], THREE.Material, number, boolean, number][] = [
     [pineCrown, pineMat, near, true, 0.3], // 0
-    [pineTrunk, trunkMat, near, true, 0.3], // 1
+    [pineTrunk, barkMat, near, true, 0.3], // 1
     [spruceCrown, spruceMat, near, true, 0.3], // 2
-    [spruceTrunk, trunkMat, near, true, 0.3], // 3
+    [spruceTrunk, barkMat, near, true, 0.3], // 3
     [() => oakCrown(lite), oakMat, near, true, 0.3], // 4
-    [oakTrunk, trunkMat, near, true, 0.3], // 5
+    [oakTrunk, barkMat, near, true, 0.3], // 5
     [() => birchCrown(lite), birchMat, near, true, 0.3], // 6
-    [birchTrunk, trunkMat, near, true, 0.25], // 7
-    [snag, trunkMat, near, true, 0.3], // 8
-    [stump, trunkMat, near, true, 0.3], // 9
+    [birchTrunk, birchBarkMat, near, true, 0.25], // 7
+    [snag, barkMat, near, true, 0.3], // 8
+    [stump, barkMat, near, true, 0.3], // 9
     [farPine, farPineMat, FAR_TREES + near, false, 0.5], // 10: 6d also every tree past the camera's near band
     [farOak, oakMat, FAR_TREES + near, false, 0.5], // 11
     [farBirch, birchMat, FAR_TREES + near, false, 0.5], // 12
@@ -247,13 +307,31 @@ export function createForest(scene: THREE.Scene): Forest {
     [mushrooms, shroomMat, SHROOMS + VALLEY_SHROOMS, false, 0.08], // 20
     [() => mossyRock(23), trunkMat, MOSSY + VALLEY_MOSSY, true, 0.18], // 21
     [sapling, saplingMat, PLANTED, true, 0.12], // 22: 6e planted saplings
+    [pineFine, fineMat(0.008, 'needle'), FINE_CAP, false, 0.3], // 23: needle sprays, close to the camera
+    [spruceFine, fineMat(0.006, 'needle'), FINE_CAP, false, 0.3], // 24
+    [oakFine, fineMat(0.012, 'leaf'), FINE_CAP, false, 0.3], // 25: leaf sprays
+    [birchFine, fineMat(0.016, 'leaf'), FINE_CAP, false, 0.3], // 26
+    [oakTwigs, trunkMat, near, true, 0.3], // 27: bare branches, on trees without leaves
+    [birchTwigs, trunkMat, near, true, 0.3], // 28
+    [farBareOak, trunkMat, FAR_TREES + near, false, 0.5], // 29: far trees without leaves
+    [farBareBirch, trunkMat, FAR_TREES + near, false, 0.5], // 30
+    [reeds, reedMat, BANK_COUNTS.reeds, false, 0.12], // 31: stage 5, along the water
+    [sedge, reedMat, BANK_COUNTS.sedge, false, 0.12], // 32
+    [riverStone, trunkMat, BANK_COUNTS.stone, true, 0.18], // 33
+    [pebbles, pebbleMat, BANK_COUNTS.pebbles, false, 0.08], // 34
   ];
   /** Which palette colours each mesh's instances (crowns, far trees, bushes). */
-  const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern', 20: 'shroom' };
+  const TINT: Partial<Record<number, keyof typeof PAL>> = { 0: 'pine', 2: 'spruce', 4: 'oak', 6: 'birch', 10: 'farPine', 11: 'oak', 12: 'birch', 13: 'bush', 17: 'fern', 20: 'shroom', 23: 'pine', 24: 'spruce', 25: 'oak', 26: 'birch', 31: 'reed', 32: 'sedge', 33: 'wetStone', 34: 'wetStone' };
   const SNOW: [number, number][] = [[15, 0], [16, 2]];
   const PARTS: Record<Species, number[]> = { pine: [0, 1], spruce: [2, 3], oak: [4, 5], birch: [6, 7], snag: [8] };
   const STUMP = 9;
   const FAR: Record<Species, number> = { pine: 10, spruce: 10, oak: 11, birch: 12, snag: 10 };
+  /** Close-up leaf sprays per kind; bare branches near and far for the broadleaves. */
+  const FINE: Partial<Record<Species, number>> = { pine: 23, spruce: 24, oak: 25, birch: 26 };
+  const TWIGGY: Partial<Record<Species, number>> = { oak: 27, birch: 28 };
+  const FAR_BARE: Partial<Record<Species, number>> = { oak: 29, birch: 30 };
+  /** Far meshes that also hold the fixed far woods, and in which seasons those show. */
+  const FAR_FIXED: [number, boolean][] = [[10, true], [11, false], [12, false], [29, true], [30, true]];
   const BUSH = 13;
   const BOULDER = 14;
   const FERN = 17;
@@ -262,15 +340,29 @@ export function createForest(scene: THREE.Scene): Forest {
   const SHROOM = 20;
   const MOSSY_ROCK = 21;
   const SAPLING = 22;
+  const BANK: Record<BankKind, number> = { reeds: 31, sedge: 32, stone: 33, pebbles: 34 };
   const FLOOR = [LOG, TWIGS, SHROOM, MOSSY_ROCK];
   const meshes = kinds.map(([parts, mat, cap, shadow]) => {
     const mesh = new THREE.InstancedMesh(buildGeometry(parts(), 'smooth'), mat, cap);
     mesh.castShadow = shadow;
+    if (mat === pebbleMat) mesh.renderOrder = 1;
     mesh.receiveShadow = true;
     mesh.count = 0;
     mesh.frustumCulled = false;
     scene.add(mesh);
     return mesh;
+  });
+  /** How many of each mesh's instances stand where their shadow can show: the shadow map draws only those. */
+  const casting = meshes.map(() => 0);
+  meshes.forEach((mesh, k) => {
+    let all = 0;
+    mesh.onBeforeShadow = () => {
+      all = mesh.count;
+      mesh.count = Math.min(all, casting[k]!);
+    };
+    mesh.onAfterShadow = () => {
+      mesh.count = all;
+    };
   });
   for (const k of Object.keys(TINT)) {
     const mesh = meshes[Number(k)]!;
@@ -322,7 +414,7 @@ export function createForest(scene: THREE.Scene): Forest {
   for (let i = 0; nearCount < NEAR_TREES && i < NEAR_TREES * 12; i++) {
     const [x, z] = ringPoint(i, 401, NEAR_REACH);
     const d = edgeDistance(x, z);
-    if (d < 3 || d > NEAR_REACH) continue;
+    if (d < 3 || d > NEAR_REACH || riverPast(x, z) < 1.5) continue;
     const f = forestDensity(x, z);
     if (d < 16 && f < 0.5 && hash2(i, 403) < 0.06) {
       pose(i, x, z, 0.8 + hash2(i, 404) * 0.5, 405);
@@ -340,7 +432,7 @@ export function createForest(scene: THREE.Scene): Forest {
   for (let i = 0; farCount < FAR_TREES && i < FAR_TREES * 14; i++) {
     const [x, z] = ringPoint(i, 501, FAR_REACH);
     const d = edgeDistance(x, z);
-    if (d <= NEAR_REACH || d > FAR_REACH) continue;
+    if (d <= NEAR_REACH || d > FAR_REACH || riverPast(x, z) < 3) continue;
     const f = forestDensity(x, z);
     if (hash2(i, 503) > f * f) continue;
     const s = (0.8 + hash2(i, 504) * 0.6) * (0.85 + f * 0.5);
@@ -350,13 +442,14 @@ export function createForest(scene: THREE.Scene): Forest {
       pose(i, x, z, s * 0.82, 505, 1.45);
     } else pose(i, x, z, s, 505);
     put(FAR[sp]);
+    if (FAR_BARE[sp]) put(FAR_BARE[sp]!);
     farCount++;
   }
   // Bushes: thick along the woods' edges, a few out in the meadows.
   for (let i = 0, n = 0; n < BUSHES && i < BUSHES * 14; i++) {
     const [x, z] = ringPoint(i, 601, 120);
     const d = edgeDistance(x, z);
-    if (d < 2 || d > 120) continue;
+    if (d < 2 || d > 120 || riverPast(x, z) < 1) continue;
     const f = forestDensity(x, z);
     const edge = f > 0.08 && f < 0.6 ? 1 - Math.abs(f - 0.3) / 0.3 : 0;
     if (hash2(i, 603) > edge * 0.8 + 0.03) continue;
@@ -370,7 +463,7 @@ export function createForest(scene: THREE.Scene): Forest {
   for (let i = 0, n = 0; n < FERNS && i < FERNS * 16; i++) {
     const [x, z] = ringPoint(i, 651, 80);
     const d = edgeDistance(x, z);
-    if (d < 1 || d > 80) continue;
+    if (d < 1 || d > 80 || riverPast(x, z) < 1) continue;
     const f = forestDensity(x, z);
     const edge = f > 0.15 && f < 0.75 ? 1 - Math.abs(f - 0.42) / 0.33 : 0;
     // Drifts: a slow noise gathers them in patches.
@@ -413,7 +506,7 @@ export function createForest(scene: THREE.Scene): Forest {
     for (let i = 0, n = 0; n < cap && i < cap * 20; i++) {
       const [x, z] = ringPoint(i, salt, NEAR_REACH);
       const d = edgeDistance(x, z);
-      if (d < 2 || d > NEAR_REACH) continue;
+      if (d < 2 || d > NEAR_REACH || riverPast(x, z) < 1.5) continue;
       if (!floorPlace(k, forestDensity(x, z), i, x, z, salt + 5)) continue;
       put(k);
       n++;
@@ -439,7 +532,10 @@ export function createForest(scene: THREE.Scene): Forest {
   // M6: a camp's ground stays clear (the sim skips the same trees, src/sim/nodes.ts).
   const valley = currentValley();
   // 6d: nothing grows in the river or on a mountain core (the land's heights are real now).
+  const surf = landSurface();
   const onCamp = (x: number, z: number): boolean => {
+    // The drawn shore wanders a little off the sim's water tiles.
+    if (surf && shoreDistance(surf, x, z) < 0.7) return true;
     const tx = tileOfMetres(x);
     const tz = tileOfMetres(z);
     if (valley && valley.flags[tz * GRID + tx]! & (WATER | CORE | CREEK)) return true;
@@ -450,12 +546,34 @@ export function createForest(scene: THREE.Scene): Forest {
   for (let i = 0; valley && valleyTrees < VALLEY_TREES && i < TREE_TRIES; i++) {
     const kept = keptTree(valley, i);
     if (!kept) continue;
-    const { x, z } = kept;
+    const [x, z] = offWater(surf, kept.x, kept.z);
     const s = kept.size * grown(i, x, z, 709);
     const sp = speciesAt(i, x, z, 705);
     const lt = lodTree(i, x, z, s, 708, sp);
     items.push({ parts: PARTS[sp], matrix: lt.near, tiles: tilesUnder(x, z, 0.8 * s), block: [x, z, (sp === 'oak' ? 0.34 : 0.26) * s], tree: i, lod: lt });
     valleyTrees++;
+  }
+  // Nature look: the woods climb the mountains to the ragged treeline that the rock starts at. Well
+  // inside the cores only, so what the player can reach and cut is still exactly the sim's trees.
+  for (let i = 0, n = 0; valley && n < MOUNTAIN_TREES && i < 60000; i++) {
+    const [x, z] = inValley(i, 1901);
+    if (!(valley.flags[tileOfMetres(z) * GRID + tileOfMetres(x)]! & CORE)) continue;
+    const under = tilesUnder(x, z, 4.5);
+    if (!under.every((t) => valley.flags[t]! & CORE)) continue;
+    const h = terrainHeight(x, z);
+    const sl = Math.hypot(terrainHeight(x + 2, z) - terrainHeight(x - 2, z), terrainHeight(x, z + 2) - terrainHeight(x, z - 2)) / 4;
+    // Stage 4: they stand in tight clumps on the shoulders and low ribs, few on steep ground or in the
+    // gullies (loose stone), thinner and smaller towards the treeline.
+    const stand = valueNoise(x / 15, z / 15, 247) * 0.65 + valueNoise(x / 42, z / 42, 249) * 0.35;
+    const rib = mountainShape(x, z);
+    const thin = 1 - smooth(10, 34, h);
+    const holds = (1 - mountainBare(x, z, h + 4, sl)) * (1 - 0.85 * smooth(0.6, 0.95, sl)) * (1 - 0.8 * smooth(0.2, 0.55, -rib));
+    if (hash2(i, 1903) > holds * (0.02 + 0.98 * smooth(0.6 - 0.12 * thin, 0.68 - 0.12 * thin, stand))) continue;
+    const s = (0.5 + hash2(i, 1904) * 0.55) * (1.15 - 0.5 * smooth(12, 34, h)) * (0.8 + 0.3 * smooth(0.5, 0.75, stand));
+    const sp: Species = hash2(i, 1906) < 0.62 ? 'spruce' : hash2(i, 1906) < 0.97 ? 'pine' : 'snag';
+    const lt = lodTree(i, x, z, s, 1905, sp);
+    items.push({ parts: PARTS[sp], matrix: lt.near, tiles: under, block: [], lod: lt });
+    n++;
   }
   for (let i = 0, n = 0; n < VALLEY_BUSHES && i < VALLEY_BUSHES * 30; i++) {
     const [x, z] = inValley(i, 801);
@@ -500,16 +618,22 @@ export function createForest(scene: THREE.Scene): Forest {
     n++;
   }
 
+  for (const b of valley && surf ? bankPieces(valley, surf) : []) {
+    const k = BANK[b.kind];
+    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, b.yaw);
+    const y = b.kind === 'stone' ? seat(b.x, b.z, 0.3 * b.s) + 0.03 : terrainHeight(b.x, b.z) - (b.kind === 'pebbles' ? 0 : 0.02);
+    m.compose(p.set(b.x, y, b.z), q, sv.set(b.s, b.s * b.flat, b.s * (b.kind === 'stone' ? 0.75 + b.rank * 0.25 : 1)));
+    items.push({ parts: [k], matrix: m.clone(), tiles: tilesUnder(b.x, b.z, 0.45 * b.s), block: b.solid ? [b.x, b.z, 0.5 * b.s] : [], bank: b.rank });
+  }
+
   let season: Season = 'spring';
   const col = new THREE.Color();
-  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-  /** Season colours per instance, picked by where it stands; autumn's early-bare broadleaves shrink to nothing. */
+  /** Season colours per fixed instance, picked by where it stands. */
   const recolour = (): void => {
     for (const [ks, kind] of Object.entries(TINT)) {
       const k = Number(ks);
       const mesh = meshes[k]!;
       const arr = mesh.instanceMatrix.array;
-      const broadleaf = kind === 'oak' || kind === 'birch';
       // Far woods may be thinned by quality: colour all of them, so raising it shows the right colours.
       // 6d: the camera-split trees colour themselves (placeTrees); this does the fixed instances.
       const n = k >= 10 && k <= 12 ? Math.floor(base[k]! * quality.farTrees) : fixed[k]!;
@@ -520,20 +644,9 @@ export function createForest(scene: THREE.Scene): Forest {
         col.setHex(pick(PAL[kind!][season], h));
         // A little lightness variation within each colour.
         col.multiplyScalar(0.9 + hash2(Math.round(z * 8), Math.round(x * 8)) * 0.2);
-        if (season === 'autumn' && broadleaf && h > 1 - AUTUMN_BARE) col.setRGB(0, 0, 0);
         mesh.setColorAt(i, col);
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-    // Early-bare autumn crowns: black would read as a dark blob, so shrink them away instead.
-    for (const k of [4, 6, 11, 12]) {
-      const mesh = meshes[k]!;
-      if (season !== 'autumn') continue;
-      for (let i = 0, n = k >= 11 ? Math.floor(base[k]! * quality.farTrees) : fixed[k]!; i < n; i++) {
-        mesh.getColorAt(i, col);
-        if (col.r === 0 && col.g === 0 && col.b === 0) mesh.setMatrixAt(i, hidden);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
     }
   };
 
@@ -544,6 +657,9 @@ export function createForest(scene: THREE.Scene): Forest {
     for (const k of FLOOR) meshes[k]!.visible = quality.floor && (k !== SHROOM || season !== 'winter');
   };
   const cleared = new Uint8Array(GRID * GRID);
+  /** Worn paths (pathView.ts): what only the renderer strews about gives way there, and comes back. */
+  let trodden: Uint8Array | null = null;
+  let trodSeen = 0;
   let obstacles = new Float32Array(0);
   let obstacleRev = 0;
   let lastState: SimState | null = null;
@@ -561,40 +677,54 @@ export function createForest(scene: THREE.Scene): Forest {
   let standing: LodTree[] = [];
   /** Each mesh's count after the fixed instances (outside, and the valley's non-trees), before the split's trees. */
   const fixed = meshes.map(() => 0);
-  let view = { x: SPAN / 2, z: SPAN / 2, r: 0 };
+  let view = { x: SPAN / 2, z: SPAN / 2, up: 0, r: 0, sx: SPAN / 2, sz: SPAN / 2, sr: 1e4 };
   /**
    * 6d (owner's pick: full near, cheap far): every tree within `treeNear` of the camera is its
    * full model; the rest are far models. Outside far woods first (thinned by quality), then the split.
    */
   const placeTrees = (full = true): void => {
     meshes.forEach((mesh, k) => (mesh.count = fixed[k]!));
-    for (const k of [10, 11, 12]) meshes[k]!.count = Math.floor(base[k]! * quality.farTrees);
+    // The fixed far woods: with leaves, or in winter their bare models.
+    const winter = season === 'winter';
+    for (const [k, inWinter] of FAR_FIXED) meshes[k]!.count = k === 10 || inWinter === winter ? Math.floor(base[k]! * quality.farTrees) : 0;
     const start = meshes.map((mesh) => mesh.count);
     const r2 = quality.treeNear * quality.treeNear;
+    const fine2 = quality.treeFine * quality.treeFine - view.up * view.up;
+    const s2 = view.sr * view.sr;
+    const add = (k: number, at: THREE.Matrix4, t: LodTree, c: number): void => {
+      const mesh = meshes[k]!;
+      if (c >= 0) (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(c, c + 3), mesh.count * 3);
+      mesh.setMatrixAt(mesh.count++, at);
+    };
     const draw = (t: LodTree): void => {
       if (t.colSeason !== season) treeColours(t);
       const dx = t.x - view.x;
       const dz = t.z - view.z;
-      if (dx * dx + dz * dz < r2 || t.sp === 'snag') {
-        const parts = PARTS[t.sp];
-        for (let j = 0; j < parts.length; j++) {
-          const mesh = meshes[parts[j]!]!;
-          // The crown (first part) takes the tree's colour; an early-bare autumn crown is left out.
-          if (j === 0 && TINT[parts[0]!]) {
-            if (t.bare) continue;
-            (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(0, 3), mesh.count * 3);
-          }
-          mesh.setMatrixAt(mesh.count++, t.near);
-        }
-      } else {
-        if (t.bare) return;
-        const mesh = meshes[FAR[t.sp]]!;
-        (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(3, 6), mesh.count * 3);
-        mesh.setMatrixAt(mesh.count++, t.far);
+      const d2 = dx * dx + dz * dz;
+      const twigs = TWIGGY[t.sp];
+      const leafless = twigs !== undefined && (winter || t.bare);
+      if (d2 >= r2 && t.sp !== 'snag') {
+        if (leafless) add(FAR_BARE[t.sp]!, t.far, t, -1);
+        else add(FAR[t.sp], t.far, t, 3);
+        return;
       }
+      const parts = PARTS[t.sp];
+      const fine = FINE[t.sp];
+      if (parts.length === 1) add(parts[0]!, t.near, t, -1);
+      else {
+        // A crown in the tree's colour (or its bare branches), and its trunk.
+        if (leafless) add(twigs, t.near, t, -1);
+        else add(parts[0]!, t.near, t, 0);
+        add(parts[1]!, t.near, t, -1);
+      }
+      if (d2 < fine2 && fine !== undefined && !leafless && meshes[fine]!.count < FINE_CAP) add(fine, t.near, t, 0);
     };
-    for (const t of outTrees) draw(t);
-    for (const t of standing) draw(t);
+    // Trees whose shadows show come first, so the shadow map can stop after them.
+    const lists = [outTrees, standing];
+    const shows = (t: LodTree): boolean => (t.x - view.sx) ** 2 + (t.z - view.sz) ** 2 < s2;
+    for (const l of lists) for (const t of l) if (shows(t)) draw(t);
+    meshes.forEach((mesh, k) => (casting[k] = mesh.count));
+    for (const l of lists) for (const t of l) if (!shows(t)) draw(t);
     view.r = quality.treeNear;
     // Snow follows the conifer crowns.
     for (const [ks, kc] of SNOW) {
@@ -643,7 +773,8 @@ export function createForest(scene: THREE.Scene): Forest {
     if (!lod) {
       const p = plantSpot(t);
       const sp: Species = hash2(t, 721) < 0.55 ? 'pine' : 'spruce';
-      lod = lodTree(1_000_003 + t, p.x, p.z, p.size * TREE_GROW, 708, sp);
+      const [x, z] = offWater(surf, p.x, p.z);
+      lod = lodTree(1_000_003 + t, x, z, p.size * TREE_GROW, 708, sp);
       plantedLod.set(k, lod);
     }
     return lod;
@@ -656,7 +787,11 @@ export function createForest(scene: THREE.Scene): Forest {
     });
     const nodes = lastState?.nodes;
     const block: number[] = [];
+    const standsOn = new Set<number>();
+    for (const n of nodes ?? []) if (n.left > 0) standsOn.add(n.t);
+    const bankShare = quality.grass > 0 ? 0.4 + 0.6 * quality.grass : 0.25;
     for (const it of items) {
+      if (it.bank !== undefined && (it.bank >= bankShare || (quality.grass === 0 && it.parts[0] !== BANK.stone) || it.tiles.some((t) => standsOn.has(t)))) continue;
       if (it.tree !== undefined && nodes) {
         // The sim says: standing, a stump growing back, or cleared for good.
         const k = treeNode.get(it.tree);
@@ -668,7 +803,7 @@ export function createForest(scene: THREE.Scene): Forest {
           continue;
         }
       }
-      if (it.tiles.some((t) => cleared[t])) continue;
+      if (it.tiles.some((t) => cleared[t] || trodden?.[t])) continue;
       if (it.lod) standing.push(it.lod);
       else for (const k of it.parts) meshes[k]!.setMatrixAt(meshes[k]!.count++, it.matrix);
       for (const v of it.block) block.push(v);
@@ -716,7 +851,7 @@ export function createForest(scene: THREE.Scene): Forest {
     get obstacleRev() {
       return obstacleRev;
     },
-    update(state, bare, bareRev) {
+    update(state, bare, bareRev, trod, trodRev = 0) {
       // A new town grows its woods back.
       if (state !== lastState) {
         cleared.fill(0);
@@ -740,7 +875,10 @@ export function createForest(scene: THREE.Scene): Forest {
       }
       // Saplings get a little bigger each day.
       const day = Math.floor(state.tick / DAY_TICKS);
-      if (saplings > 0 && day !== sapDay && lastKey !== '') layoutValley();
+      trodden = trod ?? null;
+      const worn = trodRev !== trodSeen;
+      trodSeen = trodRev;
+      if ((worn || (saplings > 0 && day !== sapDay)) && lastKey !== '') layoutValley();
       const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}`;
       if (key === lastKey) return;
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));
@@ -760,29 +898,19 @@ export function createForest(scene: THREE.Scene): Forest {
       if (changed) layoutValley();
     },
     setSeason(next) {
-      const wasAutumn = season === 'autumn';
       season = next;
-      // Oak and birch crowns are bare in winter.
-      for (const k of [4, 6, 11, 12]) meshes[k]!.visible = season !== 'winter';
-      // Leaving autumn puts its shrunk crowns back.
-      if (wasAutumn) layoutValley();
-      else {
-        recolour();
-        placeTrees();
-      }
-      applyQuality();
+      // Which far woods show changes with the leaves, so lay it all out again.
+      layoutValley();
     },
-    setView(x, z) {
-      const dx = x - view.x;
-      const dz = z - view.z;
-      if (dx * dx + dz * dz < 144 && view.r === quality.treeNear) return;
-      view = { x, z, r: view.r };
+    setView(x, z, up, sx, sz, sr) {
+      const moved = (x - view.x) ** 2 + (z - view.z) ** 2 >= 144 || Math.abs(up - view.up) > 12 || (sx - view.sx) ** 2 + (sz - view.sz) ** 2 >= 144 || Math.abs(sr - view.sr) > 12;
+      if (!moved && view.r === quality.treeNear) return;
+      view = { x, z, up, r: view.r, sx, sz, sr };
       placeTrees(false);
     },
     setQuality(q) {
       quality = q;
-      recolour();
-      placeTrees();
+      layoutValley();
       if (q.liteCrowns !== lite) {
         lite = q.liteCrowns;
         for (const k of [4, 6]) {
