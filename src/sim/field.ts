@@ -13,8 +13,8 @@
 // and direction a full search would give: what a unit reads never depends on how far an
 // earlier build happened to go (or on a save and load clearing the cache).
 
-import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, ROAD, STEP_COST, TICK_HZ, TILE } from './config.ts';
-import { roadMask } from './roads.ts';
+import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
+import { roadMask, roadStep } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
 import { isOpenGate } from './walls.ts';
@@ -481,7 +481,7 @@ function walkBase(s: SimState, c: Cache): NonNullable<Cache['walk']> {
     // 7i: villagers walk round a lamp post's foot, so its tile doesn't block their way.
     const kind = id === 0 ? null : c.byId.get(id)?.kind;
     const pass = !land[t] && (id === 0 || kind === 'gate' || kind === 'lamp');
-    cost[t] = pass ? (road[t] ? ROAD.stepCost : STEP_COST) : -1;
+    cost[t] = pass ? (road[t] ? roadStep(road[t]!) : STEP_COST) : -1;
     solid[t] = pass ? 0 : 1;
   }
   return (c.walk = { cost, solid, road, land });
@@ -493,7 +493,7 @@ function walkField(s: SimState, c: Cache, goals: readonly number[], open: readon
   const saved = open.map((t) => [cost[t]!, solid[t]!] as const);
   for (const t of open) {
     if (land[t]) continue;
-    cost[t] = road[t] ? ROAD.stepCost : STEP_COST;
+    cost[t] = road[t] ? roadStep(road[t]!) : STEP_COST;
     solid[t] = 0;
   }
   const f = buildFlow(GRID, goals, cost, solid, from, atLeast);

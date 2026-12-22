@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, GRID, SOLDIER, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
+import { BUILDINGS, GRID, SIM_VERSION, SOLDIER, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
 import { raiderFoe, stepArmy } from '../src/sim/army.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { finishAll } from '../src/sim/economy.ts';
@@ -214,7 +214,7 @@ test('7j saves: version 14 loads with everyone on the ground', () => {
     delete u.climbTo;
   }
   const m = migrate(raw);
-  assert.equal(m.version, 15);
+  assert.equal(m.version, SIM_VERSION);
   for (const u of m.units) {
     assert.equal(u.up, false);
     assert.equal(u.climb, 0);

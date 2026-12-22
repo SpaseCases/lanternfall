@@ -38,6 +38,7 @@
 |---|---|---|---|
 | 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁ Duet, then a PC look check | Opus 5.6 medium, both |
+| 7k | Death animations (not started, waits for your word: `milestones/7k-death-animations.md`) | Not set | Not set |
 | 8 | Raids and the siege | ☁ Duet | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
@@ -48,16 +49,31 @@
 | 9f | Market and trade | ☁ Duet | Opus 5.6 medium |
 | 9g | Building upgrades | ☁ Duet | Sonnet 5.6 medium |
 | 9h | Weather | ☁ Duet 📷 | Opus 5.6 medium |
-| 9i | Working and building animations | 🖥 PC | Opus 5.6 medium |
+| 9i | Working and building animations (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 9j | Noble houses and crests | ☁ Duet 📷 | Opus 5.6 medium |
 | 9k | Balancing the whole game | ☁ Duet | Opus 5.6 high |
 | 10 | Saves, menus, settings | ☁ Duet | Sonnet 5.6 medium |
-| 11 | Art pass | 🖥 PC | Opus 5.6 medium |
+| 11 | Art pass (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 12 on Duet, 7 on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 12 on Duet, 7 on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+
+## Already covered by the art redo (2026-12-21)
+
+New land, buildings, villagers, raiders, soldiers and weapons. No milestone is finished by it, but these have less left:
+
+| # | Done | Left |
+|---|---|---|
+| 11 | Most of it: land, buildings, people, weapons | Wall damage, siege engines, lights at night |
+| 9i | Most of it: a motion and a tool for every job there is today | Buildings that rise in stages (a site is one scaffold until it's done), motions for jobs that later milestones add |
+| 7h | Look only: the rider with a lance | Everything else, with saddle, reins and movements |
+| 8b | Look only: mace and crossbow | Everything else |
+| 9b | Look only: crops that grow, ripen and get cut | Everything else |
+| 9c | Look only: church and tavern (can't be built yet) | Everything else |
+
+Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke and moving parts on buildings. 7k (death animations) is not started.
 
 ## Running two at once
 

@@ -41,6 +41,11 @@ const STEPS: Record<number, Step> = {
     }
     return s;
   },
+  /** Cobblestone roads: every road so far is gravel. */
+  15: (s) => {
+    s.cobbles = [];
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

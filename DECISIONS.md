@@ -206,7 +206,7 @@ Planning session on Opus, 28 questions. Where each item went: `FEEDBACK.md`; the
 - **Weather and light are seeded sim state, because they change fights.** The "turn it off" setting changes only the drawing, never the rules (same state hash).
 - **Creeks are shallow and walkable** (default): no fords or bridges, roads cross them, buildings can't stand in them. Small hills go into the sim's heights, the one source of height since 6d.
 - **Scouting:** owner: "Scout post or you can use squads. Also make spoils of battle from camps and such be a thing."
-- **General:** starts with sword, shield and torch; axe and bow from the smithy, separately; horse from the stable.
+- **General:** starts with sword, shield and torch; axe and bow from the smithy, separately; horse from the stable. (2026-12-21: plus a mace, a crossbow and a lance, see the end.)
 - **Six original houses, one bonus each, then a crest you make.** No drawbacks or special units (balance and content cost).
 - **Viewers first.** Every later milestone makes models. Held things are tuned by the owner in the socket viewer: they move the object, the arm is solved, and the checks run live (`holds.md`). First version covers the general's hands, the crowd's weapons, and riders and tools. Hats were on the list but not picked in the question round, so they wait; the file format allows any bone.
 - **The horse and deer are made by us, in code** (owner: "Maybe make the deer and horse"). It matches the code-built cast, and one four-legged skeleton with different proportions covers both, and probably cow, pig and sheep. The risk is stiff legs, so the horse is a test piece the owner judges first. Fallback: CC0 Quaternius packs have a horse, cow and pig (FBX, not glTF); the search found no deer or fish.
@@ -300,3 +300,34 @@ The owner asked for a review of "the models assigned to them with a new 5.6 both
 - **Not tested here:** neither model was run on a sample milestone at two levels. 9e is the first Sonnet one, and it shows whether the other three should follow.
 - **Instructions:** nothing added to make up for a model's habits, since Anthropic advises adding such lines only once the habit shows up. Fixed instead: rules that contradicted each other for Duet, skills Duet can't load, stale lists.
 - **Left for later:** the code map is about two thirds of `CLAUDE.md` and loads into every session. Anthropic advises keeping file layouts out of that file. Moving it to its own file waits for open branches to merge, since each adds rows.
+
+## 2026-12-21 · Nature look (Duet): worn paths and cobblestone
+- **Worn paths are look only** and kept out of the sim's state: they follow the villagers, so they can't change what a raid or a save hash does. 7c's "no automatic roads" stands: a worn path isn't a road and gives no speed.
+- **Cobblestone is a second list beside `roads`** (`cobbles`, always among them), so everything that asks "is this a road" (gates, lamps, forester, woods) works unchanged. 1 stone a tile and 1.6x are first picks (`ROAD` in `config.ts`).
+- **Stone runs out mid-drag:** it paves from the start of the drag as far as the stone goes, and says so, like walls.
+
+## 2026-12-21 · Buildings pass (Duet): a better keep, and nothing clips
+The owner asked to look at the keep and the other buildings, "Not clipping is a primary priority", and to redraw the ore and stone piles.
+- **Clipping is a test, not a look.** Every part is convex, so each becomes a solid and overlaps are measured exactly. `test/clip.test.ts` fails when a model or the test town clips again.
+- **What counts:** a part whose end comes out the far side of another, faces of different colours in one plane, a part or group touching nothing, props inside each other, a blocked door. A beam ending inside a wall is a joint, not a clip.
+- **The pairs count too:** the check also covers the sets the game draws together (wall runs, towers on walls, gates in runs, a seat with its scaffold) and whole towns, because half the problems only showed there.
+- **Yard props give way:** they skip a tile rather than stand in a door, tree or pile. Nothing in the sim changed: sizes, footprints, costs, door sides and standing heights are the same.
+- **Triangles:** the keep goes from 2,244 to 9,606 since a town has one. The stone pile went down (464 to 440) since a map draws hundreds. Test town 454,448 before, 453,682 after; a bot town on day 26 357,150 before, 359,718 after; draw calls the same. Frame rate not measured on a real machine.
+
+## 2026-12-21 · Buildings pass, round 2: moving parts live in the shader, and only show what the sim knows
+A flag, a saw or a lit window is data on a model's part (`mv`, `lit` in `props.ts`), moved in the vertex shader, so a town costs one more draw call (all smoke, fire and sparks) and almost nothing on the CPU. Working parts run and forges smoke only while a villager is at work there; hearths smoke at meals, and through winter, only where somebody lives. The sim, saves and numbers are untouched. The clip check swings every moving part and follows the smoke (`moves`, `smoke`). Faces nobody can see are left out of the meshes (`hidden.ts`), so the test town went from 453,682 to 429,211 triangles with the richer models; a grown bot town went up 5% (359,718 to 378,991). Not measured: frame time in a browser.
+
+## 2026-12-21 · Buildings pass, round 3: crops, winter smoke, a church and a tavern
+- **The crop shows what the sim already holds.** The stage comes from the farm's stored food, the season and the time. Nothing new is saved and no number changed. Fields, crop choice and food stay in 9b.
+- **Smoke is thicker in winter only** (owner), 1.6 times. Every chimney on a lived-in building smokes: houses at breakfast and supper, one house in three all day, all of them all winter; the keep always; the smithy and smelter while someone works.
+- **The church and tavern are models only,** 3x3 tiles each, so 9c can place them once the owner has seen them. No costs, workers or menu entries.
+- **After the owner's look ("Keep it, fix those two"):** loose rocks sit on a broad foot (`brokenStone`), and the grain is thin stalks with long leaning ears (a cone with `t` is pointed at both ends). A field in full grain costs 4,185 triangles, 1,705 more than the thick stalks; the lighter stone pile (440 to 388) saves about 28,000 over a map.
+- **Triangles:** test town 429,211 before, 398,094 after; a grown bot town 378,991 before, 385,484 after, one more draw call. Frame rate not measured on a real machine.
+## 2026-12-21 · Mace, crossbow and cavalry lance (Duet)
+Owner: "Add a mace and crossbow weapon along with a calvery lance. Same deal with the upgrade process for general and maybe have the calavery hold the lance."
+- **Read as:** the general buys each one separately at the smithy, like the axe and the bow (8b). The lance is the cavalry's main weapon (7h), and he can buy one for the saddle.
+- **Only the models exist so far.** Prices, damage, reach, the crossbow's reload time and whether the mace goes with the shield are open, for the question rounds of 8b and 7h.
+- **The rider sits on the 7g horse unchanged;** the horse and its armour are paused at the owner's word.
+
+## 2026-12-21 · Army movements kept as they are, two fixes written down (Duet)
+Owner, on the new army movements and two named fixes (stances too low, arm guards brushing a strap): "Keep it for now, add those to a note somewhere tho." They are listed in `milestones/army-raider-look.md` and not made. Death animations became milestone 7k, not started: "don't do it yet".

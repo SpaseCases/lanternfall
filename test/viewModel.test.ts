@@ -3,12 +3,14 @@
 // the sword, a sword stroke that never goes through the shield, and better grips on all three.
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { probe } from '../tools/bow-probe.ts';
+import { source } from '../tools/bake-general-gear.ts';
 import { byName, crosses, frameProblems, NEAR, shown, TAN_X, TAN_Y, type VM } from '../src/dev/holdChecks.ts';
 
 const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
@@ -216,4 +218,9 @@ test('view model: the arrow points at the crosshair, at rest and aimed, with the
     assert.ok(r.miss <= 0.05, `draw ${d}: the arrow's line misses the crosshair by ${r.miss.toFixed(2)}`);
     assert.ok(r.bow[0] > 0.02 && r.bow[0] <= 0.16, `draw ${d}: bow fist ${r.bow[0].toFixed(2)} across the view (want right of centre)`);
   }
+});
+
+test('view model: src/data/generalGear.ts is what its builder makes (else run node tools/bake-general-gear.ts)', () => {
+  const file = fs.readFileSync(new URL('../src/data/generalGear.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  assert.ok(file === source(), 'the first-person pieces are out of date');
 });

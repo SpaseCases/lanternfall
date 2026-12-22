@@ -1,0 +1,229 @@
+// Buildings pass: the clipping check over every building and yard prop, alone and in every
+// pairing the game draws together, then over whole towns (props, lamps and walls where they
+// really stand). No browser.
+//
+//   node tools/clip-check.ts [ids...] [--quiet] [--town] [--seeds=1,2,3] [--part=1/3]
+//
+// Exits 1 when anything clips. src/dev/clipChecks.ts says what counts.
+
+import { pathToFileURL } from 'node:url';
+import * as THREE from 'three';
+import { clipProblems, describe, doorRoom, flicker, gap, line, MIN_CM2, SINK, smokeProblems, solidOf, solidsOf, type Problem, type Solid } from '../src/dev/clipChecks.ts';
+import { BRAZIER_LIFT, MODELS, type ModelName } from '../src/render/city/buildings.ts';
+import { type CropModel, cropModels, PATCHES } from '../src/render/city/crops.ts';
+import { createTownProps, MODELS as YARD } from '../src/render/city/townProps.ts';
+import { at } from '../src/render/city/kit.ts';
+import type { Part } from '../src/render/props.ts';
+import { createTownView } from '../src/render/townView.ts';
+import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
+import { DAY_TICKS } from '../src/sim/config.ts';
+import { treePos } from '../src/sim/nodes.ts';
+import { roadMask } from '../src/sim/roads.ts';
+import { step } from '../src/sim/sim.ts';
+import { createState } from '../src/sim/state.ts';
+import { testTown } from '../src/sim/town.ts';
+import type { SimState } from '../src/sim/types.ts';
+import { valleyFor } from '../src/sim/valley.ts';
+import { wallTown } from './wall-preview.ts';
+
+const lift = (parts: Part[], y: number): Part[] => parts.map((p) => ({ ...p, y: p.y + y }));
+const of = (k: ModelName): Part[] => MODELS[k].parts;
+
+/** Drawn only in runs, and judged there. */
+const IN_RUNS = /^(wallSpan|palisadeSpan|wallArm|palisadeArm)/;
+
+/** Everything drawn as one: each model alone, and each set the town view stacks on one spot. */
+export function sets(): Record<string, Part[]> {
+  const out: Record<string, Part[]> = {};
+  for (const k of Object.keys(MODELS) as ModelName[]) if (!IN_RUNS.test(k)) out[k] = of(k);
+  for (const [k, f] of Object.entries(YARD)) out[`prop:${k}`] = f();
+  for (const k of ['gateDoorsOpen', 'gateDoorsShut'] as const) out[`gate+${k}`] = [...of('gate'), ...of(k)];
+  for (const k of ['gateLeavesOpen', 'gateLeavesShut'] as const) out[`gateTimber+${k}`] = [...of('gateTimber'), ...of(k)];
+  // The scaffold is its own thing: none of its planks may run through the building it stands round.
+  for (const k of ['seatCamp', 'seatHall', 'seatManor'] as const) out[`${k}+raiseScaffold`] = [...of(k), ...of('raiseScaffold').map((p) => ({ ...p, g: p.g ?? -1 }))];
+  for (const [k, y] of Object.entries(BRAZIER_LIFT)) out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
+  for (const k of Object.keys(cropModels) as CropModel[]) out[`farm+${k}`] = [...of('farm'), ...PATCHES.flatMap((q) => at(of(k), q.x, q.z))];
+  // Wall runs as they're laid: a pier, a run of spans, a pier; steps up the inside; a torch or brazier on top.
+  const run = (pier: ModelName, spans: ModelName[]): Part[] => [...of(pier), ...spans.flatMap((k, i) => at(of(k), 0.5 + i, 0)), ...at(of(pier), spans.length, 0)];
+  const stone = run('wallPier', ['wallSpanPlain', 'wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanA', 'wallSpanPlain']);
+  out['stone run'] = stone;
+  out['stone run+wallStairs'] = [...stone, ...at(of('wallStairs'), 3, 0)];
+  for (const k of ['wallTorch', 'brazierWall'] as const) out[`stone run+${k}`] = [...stone, ...at(of(k), 3, 0)];
+  out['palisade run'] = run('palisadePier', ['palisadeSpanA', 'palisadeSpanB', 'palisadeSpanA', 'palisadeSpanB']);
+  for (const [t, a, b] of [['towerWall', 'wallSpanA', 'wallSpanPlain'], ['towerWall', 'wallSpanPlain', 'wallSpanB'], ['towerWall', 'wallSpanC', 'wallSpanPlain'], ['towerTimber', 'palisadeSpanA', 'palisadeSpanB'], ['towerTimber', 'palisadeSpanB', 'palisadeSpanA']] as [ModelName, ModelName, ModelName][]) {
+    out[`${t} with ${a}`] = [...of(t), ...[0, 1, 2, 3].flatMap((q) => at([...at(of(a), 0.5, 0), ...at(of(b), 1.5, 0), ...at(of(t === 'towerWall' ? 'wallPier' : 'palisadePier'), 2, 0)], 0, 0, (q * Math.PI) / 2))];
+  }
+  const ends = (k: ModelName): Part[] => [...at(of(k), 3, 0), ...at(of(k), -3, 0)];
+  out['gate in stone run'] = [...ends('wallPier'), ...of('gate'), ...of('gateDoorsShut'), ...at(of('wallSpanPlain'), 1.5, 0), ...at(of('wallSpanA'), 2.5, 0), ...at(of('wallSpanPlain'), -1.5, 0), ...at(of('wallSpanA'), -2.5, 0)];
+  out['gate in palisade run'] = [...ends('palisadePier'), ...of('gateTimber'), ...of('gateLeavesShut'), ...at(of('palisadeSpanA'), 1.5, 0), ...at(of('palisadeSpanB'), 2.5, 0), ...at(of('palisadeSpanB'), -1.5, 0), ...at(of('palisadeSpanA'), -2.5, 0)];
+  return out;
+}
+
+/** Pieces that are only ever drawn joined to something else, so parts of them may hang free alone. */
+const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'wallStairs', ...Object.keys(cropModels)]);
+
+export function problemsOf(id: string, parts: Part[]): Problem[] {
+  const fx = MODELS[id as ModelName]?.fx ?? [];
+  return [...clipProblems(parts).filter((p) => !(p.kind === 'floating' && HANGS.has(id))), ...smokeProblems(parts, fx)];
+}
+
+// ---------- whole towns ----------
+
+interface Placed {
+  model: string;
+  at: THREE.Vector3;
+  box: THREE.Box3;
+  m: THREE.Matrix4;
+  solids(): Solid[];
+}
+
+/** Walls, gates, towers and what hangs on them are built into each other on purpose: only flicker counts between them. */
+const JOINED = /^(wall|palisade|gate|tower|brazier)/;
+/** Drawn on one spot as one building (checked in `sets`). */
+const STACKED = /^(raiseScaffold|crop\w+)$/;
+
+const partsCache = new Map<string, Part[]>();
+const boxCache = new Map<string, THREE.Box3>();
+function partsOf(model: string): Part[] {
+  let p = partsCache.get(model);
+  if (!p) partsCache.set(model, (p = model.startsWith('prop:') ? YARD[model.slice(5) as keyof typeof YARD]() : MODELS[model as ModelName].parts));
+  return p;
+}
+
+function placedIn(scene: THREE.Scene, s: SimState): Placed[] {
+  const out: Placed[] = [];
+  const add = (model: string, m: THREE.Matrix4): void => {
+    let b = boxCache.get(model);
+    if (!b) {
+      b = new THREE.Box3();
+      for (const q of solidsOf(partsOf(model))) b.union(q.box);
+      boxCache.set(model, b);
+    }
+    let cache: Solid[] | null = null;
+    out.push({ model, m, at: new THREE.Vector3().setFromMatrixPosition(m), box: b.clone().applyMatrix4(m), solids: () => (cache ??= solidsOf(partsOf(model), m)) });
+  };
+  for (const o of scene.children) {
+    const im = o as THREE.InstancedMesh;
+    if (!im.isInstancedMesh || !im.name) continue;
+    for (let i = 0; i < im.count; i++) {
+      const m = new THREE.Matrix4();
+      im.getMatrixAt(i, m);
+      add(im.name, m);
+    }
+  }
+  // The trees' trunks, as plain posts (the forest itself is drawn by forest.ts).
+  if (!partsCache.has('tree')) partsCache.set('tree', [{ s: 'cyl', x: 0, y: -1, z: 0, w: 0.5, h: 4, d: 0.5, c: 0, n: 6 }]);
+  const v = s.territory ? valleyFor(s.seed) : null;
+  for (const n of s.nodes) {
+    if (n.kind !== 'tree' || n.left <= 0) continue;
+    const p = treePos(n, v);
+    const near = out.find((q) => q.model.startsWith('prop:') && Math.hypot(q.at.x - p.x, q.at.z - p.z) < 3);
+    if (near) add('tree', new THREE.Matrix4().setPosition(p.x, near.at.y, p.z));
+  }
+  return out;
+}
+
+/** What runs into what in a town as the game draws it. */
+export function townProblems(s: SimState): string[] {
+  const scene = new THREE.Scene();
+  createTownView(scene).update(s, 1);
+  createTownProps(scene).update(s, roadMask(s), 1);
+  const all = placedIn(scene, s);
+  const out: string[] = [];
+  const spot = (p: Placed): string => `${p.model} at (${p.at.x.toFixed(1)}, ${p.at.z.toFixed(1)})`;
+  all.sort((a, b) => a.box.min.x - b.box.min.x);
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i]!;
+    for (let j = i + 1; j < all.length && all[j]!.box.min.x < a.box.max.x; j++) {
+      const b = all[j]!;
+      if (!a.box.intersectsBox(b.box)) continue;
+      if (a.model === 'tree' && b.model === 'tree') continue;
+      const stacked = a.at.distanceTo(b.at) < 0.01 && (STACKED.test(a.model) || STACKED.test(b.model));
+      if (stacked) continue;
+      const joined = JOINED.test(a.model) && JOINED.test(b.model);
+      let worst = 0;
+      let cm2 = 0;
+      let most = 0;
+      let what = '';
+      for (const p of a.solids()) {
+        if (!p.box.intersectsBox(b.box)) continue;
+        for (const q of b.solids()) {
+          if (!p.box.intersectsBox(q.box)) continue;
+          if (joined) {
+            const f = flicker(p, q, [...a.solids(), ...b.solids()], Math.max(a.at.y, b.at.y));
+            cm2 += f;
+            if (f > most) (most = f), (what = `${describe(p)} × ${describe(q)}`);
+          }
+          // A yard's bare earth may run under a neighbour.
+          else if (p.box.max.y - a.at.y > 0.13 && q.box.max.y - b.at.y > 0.13) {
+            const g = -gap(p, q, -SINK);
+            if (g > SINK && g > worst) (worst = g), (what = `${describe(p)} × ${describe(q)}`);
+          }
+        }
+      }
+      if (worst) out.push(`run into  ${(worst * 100).toFixed(0)} cm  ${spot(a)} × ${spot(b)}  ${what}`);
+      if (cm2 >= MIN_CM2 * 10) out.push(`flicker   ${cm2.toFixed(0)} cm²  ${spot(a)} × ${spot(b)}  ${what}`);
+    }
+  }
+  for (const d of all) {
+    if (JOINED.test(d.model) || d.model === 'tree') continue;
+    for (const p of partsOf(d.model)) {
+      if (!p.door) continue;
+      const room = solidOf(doorRoom(p), -1, d.m);
+      for (const o of all) {
+        if (o === d || !(o.model.startsWith('prop:') || o.model === 'lamp' || o.model === 'tree') || !o.box.intersectsBox(room.box)) continue;
+        if (o.solids().some((q) => q.box.max.y - o.at.y > 0.13 && gap(q, room, -SINK) < -SINK)) out.push(`door      ${spot(d)} blocked by ${spot(o)}`);
+      }
+    }
+  }
+  return out;
+}
+
+/** The test town, the wall shots' town, and bot towns grown over a few days from different seeds. */
+export function* towns(seeds = [1, 2, 3], days = [6, 14, 26]): Generator<[string, SimState]> {
+  if (!seeds.length || seeds[0] === 1) {
+    yield ['test town', testTown(1)];
+    yield ['wall town', wallTown()];
+  }
+  for (const seed of seeds) {
+    const s = createState(seed);
+    s.nextRaid = 1e9;
+    for (const d of days) {
+      while (s.tick < d * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+      yield [`bot town ${seed}, day ${d}`, s];
+    }
+  }
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  const ids = args.filter((a) => !a.startsWith('--'));
+  const quiet = args.includes('--quiet');
+  // --part=2/3: the second of three equal shares of the models, no towns (to run the shares side by side).
+  const share = args.find((a) => a.startsWith('--part='))?.slice(7).split('/').map(Number);
+  let nth = 0;
+  let bad = 0;
+  for (const [id, parts] of Object.entries(sets())) {
+    if (ids.length && !ids.includes(id)) continue;
+    if (share && nth++ % share[1]! !== share[0]! - 1) continue;
+    const ps = problemsOf(id, parts);
+    bad += ps.length;
+    const by = new Map<string, number>();
+    for (const p of ps) by.set(p.kind, (by.get(p.kind) ?? 0) + 1);
+    console.log(`${id}: ${ps.length ? [...by].map(([k, n]) => `${n} ${k}`).join(', ') : 'ok'}`);
+    if (!quiet) for (const p of ps.sort((a, b) => b.size - a.size)) console.log(`  ${line(p)}`);
+  }
+  if ((!ids.length && !share) || args.includes('--town')) {
+    const seeds = args.find((a) => a.startsWith('--seeds='))?.slice(8).split(',').map(Number);
+    for (const [name, s] of towns(seeds)) {
+      const ps = townProblems(s);
+      bad += ps.length;
+      console.log(`${name} (${s.buildings.length} buildings): ${ps.length || 'ok'}`);
+      if (!quiet) for (const p of ps) console.log(`  ${p}`);
+    }
+  }
+  console.log(bad ? `FAIL: ${bad} problems` : 'PASS');
+  if (bad) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();

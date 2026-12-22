@@ -315,7 +315,9 @@ export interface SimState {
   pathRev: number;
   /** Road tiles (M3c round 2): tile indices, sorted ascending, no repeats. */
   roads: number[];
-  /** Bumped whenever a road tile appears or goes. */
+  /** The road tiles paved with cobblestone (the rest are gravel): some of `roads`, sorted the same way. */
+  cobbles: number[];
+  /** Bumped whenever a road tile appears, goes or is paved. */
   roadRev: number;
   /** 7i: bumped when a wall torch is lit or put out (buildings coming and going bump gridRev). */
   lightRev: number;
@@ -369,7 +371,7 @@ export type Command =
   /** 7c: hold a gate open (1), shut (2), or let it open and shut by itself (0). */
   | { t: 'gate'; id: number; hold: number }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
-  | { t: 'road'; x0: number; y0: number; x1: number; y1: number }
+  | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

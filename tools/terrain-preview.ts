@@ -89,7 +89,8 @@ function sample(x: number, z: number): [number, RGB] {
   const nx = terrainHeight(x + 1, z) - terrainHeight(x - 1, z);
   const nz = terrainHeight(x, z + 1) - terrainHeight(x, z - 1);
   const slope = 1 - 2 / Math.hypot(nx, 2, nz);
-  const ground = terrainColour(x, z, h, slope, 'summer', [0, 0, 0]);
+  const ground: [number, number, number] = [0, 0, 0];
+  terrainColour(x, z, h, slope, 'summer', ground);
   return [h + canopy, canopy > 0 ? lerp(ground, PINE, Math.min(1, canopy / 4)) : ground];
 }
 

@@ -6,6 +6,7 @@ import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
+import { treadPaths } from './render/paths.ts';
 import { BuildTool, toolForKey, TURN_KEY } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
@@ -70,10 +71,12 @@ world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
 let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
 world.setQuality(quality);
+town.setPuffs(QUALITY[quality].puffs);
 nightLights.setCount(QUALITY[quality].lights);
 function setQuality(q: Quality): void {
   quality = q;
   world.setQuality(q);
+  town.setPuffs(QUALITY[q].puffs);
   nightLights.setCount(QUALITY[q].lights);
   settings.quality = q;
   saveSettings(settings);
@@ -273,6 +276,7 @@ function simStep(): void {
   units.beforeStep(state);
   if (fp.active) pending.push(fp.command(state));
   step(state, pending.splice(0));
+  treadPaths(state);
 }
 
 /** Round 5: hands the woods', yards' and buildings' shapes to the unit bodies when they change. */
@@ -334,13 +338,13 @@ startLoop(
 
     // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
     const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;
-    town.update(state, fireLight);
+    town.update(state, fireLight, animTime, dt, viewHour ?? hourOf(state.tick), world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
-    units.update(state, paused ? 1 : alpha, fireLight, animTime);
+    units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
     const g = state.general;
     if (g.hitTick !== lastHit) {
@@ -560,7 +564,10 @@ window.__lanternfall = {
   botTown(seed = 1, days = 8) {
     const s = createState(seed);
     s.nextRaid = NO_RAIDS;
-    while (s.tick < days * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    while (s.tick < days * DAY_TICKS) {
+      step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+      treadPaths(s);
+    }
     state = s;
     pending.length = 0;
     return s.tick;
