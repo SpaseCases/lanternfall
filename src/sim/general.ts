@@ -3,7 +3,7 @@
 // Taking and letting go of him are commands; the camera switch itself sends nothing.
 // No trig here: facing arrives as a direction and arcs are cosines.
 
-import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone } from './stairs.ts';
 import { buildingById } from './field.ts';
@@ -42,7 +42,7 @@ export function commandGeneral(s: SimState, on: boolean): void {
     u = {
       id: GENERAL_ID, kind: 'general', ctrl: 'player', x: (keep.x + 1.5) * TILE, z: (keep.y + 3.3) * TILE, hp: GENERAL.hp,
       ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
-      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
     };
     s.units.push(u);
     g.unit = u.id;
@@ -382,7 +382,7 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     }
     return IDLE;
   }
-  if (d > RAIDER_MELEE.aggro || !clearLine(s, r, gu)) return null;
+  if (d > (r.role === 'sling' || r.role === 'bow' || r.role === 'firebow' ? RAIDERS.torch.aggro : RAIDER_MELEE.aggro) || !clearLine(s, r, gu)) return null;
   if (d <= RAIDER_MELEE.reach && r.attackCd === 0) {
     r.timer = RAIDER_MELEE.windup;
     return IDLE;
@@ -392,10 +392,25 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
   return { mx: dx / d + px * w, mz: dz / d + pz * w, attack: -1 };
 }
 
+/** 8: a raider's stone or arrow, flying along (dx, dz), reaches the general: his shield stops it from the front. */
+export function shotAtGeneral(s: SimState, gu: Unit, dmg: number, dx: number, dz: number): void {
+  const g = s.general;
+  if (dmg <= 0) return;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (g.blocking && g.stamina >= GENERAL.blockCost / 2 && -(dx * g.fx + dz * g.fz) >= GENERAL.blockCos * d) {
+    spend(g, GENERAL.blockCost / 2);
+    g.blockTick = s.tick;
+    return;
+  }
+  gu.hp -= dmg;
+  g.hurtTick = s.tick;
+  g.calm = 0;
+}
+
 /** A raider's blow lands on the general: blocked from the front while he has the stamina. */
 function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number): void {
   const g = s.general;
-  let dmg = RAIDER_MELEE.damage;
+  let dmg: number = RAIDERS[r.role || 'axe'].damage;
   const front = d < 1e-6 || (r.x - gu.x) * g.fx + (r.z - gu.z) * g.fz >= GENERAL.blockCos * d;
   if (g.blocking && front) {
     if (g.stamina >= GENERAL.blockCost) {

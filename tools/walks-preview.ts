@@ -17,6 +17,7 @@ import { GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
+import { newRaid } from '../src/sim/raids.ts';
 import { addRaider, createState } from '../src/sim/state.ts';
 import type { GeneralInput, SimState, Squad, Unit } from '../src/sim/types.ts';
 import { heightOf } from '../src/sim/walks.ts';
@@ -154,8 +155,7 @@ for (let i = 0; i < 3 * TICK_HZ && !gu.up; i++) step(s, [{ t: 'gen', input: walk
 for (let i = 0; i < 4 * TICK_HZ && gu.x < mid(STONE.tower) - 0.1; i++) step(s, [{ t: 'gen', input: walk(1, 0) }]);
 for (let i = 0; i < 10; i++) step(s, [{ t: 'gen', input: walk(0, 0) }]);
 console.log(`general: up ${gu.up}, floor ${heightOf(s, gu).toFixed(1)} m`);
-const raid = { id: s.nextId++, size: 10, night: false, edge: 0, tick: s.tick, alive: 10, done: false, region: -1, target: -1, leaving: false };
-s.raids.push(raid);
+const raid = newRaid(s, 10);
 for (let k = 0; k < 10; k++) addRaider(s, mid(STONE.tower) + ((k % 5) - 2) * 1.8, mid(STONE.y + 12) + Math.floor(k / 5) * 1.8, RAIDER.hp, raid.id);
 for (let i = 0; i < 3 * TICK_HZ; i++) step(s, [{ t: 'gen', input: walk(0, 0) }]);
 view.update(s, 1);
@@ -170,8 +170,7 @@ const eyeShot = (): Img => {
 };
 write('up-general.png', [eyeShot(), shot(s, scene, gu.x, gu.z, 5, [0.6, 0.35, 1], 16)]);
 // A second band at the stone wall: archers on the walk shooting down, the band under the wall.
-const raid2 = { ...raid, id: s.nextId++, size: 12, alive: 12, tick: s.tick, done: false };
-s.raids.push(raid2);
+const raid2 = newRaid(s, 12);
 for (let k = 0; k < 12; k++) addRaider(s, mid(STONE.tower - 6) + (k % 6) * 1.6, mid(STONE.y + 9) + Math.floor(k / 6) * 1.6, RAIDER.hp, raid2.id);
 for (let i = 0; i < 9 * TICK_HZ; i++) step(s, [{ t: 'gen', input: walk(0, 0) }]);
 view.update(s, 1);

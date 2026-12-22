@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 21;
+export const SIM_VERSION = 22;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -578,17 +578,108 @@ export const FIRST_RAID_SIZE = 5;
 export const RAID_APPROACH = 60;
 
 /**
- * The raid schedule: raid i arrives on `day` (0 = the first day) at `hour`.
- * 7f: a small day raid in the first autumn; after that the old schedule, moved
- * on to follow it: a night raid the next day, then one every day, alternating
- * day and night, a little bigger each time.
+ * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size; growth: how much
+ * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
+ * (nothing spoils until 9b, which reads it). Normal is the baseline.
  */
-export function raidPlan(i: number): { day: number; hour: number; size: number } {
-  const later = FIRST_RAID_DAY - 1;
-  if (i === 0) return { day: FIRST_RAID_DAY, hour: 11, size: FIRST_RAID_SIZE };
-  if (i === 1) return { day: 2 + later, hour: 22, size: 10 };
-  return { day: 1 + i + later, hour: i % 2 === 0 ? 13 : 23, size: 10 + 3 * (i - 1) };
+export type Level = 'easy' | 'normal' | 'hard';
+export const LEVELS: Record<Level, { raid: number; growth: number; start: number; spoil: number }> = {
+  easy: { raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
+  normal: { raid: 1, growth: 1, start: 1, spoil: 1 },
+  hard: { raid: 1.35, growth: 1.35, start: 0.7, spoil: 1.4 },
+};
+
+/**
+ * 8: a year's raids, as days into the year, the hour and a share of that year's size. The first year
+ * has only its autumn; from year `spring` on one comes in spring too. Winter is the siege's (8a).
+ * `year2` men in the second year's biggest band, `more` a year after that.
+ */
+export const RAID_YEAR = {
+  first: [{ day: 0, hour: 11, share: 0 }, { day: 1, hour: 22, share: 0 }],
+  second: 8,
+  later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 22, share: 1 }],
+  spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
+  year2: 15, more: 7,
+} as const;
+
+/** 8: raid i of a town: `day` (0 = the town's first), the hour, how many men, and the year (1 on). */
+export function raidPlan(i: number, level: Level = 'normal'): { day: number; hour: number; size: number; year: number } {
+  const L = LEVELS[level];
+  if (i < RAID_YEAR.first.length) {
+    const r = RAID_YEAR.first[i]!;
+    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((i === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.raid)), year: 1 };
+  }
+  let k = i - RAID_YEAR.first.length;
+  const plain = RAID_YEAR.later.length;
+  const quiet = (RAID_YEAR.spring - 2) * plain; // raids in the years before spring ones start
+  let year: number;
+  let r: { day: number; hour: number; share: number };
+  if (k < quiet) {
+    year = 2 + Math.floor(k / plain);
+    r = RAID_YEAR.later[k % plain]!;
+  } else {
+    k -= quiet;
+    year = RAID_YEAR.spring + Math.floor(k / (plain + 1));
+    const n = k % (plain + 1);
+    r = n === 0 ? RAID_YEAR.springRaid : RAID_YEAR.later[n - 1]!;
+  }
+  const men = (RAID_YEAR.year2 + RAID_YEAR.more * (year - 2) * L.growth) * L.raid * r.share;
+  return { day: (year - 1) * 4 * DAYS_PER_SEASON + r.day, hour: r.hour, size: Math.max(3, Math.round(men)), year };
 }
+
+/**
+ * 8: the raiders. speed (m/s), damage and cooldown (ticks) of a blow at a man, aggro: how near a soldier
+ * has to come before he fights him hand to hand (m). Shooters: range (m), reload (ticks), shot (damage),
+ * hold: tiles short of a closed wall he stops. A torch-bearer throws `throwR` m; a rider is below.
+ */
+export type RaiderRole = 'axe' | 'sling' | 'bow' | 'firebow' | 'torch' | 'rider';
+export const RAIDERS = {
+  axe: { hp: RAIDER.hp, speed: RAIDER.speed, damage: 9, aggro: 4, range: 0, reload: 0, shot: 0, hold: 0 },
+  sling: { hp: 20, speed: RAIDER.speed, damage: 5, aggro: 1.6, range: 16, reload: Math.round(2 * TICK_HZ), shot: 5, hold: 5 },
+  bow: { hp: 24, speed: RAIDER.speed, damage: 5, aggro: 1.6, range: 24, reload: Math.round(2.2 * TICK_HZ), shot: 8, hold: 7 },
+  firebow: { hp: 24, speed: RAIDER.speed, damage: 5, aggro: 1.6, range: 24, reload: Math.round(5 * TICK_HZ), shot: 8, hold: 7 },
+  torch: { hp: 26, speed: RAIDER.speed, damage: 6, aggro: 2.5, range: 0, reload: Math.round(9 * TICK_HZ), shot: 0, hold: 3 },
+  rider: { hp: 55, speed: 5.2, damage: 10, aggro: 0, range: 0, reload: 0, shot: 0, hold: 9 },
+} as const satisfies Record<RaiderRole, { hp: number; speed: number; damage: number; aggro: number; range: number; reload: number; shot: number; hold: number }>;
+
+/** 8: a raider's shot. speed (m/s); hit: the chance to hit a man in the open, and one up top behind the parapet; dark: range × this at an unlit man by night; back: shooters step back from a soldier this close (m); fireCatch: the chance a fire arrow stays lit, and its heat (setAlight); torch: throwing range (m), heat, speed. */
+export const SHOT = { speed: 26, hit: { open: 0.75, cover: 0.3 }, dark: 0.6, back: 5, fireCatch: 0.5, fireHeat: 0.5, throwR: 7, torchHeat: 0.7, torchSpeed: 12 };
+
+/**
+ * 8: raider horsemen. charge: a blow after `runUp` ticks at the gallop (not at a pikeman, who stands
+ * braced); see: how far he picks a mark (m); wheel: ticks he rides off after a blow; cooldown between
+ * blows. pillage: the share of bands whose riders go for farms and workers instead; loot: ticks they
+ * stay at it; chase: a villager within this (m).
+ */
+export const RIDER = { charge: 30, runUp: Math.round(1.2 * TICK_HZ), see: 45, reach: 2.2, wheel: Math.round(3 * TICK_HZ), cooldown: Math.round(1.1 * TICK_HZ), pillage: 0.25, loot: 60 * TICK_HZ, chase: 14 };
+
+/** 8: who is in a band, as shares of it from a year on (the rest are axes). At least `min` men before a role shows up. */
+export const BAND_MIX: readonly { role: RaiderRole; year: number; share: number; min: number }[] = [
+  { role: 'sling', year: 1, share: 0.2, min: 7 },
+  { role: 'torch', year: 2, share: 0.12, min: 8 },
+  { role: 'bow', year: 2, share: 0.12, min: 8 },
+  { role: 'firebow', year: 3, share: 0.08, min: 12 },
+  { role: 'rider', year: 3, share: 0.18, min: 12 },
+];
+
+/** 8: the men of a band of `size` in a year: axes first, then the rest in BAND_MIX's order. */
+export function bandMix(size: number, year: number): RaiderRole[] {
+  const rest: RaiderRole[] = [];
+  for (const m of BAND_MIX) if (year >= m.year && size >= m.min) for (let k = Math.max(1, Math.round(size * m.share)); k > 0; k--) rest.push(m.role);
+  return [...new Array<RaiderRole>(Math.max(0, size - rest.length)).fill('axe'), ...rest].slice(0, size);
+}
+
+/**
+ * 8: how a band fights. It gathers `clear` m from the nearest wall or tower (no archer's arrow reaches
+ * that far) until `ready` of it is there, at most `wait` ticks; within `muster` m of the place men go straight to it. entries: gates and weak stretches within
+ * this of its way in (m), and `apart` from it; `split`: axes needed for a second and a third way in.
+ * breaks: it runs when this share of it is left; `fleeing`: how fast (× speed); `assault`: ticks before it gives up.
+ * gone: men going home are off the map this far from every building (m); sight: how near a band is seen (m).
+ */
+export const BAND = { clear: 34, muster: 45, ready: 0.8, wait: 30 * TICK_HZ, entries: 30, apart: 8, split: [6, 12] as const, breaks: 0.34, fleeing: 1.35, assault: 300 * TICK_HZ, gone: 90, sight: 55 };
+
+/** 8: the horn goes this long before a raid (a day). */
+export const RAID_WARNING = DAY_TICKS;
 
 /** The test ram (M2; M8 adds the real siege engines): slow, tough, and it only hits gates. */
 export const RAM = { hp: 400, speed: 0.7, damage: 60, attackTicks: 2 * TICK_HZ, reach: 1.2 };

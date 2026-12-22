@@ -1,6 +1,6 @@
 // A fresh town: the main building (7f: a camp) in the middle of an empty valley, a few villagers.
 
-import { BUILDINGS, GENERAL, GRID, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, LEVELS, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
@@ -13,6 +13,8 @@ import { valleyFor } from './valley.ts';
 export interface FoundOptions {
   /** Regions, claims, camps and frontier raids (default on; off for the scripted test towns). */
   territory?: boolean;
+  /** 8: how hard the town is (default normal), for good. */
+  level?: Level;
 }
 
 export const EVENT_KEEP = 30;
@@ -21,6 +23,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
   const territory = opts.territory ?? true;
   const valley = valleyFor(seed);
   useValley(valley);
+  const level = opts.level ?? 'normal';
+  const start = LEVELS[level].start;
   const s: SimState = {
     version: SIM_VERSION,
     seed,
@@ -36,9 +40,9 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     lightRev: 0,
     walkRev: 0,
     lightsOut: false,
-    wood: START.wood,
-    stone: START.stone,
-    food: START.food,
+    wood: Math.round(START.wood * start),
+    stone: Math.round(START.stone * start),
+    food: Math.round(START.food * start),
     ore: 0,
     iron: 0,
     weapons: 0,
@@ -68,6 +72,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     horses: 0,
     scouting: [],
     nextRaid: 0,
+    coming: null,
+    level,
     spawnTimer: 0,
     events: [],
     eventSeq: 0,
@@ -154,7 +160,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
   };
 }
 
@@ -168,8 +174,9 @@ export function addVillager(s: SimState): Unit {
   return u;
 }
 
-export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider'): Unit {
+export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider', role: RaiderRole = 'axe'): Unit {
   const u = blankUnit(s, kind, x, z, hp);
+  if (kind === 'raider') u.role = role;
   u.raid = raid;
   s.units.push(u);
   return u;

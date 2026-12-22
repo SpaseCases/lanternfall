@@ -36,8 +36,9 @@ export function bodyHash(id: number, salt: number): number {
   return Math.imul(id ^ Math.imul(salt, 0x9e3779b1), 2654435761) >>> 0;
 }
 
-/** The raider body a unit id wears. */
-export function raiderBody(id: number): string {
+/** The raider body a unit id wears. 8: a torch-bearer always one with a torch. */
+export function raiderBody(id: number, role: Unit['role'] = 'axe'): string {
+  if (role === 'torch') return id % 2 ? 'raider' : 'raider-scout';
   let total = 0;
   for (const [, w] of RAIDER_BODIES) total += w;
   let r = bodyHash(id, 7) % total;
@@ -48,9 +49,10 @@ export function raiderBody(id: number): string {
   return RAIDER_BODIES[0]![0];
 }
 
-/** A raider carrying a torch tonight (every third, of the bodies that have one: about 23%). */
+/** A raider carrying a torch: at night every third axe, of the bodies that have one (about 23%); 8: a torch-bearer always. */
 export function carriesTorch(s: SimState, u: Unit): boolean {
-  return u.kind === 'raider' && u.hp > 0 && isNight(s.tick) && u.id % 3 === 0 && TORCH_BODIES.has(raiderBody(u.id));
+  if (u.role === 'torch') return u.hp > 0;
+  return u.role === 'axe' && u.hp > 0 && isNight(s.tick) && u.id % 3 === 0 && TORCH_BODIES.has(raiderBody(u.id));
 }
 
 // ---- Lights and lit ground ----

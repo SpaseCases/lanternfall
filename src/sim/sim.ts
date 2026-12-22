@@ -1,6 +1,7 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
+import { RAIDERS } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
@@ -11,7 +12,8 @@ import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { setBrazier, setTorch, stepLights } from './lights.ts';
-import { spawnRaid, stepSchedule } from './raids.ts';
+import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
+import { bandBrain } from './raiderTactics.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
@@ -20,8 +22,7 @@ import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, bard, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
-import { raise, raidSpoils } from './seat.ts';
-import { addToStores } from './stores.ts';
+import { raise } from './seat.ts';
 import { buyHorses } from './stable.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
 
@@ -60,7 +61,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'alight': setAlight(s, c.x, c.z, c.heat ?? 1); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
-        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
+        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), { edge: c.edge, rams, mix: c.mix, tactics: c.tactics });
         break;
       }
       case 'unit': playerInputs.units.set(c.id, c.input); break;
@@ -121,12 +122,15 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     let input: UnitInput | null = null;
     if (u.kind === 'raider' && u.ctrl === 'ai') {
       // M6: bandits only leave their fire for the general when he comes near the camp.
+      // 8: a band that broke only runs.
+      const raid = u.raid >= 0 ? s.raids.find((r) => r.id === u.raid) : undefined;
+      const running = raid?.broke === true || u.dest === -2;
       const woke = gen !== null && u.camp >= 0 && banditsWake(s, u, gen);
-      if (gen && (u.camp < 0 || u.timer !== 0 || woke)) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
+      if (gen && (!running || u.timer < 0) && (u.camp < 0 || u.timer !== 0 || woke)) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
       else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
       // M7: a raider turns on a soldier in arm's reach with a clear line; bandits on soldiers near their camp.
-      if (!input && army) {
-        const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u);
+      if (!input && army && !running) {
+        const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u, RAIDERS[u.role || 'axe'].aggro);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
       // 7h: and on a scout who comes too near.
@@ -134,6 +138,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         const m = scoutNear(s, u);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
+      if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=
@@ -183,15 +188,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (u.raid === -2) continue; // M6: walked off home into the wild, not killed
       s.stats.raidersKilled++;
       const r = s.raids.find((q) => q.id === u.raid);
-      if (r && --r.alive <= 0 && !r.done) {
-        r.done = true;
-        s.stats.raidsSurvived++;
-        // 7f: spoils of a beaten raid.
-        const sp = raidSpoils(r.size);
-        const gold = addToStores(s, 'gold', sp.gold);
-        const weapons = addToStores(s, 'weapons', sp.weapons);
-        emit(s, 'raidSurvived', `Raid survived: all ${r.size} raiders are down. Spoils: ${gold} gold${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
-      }
+      if (r && --r.alive <= 0) endRaid(s, r);
     }
     s.units = s.units.filter((u) => u.hp > 0);
     checkCamps(s);

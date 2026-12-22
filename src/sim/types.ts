@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, EngineKind, Resource, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, EngineKind, Level, RaiderRole, Resource, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -192,10 +192,14 @@ export interface Unit {
   /** M5: mornings in a row without food (or firewood in winter). */
   hunger: number;
   // Raider and ram
+  /** 8: what kind of raider ('' for everyone else, rams too). */
+  role: RaiderRole | '';
   raid: number;
   /** M6: the region whose bandit camp this raider guards, or -1. */
   camp: number;
-  // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered.)
+  // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered. 8: `slot` is a man's way
+  // in, `Raid.goals`; `dest` a shooter's or rider's mark, a unit id, or -2: a rider going home; a rider's `plant` is
+  // his run-up in ticks and `node` the ticks he still rides off after a blow.)
   // Soldier (M7)
   /** The squad this soldier serves in, or -1. */
   squad: number;
@@ -301,8 +305,12 @@ export interface Arrow {
   z: number;
   target: number;
   ttl: number;
-  /** M7: damage when it hits (towers TOWER.damage, archers their arrow). */
+  /** M7: damage when it hits (towers TOWER.damage, archers their arrow; 0: a raider's miss). */
   dmg: number;
+  /** 8: a raider's shot: a stone, an arrow, or a fire arrow or thrown torch bound for (tx, tz) (then `target` is -1). */
+  by?: 'stone' | 'arrow' | 'fire' | 'torch';
+  tx?: number;
+  tz?: number;
 }
 
 export interface Raid {
@@ -320,6 +328,32 @@ export interface Raid {
   target: number;
   /** M6: its target fell: the band walks back out to the wild. */
   leaving: boolean;
+  /** 8: it uses tactics (off for the scripted test towns); marching, gathering, or attacking. */
+  tactics: boolean;
+  phase: 'march' | 'gather' | 'assault';
+  /** 8: where it gathers (m), or -1; the tick this phase began. */
+  gx: number;
+  gz: number;
+  since: number;
+  /** 8: men it came with (no rams), and how many can still break a wall down. */
+  men: number;
+  melee: number;
+  /** 8: the axes' ways in: building ids, -1 for the band's own best way. */
+  goals: number[];
+  /** 8: the building its riders are after, or -1: they charge men in the open. */
+  pillage: number;
+  /** 8: it broke and ran; how many got home; the town has seen it. */
+  broke: boolean;
+  fled: number;
+  seen: boolean;
+}
+
+/** 8: the next raid, once the horn has gone: which one, its region (-1: the old edge raid), the wild tile it comes from and that side. */
+export interface Coming {
+  raid: number;
+  region: number;
+  from: number;
+  edge: number;
 }
 
 /** M6: a region as the town holds it (the valley itself comes from the seed, src/sim/valley.ts). */
@@ -392,7 +426,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -475,6 +509,9 @@ export interface SimState {
   scouting: number[];
   /** Index of the next scheduled raid (config raidPlan). */
   nextRaid: number;
+  /** 8: the raid the horn has warned of, or null; and how hard this town is. */
+  coming: Coming | null;
+  level: Level;
   spawnTimer: number;
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
@@ -510,7 +547,8 @@ export type Command =
   | { t: 'reserve'; n: number }
   /** M5: workers wanted at a building. */
   | { t: 'staff'; id: number; n: number }
-  | { t: 'raid'; size: number; edge?: number; rams?: number }
+  /** 8: `mix`: who's in it (else by year; axes only in a test town); `tactics`: false for the plain march, true in a test town. */
+  | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean }
   | { t: 'unit'; id: number; input: UnitInput }
   /** Take (on) or let go of (off) the general. Let go, he walks back into the keep. */
   | { t: 'general'; on: boolean }
