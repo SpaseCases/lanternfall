@@ -651,7 +651,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // At the keep: in, or down by its wall while they're still far off.
       const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
       // (Not the smith: his leather apron won't fold small.)
-      if (keep && r < 0.35 && personOf(f.id).body !== 'smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
+      if (keep && r < 0.35 && personOf(f.id).body !== 'villager-smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
         const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.6, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 1.3);
         const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;

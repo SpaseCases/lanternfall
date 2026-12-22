@@ -127,6 +127,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
       const a = u.kind === 'villager' ? life.at(u.id) : undefined;
       if (!a) continue;
       if (a.hidden) { hid++; last.delete(u.id); continue; }
+      assert.ok(a.act !== 'cower' || personOf(u.id).body !== 'villager-smith', 'a smith cowers: his apron does not fold');
       const p = last.get(u.id);
       if (p) assert.ok(Math.hypot(a.x - p[0], a.z - p[1]) < 0.35, `villager ${u.id} jumps at tick ${i}`);
       last.set(u.id, [a.x, a.z]);
