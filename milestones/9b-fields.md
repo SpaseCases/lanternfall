@@ -1,4 +1,4 @@
-# Milestone 9b: Fields, bread and berries (☁ Duet)
+# Milestone 9b: Fields, bread and berries (☁🖥 Duet or PC)
 
 **Updated 2026-12-21:** comes after 9a (villagers sleep at night, so take the work rates from there), and food spoilage is added.
 

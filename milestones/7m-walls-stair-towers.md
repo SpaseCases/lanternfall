@@ -1,4 +1,4 @@
-# Milestone 7m: Better walls and stair towers (☁ Duet, 📷)
+# Milestone 7m: Better walls and stair towers (☁🖥 Duet or PC, 📷)
 
 Notes written on the PC, 2026-12-21, from the owner's list. Goal and done-when: `GAME_DESIGN.md` row 7m. It needs nothing else first and goes before 7n (the catapult stands on its tower), 8 and 8a (ladders climb onto this layer).
 

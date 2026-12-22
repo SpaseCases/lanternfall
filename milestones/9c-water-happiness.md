@@ -1,4 +1,4 @@
-# Milestone 9c: Water and happiness (☁ Duet)
+# Milestone 9c: Water and happiness (☁🖥 Duet or PC)
 
 Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal and done-when) and the design's happiness and water lines ("Happiness is one town score, 0–100 ..."; "wells serve an area ... A well nearby helps put out fires"). 9b comes first: food by kind and barley are its, and 9c reads them.
 

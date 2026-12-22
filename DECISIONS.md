@@ -342,3 +342,4 @@ The owner's list is in `FEEDBACK.md`. Six new milestones (7m, 7n, 7p, 8a, 9a, 9m
 - **Burials wait for death animations.** Bodies vanish today, and 7k is still not started at the owner's word, so 9m comes after it and after 9c's happiness.
 - **Difficulty is Easy, Normal or Hard, fixed per town (owner).** The rules go into 8 as one table with Normal as the baseline, 9k balances each level, 10 draws the choice.
 - **Order:** 7m, 7n and 7p come before 8 because each changes how strong a wall is. They don't wait for 7g's horses, so Duet can start now.
+- **Either builder (owner, same day):** "I'm almost out of duet usage for the week, so make sure it is flagged as both unless it's not". The 18 open Duet milestones are now "Either"; the 7 PC-only ones stay. Still one at a time.

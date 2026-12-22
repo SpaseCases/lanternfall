@@ -1,4 +1,4 @@
-# Milestone 7p: The builder's hut and upkeep (☁ Duet)
+# Milestone 7p: The builder's hut and upkeep (☁🖥 Duet or PC)
 
 Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 7p. **Before 8 and 8a:** the design says walls are repaired between fights, but no milestone ever built that. Without it a town can't recover from one yearly siege to the next.
 

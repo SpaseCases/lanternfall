@@ -1,4 +1,4 @@
-# Milestone 9a: Villagers go home (☁ Duet, 📷)
+# Milestone 9a: Villagers go home (☁🖥 Duet or PC, 📷)
 
 Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 9a. **Before 9b:** it changes how many hours people work, and 9b to 9g are all tuned on that.
 

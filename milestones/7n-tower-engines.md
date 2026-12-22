@@ -1,4 +1,4 @@
-# Milestone 7n: Ballistas and catapults on towers (☁ Duet, 📷)
+# Milestone 7n: Ballistas and catapults on towers (☁🖥 Duet or PC, 📷)
 
 Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 7n. Goes after 7m (its stair tower carries the catapult) and before 8, because it changes how strong the defence is.
 

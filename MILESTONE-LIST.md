@@ -3,7 +3,8 @@
 **Where:**
 - ☁ **Duet:** Duet builds it, checks its own work, and you merge the pull request on GitHub.
 - 📷 **Duet sends screenshots:** Duet sends the screenshots its row lists when it's done.
-- 🖥 **PC:** built on this PC.
+- 🖥 **PC:** only this PC can build it.
+- ☁🖥 **Either:** Duet or the PC, whichever has usage left. The PC shows you its pictures in the chat.
 
 ## Done
 
@@ -32,39 +33,39 @@
 
 ## To do
 
-**Next:** 7m on Duet (then 7n, 7p, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next on Duet.
+**Next:** 7m on either (then 7n, 7p, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
 | 7g | Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
-| 7h | Pikemen, knights, archers, cavalry, scouts | ☁ Duet, then a PC look check | Opus 5.6 medium, both |
+| 7h | Pikemen, knights, archers, cavalry, scouts | ☁🖥 Either (if Duet: then a PC look check) | Opus 5.6 medium, both |
 | 7k | Death animations (not started, waits for your word; the morgue needs it: `milestones/7k-death-animations.md`) | Not set | Not set |
-| 7m | Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁ Duet 📷 | Opus 5.6 medium |
-| 7n | Ballistas and catapults on towers | ☁ Duet 📷 | Opus 5.6 medium |
-| 7p | Builder's hut: wear and repairs | ☁ Duet 📷 | Opus 5.6 medium |
-| 8 | Raids: slingers, archers, horsemen, tactics, fire, difficulty rules | ☁ Duet 📷 | Opus 5.6 high |
-| 8a | The siege: ram, ladders, siege tower, catapult, trebuchet, the Great Siege | ☁ Duet 📷 | Opus 5.6 high |
+| 7m | Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 7n | Ballistas and catapults on towers | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 8 | Raids: slingers, archers, horsemen, tactics, fire, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
+| 8a | The siege: ram, ladders, siege tower, catapult, trebuchet, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
-| 9a | Villagers go home at night and hide in houses in raids | ☁ Duet 📷 | Opus 5.6 medium |
-| 9b | Crops, windmill, bread, berries, food that spoils | ☁ Duet | Opus 5.6 medium |
-| 9c | Wells, church, tavern, happiness | ☁ Duet | Opus 5.6 medium |
-| 9m | Morgue and burials (after 7k) | ☁ Duet 📷 | Opus 5.6 medium |
-| 9d | Hunting, fishing, livestock, smokehouse | ☁ Duet | Opus 5.6 medium |
-| 9e | New ores and forges | ☁ Duet | Sonnet 5.6 medium |
-| 9f | Market and trade | ☁ Duet | Opus 5.6 medium |
-| 9g | Building upgrades | ☁ Duet | Sonnet 5.6 medium |
-| 9h | Weather | ☁ Duet 📷 | Opus 5.6 medium |
+| 9a | Villagers go home at night and hide in houses in raids | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9b | Crops, windmill, bread, berries, food that spoils | ☁🖥 Either | Opus 5.6 medium |
+| 9c | Wells, church, tavern, happiness | ☁🖥 Either | Opus 5.6 medium |
+| 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9d | Hunting, fishing, livestock, smokehouse | ☁🖥 Either | Opus 5.6 medium |
+| 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
+| 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |
+| 9g | Building upgrades | ☁🖥 Either | Sonnet 5.6 medium |
+| 9h | Weather | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9i | Working and building animations (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
-| 9j | Noble houses and crests | ☁ Duet 📷 | Opus 5.6 medium |
-| 9k | Balancing the whole game on Easy, Normal and Hard | ☁ Duet | Opus 5.6 high |
-| 10 | Saves, menus, settings, the difficulty choice | ☁ Duet | Sonnet 5.6 medium |
+| 9j | Noble houses and crests | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9k | Balancing the whole game on Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |
+| 10 | Saves, menus, settings, the difficulty choice | ☁🖥 Either | Sonnet 5.6 medium |
 | 11 | Art pass (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 18 on Duet, 7 on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 18 on either, 7 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -84,12 +85,18 @@ Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke
 ## Running two at once
 
 These pairs can run at the same time:
-- 7m, 7n, 7p, 9a, 9b or 9c on Duet, and 7g on the PC
-- 8 or 8a on Duet, and 8b on the PC
+- 7g on the PC, with one of 7m, 7n, 7p, 9a, 9b or 9c
+- 8b on the PC, with 8 or 8a
 
-Give Duet one milestone at a time, and merge each one before starting the next, because most of them change the same files.
+Build only one Either milestone at a time, on Duet or the PC, and merge it before starting the next, because most of them change the same files. If both run on the PC, give the second one its own worktree.
 
 ## Prompts
+
+**PC, for any Either milestone** (fresh session, the model in the table; it asks you the questions first):
+```text
+Start Milestone 7m from milestones/7m-walls-stair-towers.md
+```
+Change the number and file for the others: `7n-tower-engines.md`, `7p-builders-hut.md`, `9a-going-home.md`, `9b-fields.md`, `9c-water-happiness.md`.
 
 **Duet, for 7m (Opus 5.6 medium):**
 ```text

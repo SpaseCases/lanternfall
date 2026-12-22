@@ -1,4 +1,4 @@
-# Milestone 9m: The morgue and burials (☁ Duet, 📷)
+# Milestone 9m: The morgue and burials (☁🖥 Duet or PC, 📷)
 
 Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 9m. **Waits for 7k** (today the fallen vanish at once, so there is nobody to bury; 7k waits for the owner's word) **and for 9c** (happiness, and the church).
 
