@@ -180,6 +180,9 @@ export function walksOf(s: SimState): Walks {
   return w;
 }
 
+/** 7n: does the tower on tile t carry an engine? */
+export const engineAt = (s: SimState, t: number): boolean => !!buildingAt(s, t % GRID, Math.floor(t / GRID))?.engine;
+
 const DOWN = -1;
 const DROP = -2;
 
@@ -222,6 +225,8 @@ function costsTo(s: SimState, goal: number): Map<number, { cost: number; next: n
   for (let i = 0; i < queue.length; i++) {
     const t = queue[i]!;
     const c = out.get(t)!.cost;
+    // 7n: an engine fills a small tower's floor: a way may end there, never lead over it.
+    if (t !== goal && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'tower' && engineAt(s, t)) continue;
     for (const l of w.nodes.get(t)!.links) {
       const o = out.get(l.t);
       if (o && o.cost <= c + l.cost + 1e-9) continue;

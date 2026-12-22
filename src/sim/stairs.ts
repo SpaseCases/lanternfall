@@ -8,7 +8,7 @@ import { DT, GRID, TILE } from './config.ts';
 import { buildingById, landBlocked } from './field.ts';
 import { buildingAt, inGrid, keepOf, tileIndex } from './grid.ts';
 import {
-  BODY, clear, closedSlots, DOOR_W, FLOOR, floorFrom, floorsAt, OUT, outOf, pushOut, quarter, RAILS, ROOF, ROOF_POSTS, route, SLOTS, wallsOf,
+  BODY, clear, closedSlots, DOOR_W, ENGINE_ARCHERS, ENGINE_POSTS, ENGINE_SOLID, FLOOR, floorFrom, floorsAt, OUT, outOf, pushOut, quarter, RAILS, ROOF, ROOF_POSTS, route, SLOTS, wallsOf,
   type Port, type Solid,
 } from './stairTower.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -148,8 +148,13 @@ export function toWorld(b: Building, turn: number, x: number, z: number): [numbe
 /** A slot of the world's as the plan numbers it. */
 export const planSlot = (slot: number, turn: number): number => (slot + 8 - 2 * turn) % 8;
 
-/** Its roof's spots for archers, in the town. */
-export const roofPosts = (b: Building, turn: number): [number, number][] => ROOF_POSTS.map(([x, z]) => toWorld(b, turn, x, z));
+/** Every spot on a roof a way leads to: the bare roof's, then (7n) those round an engine. */
+const POSTS = [...ROOF_POSTS, ...ENGINE_POSTS];
+/** The ones in use on this tower's roof (indices into POSTS). */
+const postsOf = (b: Building): number[] => (b.engine ? ENGINE_POSTS.map((_, i) => ROOF_POSTS.length + i) : ROOF_POSTS.map((_, i) => i));
+
+/** Its roof's spots for archers, in the town (7n: fewer beside an engine). */
+export const roofPosts = (b: Building, turn: number): [number, number][] => (b.engine ? ENGINE_POSTS.slice(0, ENGINE_ARCHERS) : ROOF_POSTS).map(([x, z]) => toWorld(b, turn, x, z));
 
 const solidCache = new Map<string, Solid[]>();
 /** Its walls with their openings, and the rails, in the plan's own turn. */
@@ -213,7 +218,7 @@ export function moveInside(u: Unit, b: Building, p: StairPlan, dx: number, dz: n
   let to: [number, number] | null = null;
   let h: number | null = null;
   if (free) {
-    const solids = solidsOfPlan(p);
+    const solids = b.engine ? [...solidsOfPlan(p), ENGINE_SOLID] : solidsOfPlan(p);
     // Caught in stone (the plan turned under him): out by any way.
     const far = clear(solids, x, z, u.h, BODY - 0.02) ? 0.3 + Math.sqrt(mx * mx + mz * mz) : 9;
     for (const [tx, tz] of [[mx, mz], [mx, 0], [0, mz]] as const) {
@@ -266,7 +271,7 @@ function wayOf(from: Goal, to: Goal): Way {
   const key = `${nameOf(from)}>${nameOf(to)}`;
   const known = ways.get(key);
   if (known) return known;
-  const port = (g: Goal): Port => (g.at === 'roof' ? { at: 'roof', x: ROOF_POSTS[g.post]![0], z: ROOF_POSTS[g.post]![1] } : { at: g.at, slot: g.slot });
+  const port = (g: Goal): Port => (g.at === 'roof' ? { at: 'roof', x: POSTS[g.post]![0], z: POSTS[g.post]![1], engine: g.post >= ROOF_POSTS.length } : { at: g.at, slot: g.slot });
   // The tile outside the opening: straight out of it, or off to the side for a wall that leaves by the corner.
   const outside = (g: Goal): [number, number, number][] => {
     if (g.at === 'roof') return [];
@@ -306,7 +311,7 @@ export function stairRoute(s: SimState, u: Unit, b: Building, p: StairPlan, goal
   const from: Goal[] = [];
   if (p.door >= 0) from.push({ at: 'door', slot: planSlot(p.door, p.turn), side: 0 });
   for (const j of p.walks) from.push({ at: 'walk', slot: planSlot(j.slot, p.turn), side: j.side });
-  for (let post = 0; post < ROOF_POSTS.length; post++) from.push({ at: 'roof', post });
+  for (const post of postsOf(b)) from.push({ at: 'roof', post });
   let way: Way | null = null;
   let at = 0;
   let best = Infinity;
@@ -355,7 +360,8 @@ export function roofPostAt(b: Building, p: StairPlan, x: number, z: number): num
   const [px, pz] = toPlan(b, p.turn, x, z);
   let best = 0;
   let bd = Infinity;
-  ROOF_POSTS.forEach(([rx, rz], i) => {
+  postsOf(b).forEach((i) => {
+    const [rx, rz] = POSTS[i]!;
     const d = (rx - px) ** 2 + (rz - pz) ** 2;
     if (d < bd) {
       bd = d;

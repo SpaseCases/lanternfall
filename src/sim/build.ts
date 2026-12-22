@@ -3,6 +3,7 @@
 // paid when it's placed; the trees under it are cleared and their wood goes to the stores.
 // Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
+import { refundEngine } from './engines.ts';
 import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind } from './config.ts';
 import { addToStores } from './stores.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
@@ -217,6 +218,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
   // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).
   if (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate')) s.stone += Math.floor(STONE_GRADE[b.kind].stone * back);
 
+  refundEngine(s, b);
   removeBuilding(s, b);
   return true;
 }

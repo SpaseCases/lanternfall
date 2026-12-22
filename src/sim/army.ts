@@ -16,7 +16,7 @@ import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
-import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
+import { deckOf, engineAt, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
 import { roofPosts } from './stairs.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
@@ -410,6 +410,7 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
       const wall = !n.tower && deckOf(s, n.t) === WALK.deck.wall;
       if (wall) post(mx, mz);
       else if (q.type !== 'archer') continue; // a blade reaches nobody from a tower's top
+      else if (!n.tower && engineAt(s, n.t)) continue; // 7n: the ballista and its crew fill it
       else if (n.tower) for (const [px, pz] of roofPosts(n.tower.b, n.tower.plan.turn)) post(px, pz);
       else for (const [ox, oz] of TOWER_POSTS) post(mx + ox, mz + oz);
     }
@@ -442,6 +443,18 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
   }
   const d = Math.sqrt(fx * fx + fz * fz) || 1;
   return { posts, cx, cz, fx: r4(fx / d), fz: r4(fz / d) };
+}
+
+/** 7n: an engine went up on tower `b`: squads with men posted there find them other places. */
+export function repost(s: SimState, b: Building): void {
+  const size = BUILDINGS[b.kind].size * TILE;
+  const [x0, z0] = [b.x * TILE, b.y * TILE];
+  for (const q of s.squads) {
+    if (q.order !== 'walls' || q.state === 'broken') continue;
+    if (!q.posts.some((x, i) => i % 2 === 0 && x > x0 && x < x0 + size && q.posts[i + 1]! > z0 && q.posts[i + 1]! < z0 + size)) continue;
+    const w = wallPosts(s, q, q.gx, q.gz);
+    if (typeof w !== 'string') q.posts = w.posts;
+  }
 }
 
 /** Guard a gate: the open tile just inside it (on the keep's side), facing out through it. */

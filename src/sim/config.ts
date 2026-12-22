@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 17;
+export const SIM_VERSION = 18;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -439,6 +439,31 @@ export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house:
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
+
+/**
+ * 7n: engines on towers. cost: from the stores; ammo: for one shot, taken as it's loaded. range and
+ * min: how near and far it can hit (m); at night only what its crew can see. height: of the pivot (or
+ * the thrown stone) over the tower's floor. releaseTicks: from the trigger to the shot leaving it.
+ * turn: cosine and sine of the angle it turns in a tick (2 degrees; the catapult 1.5). crew: villagers;
+ * back and side: where they stand behind a small tower's ballista. lookTicks: how often it looks for a
+ * better mark. markHeight: a bolt is aimed to pass its mark this high, so it goes on through the men
+ * behind. ramWorth: men a ram counts as when it picks. The ballista's width: how close to its line a
+ * man is hit; the catapult's flight: seconds in the air, whatever the distance.
+ */
+export type EngineKind = 'ballista' | 'catapult';
+export const ENGINE = {
+  crew: 2, back: 0.55, side: 0.5, lookTicks: 15, markHeight: 0.9,
+  ballista: {
+    cost: { wood: 40, stone: 0, iron: 10 }, ammo: { wood: 1 }, range: 38, min: 10, height: 1.4,
+    reloadTicks: 6 * TICK_HZ, releaseTicks: 1, turn: { cos: 0.9993908, sin: 0.0348995 }, ramWorth: 8,
+    speed: 45, muzzle: 0.85, width: 0.55, damage: 60, ramDamage: 110,
+  },
+  catapult: {
+    cost: { wood: 80, stone: 20, iron: 20 }, ammo: { stone: 1 }, range: 44, min: 15, height: 1.9,
+    reloadTicks: 8 * TICK_HZ, releaseTicks: 4, turn: { cos: 0.9996573, sin: 0.0261769 }, ramWorth: 2,
+    flight: 2.8, gravity: 9.8, radius: 2.6, damage: 40, ramDamage: 60,
+  },
+} as const;
 
 /**
  * 7j: standing up top. deck: the floor's height (m) by what stands on the tile (the models' own:

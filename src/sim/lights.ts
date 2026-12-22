@@ -244,6 +244,10 @@ export function setBrazier(s: SimState, x: number, y: number, on: boolean): bool
     return false;
   }
   if (b.brazier === on) return false;
+  if (on && b.engine) {
+    emit(s, 'denied', 'A ballista fills that tower: there is no room for a brazier.');
+    return false;
+  }
   if (on) {
     if (s.wood < LIGHT.brazier.wood || s.stone < LIGHT.brazier.stone) {
       emit(s, 'denied', `A brazier needs ${LIGHT.brazier.wood} wood and ${LIGHT.brazier.stone} stone.`);

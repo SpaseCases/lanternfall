@@ -1,10 +1,10 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
-import { BUILDINGS } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
+import { crewBrain, roomFor, setEngine, stepEngines, stepShots } from './engines.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
@@ -17,7 +17,7 @@ import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
-import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, repost, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise, raidSpoils } from './seat.ts';
 import { addToStores } from './stores.ts';
 
@@ -50,6 +50,11 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;
+      case 'engine': {
+        const b = setEngine(s, c.kind, c.x, c.y);
+        if (b?.engine) repost(s, b);
+        break;
+      }
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
         spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), c.edge, rams);
@@ -67,7 +72,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz); break;
       case 'staff': {
         const b = findBuilding(s, c.id);
-        if (b) b.staff = Math.max(0, Math.min(BUILDINGS[b.kind].workers, Math.floor(c.n)));
+        if (b) b.staff = Math.max(0, Math.min(roomFor(b), Math.floor(c.n)));
         break;
       }
     }
@@ -124,8 +129,9 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'ram' ? ramBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
-      : offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
-      : villagerBrain(s, u, raidOn);
+      : crewBrain(s, u, raidOn) // 7n: up to their engine
+        ?? (offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
+        : villagerBrain(s, u, raidOn));
     applyInput(s, u, input);
     if (s.outcome !== 'playing') break;
   }
@@ -133,11 +139,20 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepTowers(s);
   stepArrows(s);
   stepBolts(s);
+  // 7n: engines on towers, and what they have in the air.
+  stepEngines(s);
+  stepShots(s);
 
   // The fallen leave; a band with no one left is a raid survived.
   if (s.units.some((u) => u.hp <= 0)) {
     for (const u of s.units) {
-      if (u.hp > 0 || u.kind === 'villager') continue;
+      if (u.hp > 0) continue;
+      if (u.kind === 'villager') {
+        // Killed in a fall: the job is free for another.
+        const b = u.job >= 0 ? findBuilding(s, u.job) : null;
+        if (b) b.workers = b.workers.filter((id) => id !== u.id);
+        continue;
+      }
       if (u.kind === 'general') {
         generalGone(s, u);
         continue;

@@ -231,14 +231,30 @@ export const UP2: readonly Point[] = [[-MID, 0.45, FLOOR], [-MID, -EDGE, 0], [-1
 /** Where men stand on the roof: off the stairs' opening, by the parapet first. */
 export const ROOF_POSTS: readonly (readonly [number, number])[] = [[-1.15, -1.15], [-1.15, 1.15], [1.1, 1.2], [-1.15, 0], [0, 1.15], [0, 0.1]];
 
-/** A place men walk to or from: the door, a slot's doorway, or a spot on the roof. */
-export type Port = { at: 'door' | 'walk'; slot: number } | { at: 'roof'; x: number; z: number };
+/** 7n: an engine on the roof: its middle, and how far out it reaches as it turns (below head height). */
+export const ENGINE_AT: readonly [number, number] = [-0.8, 0.8];
+export const ENGINE_R = 0.92;
+/** The spots left on a roof with an engine: two for archers, then the crew's two. */
+export const ENGINE_POSTS: readonly (readonly [number, number])[] = [[1.1, 1.2], [-1.15, -1.15], [0.4, 1.2], [0.32, -0.32]];
+export const ENGINE_ARCHERS = 2;
+/** What the general bumps into: a box round its frame. */
+export const ENGINE_SOLID: Solid = { x0: ENGINE_AT[0] - 0.62, x1: ENGINE_AT[0] + 0.62, z0: ENGINE_AT[1] - 0.62, z1: ENGINE_AT[1] + 0.62, y0: ROOF, y1: ROOF + 1.5 };
+
+/** A place men walk to or from: the door, a slot's doorway, or a spot on the roof (`engine`: one with an engine on it). */
+export type Port = { at: 'door' | 'walk'; slot: number } | { at: 'roof'; x: number; z: number; engine?: boolean };
 
 /** The way through the tower from one port to another, as points (heights are read off the floors on the way). In the plan's own turn. */
 export function route(from: Port, to: Port): Point[] {
   const level = (p: Port): number => (p.at === 'door' ? 0 : p.at === 'walk' ? 1 : 2);
   const ends = (p: Port, other: number): Point[] => {
     // Off the roof's middle, unless he stands by the head of the stairs.
+    if (p.at === 'roof' && p.engine) {
+      // Between the engine and the rails, as far round as he has to go.
+      const out: Point[] = [[p.x, p.z, ROOF]];
+      if (p.x < 0) out.push([-0.85, -0.75, ROOF], [-0.42, -0.32, ROOF], [-0.1, -0.2, ROOF], [0.15, 0.05, ROOF]);
+      if (p.z < 1) out.push([0.32, 0.36, ROOF], [0.4, 0.68, ROOF]);
+      return out;
+    }
     if (p.at === 'roof') return p.x > 0.9 ? [[p.x, p.z, ROOF]] : [[p.x, p.z, ROOF], [0.2, 0.5, ROOF]];
     const [x, z] = SLOTS[p.slot]!;
     const [ox, oz] = outOf(p.slot);

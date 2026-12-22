@@ -53,6 +53,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     units: [],
     arrows: [],
     bolts: [],
+    shots: [],
+    bursts: [],
     general: freshGeneral(),
     raids: [],
     squads: [],
@@ -103,7 +105,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false,
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null,
   };
 
 
@@ -125,7 +127,7 @@ export function removeBuilding(s: SimState, b: Building): void {
       u.job = -1;
       u.node = -1;
       u.plant = -1;
-      if (u.task === 'toWork' || u.task === 'work') u.task = 'idle';
+      if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew') u.task = 'idle';
     }
     if (u.dest === b.id) {
       u.dest = -1;
