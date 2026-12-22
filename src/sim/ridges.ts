@@ -23,6 +23,8 @@ export interface Carve {
   seed: number;
   /** Rounds of drainage; more settle the divides further. */
   rounds: number;
+  /** How hard the rock is, per cell (1 = as `rill` says): hard rock keeps its slope under a stream, so gullies are few there; soft rock is cut deep. Uneven rock makes uneven ridges. */
+  hard?: Float32Array;
 }
 
 /** A blur over `r` cells, twice, counting only cells on the range. */
@@ -108,6 +110,8 @@ export function carve(c: Carve): Float32Array {
   for (let t = 0; t < n; t++) if (!on[t]) H[((t - (t % w)) / w + 1) * W + (t % w) + 1] = 0;
   const done = new Uint8Array(N);
   const rough = new Float64Array(count);
+  const tough = new Float64Array(count).fill(1);
+  if (c.hard) for (let t = 0; t < n; t++) if (on[t]) tough[at[((t - (t % w)) / w + 1) * W + (t % w) + 1]!] = c.hard[t]!;
   for (let k = 0; k < count; k++) {
     const p = cells[k]!;
     rough[k] = 0.35 + 1.3 * hash2(p, c.seed);
@@ -170,7 +174,7 @@ export function carve(c: Carve): Float32Array {
     }
     for (let i = 0; i < e; i++) {
       const k = order[i]!;
-      const s = c.steep * worn[water[k]!]! * (0.8 + 0.25 * rough[k]!);
+      const s = c.steep * Math.min(1, worn[water[k]!]! * tough[k]!) * (0.8 + 0.25 * rough[k]!);
       H[cells[k]!] = (to[k]! >= 0 ? H[cells[to[k]!]!]! : 0) + s * run[k]!;
     }
   }

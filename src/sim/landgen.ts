@@ -247,7 +247,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
       }
       // Rugged crests; the river cuts its gorge through, below its spring (the spring stays walled in).
       m += (valueNoise(x / 7, y / 7, sn1 + 3) - 0.5) * 0.34 * smooth(0.05, 0.45, m);
-      const half = halfAt(rd.which[t]!, rd.along[t]!, paths);
+      const half = halfAt(rd.which[t]!, rd.along[t]!, paths[rd.which[t]!]?.length ?? 0);
       const gorge = smooth(half + 1, half + 8, rd.dist[t]!);
       m *= gorge + (1 - gorge) * (1 - smooth(SPRING, SPRING + 8, rd.along[t]!));
       mountain[t] = Math.min(1, Math.max(0, m));
@@ -319,7 +319,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
     const which = rd.which[t]!;
     if (which < 0) continue;
     const along = rd.along[t]!;
-    const half = halfAt(which, along, paths);
+    const half = halfAt(which, along, paths[which]!.length);
     const d = rd.dist[t]!;
     if (d > half + LAND.bank) continue;
     const bed = beds[which]![along]!;
@@ -396,7 +396,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
     }
     for (let t = 0; t < n; t++) {
       const which = rd.which[t]!;
-      const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths);
+      const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths[which]!.length);
       const d = rd.dist[t]!;
       if (which < 0 || d > half + LAND.bank) {
         if (inside[t]! > 0) to[t] = to[t]! + (now[t]! - lift[t]!);
@@ -427,7 +427,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
   for (let t = 0; t < n; t++) {
     if (inside[t]! <= 0) continue;
     const which = rd.which[t]!;
-    const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths);
+    const half = which < 0 ? 0 : halfAt(which, rd.along[t]!, paths[which]!.length);
     const k = which < 0 ? 1 : smooth(half + 1, half + LAND.bank + 4, rd.dist[t]!);
     height[t] = height[t]! + (cutBy[t]! - range.lift[t]!) * k * dry[t]!;
   }
@@ -709,17 +709,32 @@ function mountainLift(w: number, depth: Float32Array, sn: number): { lift: Float
 
 /** The mountains' drawn shape: gullies and sharp ribs carved to the height `env`, then rock steps that hold ledges, nowhere steeper than `step` allows (a third more on the bare rock). */
 function carvedLift(w: number, depth: Float32Array, sn: number, env: Float32Array, step: Float32Array): Float32Array {
-  const cut = carve({ w, h: w, cell: TILE, env, steep: LAND.mtnRib, rill: LAND.mtnRill, reach: LAND.mtnReach, seed: sn, rounds: 14 });
   const now = new Float32Array(w * w);
   const on = new Uint8Array(w * w);
-  for (let t = 0; t < now.length; t++) on[t] = depth[t]! > 0 ? 1 : 0;
+  // Hard and soft rock in patches of no one size, so gullies don't come evenly spaced and a ridge isn't a row of teeth.
+  const hard = new Float32Array(w * w);
+  for (let t = 0; t < now.length; t++) {
+    if (depth[t]! <= 0) continue;
+    on[t] = 1;
+    const x = t % w;
+    const y = (t - x) / w;
+    const k = 0.6 * valueNoise(x / 19 + 3, y / 19, sn + 14) + 0.4 * valueNoise(x / 8, y / 8, sn + 15);
+    hard[t] = 0.55 + 1.9 * k * k;
+  }
+  const cut = carve({ w, h: w, cell: TILE, env, steep: LAND.mtnRib, rill: LAND.mtnRill, reach: LAND.mtnReach, seed: sn, rounds: 14, hard });
   const soft = blurOn(cut, on, w, w, 3);
+  const low = blurOn(env, on, w, w, 6);
   for (let t = 0; t < now.length; t++) {
     if (depth[t]! <= 0) continue;
     const x = t % w;
     const y = (t - x) / w;
     // The ribs stand out more than water alone leaves them.
-    const h = Math.max(0, cut[t]! * 1.06 + 0.4 * (cut[t]! - soft[t]!));
+    let h = Math.max(0, cut[t]! * 1.06 + 0.4 * (cut[t]! - soft[t]!));
+    // Along the crest some saddles are filled, so peaks run together into long shoulders, and some summits stand well over others.
+    const crest = smooth(1, 1.35, env[t]! / Math.max(0.5, low[t]!));
+    const join = smooth(0.42, 0.62, valueNoise(x / 13 + 7, y / 13, sn + 16));
+    if (h < env[t]!) h += (env[t]! - h) * 0.85 * join * crest;
+    h *= 1 + (valueNoise(x / 16, y / 16 + 5, sn + 17) - 0.5) * 0.5 * crest;
     // Bands of harder rock: a step up, then a ledge; tilted, broken along the face, none on the grassy foot.
     const rise = 7;
     const at = h / rise + (x * 0.035 + y * 0.02) + 1.6 * valueNoise(x / 9, y / 9, sn + 13);
@@ -761,11 +776,10 @@ function slack(w: number, depth: Float32Array, step: Float32Array, now: Float32A
   }
 }
 
-/** Half the river's width at path index `along` (the tributary narrower, both widening downstream). */
-function halfAt(which: number, along: number, paths: number[][]): number {
+/** Half the river's width at path index `along` of `points` (the tributary narrower, both widening downstream). */
+export function halfAt(which: number, along: number, points: number): number {
   if (which < 0) return 0;
-  const p = paths[which]!;
-  const f = along / Math.max(1, p.length - 1);
+  const f = along / Math.max(1, points - 1);
   const [a, b] = LAND.riverHalf;
   return which === 0 ? a + (b - a) * f : a * 0.8 + (a - a * 0.8) * f;
 }
