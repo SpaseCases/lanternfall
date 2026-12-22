@@ -28,7 +28,7 @@ import { onFinished } from './territory.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
-  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower',
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
 
@@ -331,6 +331,7 @@ function storeLoad(s: SimState, u: Unit): void {
 
 function finish(s: SimState, b: Building): void {
   b.work = 0;
+  s.walkRev++;
   if (b.kind === 'keep') return onRaised(s, b); // 7f: a raise is done
   if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`);
   onFinished(s, b);
@@ -684,6 +685,7 @@ export function finishAll(s: SimState): void {
   for (const b of s.buildings) {
     const raising = b.kind === 'keep' && b.work > 0;
     b.work = 0;
+    s.walkRev++;
     if (raising) onRaised(s, b); // 7f: a raise in progress is done
     else onFinished(s, b);
   }

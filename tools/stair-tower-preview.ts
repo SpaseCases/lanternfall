@@ -65,8 +65,8 @@ for (const l of looks) {
   if (!only || only.includes('cut')) {
     const c = v(0, 3, 0);
     save('cut', [
-      look(withWalls(cut(all, (x, y, z) => z > 1.4 || (z > 1.0 && x > 1.4))), v(3.2, 6, 11), c, 40),
-      look(withWalls(cut(all, (x, y, z) => x > 1.4 || (x > 1.0 && z > 1.4))), v(11, 6, 4), c, 40),
+      look(withWalls(cut(all, (x, _y, z) => z > 1.4 || (z > 1.0 && x > 1.4))), v(3.2, 6, 11), c, 40),
+      look(withWalls(cut(all, (x, _y, z) => x > 1.4 || (x > 1.0 && z > 1.4))), v(11, 6, 4), c, 40),
       look(cut(all, (_x, y) => y > 1.98), v(0.6, 10, 5), v(0, 0.5, 0), 36),
       look(cut(all, (_x, y) => y > 4.05), v(0.6, 13, 5), v(0, 2.2, 0), 36),
     ], 2);

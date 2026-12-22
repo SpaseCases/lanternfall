@@ -34,6 +34,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     cobbles: [],
     roadRev: 0,
     lightRev: 0,
+    walkRev: 0,
     lightsOut: false,
     wood: START.wood,
     stone: START.stone,
@@ -140,7 +141,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
   };
 }
 

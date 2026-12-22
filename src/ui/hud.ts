@@ -18,7 +18,7 @@ import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
   house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
-  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -34,6 +34,7 @@ const TIPS: Record<Tool, string> = {
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
   gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
   tower: 'Shoots raiders in range; at night only those close by or in light. Carries its own torch',
+  stairtower: 'The way up onto a stone wall: stairs inside, a doorway onto each wall that meets it, a roof for 6 archers. Place it on the wall or by itself. It shoots nothing: the men on it do',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',

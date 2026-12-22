@@ -16,7 +16,8 @@ import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
-import { deckNext, deckTile, heightOf, isHigh, offGround, startClimb, wayDown, wayUp } from './walks.ts';
+import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
+import { roofPosts } from './stairs.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
@@ -250,8 +251,8 @@ export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): vo
       break;
     case 'walls': {
       const w = wallPosts(s, q, x, z);
-      if (!w) {
-        emit(s, 'denied', 'No wall near there to man.');
+      if (typeof w === 'string') {
+        emit(s, 'denied', w);
         return;
       }
       posts = w.posts;
@@ -300,6 +301,15 @@ export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): vo
   q.posts = posts;
   q.flanking = false;
   q.flankX = -1;
+  // 7m: archers have first pick up top: squads whose posts they took find others.
+  if (order === 'walls' && q.type === 'archer') {
+    const mine = new Set(postKeys(posts));
+    for (const o of s.squads) {
+      if (o === q || o.type === 'archer' || o.order !== 'walls' || o.state === 'broken' || !postKeys(o.posts).some((k) => mine.has(k))) continue;
+      const w = wallPosts(s, o, o.gx, o.gz);
+      if (typeof w !== 'string') o.posts = w.posts;
+    }
+  }
   // 7d: a line's width, marching together, and archers staying where they're put.
   if (c.cols !== undefined) q.cols = Math.max(0, Math.min(SQUAD.size[1], Math.floor(c.cols) || 0));
   if (order !== 'hold') q.placed = false;
@@ -321,10 +331,22 @@ const clampMetres = (m: number): number => Math.min(GRID * TILE - 0.5, Math.max(
 /** 7j: archers' posts on a tower's floor (metres from its middle). */
 const TOWER_POSTS: readonly (readonly [number, number])[] = [[0, -0.5], [-0.45, 0.35], [0.45, 0.35]].slice(0, WALK.perTower) as [number, number][];
 
-/** Man the walls: open tiles just inside the walls within reach of the click; archers a tile further in. */
-function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number[]; cx: number; cz: number; fx: number; fz: number } | null {
+const postKeys = (posts: number[]): string[] => posts.flatMap((v, i) => (i % 2 ? [] : [`${v},${posts[i + 1]}`]));
+
+/**
+ * Man the walls. 7m: posts up top first, for every foot squad: archers on towers' roofs and floors and
+ * along the walks, the others in what the archers leave free along the walks (from there they reach
+ * down over the parapet); then open tiles just inside the walls (archers a tile further in). Returns
+ * why not, when the stone wall there can't be got onto or there's no wall.
+ */
+function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number[]; cx: number; cz: number; fx: number; fz: number } | string {
   const keep = keepOf(s);
-  if (!keep) return null;
+  const none = 'No wall near there to man.';
+  if (!keep) return none;
+  const doors = new Set(walksOf(s).towers.map((t) => t.plan.doorTile));
+  // The wall nearest the click: is it one nobody can get onto?
+  let near = -1;
+  let nd = Infinity;
   const kx = keep.x + 1.5;
   const ky = keep.y + 1.5;
   const R = SQUAD.wallR / TILE;
@@ -341,6 +363,11 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
       const b = findBuilding(s, s.grid[tileIndex(x2, y)]!);
       if (!b || (b.kind !== 'wall' && b.kind !== 'gate' && b.kind !== 'tower')) continue;
       const dw = (x2 + 0.5 - kx) ** 2 + (y + 0.5 - ky) ** 2;
+      const dc = (x2 + 0.5 - tx) ** 2 + (y + 0.5 - ty) ** 2;
+      if (dc < nd) {
+        nd = dc;
+        near = tileIndex(x2, y);
+      }
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const nx = x2 + dx;
         const ny = y + dy;
@@ -350,12 +377,12 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
         let py = ny;
         if (q.type === 'archer') {
           // Archers a tile further in, if it's open.
-          if (s.grid[tileIndex(nx - dx, ny - dy)]) continue;
-          px = nx - dx;
-          py = ny - dy;
+          if (s.grid[tileIndex(nx + dx, ny + dy)]) continue;
+          px = nx + dx;
+          py = ny + dy;
         }
         const t = tileIndex(px, py);
-        if (seen.has(t)) continue;
+        if (seen.has(t) || doors.has(t)) continue; // 7m: nobody stands in a stair tower's door
         seen.add(t);
         // Melee hug the wall (0.35 m from its face); archers stand in the middle of their tile.
         const hug = q.type === 'archer' ? 0 : 0.65;
@@ -367,25 +394,28 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
       }
     }
   }
-  // 7j: archers go up first: posts on the floors of towers and stone wall walks in reach, then the ground.
+  const stoneShut = near >= 0 && isHigh(s, near) && !reachable(s, near);
+  // 7j, 7m: posts up top that others don't hold (archers leave only other archers' alone).
   const high: [number, number, number][] = [];
-  if (q.type === 'archer') {
-    for (let y = Math.floor(ty - R); y <= Math.ceil(ty + R); y++) {
-      for (let x2 = Math.floor(tx - R); x2 <= Math.ceil(tx + R); x2++) {
-        if (x2 < 1 || y < 1 || x2 >= GRID - 1 || y >= GRID - 1) continue;
-        if ((x2 + 0.5 - tx) ** 2 + (y + 0.5 - ty) ** 2 > R * R) continue;
-        const t = tileIndex(x2, y);
-        if (!isHigh(s, t) || !wayUp(s, t, x, z)) continue;
-        const tower = findBuilding(s, s.grid[t]!)?.kind === 'tower';
-        for (const [ox, oz] of tower ? TOWER_POSTS : [[0, 0] as const]) {
-          const mx = (x2 + 0.5) * TILE + ox;
-          const mz = (y + 0.5) * TILE + oz;
-          high.push([(mx - x) ** 2 + (mz - z) ** 2, mx, mz]);
-        }
-      }
+  if (mayGoUp(q.type)) {
+    const held = new Set(s.squads.flatMap((o) => (o === q || o.order !== 'walls' || (q.type === 'archer' && o.type !== 'archer') ? [] : postKeys(o.posts))));
+    const post = (mx: number, mz: number): void => {
+      if (!held.has(`${r4(mx)},${r4(mz)}`)) high.push([(mx - x) ** 2 + (mz - z) ** 2, mx, mz]);
+    };
+    for (const n of walksOf(s).nodes.values()) {
+      const half = n.tower ? 1 : 0.5;
+      const mx = ((n.t % GRID) + half) * TILE;
+      const mz = (Math.floor(n.t / GRID) + half) * TILE;
+      if ((mx - x) ** 2 + (mz - z) ** 2 > (R * TILE) ** 2 || !reachable(s, n.t)) continue;
+      const wall = !n.tower && deckOf(s, n.t) === WALK.deck.wall;
+      if (wall) post(mx, mz);
+      else if (q.type !== 'archer') continue; // a blade reaches nobody from a tower's top
+      else if (n.tower) for (const [px, pz] of roofPosts(n.tower.b, n.tower.plan.turn)) post(px, pz);
+      else for (const [ox, oz] of TOWER_POSTS) post(mx + ox, mz + oz);
     }
   }
-  if (!out.length && !high.length) return null;
+  if (stoneShut) return whyNoWay(s, near);
+  if (!out.length && !high.length) return none;
   const order = (a: [number, number, number], b: [number, number, number]): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
   out.sort(order);
   high.sort(order);
@@ -398,8 +428,20 @@ function wallPosts(s: SimState, q: Squad, x: number, z: number): { posts: number
     cx += mx;
     cz += mz;
   }
+  cx /= keepN.length;
+  cz /= keepN.length;
+  // The banner stands on the ground: in from the wall, toward the keep.
+  if (high.length) {
+    const ex = kx * TILE - cx;
+    const ez = ky * TILE - cz;
+    const e = Math.sqrt(ex * ex + ez * ez) || 1;
+    for (let k = 0; k < 8 && s.grid[tileIndex(tileOfMetres(cx), tileOfMetres(cz))]; k++) {
+      cx += ex / e;
+      cz += ez / e;
+    }
+  }
   const d = Math.sqrt(fx * fx + fz * fz) || 1;
-  return { posts, cx: cx / keepN.length, cz: cz / keepN.length, fx: r4(fx / d), fz: r4(fz / d) };
+  return { posts, cx, cz, fx: r4(fx / d), fz: r4(fz / d) };
 }
 
 /** Guard a gate: the open tile just inside it (on the keep's side), facing out through it. */
@@ -885,53 +927,20 @@ function soldierLine(s: SimState, ax: number, az: number, bx: number, bz: number
   return true;
 }
 
-/** Toward (x, z): straight when the way is clear, else along the squad's path field. */
+/** Toward (x, z): straight when the way is clear, else along the squad's path field. 7m: onto a wall by its towers, and down again. */
 function goTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
-  // 7j: archers go up and down by the ladders and steps; nobody moves on a ladder.
-  if (u.climbTo >= 0) return IDLE;
-  const here = u.up ? deckTile(s, u.x, u.z) : tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
-  const goal = tileIndex(tileOfMetres(x), tileOfMetres(z));
-  const goalUp = q.type === 'archer' && q.state !== 'broken' && isHigh(s, goal);
-  if (u.up) {
-    if (goalUp) {
-      if (goal === here) return toward(u, x, z);
-      const next = deckNext(s, here, goal);
-      if (next !== null) return next === goal ? toward(u, x, z) : toward(u, tileMid(next), tileMid(next, true));
-    }
-    const way = wayDown(s, here);
-    if (!way) return IDLE;
-    if (way.foot >= 0) {
-      startClimb(s, u, way.foot);
-      return IDLE;
-    }
-    return toward(u, tileMid(way.next), tileMid(way.next, true));
-  }
-  if (goalUp) {
-    const way = wayUp(s, goal, u.x, u.z);
-    if (way) {
-      if (here === way.foot) {
-        startClimb(s, u, way.high);
-        return IDLE;
-      }
-      return groundTo(s, u, q, tileMid(way.foot), tileMid(way.foot, true));
-    }
-  }
-  return groundTo(s, u, q, x, z);
+  const goal = q.order === 'walls' && q.state !== 'broken' && mayGoUp(q.type) ? nodeAt(s, x, z) : -1;
+  if (offGround(u)) return walkTop(s, u, goal, x, z);
+  const way = goal >= 0 ? wayUp(s, goal, u.x, u.z) : null;
+  if (!way) return groundTo(s, u, q, x, z);
+  const [fx, fz] = [tileMid(way.foot), tileMid(way.foot, true)];
+  if ((u.x - fx) ** 2 + (u.z - fz) ** 2 < 0.8 * 0.8) return goUp(s, u, way.high);
+  return groundTo(s, u, q, fx, fz, way.foot);
 }
 
 const tileMid = (t: number, z = false): number => ((z ? Math.floor(t / GRID) : t % GRID) + 0.5) * TILE;
 
-/** Straight toward (x, z), easing in over the last 0.6 m. */
-function toward(u: Unit, x: number, z: number): UnitInput {
-  const dx = x - u.x;
-  const dz = z - u.z;
-  const d = Math.sqrt(dx * dx + dz * dz);
-  if (d < 0.12) return IDLE;
-  const k = d < 0.6 ? d / 0.6 : 1;
-  return { mx: (dx / d) * k, mz: (dz / d) * k, attack: -1 };
-}
-
-function groundTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInput {
+function groundTo(s: SimState, u: Unit, q: Squad, x: number, z: number, foot = -1): UnitInput {
   const dx = x - u.x;
   const dz = z - u.z;
   const d = Math.sqrt(dx * dx + dz * dz);
@@ -940,7 +949,7 @@ function groundTo(s: SimState, u: Unit, q: Squad, x: number, z: number): UnitInp
     const k = d < 0.6 ? d / 0.6 : 1;
     return { mx: (dx / d) * k, mz: (dz / d) * k, attack: -1 };
   }
-  const goal = q.state === 'broken' ? openNear(s, tileOfMetres(q.gx), tileOfMetres(q.gz)) : goalTile(s, q);
+  const goal = foot >= 0 ? foot : q.state === 'broken' ? openNear(s, tileOfMetres(q.gx), tileOfMetres(q.gz)) : goalTile(s, q);
   const from = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
   const nx = from === goal ? -1 : nextAt(tileField(s, goal, from), from);
   if (nx < 0) return { mx: dx / d, mz: dz / d, attack: -1 };
@@ -1000,9 +1009,9 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       if (d <= def.reach && u.attackCd === 0) strike(u, threat, def.damage, def.cooldown);
       return out({ mx: dx / d, mz: dz / d, attack: -1 });
     }
-    if (u.timer === 0 && u.climbTo < 0) {
+    if (u.timer === 0 && (onTop(u) || !offGround(u))) {
       // 7j: up top he shoots a third further.
-      const range = def.range * (u.up ? WALK.rangeUp : 1);
+      const range = def.range * (onTop(u) ? WALK.rangeUp : 1);
       const t = nearestFoe(u.x, u.z, range, ctx.foes, s);
       if (t) {
         s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5 + heightOf(s, u), z: u.z, target: t.id, ttl: Math.ceil((range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
@@ -1011,6 +1020,9 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
     }
     return out(goTo(s, u, q, sx, sz));
   }
+
+  // 7m: on a ladder or in a tower he only goes on.
+  if (offGround(u) && !(u.up && onTop(u))) return goTo(s, u, q, sx, sz);
 
   // Melee: who to fight. On the wall they strike down over the parapet, a little further.
   const reach = def.reach + (q.order === 'walls' && q.posts.length ? SQUAD.overWall : 0);
@@ -1040,6 +1052,7 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       return out(IDLE);
     }
     if (chase) return out(goTo(s, u, q, foe.x, foe.z));
+    if (u.up) return out(goTo(s, u, q, sx, sz)); // 7m: up top he keeps to his post
     // Holding: step in, but no further than the leash from the slot.
     const nx = u.x + (dx / d) * 0.5;
     const nz = u.z + (dz / d) * 0.5;

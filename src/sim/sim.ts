@@ -3,7 +3,7 @@
 
 import { BUILDINGS } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
-import { stepWalks } from './walks.ts';
+import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
@@ -124,6 +124,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'ram' ? ramBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
+      : offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
       : villagerBrain(s, u, raidOn);
     applyInput(s, u, input);
     if (s.outcome !== 'playing') break;

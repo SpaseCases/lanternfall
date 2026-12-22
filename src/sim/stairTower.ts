@@ -238,7 +238,8 @@ export type Port = { at: 'door' | 'walk'; slot: number } | { at: 'roof'; x: numb
 export function route(from: Port, to: Port): Point[] {
   const level = (p: Port): number => (p.at === 'door' ? 0 : p.at === 'walk' ? 1 : 2);
   const ends = (p: Port, other: number): Point[] => {
-    if (p.at === 'roof') return [[p.x, p.z, ROOF], [0.2, 0.5, ROOF]];
+    // Off the roof's middle, unless he stands by the head of the stairs.
+    if (p.at === 'roof') return p.x > 0.9 ? [[p.x, p.z, ROOF]] : [[p.x, p.z, ROOF], [0.2, 0.5, ROOF]];
     const [x, z] = SLOTS[p.slot]!;
     const [ox, oz] = outOf(p.slot);
     const h = p.at === 'door' ? 0 : FLOOR;

@@ -25,8 +25,8 @@ import { terrainHeight } from '../render/city/terrain.ts';
 import type { Command, SimState } from '../sim/types.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | 'road' | 'cobble' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V. */
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
+/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
   farm: { code: 'Digit2', label: '2' },
@@ -41,6 +41,7 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   stonewall: { code: 'KeyV', label: 'V' },
   gate: { code: 'Digit0', label: '0' },
   tower: { code: 'KeyT', label: 'T' },
+  stairtower: { code: 'KeyY', label: 'Y' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
   lamp: { code: 'KeyL', label: 'L' },
@@ -59,8 +60,8 @@ export function toolForKey(code: string): Tool | null {
 }
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble']);
-/** Tools Z doesn't turn: lines, the round tower, a gate (it lines up with its wall). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'lamp', 'torch', 'brazier']);
+/** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'demolish', 'gate', 'tower', 'stairtower', 'lamp', 'torch', 'brazier']);
 
 const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);

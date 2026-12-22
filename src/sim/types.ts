@@ -111,12 +111,15 @@ export interface Unit {
   slot: number;
   // (Soldiers use `attackCd` for melee and `timer` for an archer's reload.)
   // 7j: up top (the general and archers)
-  /** On a wall walk or a tower's floor (still true while climbing down). */
+  /** On a wall walk or a small tower's floor (still true while climbing down). */
   up: boolean;
-  /** Ticks left on a ladder or steps. */
+  /** Ticks left on a ladder; below 0, settling after one. In a stair tower: where a soldier's bound (stairs.ts). */
   climb: number;
   /** The tile a climb ends on (the high tile going up, the ground tile going down), or -1. */
   climbTo: number;
+  /** 7m: the stair tower he's inside (its id), or -1; and his height over its ground floor (m). */
+  tw: number;
+  h: number;
 }
 
 /** One tick's intent for a unit. Brains and the player produce the same shape. */
@@ -321,6 +324,8 @@ export interface SimState {
   roadRev: number;
   /** 7i: bumped when a wall torch is lit or put out (buildings coming and going bump gridRev). */
   lightRev: number;
+  /** 7m: bumped when a building is finished or a wall turned to stone, so the walks up top are worked out again. */
+  walkRev: number;
   /** 7i: tonight's lamp posts and wall torches weren't paid for (no firewood at dusk): they stay dark. */
   lightsOut: boolean;
   wood: number;

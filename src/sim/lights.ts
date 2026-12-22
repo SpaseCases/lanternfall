@@ -70,6 +70,7 @@ function radiusOf(b: Building): { r: number; paid: boolean } {
     case 'keep': return { r: LIGHT.radius.seat, paid: false };
     case 'house': return { r: LIGHT.radius.house, paid: false };
     case 'gate': return { r: LIGHT.radius.torch, paid: false };
+    case 'stairtower': return { r: LIGHT.radius.torch, paid: false }; // the lanterns inside
     case 'tower': return b.brazier ? { r: LIGHT.radius.brazier, paid: true } : { r: LIGHT.radius.torch, paid: false };
     case 'lamp': return { r: LIGHT.radius.lamp, paid: true };
     case 'wall': return b.brazier ? { r: LIGHT.radius.brazier, paid: true } : b.torch ? { r: LIGHT.radius.torch, paid: true } : { r: 0, paid: false };

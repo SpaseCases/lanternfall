@@ -10,7 +10,8 @@
 import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
-import { isFoot, isHigh } from '../sim/walks.ts';
+import { atStairDoor } from '../sim/stairs.ts';
+import { isFoot, isHigh, walksOf } from '../sim/walks.ts';
 import { CLIP } from './crowd.ts';
 import type { Rolling } from './haulModels.ts';
 
@@ -294,21 +295,23 @@ export function keepOff(o: Pick<Obstacles, 'near' | 'diggings'>, x: number, z: n
 /**
  * The player's push for this tick, kept out of the trunks and props round him (`keepOff`) and his
  * body's width off buildings: the sim stops only his middle at a building's edge, and his eyes
- * would look in through the wall. Gates, ladders and wall steps he walks right into. Up top or on
- * a ladder there's nothing to keep off.
+ * would look in through the wall. Gates, ladders and a stair tower's door he walks right into. Up
+ * top, on a ladder or inside a stair tower (the sim holds his whole body off its walls) there's
+ * nothing to keep off.
  */
-export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Pick<Unit, 'x' | 'z' | 'up' | 'climbTo'>, input: GeneralInput): GeneralInput {
-  if (u.up || u.climbTo >= 0 || (!input.mx && !input.mz)) return input;
+export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimState, u: Pick<Unit, 'x' | 'z' | 'up' | 'climbTo' | 'tw'>, input: GeneralInput): GeneralInput {
+  if (u.up || u.climbTo >= 0 || u.tw >= 0 || (!input.mx && !input.mz)) return input;
   const step = (input.sprint ? GENERAL.sprint : GENERAL.walk) / TICK_HZ;
   const R = RADIUS.general;
   const to: [number, number] = [0, 0];
   keepOff(o, u.x, u.z, input.mx, input.mz, step, R, to);
+  const door = atStairDoor(walksOf(s).towers, u.x, u.z);
   /** A building on tile (i, j) he can't walk into from the tile (fi, fj) before it. */
   const solid = (i: number, j: number, fi: number, fj: number): boolean => {
     if (i < 0 || j < 0 || i >= GRID || j >= GRID) return false;
     const t = j * GRID + i;
     const b = s.grid[t] ? buildingById(s, s.grid[t]!) : undefined;
-    return !!b && b.kind !== 'gate' && b.kind !== 'lamp' && !(isHigh(s, t) && isFoot(s, t, fj * GRID + fi));
+    return !!b && b.kind !== 'gate' && b.kind !== 'lamp' && b.id !== door && !(isHigh(s, t) && isFoot(s, t, fj * GRID + fi));
   };
   /** One way at a time, so he slides along a wall: `a` goes, `b` is across. */
   const room = (a: number, b: number, push: number, at: (i: number, j: number, fi: number, fj: number) => boolean): number => {
@@ -491,7 +494,7 @@ export function createMotion(): Motion {
           continue;
         }
         const r = (b.room = Math.min(RADIUS[u.kind], b.room + dt * 0.9));
-        b.hi = u.up || u.climbTo >= 0;
+        b.hi = u.up || u.climbTo >= 0 || u.tw >= 0;
         if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;
           b.z = b.sz;

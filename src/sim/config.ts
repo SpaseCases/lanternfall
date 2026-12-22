@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 16;
+export const SIM_VERSION = 17;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -57,6 +57,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
 
   gate: { size: 1, hp: 600, wood: 8, stone: 0, workers: 0, build: 8 },
   tower: { size: 1, hp: 500, wood: 20, stone: 10, workers: 0, build: 20 },
+  /** 7m: a stone tower with a room and stairs inside, the way up onto a stone wall. It doesn't shoot: the men on it do. */
+  stairtower: { size: 2, hp: 1400, wood: 30, stone: 40, workers: 0, build: 40 },
   farm: { size: 3, hp: 100, wood: 20, stone: 0, workers: 2, build: 14 },
   storehouse: { size: 2, hp: 200, wood: 30, stone: 10, workers: 0, build: 24 },
   mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
@@ -92,7 +94,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -159,7 +161,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'outpost', 'barracks', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'outpost', 'barracks', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -184,7 +186,7 @@ export const ROAD = {
  * buildings have to be placed on roads"): the defences and lights, and the outpost, which goes up
  * in land that isn't yours yet. Scripted test towns (territory off) don't ask.
  */
-export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'lamp', 'outpost']);
+export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'stairtower', 'lamp', 'outpost']);
 
 /** Share of the cost given back on demolish (of a finished building; a site gives it all back). */
 export const REFUND = 0.5;
@@ -433,7 +435,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
@@ -441,7 +443,11 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
 /**
  * 7j: standing up top. deck: the floor's height (m) by what stands on the tile (the models' own:
  * the stone wall's walk, the fire lookout's catwalk, the log tower's platform, the stone tower's
- * fighting floor). climbTower/climbWall: ticks up or down a tower's ladder or a stone wall's steps.
+ * fighting floor). climbTower/climbStone: ticks up or down a wooden tower's ladder and the small stone
+ * tower's (one man at a time), which counts as `ladderFar` m of walking, so men take a stair tower's
+ * stairs when there is one. climbWall: ticks to let himself down a bare wall when its last way down is
+ * gone, and dropHurt the hp that costs. edgeGeneral: the general walks the wall as it's drawn, which on
+ * a curve lies up to this far (m) off its tiles.
  * rangeUp: an archer up top shoots this much further. fall: hp lost when the floor goes from under
  * him. edge: how far off the floor (m) a man may stand (across the corner of a diagonal walk).
  * woodTower: what a fire lookout or a log tower costs (the stone tower keeps the BUILDINGS row).
@@ -450,10 +456,14 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
 export const WALK = {
   deck: { wall: 2.2, lookout: 5.4, log: 4.1, stone: 5.6 },
   climbTower: Math.round(2 * TICK_HZ),
-  climbWall: Math.round(1 * TICK_HZ),
+  climbStone: Math.round(4 * TICK_HZ),
+  climbWall: Math.round(3 * TICK_HZ),
+  dropHurt: 5,
+  ladderFar: 25,
   rangeUp: 4 / 3,
   fall: 15,
   edge: 0.35,
+  edgeGeneral: 1.2,
   /** Ticks after a climb before the general's next one starts (so walking on doesn't carry him straight back down). */
   settle: Math.round(1 * TICK_HZ),
   /** Up top only the parapet stops an arrow: this high over the floor (m). */

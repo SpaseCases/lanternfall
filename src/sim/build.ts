@@ -3,19 +3,21 @@
 // paid when it's placed; the trees under it are cleared and their wood goes to the stores.
 // Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
-import { BUILDINGS, REFUND, ROADLESS, STONE_GRADE, type BuildableKind } from './config.ts';
+import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind } from './config.ts';
 import { addToStores } from './stores.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { besideRoad, buildRoad, removeRoad } from './roads.ts';
+import { planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 import { gateGround, LAND_SAY, landProblem, onPlaced, type LandProblem } from './territory.ts';
 import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
+import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -25,6 +27,14 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
       // 7i: a lamp post gives way to anything but another lamp.
+      if (kind === 'stairtower' && id) {
+        // 7m: it takes the place of the stone wall's segments under it.
+        const w = buildingAt(s, x + dx, y + dy);
+        if (w?.kind === 'wall') {
+          if (w.grade !== 1) return 'onLog';
+          continue;
+        }
+      }
       if (id && !((kind === 'gate' || kind === 'tower') && buildingAt(s, x, y)?.kind === 'wall') && !(kind !== 'lamp' && lampAt(s, x + dx, y + dy))) return 'blocked';
     }
   }
@@ -35,7 +45,12 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
-  if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
+  if (kind === 'stairtower') {
+    for (let k = 0; k < 4; k++) if (!s.grid[tileIndex(x + (k & 1), y + (k >> 1))] && depositUnder(s, x + (k & 1), y + (k >> 1), 1)) return 'deposit';
+    const plan = planAt(s, x, y);
+    if (plan.crowded) return 'crowded';
+    if (plan.door < 0) return 'noDoor';
+  } else if (kind !== 'quarry' && kind !== 'mine' && kind !== 'wall' && kind !== 'gate' && !(kind === 'tower' && buildingAt(s, x, y)?.kind === 'wall') && depositUnder(s, x, y, def.size)) return 'deposit';
   const cost = costOf(s, kind, x, y);
   if (s.wood < cost.wood) return 'wood';
   if (s.stone < cost.stone) return 'stone';
@@ -55,6 +70,9 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noOre: 'A mine has to be on or beside an ore seam.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
+  onLog: 'A stair tower goes on a stone wall: turn these logs to stone first.',
+  crowded: 'Too many walls meet there: the stairs need one corner clear of them.',
+  noDoor: 'The tower would have no door: leave open ground on one side.',
   ...LAND_SAY,
 };
 
@@ -72,6 +90,20 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
     const old = buildingAt(s, x, y);
     if (old) {
       brazier = kind === 'tower' && old.brazier;
+      removeBuilding(s, old);
+    }
+  }
+  if (kind === 'stairtower') {
+    turn = planAt(s, x, y).turn;
+    for (let k = 0; k < 4; k++) {
+      const old = buildingAt(s, x + (k & 1), y + (k >> 1));
+      if (old?.kind !== 'wall') continue;
+      // Its brazier comes off with it; men on that stretch climb down before the masons start.
+      if (old.brazier) {
+        s.wood += LIGHT.brazier.wood;
+        s.stone += LIGHT.brazier.stone;
+      }
+      clearWalk(s, tileIndex(old.x, old.y));
       removeBuilding(s, old);
     }
   }
@@ -141,6 +173,7 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
     s.stone -= cost.stone;
     if (step.what === 'upgrade') {
       toStone(buildingAt(s, step.x, step.y)!, false);
+      s.walkRev++;
     } else {
       const lamp = lampAt(s, step.x, step.y);
       if (lamp) removeBuilding(s, lamp);
