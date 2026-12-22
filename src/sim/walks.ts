@@ -92,7 +92,7 @@ export function heightOf(s: SimState, u: Unit): number {
 }
 
 /** Who may man a wall: every foot squad. Horsemen (7g) stay on the ground: a new squad type has to say here. */
-const ON_FOOT: Record<SquadType, boolean> = { spear: true, sword: true, archer: true };
+const ON_FOOT: Record<SquadType, boolean> = { pike: true, knight: true, archer: true, cavalry: false };
 export const mayGoUp = (type: SquadType): boolean => ON_FOOT[type];
 
 function keepCentre(s: SimState): [number, number] {

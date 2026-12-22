@@ -336,8 +336,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'smelter':
         case 'smithy':
         case 'barracks':
+        case 'stable':
+        case 'scoutpost':
         case 'outpost':
-          put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          put(b.kind === 'stable' ? 'barracks' : b.kind === 'scoutpost' ? 'storehouse' : b.kind, b, cx, cz, (turn * Math.PI) / 2); // 7h part B: their own models
           break;
         case 'farm':
           put('farm', b, cx, cz, (turn * Math.PI) / 2);

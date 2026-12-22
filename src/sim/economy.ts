@@ -32,7 +32,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -146,7 +146,7 @@ export function upkeep(s: SimState): void {
   // M7: soldiers eat from the stores after the villagers (no tax); two hungry mornings and one deserts.
   const deserting: Unit[] = [];
   for (const u of s.units) {
-    if (u.kind !== 'soldier') continue;
+    if (u.kind !== 'soldier' && u.kind !== 'scout') continue;
     if (s.food >= FOOD_PER_DAY) {
       s.food -= FOOD_PER_DAY;
       u.hunger = 0;

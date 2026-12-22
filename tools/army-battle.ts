@@ -51,20 +51,20 @@ const SCENES: Record<string, () => Scene> = {
   /** Spears hold a line with archers behind and swords on the wing. */
   line() {
     const s = field(seed), [x, z] = keepCentre(s), cz = z - 30;
-    squadOut(s, 'spear', 10, x, cz, 0, -1); squadOut(s, 'archer', 8, x, cz + 7, 0, -1); squadOut(s, 'sword', 8, x + 11, cz + 2, 0, -1);
+    squadOut(s, 'pike', 10, x, cz, 0, -1); squadOut(s, 'archer', 8, x, cz + 7, 0, -1); squadOut(s, 'knight', 8, x + 11, cz + 2, 0, -1);
     band(s, 18, x + 1, cz - 34);
     return { s, at: [x + 1, cz - 2] };
   },
   /** Too few: they break and run for the keep. */
   rout() {
     const s = field(seed), [x, z] = keepCentre(s), cz = z - 34;
-    squadOut(s, 'sword', 6, x, cz, 0, -1); band(s, 20, x, cz - 26);
+    squadOut(s, 'knight', 6, x, cz, 0, -1); band(s, 20, x, cz - 26);
     return { s, at: [x, cz + 4] };
   },
   /** Everyone standing about: no foe in sight. */
   camp() {
     const s = field(seed), [x, z] = keepCentre(s), cz = z - 30;
-    squadOut(s, 'sword', 8, x - 5, cz, 0, -1); squadOut(s, 'archer', 6, x + 6, cz, 0, -1); squadOut(s, 'spear', 6, x, cz + 5, 0, -1);
+    squadOut(s, 'knight', 8, x - 5, cz, 0, -1); squadOut(s, 'archer', 6, x + 6, cz, 0, -1); squadOut(s, 'pike', 6, x, cz + 5, 0, -1);
     return { s, at: [x, cz + 1] };
   },
   /** A band walking in at night. */

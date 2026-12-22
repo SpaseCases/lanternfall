@@ -47,7 +47,7 @@ function frame(s: SimState, cx: number, cz: number): Uint8Array {
   const type = new Map(s.squads.map((q) => [q.id, q.type]));
   for (const u of s.units) {
     if (u.hp <= 0 || u.kind === 'villager') continue;
-    const k = u.kind === 'soldier' ? type.get(u.squad) ?? 'spear' : u.kind;
+    const k = u.kind === 'soldier' ? type.get(u.squad) ?? 'pike' : u.kind;
     dot(u.x, u.z, u.kind === 'ram' ? 4 : 2, COL[k] ?? [255, 0, 255]);
   }
   for (const q of s.squads) {
@@ -96,7 +96,7 @@ fs.mkdirSync(dir, { recursive: true });
   // Hold the line: 12 spears across the road of 12 raiders.
   const s = field(seed);
   const [kx, kz] = keepCentre(s);
-  squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+  squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
   band(s, 12, kx, kz - 50);
   strip(path.join(dir, 'top-hold-line.png'), shots(s, kx, kz - 22, [10, 16, 30]));
 }
@@ -104,7 +104,7 @@ fs.mkdirSync(dir, { recursive: true });
   // Archers screen behind spears.
   const s = field(seed);
   const [kx, kz] = keepCentre(s);
-  squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+  squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
   squadOut(s, 'archer', 10, kx + 6, kz - 10, 0, -1);
   run(s, 6);
   band(s, 12, kx, kz - 60);
@@ -114,8 +114,8 @@ fs.mkdirSync(dir, { recursive: true });
   // Flank: spears hold, swords swing round the side.
   const s = field(seed);
   const [kx, kz] = keepCentre(s);
-  squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
-  const sw = squadOut(s, 'sword', 8, kx, kz - 9, 0, -1);
+  squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
+  const sw = squadOut(s, 'knight', 8, kx, kz - 9, 0, -1);
   band(s, 24, kx, kz - 46);
   run(s, 12);
   const r = s.units.filter((u) => u.kind === 'raider');
@@ -127,7 +127,7 @@ fs.mkdirSync(dir, { recursive: true });
   const s = siegeTown('closed', seed);
   const o = OUTER_RING.closed;
   const [kx] = keepCentre(s);
-  const q = squadOut(s, 'spear', 12, kx, (o.min + 4) * TILE, 0, -1);
+  const q = squadOut(s, 'pike', 12, kx, (o.min + 4) * TILE, 0, -1);
   step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
   run(s, 12);
   band(s, 12, kx, o.min * TILE - 30);

@@ -21,11 +21,12 @@ export interface ArmyPanel {
   update(s: SimState, ui: { selected: readonly number[]; pending: SquadOrder | null }): void;
 }
 
-const TYPE_NAME: Record<SquadType, string> = { spear: 'Spears', sword: 'Swords', archer: 'Archers' };
+const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
 const TYPE_TIP: Record<SquadType, string> = {
-  spear: 'Long reach, a deep line that holds the gap; reach over a wall',
-  sword: 'Tough, hits hard; best sent round the side of a fight',
-  archer: 'Shoot from behind your line; run from raiders up close',
+  pike: 'Cheap. Long reach, a deep line that holds the gap and stops horses; reach over a wall',
+  knight: 'Heavy and costly: tough, hits hard, beats pikemen; best sent round the side of a fight',
+  archer: 'Shoot from behind your line; run from foes up close, and horsemen ride them down',
+  cavalry: 'Fast, with a hard first blow after a gallop; rides down archers, weak against pikes. Each needs a horse from the stable',
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
   { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near' },

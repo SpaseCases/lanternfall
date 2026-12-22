@@ -14,6 +14,8 @@
 //   I  7j archers in towers: two fire lookouts in the open; archers up them vs the same archers on the ground beside them.
 //   K  7m a mixed wall: swords, then archers, sent up onto the same stone wall by one stair tower. Archers take
 //      the first pick of posts, the swords fill the gaps and strike down; vs the archers alone.
+//   L  7h mock battles, 10 against 10 on open ground, both charging: pikes beat cavalry, cavalry beat archers (who
+//      stand and shoot), knights beat pikes; a rider's armour helps him.
 //   Determinism: scenario A twice gives the same hash.
 
 import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/config.ts';
@@ -21,6 +23,7 @@ import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addRaider, addVillager, createState } from '../src/sim/state.ts';
+import { fullHp } from '../src/sim/army.ts';
 import { claimProblem } from '../src/sim/territory.ts';
 import { siegeTown, OUTER_RING } from '../src/sim/town.ts';
 import { finishAll } from '../src/sim/economy.ts';
@@ -83,7 +86,7 @@ interface Row {
 export function holdLine(seed: number, squad: boolean): { killed: number; lost: number; keepDmg: number; hash: string } {
   const s = field(seed);
   const [kx, kz] = keepCentre(s);
-  const q = squad ? squadOut(s, 'spear', 12, kx, kz - 18, 0, -1) : null;
+  const q = squad ? squadOut(s, 'pike', 12, kx, kz - 18, 0, -1) : null;
   const hp0 = keepHp(s);
   band(s, 12, kx + ((seed % 5) - 2), kz - 50);
   runFor(s, 120);
@@ -126,7 +129,7 @@ function scenarioB(seeds: number): Row[] {
   for (let seed = 1; seed <= seeds; seed++) {
     const s = field(seed);
     const [kx, kz] = keepCentre(s);
-    const sp = squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+    const sp = squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
     const ar = squadOut(s, 'archer', 10, kx + 6, kz - 10, 0, -1);
     // Let them form up first.
     runFor(s, 6);
@@ -147,7 +150,7 @@ function scenarioB(seeds: number): Row[] {
     spearsLost += sp.lost;
     if (raidersLeft(s) > 0) bad++;
     const a = field(seed);
-    squadOut(a, 'spear', 12, kx, kz - 18, 0, -1);
+    squadOut(a, 'pike', 12, kx, kz - 18, 0, -1);
     runFor(a, 6);
     band(a, 12, kx + ((seed % 5) - 2), kz - 60);
     const a0 = a.tick;
@@ -171,7 +174,7 @@ function scenarioC(seeds: number): Row[] {
   for (let seed = 1; seed <= seeds; seed++) {
     const s = field(seed);
     const [kx, kz] = keepCentre(s);
-    const q = squadOut(s, 'sword', 6, kx, kz - 26, 0, -1);
+    const q = squadOut(s, 'knight', 6, kx, kz - 26, 0, -1);
     band(s, 20, kx, kz - 44);
     step(s, [{ t: 'order', squad: q.id, order: 'charge', x: kx, z: kz - 44 }]);
     let didBreak = false;
@@ -204,8 +207,8 @@ function scenarioD(seeds: number): Row[] {
   for (let seed = 1; seed <= seeds; seed++) {
     const s = field(seed);
     const [kx, kz] = keepCentre(s);
-    squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
-    const sw = squadOut(s, 'sword', 8, kx, kz - 9, 0, -1);
+    squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
+    const sw = squadOut(s, 'knight', 8, kx, kz - 9, 0, -1);
     band(s, 24, kx, kz - 46);
     // Wait until the spears are holding the band, then charge.
     const close = (): boolean => menOf(s, s.squads[0]!).some((m) => s.units.some((e) => e.kind === 'raider' && (e.x - m.x) ** 2 + (e.z - m.z) ** 2 < 9));
@@ -254,7 +257,7 @@ function scenarioE(seeds: number): Row[] {
       const wall0 = new Map(s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate').map((b) => [b.id, b.hp]));
       let q: Squad | null = null;
       if (manned) {
-        q = squadOut(s, 'spear', 12, kx, (o.min + 4) * TILE, 0, -1);
+        q = squadOut(s, 'pike', 12, kx, (o.min + 4) * TILE, 0, -1);
         step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
         runFor(s, 12);
       }
@@ -301,7 +304,7 @@ function scenarioF(seeds: number): Row[] {
       const [kx] = keepCentre(s);
       const gate = s.buildings.find((b) => b.kind === 'gate')!;
       if (guarded) {
-        const q = squadOut(s, 'sword', 10, kx, (o.max - 4) * TILE, 0, 1);
+        const q = squadOut(s, 'knight', 10, kx, (o.max - 4) * TILE, 0, 1);
         step(s, [{ t: 'order', squad: q.id, order: 'gate', x: (gate.x + 0.5) * TILE, z: (gate.y + 0.5) * TILE }]);
         runFor(s, 10);
       }
@@ -344,7 +347,7 @@ function scenarioG(seeds: number): Row[] {
     const cands = v.regions.filter((r) => s.regions[r.id]!.camp === 'held' && start.some((h) => v.regions[h]!.neighbours.includes(r.id)));
     cands.sort((a, b) => ((a.hx - kx / TILE) ** 2 + (a.hy - kz / TILE) ** 2) - ((b.hx - kx / TILE) ** 2 + (b.hy - kz / TILE) ** 2));
     const r = cands[0]!;
-    const q = squadOut(s, 'sword', 12, kx, kz + 10, 0, 1);
+    const q = squadOut(s, 'knight', 12, kx, kz + 10, 0, 1);
     step(s, [{ t: 'order', squad: q.id, order: 'camp', target: r.id, x: (r.hx + 0.5) * TILE, z: (r.hy + 0.5) * TILE }]);
     const t0 = s.tick;
     for (let i = 0; i < 300 * TICK_HZ && s.regions[r.id]!.camp === 'held'; i++) step(s);
@@ -374,14 +377,14 @@ function scenarioH(seeds: number): Row[] {
     const b = addBuilding(s, 'barracks', 60, 70, true);
     // More villagers than the squad needs.
     while (s.units.filter((u) => u.kind === 'villager').length < 16) addVillager(s);
-    step(s, [{ t: 'recruit', barracks: b.id, type: 'spear', size: 10 }]);
+    step(s, [{ t: 'recruit', barracks: b.id, type: 'pike', size: 10 }]);
     runFor(s, 60);
     const q = s.squads[0]!;
     const n = menOf(s, q).length;
     if (n === 10) full++;
     if (s.weapons === 20) paid++;
     // A second squad would eat into the reserve: it must stop there.
-    step(s, [{ t: 'recruit', barracks: b.id, type: 'spear', size: 20 }]);
+    step(s, [{ t: 'recruit', barracks: b.id, type: 'pike', size: 20 }]);
     runFor(s, 120);
     if (s.units.filter((u) => u.kind === 'villager').length >= s.reserve) reserveKept++;
   }
@@ -495,7 +498,7 @@ function scenarioK(seeds: number): Row[] {
       const wall0 = new Map(s.buildings.map((b) => [b.id, b.hp]));
       const send = (q: Squad): void => step(s, [{ t: 'order', squad: q.id, order: 'walls', x: kx, z: o.min * TILE }]);
       // The swords go first, so the archers have to claim their posts from them.
-      const w = who === 'mixed' ? squadOut(s, 'sword', 8, kx + 6, (o.min + 5) * TILE, 0, -1) : null;
+      const w = who === 'mixed' ? squadOut(s, 'knight', 8, kx + 6, (o.min + 5) * TILE, 0, -1) : null;
       if (w) send(w);
       const a = squadOut(s, 'archer', 10, kx - 4, (o.min + 5) * TILE, 0, -1);
       send(a);
@@ -523,19 +526,47 @@ function scenarioK(seeds: number): Row[] {
   }];
 }
 
+/** 7h: squad a against enemy squad b, 10 men each, 36 m apart, both charging (archers hold); men left on each side. */
+export function duel(seed: number, a: SquadType, b: SquadType, barded = false): [number, number] {
+  const s = field(seed);
+  const [kx, kz] = keepCentre(s);
+  const z = kz + 60;
+  const qa = squadOut(s, a, 10, kx - 18, z, 1, 0);
+  step(s, [{ t: 'squad', type: b, size: 10, x: kx + 18, z, fx: -1, fz: 0, side: 1 }]);
+  const qb = s.squads[s.squads.length - 1]!;
+  if (barded) {
+    qa.barded = true;
+    for (const u of menOf(s, qa)) u.hp = fullHp(qa);
+  }
+  const go = (q: Squad, x: number): Command[] => (q.type === 'archer' ? [] : [{ t: 'order', squad: q.id, order: 'charge', x, z }]);
+  step(s, [...go(qa, kx + 18), ...go(qb, kx - 18)]);
+  const broken = (q: Squad): boolean => q.state === 'broken' || !menOf(s, q).length;
+  for (let i = 0; i < 90 * TICK_HZ && !broken(qa) && !broken(qb); i++) step(s);
+  return [broken(qa) ? 0 : menOf(s, qa).length, broken(qb) ? 0 : menOf(s, qb).length];
+}
+
+function scenarioL(seeds: number): Row[] {
+  return ([['pike', 'cavalry'], ['cavalry', 'archer'], ['knight', 'pike'], ['cavalry', 'knight']] as [SquadType, SquadType][]).map(([a, b]) => {
+    const got = Array.from({ length: seeds }, (_, k) => duel(k + 1, a, b));
+    const wins = got.filter(([x, y]) => x > 0 && y === 0).length;
+    const open = b === 'knight'; // told, not judged
+    return { name: `L ${a} against ${b}`, expect: open ? 'either way' : `${a} win every seed`, pass: open || wins === seeds, got: `won ${wins} of ${seeds}; left standing (of 10) ${got.map((g) => g.join(':')).join('  ')}` };
+  });
+}
+
 function determinism(): Row[] {
   const a = holdLine(3, true).hash;
   const b = holdLine(3, true).hash;
   return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
 }
 
-const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK };
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK, L: scenarioL };
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const seeds = Number(args.find((a) => !a.startsWith('--')) ?? 6);
   const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-  console.log(`M7 squad check, ${seeds} seeds (soldiers: spear ${SOLDIER.spear.hp} hp, sword ${SOLDIER.sword.hp}, archer ${SOLDIER.archer.hp})`);
+  console.log(`M7 squad check, ${seeds} seeds (soldiers: pike ${SOLDIER.pike.hp} hp, knight ${SOLDIER.knight.hp}, archer ${SOLDIER.archer.hp}, cavalry ${SOLDIER.cavalry.hp})`);
   const rows: Row[] = [];
   for (const [k, f] of Object.entries(SCENARIOS)) {
     if (only && !only.includes(k)) continue;

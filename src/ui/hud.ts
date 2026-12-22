@@ -38,6 +38,8 @@ const TIPS: Record<Tool, string> = {
   tower: 'Shoots raiders in range; at night only those close by or in light. Carries its own torch',
   stairtower: 'The way up onto a stone wall: stairs inside, a doorway onto each wall that meets it, a roof for 6 archers. Place it on the wall or by itself. It shoots nothing: the men on it do',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
+  scoutpost: 'Sends up to 2 villagers out at once to scout: click a hidden region to send one. Land must be scouted before you can claim it',
+  stable: 'Sells horses for your cavalry, 15 gold each; holds 10. Armours a cavalry squad\'s horses',
   barracks: 'Trains up to 2 squads of soldiers from your villagers; each soldier eats 2 food a day',
   lamp: 'Lights the ground round it at night so towers and archers can see raiders there; villagers put some up by themselves',
   torch: 'Click a wall to put a torch on it (or take it off); lights the ground round it at night',

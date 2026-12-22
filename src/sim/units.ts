@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SOLDIER_SPEED, TILE, GRID, VILLAGER } from './config.ts';
+import { BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SCOUT, SOLDIER_SPEED, TILE, GRID, VILLAGER } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -145,7 +145,9 @@ export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
   return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
 }
 
-const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk, soldier: SOLDIER_SPEED };
+const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk, soldier: SOLDIER_SPEED, scout: SCOUT.speed };
+/** 7h: a rider's top speed is the gallop (his brain asks for less in formation). */
+const mounted = (s: SimState, u: Unit): boolean => u.kind === 'soldier' && s.squads.some((q) => q.id === u.squad && q.type === 'cavalry');
 
 /**
  * Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates).
@@ -162,7 +164,7 @@ function blocks(s: SimState, u: Unit, x: number, z: number, from: number): boole
   const b = buildingById(s, s.grid[t]!);
   // 7c: an open gate lets anyone through, raiders and rams too.
   if (isOpenGate(b)) return false;
-  return (u.kind !== 'general' && u.kind !== 'soldier') || b?.kind !== 'gate';
+  return (u.kind !== 'general' && u.kind !== 'soldier' && u.kind !== 'scout') || b?.kind !== 'gate';
 
 }
 
@@ -211,7 +213,7 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
   const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
-  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : SPEED[u.kind];
+  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : SPEED[u.kind];
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);

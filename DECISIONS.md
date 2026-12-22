@@ -407,3 +407,10 @@ Owner's answers to 7p's questions, all as recommended; the details are in `miles
 
 ## 2026-12-22 · Fire: rare accidents, your own burning shots, log walls burn, small wildfires (7r)
 The owner took the recommended answer each time: accidents happen but rarely; tower engines can shoot fire once there's a keep; log walls burn slowly and stone never does; a wildfire takes 10 to 40 trees. A burnt building stays as a shell that costs half to put up again. The main building never burns down, because only raiders end a game. Everything that starts a fire goes through one call, `setAlight`, so raiders (8, 8a) and lightning (9h) only have to call it.
+
+## 2026-12-22 · Troops and scouts (7h)
+- **Scouting is "click a region"** (owner). A scout is a villager who sets out and goes back to work, because a new town has four villagers and can't lose two for good.
+- **Horses are bought for gold** at a stable from the manor on; one count for the town. **Armour is an upgrade per squad and gives health** (owner: "Plain until upgrade, armored cavalry has more health").
+- **Who beats whom is a damage table** (`VS`) plus the lance's charge, which a braced pikeman doesn't suffer.
+- **Squads have a side.** Raiders have no troop types yet, so the match-ups are checked with enemy squads in mock battles; 8 and 8c can use them.
+- **A claim no longer shows the land beyond it.** Every region has to be scouted, or walked into by a squad or the general.

@@ -20,9 +20,9 @@ function three(seed: number): { s: SimState; qs: Squad[]; a: [number, number]; b
   const s = field(seed);
   const [kx, kz] = keepCentre(s);
   const qs = [
-    squadOut(s, 'spear', 12, kx + 14, kz - 12, 1, 0),
+    squadOut(s, 'pike', 12, kx + 14, kz - 12, 1, 0),
     squadOut(s, 'archer', 8, kx + 10, kz + 6, 1, 0),
-    squadOut(s, 'sword', 10, kx - 8, kz + 22, 1, 0),
+    squadOut(s, 'knight', 10, kx - 8, kz + 22, 1, 0),
   ];
   for (let i = 0; i < 3 * TICK_HZ; i++) step(s); // let them form up
   return { s, qs, a: [kx + 44, kz - 16], b: [kx + 44, kz + 20] };
@@ -40,12 +40,12 @@ function place(s: SimState, qs: Squad[], a: [number, number], b: [number, number
 }
 
 test('7d formation: a drawn width sets men abreast, never past the ranks a type may have', () => {
-  assert.deepEqual(formation('spear', 12, 12), { ranks: 1, cols: 12 });
-  assert.deepEqual(formation('spear', 12, 5), { ranks: 3, cols: 5 });
-  assert.deepEqual(formation('spear', 12, 2), { ranks: 3, cols: 4 }, 'spears go three deep at most');
+  assert.deepEqual(formation('pike', 12, 12), { ranks: 1, cols: 12 });
+  assert.deepEqual(formation('pike', 12, 5), { ranks: 3, cols: 5 });
+  assert.deepEqual(formation('pike', 12, 2), { ranks: 3, cols: 4 }, 'spears go three deep at most');
   assert.deepEqual(formation('archer', 10, 2), { ranks: 2, cols: 5 }, 'archers two deep at most');
-  assert.deepEqual(formation('sword', 8, 40), { ranks: 1, cols: 8 });
-  assert.deepEqual(formation('spear', 12, 0), formation('spear', 12), 'no width: as before');
+  assert.deepEqual(formation('knight', 8, 40), { ranks: 1, cols: 8 });
+  assert.deepEqual(formation('pike', 12, 0), formation('pike', 12), 'no width: as before');
 });
 
 test('7d line: squads side by side on the line, in the order they stand, facing away from where they came from', () => {
@@ -146,9 +146,9 @@ test('7d line behind a wall (the owner playtest): squads inside a ring face the 
     const o = OUTER_RING.closed;
     const [kx, kz] = keepCentre(s);
     const qs = [
-      squadOut(s, 'spear', 12, kx - 2, kz - 10, 0, -1),
+      squadOut(s, 'pike', 12, kx - 2, kz - 10, 0, -1),
       squadOut(s, 'archer', 8, kx - 10, kz + 6, 0, 1),
-      squadOut(s, 'sword', 10, kx - 6, kz + 11, 0, 1), // west and south of the keep: its way bends round it
+      squadOut(s, 'knight', 10, kx - 6, kz + 11, 0, 1), // west and south of the keep: its way bends round it
     ];
     for (let i = 0; i < 3 * TICK_HZ; i++) step(s);
     const wallX = o.max * TILE; // the east wall's inner face (metres)

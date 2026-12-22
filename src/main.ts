@@ -26,7 +26,7 @@ import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
-import type { Season } from './sim/config.ts';
+import type { Season, SquadType } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
@@ -568,11 +568,11 @@ window.__lanternfall = {
   squads: () =>
     state.squads.map((q) => ({ id: q.id, name: q.name, type: q.type, state: q.state, order: q.order, men: state.units.filter((u) => u.kind === 'soldier' && u.squad === q.id && u.hp > 0).length, want: q.want, banner: [+q.ax.toFixed(1), +q.az.toFixed(1)], goal: [+q.gx.toFixed(1), +q.gz.toFixed(1)] })),
   /** M7: raise a squad at the first barracks with room (the panel's Raise buttons). */
-  recruit: (type: 'spear' | 'sword' | 'archer' = 'spear', size = 10) => queue({ t: 'recruit', barracks: -1, type, size }),
+  recruit: (type: SquadType = 'pike', size = 10) => queue({ t: 'recruit', barracks: -1, type, size }),
   /** M7: give a squad an order at a point (metres), as a ground click would. */
   order: (squad: number, order: SquadOrder, x?: number, z?: number) => queue({ t: 'order', squad, order, x, z }),
   /** M7 dev: a full squad standing at (x, z) at once (no barracks, no kit); defaults beside the keep. */
-  spawnSquad(type: 'spear' | 'sword' | 'archer' = 'spear', size = 10, x?: number, z?: number) {
+  spawnSquad(type: SquadType = 'pike', size = 10, x?: number, z?: number) {
     const k = state.buildings.find((b) => b.kind === 'keep');
     const kx = k ? (k.x + 1.5) * TILE : SPAN / 2;
     const kz = k ? (k.y + 1.5) * TILE + 12 : SPAN / 2;

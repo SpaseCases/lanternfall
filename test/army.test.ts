@@ -21,19 +21,19 @@ const villagers = (s: SimState): number => s.units.filter((u) => u.kind === 'vil
 test('M7 recruit: a finished barracks raises a squad from villagers, pays the kit, keeps the reserve', () => {
   const s = field(1);
   s.weapons = 3;
-  s.iron = 5;
+  s.iron = 8;
   s.food = 500;
   // No barracks yet: refused.
-  step(s, [{ t: 'recruit', barracks: -1, type: 'sword', size: 6 }]);
+  step(s, [{ t: 'recruit', barracks: -1, type: 'knight', size: 6 }]);
   assert.equal(s.squads.length, 0);
   assert.ok(s.events.some((e) => e.type === 'denied'));
   const b = addBuilding(s, 'barracks', 60, 70, true);
   while (villagers(s) < 12) addVillager(s);
-  step(s, [{ t: 'recruit', barracks: b.id, type: 'sword', size: 6 }]);
+  step(s, [{ t: 'recruit', barracks: b.id, type: 'knight', size: 6 }]);
   const q = s.squads[0]!;
   assert.equal(q.want, 6);
   run(s, 60 * TICK_HZ);
-  // Three weapons: three swordsmen, then it waits for more.
+  // Three weapons: three knights, then it waits for more.
   assert.equal(menOf(s, q).length, 3);
   assert.equal(s.weapons, 0);
   assert.equal(s.iron, 2);
@@ -43,7 +43,7 @@ test('M7 recruit: a finished barracks raises a squad from villagers, pays the ki
   run(s, 60 * TICK_HZ);
   assert.equal(menOf(s, q).length, 6);
   // A second squad for this barracks, bigger than the town can spare: never below the reserve.
-  step(s, [{ t: 'recruit', barracks: b.id, type: 'spear', size: 20 }]);
+  step(s, [{ t: 'recruit', barracks: b.id, type: 'pike', size: 20 }]);
   run(s, 120 * TICK_HZ);
   assert.ok(villagers(s) >= s.reserve, `villagers ${villagers(s)} vs reserve ${s.reserve}`);
   // A third is refused: each barracks trains two.
@@ -53,11 +53,11 @@ test('M7 recruit: a finished barracks raises a squad from villagers, pays the ki
 });
 
 test('M7 formation: ranks and files, front rank first; a gap in the front closes from behind', () => {
-  assert.deepEqual(formation('spear', 12), { ranks: 2, cols: 6 });
-  assert.deepEqual(formation('spear', 20), { ranks: 3, cols: 7 });
-  assert.deepEqual(formation('sword', 6), { ranks: 1, cols: 6 });
+  assert.deepEqual(formation('pike', 12), { ranks: 2, cols: 6 });
+  assert.deepEqual(formation('pike', 20), { ranks: 3, cols: 7 });
+  assert.deepEqual(formation('knight', 6), { ranks: 1, cols: 6 });
   const s = field(2);
-  const q = squadOut(s, 'spear', 12, 100, 100, 0, -1);
+  const q = squadOut(s, 'pike', 12, 100, 100, 0, -1);
   const men = menOf(s, q);
   const slots = men.map((u) => u.slot).sort((a, b) => a - b);
   assert.deepEqual(slots, [...Array(12).keys()]);
@@ -78,7 +78,7 @@ test('M7 formation: ranks and files, front rank first; a gap in the front closes
 test('M7 orders: move walks the banner there and holds; the men keep their slots', () => {
   const s = field(3);
   const [kx, kz] = keepCentre(s);
-  const q = squadOut(s, 'sword', 8, kx, kz + 14, 0, 1);
+  const q = squadOut(s, 'knight', 8, kx, kz + 14, 0, 1);
   step(s, [{ t: 'order', squad: q.id, order: 'move', x: kx + 30, z: kz + 30, fx: 1, fz: 0 }]);
   assert.equal(q.order, 'move');
   run(s, 40 * TICK_HZ);
@@ -95,7 +95,7 @@ test('M7 hold the line: spears stop a band short of the keep that takes it witho
   for (const withSquad of [true, false]) {
     const s = field(4);
     const [kx, kz] = keepCentre(s);
-    if (withSquad) squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+    if (withSquad) squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
     const keep0 = s.buildings[0]!.hp;
     band(s, 12, kx, kz - 50);
     runFor(s, 120);
@@ -110,7 +110,7 @@ test('M7 hold the line: spears stop a band short of the keep that takes it witho
 test('M7 morale: a squad down to half the men it began the fight with breaks, runs home and rallies', () => {
   const s = field(5);
   const [kx, kz] = keepCentre(s);
-  const q = squadOut(s, 'sword', 6, kx, kz - 26, 0, -1);
+  const q = squadOut(s, 'knight', 6, kx, kz - 26, 0, -1);
   band(s, 20, kx, kz - 44);
   step(s, [{ t: 'order', squad: q.id, order: 'charge', x: kx, z: kz - 44 }]);
   const seen: string[] = [];
@@ -130,7 +130,7 @@ test('M7 morale: a squad down to half the men it began the fight with breaks, ru
 test('M7 archers: they stand behind a friendly line and shoot; a raider close by makes them step back', () => {
   const s = field(6);
   const [kx, kz] = keepCentre(s);
-  const sp = squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
+  const sp = squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
   const ar = squadOut(s, 'archer', 8, kx + 8, kz - 8, 0, -1);
   run(s, 10 * TICK_HZ);
   // The screen: SQUAD.screen behind the spears' banner.
@@ -157,8 +157,8 @@ test('M7 archers: they stand behind a friendly line and shoot; a raider close by
 test('M7 flank: a charge on a band another squad holds swings out to its side first', () => {
   const s = field(8);
   const [kx, kz] = keepCentre(s);
-  const sp = squadOut(s, 'spear', 12, kx, kz - 18, 0, -1);
-  const sw = squadOut(s, 'sword', 8, kx, kz - 9, 0, -1);
+  const sp = squadOut(s, 'pike', 12, kx, kz - 18, 0, -1);
+  const sw = squadOut(s, 'knight', 8, kx, kz - 9, 0, -1);
   band(s, 24, kx, kz - 46);
   const close = (): boolean => menOf(s, sp).some((m) => s.units.some((e) => e.kind === 'raider' && Math.hypot(e.x - m.x, e.z - m.z) < 3));
   for (let i = 0; i < 40 * TICK_HZ && !close(); i++) step(s);
@@ -176,21 +176,21 @@ test('M7 towers shoot raiders, never soldiers; raiders turn on soldiers only wit
   s.nextRaid = 1e6;
   // Soldiers right under a tower, nobody else about: the tower holds its fire.
   const tower = s.buildings.find((b) => b.kind === 'tower')!;
-  const q = squadOut(s, 'spear', 6, (tower.x + 3) * TILE, (tower.y + 3) * TILE, 0, -1);
+  const q = squadOut(s, 'pike', 6, (tower.x + 3) * TILE, (tower.y + 3) * TILE, 0, -1);
   run(s, 5 * TICK_HZ);
   assert.equal(s.arrows.length, 0);
-  assert.equal(menOf(s, q).every((u) => u.hp === SOLDIER.spear.hp), true);
+  assert.equal(menOf(s, q).every((u) => u.hp === SOLDIER.pike.hp), true);
   // A raider beside soldiers in the open fights them.
   const f = field(10);
-  const g = squadOut(f, 'spear', 6, 100, 100, 0, -1);
+  const g = squadOut(f, 'pike', 6, 100, 100, 0, -1);
   band(f, 1, 100, 96.5);
   run(f, 3 * TICK_HZ);
-  assert.ok(menOf(f, g).some((u) => u.hp < SOLDIER.spear.hp) || f.units.every((u) => u.kind !== 'raider'));
+  assert.ok(menOf(f, g).some((u) => u.hp < SOLDIER.pike.hp) || f.units.every((u) => u.kind !== 'raider'));
 });
 
 test('M7 disband: the men go back to being villagers and their kit back to the stores', () => {
   const s = field(11);
-  const q = squadOut(s, 'sword', 6, 120, 120, 0, -1);
+  const q = squadOut(s, 'knight', 6, 120, 120, 0, -1);
   const before = villagers(s);
   const w = s.weapons;
   const iron = s.iron;
@@ -198,14 +198,14 @@ test('M7 disband: the men go back to being villagers and their kit back to the s
   assert.equal(s.squads.length, 0);
   assert.equal(villagers(s), before + 6);
   assert.equal(s.weapons, w + 6);
-  assert.equal(s.iron, iron + 6);
+  assert.equal(s.iron, iron + 6 * SOLDIER.knight.kit.iron);
   assert.equal(s.units.some((u) => u.kind === 'soldier'), false);
   run(s, 5 * TICK_HZ);
 });
 
 test('M7 upkeep: soldiers eat after villagers; two hungry mornings and they desert', () => {
   const s = field(12);
-  const q = squadOut(s, 'spear', 6, 120, 120, 0, -1);
+  const q = squadOut(s, 'pike', 6, 120, 120, 0, -1);
   s.food = villagers(s) * FOOD_PER_DAY + 6 * FOOD_PER_DAY;
   upkeep(s);
   assert.equal(s.food, 0);
@@ -221,8 +221,8 @@ test('M7 determinism: the same battle twice gives the same state', () => {
   const play = (): string => {
     const s = field(14);
     const [kx, kz] = keepCentre(s);
-    squadOut(s, 'spear', 10, kx, kz - 18, 0, -1);
-    const sw: Squad = squadOut(s, 'sword', 8, kx + 10, kz - 10, 0, -1);
+    squadOut(s, 'pike', 10, kx, kz - 18, 0, -1);
+    const sw: Squad = squadOut(s, 'knight', 8, kx + 10, kz - 10, 0, -1);
     squadOut(s, 'archer', 8, kx - 6, kz - 10, 0, -1);
     band(s, 16, kx, kz - 46, 1);
     run(s, 12 * TICK_HZ);

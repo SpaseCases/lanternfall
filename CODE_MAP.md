@@ -62,6 +62,8 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `tools/map-render.ts`, `tools/png.ts` | M6/6c: top-down town-on-the-land PNGs and checks; a small PNG writer |
 | `test/territory.test.ts` | M6/6c tests (land and town checks over seeds, nodes, start land, fog, ground rules, fords and banks, test towns ignore the land, claims, frontier, camps, raids) |
 | `src/sim/army.ts` | M7: squads (recruit, formation slots, orders, resize, disband; 7j: archers' wall posts up top first, `goTo` climbs), the squad brain (march, hold, charge and flank, walls, gate, camp, break and rally, archers screen and shy), the soldier brain, raiders vs soldiers (~970 lines: read by range) |
+| `src/sim/scouts.ts`, `test/scouts.test.ts` | 7h: scouts: asking for one (`sendScout`, `scoutProblem`), who goes (`stepScouts`), where he watches from (`lookout`), his brain, who hunts him (`scoutNear`) |
+| `src/sim/stable.ts`, `test/troops.test.ts` | 7h: buying horses (`buyHorses`, `horseProblem`, `horseRoom`); tests for horses, cavalry, armour (`bard` in `army.ts`) and who beats whom |
 | `src/ui/armyPanel.ts` | M7: the army panel (raise squads, squad cards, orders, men, disband) |
 | `src/render/squadMarks.ts` | M7: render-only squad banners, the chosen squad's ring and goal, the order cursor |
 | `tools/squad-check.ts`, `tools/army-render.ts` | M7: headless squad fights over seeds; top-down frame strips |

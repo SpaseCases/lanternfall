@@ -154,8 +154,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
     let l = looks.get(u.id);
     if (!l) {
-      const type = u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'sword' : '';
-      const body = u.kind === 'raider' ? bodyFor('raider', u.id) : type === 'sword' ? bodyFor('knight', u.id) : outfitOf(type === 'spear' ? 'knight-spear' : 'knight-archer', u.id);
+      const type = u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '';
+      const body = u.kind === 'raider' ? bodyFor('raider', u.id) : type === 'knight' ? bodyFor('knight', u.id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', u.id);
       looks.set(u.id, (l = { body, size: sizeOf(body, u.id), tints: tintFor(body, u.id) }));
     }
     return l;
@@ -460,7 +460,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           // stands, marches or trots by his squad's state. He faces the foe he's fighting, else
           // where he walks, else his squad's front.
           const sq = squadById.get(u.squad);
-          const type = sq?.type ?? 'sword';
+          const type = sq?.type ?? 'knight';
           const archer = type === 'archer';
           const foe = nearestOf(foes, u.x, u.z, archer ? 30 : 16);
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
