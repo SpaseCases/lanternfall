@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { ARROW_STOP_HEIGHT, BUILDINGS, GRID, TILE } from '../sim/config.ts';
+import { charredTrees } from '../sim/fire.ts';
 import { tileCentre } from '../sim/grid.ts';
 import { treePos, treesOn } from '../sim/nodes.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -140,14 +141,14 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       const x = tileCentre(a.t % GRID);
       const z = tileCentre(Math.floor(a.t / GRID));
       flat(ash, x + (hash2(a.t, 942) - 0.5) * 0.7, z + (hash2(a.t, 943) - 0.5) * 0.7, TILE * (1.9 + hash2(a.t, 944) * 0.5), a.t);
-      for (const k of treesOn(s, a.t)) {
-        const t = s.nodes[k]!;
-        if (t.left > 0 || t.grow <= 0 || t.sap || trunks.count >= 512) continue;
-        const at = treePos(t);
-        const w = at.size * TREE_GROW;
-        q.setFromEuler(new THREE.Euler((hash2(k, 945) - 0.5) * 0.24, hash2(k, 946) * 6.28, (hash2(k, 947) - 0.5) * 0.24));
-        trunks.setMatrixAt(trunks.count++, m.compose(p.set(at.x, groundAt(at.x, at.z) - 0.05, at.z), q, scale.set(w, w * (0.75 + hash2(k, 948) * 0.6), w)));
-      }
+    }
+    for (const k of charredTrees(s)) {
+      if (trunks.count >= 512) break;
+      const t = s.nodes[k]!;
+      const at = treePos(t);
+      const w = at.size * TREE_GROW;
+      q.setFromEuler(new THREE.Euler((hash2(k, 945) - 0.5) * 0.24, hash2(k, 946) * 6.28, (hash2(k, 947) - 0.5) * 0.24));
+      trunks.setMatrixAt(trunks.count++, m.compose(p.set(at.x, groundAt(at.x, at.z) - 0.05, at.z), q, scale.set(w, w * (0.75 + hash2(k, 948) * 0.6), w)));
     }
     for (const r of s.ruins) if (r.burnt) {
       const half = (BUILDINGS[r.kind].size * TILE) / 2;

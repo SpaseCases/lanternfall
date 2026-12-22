@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/config.ts';
+import { charredTrees } from '../../sim/fire.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
@@ -787,6 +788,7 @@ export function createForest(scene: THREE.Scene): Forest {
     });
     const nodes = lastState?.nodes;
     const block: number[] = [];
+    const burnt = lastState ? charredTrees(lastState) : new Set<number>(); // 7r: fireView draws those as charred trunks
     const standsOn = new Set<number>();
     for (const n of nodes ?? []) if (n.left > 0) standsOn.add(n.t);
     const bankShare = quality.grass > 0 ? 0.4 + 0.6 * quality.grass : 0.25;
@@ -798,7 +800,7 @@ export function createForest(scene: THREE.Scene): Forest {
         const n = k === undefined ? undefined : nodes[k];
         if (n) {
           if (n.left > 0 && it.lod) standing.push(it.lod);
-          else if (n.left <= 0 && n.grow > 0) meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, it.matrix);
+          else if (n.left <= 0 && n.grow > 0 && !burnt.has(k!)) meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, it.matrix);
           if (n.left > 0) for (const v of it.block) block.push(v);
           continue;
         }
@@ -828,7 +830,7 @@ export function createForest(scene: THREE.Scene): Forest {
         standing.push(lod);
         block.push(lod.x, lod.z, 0.26 * TREE_GROW * plantSpot(n.t).size);
         drawn++;
-      } else if (n.grow > 0) {
+      } else if (n.grow > 0 && !burnt.has(k)) {
         meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, lod.near);
         drawn++;
       }
@@ -879,7 +881,7 @@ export function createForest(scene: THREE.Scene): Forest {
       const worn = trodRev !== trodSeen;
       trodSeen = trodRev;
       if ((worn || (saplings > 0 && day !== sapDay)) && lastKey !== '') layoutValley();
-      const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}`;
+      const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}:${state.ash.length ? charredTrees(state).size : 0}`;
       if (key === lastKey) return;
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));
       lastKey = key;

@@ -74,6 +74,7 @@ If the session gets long, split it: A buildings, B wildfires.
 - **Drawn:** flames on the roof as drawn, growing with the fire; dark smoke and sparks; firelight at night; charred buildings; burnt shells (2 and 3 tiles a side, log wall); bucket lines with buckets; wildfires, black ground and dead trunks; burning bolts and pitch. Panels: "On fire!" with how many pass buckets, the burnt shell, burning shots on the engine tower. Red messages for fires.
 - **Checks:** `npm test`, typecheck and build pass. `fire-check 20` passes with the numbers above. `year-runner`, seeds 1 to 4, 5 years: 4/4 pass (74, 104, 112, 92 villagers on average). `clip-check` passes on the three shell models.
 - **Frame time** (production build, Chrome at 4x slowdown, 1280x800 at pixel ratio 2, night, 10 buildings alight): 127 fps, p95 13 ms, against 132 fps and p95 13 ms before the fire. One 45 ms frame somewhere in the 12 seconds after lighting all ten; not looked into.
+- **Fixed after the owner looked:** burnt trees stood on sawn stumps; `charredTrees` (`sim/fire.ts`) now tells the forest which trees burnt, so it draws no stump under them.
 - **Fixed from the look:** flames hidden inside roofs, thin smoke, yard props standing in shells, grass fires that looked like rows of cones, boards that flickered on the shells.
 - Pictures: `7r-shots/`.
 - **Assumed:** water comes from the nearest creek or river, or the main building's barrels (question 2 kept its recommended answer).

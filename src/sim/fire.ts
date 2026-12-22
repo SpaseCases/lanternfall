@@ -39,6 +39,20 @@ export function burns(s: SimState, b: Building): number {
 /** How easily fire jumps onto it. */
 const catches = (s: SimState, b: Building): number => burns(s, b) * (b.kind === 'wall' || b.kind === 'gate' ? FIRE.wallCatch : 1);
 
+/**
+ * Trees a wildfire burnt (node indices) whose black ground is still there: they stand as charred
+ * trunks, not stumps. A stump felled before the fire, or on the burnt ground since, isn't one: its
+ * regrowing doesn't match the time of the fire.
+ */
+export function charredTrees(s: SimState): Set<number> {
+  const out = new Set<number>();
+  for (const a of s.ash) for (const k of treesOn(s, a.t)) {
+    const n = s.nodes[k]!;
+    if (n.left <= 0 && n.grow > 0 && !n.sap && Math.abs(TREE_REGROW - (s.tick - a.tick) - n.grow) <= TICK_HZ * 2) out.add(k);
+  }
+  return out;
+}
+
 /** The tiles alight in wildfires. */
 export function wildTiles(s: SimState): Set<number> {
   const out = new Set<number>();

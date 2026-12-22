@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILDINGS, DAYS_PER_SEASON, ENGINE, FIRE, GRID, SIM_VERSION, TICK_HZ, TREE_REGROW, type BuildingKind } from '../src/sim/config.ts';
 import { tickAt } from '../src/sim/clock.ts';
-import { burns, fireLights, fuelAt, setAlight } from '../src/sim/fire.ts';
+import { charredTrees, burns, fireLights, fuelAt, setAlight } from '../src/sim/fire.ts';
 import { buildingAt, buildingCentre, tileCentre, tileIndex } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { isLit } from '../src/sim/lights.ts';
@@ -206,7 +206,13 @@ test('wildfire: burns trees within its limit, dies out, and they grow back', () 
     while (s.wild.length && secs < 400) run(s, 1), secs++;
     assert.ok(secs < 400, 'burns out');
     assert.ok(s.stats.treesBurnt > 0 && s.stats.treesBurnt <= limit, `${s.stats.treesBurnt} of ${limit}`);
+    // Every tree it burnt stands as a charred trunk; one felled on the black ground later is a stump.
+    assert.equal(charredTrees(s).size, s.stats.treesBurnt);
     if (k) continue;
+    const cut = [...charredTrees(s)][0]!;
+    run(s, 5);
+    s.nodes[cut]!.grow = TREE_REGROW;
+    assert.equal(charredTrees(s).has(cut), false);
     const n = s.nodes.find((o) => o.kind === 'tree' && o.grow > 0)!;
     assert.ok(n.grow <= TREE_REGROW);
     n.grow = 30;
