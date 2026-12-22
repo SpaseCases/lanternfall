@@ -80,3 +80,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-21 | Owner | "maybe more enemy types, like archers/sling throwers and a tower siege engine. Also give them a catapult/trebuche" | Raiders are melee only. A siege tower and catapult were planned in M8; slingers, archers as a type and the trebuchet are new | 8 (slingers, archers), 8a (engines) |
 | 2026-12-21 | Owner | "add a morgue that you need build to bury bodies" | The fallen vanish at once | 9m, after 7k and 9c |
 | 2026-12-21 | Owner | "you need to build a builders hut to keep stuff maintained" | Nothing wears, and nothing can be repaired: the design promised repairs but no milestone had them | 7p |
+| 2026-12-21 | Owner | "Add a milestone for dogs, either be companions or herding dogs, and fire" | No dog model yet; nothing can burn, and fire was only a line in 8, 9c and 9h. Read as two milestones | 9r (dogs), 7r (fire) |

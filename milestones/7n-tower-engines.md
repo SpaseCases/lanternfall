@@ -20,7 +20,7 @@ Owner, 2026-12-21: "Make ballistas, catipults, etc that you have to place on tow
 - Owner playtest: break up a raid with one of each.
 
 ## Questions (each has a recommended answer; silence keeps it)
-1. **What else besides the two?** Recommended: fire shot for both, bought once the main building is a keep, instead of a third engine. The other choice is a cauldron of boiling oil on a tower beside the gate.
+1. **What else besides the two?** Recommended: nothing more here. Fire shot for both comes with 7r (fire), instead of a third engine. The other choice is a cauldron of boiling oil on a tower beside the gate.
 2. **Who works them?** Recommended: two villagers each, assigned like any job. They climb up when the horn sounds and it can't fire without them.
 3. **Cost and ammunition?** Recommended: ballista 40 wood + 10 iron, a bolt costs 1 wood; catapult 80 wood + 20 stone + 20 iron, a shot costs 1 stone. 7n tunes them.
 4. **Can the general fire one himself?** Recommended: yes, the ballista, but built in 9 on the PC, where the feel can be checked.

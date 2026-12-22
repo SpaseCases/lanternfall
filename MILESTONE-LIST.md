@@ -33,7 +33,7 @@
 
 ## To do
 
-**Next:** 7m on either (then 7n, 7p, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
+**Next:** 7m on either (then 7n, 7p, 7r, 9a, 9b), 7g on the PC. 7h waits for 7g's horses, and 8 waits for 7h. Once 7g is merged, 7h goes next.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
@@ -43,6 +43,7 @@
 | 7m | Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7n | Ballistas and catapults on towers | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 7r | Fire: buildings burn, it spreads, villagers fight it | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 8 | Raids: slingers, archers, horsemen, tactics, fire, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8a | The siege: ram, ladders, siege tower, catapult, trebuchet, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
@@ -52,6 +53,7 @@
 | 9c | Wells, church, tavern, happiness | ☁🖥 Either | Opus 5.6 medium |
 | 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9d | Hunting, fishing, livestock, smokehouse | ☁🖥 Either | Opus 5.6 medium |
+| 9r | Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
 | 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |
 | 9g | Building upgrades | ☁🖥 Either | Sonnet 5.6 medium |
@@ -65,7 +67,7 @@
 | 13 | Optimization and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 18 on either, 7 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 20 on either, 7 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -85,7 +87,7 @@ Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke
 ## Running two at once
 
 These pairs can run at the same time:
-- 7g on the PC, with one of 7m, 7n, 7p, 9a, 9b or 9c
+- 7g on the PC, with one of 7m, 7n, 7p, 7r, 9a, 9b or 9c
 - 8b on the PC, with 8 or 8a
 
 Build only one Either milestone at a time, on Duet or the PC, and merge it before starting the next, because most of them change the same files. If both run on the PC, give the second one its own worktree.
@@ -96,7 +98,7 @@ Build only one Either milestone at a time, on Duet or the PC, and merge it befor
 ```text
 Start Milestone 7m from milestones/7m-walls-stair-towers.md
 ```
-Change the number and file for the others: `7n-tower-engines.md`, `7p-builders-hut.md`, `9a-going-home.md`, `9b-fields.md`, `9c-water-happiness.md`.
+Change the number and file for the others: `7n-tower-engines.md`, `7p-builders-hut.md`, `7r-fire.md`, `9a-going-home.md`, `9b-fields.md`, `9c-water-happiness.md`.
 
 **Duet, for 7m (Opus 5.6 medium):**
 ```text
@@ -113,7 +115,12 @@ Build Milestone 7n of Lanternfall from milestones/7n-tower-engines.md. Use the r
 Build Milestone 7p of Lanternfall from milestones/7p-builders-hut.md. Use the recommended answers to its questions. Work on branch m7p-builders-hut, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
-**Duet, for 9a (after 7p is merged, Opus 5.6 medium):**
+**Duet, for 7r (after 7p is merged, Opus 5.6 medium):**
+```text
+Build Milestone 7r of Lanternfall from milestones/7r-fire.md. Use the recommended answers to its questions. Work on branch m7r-fire, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+```
+
+**Duet, for 9a (after 7r is merged, Opus 5.6 medium):**
 ```text
 Build Milestone 9a of Lanternfall from milestones/9a-going-home.md. Use the recommended answers to its questions. Work on branch m9a-going-home, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
@@ -140,7 +147,7 @@ Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
 
 To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
 
-For a milestone about looks (7g, 7m, 7n, 8a, 9h, 9i, 9j, 11), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
+For a milestone about looks (7g, 7m, 7n, 7r, 8a, 9h, 9i, 9j, 9r, 11), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
 ```text
 Make the visuals look better than a first pass: polished and detailed, in the game's look.
 ```

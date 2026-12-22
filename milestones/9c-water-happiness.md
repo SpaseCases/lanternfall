@@ -13,7 +13,7 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 - **What the score does:** above 60, villagers work a little faster and new ones settle sooner; below 30, they work slower; below 15 for several days in a row, one leaves each dawn (on top of today's hunger rule). Nobody leaves over a score that is merely middling, so a town without a church or tavern scores lower but doesn't collapse.
 - **Wells** serve houses, the bakery, the brewery and (9d) animals within an area. No buckets: a house in reach counts as watered.
 - **Church** and **tavern** each count for the houses in their area; the tavern pours ale from the **brewery** (barley from 9b's fields).
-- **Fires** (only if the owner wants them now): see question 4.
+- **Fires** (built in 7r): a well in reach makes firefighting faster, see question 4.
 - **Save version bump** (old saves start a new town for now, as the owner said on 2026-12-14).
 
 ## Checks
@@ -28,7 +28,7 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 1. **What does a high or low score do?** Recommended: above 60 work is 15% faster and settlers come sooner; below 30 work is 15% slower; below 15 for 3 days one villager leaves each dawn.
 2. **How much does each part weigh?** Recommended: food variety 20, water 15, church 15, tavern 10, warmth 10, safety 10, lit streets 10, taxes 10 (lower taxes give more points, see 5).
 3. **Costs and areas?** Recommended: well 10 stone, area 10 tiles; church 60 wood + 60 stone, 1 priest, area 20 tiles; brewery 30 wood + 10 stone, 1 worker, 1 barley → 2 ale; tavern 40 wood, 1 worker, area 15 tiles, drinks 1 ale a day per 5 houses served.
-4. **Fires now or later?** Recommended: later (with M8's fire arrows), so 9c only marks which houses a well would protect; or now: a small chance a house catches fire from its hearth in winter, and a well in reach puts it out.
+4. **How much does a well help with fires?** (Changed 2026-12-21: fire is its own milestone now, 7r, and comes before this one.) Recommended: a burning building within a well's area is put out about three times as fast.
 5. **Taxes as a setting?** Recommended: three levels on the keep's panel (low 0, normal 1, high 2 gold a villager a day); low gives the tax part all its points, high none.
 
 **Later (2026-12-21):** 9m adds burials to the town score, with its points taken from safety and church. Keep the parts in one table so that's a small change.
