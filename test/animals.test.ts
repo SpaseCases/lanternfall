@@ -7,7 +7,7 @@ import { FARM_BODIES } from '../src/data/farmAnimals.ts';
 import { FISH_BODIES } from '../src/data/fish.ts';
 import { coatFor, HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { ANIMALS, ANIMAL_CLIPS } from '../src/dev/catalog.ts';
-import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, RIDER_BAKES, slide, wholeStance, worstJump } from '../tools/bake/animals.ts';
+import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, slide, wholeStance, worstJump } from '../tools/bake/animals.ts';
 import { COATS, paint } from '../tools/bake/coats.ts';
 import { skinPositions } from '../tools/bake/crowdFile.ts';
 import { readCrowd } from '../tools/weapon-preview.ts';
@@ -26,8 +26,8 @@ test('animals: every baked animal has its seven clip slots at 60 fps, moving one
   }
 });
 
-test('animals: ANIMAL_BAKES, RIDER_BAKES, the coats, the farm animals, the fish and the catalog name the same animals', () => {
-  assert.deepEqual([...[...ANIMAL_BAKES, ...RIDER_BAKES].map((a) => a.name), ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES].sort(), [...ANIMALS].sort());
+test('animals: ANIMAL_BAKES, the coats, the farm animals, the fish and the catalog name the same animals', () => {
+  assert.deepEqual([...ANIMAL_BAKES.map((a) => a.name), ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES].sort(), [...ANIMALS].sort());
   assert.deepEqual(Object.keys(COATS), [...HORSE_COATS]);
 });
 
@@ -96,55 +96,6 @@ test('animals: the horse trots on diagonal pairs and rears on planted hind hoove
     top = Math.max(top, Math.min(low(p, 'fl'), low(p, 'fr')));
   }
   assert.ok(top > 70, `both fore hooves come ${top.toFixed(0)} cm up`);
-});
-
-// 7g (owner: "the knight is sitting inside the horse"): a rider sits on its mount, not in it.
-// Rider vertices inside the horse's body (under the back's top and within its width, binned by
-// height and length) in idle, walk and gallop, every 5th frame; the tabard's crest cloth (tint
-// slots 5 and 6) drapes over the rump and is let off.
-test('animals: the rider sits on the horse, not inside it', () => {
-  const c = readCrowd('public/units/horse-knight.bin');
-  const nA = header('horse').vertices as number;
-  const horseBones = header('horse').boneCount as number;
-  const n = c.pos.length / 3;
-  let worst = 0;
-  // His widest point below the back (the feet): astride 46-49 cm from the middle, splayed over 70.
-  let wide = 0;
-  for (const clip of c.clips.filter((x) => x.name === 'idle' || x.name === 'walk' || x.name === 'gallop')) {
-    for (let f = 0; f < clip.count; f += 5) {
-      const p = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        for (let k = 0; k < 2; k++) {
-          const w = c.weights[i * 2 + k]! / 255;
-          if (!w) continue;
-          const o = ((clip.start + f) * c.boneCount + c.bones[i * 2 + k]!) * 12;
-          const e = c.frames;
-          const [x, y, z] = [c.pos[i * 3]!, c.pos[i * 3 + 1]!, c.pos[i * 3 + 2]!];
-          for (let r = 0; r < 3; r++) p[i * 3 + r]! += w * (e[o + r * 4]! * x + e[o + r * 4 + 1]! * y + e[o + r * 4 + 2]! * z + e[o + r * 4 + 3]!);
-        }
-      }
-      const half = new Map<string, number>();
-      const top = new Map<number, number>();
-      for (let i = 0; i < nA; i++) {
-        const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
-        const k = `${Math.round(z / 0.04)},${Math.round(y / 0.05)}`;
-        half.set(k, Math.max(half.get(k) ?? 0, Math.abs(x)));
-        if (Math.abs(x) < 0.08) top.set(Math.round(z / 0.04), Math.max(top.get(Math.round(z / 0.04)) ?? -9, y));
-      }
-      for (let i = nA; i < n; i++) {
-        const s = c.slots?.[i] ?? 0;
-        if (s === 5 || s === 6) continue;
-        const [x, y, z] = [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!];
-        if (c.bones[i * 2]! >= horseBones + 10 && c.bones[i * 2]! <= horseBones + 17) wide = Math.max(wide, Math.abs(x)); // ball_l … thigh_r
-        const hw = half.get(`${Math.round(z / 0.04)},${Math.round(y / 0.05)}`);
-        const t = top.get(Math.round(z / 0.04));
-        if (hw === undefined || t === undefined) continue;
-        worst = Math.max(worst, Math.min(hw - Math.abs(x), t - y));
-      }
-    }
-  }
-  assert.ok(worst < 0.03, `rider up to ${(worst * 100).toFixed(1)} cm inside the horse`);
-  assert.ok(wide < 0.55, `rider's legs splay ${(wide * 100).toFixed(0)} cm from the middle`);
 });
 
 // Coats cut the mesh along their markings: the horse must stay whole, standing and at a gallop

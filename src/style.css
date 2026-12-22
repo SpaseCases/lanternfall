@@ -21,7 +21,7 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 62%; }
 .res .good.full { color: #ffb067; }
 .res .reserve button { padding: 0 6px; margin: 0 2px; }
-.build-why { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); background: rgb(110 40 20 / 0.88); padding: 4px 12px; border-radius: 5px; font-size: 12px; }
+.build-why { position: absolute; bottom: max(64px, calc(var(--bar-h, 0px) + 14px)); left: 50%; transform: translateX(-50%); background: rgb(110 40 20 / 0.88); padding: 4px 12px; border-radius: 5px; font-size: 12px; }
 .build-why[hidden] { display: none; }
 .land { font-size: 12px; text-shadow: 0 1px 2px #000; padding-left: 2px; white-space: pre; }
 .land[hidden] { display: none; }
@@ -36,7 +36,7 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .seat button { font-size: 12px; padding: 2px 8px; }
 .seat button:disabled { opacity: 0.55; cursor: default; }
 #hud.fp .seat { display: none; }
-.toasts { position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.toasts { position: absolute; bottom: max(104px, calc(var(--bar-h, 0px) + 16px)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .toast { background: rgb(28 22 16 / 0.85); padding: 5px 12px; border-radius: 5px; transition: opacity 1s; }
 .toast.fade { opacity: 0; }
 .toast.raidSpotted, .toast.keepFallen, .toast.destroyed, .toast.fire, .toast.burnt { background: rgb(140 30 20 / 0.9); }
@@ -76,11 +76,11 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .gen-slots span.on { opacity: 1; border-color: #d6aa46; color: #ffe6a8; }
 .gen-help { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.7; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }
-.gen-take { position: absolute; bottom: 130px; right: 12px; pointer-events: auto; }
+.gen-take { position: absolute; bottom: max(130px, calc(var(--bar-h, 0px) + 18px)); right: 12px; pointer-events: auto; }
 #hud.fp .buildbar, #hud.fp .help, #hud.fp .speed, #hud.fp .settings { display: none; }
 
 /* M7: the army panel */
-.army { position: absolute; left: 10px; bottom: 120px; width: 250px; max-height: 50vh; overflow-y: auto; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.army { position: absolute; left: 10px; bottom: max(120px, calc(var(--bar-h, 0px) + 18px)); width: 250px; max-height: min(50vh, calc(100vh - var(--bar-h, 0px) - 130px)); overflow-y: auto; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 .army[hidden] { display: none; }
 .army-title { font-weight: 600; font-size: 13px; }
 .army-row, .army-orders { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -95,7 +95,7 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 button:disabled { opacity: 0.4; cursor: default; }
 #hud.fp .army { display: none; }
 /* 7c: the gate panel */
-.side-panels { position: absolute; right: 10px; bottom: 180px; display: flex; flex-direction: column; gap: 6px; }
+.side-panels { position: absolute; right: 10px; bottom: max(180px, calc(var(--bar-h, 0px) + 56px)); display: flex; flex-direction: column; gap: 6px; }
 .gate-panel { width: 230px; white-space: normal; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
 .gate-panel[hidden], .gate-panel [hidden] { display: none; }
 /* 7p: a building's condition */

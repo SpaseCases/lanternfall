@@ -4,7 +4,9 @@
 // 7d: several squads may be chosen (Shift + click a card adds one); orders go to all of
 // them, men and disband only to one.
 
-import { SOLDIER, SQUAD, SQUAD_TYPES, type SquadType } from '../sim/config.ts';
+import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, type SquadType } from '../sim/config.ts';
+import { bardProblem } from '../sim/army.ts';
+import { horseProblem, horseRoom } from '../sim/stable.ts';
 import type { SimState, SquadOrder } from '../sim/types.ts';
 
 export interface ArmyHandlers {
@@ -13,6 +15,9 @@ export interface ArmyHandlers {
   order(order: SquadOrder): void;
   resize(squad: number, size: number): void;
   disband(squad: number): void;
+  /** 7h: buy up to n horses for the stables; armour a cavalry squad's horses. */
+  buyHorses(n: number): void;
+  bard(squad: number): void;
   /** A card clicked: choose that squad (again: none), or with Shift add or take it away. */
   select(squad: number | null, add: boolean): void;
 }
@@ -21,11 +26,12 @@ export interface ArmyPanel {
   update(s: SimState, ui: { selected: readonly number[]; pending: SquadOrder | null }): void;
 }
 
-const TYPE_NAME: Record<SquadType, string> = { spear: 'Spears', sword: 'Swords', archer: 'Archers' };
+const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
 const TYPE_TIP: Record<SquadType, string> = {
-  spear: 'Long reach, a deep line that holds the gap; reach over a wall',
-  sword: 'Tough, hits hard; best sent round the side of a fight',
-  archer: 'Shoot from behind your line; run from raiders up close',
+  pike: 'Cheap. Long reach, a deep line that holds the gap and stops horses; reach over a wall',
+  knight: 'Heavy and costly: tough, hits hard, beats pikemen; best sent round the side of a fight',
+  archer: 'Shoot from behind your line; run from foes up close, and horsemen ride them down',
+  cavalry: 'Fast, with a hard first blow after a gallop; rides down archers, weak against pikes. Each needs a horse from the stable',
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
   { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near' },
@@ -38,9 +44,7 @@ const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
 const STATE_NAME = { ready: '', fighting: 'fighting', broken: 'running!', rally: 'rallying' } as const;
 
 const kitText = (t: SquadType): string =>
-  Object.entries(SOLDIER[t].kit)
-    .map(([r, n]) => `${n} ${r}`)
-    .join(', ');
+  [...(t === 'cavalry' ? ['1 horse'] : []), ...Object.entries(SOLDIER[t].kit).map(([r, n]) => `${n} ${r}`)].join(', ');
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -69,6 +73,14 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
     b.title = `${TYPE_TIP[t]}. Each man is a villager and takes ${kitText(t)}.`;
     b.addEventListener('click', () => h.recruit(t, size));
   }
+  // 7h: the stables' horses, once there's a stable.
+  const horseRow = el('div', 'army-row', panel);
+  const horseText = el('span', '', horseRow);
+  const buys = [1, 5].map((n) => {
+    const b = el('button', '', horseRow, `Buy ${n}`);
+    b.addEventListener('click', () => h.buyHorses(n));
+    return b;
+  });
   const note = el('div', 'army-note', panel);
   const list = el('div', 'army-list', panel);
   const orders = el('div', 'army-orders', panel);
@@ -89,6 +101,8 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   fewer.title = 'Fewer men wanted (the extra go home first)';
   more.title = 'More men wanted: the barracks trains them from free villagers';
   home.title = 'Send them home: they become villagers again and their kit goes back to the stores';
+  const armour = el('button', '', manage, 'Armour horses');
+  armour.addEventListener('click', () => selected !== null && h.bard(selected));
   let want = 0;
   fewer.addEventListener('click', () => selected !== null && h.resize(selected, want - 1));
   more.addEventListener('click', () => selected !== null && h.resize(selected, want + 1));
@@ -110,8 +124,16 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
     update(s, ui) {
       const barracks = s.buildings.filter((b) => b.kind === 'barracks');
       const done = barracks.filter((b) => b.work === 0);
-      panel.hidden = !done.length && !s.squads.length;
+      const stalls = horseRoom(s);
+      panel.hidden = !done.length && !s.squads.length && !stalls;
       if (panel.hidden) return;
+      horseRow.hidden = !stalls;
+      set(horseText, `Horses ${s.horses}/${stalls} `);
+      const no = horseProblem(s);
+      for (const b of buys) {
+        b.disabled = no !== null;
+        b.title = no ?? `${HORSE.gold} gold each. Every horseman needs one`;
+      }
       set(sizeText, ` ${size} `);
       const room = done.length * SQUAD.perBarracks - s.squads.filter((q) => q.barracks >= 0).length;
       raise.hidden = room <= 0;
@@ -123,6 +145,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       for (const u of s.units) if (u.kind === 'soldier' && u.hp > 0) men.set(u.squad, (men.get(u.squad) ?? 0) + 1);
       const seen = new Set<number>();
       for (const q of s.squads) {
+        if (q.side) continue; // an enemy's
         seen.add(q.id);
         let c = cards.get(q.id);
         if (!c) {
@@ -157,6 +180,13 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       const q = qs.length === 1 ? qs[0]! : undefined;
       if (q) {
         want = q.want;
+        armour.hidden = q.type !== 'cavalry';
+        if (!armour.hidden) {
+          const why = bardProblem(s, q);
+          armour.disabled = why !== null;
+          set(armour, q.barded ? 'Horses armoured' : `Armour horses: ${CAVALRY.bardIron * (men.get(q.id) ?? 0)} iron`);
+          armour.title = why ?? `${CAVALRY.bardHp} more health for each rider; men who join later pay ${CAVALRY.bardIron} iron too`;
+        }
         fewer.disabled = q.want <= SQUAD.size[0];
         more.disabled = q.want >= SQUAD.size[1];
       }

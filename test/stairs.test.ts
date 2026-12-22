@@ -117,7 +117,7 @@ test('stairs: building against the door moves it; with no side left the tower sa
   assert.ok(after.door >= 0 && after.door !== before.door);
   for (const [ox, oy] of SLOT_TILE) step(s, [{ t: 'wall', x0: b.x + ox, y0: b.y + oy, x1: b.x + ox, y1: b.y + oy }]);
   assert.equal(walksOf(s).towers[0]!.plan.door, -1);
-  const q = squadOut(s, 'sword', 4, mid(b.x), mid(b.y + 6));
+  const q = squadOut(s, 'knight', 4, mid(b.x), mid(b.y + 6));
   step(s, [{ t: 'order', squad: q.id, order: 'walls', x: mid(b.x - 3), z: mid(b.y) }]);
   assert.match(s.events.at(-1)!.msg, /built shut/);
 });
@@ -139,7 +139,7 @@ test('stairs: a stone wall with no tower can\'t be manned, and the order says wh
   assert.ok(menOf(s, q).every((m) => !offGround(m)));
 });
 
-for (const type of ['archer', 'spear', 'sword'] as const) {
+for (const type of ['archer', 'pike', 'knight'] as const) {
   test(`stairs: ${type}s go up through the tower, fill their posts, fight from there and come down again`, () => {
     const s = plain();
     const b = straight(s);
@@ -177,11 +177,11 @@ for (const type of ['archer', 'spear', 'sword'] as const) {
 }
 
 test('stairs: archers have first pick up top, whichever squad is sent first; the others fill the gaps, one man to a post', () => {
-  for (const first of ['archer', 'sword'] as const) {
+  for (const first of ['archer', 'knight'] as const) {
     const s = plain();
     const b = straight(s);
     const a = squadOut(s, 'archer', 8, mid(b.x - 3), mid(b.y + 7));
-    const w = squadOut(s, 'sword', 8, mid(b.x + 4), mid(b.y + 7));
+    const w = squadOut(s, 'knight', 8, mid(b.x + 4), mid(b.y + 7));
     const send = (id: number): void => step(s, [{ t: 'order', squad: id, order: 'walls', x: mid(b.x - 1), z: mid(b.y) }]);
     for (const id of first === 'archer' ? [a.id, w.id] : [w.id, a.id]) send(id);
     run(s, 50 * TICK_HZ);

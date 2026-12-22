@@ -31,7 +31,7 @@ import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'outpost', 'barracks', 'road', 'cobble', 'demolish'];
+export const TOOLS: Tool[] = ['house', 'farm', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -52,6 +52,8 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   enginetower: { code: 'KeyH', label: 'H' },
   outpost: { code: 'KeyO', label: 'O' },
   barracks: { code: 'KeyB', label: 'B' },
+  scoutpost: { code: 'Comma', label: ',' },
+  stable: { code: 'Period', label: '.' },
   lamp: { code: 'KeyL', label: 'L' },
   torch: { code: 'KeyK', label: 'K' },
   brazier: { code: 'KeyJ', label: 'J' },

@@ -27,6 +27,7 @@ import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import type { Building, Command, SimState } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
+import { scoutBound } from './scouts.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind } from './config.ts';
 
@@ -204,13 +205,19 @@ function claimNext(s: SimState, want: RegionKind | null): Command[] {
   let pick = -1;
   let best = Infinity;
   for (const reg of v.regions) {
-    if (!s.regions[reg.id]!.revealed) continue; // 6c: never into the fog
     const p = claimProblem(s, reg.id);
-    if (p !== null && p !== 'camp') continue;
+    if (p !== null && p !== 'camp' && p !== 'hidden') continue;
     const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && reg.kind === want ? 1e6 : 0);
     if (d < best) (best = d), (pick = reg.id);
   }
   if (pick < 0) return [];
+  // 7h: land out of sight is scouted first.
+  if (!s.regions[pick]!.revealed) {
+    if (scoutBound(s, pick)) return [];
+    const post = s.buildings.find((b) => b.kind === 'scoutpost');
+    if (!post) return buildAt(s, 'scoutpost', near);
+    return post.work > 0 ? [] : [{ t: 'scout', region: pick, on: true }];
+  }
   if (s.regions[pick]!.camp === 'held') return [{ t: 'clearCamp', region: pick }];
   const reg = v.regions[pick]!;
   // The outpost: inside the region, as near the keep as the region allows.

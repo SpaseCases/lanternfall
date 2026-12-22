@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 20;
+export const SIM_VERSION = 21;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks' | 'stable' | 'scoutpost';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -72,6 +72,10 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
   barracks: { size: 3, hp: 450, wood: 60, stone: 40, workers: 0, build: 40 },
+  /** 7h: sells horses for the cavalry (HORSE). */
+  stable: { size: 3, hp: 300, wood: 80, stone: 30, workers: 0, build: 40 },
+  /** 7h: sends villagers out as scouts (SCOUT). */
+  scoutpost: { size: 2, hp: 160, wood: 30, stone: 0, workers: 0, build: 14 },
   /** 7i: a lamp post: lights the ground round it at night (LIGHT). Villagers put them up too. */
   lamp: { size: 1, hp: 60, wood: 4, stone: 0, workers: 0, build: 3 },
 };
@@ -98,7 +102,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -165,7 +169,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'barracks', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost', 'barracks', 'stable', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -497,7 +501,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
@@ -609,9 +613,9 @@ export const BREACH_SPREAD = 60;
 export const CROWD = { radius: 0.9, ramRadius: 1.6, generalRadius: 1.05, push: 0.9, pushWhileAttacking: 0.3 };
 
 // ---- The army (M7) ----
-export type SquadType = 'spear' | 'sword' | 'archer';
-export const SQUAD_TYPES: readonly SquadType[] = ['spear', 'sword', 'archer'];
-/** Every soldier walks at this (m/s), so mixed squads keep together. */
+export type SquadType = 'pike' | 'knight' | 'archer' | 'cavalry';
+export const SQUAD_TYPES: readonly SquadType[] = ['pike', 'knight', 'archer', 'cavalry'];
+/** Every man on foot walks at this (m/s), so mixed squads keep together (cavalry trot faster). */
 export const SOLDIER_SPEED = 2.1;
 /**
  * Soldiers by type. hp, speed (m/s; all SOLDIER_SPEED); melee: damage, cooldown (ticks), reach (m); archers also
@@ -619,10 +623,32 @@ export const SOLDIER_SPEED = 2.1;
  * ranks: how deep the formation stands; gap/depth: spacing across and between ranks (m).
  */
 export const SOLDIER = {
-  spear: { hp: 45, speed: 2.1, damage: 9, cooldown: Math.round(1.0 * TICK_HZ), reach: 3.0, range: 0, reload: 0, arrow: 0, kit: { weapons: 1 }, ranks: 3, gap: 1.25, depth: 1.3 },
-  sword: { hp: 60, speed: 2.1, damage: 12, cooldown: Math.round(0.9 * TICK_HZ), reach: 1.5, range: 0, reload: 0, arrow: 0, kit: { weapons: 1, iron: 1 }, ranks: 2, gap: 1.3, depth: 1.4 },
+  pike: { hp: 45, speed: 2.1, damage: 9, cooldown: Math.round(1.0 * TICK_HZ), reach: 3.0, range: 0, reload: 0, arrow: 0, kit: { weapons: 1 }, ranks: 3, gap: 1.25, depth: 1.3 },
+  knight: { hp: 75, speed: 2.1, damage: 12, cooldown: Math.round(0.9 * TICK_HZ), reach: 1.5, range: 0, reload: 0, arrow: 0, kit: { weapons: 1, iron: 2 }, ranks: 2, gap: 1.3, depth: 1.4 },
   archer: { hp: 30, speed: 2.1, damage: 3, cooldown: Math.round(1.0 * TICK_HZ), reach: 1.2, range: 22, reload: Math.round(1.6 * TICK_HZ), arrow: 7, kit: { weapons: 1, wood: 2 }, ranks: 2, gap: 1.7, depth: 1.7 },
+  cavalry: { hp: 60, speed: 3.4, damage: 12, cooldown: Math.round(1.1 * TICK_HZ), reach: 2.4, range: 0, reload: 0, arrow: 0, kit: { weapons: 1, iron: 1 }, ranks: 2, gap: 2.0, depth: 3.2 },
 } as const satisfies Record<SquadType, { hp: number; speed: number; damage: number; cooldown: number; reach: number; range: number; reload: number; arrow: number; kit: Partial<Record<Resource, number>>; ranks: number; gap: number; depth: number; }>;
+
+/** 7h: who beats whom: a blow's damage is multiplied by VS[striker][struck] (1 when it isn't listed). */
+export const VS: Partial<Record<SquadType, Partial<Record<SquadType, number>>>> = {
+  pike: { cavalry: 2.5 },
+  knight: { pike: 1.2 },
+};
+
+/**
+ * 7h: cavalry (their horses are bought at a stable, one a rider). gallop: speed going for a foe (m/s; SOLDIER.speed
+ * is the trot in formation). After `runUp` ticks at the gallop the lance's first blow does `charge`
+ * damage, but not to a pikeman, who stands braced. Armoured horses (the 'bard' order, per squad): iron a rider, and hp more.
+ */
+export const CAVALRY = { gallop: 5.5, runUp: Math.round(1.2 * TICK_HZ), charge: 30, bardIron: 2, bardHp: 35 };
+/** 7h: a stable's horses: gold each, and how many one stable holds. */
+export const HORSE = { gold: 15, perStable: 10 };
+/**
+ * 7h: scouts. perPost: out at once from each post; look: ticks he spends looking a region over; shy: a foe within
+ * this (m) and he runs for home; seen: raiders go for him within this (m); clear: he watches a held camp from
+ * this many tiles beyond where its bandits wake.
+ */
+export const SCOUT = { hp: 25, speed: 2.9, perPost: 2, look: 8 * TICK_HZ, shy: 9, seen: 6, clear: 5 };
 
 /**
  * Squads. size: allowed and default size; perBarracks: squads one barracks trains; trainTicks:

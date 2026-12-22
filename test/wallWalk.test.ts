@@ -120,7 +120,7 @@ for (const [name, pts, tower] of CASES) {
 test('men sent up onto a curved wall are drawn on its walk, all the way there and at their posts', () => {
   const { s, b, tiles } = town(...(CASES[0]!.slice(1) as [[number, number][], (t: [number, number][]) => [number, number]]));
   const k = keepOf(s)!;
-  const q = squadOut(s, 'sword', 8, mid(k.x), mid(k.y - 3));
+  const q = squadOut(s, 'knight', 8, mid(k.x), mid(k.y - 3));
   const [tx, ty] = tiles[Math.floor(tiles.length / 2) - 4]!;
   step(s, [{ t: 'order', squad: q.id, order: 'walls', x: mid(tx), z: mid(ty) }]);
   const last = new Map<number, [number, number, number]>();
@@ -184,7 +184,7 @@ test('on the ground beside a curved wall, inside and outside, the general and th
     // Swordsmen posted at its foot, as the game draws them.
     const motion = createMotion();
     motion.obstacles.setBuildings(s);
-    const q = squadOut(s, 'sword', 12, mid(k.x), mid(k.y - 3));
+    const q = squadOut(s, 'knight', 12, mid(k.x), mid(k.y - 3));
     const [tx, ty] = tiles[Math.floor(tiles.length / 2) - 5]!;
     step(s, [{ t: 'order', squad: q.id, order: 'walls', x: mid(tx), z: mid(ty) }]);
     let foot = 0;

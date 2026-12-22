@@ -152,7 +152,7 @@ export interface ResourceNode {
   sap?: boolean;
 }
 
-export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
+export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier' | 'scout';
 /**
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
@@ -201,7 +201,9 @@ export interface Unit {
   squad: number;
   /** His place in the squad's formation (0 = front rank, left), or -1. */
   slot: number;
-  // (Soldiers use `attackCd` for melee and `timer` for an archer's reload.)
+  // (Soldiers use `attackCd` for melee and `timer` for an archer's reload or, 7h, a rider's run-up.)
+  // (7h: a scout uses `job` for his post, `node` for the region he's sent to (-1: going home), `plant` for the tile
+  // he watches it from and `timer` for the ticks he has looked.)
   // 7j: up top (the general and archers)
   /** On a wall walk or a small tower's floor (still true while climbing down). */
   up: boolean;
@@ -342,7 +344,11 @@ export type SquadOrder = 'hold' | 'move' | 'charge' | 'walls' | 'gate' | 'camp';
 export interface Squad {
   id: number;
   type: SquadType;
-  /** "1st Spears". */
+  /** 7h: 0 the town's, 1 an enemy squad (mock battles so far). */
+  side: 0 | 1;
+  /** 7h: cavalry on armoured horses. */
+  barded: boolean;
+  /** "1st Pikemen". */
   name: string;
   /** The barracks that trains and refills it, or -1 if it's gone. */
   barracks: number;
@@ -386,7 +392,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut';
+export type EventType = 'raidSpotted' | 'raidSurvived' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -463,6 +469,10 @@ export interface SimState {
   raids: Raid[];
   /** M7: the army's squads. */
   squads: Squad[];
+  /** 7h: horses in the stables, without a rider. */
+  horses: number;
+  /** 7h: hidden regions waiting for a scout, first asked first. */
+  scouting: number[];
   /** Index of the next scheduled raid (config raidPlan). */
   nextRaid: number;
   spawnTimer: number;
@@ -517,4 +527,10 @@ export type Command =
   /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */
   | { t: 'disband'; squad: number }
   /** M7 dev and tests: a full squad standing at (x, z) at once, no barracks or kit. */
-  | { t: 'squad'; type: SquadType; size: number; x: number; z: number; fx?: number; fz?: number };
+  | { t: 'squad'; type: SquadType; size: number; x: number; z: number; fx?: number; fz?: number; /** 7h: 1 for an enemy squad (a mock battle). */ side?: 0 | 1 }
+  /** 7h: armour a cavalry squad's horses. */
+  | { t: 'bard'; squad: number }
+  /** 7h: buy horses for the stables. */
+  | { t: 'horses'; n: number }
+  /** 7h: send a scout to a hidden region (on), or call it off. */
+  | { t: 'scout'; region: number; on: boolean };

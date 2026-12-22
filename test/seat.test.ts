@@ -59,6 +59,7 @@ function freeNeighbour(s: SimState): number {
     const st = s.regions[reg.id]!;
     if (st.claimed || st.outpost >= 0 || st.camp === 'held') continue;
     if (!reg.neighbours.some((n) => s.regions[n]!.claimed)) continue;
+    st.revealed = true; // 7h: as if scouted
     if (spotIn(s, reg.id, 'outpost')) return reg.id;
   }
   return -1;

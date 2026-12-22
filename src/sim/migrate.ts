@@ -86,6 +86,19 @@ const STEPS: Record<number, Step> = {
     Object.assign(s.stats as Obj, { burnt: 0, treesBurnt: 0 });
     return s;
   },
+  /** 7h: four troop types, horses and scouts. */
+  20: (s) => {
+    const names: Record<string, [string, string, string]> = { spear: ['pike', 'Spears', 'Pikemen'], sword: ['knight', 'Swords', 'Knights'] };
+    for (const q of s.squads as Obj[]) {
+      const n = names[q.type as string];
+      if (n) (q.type = n[0]), (q.name = (q.name as string).replace(n[1], n[2]));
+      q.side = 0;
+      q.barded = false;
+    }
+    s.horses = 0;
+    s.scouting = [];
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

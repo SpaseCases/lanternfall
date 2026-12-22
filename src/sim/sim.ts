@@ -19,9 +19,11 @@ import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
-import { armyOut, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { armyOut, bard, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise, raidSpoils } from './seat.ts';
 import { addToStores } from './stores.ts';
+import { buyHorses } from './stable.ts';
+import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -70,7 +72,10 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'order': orderSquad(s, c); break;
       case 'resize': resizeSquad(s, c.squad, c.size); break;
       case 'disband': disband(s, c.squad); break;
-      case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz); break;
+      case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz, c.side); break;
+      case 'bard': bard(s, c.squad); break;
+      case 'horses': buyHorses(s, c.n); break;
+      case 'scout': sendScout(s, c.region, c.on); break;
       case 'staff': {
         const b = findBuilding(s, c.id);
         if (b) b.staff = Math.max(0, Math.min(roomFor(b), Math.floor(c.n)));
@@ -99,6 +104,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   // M7: training, the squads' states and banners (before anyone moves).
   stepWalks(s);
   stepArmy(s);
+  stepScouts(s); // 7h
   const army = armyOut();
   const raidOn = s.raids.some((r) => !r.done);
   const push = crowdPushes(s);
@@ -123,6 +129,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
+      // 7h: and on a scout who comes too near.
+      if (!input) {
+        const m = scoutNear(s, u);
+        if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
+      }
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=
@@ -130,6 +141,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'ram' ? ramBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
+      : u.kind === 'scout' ? scoutBrain(s, u)
       : crewBrain(s, u, raidOn) // 7n: up to their engine
         ?? (offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
         : villagerBrain(s, u, raidOn));
@@ -162,6 +174,10 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (u.kind === 'soldier') {
         const q = s.squads.find((o) => o.id === u.squad);
         if (q) q.lost++;
+        continue;
+      }
+      if (u.kind === 'scout') {
+        emit(s, 'scoutLost', 'A scout has been killed.');
         continue;
       }
       if (u.raid === -2) continue; // M6: walked off home into the wild, not killed

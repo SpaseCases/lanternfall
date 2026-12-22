@@ -25,6 +25,8 @@ export const BUILDING_NAMES: Record<Exclude<BuildingKind, 'keep'> | 'stonewall',
   enginetower: 'Engine tower',
   outpost: 'Outpost',
   barracks: 'Barracks',
+  stable: 'Stable',
+  scoutpost: 'Scout post',
   lamp: 'Lamp post',
 };
 const SEATS = ['Camp', 'Hall', 'Manor', 'Keep'];

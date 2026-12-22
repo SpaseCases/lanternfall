@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { HORSE_SLOTS, horseClip, RIDERS, RIDER_CLIPS, riderClip } from '../src/data/riders.ts';
+import { rideGait, SLOT } from '../src/render/riderActs.ts';
 import { matsAt } from '../tools/bake/animals.ts';
 import { skinPositions } from '../tools/bake/crowdFile.ts';
 import { readCrowd } from '../tools/weapon-preview.ts';
@@ -58,4 +59,17 @@ test('riders: up in the saddle at a walk, clear of the horse and on the ground a
       }
     }
   }
+});
+
+test('riders: the gait follows the speed, hooves near their own pace, without flicker at the edges', () => {
+  const pace = (s: number): number => ({ [SLOT.walk]: 1.09, [SLOT.trot]: 2.19, [SLOT.gallop]: 4.18 })[s]!;
+  assert.equal(rideGait(0, -1, pace).slot, SLOT.idle);
+  assert.equal(rideGait(1, SLOT.idle, pace).slot, SLOT.walk);
+  const trot = rideGait(3.4, SLOT.idle, pace), gallop = rideGait(5.5, SLOT.trot, pace);
+  assert.equal(trot.slot, SLOT.trot);
+  assert.ok(Math.abs(trot.rate - 3.4 / 2.19) < 1e-9);
+  assert.equal(gallop.slot, SLOT.gallop);
+  // Between the edges he keeps the gait he's in.
+  assert.equal(rideGait(4.2, SLOT.trot, pace).slot, SLOT.trot);
+  assert.equal(rideGait(4.2, SLOT.gallop, pace).slot, SLOT.gallop);
 });

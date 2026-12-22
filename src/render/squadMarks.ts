@@ -7,7 +7,7 @@ import type { SquadType } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
 import { groundAt } from './city/terrain.ts';
 
-const FLAG: Record<SquadType, number> = { spear: 0x2f5d8a, sword: 0x8c1e1e, archer: 0x3d6b2f };
+const FLAG: Record<SquadType, number> = { pike: 0x2f5d8a, knight: 0x8c1e1e, archer: 0x3d6b2f, cavalry: 0xb58a2a };
 
 export interface SquadMarks {
   group: THREE.Group;

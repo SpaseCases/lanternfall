@@ -11,7 +11,7 @@ import type { Building, SimState, Unit } from './types.ts';
 export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
+  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
 };
 
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {
@@ -50,7 +50,7 @@ export function stepTowers(s: SimState): void {
     let best: Unit | null = null;
     let bestD = r2;
     for (const u of s.units) {
-      if (u.kind === 'villager' || u.kind === 'general' || u.kind === 'soldier' || u.hp <= 0) continue;
+      if ((u.kind !== 'raider' && u.kind !== 'ram') || u.hp <= 0) continue;
       const dx = u.x - c.x;
       const dz = u.z - c.z;
       const d = dx * dx + dz * dz;

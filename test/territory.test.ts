@@ -150,13 +150,14 @@ test('6c fog: the start land and its neighbours are revealed; the general and a 
   assert.equal(s.regions[a.id]!.revealed, true, 'stays revealed');
   // A squad's banner.
   const b = fogged[1]!;
-  step(s, [{ t: 'squad', type: 'spear', size: 4, x: (b.hx + 0.5) * TILE, z: (b.hy + 0.5) * TILE }]);
+  step(s, [{ t: 'squad', type: 'pike', size: 4, x: (b.hx + 0.5) * TILE, z: (b.hy + 0.5) * TILE }]);
   step(s, []);
   assert.equal(s.regions[b.id]!.revealed, true, 'a squad reveals its region');
-  // A claim reveals the new region's neighbours.
+  // 7h: a claim doesn't show the land beyond it: that has to be scouted.
   const n = nextClaim(s);
+  const before = s.regions.map((r) => r.revealed);
   claim(s, n);
-  for (const o of v.regions[n]!.neighbours) assert.equal(s.regions[o]!.revealed, true, `neighbour ${o} of the claim`);
+  assert.deepEqual(s.regions.map((r) => r.revealed), before);
 });
 
 test('6c ground: nothing is built on water, fords, mountains or steep slopes, even on claimed land; roads cross fords but not water', () => {
@@ -254,7 +255,7 @@ test('M6 rules: buildings only on your land; outposts one region, next to yours,
   assert.equal(claimProblem(s, 0), 'claimed');
   // A camp holds its region; a region far from yours is too far even with its camp gone.
   const start = [0, ...v.start];
-  const held = v.regions.find((g) => s.regions[g.id]!.camp === 'held')!;
+  const held = v.regions.find((g) => s.regions[g.id]!.camp === 'held' && s.regions[g.id]!.revealed)!;
   assert.equal(claimProblem(s, held.id), 'camp');
   const far = v.regions.find((g) => !start.includes(g.id) && !g.neighbours.some((n) => start.includes(n)) && g.camp)!;
   step(s, [{ t: 'clearCamp', region: far.id }]);

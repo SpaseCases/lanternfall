@@ -3,7 +3,7 @@
 // planted leg that couldn't reach its hoof.
 //
 //   node tools/bake-animals.ts             every animal in ANIMAL_BAKES into public/units/
-//   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts, and its rider)
+//   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts; the lance riders: tools/bake-riders.ts)
 //   node tools/bake-animals.ts --only=pig   (or sheep, chicken: built in code, tools/bake/farm.ts, moved by farmMoves.ts and fowlMoves.ts; every colour)
 //   node tools/bake-animals.ts --only=fish   (all four, or fish-pike: tools/bake/fish.ts, moved by fishMoves.ts)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
@@ -19,13 +19,10 @@ import { FARM_COLOURS, farmBody, type FarmKind } from '../src/data/farmAnimals.t
 import { FISH_KINDS, fishBody } from '../src/data/fish.ts';
 import { HORSE_COATS, horseBody } from '../src/data/horseCoats.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
-import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, RIDER_BAKES, slide, type AnimalBake } from './bake/animals.ts';
+import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, slide, type AnimalBake } from './bake/animals.ts';
 import { COATS, paint } from './bake/coats.ts';
 import { farmBake } from './bake/farmBake.ts';
 import { fishBake } from './bake/fishMoves.ts';
-import { CAST } from './bake/cast.ts';
-import { bakeQuaternius } from './bake/quaternius.ts';
-import { mountRider } from './bake/rider.ts';
 
 const code = process.argv.includes('--code');
 const OUT = code ? 'reference/baked-animals' : 'public/units';
@@ -51,17 +48,15 @@ function report(name: string, a: AnimalBake): void {
   }
 }
 
-const baked = new Map<string, AnimalBake>();
 if (code) report('horse-code', bakeCodeHorse());
 else {
   for (const a of ANIMAL_BAKES) {
-    if (only && only !== a.name && !RIDER_BAKES.some((r) => r.name === only && r.animal === a.name)) continue;
+    if (only && only !== a.name) continue;
     if (!fs.existsSync(a.file)) {
       console.log(`${a.name}: ${a.file} is missing (see CREDITS.md for where it comes from); skipped`);
       continue;
     }
     const b = bakeGlbAnimal(a);
-    baked.set(a.name, b);
     if (!only || only === a.name) report(a.name, b);
     // The other coats: bodies of their own on the horse's frames file.
     if (a.name === 'horse' && (!only || only === 'horse')) for (const c of HORSE_COATS.slice(1)) console.log(write(horseBody(c), paint(b.baked, b.boneNames!, COATS[c])));
@@ -77,16 +72,6 @@ else {
   for (const k of FISH_KINDS) if (!only || only === 'fish' || only === fishBody(k)) {
     const m = fishBake(k);
     console.log(write(fishBody(k), m.baked) + `; swims ${m.baked.clips[1]!.speed!.toFixed(2)}, darts ${m.baked.clips[2]!.speed!.toFixed(2)} m/s`);
-  }
-  for (const r of RIDER_BAKES) {
-    const a = baked.get(r.animal);
-    if (!a || (only && only !== r.name && only !== r.animal)) continue;
-    const who = CAST.find((c) => c.name === r.rider);
-    if (!who) throw new Error(`no cast member ${r.rider}`);
-    const q = bakeQuaternius({ ...who, clips: { ...who.clips, idle: r.clip }, astride: r.astride });
-    const m = mountRider(a.baked, q.baked, { saddleBone: a.boneNames!.indexOf(r.saddleBone), riderClip: r.clip, pelvisBone: q.boneNames.indexOf('pelvis'), nudge: r.nudge });
-    report(r.name, { ...a, baked: m.baked });
-    console.log(`  seat at y ${m.seat.y.toFixed(2)} m, z ${m.seat.z.toFixed(2)} m; ${q.baked.positions.length / 3} rider verts, ${q.baked.boneCount} rider bones`);
   }
 }
 

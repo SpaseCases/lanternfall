@@ -1,6 +1,6 @@
 // A fresh town: the main building (7f: a camp) in the middle of an empty valley, a few villagers.
 
-import { BUILDINGS, GENERAL, GRID, RESERVE, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
@@ -65,6 +65,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     general: freshGeneral(),
     raids: [],
     squads: [],
+    horses: 0,
+    scouting: [],
     nextRaid: 0,
     spawnTimer: 0,
     events: [],
@@ -177,6 +179,16 @@ export function addRaider(s: SimState, x: number, z: number, hp: number, raid: n
 export function addSoldier(s: SimState, x: number, z: number, hp: number, squad: number): Unit {
   const u = blankUnit(s, 'soldier', x, z, hp);
   u.squad = squad;
+  s.units.push(u);
+  return u;
+}
+
+/** 7h: a scout from post `job`, bound for region `node`, which he watches from tile `spot`. */
+export function addScout(s: SimState, x: number, z: number, job: number, node: number, spot: number): Unit {
+  const u = blankUnit(s, 'scout', x, z, SCOUT.hp);
+  u.job = job;
+  u.node = node;
+  u.plant = spot;
   s.units.push(u);
   return u;
 }
