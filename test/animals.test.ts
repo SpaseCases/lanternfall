@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { ANIMALS, ANIMAL_CLIPS } from '../src/dev/catalog.ts';
 import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, RIDER_BAKES, slide, wholeStance, worstJump } from '../tools/bake/animals.ts';
+import { COATS, paint } from '../tools/bake/coats.ts';
 import { skinPositions } from '../tools/bake/crowdFile.ts';
 import { readCrowd } from '../tools/weapon-preview.ts';
 
@@ -13,12 +14,12 @@ const header = (name: string): any => {
   return JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString());
 };
 
-test('animals: every baked animal has the six clip slots at 60 fps, moving ones with a speed', () => {
+test('animals: every baked animal has its seven clip slots at 60 fps, moving ones with a speed', () => {
   for (const name of ANIMALS) {
     const h = header(name);
     assert.equal(h.fps, 60, name);
     assert.deepEqual(h.clips.map((c: any) => c.name.split(' ')[0]), Object.keys(ANIMAL_CLIPS), name);
-    for (const c of h.clips) if (c.name === 'walk' || c.name === 'gallop') assert.ok(c.speed > 0.5, `${name} ${c.name} speed ${c.speed}`);
+    for (const c of h.clips) if (c.name === 'walk' || c.name === 'gallop' || c.name === 'trot') assert.ok(c.speed > 0.5, `${name} ${c.name} speed ${c.speed}`);
   }
 });
 
@@ -30,7 +31,7 @@ for (const a of ANIMAL_BAKES) {
   test(`animals: ${a.name}'s planted hooves don't slide or sink, and its legs reach them (fresh bake)`, { skip: !fs.existsSync(a.file) && 'source GLB not here' }, () => {
     const b = bakeGlbAnimal(a);
     for (const c of b.baked.clips) {
-      if (c.name !== 'walk' && c.name !== 'gallop') continue;
+      if (c.name !== 'walk' && c.name !== 'gallop' && c.name !== 'trot') continue;
       const r = slide(b.baked, b.hooves, c.name, c.speed);
       assert.ok(r.worstCm < 2, `${a.name} ${c.name}: drift ${r.worstCm.toFixed(2)} cm`);
       assert.ok(r.lowCm > -1, `${a.name} ${c.name}: a hoof ${(-r.lowCm).toFixed(2)} cm in the ground`);
@@ -67,6 +68,31 @@ for (const a of ANIMAL_BAKES) {
     }
   });
 }
+
+// The trot and the rear are made in code (tools/bake/horseMoves.ts), so there's no source to hold them to.
+test('animals: the horse trots on diagonal pairs and rears on planted hind hooves, without a snap', () => {
+  const h = bakeGlbAnimal(ANIMAL_BAKES.find((x) => x.name === 'horse')!), b = h.baked;
+  const at = (clip: string, f: number) => skinPositions(b.positions, b.bones, b.weights, matsAt(b, b.clips.find((c) => c.name === clip)!.start + f));
+  const low = (p: ArrayLike<number>, l: 'fl' | 'fr' | 'hl' | 'hr'): number => Math.min(...h.hooves[l].map((i) => p[i * 3 + 1]!)) * 100;
+  const trot = b.clips.find((c) => c.name === 'trot')!, rear = b.clips.find((c) => c.name === 'rear')!;
+  let air = 0;
+  for (let f = 0; f < trot.count; f++) {
+    const p = at('trot', f), down = (['fl', 'hr', 'fr', 'hl'] as const).map((l) => low(p, l) < 0.8);
+    assert.ok(!((down[0] || down[1]) && (down[2] || down[3])), `trot frame ${f}: both pairs down`);
+    if (!down.some(Boolean)) air++;
+  }
+  assert.ok(air >= 4, `the trot is off the ground for ${air} frames of ${trot.count}`);
+  assert.ok(worstJump(b, 'trot') < 6 && worstJump(b, 'rear') < 6, `worst one-frame jump: trot ${worstJump(b, 'trot').toFixed(1)}, rear ${worstJump(b, 'rear').toFixed(1)} cm`);
+  const stand = at('idle', 0);
+  let top = 0;
+  for (let f = 0; f < rear.count; f++) {
+    const p = at('rear', f);
+    for (let i = 1; i < p.length; i += 3) assert.ok(p[i]! > -0.005, `rear frame ${f}: ${(p[i]! * 100).toFixed(1)} cm into the ground`);
+    for (const l of ['hl', 'hr'] as const) for (const i of h.hooves[l]) for (let k = 0; k < 3; k++) assert.ok(Math.abs(p[i * 3 + k]! - stand[i * 3 + k]!) < 0.003, `rear frame ${f}: a hind hoof moves`);
+    top = Math.max(top, Math.min(low(p, 'fl'), low(p, 'fr')));
+  }
+  assert.ok(top > 70, `both fore hooves come ${top.toFixed(0)} cm up`);
+});
 
 // 7g (owner: "the knight is sitting inside the horse"): a rider sits on its mount, not in it.
 // Rider vertices inside the horse's body (under the back's top and within its width, binned by
@@ -115,4 +141,33 @@ test('animals: the rider sits on the horse, not inside it', () => {
   }
   assert.ok(worst < 0.03, `rider up to ${(worst * 100).toFixed(1)} cm inside the horse`);
   assert.ok(wide < 0.55, `rider's legs splay ${(wide * 100).toFixed(0)} cm from the middle`);
+});
+
+// Coats cut the mesh along their markings: the horse must stay whole, standing and at a gallop
+// (a neighbour cut elsewhere would open a slit, seen as area lost or gained).
+test('animals: every horse coat keeps the horse whole and its movements shared', () => {
+  const h = bakeGlbAnimal(ANIMAL_BAKES.find((x) => x.name === 'horse')!), run = h.baked.clips.find((c) => c.name === 'gallop')!;
+  type B = typeof h.baked;
+  const edges = (b: B, f: number): { area: number; open: number } => {
+    const p = skinPositions(b.positions, b.bones, b.weights, matsAt(b, f)), at = (i: number): string => [0, 1, 2].map((d) => Math.round(p[i * 3 + d]! * 5000)).join();
+    let area = 0;
+    const seen = new Map<string, number>();
+    for (let t = 0; t < b.index.length; t += 3) {
+      const [i, j, k] = [b.index[t]!, b.index[t + 1]!, b.index[t + 2]!], u = [0, 1, 2].map((d) => p[j * 3 + d]! - p[i * 3 + d]!), v = [0, 1, 2].map((d) => p[k * 3 + d]! - p[i * 3 + d]!);
+      area += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+      for (const [x, y] of [[i, j], [j, k], [k, i]] as const) { const e = [at(x), at(y)]; if (e[0] !== e[1]) seen.set(e.sort().join('|'), (seen.get(e.join('|')) ?? 0) + 1); }
+    }
+    return { area, open: [...seen.values()].filter((n) => n === 1).length };
+  };
+  const base = [h.baked.clips[0]!.start, run.start + 9].map((f) => edges(h.baked, f));
+  for (const [name, coat] of Object.entries(COATS)) {
+    const b = paint(h.baked, h.boneNames!, coat);
+    assert.equal(b.frames, h.baked.frames, name);
+    assert.ok(b.positions.length / 3 < 65536, name);
+    [h.baked.clips[0]!.start, run.start + 9].forEach((f, k) => {
+      const e = edges(b, f);
+      assert.ok(Math.abs(e.area / base[k]!.area - 1) < 0.01, `${name}: area ${e.area.toFixed(4)} m², was ${base[k]!.area.toFixed(4)}`);
+      assert.equal(e.open, base[k]!.open, `${name}: edges with no neighbour`);
+    });
+  }
 });

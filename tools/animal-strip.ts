@@ -4,7 +4,7 @@
 //   node tools/animal-strip.ts <name> <clip> [frames=8] [--out=milestones/7g-shots] [--size=300] [--yaw=90]
 //   e.g. node tools/animal-strip.ts horse gallop 8
 //
-// Reads public/units/<name>.bin. Clip names: idle walk gallop graze fall rear (or the slot names).
+// Reads public/units/<name>.bin. Clip names: idle walk gallop graze fall rear trot (or the slot names).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,7 @@ const [name = 'horse', clipArg = 'walk', nArg = '8'] = args;
 const out = arg('out') ?? 'milestones/7g-shots';
 const size = Number(arg('size') ?? 300);
 const yawDeg = Number(arg('yaw') ?? 90);
-const SLOT: Record<string, number> = { idle: 0, walk: 1, gallop: 2, run: 2, graze: 3, chop: 3, fall: 4, death: 4, rear: 5, interact: 5 };
+const SLOT: Record<string, number> = { idle: 0, walk: 1, gallop: 2, run: 2, graze: 3, chop: 3, fall: 4, death: 4, rear: 5, interact: 5, trot: 6 };
 
 const c = readCrowd(path.join('public/units', `${name}.bin`));
 const clip = c.clips[SLOT[clipArg] ?? 0]!;

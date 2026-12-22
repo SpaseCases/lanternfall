@@ -63,7 +63,7 @@ export function oldPerson(name: string, tints: V3[], frame = 0, dir = 'public/un
   const hl = b.readUInt32LE(0);
   const H = JSON.parse(b.subarray(4, 4 + hl).toString());
   const get = (k: string): Buffer => b.subarray(4 + hl + H.layout[k][0], 4 + hl + H.layout[k][0] + H.layout[k][1]);
-  const P = get('positions'), N = get('normals'), C = get('colors'), B = get('bones'), W = get('weights'), I = get('index'), S = get('slots');
+  const P = get('positions'), N = get('normals'), C = get('colors'), B = get('bones'), W = get('weights'), I = get('index'), S = H.layout.slots ? get('slots') : new Uint8Array(P.length / 12); // the animals have no dyes
   const F = fs.readFileSync(path.join(dir, H.frames.file));
   const m = (bone: number, k: number): number => halfToFloat(F.readUInt16LE(((frame * H.boneCount + bone) * 12 + k) * 2));
   const out: { pos: number[]; nor: number[]; col: number[] } = { pos: [], nor: [], col: [] };

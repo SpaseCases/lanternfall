@@ -71,10 +71,10 @@ export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMa
 export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 
 /** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES and RIDER_BAKES). Clip slots: idle, walk,
- *  run = gallop, chop = graze, death = fall, interact = rear (ANIMAL_CLIPS). */
+ *  run = gallop, chop = graze, death = fall, interact = rear, then a seventh of their own, the trot (ANIMAL_CLIPS). */
 export const ANIMALS = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull'] as const;
 /** 7g: animal motion names → the crowd's clip slots. */
-export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact' } as const;
+export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 'chop', fall: 'death', rear: 'interact', trot: 'trot' } as const;
 
 /** Who carries each weapon, shield or tool (the page shows it on them): tools/people/army/weapons.ts Held, and 'shield-' + Shield. */
 export const GEAR_ON: Record<string, string> = {

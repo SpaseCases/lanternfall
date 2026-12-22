@@ -29,10 +29,10 @@ import { createTownMaterials, tickTown } from '../render/city/townMaterial.ts';
 import { tickWind } from '../render/city/wind.ts';
 import { BOW, MELEE, type Season } from '../sim/config.ts';
 import type { General } from '../sim/types.ts';
-import { ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
+import { ANIMALS, ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, tintOf, type Source } from './catalog.ts';
 
 /** The clips a body's file holds, in its order: the army's (src/data/armyClips.ts) or the villagers', whose first six everyone has. */
-const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/.test(name) ? ARMY_CLIPS.filter((c) => /^raider(-scout)?(-[bc])?(-far)?$/.test(name) || !c.endsWith('-torch')) : VILLAGER_CLIPS);
+const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/.test(name) ? ARMY_CLIPS.filter((c) => /^raider(-scout)?(-[bc])?(-far)?$/.test(name) || !c.endsWith('-torch')) : (ANIMALS as readonly string[]).includes(name) ? Object.values(ANIMAL_CLIPS) : VILLAGER_CLIPS);
 /** 7g: animal motion names (gallop, graze, fall, rear) → the crowd's clip slots; other names pass through. */
 const slotOf = (c: string): string => (ANIMAL_CLIPS as Record<string, string>)[c] ?? c;
 

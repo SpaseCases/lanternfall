@@ -137,7 +137,7 @@ Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Use the
 
 **PC, for 7g (fresh session, Opus 5.6 high):**
 ```text
-Start Milestone 7g from milestones/7g-animals.md
+Continue Milestone 7g from "Handoff: where 7g stands" in milestones/7g-animals.md. Ask before any push to main.
 ```
 
 **PC, for the 7h look check (Opus 5.6 medium):**

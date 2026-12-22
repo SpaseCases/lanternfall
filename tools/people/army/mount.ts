@@ -13,7 +13,9 @@ type M12 = number[];
 /** The bone under the saddle (tools/bake/animals.ts RIDER_BAKES), found by name in the source model. */
 const SADDLE = 'Torso', BACK = 0.2;
 
-export interface Horse { clip(name: string): { seconds: number; speed: number }; at(name: string, t: number): { soup: Soup; saddle: M12 }; seat: V3; tris: number }
+/** The horse as it stands in its file: corners, faces, and what each corner hangs on. */
+export interface Rest { pos: V3[]; nor: V3[]; col: V3[]; tri: [number, number, number][]; /** Per corner: two bones by name and the first one's share. */ on: [string, string, number][]; bones: string[] }
+export interface Horse { clip(name: string): { seconds: number; speed: number; count: number }; at(name: string, t: number): { soup: Soup; saddle: M12 }; /** Each bone's skin matrix (rest to posed) in frame `i` of a clip. */ mats(name: string, i: number): Map<string, M12>; rest: Rest; seat: V3; tris: number; fps: number }
 let kept: Horse | undefined;
 export function horse(dir = 'public/units'): Horse {
   if (kept) return kept;
@@ -43,8 +45,15 @@ export function horse(dir = 'public/units'): Horse {
   z = z / zn + BACK;
   for (let i = 0; i < nv; i++) { const p = v3(P, i); if (Math.abs(p[0]) < 0.1 && Math.abs(p[2] - z) < 0.12) top = Math.max(top, p[1]); }
   const clip = (name: string): { start: number; count: number; seconds: number; speed: number } => H.clips.find((c: { name: string }) => c.name === name);
+  const names = order.map((j) => g.nodes[g.skins[0].joints[j]].name as string);
+  const rest: Rest = {
+    pos: Array.from({ length: nv }, (_, i) => v3(P, i)), nor: Array.from({ length: nv }, (_, i) => v3(N, i)), col: Array.from({ length: nv }, (_, i) => [0, 1, 2].map((k) => toLin(C[i * 3 + k]! / 255)) as V3), bones: names,
+    tri: Array.from({ length: I.length / 6 }, (_, t) => [0, 1, 2].map((k) => I.readUInt16LE((t * 3 + k) * 2)) as [number, number, number]),
+    on: Array.from({ length: nv }, (_, i) => [names[B[i * 2]!]!, names[B[i * 2 + 1]!]!, W[i * 2]! / 255]),
+  };
   kept = {
-    seat: [0, top, z], tris: I.length / 6, clip,
+    seat: [0, top, z], tris: I.length / 6, clip, rest, fps: H.fps,
+    mats(name, i) { const c = clip(name); return new Map(names.map((b, k) => [b, mat(c.start + (i % c.count), k)])); },
     at(name, t) {
       const c = clip(name), f = c.start + (Math.floor(t * H.fps) % c.count), ms = Array.from({ length: H.boneCount }, (_, i) => mat(f, i));
       const p = new Float32Array(nv * 3), q = new Float32Array(nv * 3);

@@ -3,7 +3,7 @@
 //   - a CC0 glTF animal (the comparison horse), sampled from its own clips.
 // Plus the foot-slide measure both are checked with.
 //
-// Every animal has the crowd's six clip slots (CLIP in src/render/crowd.ts): idle, walk,
+// Every animal has the crowd's six clip slots, then the trot (CLIP in src/render/crowd.ts): idle, walk,
 // run = gallop, chop = graze, death = fall, interact = rear. Slots not made yet point at idle's
 // frames (no copies). Animals bake at 60 frames a second (the header's fps; the crowd's shader reads
 // it per file), so a 0.46 s gallop stride has 28 frames.
@@ -12,11 +12,13 @@ import * as THREE from 'three';
 import { pushMatrix, skinPositions, type Baked } from './crowdFile.ts';
 import { accessor, applyClip, clipSeconds, materialColour, parents, readGlb, restPose, worldMatrices, type Gltf, type Pose } from './gltf.ts';
 import { buildHorse, type Coat, BAY } from './horseBody.ts';
+import { aimLeg, posOf } from './legs.ts';
+import { MOVES, type MoveName } from './horseMoves.ts';
 import { BONES, GAITS, HORSE_BUILD, LEGS, poseAt, skeleton, skinMatrix, type Build, type Gait, type LegId } from './quadruped.ts';
 
 export const ANIMAL_FPS = 60;
-/** The six slots, in CLIP order, and the motion each one shows. */
-export const SLOTS = ['idle', 'walk', 'gallop', 'graze', 'fall', 'rear'] as const;
+/** The slots, the crowd's six first in CLIP order, and the motion each one shows. */
+export const SLOTS = ['idle', 'walk', 'gallop', 'graze', 'fall', 'rear', 'trot'] as const;
 export type Slot = (typeof SLOTS)[number];
 
 export interface AnimalBake {
@@ -106,6 +108,8 @@ export interface GlbAnimal {
   withers: number;
   /** Moving clips whose planted hooves are locked to one ground speed (see `lockFeet`). */
   lockFeet?: Slot[];
+  /** Slots whose movement is made in code (horseMoves.ts), because the pack has none. */
+  moves?: Partial<Record<Slot, MoveName>>;
   /** Unskinned mesh nodes parented to a joint (the stag's antlers on Head), baked rigid on that bone. */
   rigid?: string[];
 }
@@ -140,8 +144,8 @@ const QUATERNIUS_LEGS: LegChain[] = ['L', 'R'].flatMap((s) => [
 
 /** The game's animals: Quaternius's Ultimate Animated Animal Pack (CC0; CREDITS.md). */
 export const ANIMAL_BAKES: GlbAnimal[] = [
-  // The pack has no rear: the rear slot plays the hind kick for now.
-  { name: 'horse', file: `${PACK}/Horse.glb`, clips: { idle: 'Idle', walk: 'Walk', gallop: 'Gallop', graze: 'Eating', fall: 'Death', rear: 'Attack_Kick' }, topBones: ['Torso', 'Torso2', 'Torso3', 'Back', 'Body'], hoofMaterial: 'Hooves', withers: 1.55, lockFeet: ['walk', 'gallop'] },
+  // The pack has no trot and no rear: both are made in horseMoves.ts.
+  { name: 'horse', file: `${PACK}/Horse.glb`, clips: { idle: 'Idle', walk: 'Walk', gallop: 'Gallop', graze: 'Eating', fall: 'Death' }, moves: { trot: 'trot', rear: 'rear' }, topBones: ['Torso', 'Torso2', 'Torso3', 'Back', 'Body'], hoofMaterial: 'Hooves', withers: 1.55, lockFeet: ['walk', 'gallop', 'trot'] },
   // The deer: same rig as the horse. No rear or trot either: rear plays the headbutt.
   { name: 'stag', file: `${PACK}/Stag.glb`, clips: { idle: 'Idle', walk: 'Walk', gallop: 'Gallop', graze: 'Eating', fall: 'Death', rear: 'Attack_Headbutt' }, topBones: ['Torso', 'Torso2', 'Torso3', 'Back', 'Body'], hoofMaterial: 'Material.001', withers: 1.2, lockFeet: ['walk', 'gallop'], rigid: ['Stag_Horns'] },
   { name: 'doe', file: `${PACK}/Deer.glb`, clips: { idle: 'Idle', walk: 'Walk', gallop: 'Gallop', graze: 'Eating', fall: 'Death', rear: 'Attack_Headbutt' }, topBones: ['Torso', 'Torso2', 'Torso3', 'Back', 'Body'], hoofMaterial: 'Hooves', withers: 1.0, lockFeet: ['walk', 'gallop'] },
@@ -285,7 +289,15 @@ export function bakeGlbAnimal(a: GlbAnimal): AnimalBake {
   const sampled = new Map<Slot, THREE.Matrix4[][]>();
   const poses = new Map<Slot, Pose[]>();
   const openLoops: Slot[] = [];
+  const toes = toesOf(hooves, pos, bones, wgt, matsOf(poseOf(J.animations.find((x: any) => x.name === a.clips.idle), 0)));
   for (const slot of SLOTS) {
+    const move = a.moves?.[slot];
+    if (move) {
+      const ps = MOVES[move]({ idle: poseOf(J.animations.find((x: any) => x.name === a.clips.idle), 0), parent, node: (name) => J.nodes.findIndex((x: any) => x.name === name), toes, scale, fps: ANIMAL_FPS });
+      poses.set(slot, ps);
+      sampled.set(slot, ps.map(matsOf));
+      continue;
+    }
     const name = a.clips[slot];
     if (!name) continue;
     const anim = J.animations.find((x: any) => x.name === name);
@@ -375,7 +387,7 @@ export function bakeGlbAnimal(a: GlbAnimal): AnimalBake {
     fps: ANIMAL_FPS,
   };
   // Its clips' ground speed isn't given anywhere: measure it from the hooves.
-  for (const c of baked.clips) if (!c.name.includes('(') && c.name !== 'idle' && c.name !== 'fall' && c.name !== 'graze') c.speed = slide(baked, hooves, c.name).speed;
+  for (const c of baked.clips) if (!c.name.includes('(') && c.name !== 'idle' && c.name !== 'fall' && c.name !== 'graze' && c.name !== 'rear') c.speed = slide(baked, hooves, c.name).speed;
   return { baked, hooves, stretched, reach, openLoops, withers: a.withers, boneNames: order.map((j) => J.nodes[joints[j]!].name as string) };
 }
 
@@ -431,7 +443,6 @@ function lockFeet(
     if (end === undefined) throw new Error(`foot lock: ${chain[3]} has no end node`);
     legs[l] = { root: nodeByName(chain[0]), ctrl, upper: nodeByName(chain[2]), lower, end, pole: nodeByName(chain[4]), side: 1, toe: vert(best[0]).applyMatrix4(ibm[order[b]!]!), verts: vs };
   }
-  const posOf = (m: THREE.Matrix4): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(m);
   const toeGame = (w: THREE.Matrix4[], l: LegId): THREE.Vector3 => legs[l].toe.clone().applyMatrix4(w[legs[l].ctrl]!).applyMatrix4(fix);
   const lowGame = (w: THREE.Matrix4[], l: LegId): number => {
     let y = Infinity;
@@ -538,7 +549,7 @@ function lockFeet(
       local.decompose(ps[f]!.t[L.root]!, ps[f]!.r[L.root]!, ps[f]!.s[L.root]!);
       const endLocal = posOf(w[L.end]!).applyMatrix4(w[L.lower]!.clone().invert());
       const goal = posOf(w[L.end]!).add(shift);
-      aimLeg(ps[f]!, parent, L.upper, L.lower, endLocal, goal, posOf, poleDir(w, L).multiplyScalar(L.side));
+      aimLeg(ps[f]!, parent, L.upper, L.lower, endLocal, goal, poleDir(w, L).multiplyScalar(L.side));
       // The hoof follows its control exactly, so the slide measure can't see a leg that fell short
       // of it: measure the leg's end against its goal here.
       const miss = posOf(worldMatrices(ps[f]!, parent)[L.end]!).distanceTo(goal) * fix.getMaxScaleOnAxis();
@@ -576,54 +587,20 @@ function blendPose(a: Pose, b: Pose, k: number): Pose {
   };
 }
 
-/** Two-bone IK on a pose: re-aim `upper` and `lower` (its child) so `toe` (in lower's space) reaches T. */
-function aimLeg(pose: Pose, parent: number[], upper: number, lower: number, toe: THREE.Vector3, T: THREE.Vector3, posOf: (m: THREE.Matrix4) => THREE.Vector3, bend?: THREE.Vector3): void {
-  let w = worldMatrices(pose, parent);
-  const A = posOf(w[upper]!);
-  const B = posOf(w[lower]!);
-  const C = toe.clone().applyMatrix4(w[lower]!);
-  const l1 = B.distanceTo(A);
-  const l2 = C.distanceTo(B);
-  const toT = T.clone().sub(A);
-  // Soft reach: over the last SOFT of its length the leg straightens ever more slowly instead of
-  // hitting a stop (the knee snapped coming off it); the stretch below makes up the rest.
-  const soft = SOFT * (l1 + l2);
-  const over = toT.length() - (l1 + l2 - soft);
-  const d = Math.max(over > 0 ? l1 + l2 - soft * Math.exp(-over / soft) : toT.length(), Math.abs(l1 - l2) * 1.01);
-  const u = toT.normalize();
-  const ab = B.clone().sub(A);
-  // The knee goes toward `bend` (the leg's pole side), or else where it already is.
-  const pole = (bend ?? ab).clone().sub(u.clone().multiplyScalar((bend ?? ab).dot(u)));
-  if (pole.lengthSq() < 1e-12) return;
-  pole.normalize();
-  const cos = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
-  const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
-  const B2 = A.clone().add(u.clone().multiplyScalar(cos * l1)).add(pole.multiplyScalar(sin * l1));
-  turnBone(pose, parent, w, upper, A, new THREE.Quaternion().setFromUnitVectors(ab.normalize(), B2.clone().sub(A).normalize()));
-  w = worldMatrices(pose, parent);
-  const B3 = posOf(w[lower]!);
-  const C3 = toe.clone().applyMatrix4(w[lower]!);
-  const far = T.distanceTo(A) > d + 1e-6;
-  // Out of reach (a planted hoof a little past the leg's length): aim the lower bone at T itself and
-  // stretch it to reach, by at most STRETCH (a few percent on a shin doesn't show; a gap does).
-  const goal = far ? T : A.clone().add(u.clone().multiplyScalar(d));
-  turnBone(pose, parent, w, lower, B3, new THREE.Quaternion().setFromUnitVectors(C3.clone().sub(B3).normalize(), goal.clone().sub(B3).normalize()));
-  if (far) pose.s[lower]!.multiplyScalar(Math.min(STRETCH, T.distanceTo(B3) / C3.distanceTo(B3)));
-}
 /** Fore and hind hooves standing further apart in height than this (m) are levelled. */
 const LEVEL = 0.005;
 /** Frames either side over which a sinking hoof's lift eases in. */
 const LIFT_EASE = 2;
-/** The end share of a leg's length over which it straightens softly. */
-const SOFT = 0.015;
-/** The most a lower leg may stretch to reach its planted hoof. */
-const STRETCH = 1.1;
-
-/** Turn a node by world rotation q about world point p, written back into its local pose. */
-function turnBone(pose: Pose, parent: number[], w: THREE.Matrix4[], node: number, p: THREE.Vector3, q: THREE.Quaternion): void {
-  const m = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)).multiply(w[node]!);
-  const local = parent[node]! < 0 ? m : w[parent[node]!]!.clone().invert().multiply(m);
-  local.decompose(pose.t[node]!, pose.r[node]!, pose.s[node]!);
+/** Each hoof's toe where it stands (source space): the front-most of its lowest vertices. */
+function toesOf(hooves: Record<LegId, number[]>, pos: number[], bones: Uint8Array, wgt: number[], stand: THREE.Matrix4[]): Record<LegId, THREE.Vector3> {
+  const p = skinPositions(pos, bones, wgt, stand);
+  return Object.fromEntries(
+    LEGS.map((l) => {
+      const low = Math.min(...hooves[l].map((i) => p[i * 3 + 1]!));
+      const i = hooves[l].filter((k) => p[k * 3 + 1]! < low + 0.03).reduce((x, k) => (p[k * 3 + 2]! > p[x * 3 + 2]! ? k : x));
+      return [l, new THREE.Vector3(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!)];
+    }),
+  ) as Record<LegId, THREE.Vector3>;
 }
 
 function weightsOf(w: ArrayLike<number>, i: number): number {
