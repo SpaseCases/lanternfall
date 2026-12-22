@@ -10,8 +10,10 @@ import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
+import { civicModels } from './civic.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
+import { cropModels } from './crops.ts';
 import { barracks, camp, farm, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { ashlar, centred, courseRoof, loop, loopHole, quoins } from './masonry.ts';
@@ -28,8 +30,7 @@ export interface Model {
 
 function keep(): Model {
   return { parts: keepParts(), lights: [[-1.35, 1.95, 2.87], [1.35, 1.95, 2.87]],
-    // Only the chimney the flag doesn't fly over.
-    fx: [-0.2, 0.2].map((z) => ({ k: 'smoke', p: [-1.52, 11.5, z], when: 'hearth' })) };
+    fx: [-1.52, 1.52].flatMap((x) => [-0.2, 0.2].map((z) => ({ k: 'smoke' as const, p: [x, 11.5, z] as [number, number, number], when: 'hearth' as const }))) };
 }
 
 const WALL_H = 2.7;
@@ -610,19 +611,6 @@ function storehouse(): Model {
 }
 
 
-/** The crop on a farm, full grown at scale 1 (townView scales it by growth and tints it by season). */
-function farmCrop(): Model {
-  const p: Part[] = [];
-  for (let i = 0; i < 9; i++) {
-    for (let j = 0; j < 7; j++) {
-      const x = -2.4 + i * 0.6;
-      const z = -1.6 + j * 0.59 + (i % 2) * 0.1; // the last row stops at 2.2, a way along the front fence
-      if ((x < 1.35 || z > -1.2) && !(x > 1.3 && z > 1.3)) p.push(box(x, 0.06, z, 0.32, 0.7, 0.3, 0xffffff)); // none in the shed or under the hayrick
-    }
-  }
-  return { parts: p };
-}
-
 /** A mine (2x2): a timber-framed adit into a rocky mound, rails and an ore tub. */
 function mine(): Model {
   const r = rng(31);
@@ -838,12 +826,13 @@ export const MODELS = {
   gateLeavesOpen: gateLeaves(true),
   tower: tower(),
   ...houseModels,
+  ...civicModels,
   woodcutter: woodcutter(),
   forester: forester(),
   quarry: quarry(),
   storehouse: storehouse(),
   farm: farm(),
-  farmCrop: farmCrop(),
+  ...cropModels,
   mine: mine(),
   smelter: smelter(),
   smithy: smithy(),

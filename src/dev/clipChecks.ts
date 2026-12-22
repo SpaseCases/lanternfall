@@ -13,7 +13,7 @@
 // No DOM and no Node modules: tools/clip-check.ts and test/clip.test.ts read it.
 
 import * as THREE from 'three';
-import { FX_LIFE, type Fx, puffAt, wave } from '../render/city/moving.ts';
+import { billow, FX_LIFE, type Fx, puffAt, wave, WINTER_SMOKE } from '../render/city/moving.ts';
 import { smoothGeometry, type Part } from '../render/props.ts';
 
 /** Metres. Two faces closer than this share a plane (at 60 m the depth buffer can't part 1 mm). */
@@ -429,6 +429,7 @@ export function smokeProblems(parts: Part[], fx: Fx[]): Problem[] {
     for (let turn = 0; turn < 4; turn++) for (let seed = 0; seed < 1; seed += 0.125) for (let age = 0; age <= 1; age += 0.04) {
       const p = puffAt(f.k, age, seed, f.size ?? 1);
       if (p.a < 0.05) continue;
+      if (f.k === 'smoke') p.r *= billow(WINTER_SMOKE); // at its thickest
       c.set(p.x, p.y, p.z).applyAxisAngle(up, (turn * Math.PI) / 2).add(new THREE.Vector3(...f.p));
       // The middle half of a puff is what you see; its rim is nearly clear.
       for (const s of all) {

@@ -205,7 +205,7 @@ export function seatHall(): Model {
   p.push(...at(logStack([6, 5, 4], 0.26, 0.085, r), L / 2 + 0.29, -0.72));
   p.push(...barrel(1.95, 2.28, 0.6), ...barrel(2.44, 2.2, 0.5), ...crate(-1.95, 2.3, 0.44, 0.15), ...crate(-2.42, 2.22, 0.34, -0.2));
   p.push(...lanternPost(-1.36, 2.5, 1.85), ...lanternPost(1.36, 2.5, 1.85));
-  return { parts: litPanes(p), lights: [[-1.36, 1.67, 2.5], [1.36, 1.67, 2.5]], fx: [{ k: 'smoke', p: [lx, top + 0.62, 0], size: 1.4, when: 'hearth' }] };
+  return { parts: litPanes(p), lights: [[-1.36, 1.67, 2.5], [1.36, 1.67, 2.5]], fx: [{ k: 'smoke', p: [lx, top + 0.72, 0], size: 1.4, when: 'hearth' }] };
 }
 
 /** Level 2: the manor. A stone ground floor under a jettied timber-framed storey, an oriel over the door, framed gables, a tile roof, a stair tower. */

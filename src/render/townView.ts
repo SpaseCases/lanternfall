@@ -14,14 +14,15 @@
 // the villagers (who is at work where, who lives where) four times a second.
 
 import * as THREE from 'three';
-import { BUILDINGS, CROP, GRID, NODES, TILE } from '../sim/config.ts';
+import { BUILDINGS, GRID, NODES, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { treePos, treesOn, treeStands } from '../sim/nodes.ts';
 import { towerLook, wallPieces, type RunTile, type WallPiece } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type ModelName } from './city/buildings.ts';
+import { type CropModel, cropLook, cropModels, growingTime, PATCHES, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
-import type { Fx } from './city/moving.ts';
+import { type Fx, WINTER_SMOKE } from './city/moving.ts';
 import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
@@ -118,10 +119,8 @@ function stairSpots(state: SimState, pieces: WallPiece[], tiles: RunTile[], owne
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>(['farmCrop', 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin']);
 const UNBUILT = new THREE.Color(0xd9c79b);
-const CROP_GREEN = new THREE.Color(0x6f9a3e);
-const CROP_GOLD = new THREE.Color(0xd2ae4e);
 const CHARRED = new THREE.Color(0x3a140c);
 const DEFENCE = new Set(['wall', 'gate', 'tower']);
 /** Footing boxes: one per sloped building, and 7c round 2 one per sloped wall span. */
@@ -270,6 +269,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   /** The camps' fires changed. */
   let refire = false;
   const crops: { b: Building; x: number; y: number; z: number; ry: number }[] = [];
+  /** The most each farm's crop has held since spring: the harvest is measured from it. */
+  const peaks = new Map<number, number>();
+  let cropKey = '';
   let depositRev = -1;
   let lights: THREE.Vector3[] = [];
   /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
@@ -547,6 +549,41 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
   };
 
+  /** The crops as they stand now: which stage, how high, how ripe, how much is cut (crops.ts). Written only when a field looks different. */
+  const layCrops = (state: SimState, fresh: boolean): void => {
+    const season = seasonOf(state.tick);
+    const time = growingTime(state.tick);
+    const looks = crops.map((f) => {
+      const held = f.b.work > 0 ? 0 : f.b.held;
+      const peak = season === 'autumn' ? Math.max(held, peaks.get(f.b.id) ?? 0) : held;
+      peaks.set(f.b.id, peak);
+      return cropLook(held, peak, season, time);
+    });
+    const key = looks.map((l) => `${l.model}${l.h.toFixed(2)}${l.ripe.toFixed(2)}${l.cut}`).join();
+    if (!fresh && key === cropKey) return;
+    cropKey = key;
+    const count: Record<CropModel, number> = { cropSprout: 0, cropGreen: 0, cropGrain: 0, cropStubble: 0, cropStook: 0 };
+    const m = new THREE.Matrix4();
+    const most = crops.length * PATCHES.length;
+    for (const [n, f] of crops.entries()) {
+      const sin = Math.sin(f.ry);
+      const cos = Math.cos(f.ry);
+      for (const q of standsOf(looks[n]!, f.b.id)) {
+        if (most > capacity.get(q.k)!) makeMesh(q.k, Math.max(most, capacity.get(q.k)! * 2));
+        const mesh = meshes.get(q.k)!;
+        m.makeRotationY(f.ry).scale(v.set(1, q.h, 1)).setPosition(f.x + q.x * cos + q.z * sin, f.y, f.z - q.x * sin + q.z * cos);
+        mesh.setMatrixAt(count[q.k], m);
+        mesh.setColorAt(count[q.k]++, c.setRGB(...q.c));
+      }
+    }
+    for (const k of Object.keys(count) as CropModel[]) {
+      const mesh = meshes.get(k)!;
+      mesh.count = count[k];
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+    }
+  };
+
   /** Who works and lives where, onto the moving parts, the windows and the chimneys. */
   const layLife = (state: SimState, ease: number): void => {
     const { busy, lived } = townLife(state);
@@ -574,6 +611,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       else if (when !== 'hearth' || b.kind === 'keep') s.want = 1;
       else if (b.kind === 'house' ? !lived.has(b.id) || (winter && b.fuel <= 0 && state.wood <= 0) : b.kind === 'forester' && !b.workers.length) s.want = 0;
       else s.want = hearth(hour, winter, ((b.id * 2654435761) >>> 0) / 4294967296);
+      if (winter && s.k === 'smoke') s.want *= WINTER_SMOKE;
     }
   };
 
@@ -618,6 +656,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       if (fresh || refire || lifeWait <= 0) {
         lifeWait = LOOK_EVERY;
         layLife(state, fresh ? 1 : 0.34);
+        if (state !== lastState) peaks.clear();
+        layCrops(state, fresh);
         if (fresh || refire) {
           sources.length = 0;
           for (const f of townFx) sources.push(f.s);
@@ -641,22 +681,6 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         c.lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
         meshes.get(p.model)!.setColorAt(i, c);
       }
-      // The crop: grows through spring and summer, gold by late summer, cut in autumn, bare in winter.
-      const season = seasonOf(state.tick);
-      const crop = meshes.get('farmCrop')!;
-      let nc = 0;
-      const m = new THREE.Matrix4();
-      for (const f of crops) {
-        const g = f.b.work > 0 || season === 'winter' ? 0 : Math.min(1, f.b.held / CROP.max);
-        if (g <= 0.02) continue;
-        m.makeRotationY(f.ry).scale(v.set(1, g, 1)).setPosition(f.x, f.y, f.z);
-        crop.setMatrixAt(nc, m);
-        const ripe = season === 'autumn' ? 1 : season === 'summer' ? Math.min(1, g * 0.9) : 0;
-        crop.setColorAt(nc, c.copy(CROP_GREEN).lerp(CROP_GOLD, ripe));
-        nc++;
-      }
-      crop.count = nc;
-      crop.instanceMatrix.needsUpdate = true;
       for (const k of NAMES) {
         const mesh = meshes.get(k)!;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

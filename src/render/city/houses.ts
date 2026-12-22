@@ -91,7 +91,7 @@ export function win(x: number, y: number, z: number, o: Win): Part[] {
 }
 
 /** The front door: planks, iron straps and a ring in a timber frame, a worn step or two. `y` is the floor. */
-function door(x: number, y: number, z: number, t: number, stone: number, c: number = C.DOOR): Part[] {
+export function door(x: number, y: number, z: number, t: number, stone: number, c: number = C.DOOR): Part[] {
   const p: Part[] = [{ ...box(x, y, z + 0.02, 0.78, 1.4, 0.1, c), door: true }];
   for (const d of [-0.19, 0, 0.19]) p.push(box(x + d, y + 0.01, z + 0.07, 0.02, 1.36, 0.012, shade(c, 0.66)));
   for (const d of [0.28, 1.06]) p.push(box(x - 0.05, y + d, z + 0.074, 0.6, 0.055, 0.014, C.IRON));
@@ -104,7 +104,7 @@ function door(x: number, y: number, z: number, t: number, stone: number, c: numb
 }
 
 /** A little sloping roof over a door on two brackets. */
-function hood(x: number, y: number, z: number, w: number, c: number, t: number): Part[] {
+export function hood(x: number, y: number, z: number, w: number, c: number, t: number): Part[] {
   return [
     centred({ s: 'box', x, z: z + 0.3, w, h: 0.07, d: 0.66, c, rx: 0.5 }, y),
     box(x, y + 0.08, z + 0.045, w + 0.08, 0.09, 0.11, t),
@@ -113,7 +113,7 @@ function hood(x: number, y: number, z: number, w: number, c: number, t: number):
 }
 
 /** Thatch, ridge along x: thick courses, a dark underside, a cap with a cut edge pinned by hazel rods. */
-function thatch(y: number, w: number, h: number, d: number, c: number = C.THATCH): Part[] {
+export function thatch(y: number, w: number, h: number, d: number, c: number = C.THATCH): Part[] {
   const p = [roof(0, y - 0.07, 0, w - 0.05, 0.3, d + 0.1, C.THATCH_D), ...courseRoof(y, 0, w, h, d, 4, c, 0.032, 0.075)];
   p.push(roof(0, y + h - 0.32, 0, w + 0.04, 0.56, 0.98, C.THATCH_D));
   const lean = Math.atan2(0.49, 0.56);

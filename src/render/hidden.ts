@@ -78,13 +78,13 @@ function trianglesOf(p: Part): number {
   const n = p.n ?? 8;
   if (p.s === 'box') return p.mv ? 12 + 8 * ((p.mv.ax === 'x' || p.mv.ax === 'y' ? p.mv.cuts ?? 1 : 1) - 1) : 12;
   if (p.s === 'roof') return 8;
-  if (p.s === 'ico') return 20 * ((p.n ?? 0) + 1) ** 2;
+  if (p.s === 'ico' && p.jag === undefined) return 20 * ((p.n ?? 0) + 1) ** 2;
   return solo(p, n);
 }
 
-/** Cylinders and cones: three leaves out the point ends, so ask it. */
+/** Cylinders, cones and broken stones: how many come out isn't fixed, so ask three. */
 function solo(p: Part, n: number): number {
-  const key = `${p.s}${n}${p.open ? 'o' : ''}${p.t === 0 ? 'z' : ''}`;
+  const key = `${p.s}${n}${p.open ? 'o' : ''}${p.t === 0 ? 'z' : ''}${p.jag ?? ''}`;
   let c = counts.get(key);
   if (c === undefined) {
     const g = smoothGeometry([{ ...p, mv: undefined, lit: undefined }]);

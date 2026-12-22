@@ -15,7 +15,7 @@ export interface Source {
   z: number;
   size: number;
   dark: boolean;
-  /** 0 to 1: how strongly it should burn now (it eases there). */
+  /** 0 to 1: how strongly it should burn now (it eases there); smoke goes to WINTER_SMOKE in the cold. */
   want: number;
 }
 
@@ -72,7 +72,7 @@ export function createBuildingFx(scene: THREE.Scene, puffs = 7): BuildingFx {
         float turn = puff.z * 6.28 + age * (puff.z - 0.5) * 2.0;
         vec2 q = puff.x < 0.5 ? mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xy : position.xy;
         // A source that is out draws nothing (its corners fall together).
-        mvPosition.xy += q * 2.0 * p.w * step(0.004, vA);
+        mvPosition.xy += q * 2.0 * p.w * billow(on) * step(0.004, vA);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }
@@ -93,7 +93,7 @@ export function createBuildingFx(scene: THREE.Scene, puffs = 7): BuildingFx {
         float a;
         float cover;
         if (vPuff.x < 0.5) {
-          a = smoothstep(1.0, 0.35, d) * vA * 0.78;
+          a = min(0.94, smoothstep(1.0, 0.35, d) * vA * 0.78);
           col = uSmoke * mix(1.0, 0.36, vPuff.w * (1.0 - 0.5 * vAge)) * (0.86 + 0.2 * vPuff.z);
           cover = 1.0;
         } else {

@@ -28,7 +28,9 @@ export interface Part {
   g?: number;
   /** A door you walk out of (front +z before `ry`): the clip check keeps the ground before it free. */
   door?: boolean;
-  /** cyl: no end faces, for an end that is always buried (a model drawn hundreds of times). */
+  /** ico: a broken lump instead of an even one: its own number, which decides where it split. */
+  jag?: number;
+  /** cyl, cone: no end faces, for an end that is always buried (a model drawn hundreds of times). */
   open?: boolean;
   /** Moves in the shader (src/render/city/moving.ts): cloth in the wind, flames, hoists. The part is drawn at rest here. */
   mv?: Motion;
@@ -60,12 +62,45 @@ export interface Motion {
 
 const tmpC = new THREE.Color();
 
+/**
+ * A broken stone filling w × h × d: the hull of a few points thrown unevenly round a lump, so no
+ * two faces match (an `ico` is a die). Convex like every part. 11 points: 18 triangles or fewer.
+ */
+function brokenStone(seed: number, w: number, h: number, d: number): THREE.BufferGeometry {
+  let a = (seed * 7919 + 17) >>> 0;
+  const r = (): number => ((a = (Math.imul(a ^ (a >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0) / 4294967296);
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < 11; i++) {
+    // Spread by the golden angle from bottom to top, then knocked about; squared off a little, as split rock is.
+    const y = Math.min(1, Math.max(-1, 0.94 - (1.88 * i) / 10 + (r() - 0.5) * 0.44));
+    const t = i * 2.4 + (r() - 0.5) * 1.1;
+    const k = Math.sqrt(1 - y * y * (y > 0 ? 0.75 : 0.35)) * (0.72 + 0.28 * r()); // broad below, so it sits
+    pts.push(new THREE.Vector3(Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.7 * k, y * (0.75 + 0.25 * r()), Math.sign(Math.sin(t)) * Math.abs(Math.sin(t)) ** 0.7 * k));
+  }
+  const b = new THREE.Box3().setFromPoints(pts);
+  const size = b.getSize(new THREE.Vector3());
+  const mid = b.getCenter(new THREE.Vector3());
+  for (const q of pts) q.sub(mid).divide(size).multiply(new THREE.Vector3(w, h, d));
+  const pos: number[] = [];
+  const n = new THREE.Vector3();
+  const u = new THREE.Vector3();
+  for (let i = 0; i < pts.length; i++) for (let j = 0; j < pts.length; j++) for (let k = 0; k < pts.length; k++) {
+    if (j <= i || k <= i || j === k) continue; // each face once, starting at its lowest corner
+    n.subVectors(pts[j]!, pts[i]!).cross(u.subVectors(pts[k]!, pts[i]!));
+    if (pts.every((q, m) => m === i || m === j || m === k || u.subVectors(q, pts[i]!).dot(n) < 0)) pos.push(...pts[i]!.toArray(), ...pts[j]!.toArray(), ...pts[k]!.toArray());
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
 function partGeometry(p: Part, extra = false): THREE.BufferGeometry {
   let g: THREE.BufferGeometry;
   const cuts = p.mv?.cuts ?? 1;
   if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d, p.mv?.ax === 'x' ? cuts : 1, p.mv?.ax === 'y' ? cuts : 1);
   else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8, 1, p.open);
-  else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8);
+  else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8, 1, p.open);
+  else if (p.s === 'ico' && p.jag !== undefined) g = brokenStone(p.jag, p.w, p.h, p.d);
   else if (p.s === 'ico') g = new THREE.IcosahedronGeometry(0.5, p.n ?? 0).scale(p.w, p.h, p.d);
   else {
     // Gable roof: ridge along x.

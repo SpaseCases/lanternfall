@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { clipProblems, describe, doorRoom, flicker, gap, line, MIN_CM2, SINK, smokeProblems, solidOf, solidsOf, type Problem, type Solid } from '../src/dev/clipChecks.ts';
 import { BRAZIER_LIFT, MODELS, type ModelName } from '../src/render/city/buildings.ts';
+import { type CropModel, cropModels, PATCHES } from '../src/render/city/crops.ts';
 import { createTownProps, MODELS as YARD } from '../src/render/city/townProps.ts';
 import { at } from '../src/render/city/kit.ts';
 import type { Part } from '../src/render/props.ts';
@@ -41,7 +42,7 @@ export function sets(): Record<string, Part[]> {
   // The scaffold is its own thing: none of its planks may run through the building it stands round.
   for (const k of ['seatCamp', 'seatHall', 'seatManor'] as const) out[`${k}+raiseScaffold`] = [...of(k), ...of('raiseScaffold').map((p) => ({ ...p, g: p.g ?? -1 }))];
   for (const [k, y] of Object.entries(BRAZIER_LIFT)) out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
-  out['farm+farmCrop'] = [...of('farm'), ...of('farmCrop')];
+  for (const k of Object.keys(cropModels) as CropModel[]) out[`farm+${k}`] = [...of('farm'), ...PATCHES.flatMap((q) => at(of(k), q.x, q.z))];
   // Wall runs as they're laid: a pier, a run of spans, a pier; steps up the inside; a torch or brazier on top.
   const run = (pier: ModelName, spans: ModelName[]): Part[] => [...of(pier), ...spans.flatMap((k, i) => at(of(k), 0.5 + i, 0)), ...at(of(pier), spans.length, 0)];
   const stone = run('wallPier', ['wallSpanPlain', 'wallSpanA', 'wallSpanB', 'wallSpanC', 'wallSpanA', 'wallSpanPlain']);
@@ -59,7 +60,7 @@ export function sets(): Record<string, Part[]> {
 }
 
 /** Pieces that are only ever drawn joined to something else, so parts of them may hang free alone. */
-const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'wallStairs', 'farmCrop']);
+const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'wallStairs', ...Object.keys(cropModels)]);
 
 export function problemsOf(id: string, parts: Part[]): Problem[] {
   const fx = MODELS[id as ModelName]?.fx ?? [];
@@ -79,7 +80,7 @@ interface Placed {
 /** Walls, gates, towers and what hangs on them are built into each other on purpose: only flicker counts between them. */
 const JOINED = /^(wall|palisade|gate|tower|brazier)/;
 /** Drawn on one spot as one building (checked in `sets`). */
-const STACKED = /^(raiseScaffold|farmCrop)$/;
+const STACKED = /^(raiseScaffold|crop\w+)$/;
 
 const partsCache = new Map<string, Part[]>();
 const boxCache = new Map<string, THREE.Box3>();

@@ -181,7 +181,7 @@ export function smelter(): Model {
   return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [{ k: 'smoke', p: [fx, 3.95, fz], dark: true, size: 1.6, when: 'work' }, { k: 'sparks', p: [fx, 3.9, fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.24], size: 0.5, when: 'work' }] };
 }
 
-/** A farm (3x3): fenced, furrowed soil, a thatched barn, a hayrick and a scarecrow. The crop on it is its own model (farmCrop). */
+/** A farm (3x3): fenced, furrowed soil, a thatched barn, a hayrick and a scarecrow. The crop on it is drawn apart (crops.ts). */
 export function farm(): Model {
   const T = C.TIMBER;
   const p: Part[] = [box(0, 0, 0, 5.6, 0.05, 5.6, C.SOIL)];
@@ -204,9 +204,10 @@ export function farm(): Model {
   p.push(...at(b, 2.02, -2.02));
   // A hayrick built round its pole, a scarecrow in an old coat.
   p.push(...thing([cyl(2.1, 0.03, 2.08, 0.42, 0.4, C.HAY, 9, 1.12), cone(2.1, 0.43, 2.08, 0.5, 0.75, shade(C.HAY, 0.92), 9), cyl(2.1, 0.9, 2.08, 0.03, 0.42, T, 4)]));
-  p.push(box(-1.2, 0, -1.6, 0.07, 1.7, 0.07, T), box(-1.2, 1.25, -1.6, 0.92, 0.06, 0.06, T));
-  p.push(...hung([box(-1.2, 0.78, -1.6, 0.4, 0.56, 0.18, 0x7a4b38), box(-1.52, 1.04, -1.6, 0.3, 0.29, 0.15, 0x7a4b38), box(-0.88, 1.04, -1.6, 0.3, 0.29, 0.15, 0x7a4b38)], 1.34, 0.56, 0.05));
-  p.push(box(-1.2, 1.33, -1.6, 0.3, 0.07, 0.2, 0xa8763c), blob(-1.2, 1.4, -1.6, 0.27, 0.3, 0.27, C.HAY), cyl(-1.2, 1.64, -1.6, 0.25, 0.03, 0x5b4a2c, 8), cone(-1.2, 1.66, -1.6, 0.15, 0.26, 0x5b4a2c, 7));
+  // It stands between two furrows, on a pole tall enough to look over full-grown grain.
+  const S: Part[] = [box(0, 0.25, 0, 0.92, 0.06, 0.06, T), ...hung([box(0, -0.22, 0, 0.4, 0.56, 0.18, 0x7a4b38), box(-0.32, 0.04, 0, 0.3, 0.29, 0.15, 0x7a4b38), box(0.32, 0.04, 0, 0.3, 0.29, 0.15, 0x7a4b38)], 0.34, 0.56, 0.05)];
+  S.push(box(0, 0.33, 0, 0.3, 0.07, 0.2, 0xa8763c), blob(0, 0.4, 0, 0.27, 0.3, 0.27, C.HAY), cyl(0, 0.64, 0, 0.25, 0.03, 0x5b4a2c, 8), cone(0, 0.66, 0, 0.15, 0.26, 0x5b4a2c, 7));
+  p.push(box(-1.5, 0, -1.6, 0.07, 2.0, 0.07, T), ...at(S.map((q) => ({ ...q, y: q.y + 1.3 })), -1.5, -1.6));
   return { parts: p };
 }
 

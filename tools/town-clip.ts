@@ -2,21 +2,22 @@
 // frames of a few hand-laid yards, moved by the same sums the shaders use (`wave`, `puffAt`), so
 // flags, smoke, fires, working parts and lit windows can be checked by eye. Not the game's look
 // (flat light, no haze) and no measure of its speed.
-//   node tools/town-clip.ts <outDir> [--shot=work,homes,seat,dusk] [--fps=15] [--size=960x540] [--part=1/4] [--only=frame]
+//   node tools/town-clip.ts <outDir> [--shot=work,homes,seat,dusk,winter,field] [--fps=15] [--size=960x540] [--part=1/4] [--only=frame]
 // Writes <shot>-0000.png …; put them together with ffmpeg.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { puffsOf } from '../src/render/city/buildingFx.ts';
-import { FX_LIFE, puffAt, wave } from '../src/render/city/moving.ts';
+import { cropLook, cropModels, standsOf, type CropModel } from '../src/render/city/crops.ts';
+import { billow, FX_LIFE, puffAt, wave, WINTER_SMOKE } from '../src/render/city/moving.ts';
 import { paneShare } from '../src/render/city/townMaterial.ts';
 import { MODELS as PROPS } from '../src/render/city/townProps.ts';
 import { modelGeometry } from '../src/render/hidden.ts';
 import { writePng } from './weapon-preview.ts';
 
 type Spot = [model: ModelName | `prop:${keyof typeof PROPS}`, x: number, z: number, ry?: number];
-interface Shot { seconds: number; hour: number; day: number; from: [number, number, number]; to: [number, number, number]; at: [number, number, number]; fov: number; spots: Spot[] }
+interface Shot { seconds: number; hour: number; day: number; from: [number, number, number]; to: [number, number, number]; at: [number, number, number]; fov: number; spots: Spot[]; /** Snow on the ground and roofs, and the thicker smoke of winter. */ winter?: boolean; /** The clip runs through a year of the farm at the first spot. */ year?: boolean }
 
 const SHOTS: Record<string, Shot> = {
   work: {
@@ -30,6 +31,14 @@ const SHOTS: Record<string, Shot> = {
   seat: {
     seconds: 5, hour: 18, day: 1, from: [3, 9, 27], to: [9, 9, 25.5], at: [0.6, 6.6, 0], fov: 42,
     spots: [['keep', 0, 0, 0], ['seatHall', -9.5, 3, 0.3], ['seatCamp', 10.5, -0.5, 0.1], ['seatManor', -11, -8, 0.2]],
+  },
+  winter: {
+    seconds: 5, hour: 11, day: 0.92, winter: true, from: [-2.5, 6, 18], to: [2.5, 5.6, 18], at: [0, 3.6, -1], fov: 41,
+    spots: [['houseA', -8.6, 0.6, 0.25], ['houseB', -3.9, -0.6, 0.05], ['tavern', 2.4, -0.6, 0], ['houseC', 8.6, 0.4, -0.25], ['houseD', -7, -9, 0.1], ['church', -0.7, -8.6, 0], ['houseC', 6, -9, -0.1]],
+  },
+  field: {
+    seconds: 14, hour: 11, day: 1, year: true, from: [-4.2, 4.6, 9.2], to: [-2.6, 4.4, 9.6], at: [0, 0.5, 0.2], fov: 36,
+    spots: [['farm', 0, 0, 0], ['houseA', -8, -7, 0.2], ['houseC', 5.5, -9, -0.1]],
   },
   dusk: {
     seconds: 5, hour: 19.5, day: 0.06, from: [1.5, 5.5, 16.5], to: [-1.5, 5, 16], at: [0, 2.8, -0.5], fov: 39,
@@ -47,8 +56,20 @@ const only = arg('only', '');
 const SUN = new THREE.Vector3(-0.45, 0.72, 0.53).normalize();
 const PUFFS = 10;
 
+/** Where the year stands `e` of the way through a field's clip: spring and summer to 0.56, the harvest to 0.8, then stubble, then winter. */
+function fieldYear(e: number): { season: string; look: ReturnType<typeof cropLook> } {
+  if (e < 0.56) {
+    const t = e / 0.56;
+    return { season: t < 0.5 ? 'spring' : 'summer', look: cropLook(Math.min(160, 168 * t), 0, t < 0.5 ? 'spring' : 'summer', t) };
+  }
+  if (e < 0.87) return { season: 'autumn', look: cropLook(Math.max(0, 160 * (1 - (e - 0.6) / 0.2)), 160, 'autumn', 1) };
+  return { season: 'winter', look: cropLook(0, 0, 'winter', 1) };
+}
+/** Grass by season, linear (terrain.ts's colours, a little deeper under this flat light). */
+const GRASS: Record<string, [number, number, number]> = { spring: [0.115, 0.2, 0.06], summer: [0.16, 0.205, 0.062], autumn: [0.25, 0.2, 0.075], winter: [0.66, 0.7, 0.74] };
+
 interface Lamp { x: number; y: number; z: number; r: number }
-interface Mesh { pos: Float32Array; col: Float32Array; mv: Float32Array | null; mw: Float32Array | null; m: THREE.Matrix4 }
+interface Mesh { pos: Float32Array; col: Float32Array; mv: Float32Array | null; mw: Float32Array | null; m: THREE.Matrix4; tint?: readonly [number, number, number] }
 
 /** One frame's buffers: linear colour and 1/distance. */
 const col = new Float32Array(W * H * 3);
@@ -62,20 +83,26 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
   const fx: { k: 'smoke' | 'fire' | 'sparks'; x: number; y: number; z: number; size: number; dark: boolean }[] = [];
   for (const [id, x, z, ry = 0] of s.spots) {
     const def = id.startsWith('prop:') ? { parts: PROPS[id.slice(5) as keyof typeof PROPS]() } : MODELS[id as ModelName];
-    const g = modelGeometry(def.parts, 'smooth');
     const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z);
-    const arr = (k: string): Float32Array | null => (g.getAttribute(k) ? new Float32Array(Array.from({ length: g.getAttribute(k).count * g.getAttribute(k).itemSize }, (_, i) => g.getAttribute(k).array[i]!)) : null);
-    meshes.push({ pos: arr('position')!, col: arr('color')!, mv: arr('mv'), mw: arr('mw'), m });
+    meshes.push({ ...arrays(def.parts), m });
     const v = new THREE.Vector3();
     if (s.day < 0.5 && 'lights' in def) for (const l of def.lights ?? []) (v.set(...l).applyMatrix4(m), lamps.push({ x: v.x, y: v.y, z: v.z, r: 6 }));
     if ('fx' in def) for (const f of def.fx ?? []) (v.set(...f.p).applyMatrix4(m), fx.push({ k: f.k, x: v.x, y: v.y, z: v.z, size: f.size ?? 1, dark: !!f.dark }));
   }
   if (s.day < 0.5) for (const f of fx) if (f.k === 'fire') lamps.push({ x: f.x, y: f.y + 0.3, z: f.z, r: 6 });
   const frames = Math.round(s.seconds * FPS);
+  const still = meshes.length;
+  const crop = s.year ? new Map((Object.keys(cropModels) as CropModel[]).map((k) => [k, arrays(MODELS[k].parts)])) : null;
   for (let fr = part - 1; fr < frames; fr += parts) {
     if (only !== '' && fr !== Number(only)) continue;
     const t = 20 + fr / FPS;
     const e = fr / Math.max(1, frames - 1);
+    // The field as it stands in this frame of its year, laid over the farm.
+    const year = s.year ? fieldYear(e) : null;
+    meshes.length = still;
+    if (year) for (const q of standsOf(year.look, 1)) meshes.push({ ...crop!.get(q.k)!, m: meshes[0]!.m.clone().multiply(new THREE.Matrix4().makeScale(1, q.h, 1).setPosition(q.x, 0, q.z)), tint: q.c });
+    const snow = s.winter || year?.season === 'winter';
+    const grass = GRASS[snow ? 'winter' : (year?.season ?? 'spring')]!;
     const at = new THREE.Vector3(...s.at);
     const eye = new THREE.Vector3(...s.from).lerp(new THREE.Vector3(...s.to), e);
     const view = new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye).invert();
@@ -98,7 +125,7 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
         const gx = eye.x + dx * d;
         const gz = eye.z + dz * d;
         const n = 0.93 + 0.07 * Math.sin(gx * 1.7 + Math.sin(gz * 2.3)) * Math.sin(gz * 1.3 + Math.sin(gx));
-        [r, g, b] = lit(0.115 * n, 0.2 * n, 0.06 * n, 0, 1, 0, gx, 0, gz);
+        [r, g, b] = lit(grass[0] * n, grass[1] * n, grass[2] * n, 0, 1, 0, gx, 0, gz);
         dep[i] = 1 / d;
       } else {
         const k = y / H;
@@ -138,7 +165,7 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
         let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
         const l = Math.hypot(nx, ny, nz) || 1;
         nx /= l; ny /= l; nz /= l;
-        const c: [number, number, number] = [mesh.col[k * 9]!, mesh.col[k * 9 + 1]!, mesh.col[k * 9 + 2]!];
+        const c: [number, number, number] = [mesh.col[k * 9]! * (mesh.tint?.[0] ?? 1), mesh.col[k * 9 + 1]! * (mesh.tint?.[1] ?? 1), mesh.col[k * 9 + 2]! * (mesh.tint?.[2] ?? 1)];
         world.push({ P: P.slice(), c, pane, n: [nx, ny, nz] });
       }
     }
@@ -153,7 +180,7 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
         V[j * 3 + 1] = vm[1]! * x + vm[5]! * 0.015 + vm[9]! * z + vm[13]!;
         V[j * 3 + 2] = vm[2]! * x + vm[6]! * 0.015 + vm[10]! * z + vm[14]!;
       }
-      tri(V, 0.045, 0.085, 0.032, f, asp);
+      tri(V, ...(grass.map((v) => v * 0.42) as [number, number, number]), f, asp);
     }
     for (const w of world) {
       const mx = (w.P[0]! + w.P[3]! + w.P[6]!) / 3, my = (w.P[1]! + w.P[4]! + w.P[7]!) / 3, mz = (w.P[2]! + w.P[5]! + w.P[8]!) / 3;
@@ -181,7 +208,8 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
         const raw = t / FX_LIFE[q.k] + (j / n) * (q.k === 'sparks' ? 0.22 : 1) + q.x * 0.37 + q.z * 0.53;
         const age = raw - Math.floor(raw);
         const p = puffAt(q.k, age, seed, q.size);
-        put(q.x + p.x, q.y + p.y, q.z + p.z, p.r, { a: p.a, age, k: q.k, seed, dark: q.dark });
+        const on = snow && q.k === 'smoke' ? WINTER_SMOKE : 1;
+        put(q.x + p.x, q.y + p.y, q.z + p.z, p.r * (q.k === 'smoke' ? billow(on) : 1), { a: Math.min(0.94 / 0.78, p.a * on), age, k: q.k, seed, dark: q.dark });
       }
     }
     puffs.sort((a, b) => b.d - a.d);
@@ -234,6 +262,13 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
     }
     return [r * lr, g * lg, b * lb];
   }
+}
+
+/** A model's triangles as plain arrays. */
+function arrays(parts: Parameters<typeof modelGeometry>[0]): Omit<Mesh, 'm'> {
+  const g = modelGeometry(parts, 'smooth');
+  const arr = (k: string): Float32Array | null => (g.getAttribute(k) ? new Float32Array(Array.from({ length: g.getAttribute(k).count * g.getAttribute(k).itemSize }, (_, i) => g.getAttribute(k).array[i]!)) : null);
+  return { pos: arr('position')!, col: arr('color')!, mv: arr('mv'), mw: arr('mw') };
 }
 
 /** One flat-coloured triangle, corners in camera space (anything behind the lens is dropped whole). */

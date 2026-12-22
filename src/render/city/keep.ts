@@ -188,8 +188,9 @@ export function keepParts(): Part[] {
     p.push(box(x, EAVE + RISE + 0.12, 0, 0.42, 0.98, 0.78, BODY), box(x, EAVE + RISE + 0.34, 0, 0.5, 0.08, 0.86, TRIM), box(x, EAVE + RISE + 1.06, 0, 0.54, 0.12, 0.9, TRIM));
     for (const dz of [-0.2, 0.2]) p.push(cyl(x, EAVE + RISE + 1.17, dz, 0.1, 0.28, C.TILE_D, 6));
   }
-  // The town's flag over the hall, on the middle of the ridge.
-  p.push(box(0, EAVE + RISE - 0.02, 0, 0.3, 0.3, 0.3, TRIM), cyl(0, EAVE + RISE + 0.2, 0, 0.05, 2.7, C.TIMBER, 6), ...flag(0.04, EAVE + RISE + 1.86, 0, 1.4, 0.9), cone(0, EAVE + RISE + 2.88, 0, 0.1, 0.22, C.GOLD, 5));
+  // The town's flag over the hall, on the ridge: it flies between the chimneys, clear of the smoke of both.
+  const FX = -0.35;
+  p.push(box(FX, EAVE + RISE - 0.02, 0, 0.3, 0.3, 0.3, TRIM), cyl(FX, EAVE + RISE + 0.2, 0, 0.05, 2.7, C.TIMBER, 6), ...flag(FX + 0.04, EAVE + RISE + 1.88, 0, 1.15, 0.86), cone(FX, EAVE + RISE + 2.88, 0, 0.1, 0.22, C.GOLD, 5));
   // Dormers, front and back.
   for (const ry of [0, Math.PI]) {
     const q: Part[] = [];

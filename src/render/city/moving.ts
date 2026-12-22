@@ -31,6 +31,11 @@ export const FX_LIFE = { smoke: 6.5, fire: 0.85, sparks: 1.3 } as const;
 /** Which way the breeze carries smoke (x, z; metres a puff drifts over its life at size 1). */
 export const DRIFT: [number, number] = [1.25, 0.7];
 
+/** Cold air: in winter every chimney's smoke stands this much thicker (owner: "except maybe in winter"). */
+export const WINTER_SMOKE = 1.6;
+/** How much wider a puff of a source burning at `on` is (1 and below: as drawn; above: thicker smoke). PUFF_GLSL has the same sum. */
+export const billow = (on: number): number => 1 + 0.6 * Math.max(0, on - 1);
+
 export interface Puff { x: number; y: number; z: number; r: number; a: number }
 
 /**
@@ -49,6 +54,7 @@ export function puffAt(k: Fx['k'], age: number, seed: number, s: number): Puff {
   return { x: Math.cos(t) * 0.55 * s * age, y: s * (0.5 + seed) * (1.5 * age - 1.55 * age * age), z: Math.sin(t) * 0.55 * s * age, r: 0.022 * s, a: 1 - age * age };
 }
 export const PUFF_GLSL = /* glsl */ `
+  float billow(float on) { return 1.0 + 0.6 * max(0.0, on - 1.0); }
   // xyz: from the source, w: radius. alpha comes out by itself.
   vec4 puffAt(float k, float age, float seed, float s, out float alpha) {
     float t = seed * 6.2831853;
