@@ -7,7 +7,7 @@
 import { GRID, TILE, WALK } from '../sim/config.ts';
 import { FLOOR, OUT, outOf, SLOTS, floorsAt } from '../sim/stairTower.ts';
 import { planSlot, toPlan, type StairPlan } from '../sim/stairs.ts';
-import { findBuilding } from '../sim/grid.ts';
+import { buildingById } from '../sim/field.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 
 /** What stands at a line's end: a pier, a gate, a small tower, a stair tower; 'loop' for a ring. */
@@ -107,6 +107,7 @@ const HALF = { stone: 0.87, log: 0.4 };
 export function offWalls(s: SimState, x: number, z: number, r: number, ux: number, uz: number, out: [number, number]): void {
   out[0] = x;
   out[1] = z;
+  let from: readonly [number, number] | null | undefined;
   for (const g of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
     const t = Math.max(0, Math.min(g.len, (out[0] - g.ax) * g.ux + (out[1] - g.az) * g.uz));
     // Past the line's end there's a gate, a pier or a tower: those have their own tiles.
@@ -116,7 +117,10 @@ export function offWalls(s: SimState, x: number, z: number, r: number, ux: numbe
     const side = -ex * g.uz + ez * g.ux;
     // (Up to 1.7 m through it, on a curve.)
     if (ex * ex + ez * ez >= (need + 1.7) ** 2) continue;
-    const mine = sideOf(s, g, ux, uz);
+    // (Looked up once: it's the same wall tile for every piece of the line.)
+    if (from === undefined) from = nearestWall(s, ux, uz);
+    if (!from) return;
+    const mine = Math.sign(-from[0] * g.uz + from[1] * g.ux);
     if (!mine || side * mine >= need || (side * mine > 0 && ex * ex + ez * ez >= need * need)) continue;
     out[0] += -g.uz * (need * mine - side);
     out[1] += g.ux * (need * mine - side);
@@ -130,20 +134,27 @@ export function drawnMiddle(): [number, number][] {
   return out;
 }
 
-/** Which side of a wall's line (1 its town side) someone in the sim is on: by the wall tile nearest to him. */
-function sideOf(s: SimState, g: Seg, ux: number, uz: number): number {
-  const [i, j] = [Math.floor(ux / TILE), Math.floor(uz / TILE)];
+/** From the middle of the wall tile nearest to someone in the sim to him: the side of a wall's line that points to is his side. */
+function nearestWall(s: SimState, ux: number, uz: number): readonly [number, number] | null {
+  const i = Math.floor(ux / TILE);
+  const j = Math.floor(uz / TILE);
   let best = Infinity;
-  let mine = 0;
-  for (let y = j - 2; y <= j + 2; y++) {
-    for (let x = i - 2; x <= i + 2; x++) {
-      if (x < 0 || y < 0 || x >= GRID || y >= GRID || findBuilding(s, s.grid[y * GRID + x]!)?.kind !== 'wall') continue;
-      const [dx, dz] = [ux - (x + 0.5) * TILE, uz - (y + 0.5) * TILE];
+  let bx = 0;
+  let bz = 0;
+  for (let y = Math.max(0, j - 2); y <= Math.min(GRID - 1, j + 2); y++) {
+    for (let x = Math.max(0, i - 2); x <= Math.min(GRID - 1, i + 2); x++) {
+      const id = s.grid[y * GRID + x]!;
+      if (!id) continue;
+      const dx = ux - (x + 0.5) * TILE;
+      const dz = uz - (y + 0.5) * TILE;
       const d = dx * dx + dz * dz;
-      if (d < best - 1e-9) (best = d), (mine = Math.sign(-dx * g.uz + dz * g.ux));
+      if (d >= best - 1e-9 || buildingById(s, id)?.kind !== 'wall') continue;
+      best = d;
+      bx = dx;
+      bz = dz;
     }
   }
-  return mine;
+  return best < Infinity ? [bx, bz] : null;
 }
 
 /** How far out of the tower's face a spot (in its plan) is, in metres; 0 or less inside. */
