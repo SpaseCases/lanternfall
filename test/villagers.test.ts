@@ -6,10 +6,10 @@ import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
 import { haulOf, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { rollOn, WHEEL } from '../src/render/haulModels.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
-import { createLife, SMITH } from '../src/render/villagerLife.ts';
+import { createLife, SMITH, yardAt } from '../src/render/villagerLife.ts';
 import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { DAY_TICKS, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
+import { DAY_TICKS, GRID, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
@@ -90,6 +90,18 @@ test("the smith's hammer comes down on the smithy's anvil", () => {
     const x = SMITH[0] - tx * size, z = SMITH[1] - tz * size;
     assert.ok(MODELS.smithy.parts.some((p) => p.s === 'box' && p.y + p.h > 0.6 && p.y + p.h < 0.72 && Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2), `at size ${size.toFixed(2)} it hits ${x.toFixed(2)}, ${z.toFixed(2)}`);
   }
+});
+
+test('feet in a yard are on its floor, and only once it is built', () => {
+  const s = createState(1);
+  s.grid[60 * GRID + 60] = s.grid[60 * GRID + 61] = s.grid[61 * GRID + 60] = s.grid[61 * GRID + 61] = 9001;
+  const b = { ...s.buildings[0]!, id: 9001, kind: 'smithy' as const, x: 60, y: 60, work: 0 };
+  s.buildings.push(b);
+  const y = yardAt(s, 122, 122)!;
+  assert.deepEqual([y.x, y.z, y.size, y.on], [120, 120, 4, 1]);
+  assert.ok(y.floor > 0 && yardAt(s, 120, 122)!.on === 0 && yardAt(s, 119.9, 122) === null);
+  b.work = 5;
+  assert.equal(yardAt(s, 122, 122), null);
 });
 
 test('a town is seen walking, working and resting; a raid sends it running, then hiding, then back; the sim never notices', () => {

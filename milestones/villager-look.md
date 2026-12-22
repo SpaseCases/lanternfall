@@ -36,6 +36,7 @@ Owner: "Give the villagers and units alike new animation for working, leisure, r
 - **Crate and cart** rebuilt, with the goods they carry (food, wood, stone, metal).
 - Owner on the clips: "Keep it, fix that, make it so the wheels turn on the cart when moving". That fix: everyone fled with their hands up; now about one in three does (`panics` in `villagerActs.ts`), the rest just run. The wheels turn by the ground the axle covers (`rollOn` in `haulModels.ts`), so they never slip.
 - The smith stands where his hammer meets the smithy's anvil (`SMITH` in `villagerLife.ts`, tested against the model: move it with the anvil).
+- In a farm they hoe and plant between two rows and reap from the bare strip behind the front fence; in a farm's, smithy's or smelter's yard their feet are on its floor (`yardAt`), which on a slope is above the grass.
 - **Found on the way:** the grid that pushes people out of trees, props and each other was still sized for M1's 64 tiles, so it did nothing on today's land (`motion.ts`). It works now, raiders and soldiers included.
 - Checked: `villager-check.ts`, 24 clips on 12 bodies, all pass (the smith never cowers in the game, so his cower is left out); no jumps in a town or a raid; same hash with and without the drawing; siege 12/12 and squads 11/11 as before; .15 to .24 ms a tick for 58 to 84 people.
 - `public/units`: 16.2 to about 21 MB.
