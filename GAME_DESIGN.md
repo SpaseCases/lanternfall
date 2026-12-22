@@ -135,6 +135,10 @@ Feel references, for feel only (Lanternfall is original): the town-building calm
 
 One milestone = one fresh session under about 300K context, ending in a check the session can run plus a named owner playtest. Each gets its notes file (`milestones/<n>-<name>.md`) when it's next. Flags follow `game-design` `workflow.md` section 3a: **☁ cloud** = Duet can build it (checked headlessly), **☁ build, 🖥 check** = Duet builds it and the PC session plays and tunes it before merging, (old flag), **☁🖥 Either** = Duet or a PC session can build it, whichever has usage left (since 2026-12-21, see "Who builds"), **🖥 PC only** = needs a browser, a GPU, speakers or the owner's hands.
 
+**Clipping (owner, 2026-12-22; read at the start of every milestone):** it doesn't have to be perfect, since the game is mostly played top-down. Fix clipping that shows from the normal overhead view, or up close as the general. Leave small hidden overlaps alone, and don't hold a milestone open for them.
+
+**No video clips unless asked (owner, 2026-12-22; read at the start of every milestone):** don't make video clips or recordings (including frames joined into a video) unless the owner specifically asks. Screenshots a row lists (📷) are still sent, and in-game animation clips are unaffected.
+
 | # | Milestone | Done when | Model | Where |
 |---|---|---|---|---|
 | 1 ✅ | **Greybox core loop:** flat valley, keep, grid build (house, woodcutter, quarry, wall segment, gate, archer tower), villagers carry wood and stone, one season and day/night cycle, raiders by day and night that path to the keep, hit a wall segment and get shot by archers. Real overhead camera. Base pieces copied in. | Tests pass (incl. sim purity); headless run of one raid is deterministic over seeds; plays in the browser at 60 fps on the stand-in. Owner playtest: build a wall, survive one day raid and one night raid. | Opus 5.5 high | 🖥 PC only |
