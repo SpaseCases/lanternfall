@@ -10,7 +10,7 @@ const half = (h: number): number => {
   return e ? s * 2 ** (e - 15) * (1 + f / 1024) : s * 2 ** -14 * (f / 1024);
 };
 type M12 = number[];
-/** The bone under the saddle (tools/bake/animals.ts RIDER_BAKES), found by name in the source model. */
+/** The bone under the saddle, found by name in the source model. */
 const SADDLE = 'Torso', BACK = 0.2;
 
 /** The horse as it stands in its file: corners, faces, and what each corner hangs on. */

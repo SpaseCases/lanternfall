@@ -31,13 +31,16 @@ Part A: rules and tests. Part B: drawing, UI, pictures, frame time.
 - Save version 21, with a migration.
 - Towers now shoot only raiders and rams (before: anyone but villagers, soldiers and the general).
 
-## Part B: left to do
-1. **Models:** a stable (3x3, a yard with a few horses standing in it, as many as `s.horses`, up to about 5) and a scout post (2x2, a small lookout). Stand-ins now: `townView.ts` draws them as the barracks and the storehouse ("7h part B").
-2. **Cavalry in `unitView.ts`:** `lookOf` gives them a foot soldier's body now. Draw `LANCERS` (`WAR_LANCERS` when `squad.barded`) over `horseBody(coatFor(r))`: `7g-animals.md`, "What 7h does to draw one"; `crowdTest(n, { kind: 'lancer' })` in `main.ts` shows it done. Lance low when `u.timer > 0`; trot in formation, gallop when charging; fall on death. Motion radius for horses. **No look check of riders or horses (owner).** Then delete `horse-knight` (`RIDER_BAKES`, `CHARS`, `ANIMALS`, its test).
-3. **Scouts in `unitView.ts`:** kind `scout` has no branch of its own yet; use a villager's body, walking or standing and looking.
-4. **UI:** click a hidden region to send or call off a scout (`scout` command; `scoutProblem`, `scoutBound` in `scouts.ts`), with a mark on regions being scouted; buy horses (`horses`; `horseProblem`, `horseRoom`) at the stable or in the army panel, with the count; "Armour horses" on a cavalry squad (`bard`; `bardProblem` gives the reason). `armyPanel.ts`: `kitText` should say "1 horse". Build keys: scout post `,`, stable `.`.
-5. **Check:** collision and clip checks on the two new buildings, one browser look (a fight with all four types, the scout UI on a phone-sized and a normal window), one frame time reading, build. Pictures in `milestones/7h-shots/`, sent to the owner in the chat.
-6. **Docs:** `CREDITS.md` only if something new is used; notes for the next milestone (8), `GAME_DESIGN.md` status.
+## Part B result (2026-12-22): drawing and UI, done
+- **Models:** `city/horseYard.ts`: `stable` (1,636 triangles; horses stand at `STALLS` in its yard, up to 5) and `scoutPost` (1,460). Clip check and `collision-check 1,2` pass.
+- **Riders:** `unitView.ts` (`rideOf`, `riding`, `fallen`, the cavalry branch) and `riderActs.ts` (`rideGait`). Trot in formation, gallop at a foe with the lance low, now and then a rear on a blow. A man killed falls with his horse and sinks away after 14 s. Horses take 0.7 m of room (`motion.ts`).
+- **Scouts:** a villager's body who walks there, then looks about.
+- **UI:** click hidden land to send a scout, click again to call him off (`main.ts`, `clickGround`); an eye marks the region (`territoryView.ts`); the land line says what a click does. Army panel: horses, Buy 1, Buy 5, Armour horses. Enemy squads no longer show in the panel.
+- **Fixed on the way:** the build bar is three rows at 1280 wide and covered the army panel and the messages; they now sit above it whatever its height (`--bar-h`).
+- `horse-knight`, its bake and its test are gone.
+- **Frame time** (one reading, production build, 4x CPU slowdown, 1280x800x2, this PC's RX 6800 XT, headless Chrome): 160 soldiers in one fight, 40 of them mounted: 69 fps on average, 95% of frames under 19.5 ms, worst 78 ms, GPU 3.9 ms, 194 draws. The same town before it: 151 fps. The worst frame is probably bodies loading (not looked into). Riders have no light far body yet; that is for the optimising pass.
+- `npm test`, typecheck, build and `test:animals` pass. Pictures: `7h-shots/`.
+- **Not checked:** a scout being killed on screen, armoured riders in the game, a real phone. At a phone's size (844x390) the build bar takes half the screen and the speed buttons run off the edge: true before 7h too, no milestone covers it.
 
 ## Owner playtest (when back at the PC)
 One fight with each type; scout and claim a region from a new camp.

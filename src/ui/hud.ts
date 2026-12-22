@@ -11,6 +11,7 @@ import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
+import { scoutBound, scoutProblem } from '../sim/scouts.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
 import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
@@ -215,6 +216,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   });
 
   const bar = div('buildbar', root);
+  // 7h: the bar wraps to more rows on a narrow window; what sits above it (style.css) moves up with it.
+  new ResizeObserver(() => root.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   const costCells = new Map<Tool, HTMLSpanElement>();
   TOOLS.forEach((t) => {
@@ -376,7 +379,11 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   const g = hover[0] >= 0 && hover[1] >= 0 && hover[0] < GRID && hover[1] < GRID ? v.flags[hover[1] * GRID + hover[0]]! : 0;
   const ground = g & FORD ? ' · a ford' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : g & CREEK ? ' · a creek: walls only' : '';
   if (!vr || !st) return ground ? `${out}\nMountain` : out;
-  if (!st.revealed) return `${out}\nUnexplored land${ground}`;
+  if (!st.revealed) {
+    const going = s.units.some((u) => u.kind === 'scout' && u.node === r);
+    const scout = going ? 'a scout is on his way (click: call him back)' : scoutBound(s, r) ? 'waiting for a free scout (click: call it off)' : scoutProblem(s, r) ?? 'click to send a scout';
+    return `${out}\nUnexplored land${ground}: ${scout[0]!.toLowerCase()}${scout.slice(1)}`;
+  }
   let what: string;
   if (st.claimed) what = frontierRegions(s).includes(r) ? 'yours, frontier: raids come here' : 'yours, safe behind your land';
   else {

@@ -23,6 +23,8 @@ export const CLIP_SPEED = { walk: 0.97, run: 3.55 } as const;
 export const ATTACK = { seconds: 46 / 30, impact: 14 / 30 } as const;
 
 const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25, soldier: 0.36, scout: 0.3 } as const;
+/** 7h: a horse is 2.4 m long and 0.6 wide: a circle between the two. */
+const HORSE_R = 0.7;
 /** Building models sit inside their tiles by this much per side (walls, gates, towers fill theirs). */
 const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35 };
 
@@ -54,6 +56,9 @@ export interface Body {
   frame: number;
   fadeFrom: number;
   fadeAt: number;
+  /** 7h: a rider's horse: the frame it was last drawn in, and the one it fades from. */
+  horseFrame?: number;
+  horseFrom?: number;
   /** Villagers: drawn as the full body (near the camera) rather than the light one. */
   near: boolean;
   /** Villagers: the cart behind them, while they pull one. */
@@ -472,6 +477,8 @@ export function createMotion(): Motion {
         else near.set(k, [id]);
       }
       const stamp = state.tick;
+      const mounted = new Set(state.squads.filter((q) => q.type === 'cavalry').map((q) => q.id));
+      const radius = (u: Unit): number => (u.kind === 'soldier' && mounted.has(u.squad) ? HORSE_R : RADIUS[u.kind]);
       const kSmooth = ease(dt, 0.07);
       const kOff = ease(dt, 0.12);
       const relax = Math.exp(-dt / 0.6);
@@ -483,7 +490,7 @@ export function createMotion(): Motion {
         const [bx, bz] = own ? [own.x, own.z] : rung ? [rung.x, rung.z] : u.climb < 0 && u.task === 'crew' ? [u.x, u.z] : lerp(u);
         let b = bodies.get(u.id);
         if (!b) {
-          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: RADIUS[u.kind], hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: RADIUS[u.kind] };
+          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: radius(u), hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: radius(u) };
           bodies.set(u.id, b);
         }
         b.seen = stamp;
@@ -516,7 +523,7 @@ export function createMotion(): Motion {
           b.room = 0.02;
           continue;
         }
-        const r = (b.room = Math.min(RADIUS[u.kind], b.room + dt * 0.9));
+        const r = (b.room = Math.min(radius(u), b.room + dt * 0.9));
         b.hi = u.up || u.climbTo >= 0 || u.tw >= 0;
         if (u.kind === 'ram' || b.hi) {
           b.x = b.sx;

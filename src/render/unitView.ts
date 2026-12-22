@@ -8,28 +8,30 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FARM_BODIES } from '../data/farmAnimals.ts';
 import { FISH_BODIES } from '../data/fish.ts';
-import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
+import { coatFor, HORSE_COATS, horseBody } from '../data/horseCoats.ts';
 import { groundAt } from './city/terrain.ts';
 import { footingSpan } from './townView.ts';
 import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
 import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
-import { BUILDINGS, GRID, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
+import { BUILDINGS, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import { baseOf, BODY_SCALE, bodyFor, outfitOf, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
 import { ACLIP, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
-import { personOf, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
+import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
-import { HORSE_SLOTS, horseClip, RIDERS } from '../data/riders.ts';
+import { HORSE_SLOTS, horseClip, LANCERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
+import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
+import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
 import { rollOn } from './haulModels.ts';
 import { pailAt } from '../sim/fire.ts';
@@ -82,12 +84,12 @@ export interface UnitView {
 
 const CHARS = [
   'general', 'general-axe', 'general-bow',
-  // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`), until 7h puts them in the sim.
-  'horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull',
+  // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`).
+  'horse', 'stag', 'doe', 'cow', 'bull',
 ] as const;
 /** 7g: the horse in its other coats, the farm animals and the fish. */
 const COATS = [...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES, ...RIDERS];
-const LAZY = new Set<string>(['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...COATS]);
+const LAZY = new Set<string>(['horse', 'stag', 'doe', 'cow', 'bull', ...COATS]);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 /** The villagers (villagerLooks.ts): each body, and its light version for far away. */
@@ -160,6 +162,29 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     }
     return l;
   };
+  /** 7h: a horseman's outfit, colours and horse (worked out once); in armour he wears the same outfit's war body. */
+  const rides = new Map<number, { outfit: number; coat: string; tints: number[] }>();
+  const rideOf = (id: number): { outfit: number; coat: string; tints: number[] } => {
+    let l = rides.get(id);
+    if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * LANCERS.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(LANCERS[0]!, id) }));
+    return l;
+  };
+  /** 7h: horsemen as last drawn (`frame`: this update's number), so one who's killed falls where he was. */
+  interface Ridden { x: number; y: number; z: number; yaw: number; body: string; coat: string; tints: number[]; low: boolean; frame: number }
+  const riding = new Map<number, Ridden>();
+  const fallen: (Ridden & { at: number })[] = [];
+  let drawn = 0;
+  let lastState: SimState | null = null;
+  const asked = new Set<string>();
+  /** Has this lazy body loaded? If not, it's sent for. */
+  const ready = (ch: string): boolean => {
+    if (crowds.has(ch)) return true;
+    if (!asked.has(ch)) {
+      asked.add(ch);
+      wantBody(ch as Char).catch(() => asked.delete(ch));
+    }
+    return false;
+  };
   let lastSwing = -1;
   let lastWeapon = '';
   const tint: number[] = [0, 0, 0, 0];
@@ -176,6 +201,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const squadById = new Map<number, Squad>();
   const soldiers: Unit[] = [];
   const foes: Unit[] = [];
+  /** 7h: whom the town's soldiers fight (raiders, rams, an enemy squad's men), and whom an enemy squad does. */
+  const townFoes: Unit[] = [];
+  const townsmen: Unit[] = [];
   let shadows = true;
   const extras: Extra[] = [];
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
@@ -258,7 +286,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     let d = cache.get(url);
     if (!d) cache.set(url, (d = await loadCrowd(url)));
     if (crowds.has(ch)) return;
-    crowds.set(ch, createCrowd(scene, d, CAP, true));
+    // 7h: horses and riders blend between frames and movements, both the same way, or they'd come apart.
+    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') }));
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
@@ -350,10 +379,21 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const sq of state.squads) squadById.set(sq.id, sq);
       soldiers.length = 0;
       foes.length = 0;
+      townFoes.length = 0;
+      townsmen.length = 0;
       for (const o of state.units) {
         if (o.hp <= 0) continue;
-        if (o.kind === 'soldier') soldiers.push(o);
-        else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
+        if (o.kind === 'soldier') {
+          soldiers.push(o);
+          (squadById.get(o.squad)?.side ? townFoes : townsmen).push(o);
+        } else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
+      }
+      townFoes.push(...foes);
+      drawn++;
+      if (state !== lastState) {
+        lastState = state;
+        riding.clear();
+        fallen.length = 0;
       }
       raidById.clear();
       for (const r of state.raids) if (!r.done) raidById.set(r.id, r);
@@ -453,6 +493,38 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           // A walker takes a corner in a step or so, not on the spot.
           if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, own?.scared ? 0.1 : 0.2);
           if (!Number.isNaN(b.yaw)) face = NaN;
+        } else if (u.kind === 'scout') {
+          // 7h: a villager on foot; once there he stands and looks about him.
+          const who = personFor(u.id);
+          const g = villagerGait(speed, b.clip, '', pacesOf(who.body), who.size, false, false);
+          motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
+          if (g.moving) face = Math.atan2(b.vx, b.vz);
+          else if (u.timer > 0) face = unitRandom(u.id, 60 + Math.floor(u.timer / (2 * TICK_HZ))) * Math.PI * 2;
+        } else if (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry') {
+          // 7h: man and horse in one movement: a trot in formation, a gallop at a foe with the lance
+          // down. A blow has no movement of its own; now and then the horse rears on one.
+          const sq = squadById.get(u.squad)!;
+          const foe = sq.state === 'broken' ? null : nearestOf(sq.side ? townsmen : townFoes, u.x, u.z, 16);
+          const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
+          const now = b.clip < 0 ? -1 : horseClip(b.clip);
+          const low = sq.state !== 'broken' && (u.timer > 0 || d < 7);
+          const hit = u.attackCd > b.cd;
+          b.cd = u.attackCd;
+          const cheers = !foe && won && sq.state === 'ready' && !sq.side;
+          if (speed < 0.6 && now === SLOT.rear && animTime - b.start < REAR_SECONDS) motion.play(b, b.clip, 1, false, animTime, false);
+          else if (speed < 0.6 && ((hit && hash2(u.id, state.tick) < 0.3) || (cheers && hash2(u.id, Math.floor(animTime)) < 0.15))) motion.play(b, riderClip(SLOT.rear, low), 1, false, animTime, true);
+          else {
+            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id).coat)?.data.clips[slot]?.speed || 1);
+            // Raising or lowering the lance keeps the horse in step.
+            const step = g.slot === now ? animTime - ((animTime - b.start) * b.rate) / g.rate : animTime - phase(u.id);
+            motion.play(b, riderClip(g.slot, low), g.rate, true, animTime, false, step);
+            if (g.slot !== SLOT.idle) face = Math.atan2(b.vx, b.vz);
+          }
+          if (foe && d < 4.5 && speed < 0.6) face = Math.atan2(foe.x - u.x, foe.z - u.z);
+          else if (Number.isNaN(face) && !foe) face = Math.atan2(sq.fx, sq.fz);
+          // A horse comes round slower than a man.
+          if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, 0.22);
+          if (!Number.isNaN(b.yaw)) face = NaN;
         } else if (u.kind === 'ram') {
           face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
         } else if (u.kind === 'soldier') {
@@ -462,7 +534,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const sq = squadById.get(u.squad);
           const type = sq?.type ?? 'knight';
           const archer = type === 'archer';
-          const foe = nearestOf(foes, u.x, u.z, archer ? 30 : 16);
+          const foe = nearestOf(sq?.side ? townsmen : townFoes, u.x, u.z, archer ? 30 : 16);
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
           const broken = sq?.state === 'broken';
           let striking = true;
@@ -539,6 +611,29 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             buckets.push({ m: m.clone(), full: !!line && pailAt(state, line, line.men.indexOf(u.id)).full });
           }
           drawBody(b, body, b.clip, animTime, who.tints);
+        } else if (u.kind === 'scout') {
+          const who = personFor(u.id);
+          const full = have(who.body);
+          const body = lodOf(full, eye ? eye.distanceToSquared(pos) : 0, b.near);
+          b.near = body === full;
+          m.compose(pos, q, size.set(who.size, who.size, who.size));
+          drawBody(b, body, b.clip, animTime, who.tints);
+        } else if (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry') {
+          const look = rideOf(u.id);
+          const body = (squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
+          const both = [ready(body), ready(look.coat)];
+          if (!both[0] || !both[1]) continue;
+          let r = riding.get(u.id);
+          if (!r) riding.set(u.id, (r = { x, y: bob, z, yaw, body, coat: look.coat, tints: look.tints, low: false, frame: 0 }));
+          Object.assign(r, { x, y: bob, z, yaw, body, low: b.clip >= HORSE_SLOTS.length, frame: drawn });
+          // The horse fades from its own frame in the clip they're leaving.
+          const from = b.shown;
+          const horse = crowds.get(look.coat)!;
+          if (from !== b.clip) b.horseFrom = from < 0 ? -1 : b.horseFrame ?? -1;
+          drawBody(b, body, b.clip, animTime, look.tints);
+          const hc = horseClip(b.clip);
+          b.horseFrame = horse.frameAt(hc, b.start, b.loop, b.rate, animTime);
+          put(look.coat, m, hc, b.start, b.loop, b.rate, undefined, b.horseFrom ?? -1, b.fadeAt);
         } else if (u.kind === 'ram') {
           if (nm >= 64) continue;
           rams.setMatrixAt(nm++, m);
@@ -551,6 +646,39 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const k = armed(b, u, clip);
           if (bearer) torchGlow(nt++, clip, k);
         }
+      }
+      // 7h: a horseman who was there and is gone was killed (one sent home is a villager with his id):
+      // he and his horse go down, lie a while and sink away.
+      for (const [id, r] of riding) {
+        if (r.frame === drawn) continue;
+        riding.delete(id);
+        if (!state.units.some((u) => u.id === id)) fallen.push({ ...r, at: animTime });
+      }
+      while (fallen.length && animTime - fallen[0]!.at > FALLEN_SECONDS) fallen.shift();
+      for (const f of fallen) {
+        pos.set(f.x, f.y - Math.max(0, animTime - f.at - FALLEN_SECONDS + 3) * 0.4, f.z);
+        m.compose(pos, q.setFromEuler(e.set(0, f.yaw, 0)), one);
+        put(f.body, m, riderClip(SLOT.fall, f.low), f.at, false, 1, f.tints);
+        put(f.coat, m, SLOT.fall, f.at, false);
+      }
+      // 7h: the horses waiting in the stables' yards, some with their heads down.
+      let idle = state.horses;
+      for (const b of idle > 0 ? state.buildings : []) {
+        if (b.kind !== 'stable' || b.work > 0) continue;
+        const here = Math.min(HORSE.perStable, idle);
+        idle -= here;
+        const half = (BUILDINGS.stable.size * TILE) / 2;
+        const top = footingSpan(b.x * TILE, b.y * TILE, half * 2)[0] + YARD_FLOOR;
+        const ry = (b.turn * Math.PI) / 2;
+        for (let i = 0; i < Math.min(here, STALLS.length); i++) {
+          const [sx, sz, face] = STALLS[i]!;
+          const coat = horseBody(coatFor(hash2(b.id, i + 11)));
+          if (!ready(coat)) continue;
+          pos.set(b.x * TILE + half + sx * Math.cos(ry) + sz * Math.sin(ry), top, b.y * TILE + half - sx * Math.sin(ry) + sz * Math.cos(ry));
+          m.compose(pos, q.setFromEuler(e.set(0, ry + face, 0)), one);
+          put(coat, m, hash2(b.id, i + 31) < 0.4 ? SLOT.graze : SLOT.idle, -phase(b.id * 8 + i), true);
+        }
+        if (idle <= 0) break;
       }
       let na = 0;
       for (const a of [...state.arrows, ...state.bolts]) {
@@ -611,6 +739,8 @@ const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
 /** Room for this many of each body. */
 const BODY_CAP = 1024;
 
+/** 7h: how long a fallen horseman lies there (s), the last three sinking. */
+const FALLEN_SECONDS = 14;
 /** An archer's shot: loose, reach back, nock and draw again (s). */
 const SHOT_SECONDS = 1.6;
 /** How long soldiers cheer a beaten raid. */

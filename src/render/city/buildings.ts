@@ -15,6 +15,7 @@ import { civicModels } from './civic.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
+import { scoutPost, stable } from './horseYard.ts';
 import { barracks, camp, farm, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
@@ -614,6 +615,8 @@ export const MODELS = {
   smelter: smelter(),
   smithy: smithy(),
   barracks: barracks(),
+  stable: stable(),
+  scoutpost: scoutPost(),
   site1: site(1),
   site2: site(2),
   site3: site(3),

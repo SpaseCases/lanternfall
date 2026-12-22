@@ -35,7 +35,8 @@ import { createState } from './sim/state.ts';
 import { useValley } from './sim/land.ts';
 import { updateVeil } from './render/veil.ts';
 import { valleyFor } from './sim/valley.ts';
-import { frontierRegions } from './sim/territory.ts';
+import { scoutBound } from './sim/scouts.ts';
+import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
 import type { Command, GeneralInput, SimState, SquadOrder, Unit } from './sim/types.ts';
@@ -185,6 +186,9 @@ const orders = new OrderInput({
     const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
     const fallen = !g && inGrid(tx, ty) ? ruinAt(state, tx, ty) : null;
     selected = g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
+    // 7h: a click on hidden land sends a scout there, or calls him off (the sim says why it can't).
+    const r = regionAt(state, tx, ty);
+    if (!g && !fallen && state.territory && state.regions[r]?.revealed === false) queue({ t: 'scout', region: r, on: !scoutBound(state, r) });
     selectedEngine = g?.kind === 'enginetower' && g.work === 0 ? g.id : null; // 7n: so does an engine tower, empty or not
   },
 });
@@ -290,6 +294,8 @@ const army = mountArmyPanel(hudEl, {
   },
   resize: (squad, size) => queue({ t: 'resize', squad, size }),
   disband: (squad) => queue({ t: 'disband', squad }),
+  buyHorses: (n) => queue({ t: 'horses', n }),
+  bard: (squad) => queue({ t: 'bard', squad }),
   select: (squad, add) => {
     if (squad === null) orders.chosen = [];
     else if (!add) orders.chosen = orders.chosen.length === 1 && orders.chosen[0] === squad ? [] : [squad];
@@ -572,11 +578,11 @@ window.__lanternfall = {
   /** M7: give a squad an order at a point (metres), as a ground click would. */
   order: (squad: number, order: SquadOrder, x?: number, z?: number) => queue({ t: 'order', squad, order, x, z }),
   /** M7 dev: a full squad standing at (x, z) at once (no barracks, no kit); defaults beside the keep. */
-  spawnSquad(type: SquadType = 'pike', size = 10, x?: number, z?: number) {
+  spawnSquad(type: SquadType = 'pike', size = 10, x?: number, z?: number, side?: 0 | 1) {
     const k = state.buildings.find((b) => b.kind === 'keep');
     const kx = k ? (k.x + 1.5) * TILE : SPAN / 2;
     const kz = k ? (k.y + 1.5) * TILE + 12 : SPAN / 2;
-    queue({ t: 'squad', type, size, x: x ?? kx, z: z ?? kz });
+    queue({ t: 'squad', type, size, x: x ?? kx, z: z ?? kz, ...(side ? { side } : {}) });
   },
   /** M7: the squad the panel has chosen (render and UI only). */
   selectSquad: (id: number | null) => (orders.chosen = id === null ? [] : [id]),

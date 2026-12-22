@@ -16,7 +16,7 @@ const IRON_L = 0x8d9298;
 const SACK = 0xc7b48a;
 
 /** Upright planks closing a wall between x0 and x1 (facing +z at `z`): a board with dark gaps. */
-function planks(x0: number, x1: number, y0: number, y1: number, z: number, c: number, step = 0.24): Part[] {
+export function planks(x0: number, x1: number, y0: number, y1: number, z: number, c: number, step = 0.24): Part[] {
   const p: Part[] = [box((x0 + x1) / 2, y0, z, x1 - x0, y1 - y0, 0.08, c)];
   const n = Math.round((x1 - x0) / step);
   for (let i = 1; i < n; i++) p.push(box(x0 + (i * (x1 - x0)) / n, y0 + 0.01, z, 0.022, y1 - y0 - 0.02, 0.1, shade(c, 0.62)));
@@ -24,7 +24,7 @@ function planks(x0: number, x1: number, y0: number, y1: number, z: number, c: nu
 }
 
 /** A roof of shakes or tiles with its underside, ridge cap and boards along the gables. */
-function gabled(y: number, z: number, w: number, h: number, d: number, n: number, c: number, trim: number): Part[] {
+export function gabled(y: number, z: number, w: number, h: number, d: number, n: number, c: number, trim: number): Part[] {
   return [roof(0, y - 0.05, z, w - 0.04, 0.22, d + 0.05, shade(c, 0.68)), ...courseRoof(y, z, w, h, d, n, c, 0.016, 0.045), roof(0, y + h - 0.13, z, w + 0.03, 0.27, 0.36, shade(c, 0.68)), ...vergeBoards(y + 0.01, z, w + 0.03, h + 0.09, d + 0.05, trim, 0.12)];
 }
 

@@ -110,6 +110,7 @@ export function stepScouts(s: SimState): void {
     const u = addScout(s, x, z, b.id, r, spot);
     u.home = home;
     u.hunger = pick.hunger;
+    emit(s, 'scoutSent', `A scout sets out for ${valleyOf(s).regions[r]!.name}.`);
   }
 }
 

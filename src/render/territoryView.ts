@@ -62,6 +62,36 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
     mesh.geometry = g;
   };
 
+  // 7h: a mark over the heart of each hidden region a scout is asked for: faint while it waits for
+  // one, bright once he's on his way. The same size on screen from any height.
+  const eye = eyeTexture();
+  const markMats = [0.55, 1].map((opacity) => new THREE.SpriteMaterial({ map: eye, opacity, transparent: true, depthTest: false, sizeAttenuation: false, fog: false, toneMapped: false }));
+  const marks: THREE.Sprite[] = [];
+  const mark = (state: SimState): void => {
+    let n = 0;
+    const put = (r: number, going: boolean): void => {
+      const reg = valleyFor(state.seed).regions[r]!;
+      let m = marks[n];
+      if (!m) {
+        m = marks[n] = new THREE.Sprite(markMats[0]);
+        m.scale.setScalar(0.06);
+        m.renderOrder = 20;
+        group.add(m);
+      }
+      const x = (reg.hx + 0.5) * TILE;
+      const z = (reg.hy + 0.5) * TILE;
+      m.position.set(x, terrainHeight(x, z) + 6, z);
+      m.material = markMats[going ? 1 : 0]!;
+      m.visible = true;
+      n++;
+    };
+    if (state.territory) {
+      for (const r of state.scouting) put(r, false);
+      for (const u of state.units) if (u.kind === 'scout' && u.node >= 0) put(u.node, true);
+    }
+    for (; n < marks.length; n++) marks[n]!.visible = false;
+  };
+
   const build = (state: SimState): void => {
     const sp: number[] = [];
     const sc: number[] = [];
@@ -152,6 +182,7 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
   return {
     group,
     update(state) {
+      mark(state);
       const key = `${state.seed}|${state.territoryRev}|${state.regions.map((r) => (r.claimed ? 1 : 0) + (r.revealed ? 2 : 0)).join('')}`;
       if (state === lastState && key === lastKey) return;
       lastState = state;
@@ -159,4 +190,31 @@ export function createTerritoryView(scene: THREE.Scene): TerritoryView {
       build(state);
     },
   };
+}
+
+/** 7h: the scouting mark: an open eye in a gilt ring. */
+function eyeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#231a12';
+  g.strokeStyle = '#d6aa46';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(32, 32, 28, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#f2e6c8';
+  g.beginPath();
+  g.moveTo(12, 32);
+  g.quadraticCurveTo(32, 10, 52, 32);
+  g.quadraticCurveTo(32, 54, 12, 32);
+  g.fill();
+  g.fillStyle = '#231a12';
+  g.beginPath();
+  g.arc(32, 32, 8, 0, Math.PI * 2);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

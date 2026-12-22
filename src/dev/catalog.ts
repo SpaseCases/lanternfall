@@ -80,9 +80,9 @@ export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMa
 /** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
 export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 
-/** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, RIDER_BAKES, the horse's coats, the farm animals and the fish). Clip slots: idle, walk,
+/** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, the horse's coats, the farm animals and the fish). Clip slots: idle, walk,
  *  run = gallop, chop = graze, death = fall, interact = rear, then a seventh of their own, the trot (ANIMAL_CLIPS). */
-export const ANIMALS: readonly string[] = ['horse', 'horse-knight', 'stag', 'doe', 'cow', 'bull', ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES];
+export const ANIMALS: readonly string[] = ['horse', 'stag', 'doe', 'cow', 'bull', ...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES];
 /** 7g: the lance riders (tools/bake-riders.ts), drawn with a horse under them: src/data/riders.ts. */
 export { RIDERS };
 /** 7g: animal motion names → the crowd's clip slots. */

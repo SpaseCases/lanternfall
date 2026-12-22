@@ -116,23 +116,6 @@ export interface GlbAnimal {
 
 const PACK = 'reference/packs/quaternius-animals';
 
-/** 7g: riders, each baked with its animal into one crowd file (tools/bake/rider.ts): a cast
- *  member seated on the animal's saddle bone, looping a seated UAL clip. */
-export interface RiderBake {
-  name: string;
-  animal: string;
-  /** A CAST name (tools/bake/cast.ts). */
-  rider: string;
-  saddleBone: string;
-  clip: string;
-  /** Legs from the chair seat to astride (QuaterniusBake.astride). */
-  astride: { hip: number; spread: number; knee: number; hug?: number };
-  nudge?: [number, number, number];
-}
-export const RIDER_BAKES: RiderBake[] = [
-  { name: 'horse-knight', animal: 'horse', rider: 'knight', saddleBone: 'Torso', clip: 'Sitting_Idle_Loop', astride: { hip: 70, spread: 32, knee: 30, hug: 25 }, nudge: [0, 0.06, 0.2] },
-];
-
 /** The pack's leg rigs: each hoof is skinned to an IK control bone (FF front, FFB hind) and its
  *  parent, the leg's IK root (IKFrontLeg, IKBackLeg; the deer's hooves lean on it up to a fifth);
  *  then the leg's last two bones, and Blender's IK pole target (its knee bends in that plane). */
