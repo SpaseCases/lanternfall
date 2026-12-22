@@ -43,9 +43,9 @@
 | 7m | Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7n | Ballistas and catapults on towers | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 7r | Fire: buildings burn, it spreads, villagers fight it | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 8 | Raids: slingers, archers, horsemen, tactics, fire, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
-| 8a | The siege: ram, ladders, siege tower, catapult, trebuchet, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
+| 7r | Fire: buildings burn, it spreads, villagers fight it, small wildfires | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 8 | Raids: slingers, archers, horsemen, tactics, torches and fire arrows, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
+| 8a | The siege: ram, ladders, siege tower, catapult and trebuchet with burning pitch, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8b | General's gear, war horse, helping to build | 🖥 PC | Opus 5.6 high |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
 | 9a | Villagers go home at night and hide in houses in raids | ☁🖥 Either 📷 | Opus 5.6 medium |
@@ -57,7 +57,7 @@
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
 | 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |
 | 9g | Building upgrades | ☁🖥 Either | Sonnet 5.6 medium |
-| 9h | Weather | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9h | Weather, with lightning that can start fires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9i | Working and building animations (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 9j | Noble houses and crests | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9k | Balancing the whole game on Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |

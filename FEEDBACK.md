@@ -81,3 +81,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-21 | Owner | "add a morgue that you need build to bury bodies" | The fallen vanish at once | 9m, after 7k and 9c |
 | 2026-12-21 | Owner | "you need to build a builders hut to keep stuff maintained" | Nothing wears, and nothing can be repaired: the design promised repairs but no milestone had them | 7p |
 | 2026-12-21 | Owner | "Add a milestone for dogs, either be companions or herding dogs, and fire" | No dog model yet; nothing can burn, and fire was only a line in 8, 9c and 9h. Read as two milestones | 9r (dogs), 7r (fire) |
+| 2026-12-21 | Owner | "Make it so raiders can use fire, maybe in the catapult or arrows or something and that small wildfires can start. Also make it so lightning can start fires" | Only torch-bearers were planned to burn anything, and only buildings | 7r (wildfires), 8 (fire arrows), 8a (burning pitch), 9h (lightning) |
