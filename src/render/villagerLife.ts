@@ -364,7 +364,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (!free(s, x, z) || !clear(x, z, 0.25)) continue;
       if ([...folk.values()].some((v) => v !== f && v.spot && Math.hypot(v.spot.x - x, v.spot.z - z) < 0.8)) continue;
       const total = b.work;
-      return { x, z, face: Math.atan2(-nx, -nz), way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (b.work > total * 0.75 && r < 0.5 ? 'dig' : 'hammer') };
+      // The footing is dug along its edge, by the one at the end of the row: the spade clear of the footing, the heap on the outside, nobody ahead.
+      const digs = o.kind === 'build' && g % 3 === 0 && free(s, x - nz * 0.95, z + nx * 0.95);
+      const digging = (): boolean => digs && b.work > total * 0.75;
+      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
   };
@@ -533,6 +536,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (!over) {
         f.speed = 0;
         f.act = o.kind === 'swap' ? null : f.spot!.clip(f.t);
+        if (o.kind === 'build') f.face = f.spot!.face;
         return;
       }
       // Straight on with the next stint at the same place.
@@ -648,7 +652,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
       // (Not the smith: his leather apron won't fold small.)
       if (keep && r < 0.35 && personOf(f.id).body !== 'smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
-        const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.2, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 0.9);
+        const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.6, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 1.3);
         const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;
         if (free(s, x, z) && ![...folk.values()].some((v) => v !== f && v.mode === 'cower' && Math.hypot(v.x - x, v.z - z) < 0.75 + (v.way.length ? 1 : 0))) {
