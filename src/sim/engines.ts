@@ -1,7 +1,7 @@
 // 7n: engines on towers. An engine tower is built empty; then a ballista or a catapult goes on it and fills
 // its roof, and can be taken off again for the other. Two villagers work it: it's their job, they climb
-// up by the tower's ladders when raiders come and stand in the roof's corners on the town side, and nothing is loaded, turned or loosed without both. Each shot is paid for out of the stores as it's
-// loaded. A bolt flies straight and goes through a line of men; a stone goes high and hits everyone
+// up by the tower's ladders when raiders come and stand in the roof's corners on the town side, and
+// nothing is loaded, turned or loosed without both. Each shot is paid for out of the stores as it's loaded. A bolt flies straight and goes through a line of men; a stone goes high and hits everyone
 // where it comes down. The engine is part of its tower and lost with it. Pure: no DOM, no clock, no trig.
 
 import { ARROW_STOP_HEIGHT, BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type EngineKind, type Resource } from './config.ts';

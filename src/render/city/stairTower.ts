@@ -2,7 +2,8 @@
 // (corners, floors, stairs, rails, parapet) and eight side panels, two to a side: blank, with the door,
 // or with a doorway onto a wall walk. So one tower serves every way walls can meet it, and 11 can swap a
 // single panel for a broken one. 7n: an engine tower is a core of its own (no way in, a clear roof with a
-// low parapet) with the same blank panels, and a ladder at each slot its crew climb by. Panels are built for the +z side: `A` its left half (x < 0), `B` its right.
+// low parapet) with the same blank panels, and a ladder at each slot its crew climb by.
+// Panels are built for the +z side: `A` its left half (x < 0), `B` its right.
 
 import { DOOR_H, DOOR_W, EDGE, FLOOR, FOOT, HATCH, IN, LAND, OUT, outOf, quarter, RAIL, RAIL_H, RISE, ROOF, SLOTS, TOP, TREAD, TREAD_N } from '../../sim/stairTower.ts';
 import { STEP_DROP, STEP_OUT, STEPS } from '../wallWalk.ts';

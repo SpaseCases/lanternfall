@@ -52,7 +52,7 @@ export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: nu
     b.textContent = `${NAME[kind]}: ${[c.wood && `${c.wood} wood`, c.stone && `${c.stone} stone`, c.iron && `${c.iron} iron`].filter(Boolean).join(', ')}`;
     return { kind, b };
   });
-  const crew = button('Its two villagers do nothing else all year; without them it stands idle', (b) => setStaff(b.id, b.staff ? 0 : ENGINE.crew));
+  const crew = button('Its two villagers hold no other job all year (they build and haul between raids); without them it stands idle', (b) => setStaff(b.id, b.staff ? 0 : ENGINE.crew));
   const down = button('Half its cost back', (b) => putOn(null, b.x, b.y));
   down.textContent = 'Take it down';
   const x = document.createElement('button');
