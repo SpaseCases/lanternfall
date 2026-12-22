@@ -50,6 +50,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     regions: territory ? freshRegions(valley) : [],
     territoryRev: 0,
     buildings: [],
+    ruins: [],
+    owed: { wood: 0, stone: 0 },
     units: [],
     arrows: [],
     bolts: [],
@@ -63,7 +65,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);
@@ -105,12 +107,14 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null,
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false,
   };
 
 
   s.buildings.push(b);
   const size = BUILDINGS[kind].size;
+  // 7p: whatever goes up clears the rubble under it.
+  if (s.ruins.length) s.ruins = s.ruins.filter((r) => !(r.x < x + size && x < r.x + BUILDINGS[r.kind].size && r.y < y + size && y < r.y + BUILDINGS[r.kind].size));
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(x + dx, y + dy)] = b.id;
   s.gridRev++;
   clearRoads(s, x, y, size);
@@ -127,11 +131,11 @@ export function removeBuilding(s: SimState, b: Building): void {
       u.job = -1;
       u.node = -1;
       u.plant = -1;
-      if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew') u.task = 'idle';
+      if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
     }
     if (u.dest === b.id) {
       u.dest = -1;
-      if (u.task === 'toSite' || u.task === 'build' || u.task === 'deliver' || u.task === 'fetch') u.task = 'idle';
+      if (u.task === 'toSite' || u.task === 'build' || u.task === 'toRepair' || u.task === 'repair' || u.task === 'deliver' || u.task === 'fetch') u.task = 'idle';
     }
     if (u.home === b.id) u.home = -1;
   }

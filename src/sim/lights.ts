@@ -6,6 +6,7 @@
 // in firewood at dusk; a night the town can't pay, they stay dark. Villagers
 // put up lamp posts by houses and roads by themselves (`planLamps`), inside your land only.
 
+import { ruinTiles } from './repairs.ts';
 import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, TILE } from './config.ts';
 import { isNight, seasonOf, tickAt } from './clock.ts';
 import { build, buildProblem } from './build.ts';
@@ -289,8 +290,9 @@ export function lampSpot(s: SimState): [number, number] | null {
     return true;
   };
   const roads = roadMask(s);
+  const rubble = ruinTiles(s); // 7p: left for the builders
   const ok = (x: number, y: number): boolean =>
-    inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && roads[tileIndex(x, y)] === 0 && spaced(x, y) && buildProblem(s, 'lamp', x, y) === null;
+    inGrid(x, y) && s.grid[tileIndex(x, y)] === 0 && roads[tileIndex(x, y)] === 0 && !rubble.has(tileIndex(x, y)) && spaced(x, y) && buildProblem(s, 'lamp', x, y) === null;
   const houses = s.buildings.filter((b) => b.kind === 'house' && b.work === 0).sort((a, b) => a.id - b.id);
   for (const h of houses) {
     // The ring of tiles round the 2×2 house, front first.

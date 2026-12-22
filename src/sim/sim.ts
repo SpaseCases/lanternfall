@@ -5,6 +5,7 @@ import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { crewBrain, roomFor, setEngine, stepEngines, stepShots } from './engines.ts';
+import { setFirst } from './repairs.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
@@ -45,6 +46,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1, c.cobble === true); break;
       case 'upgrade': upgrade(s, c.x, c.y); break;
       case 'raise': raise(s); break;
+      case 'repairFirst': setFirst(s, c.id, c.on); break;
       case 'gate': setGateHold(s, c.id, c.hold); break;
 
       case 'demolish': demolish(s, c.x, c.y); break;

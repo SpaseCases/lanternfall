@@ -4,16 +4,17 @@
 //   [--stone] (7n: the same ring in stone, a stair tower and an engine tower in its north and south walls,
 //   engine towers in the east and west ones and on two corners, 12 more villagers; `--engines=2b1c` on that
 //   town: how many of the 4 in the walls carry a ballista and of the 2 on corners a catapult) [--rams=n]
+//   [--twice] (7p: two raids on one town, a day apart, with a builder's hut and without)
 //   [--braziers] (7i: a brazier on each tower and on every 10th wall tile of the ring)
 
-import { TICK_HZ } from '../src/sim/config.ts';
+import { DAY_TICKS, TICK_HZ } from '../src/sim/config.ts';
 import { isNight } from '../src/sim/clock.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { buildingAt } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
 import type { SimState } from '../src/sim/types.ts';
-import { addVillager } from '../src/sim/state.ts';
+import { addBuilding, addVillager } from '../src/sim/state.ts';
 import { RING, testTown } from '../src/sim/town.ts';
 
 const args = process.argv.slice(2);
@@ -130,7 +131,31 @@ export function runRaid(seed: number, raidSize: number, atNight: boolean, withTo
   };
 }
 
-if (import.meta.main) {
+/** 7p: raid, a day to mend in, the same raid again. What the defences are worth (hp) and the gaps in them each time. */
+function runTwice(seed: number, hut: boolean): string {
+  const s = stone ? stoneTown(seed, engines) : testTown(seed);
+  s.nextRaid = 1e6;
+  s.wood = s.stone = 300;
+  if (hut) addBuilding(s, 'builder', RING.min + 3, RING.max - 5, true);
+  const kinds = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
+  const hp = (): number => Math.round(s.buildings.reduce((a, b) => a + (kinds.has(b.kind) && b.work === 0 ? b.hp : 0), 0));
+  const out: string[] = [`${hp()}`];
+  const lost = (): boolean => s.outcome === 'lost';
+  for (let k = 0; k < 2 && !lost(); k++) {
+    step(s, [{ t: 'raid', size, rams, edge: 0 }]);
+    const raid = s.raids[s.raids.length - 1]!;
+    const start = s.tick;
+    while (!raid.done && !lost() && s.tick - start < LIMIT) step(s);
+    out.push(`raid ${k + 1} ${lost() ? 'keep fell' : raid.done ? 'beaten' : 'not over'}: ${hp()}, ${s.ruins.length} down`);
+    for (let i = 0; i < DAY_TICKS && !lost(); i++) step(s);
+    out.push(`a day on: ${hp()}, ${s.ruins.length} down`);
+  }
+  return `seed ${seed} ${hut ? 'hut   ' : 'no hut'} ${out.join(' | ')} | mended with ${s.stats.repairWood} wood ${s.stats.repairStone} stone, ${s.stats.rebuilt} put up again`;
+}
+
+if (import.meta.main && args.includes('--twice')) {
+  for (let seed = 1; seed <= seeds; seed++) for (const hut of [true, false]) console.log(runTwice(seed, hut));
+} else if (import.meta.main) {
   const EDGE = ['N', 'E', 'S', 'W'];
   console.log(`Test town (ring ${RING.min}..${RING.max}, 2 towers), raid of ${size}, ${night ? 'night' : 'day'}${lit ? ', torches on the ring' : ''}${braziers ? ', braziers on the towers and ring' : ''}, ${seeds} seeds`);
   if (stone) console.log(`7n: stone ring, 2 stair towers, 4 + 2 small towers, 6 engine towers; engines: ${engines}; rams: ${rams}`);

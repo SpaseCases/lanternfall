@@ -4,11 +4,12 @@ import { DT, SEAT, TOWER } from './config.ts';
 import { isNight } from './clock.ts';
 import { canSee } from './lights.ts';
 import { buildingCentre } from './grid.ts';
+import { addRuin } from './repairs.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
 
 const NAMES: Record<Building['kind'], string> = {
-  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry',
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
@@ -27,6 +28,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
     return;
   }
   removeBuilding(s, b);
+  addRuin(s, b); // 7p: a wall, gate or tower leaves rubble for the builders
   emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
 }
 

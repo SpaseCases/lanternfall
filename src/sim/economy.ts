@@ -5,7 +5,7 @@
 // What a villager does, in order of need:
 //   - carrying goods: take them to the nearest store (the keep or a storehouse);
 //   - a job with work to do: fell a tree in reach, dig, tend or harvest a field, or fetch a
-//     workshop's inputs and work them;
+//     workshop's inputs and work them; 7p: a hut's builder repairs what's worn or damaged;
 //   - otherwise (no job, or the job has nothing to do: a farm in winter, a smelter with no ore):
 //     build a site that needs hands, or carry food (and firewood in winter) to a house pantry;
 //   - nothing: stand and look again in a second.
@@ -13,8 +13,9 @@
 
 import {
   BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, type BuildingKind, type Resource,
+  FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, type BuildingKind, type Resource,
 } from './config.ts';
+import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { roomFor } from './engines.ts';
 import { onRaised } from './seat.ts';
@@ -29,7 +30,7 @@ import { onFinished } from './territory.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
-  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
+  keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', lamp: 'A lamp post',
 };
 
@@ -50,7 +51,10 @@ export function villagerCount(s: SimState): number {
 export function stepEconomy(s: SimState): void {
   regrowTrees(s);
   settle(s);
-  if (isDawn(s.tick)) upkeep(s);
+  if (isDawn(s.tick)) {
+    upkeep(s);
+    wearDown(s); // 7p
+  }
   assignJobs(s);
 }
 
@@ -163,10 +167,11 @@ export function removeVillager(s: SimState, u: Unit): void {
 
 // ---- Jobs ----
 
-/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), then wood, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine')[] = ['farm', 'engine', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
+/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the builders (7p), the other woodcutters, then the rest (each kind in the order built). */
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'builder', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
 
-const jobAt = (b: Building): BuildingKind | 'engine' => (b.engine ? 'engine' : b.kind);
+/** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
+const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
 
 /**
  * Keeps `reserve` villagers free for building and hauling and gives the rest jobs, by JOB_ORDER,
@@ -178,9 +183,10 @@ export function assignJobs(s: SimState): void {
   for (const u of s.units) if (u.kind === 'villager') villagers++;
   let left = Math.max(0, villagers - Math.min(s.reserve, villagers));
   const want = new Map<number, number>();
+  const first = s.buildings.find((b) => b.kind === 'woodcutter' && slots(s, b) > 0)?.id ?? -1;
   for (const kind of JOB_ORDER) {
     for (const b of s.buildings) {
-      if (jobAt(b) !== kind) continue;
+      if (jobAt(b, first) !== kind) continue;
       const n = Math.min(slots(s, b), left);
       want.set(b.id, n);
       left -= n;
@@ -194,7 +200,7 @@ export function assignJobs(s: SimState): void {
   const units = s.units;
   for (const kind of JOB_ORDER) {
     for (const b of s.buildings) {
-      if (jobAt(b) !== kind) continue;
+      if (jobAt(b, first) !== kind) continue;
       const w = want.get(b.id)!;
       while (b.workers.length < w) {
         while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
@@ -225,7 +231,7 @@ function release(s: SimState, b: Building, id: number): void {
   u.job = -1;
   u.node = -1;
   u.plant = -1;
-  if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew') u.task = 'idle';
+  if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
 }
 
 /** Sets why a building stands idle. Running out of trees, stone or ore is said once, as an event. */
@@ -244,6 +250,8 @@ function headedTo(s: SimState, dest: number, tasks: readonly Unit['task'][]): nu
   return n;
 }
 
+const jobOf = (s: SimState, u: Unit): Building | null => (u.job >= 0 ? findBuilding(s, u.job) : null);
+
 export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput {
   const keep = keepOf(s);
   if (!keep) return IDLE;
@@ -251,7 +259,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     if (u.task !== 'shelter') {
       u.node = -1;
       u.plant = -1;
-      if (u.task === 'build' || u.task === 'toSite') u.dest = -1;
+      if (u.task === 'build' || u.task === 'toSite' || u.task === 'toRepair' || u.task === 'repair') u.dest = -1;
     }
     u.task = 'shelter';
   }
@@ -309,7 +317,28 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     case 'build': {
       const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
       if (!site || site.work === 0) return idle(u);
-      if (--site.work === 0) finish(s, site);
+      // 7p: a hut's builder works at twice the speed.
+      site.work = Math.max(0, site.work - (jobOf(s, u)?.kind === 'builder' ? REPAIR.siteSpeed : 1));
+      if (site.work === 0) finish(s, site);
+      return IDLE;
+    }
+    case 'toRepair': {
+      const b = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!b || b.work > 0) return idle(u);
+      if (!onFootprint(u, b)) {
+        const way = walkTo(s, u, b);
+        return way === IDLE ? idle(u) : way; // the way there was closed: look again
+      }
+      u.task = 'repair';
+      u.timer = workTicksAt(jobOf(s, u), TICK_HZ);
+      return IDLE;
+    }
+    case 'repair': {
+      const b = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!b || b.work > 0) return idle(u);
+      if (--u.timer > 0) return IDLE;
+      if (!repairOnce(s, b)) return idle(u);
+      u.timer = workTicksAt(jobOf(s, u), TICK_HZ);
       return IDLE;
     }
   }
@@ -397,6 +426,15 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       setNote(s, b, '');
       u.plant = t;
       u.task = 'toWork';
+      return true;
+    }
+    case 'builder': {
+      // 7p: what needs it most; with nothing to mend they build and haul like anyone free.
+      const plan = planRepair(s, u, b);
+      setNote(s, b, plan.do ? '' : plan.note);
+      if (!plan.do) return false;
+      u.task = plan.do === 'repair' ? 'toRepair' : 'toSite';
+      u.dest = plan.b.id;
       return true;
     }
     case 'quarry':
@@ -548,7 +586,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d < 1.0) {
       u.task = 'work';
-      u.timer = JOBS.woodcutter.workTicks;
+      u.timer = workTicksAt(jobOf(s, u), JOBS.woodcutter.workTicks); // 7p: slower from a run-down yard
       return IDLE;
     }
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
@@ -569,7 +607,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d < 0.9) {
       u.task = 'work';
-      u.timer = FORESTER.plantTicks;
+      u.timer = workTicksAt(jobOf(s, u), FORESTER.plantTicks);
       return IDLE;
     }
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
@@ -585,7 +623,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   if (onFootprint(u, job)) {
     u.task = 'work';
     const season = seasonOf(s.tick);
-    u.timer = job.kind === 'farm' && season !== 'autumn' ? CROP.tendTicks : JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? TICK_HZ;
+    u.timer = workTicksAt(job, job.kind === 'farm' && season !== 'autumn' ? CROP.tendTicks : JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? TICK_HZ);
     return IDLE;
   }
   return walkTo(s, u, job);

@@ -399,3 +399,8 @@ Owner: "What is the point of the runner check? Can that be saved for the balance
 - **`year-runner 20 5` runs in 9k.** Where a milestone's row or notes ask for it, a milestone that changes the economy (7p, 9a, 9b and on) runs `year-runner 4 5` instead, so a broken economy is still noticed; the others skip it. (The short run is the builder's default, open to change.)
 - 7n was its last full run: 20/20 towns lost nobody and reached a keep.
 - **`CLAUDE.md` split the same day:** its tool list is now `TOOLS.md` and its file map `CODE_MAP.md`, word for word, searched when needed. It was 56 KB, read on every call; now 7 KB.
+
+## 2026-12-22 · 7p: the hut only repairs, half condition in two years, rubble gets rebuilt
+Owner's answers to 7p's questions, all as recommended; the details are in `milestones/7p-builders-hut.md`.
+- **Rubble is a list of its own, not a building.** The grid under it is free, so paths, wall walks, lights and stairs need no special case, and raiders walk through a breach until it's rebuilt.
+- **The oldest woodcutter gets hands before the hut, the other woodcutters after it.** With the hut ahead of them all, two of four bot towns starved; behind them all, a town with many woodcutters would never staff it.

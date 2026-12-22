@@ -11,15 +11,17 @@
 //   wood in hand won't last the winter as firewood; another woodcutter instead.
 //   A building that needs a road (all but outposts) gets one to the keep's door just before it's
 //   placed; an outpost gets its road once it's finished.
+// 7p: a builder's hut at fourteen villagers (one builder in each until there are 30), another for every 30 buildings or where eight have none in reach.
 // M6: when something it wants has no room on claimed land, or the town needs ore or stone it
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, SEAT, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
+import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, REPAIR, SEAT, VILLAGERS_PER_HOUSE, WOOD_REACH, type BuildableKind } from './config.ts';
 import { buildProblem } from './build.ts';
 import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { digTiles } from './nodes.ts';
+import { hutInReach } from './repairs.ts';
 import { roadMask, roadPlan } from './roads.ts';
 import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
@@ -235,7 +237,10 @@ export function botCommands(s: SimState): Command[] {
   if (s.outcome !== 'playing') return [];
   const next = SEAT.raise[Math.min(3, seatLevel(s) + 1)]!;
   const hands = shiftHands(s, next.wood + firewoodNeed(s, villagerCount(s)) + 40, seatLevel(s) < 3 ? next.stone : 0);
-  return [...hands, ...buildNext(s)];
+  // 7p: a small town can spare one builder a hut; the quarry needs the other's hands.
+  const crew = villagerCount(s) < 30 ? 1 : BUILDINGS.builder.workers;
+  const builders: Command[] = s.buildings.filter((b) => b.kind === 'builder' && b.staff !== crew).map((b) => ({ t: 'staff', id: b.id, n: crew }));
+  return [...hands, ...builders, ...buildNext(s)];
 }
 
 function buildNext(s: SimState): Command[] {
@@ -265,6 +270,9 @@ function buildNext(s: SimState): Command[] {
   const ready = level < 3 && villagers >= [0, 8, 14][level]!;
   const saving = ready && s.stone >= next.stone / 2 && s.gold >= next.gold / 2;
   const spare = !saving || s.wood >= next.wood + firewoodNeed(s, villagers) + 60;
+  const lasting = s.buildings.filter((b) => b.work === 0 && b.kind !== 'lamp');
+  const uncared = lasting.filter((b) => !hutInReach(s, b));
+  const cared = lasting.filter((b) => b.kind !== 'wall').length;
   const plan: Array<[boolean, () => Command[]]> = [
     [raiseNow, () => [{ t: 'raise' }]],
     // M6: claim land for ore and stone the town has no claim on.
@@ -277,6 +285,9 @@ function buildNext(s: SimState): Command[] {
     [nearCap && warm && spare && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', near)],
     [open('quarry') && (!working('quarry', 'stone') || (ready && s.stone < next.stone && count(s, 'quarry') < 2)) && s.stone < Math.max(150, next.stone), () => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d)],
     [woodcutters.length < 1 + Math.floor(villagers / 10) || short || (!warm && woodcutters.length < 2 + Math.floor(villagers / 8)) || (saving && woodcutters.length < 2 + Math.floor(villagers / 6)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    // 7p: a builder's hut once there are hands for it, another where enough buildings have none in reach.
+    [villagers >= 14 && warm && spare && uncared.length >= (count(s, 'builder') ? 8 : 1) && !s.buildings.some((b) => b.kind === 'builder' && b.work > 0), () => buildAt(s, 'builder', (_x, _y, cx, cy, d) => uncared.filter((b) => (b.x + 1 - cx) ** 2 + (b.y + 1 - cy) ** 2 < (REPAIR.reach - 2) ** 2).length * 4 - d)],
+    [villagers >= 14 && warm && spare && count(s, 'builder') > 0 && count(s, 'builder') < Math.floor(cared / 30), () => buildAt(s, 'builder', near)],
     [open('mine') && villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
     [open('smelter') && villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', near)],
     [open('smithy') && villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', near)],

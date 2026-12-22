@@ -14,7 +14,7 @@
 // the villagers (who is at work where, who lives where) four times a second.
 
 import * as THREE from 'three';
-import { BUILDINGS, GRID, TILE } from '../sim/config.ts';
+import { BUILDINGS, GRID, TILE, WEAR } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
@@ -315,6 +315,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'barracks':
         case 'outpost':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          break;
+        case 'builder':
+          put('woodcutter', b, cx, cz, (turn * Math.PI) / 2); // 7p: until the carpenter's shed is drawn (part B)
           break;
         case 'farm':
           put('farm', b, cx, cz, (turn * Math.PI) / 2);
@@ -690,7 +693,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         const hpFrac = p.building.hp / maxHp(p.building);
         c.setRGB(1, 1, 1);
         if (p.building.work > 0) c.lerp(UNBUILT, 0.75);
-        c.lerp(CHARRED, Math.min(1, (1 - hpFrac) * 0.9));
+        // 7p: scorched only below what wear alone does (half): that's raiders' work.
+        c.lerp(CHARRED, Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * 1.8)));
         meshes.get(p.model)!.setColorAt(i, c);
       }
       for (const k of NAMES) {

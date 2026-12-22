@@ -9,6 +9,7 @@ import { walkable } from './landgen.ts';
 import { valleyFor } from './valley.ts';
 import { GRID, ROAD } from './config.ts';
 import { inGrid, lampAt, lineTiles, tileIndex } from './grid.ts';
+import { ruinAt } from './repairs.ts';
 import { emit, removeBuilding } from './state.ts';
 import { clearTrees } from './nodes.ts';
 import { addToStores } from './stores.ts';
@@ -78,6 +79,12 @@ export function buildRoad(s: SimState, x0: number, y0: number, x1: number, y1: n
     wood += clearTrees(s, x, y, 1, 1);
   }
   addToStores(s, 'wood', wood);
+  // 7p: a road laid over rubble clears it.
+  if (s.ruins.length) {
+    const kept = s.ruins.filter((r) => !plan.some(([x, y]) => ruinAt(s, x, y) === r));
+    if (kept.length < s.ruins.length) s.gridRev++;
+    s.ruins = kept;
+  }
   s.roads = [...set].sort((a, b) => a - b);
   if (cobble) {
     s.stone -= plan.length * ROAD.cobbleStone;

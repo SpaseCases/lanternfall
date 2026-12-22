@@ -9,6 +9,7 @@ import { addToStores } from './stores.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
+import { ruinAt } from './repairs.ts';
 import { besideRoad, buildRoad, removeRoad } from './roads.ts';
 import { laddersAt, planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
@@ -212,7 +213,15 @@ export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number,
 export function demolish(s: SimState, x: number, y: number): boolean {
   const b = buildingAt(s, x, y);
   // No building here: take up a road tile, if there is one.
-  if (!b) return inGrid(x, y) && removeRoad(s, tileIndex(x, y));
+  if (!b) {
+    if (!inGrid(x, y)) return false;
+    // 7p: rubble is cleared away for nothing.
+    const r = ruinAt(s, x, y);
+    if (!r) return removeRoad(s, tileIndex(x, y));
+    s.ruins = s.ruins.filter((o) => o !== r);
+    s.gridRev++;
+    return true;
+  }
   if (b.kind === 'keep') return false;
   const def = BUILDINGS[b.kind];
   const back = b.work > 0 ? 1 : REFUND;

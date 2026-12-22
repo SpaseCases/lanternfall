@@ -40,6 +40,22 @@ export interface Building {
   brazier: boolean;
   /** 7n: the engine on an engine tower, or null. */
   engine: Engine | null;
+  /** 7p: the player wants this repaired before anything else. */
+  first: boolean;
+}
+
+/** 7p: the rubble of a wall, gate or tower raiders knocked down (src/sim/repairs.ts). Its tiles are free ground. */
+export interface Ruin {
+  /** The id it had while it stood. */
+  id: number;
+  kind: 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower';
+  x: number;
+  y: number;
+  grade: number;
+  turn: number;
+  hold: number;
+  torch: boolean;
+  brazier: boolean;
 }
 
 /** 7n: a ballista or catapult on a tower (src/sim/engines.ts). Its crew are the tower's `workers`. */
@@ -109,10 +125,10 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier';
 /**
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
- * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; crew (7n):
+ * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; toRepair/repair (7p): a hut's builder mending `dest`; crew (7n):
  * up to their engine and working it, while raiders are about.
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'crew';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew';
 
 export interface Unit {
   id: number;
@@ -394,6 +410,10 @@ export interface SimState {
   /** M6: bumped when a region is claimed or lost or a camp cleared, so drawings know. */
   territoryRev: number;
   buildings: Building[];
+  /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
+  ruins: Ruin[];
+  /** 7p: parts of a wood and a stone used in repairs and not yet taken from the stores (0 to 1). */
+  owed: { wood: number; stone: number };
   units: Unit[];
   arrows: Arrow[];
   /** The general's arrows (M4). */
@@ -412,7 +432,7 @@ export interface SimState {
   events: SimEvent[];
   eventSeq: number;
   outcome: 'playing' | 'lost';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number };
 }
 
 export type Command =
@@ -423,6 +443,8 @@ export type Command =
   | { t: 'raise' }
   /** 7c: hold a gate open (1), shut (2), or let it open and shut by itself (0). */
   | { t: 'gate'; id: number; hold: number }
+  /** 7p: have the builders repair this building first (on), or in its turn (off). */
+  | { t: 'repairFirst'; id: number; on: boolean }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
   | { t: 'demolish'; x: number; y: number }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BOW, BUILDINGS, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER_MELEE, SIM_VERSION, TICK_HZ, raidPlan } from '../src/sim/config.ts';
+import { BOW, BUILDINGS, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER_MELEE, SIM_VERSION, TICK_HZ, WEAR, raidPlan } from '../src/sim/config.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
@@ -13,7 +13,8 @@ import { isRoad, roadPlan } from '../src/sim/roads.ts';
 import { villagerField } from '../src/sim/field.ts';
 import { addRaider, createState, freshGeneral } from '../src/sim/state.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
-import { finishAll } from '../src/sim/economy.ts';
+import { finishAll, isDawn } from '../src/sim/economy.ts';
+import { maxHp } from '../src/sim/walls.ts';
 import { INNER_RING, OUTER_RING, siegeTown, testTown } from '../src/sim/town.ts';
 import type { Building, Command, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
 import { OLD_OFFSET } from '../src/sim/raids.ts';
@@ -293,7 +294,10 @@ function siege(s: SimState, size: number, edge: number, rams = 0, sec = 120): { 
   const lost: Lost[] = [];
   let ids = new Set(s.buildings.map((b) => b.id));
   for (let i = 0; i < sec * TICK_HZ && keep.hp === BUILDINGS.keep.hp; i++) {
+    const dawn = isDawn(s.tick);
     step(s);
+    // 7p: these count what the attackers did, so the morning's wear is given back.
+    if (dawn) for (const b of s.buildings) if (b.kind !== 'lamp') b.hp += maxHp(b) * WEAR.perDay;
     if (s.buildings.length !== ids.size) {
       const now = new Set(s.buildings.map((b) => b.id));
       for (const id of ids) if (!now.has(id)) lost.push({ kind: all.get(id)!.kind, x: all.get(id)!.x, y: all.get(id)!.y });

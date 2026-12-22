@@ -62,6 +62,14 @@ const STEPS: Record<number, Step> = {
     s.bursts = [];
     return s;
   },
+  /** 7p: wear and repair: nothing marked, no rubble, nothing owed. */
+  18: (s) => {
+    for (const b of s.buildings as Obj[]) b.first = false;
+    s.ruins = [];
+    s.owed = { wood: 0, stone: 0 };
+    Object.assign(s.stats as Obj, { repairWood: 0, repairStone: 0, rebuilt: 0 });
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 18;
+export const SIM_VERSION = 19;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -25,7 +25,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks';
 /**
  * The goods (M5): the six of the design (wood, stone, food, iron, weapons, gold) plus ore, the
  * mine's raw stone that the smelter turns into iron. Gold is the keep's treasury (house taxes).
@@ -51,6 +51,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   woodcutter: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
   /** 6e: plants saplings on free forest ground round it (FORESTER). */
   forester: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
+  /** 7p: the builder's hut: its workers repair what's worn or damaged (REPAIR). */
+  builder: { size: 2, hp: 150, wood: 30, stone: 0, workers: 2, build: 16 },
   quarry: { size: 2, hp: 150, wood: 20, stone: 0, workers: 2, build: 16 },
   /** 7c: a log palisade (grade 0); dragged as stone, or upgraded, it's a stone wall (STONE_GRADE). */
   wall: { size: 1, hp: 250, wood: 2, stone: 0, workers: 0, build: 3 },
@@ -96,7 +98,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -163,7 +165,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'barracks', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'barracks', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -291,6 +293,22 @@ export const STORE_ADD = 200;
 
 /** Builders: up to this many at one site; each tick of work takes a tick off the site. */
 export const BUILDERS_PER_SITE = 3;
+/**
+ * 7p: wear. Each dawn a finished building loses `perDay` of its full hp, down to `floor` (half in two
+ * years of 8 days, and there it stops: owner, 2026-12-22). Below `slowBelow` a workplace slows, to
+ * `slowest` of its speed at the floor.
+ */
+export const WEAR = { perDay: 1 / 32, floor: 0.5, slowBelow: 0.8, slowest: 0.7 };
+
+/**
+ * 7p: repairs, by the builders of a hut, within `reach` tiles of it. They start on a wall, gate or
+ * tower below `defenceBelow` of its hp and on the rest below `below`, and always make it whole. From
+ * nothing to whole costs `share` of its price and takes one builder `time` times its building time
+ * (within min and max seconds). Not within `foes` metres of a raider. `handsFirst`: builders on one
+ * the player marked. `camp`: what the camp counts as worth. `siteSpeed`: how fast they build new things.
+ */
+export const REPAIR = { reach: 40, defenceBelow: 0.9, below: 0.8, share: 0.25, time: 2, minSeconds: 8, maxSeconds: 120, foes: 30, handsFirst: 2, camp: { wood: 40, stone: 0 }, siteSpeed: 2 };
+
 /** Villagers the town keeps free of jobs, for building and hauling, unless the player changes it. */
 export const RESERVE = 2;
 
@@ -437,7 +455,7 @@ export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

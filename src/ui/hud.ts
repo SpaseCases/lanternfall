@@ -17,7 +17,7 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
 
 const NAMES: Record<Tool, string> = {
-  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
+  house: 'House', farm: 'Farm', woodcutter: 'Woodcutter', forester: 'Forester', builder: "Builder's hut", quarry: 'Quarry', mine: 'Mine', storehouse: 'Storehouse',
   smelter: 'Smelter', smithy: 'Smithy', wall: 'Palisade', stonewall: 'Stone wall', gate: 'Gate', tower: 'Archer tower', stairtower: 'Stair tower', enginetower: 'Engine tower', outpost: 'Outpost', barracks: 'Barracks', lamp: 'Lamp post', torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
@@ -25,6 +25,7 @@ const TIPS: Record<Tool, string> = {
   farm: '2 workers tend it in spring and summer and bring the harvest in autumn',
   woodcutter: '2 workers fell nearby trees; stumps grow back in a year',
   forester: '2 workers plant saplings on your forest ground nearby; each is a tree after a season',
+  builder: '2 builders repair worn and damaged buildings within 40 tiles, walls first, and put fallen walls and towers up again; free, they build twice as fast',
   quarry: 'Must sit on or beside stone; 2 workers dig it until it runs out',
   mine: 'Must sit on or beside an ore seam; 2 workers dig ore until it runs out',
   storehouse: '+200 room for every good, and a nearer place to drop it',
