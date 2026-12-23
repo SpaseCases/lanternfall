@@ -17,7 +17,7 @@ import { banksGeometry, type Plot } from './city/plots.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
 import { indoors } from '../sim/home.ts';
 import * as THREE from 'three';
-import { BUILDINGS, GRID, TILE, WEAR, type Season } from '../sim/config.ts';
+import { BUILDINGS, GRID, TILE, WEAR, type Deposit, type Season } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
@@ -69,7 +69,9 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3', 4: 'site4', 5: 'site5' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
+/** 9e: the pile drawn for each deposit. */
+const PILE_MODEL = { stone: 'stoneRocks', ore: 'oreRocks', coal: 'coalRocks', copper: 'copperRocks', goldore: 'goldRocks' } as const satisfies Record<Deposit, ModelName>;
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'coalRocks', 'copperRocks', 'goldRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
@@ -236,7 +238,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     capacity.set(name, cap);
     return mesh;
   };
-  const START_CAP: Partial<Record<ModelName, number>> = { wallArm: 1024, palisadeArm: 1024, wallCore: 512, palisadeCore: 512, wallPier: 128, wallPierPost: 256, wallPierSide: 256, palisadePier: 128, wallArmDiag: 256, palisadeArmDiag: 256, stoneRocks: 320, oreRocks: 320 };
+  const START_CAP: Partial<Record<ModelName, number>> = { wallArm: 1024, palisadeArm: 1024, wallCore: 512, palisadeCore: 512, wallPier: 128, wallPierPost: 256, wallPierSide: 256, palisadePier: 128, wallArmDiag: 256, palisadeArmDiag: 256, stoneRocks: 320, oreRocks: 320, coalRocks: 64, copperRocks: 32, goldRocks: 32 };
   for (const k of NAMES) makeMesh(k, START_CAP[k] ?? 64);
 
   // 9c: the ground rises to meet a building (city/plots.ts), drawn with the valley floor's own material.
@@ -362,6 +364,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'mine':
         case 'smelter':
         case 'smithy':
+        case 'forge':
+        case 'coppersmith':
+        case 'mint':
         case 'barracks':
         case 'stable':
         case 'scoutpost':
@@ -543,32 +548,26 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     const sc = new THREE.Vector3();
     const pos = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
-    let ns = 0;
-    let no = 0;
-    const need = { stone: 0, ore: 0 };
     const piles = pilesOf(state);
+    const need = { stone: 0, ore: 0, coal: 0, copper: 0, goldore: 0 };
     for (const n of piles) need[n.kind]++;
-    if (need.stone > capacity.get('stoneRocks')!) makeMesh('stoneRocks', need.stone);
-    if (need.ore > capacity.get('oreRocks')!) makeMesh('oreRocks', need.ore);
-    const stone = meshes.get('stoneRocks')!;
-    const ore = meshes.get('oreRocks')!;
+    const kinds = Object.keys(PILE_MODEL) as Deposit[];
+    for (const k of kinds) if (need[k] > capacity.get(PILE_MODEL[k])!) makeMesh(PILE_MODEL[k], need[k]);
+    const at = { stone: 0, ore: 0, coal: 0, copper: 0, goldore: 0 };
     for (const n of piles) {
       const { x, z, k } = n;
       q.setFromAxisAngle(up, ((n.t * 2654435761) >>> 0) / 4294967296 * Math.PI * 2);
       m.compose(pos.set(x, terrainHeight(x, z), z), q, sc.set(k, k, k));
       c.setRGB(1, 1, 1);
-      if (n.kind === 'stone') {
-        stone.setColorAt(ns, c);
-        stone.setMatrixAt(ns++, m);
-      } else {
-        ore.setColorAt(no, c);
-        ore.setMatrixAt(no++, m);
-      }
+      const mesh = meshes.get(PILE_MODEL[n.kind])!;
+      mesh.setColorAt(at[n.kind], c);
+      mesh.setMatrixAt(at[n.kind]++, m);
     }
-    stone.count = ns;
-    ore.count = no;
-    stone.instanceMatrix.needsUpdate = true;
-    ore.instanceMatrix.needsUpdate = true;
+    for (const k of kinds) {
+      const mesh = meshes.get(PILE_MODEL[k])!;
+      mesh.count = at[k];
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     solid.piles = pileCircles(piles, false);
     diggings = new Float32Array(pileCircles(piles, true));
     settle();

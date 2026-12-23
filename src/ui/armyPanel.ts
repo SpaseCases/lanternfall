@@ -4,8 +4,8 @@
 // 7d: several squads may be chosen (Shift + click a card adds one); orders go to all of
 // them, men and disband only to one.
 
-import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, type SquadType } from '../sim/config.ts';
-import { bardProblem } from '../sim/army.ts';
+import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, type SquadType } from '../sim/config.ts';
+import { bardProblem, steelProblem } from '../sim/army.ts';
 import { horseProblem, horseRoom } from '../sim/stable.ts';
 import type { SimState, SquadOrder } from '../sim/types.ts';
 
@@ -18,6 +18,8 @@ export interface ArmyHandlers {
   /** 7h: buy up to n horses for the stables; armour a cavalry squad's horses. */
   buyHorses(n: number): void;
   bard(squad: number): void;
+  /** 9e */
+  steel(squad: number): void;
   /** A card clicked: choose that squad (again: none), or with Shift add or take it away. */
   select(squad: number | null, add: boolean): void;
 }
@@ -103,6 +105,8 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   home.title = 'Send them home: they become villagers again and their kit goes back to the stores';
   const armour = el('button', '', manage, 'Armour horses');
   armour.addEventListener('click', () => selected !== null && h.bard(selected));
+  const steel = el('button', '', manage, 'Arm with steel');
+  steel.addEventListener('click', () => selected !== null && h.steel(selected));
   let want = 0;
   fewer.addEventListener('click', () => selected !== null && h.resize(selected, want - 1));
   more.addEventListener('click', () => selected !== null && h.resize(selected, want + 1));
@@ -156,7 +160,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         }
         const st = STATE_NAME[q.state];
         const what = q.state === 'ready' ? q.order : st;
-        set(c, `${q.name}  ${men.get(q.id) ?? 0}/${q.want}  ${what}`);
+        set(c, `${q.name}${q.steel ? ' ⚔' : ''}  ${men.get(q.id) ?? 0}/${q.want}  ${what}`);
         c.classList.toggle('on', ui.selected.includes(q.id));
         c.classList.toggle('bad', q.state === 'broken');
       }
@@ -187,6 +191,10 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
           set(armour, q.barded ? 'Horses armoured' : `Armour horses: ${CAVALRY.bardIron * (men.get(q.id) ?? 0)} iron`);
           armour.title = why ?? `${CAVALRY.bardHp} more health for each rider; men who join later pay ${CAVALRY.bardIron} iron too`;
         }
+        const no = steelProblem(s, q);
+        steel.disabled = no !== null;
+        set(steel, q.steel ? 'Armed with steel' : `Arm with steel: ${men.get(q.id) ?? 0} steel weapons`);
+        steel.title = no ?? `Hit ${Math.round((STEEL.damage - 1) * 100)}% harder and last ${Math.round((STEEL.hp - 1) * 100)}% longer. Their old weapons go back to the stores; men who join later need steel weapons too`;
         fewer.disabled = q.want <= SQUAD.size[0];
         more.disabled = q.want >= SQUAD.size[1];
       }

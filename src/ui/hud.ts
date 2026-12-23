@@ -3,7 +3,7 @@
 // only writes the DOM when a text actually changes.
 
 import { BUILDING_NAMES } from './repairWords.ts';
-import { BUILDINGS, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Forged, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { isFood } from '../sim/larder.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
@@ -53,10 +53,13 @@ const TIPS: Record<Tool, string> = {
   forester: '2 workers plant saplings on your forest ground nearby; each is a tree after a season',
   builder: '2 builders repair worn and damaged buildings within 40 tiles, walls first, and put fallen walls and towers up again; free, they build twice as fast',
   quarry: 'Must sit on or beside stone; 2 workers dig it until it runs out',
-  mine: 'Must sit on or beside an ore seam; 2 workers dig ore until it runs out',
+  mine: 'Must sit on or beside a seam: iron or coal in the ore hills, copper near home, gold far out; 2 workers dig it until it runs out. Far from home, put a storehouse beside it or they walk all day',
   storehouse: '+250 room for every good, and a nearer place to drop it',
-  smelter: '1 worker turns 4 ore and 2 wood into 2 iron',
-  smithy: '1 worker turns 2 iron and 1 wood into weapons. Click it to buy the general a mace, axe, bow, crossbow or lance',
+  smelter: '1 worker turns 4 iron ore and 2 wood into 2 iron; it burns 1 coal in place of the wood when there is some to spare',
+  smithy: '1 worker turns 2 iron and 1 wood into weapons, or 1 steel and 1 wood into steel weapons. Click it to buy the general a mace, axe, bow, crossbow or lance',
+  forge: '1 worker turns 2 iron and 2 coal into steel, which the smithy makes into steel weapons. Then pick a squad and arm it',
+  coppersmith: '1 worker turns 3 copper ore and 1 wood into 2 copper wares. Homes use a few each day and are happier; pedlars buy up to 6 a day of the rest, 2 gold each',
+  mint: '1 worker strikes 4 gold ore, with 1 wood, into 6 gold. Gold ore lies only far from home',
   wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
   gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
@@ -76,7 +79,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Iron ore', coal: 'Coal', copper: 'Copper ore', goldore: 'Gold ore', iron: 'Iron', steel: 'Steel', weapons: 'Weapons', steelarms: 'Steel weapons', wares: 'Copper wares', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -148,13 +151,15 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const spoiled = document.createElement('div');
   food.className = 'good food';
   spoiled.className = 'good spoiled';
+  /** 9e: goods that get a cell once the town has had some, so a camp's bar stays short. */
+  const LATER = new Set<Resource>(['coal', 'copper', 'goldore', 'steel', 'steelarms', 'wares']);
   for (const r of RESOURCES) {
     if (isFood(r)) {
       if (!food.parentElement) res.append(food, spoiled);
       continue;
     }
     const c = div(`good ${r}`, res);
-    c.title = r === 'gold' ? 'Gold: taxes from fed houses' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
+    c.title = r === 'gold' ? 'Gold: taxes from fed houses, pedlars who buy copper wares, and the mint' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
     goodCells.set(r, c);
   }
   const people = div('good people', res);
@@ -360,6 +365,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         if (isFood(r)) continue;
         const cap = capacity(s, r);
         const cell = goodCells.get(r)!;
+        if (LATER.has(r)) cell.hidden = s[r] < 1 && !(s.stats.forged[r as Forged] > 0);
         set(cell, cap === Infinity ? `${GOOD_NAME[r]} ${s[r]}` : `${GOOD_NAME[r]} ${s[r]}/${cap}`);
         cell.classList.toggle('full', s[r] >= cap);
       }

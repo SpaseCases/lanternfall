@@ -4,13 +4,13 @@
 // round each ore region's outcrop; never on water, fords or mountain cores. Placed once, when a
 // town is founded, and kept in the state, so felled and cleared trees stay gone across a reload.
 
-import { BUILDINGS, CAMP, DIG_RING, GRID, HOLD, LAND, NODES, TILE, TREE_REGROW } from './config.ts';
+import { BUILDINGS, CAMP, DIG_RING, GRID, HOLD, LAND, NODES, ORES, TILE, TREE_REGROW, type Deposit, type Ore } from './config.ts';
 import { inGrid, tileIndex, tileOfMetres } from './grid.ts';
 import { CORE, CREEK, STEEP, WATER } from './landgen.ts';
 import { holdsOf } from './holds.ts';
 import { hash2 } from './rng.ts';
 import type { Building, ResourceNode, SimState } from './types.ts';
-import { valleyFor, type Valley } from './valley.ts';
+import { ringsOf, valleyFor, type Valley } from './valley.ts';
 
 const SPAN = GRID * TILE;
 
@@ -69,12 +69,51 @@ export function onCampGround(v: Valley | null, tx: number, ty: number): boolean 
   return false;
 }
 
+/** What a full tile of a deposit holds. */
+export const tileHolds = (kind: ResourceNode['kind']): number => (kind === 'stone' ? NODES.stoneTile : kind === 'goldore' ? NODES.goldTile : NODES.oreTile);
+
+/**
+ * 9e: adds the seams of coal (in each ore region), copper (in regions next to home, stone hills
+ * first) and gold (in the regions farthest out that don't touch home) to the iron ones, clear of
+ * camps, and returns what each is, by its place in `seams`.
+ */
+function moreSeams(seed: number, v: Valley, seams: [number, number][]): Ore[] {
+  const kinds: Ore[] = seams.map(() => 'ore');
+  const add = (reg: Valley['regions'][number], kind: Ore, salt: number, reach: number): boolean => {
+    for (let k = 0; k < 300; k++) {
+      const cx = Math.round(reg.hx + (hash2(seed, salt + k * 2 + reg.id * 997) - 0.5) * 2 * reach);
+      const cy = Math.round(reg.hy + (hash2(seed, salt + 1 + k * 2 + reg.id * 997) - 0.5) * 2 * reach);
+      if (!inGrid(cx - 2, cy - 2) || !inGrid(cx + 2, cy + 2)) continue;
+      let ok = true;
+      for (let y = -2; y <= 2 && ok; y++) for (let x = -2; x <= 2 && ok; x++) {
+        const t = tileIndex(cx + x, cy + y);
+        ok = v.regionOf[t] === reg.id && !(v.flags[t]! & (WATER | CORE | STEEP | CREEK)) && !onCampGround(v, cx + x, cy + y);
+      }
+      if (!ok || seams.some(([sx, sy]) => (sx - cx) ** 2 + (sy - cy) ** 2 < 64)) continue;
+      seams.push([cx, cy]);
+      kinds.push(kind);
+      return true;
+    }
+    return false;
+  };
+  for (const reg of v.regions) if (reg.kind === 'ore') for (let k = 0; k < NODES.coalSeams; k++) add(reg, 'coal', 9501 + k * 40000, NODES.seamR);
+  const ring = ringsOf(v);
+  const mid = GRID / 2;
+  const far = (r: Valley['regions'][number]): number => (r.hx - mid) ** 2 + (r.hy - mid) ** 2;
+  const rocky = (r: Valley['regions'][number]): number => (r.kind === 'hills' ? 0 : r.kind === 'ore' ? 1 : 2);
+  let left: number = NODES.copperRegions;
+  for (const reg of v.regions.filter((r) => ring[r.id] === 1).sort((a, b) => rocky(a) - rocky(b) || far(a) - far(b))) if (left > 0 && add(reg, 'copper', 9601, NODES.seamR)) left--;
+  left = NODES.goldRegions;
+  for (const reg of v.regions.filter((r) => ring[r.id]! > 1).sort((a, b) => far(b) - far(a))) if (left > 0 && add(reg, 'goldore', 9701, NODES.seamR)) left--;
+  return kinds;
+}
+
 /**
  * The valley's trees, stone and ore for a town founded on `seed` (pure; never draws the sim's
  * rng). Trees: hashed spots kept with a chance of woods² × NODES.treeKeep, up to NODES.trees.
  * Stone: small outcrops (NODES.stoneCluster) on the rockiest dry, gentle tiles (rockiness ≥ NODES.stoneRock), plus NODES.homeStone
  * outcrops in the keep's region. Ore: NODES.oreSeams
- * seams within LAND.outcropR of each ore region's heart, on buildable ground of that region.
+ * seams within LAND.outcropR of each ore region's heart, on buildable ground of that region; 9e: the other ores by `moreSeams`.
  */
 export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): ResourceNode[] {
   const out: ResourceNode[] = [];
@@ -101,6 +140,7 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
       k++;
     }
   }
+  const later = moreSeams(seed, v, seams);
   // 6c: stone outcrops in the keep's region, a short walk out (the land's own rocks lie far out
   // on the hills and mountain feet), on dry, gentle ground.
   const home = new Set<number>();
@@ -131,12 +171,13 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
     }
     k++;
   }
-  const ore = new Set<number>();
+  const ore = new Map<number, Ore>();
   const R = NODES.oreRadius;
-  for (const [cx, cy] of seams) {
+  for (const [i, [cx, cy]] of seams.entries()) {
+    const kind = later[i] ?? 'ore';
     for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) {
       for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
-        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R && !(v.flags[tileIndex(x, y)]! & (WATER | CORE | CREEK))) ore.add(tileIndex(x, y));
+        if (inGrid(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= R * R && !(v.flags[tileIndex(x, y)]! & (WATER | CORE | CREEK))) ore.set(tileIndex(x, y), kind);
       }
     }
   }
@@ -171,7 +212,8 @@ export function placeNodes(seed: number, valley: Valley = valleyFor(seed)): Reso
     const x = t % GRID;
     const y = (t - x) / GRID;
     if (onCampGround(v, x, y)) continue;
-    if (ore.has(t)) out.push({ kind: 'ore', t, i: 0, left: NODES.oreTile, grow: 0 });
+    const seam = ore.get(t);
+    if (seam) out.push({ kind: seam, t, i: 0, left: tileHolds(seam), grow: 0 });
     else if (home.has(t) || rocky.has(t)) out.push({ kind: 'stone', t, i: 0, left: NODES.stoneTile, grow: 0 });
   }
   return out;
@@ -218,28 +260,34 @@ export function depositAt(s: SimState, t: number): ResourceNode | null {
   return k >= 0 ? s.nodes[k]! : null;
 }
 
-/** Node indices of the live deposits of `kind` a quarry or mine at (x, y) can dig. */
-export function digTiles(s: SimState, kind: 'stone' | 'ore', x: number, y: number, size: number): number[] {
+/** Node indices of the live deposits of `kind` (9e: 'seam' is any ore) a quarry or mine at (x, y) can dig. */
+export function digTiles(s: SimState, kind: Deposit | 'seam', x: number, y: number, size: number): number[] {
   const c = cacheOf(s);
   const out: number[] = [];
   for (let ty = y - DIG_RING; ty < y + size + DIG_RING; ty++) {
     for (let tx = x - DIG_RING; tx < x + size + DIG_RING; tx++) {
       if (!inGrid(tx, ty)) continue;
       const k = c.deposit[tileIndex(tx, ty)]!;
-      if (k >= 0 && s.nodes[k]!.kind === kind) out.push(k);
+      if (k >= 0 && (s.nodes[k]!.kind === kind || (kind === 'seam' && s.nodes[k]!.kind !== 'stone'))) out.push(k);
     }
   }
   return out;
 }
 
+/** 9e: the kinds a quarry or mine has left to dig, in order of ORES. */
+export function depositsAt(s: SimState, b: Pick<Building, 'kind' | 'x' | 'y'>): Deposit[] {
+  const there = new Set(digTiles(s, b.kind === 'quarry' ? 'stone' : 'seam', b.x, b.y, BUILDINGS[b.kind].size).map((k) => s.nodes[k]!.kind));
+  return (['stone', ...ORES] as const).filter((r) => there.has(r));
+}
+
 /** Whether any live deposit (stone or ore) lies under a footprint. */
-export function depositUnder(s: SimState, x: number, y: number, size: number): 'stone' | 'ore' | null {
+export function depositUnder(s: SimState, x: number, y: number, size: number): Deposit | null {
   const c = cacheOf(s);
   for (let ty = y; ty < y + size; ty++) {
     for (let tx = x; tx < x + size; tx++) {
       if (!inGrid(tx, ty)) continue;
       const k = c.deposit[tileIndex(tx, ty)]!;
-      if (k >= 0) return s.nodes[k]!.kind as 'stone' | 'ore';
+      if (k >= 0) return s.nodes[k]!.kind as Deposit;
     }
   }
   return null;
@@ -353,7 +401,7 @@ export function fell(s: SimState, k: number, amount: number): number {
 }
 
 /** Digs up to `amount` from the deposits a quarry or mine reaches; returns what it got. */
-export function dig(s: SimState, b: Building, kind: 'stone' | 'ore', amount: number): number {
+export function dig(s: SimState, b: Building, kind: Deposit, amount: number): number {
   let got = 0;
   for (const k of digTiles(s, kind, b.x, b.y, BUILDINGS[b.kind].size)) {
     const n = s.nodes[k]!;
@@ -384,7 +432,7 @@ export function clearDeposits(s: SimState, x0: number, y0: number, x1: number, y
 }
 
 /** Scripted towns: puts a stone or ore deposit on a tile (a test quarry or mine needs one). */
-export function addDeposit(s: SimState, kind: 'stone' | 'ore', x: number, y: number): void {
+export function addDeposit(s: SimState, kind: Deposit, x: number, y: number): void {
   s.nodes.push({ kind, t: tileIndex(x, y), i: 0, left: kind === 'stone' ? NODES.stoneTile : NODES.oreTile, grow: 0 });
   s.nodeRev++;
 }

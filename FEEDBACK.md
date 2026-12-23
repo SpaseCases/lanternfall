@@ -22,7 +22,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Add fishing huts and hunting huts" · "an animated deer and fish ... a hut that you can deplete and have some UI" | New | 7g (animals), 9d (huts) |
 | 2026-12-16 | Owner | "Make livestock a thing" | New | 7g (animals), 9p |
 | 2026-12-16 | Owner | "Make berry picking a thing" | New | 9b |
-| 2026-12-16 | Owner | "Make different kind of ores" · "Add blacksmiths and forgeries" | One ore; a smelter and a smithy exist | 9e |
+| 2026-12-16 | Owner | "Make different kind of ores" · "Add blacksmiths and forgeries" | One ore; a smelter and a smithy exist | 9e ✅ (coal, copper, gold; forge, coppersmith, mint) |
 | 2026-12-16 | Owner | "Give upgrades to the general like a war horse ... ax in both separate ... torch, the sword and the shield to start" | He has every weapon from the start | 8b |
 | 2026-12-16 | Owner | "Have scouts that you can send out" | Fog lifts only by claiming or walking there | 7h |
 | 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f |
@@ -112,3 +112,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "Make the graves much better, with varied stuff and gravestones. Also redo the morgue building" | Two kinds of grave, one mound; the dead-house was a low box in an earth bank | 9m ✅ (ten markers, five covers, a walled yard with a porch and yew; a stone chapel with a coffin-maker's lean-to) |
 | 2026-12-23 | Owner | "Make them all look better" · "All of the buildings" (while 9d-b's huts were being built) | Big flat roofs, blank gables and bare walls | 9d-b ✅ for its three huts; the older buildings only if the owner meant those too |
 | 2026-12-23 | Owner | "Don't be able the see the deer head when holding it over your shoulder" | The deer's head hung down the side of his view | 9n ✅ (gone: only its legs in his fists) |
+| 2026-12-23 | Owner | "Redo the forge and make sure it's animated with the fire and smoke" | The first forge looked like the smelter; its fire was a painted panel and it smoked only while someone worked | 9e ✅ (open hearth and crucible with moving flames, bellows, smoke all the time and thicker at work) |

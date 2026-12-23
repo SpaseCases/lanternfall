@@ -106,7 +106,7 @@ export function watchTown(s: SimState, ticks: number, raidAt = -1): Walked {
         const t = byId.get(s.grid[Math.floor(b.z / TILE) * roads.length ** 0.5 + Math.floor(b.x / TILE)]!);
         // 9a: through a house's open front door is the way in.
         const inDoor = a.step !== null && t?.id === a.step.b && (life.doors.get(t.id) ?? 0) > 0.7;
-        if (t && !inDoor && t.work <= 0 && !['smithy', 'smelter', 'gate', 'lamp'].includes(t.kind)) {
+        if (t && !inDoor && t.work <= 0 && !['smithy', 'smelter', 'forge', 'gate', 'lamp'].includes(t.kind)) {
           const n = BUILDINGS[t.kind].size * TILE, deep = Math.min(b.x - t.x * TILE, (t.x * TILE + n) - b.x, b.z - t.y * TILE, (t.y * TILE + n) - b.z);
           if (deep > 0.4) (out.buildings++, out.where.push(`tick ${i} villager ${u.id} in a ${t.kind} (${deep.toFixed(2)} m) at ${b.x.toFixed(1)},${b.z.toFixed(1)}`));
         }

@@ -5,7 +5,8 @@
 //
 // His state sits in the unit's villager fields (types.ts, Unit): job, node, plant, timer.
 
-import { CAMP, GRID, HOLD, LORDS, SCOUT, TILE, VILLAGER } from './config.ts';
+import { GOOD_WORD } from './larder.ts';
+import { CAMP, GRID, HOLD, LORDS, ORES, SCOUT, TILE, VILLAGER } from './config.ts';
 import { removeVillager } from './economy.ts';
 import { UNREACHABLE, distAt, landBlocked, nextAt, tileField } from './field.ts';
 import { distToBuilding, findBuilding, tileIndex, tileOfMetres } from './grid.ts';
@@ -73,12 +74,12 @@ function lookout(s: SimState, r: number, door: number): number {
 function report(s: SimState, r: number): string {
   const reg = valleyOf(s).regions[r]!;
   const found: string[] = [];
-  for (const kind of ['stone', 'ore'] as const) if (s.nodes.some((n) => n.kind === kind && n.left > 0 && valleyOf(s).regionOf[n.t] === r)) found.push(kind);
+  for (const kind of ['stone', ...ORES] as const) if (s.nodes.some((n) => n.kind === kind && n.left > 0 && valleyOf(s).regionOf[n.t] === r)) found.push(GOOD_WORD[kind]);
   const bandits = s.units.filter((u) => u.kind === 'raider' && u.camp === r && u.hp > 0).length;
   // 8c: whose they are.
   const w = campLord(s, r);
   const who = !bandits ? 'no bandits' : !w ? `${bandits} bandits hold it` : standing(s, r) ? `the stronghold of ${LORDS[w.id].name}, ${bandits} men` : `${bandits} bandits hold it for ${LORDS[w.id].name}`;
-  return `${reg.name} is scouted: ${who}, ${found.length ? found.join(' and ') : 'no stone or ore'} in the ground.`;
+  return `${reg.name} is scouted: ${who}, ${found.length ? found.length > 1 ? `${found.slice(0, -1).join(', ')} and ${found.at(-1)}` : found[0] : 'no stone or ore'} in the ground.`;
 }
 
 /** Once a tick: regions seen some other way drop off the list, and free scouts set out. */

@@ -24,7 +24,7 @@ import { isOpenGate } from './walls.ts';
 
 const ENTRY = new Set<Building['kind']>(['wall', 'gate']);
 /** What riders burn and break when they pillage. */
-const LOOT = new Set<Building['kind']>(['farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'house', 'smelter', 'smithy', 'builder', 'scoutpost', 'stable']);
+const LOOT = new Set<Building['kind']>(['farm', 'woodcutter', 'forester', 'quarry', 'mine', 'storehouse', 'house', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'builder', 'scoutpost', 'stable']);
 
 export const isShooter = (r: RaiderRole | ''): boolean => r === 'sling' || r === 'bow' || r === 'firebow';
 /** Raiders who can break a building down with what they carry. */

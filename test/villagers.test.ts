@@ -7,6 +7,7 @@ import { haulOf, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { rollOn, WHEEL } from '../src/render/haulModels.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { createLife, SMITH, yardAt } from '../src/render/villagerLife.ts';
+import { FORGE_MAN } from '../src/render/city/forges.ts';
 import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { DAY_TICKS, GRID, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
@@ -84,11 +85,12 @@ test("a cart's wheels turn with the ground they cover, forward and back, and sto
   assert.ok(go(-0.1) < 0);
 });
 
-test("the smith's hammer comes down on the smithy's anvil", () => {
+test("the smith's hammer comes down on the smithy's anvil, and on the forge's", () => {
   const [tx, , tz] = ACTS.smith.keys[0]!.tip!;
+  for (const [kind, man] of [['smithy', SMITH], ['forge', FORGE_MAN]] as const)
   for (const size of new Set(Array.from({ length: 200 }, (_, i) => personOf(i + 1).size))) {
-    const x = SMITH[0] - tx * size, z = SMITH[1] - tz * size;
-    assert.ok(MODELS.smithy.parts.some((p) => p.s === 'box' && p.y + p.h > 0.6 && p.y + p.h < 0.72 && Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2), `at size ${size.toFixed(2)} it hits ${x.toFixed(2)}, ${z.toFixed(2)}`);
+    const x = man[0] - tx * size, z = man[1] - tz * size;
+    assert.ok(MODELS[kind].parts.some((p) => p.s === 'box' && p.y + p.h > 0.6 && p.y + p.h < 0.72 && Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2), `${kind}: at size ${size.toFixed(2)} it hits ${x.toFixed(2)}, ${z.toFixed(2)}`);
   }
 });
 

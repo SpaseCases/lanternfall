@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 35;
+export const SIM_VERSION = 36;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -29,16 +29,23 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks' | 'stable' | 'scoutpost' | 'windmill' | 'bakery' | 'granary' | 'gatherer' | 'hunter' | 'fisher' | 'smokehouse' | 'coop' | 'pigpen' | 'byre' | 'well' | 'church' | 'brewery' | 'tavern' | 'morgue';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks' | 'stable' | 'scoutpost' | 'windmill' | 'bakery' | 'granary' | 'gatherer' | 'hunter' | 'fisher' | 'smokehouse' | 'coop' | 'pigpen' | 'byre' | 'well' | 'church' | 'brewery' | 'tavern' | 'morgue' | 'forge' | 'coppersmith' | 'mint';
 /**
  * The goods (M5): wood, stone, food, iron, weapons and gold, plus ore, the mine's raw stone that
  * the smelter turns into iron. Gold is the keep's treasury (house taxes). 9b: food is counted by
- * kind (FOOD_KINDS); wheat and flour aren't food until they're bread.
+ * kind (FOOD_KINDS); wheat and flour aren't food until they're bread. 9e: `ore` is iron ore; the other
+ * ores are named for what's in them, `steelarms` are weapons of steel and `wares` a coppersmith's.
  */
 export type FoodKind = 'bread' | 'veg' | 'berries' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk';
 export const FOOD_KINDS: readonly FoodKind[] = ['bread', 'veg', 'berries', 'meat', 'fish', 'smoked', 'eggs', 'milk'];
-export type Resource = 'wood' | 'stone' | FoodKind | 'wheat' | 'flour' | 'barley' | 'ale' | 'hay' | 'wool' | 'ore' | 'iron' | 'weapons' | 'gold';
-export const RESOURCES: readonly Resource[] = ['wood', 'stone', ...FOOD_KINDS, 'wheat', 'flour', 'barley', 'ale', 'hay', 'wool', 'ore', 'iron', 'weapons', 'gold'];
+export type Resource = 'wood' | 'stone' | FoodKind | 'wheat' | 'flour' | 'barley' | 'ale' | 'hay' | 'wool' | Ore | 'iron' | 'steel' | 'weapons' | 'steelarms' | 'wares' | 'gold';
+/** 9e: what a mine digs: iron ore, coal, copper ore and gold ore. A seam's node kind is the good it gives. */
+export type Ore = 'ore' | 'coal' | 'copper' | 'goldore';
+export const ORES: readonly Ore[] = ['ore', 'coal', 'copper', 'goldore'];
+export type Deposit = 'stone' | Ore;
+/** 9e: what the year's figures count (stats.forged): the new ores dug and goods made; gold is the mint's. */
+export type Forged = Exclude<Ore, 'ore'> | 'steel' | 'steelarms' | 'wares' | 'gold';
+export const RESOURCES: readonly Resource[] = ['wood', 'stone', ...FOOD_KINDS, 'wheat', 'flour', 'barley', 'ale', 'hay', 'wool', 'ore', 'coal', 'copper', 'goldore', 'iron', 'steel', 'weapons', 'steelarms', 'wares', 'gold'];
 
 export interface BuildingDef {
   /** Footprint in tiles (square). */
@@ -103,6 +110,10 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
   smelter: { size: 2, hp: 200, wood: 25, stone: 30, workers: 1, build: 30 },
   smithy: { size: 2, hp: 180, wood: 30, stone: 20, workers: 1, build: 30 },
+  /** 9e: steel from iron and coal (FORGE); copper wares for the homes and the pedlars (WARES); gold ore struck into coins. */
+  forge: { size: 2, hp: 240, wood: 40, stone: 50, workers: 1, build: 40 },
+  coppersmith: { size: 2, hp: 180, wood: 35, stone: 20, workers: 1, build: 30 },
+  mint: { size: 2, hp: 320, wood: 40, stone: 80, workers: 1, build: 50 },
   /** M6: claims its region when finished. */
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
@@ -147,7 +158,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -216,7 +227,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost', 'barracks', 'stable', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost', 'barracks', 'stable', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -384,7 +395,7 @@ export const REPAIR = { reach: 40, defenceBelow: 0.9, below: 0.8, share: 0.25, t
 export const FIRE = {
   burns: {
     keep: 0, wall: 0, gate: 0, tower: 0, stairtower: 0, enginetower: 0, lamp: 0,
-    house: 1, woodcutter: 1, forester: 1, builder: 1, farm: 0.9, storehouse: 0.9, barracks: 0.75, outpost: 0.7, quarry: 0.7, mine: 0.6, smithy: 0.55, smelter: 0.4, windmill: 0.9, bakery: 0.6, granary: 0.9, gatherer: 1, hunter: 1, fisher: 0.9, smokehouse: 0.5, coop: 1, pigpen: 0.9, byre: 1, well: 0, church: 0.4, brewery: 0.6, tavern: 0.9, morgue: 0.3,
+    house: 1, woodcutter: 1, forester: 1, builder: 1, farm: 0.9, storehouse: 0.9, barracks: 0.75, outpost: 0.7, quarry: 0.7, mine: 0.6, smithy: 0.55, smelter: 0.4, windmill: 0.9, bakery: 0.6, granary: 0.9, gatherer: 1, hunter: 1, fisher: 0.9, smokehouse: 0.5, coop: 1, pigpen: 0.9, byre: 1, well: 0, church: 0.4, brewery: 0.6, tavern: 0.9, morgue: 0.3, forge: 0.4, coppersmith: 0.55, mint: 0.3,
   } as Record<BuildingKind, number>,
   logWall: 0.45, logTower: 0.6, seat: [0.8, 0.7, 0.4, 0.15] as const,
   damp: 0.25, grow: 1 / 30, ember: 0.35, eats: 1 / 40, start: 0.12, leaps: 0.4, reach: 4, spread: 0.03, wallCatch: 0.2, seatFloor: 0.25, goods: 0.5, shell: 0.5,
@@ -396,7 +407,7 @@ export const FIRE = {
   men: 6, call: 45, share: 0.75, water: 70, bucket: 0.05, pass: 1.4, foes: 30,
   /**
    * Accidents, from the second year on: the chance a day for each lived-in house in winter and each
-   * working smithy all year, at most `most` a day. About one a year in a big town.
+   * working smithy, forge and coppersmith all year, at most `most` a day. About one a year in a big town.
    */
   accident: { house: 0.009, smithy: 0.02, most: 0.4 },
   /**
@@ -418,7 +429,7 @@ export const RESERVE = 2;
  * Resource nodes. Trees stand where the land's woods are (the renderer's valley groves), each
  * holding some wood; felled ones leave a stump that grows back after TREE_REGROW ticks. A tree
  * under a building or a road is cleared for good and its wood goes to the stores. Stone lies in
- * the rocky patches, ore in two seams per town; both run out.
+ * the rocky patches, ores in seams (9e: iron and coal in the ore hills, copper beside home, gold far out); all run out.
  */
 export const NODES = {
   /** Valley trees, at most (M5: 520 in the 128 m valley; M6: 1800 in 256 m; 6c: about 10,000 in 768 m, the owner's number). */
@@ -433,6 +444,10 @@ export const NODES = {
   stoneRock: 0.8,
   /** Ore seams per ore region and their radius (tiles); 6c: within LAND.outcropR of the region's heart. */
   oreSeams: 2,
+  /** 9e: seams of coal in each ore region; how many regions beside home have a copper seam, and far ones a gold seam; how far from the region's heart those two may lie (tiles). */
+  coalSeams: 1, copperRegions: 2, goldRegions: 2, seamR: 18,
+  /** 9e: gold ore in a tile of its seam. */
+  goldTile: 50,
   /** 6c: stone outcrops in the keep's region: how many, their radius and how far out (tiles). */
   homeStone: { count: 2, radius: 2.6, dist: [30, 44] as const },
   /** 6d fix: the land's stone as outcrops on its rocky ground (was every rocky tile: fields of 500–1,000 tiles): radius and spacing (tiles), and how far from an ore seam (so the seam reads on its own). */
@@ -487,13 +502,23 @@ export const JOBS = {
   brewery: { res: 'ale', amount: 16, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
   smelter: { res: 'iron', amount: 2, workTicks: Math.round(10 * 0.8 * TICK_HZ) },
   smithy: { res: 'weapons', amount: 1, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
+  forge: { res: 'steel', amount: 1, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
+  coppersmith: { res: 'wares', amount: 2, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
+  mint: { res: 'gold', amount: 6, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
 } as const satisfies Partial<Record<BuildingKind, { res: Resource; amount: number; workTicks: number }>>;
 export type JobKind = keyof typeof JOBS;
+
+/** 9e: the forge leaves `iron` for the smithy and stops at `enough` steel; `coal`: a batch at the smelter in place of its wood, once the stores hold `spare` for the forge. `arms`: what a steel weapon takes. */
+export const FORGE = { iron: 4, enough: 30, coal: 1, spare: 10, arms: { steel: 1, wood: 1 } } as const;
 
 /** What one batch at a workshop takes from the stores. */
 export const RECIPES: Partial<Record<BuildingKind, Partial<Record<Resource, number>>>> = {
   smelter: { ore: 4, wood: 2 },
   smithy: { iron: 2, wood: 1 },
+  // 9e: the smelter burns coal when there's some to spare, the smithy works steel when it has it (recipeOf in larder.ts).
+  forge: { iron: 2, coal: 2 },
+  coppersmith: { copper: 3, wood: 1 },
+  mint: { goldore: 4, wood: 1 },
   // 9b: 1 wheat is 1 flour is 2 bread, and the oven burns a wood a batch.
   windmill: { wheat: 10 },
   bakery: { flour: 8, wood: 1 },
@@ -624,6 +649,9 @@ export const WELL = { work: 1.25, bucket: 2, /** 9p: herds breed this much faste
 /** 9c: a tavern pours an ale a day for every `homes` homes; its keeper keeps a cask (`cask` ale) more than tomorrow's in hand. */
 export const ALE = { homes: 5, cask: 4 };
 
+/** 9e: copper wares: the homes use one a day for every `homes` homes; at dawn, with no raid on, pedlars buy up to `most` of what's over a day's worth at `gold` each. */
+export const WARES = { homes: 4, most: 6, gold: 2 };
+
 /**
  * 9m: the dead (src/sim/burials.ts). A morgue holds `holds`; its worker puts up to `cart` on the
  * handcart, `lift` ticks each, looking `gather` m round for the next, and digs `dig` ticks for a grave
@@ -639,12 +667,12 @@ export const GRIEF = { near: 16, each: 0.1, lift: 3, days: 2 };
 /**
  * 9c: happiness, one town score from 0 to 100, worked out at dawn (src/sim/happiness.ts). `parts`: the
  * most each part gives (owner, 2026-12-23: "Church and tavern"; they add up to 100). 9m took the
- * points for burials from safety and church (5 each). `kinds`: kinds of food for all of the variety points,
+ * points for burials from safety and church (5 each), 9e those for copper wares from the tavern. `kinds`: kinds of food for all of the variety points,
  * each at least `enough` of a day's food. A small town is content with little: at least `small.score`,
  * falling to nothing between `small.from` and `small.to` villagers.
  */
 export const MOOD = {
-  parts: { food: 15, water: 15, church: 15, tavern: 20, burials: 10, warmth: 10, safety: 5, streets: 5, taxes: 5 },
+  parts: { food: 15, water: 15, church: 15, tavern: 15, wares: 5, burials: 10, warmth: 10, safety: 5, streets: 5, taxes: 5 },
   kinds: 3, enough: 0.5,
   small: { score: 45, from: 4, to: 24 },
   /** What the score does (owner: "Gentle"): above `high` work is `fast` and settlers come `sooner` (share of the wait); below `low` work is `slow`; `days` dawns running below `leave`, one villager leaves each dawn. */
@@ -786,7 +814,7 @@ export const LANCE = { ready: 7, recover: 20, jab: 12, charge: 75, reach: 3.3, c
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05, /** 9: this close to landing (ticks) a blow can't be stopped by a hit that staggers less than `heavy`: block it. */ committed: 9, heavy: 14, /** 9: how much harder a blade hits him than a soldier (duel-check: he's worth 4 or 5 of them). */ hard: 1.5, /** 9: they rush him at this (m/s): faster than he backs off fighting, slower than he walks away. */ rush: 2.8 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigpen: 2.5, byre: 4, morgue: 3.5, well: 2.5, church: 6.5, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, hunter: 3, fisher: 3, smokehouse: 3.5, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigpen: 2.5, byre: 4, morgue: 3.5, well: 2.5, church: 6.5, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, hunter: 3, fisher: 3, smokehouse: 3.5, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, forge: 4, coppersmith: 3.8, mint: 4.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
@@ -1142,6 +1170,8 @@ export const VS: Partial<Record<SquadType, Partial<Record<SquadType, number>>>> 
  * damage, but not to a pikeman, who stands braced. Armoured horses (the 'bard' order, per squad): iron a rider, and hp more.
  */
 export const CAVALRY = { gallop: 5.5, runUp: Math.round(1.2 * TICK_HZ), charge: 30, bardIron: 2, bardHp: 35 };
+/** 9e: a squad armed with steel (the 'steel' order, a steel weapon a man): its blows and arrows, and its men's health, times this. */
+export const STEEL = { damage: 1.2, hp: 1.15 };
 /** 7h: a stable's horses: gold each, and how many one stable holds. */
 export const HORSE = {
   gold: 15, perStable: 10,

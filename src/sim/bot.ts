@@ -21,7 +21,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -33,7 +33,7 @@ import { homesOf, inArea } from './happiness.ts';
 import { foodOf } from './larder.ts';
 import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
-import { digTiles } from './nodes.ts';
+import { depositsAt, digTiles } from './nodes.ts';
 import { hutInReach } from './repairs.ts';
 import { roadMask, roadPlan } from './roads.ts';
 import { landBlocked } from './field.ts';
@@ -95,7 +95,7 @@ function woodInReach(m: Float64Array, cx: number, cy: number): number {
 const ANY_DISTANCE: ReadonlySet<BuildableKind> = new Set(['outpost', 'mine', 'quarry']);
 
 /** The best spot for a building, by a score (higher is better), or null. Scans every other tile. */
-function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, cx: number, cy: number, d: number) => number): [number, number] | null {
+function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, cx: number, cy: number, d: number) => number, anywhere = false): [number, number] | null {
   const keep = keepOf(s);
   if (!keep) return null;
   const size = BUILDINGS[kind].size;
@@ -109,7 +109,7 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       const cx = x + size / 2;
       const cy = y + size / 2;
       const d = Math.sqrt((cx - kx) ** 2 + (cy - ky) ** 2);
-      if (d > BOT_REACH && !ANY_DISTANCE.has(kind)) continue;
+      if (d > BOT_REACH && !anywhere && !ANY_DISTANCE.has(kind)) continue;
       if (!hasLane(s, x, y, size)) continue;
       const problem = buildProblem(s, kind, x, y);
       if (problem && problem !== 'noRoad') continue;
@@ -128,8 +128,8 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
   return best;
 }
 
-function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof place>[2]): Command[] {
-  const at = place(s, kind, score);
+function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof place>[2], anywhere = false): Command[] {
+  const at = place(s, kind, score, anywhere);
   if (!at) return [];
   const [x, y] = at;
   const road = buildProblem(s, kind, x, y) === 'noRoad' ? roadTo(s, x, y, BUILDINGS[kind].size) : [];
@@ -302,7 +302,7 @@ function tillage(s: SimState): Command[] {
 }
 
 /** Is there a live deposit of `res` on claimed land? */
-function claimedDeposit(s: SimState, res: 'stone' | 'ore'): boolean {
+function claimedDeposit(s: SimState, res: Deposit): boolean {
   if (!s.territory) return true;
   for (const n of s.nodes) {
     if (n.kind !== res || n.left <= 0) continue;
@@ -313,19 +313,21 @@ function claimedDeposit(s: SimState, res: 'stone' | 'ore'): boolean {
 }
 
 /** M6: the next step of claiming a region (a kind it needs first, else the nearest to the keep). */
-function claimNext(s: SimState, want: RegionKind | null): Command[] {
+function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
   if (!s.territory || s.regions.some((r) => r.outpost >= 0 && !r.claimed)) return [];
   if (regionsHeld(s) >= regionCap(s)) return []; // 7f: raise the main building first
   const v = valleyOf(s);
   const keep = keepOf(s);
   if (!keep) return [];
+  // 9e: or a region with that in the ground.
+  const has = new Set(want === null || want === 'ore' ? [] : s.nodes.filter((n) => n.kind === want && n.left > 0).map((n) => v.regionOf[n.t]!));
   let pick = -1;
   let best = Infinity;
   for (const reg of v.regions) {
     const p = claimProblem(s, reg.id);
     if (p !== null && p !== 'camp' && p !== 'hidden') continue;
     if (standing(s, reg.id)) continue; // 8c: its camps are cleared for free, but a stronghold takes an army
-    const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && reg.kind === want ? 1e6 : 0);
+    const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && (reg.kind === want || has.has(reg.id)) ? 1e6 : 0);
     if (d < best) (best = d), (pick = reg.id);
   }
   if (pick < 0) return [];
@@ -460,11 +462,11 @@ function buildNext(s: SimState): Command[] {
   const woodcutters = s.buildings.filter((b) => b.kind === 'woodcutter');
   const short = woodcutters.length > 0 && woodcutters.every((b) => b.note.startsWith('No trees'));
   const farms = count(s, 'farm');
-  const working = (kind: 'quarry' | 'mine', res: 'stone' | 'ore'): boolean =>
+  const working = (kind: 'quarry' | 'mine', res: Deposit): boolean =>
     s.buildings.some((b) => b.kind === kind && digTiles(s, res, b.x, b.y, BUILDINGS[kind].size).length > 0);
   // 7e: from autumn, keep the winter's firewood in hand before spending wood on houses and stores.
   const warm = s.wood >= firewoodNeed(s, villagers) + 40;
-  const nearCap = (['wood', 'stone', 'veg', 'wheat', 'ore', 'iron', 'weapons'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
+  const nearCap = (['wood', 'stone', 'veg', 'wheat', 'ore', 'coal', 'copper', 'iron', 'weapons', 'wares'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
   // 7f: raise the main building once the town is ready for the next level and can spare the cost
   // (the winter's firewood kept back): a hall early, a manor at 8 villagers, the keep at 14.
   const level = seatLevel(s);
@@ -487,6 +489,7 @@ function buildNext(s: SimState): Command[] {
     return n ? n * 6 - d : -Infinity;
   };
   const dry = without('well', AREA.well);
+  const farMine = s.buildings.find((b) => b.kind === 'mine' && b.work === 0 && depositsAt(s, b).length > 0 && !s.buildings.some((o) => (o.kind === 'keep' || o.kind === 'storehouse') && Math.hypot(o.x - b.x, o.y - b.y) < 30));
   const plan: Array<[boolean, () => Command[]]> = [
     [raiseNow, () => [{ t: 'raise' }]],
     // M6: claim land for ore and stone the town has no claim on.
@@ -532,6 +535,19 @@ function buildNext(s: SimState): Command[] {
     [open('mine') && villagers >= 10 && !working('mine', 'ore'), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => digTiles(s, 'ore', x, y, 2).length * 4 - d)],
     [open('smelter') && villagers >= 10 && count(s, 'mine') > 0 && count(s, 'smelter') === 0, () => buildAt(s, 'smelter', inTown(s))],
     [open('smithy') && villagers >= 12 && count(s, 'smelter') > 0 && count(s, 'smithy') === 0, () => buildAt(s, 'smithy', inTown(s))],
+    // 9e: a storehouse by a mine far from the others: from the seams to the keep is a day's walk.
+    [!!farMine && warm && spare, () => buildAt(s, 'storehouse', (_x, _y, cx, cy) => { const d = Math.hypot(cx - farMine!.x - 1, cy - farMine!.y - 1); return d < 12 ? -d : -Infinity; }, true)],
+    // 9e: a mine on every other kind of seam it holds land on, and the workshop that uses it.
+    ...(['coal', 'copper', 'goldore'] as const).flatMap((ore, i): [boolean, () => Command[]][] => {
+      const shop = (['forge', 'coppersmith', 'mint'] as const)[i]!;
+      const hands = [16, 18, 20][i]!;
+      return [
+        [open('mine') && villagers >= hands && warm && spare && count(s, 'smithy') > 0 && claimedDeposit(s, ore) && !working('mine', ore), () => buildAt(s, 'mine', (x, y, _cx, _cy, d) => { const n = digTiles(s, ore, x, y, 2).length; return n ? n * 4 - d : -Infinity; })],
+        [open(shop) && villagers >= hands && warm && spare && working('mine', ore) && count(s, shop) === 0, () => buildAt(s, shop, inTown(s))],
+      ];
+    }),
+    // 9e: more land for coal, copper and gold, one at a time.
+    [villagers >= 22 && warm && spare && count(s, 'smithy') > 0 && (['coal', 'copper', 'goldore'] as const).some((o) => !claimedDeposit(s, o)), () => claimNext(s, (['coal', 'copper', 'goldore'] as const).find((o) => !claimedDeposit(s, o))!)],
     [raidsOn(s) && open('barracks') && villagers >= 12 && s.weapons >= 4 && count(s, 'barracks') < 1 + Math.floor(villagers / 40), () => buildAt(s, 'barracks', inTown(s))],
   ];
   for (const [want, make] of plan) {

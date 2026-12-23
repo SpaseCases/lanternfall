@@ -4,6 +4,7 @@
 // pathing, raids, the stores and the loss rule work at every level.
 
 import { BUILDINGS, GRAND, SEAT, SPOILS, TICK_HZ, WALK, type BuildableKind } from './config.ts';
+import { ringsOf } from './valley.ts';
 import { keepOf } from './grid.ts';
 import { towerKind } from './walks.ts';
 import { emit } from './state.ts';
@@ -130,17 +131,7 @@ export function lockedSay(kind: BuildableKind, level: number): string {
 /** Spoils of a cleared bandit camp in region r: gold and food, more the farther out it lies. */
 export function campSpoils(s: SimState, r: number): { gold: number; food: number } {
   const v = valleyOf(s);
-  // Rings out from the home region (0), by a breadth-first walk over neighbours.
-  const ring = new Array<number>(v.regions.length).fill(-1);
-  ring[0] = 0;
-  const q = [0];
-  for (let i = 0; i < q.length; i++) {
-    for (const n of v.regions[q[i]!]!.neighbours) {
-      if (ring[n] !== -1) continue;
-      ring[n] = ring[q[i]!]! + 1;
-      q.push(n);
-    }
-  }
+  const ring = ringsOf(v);
   const f = Math.min(1, Math.max(0, ((ring[r] ?? 1) - 1) / (SPOILS.farRing - 1)));
   const gold = Math.round(SPOILS.campGold[0] + f * (SPOILS.campGold[1] - SPOILS.campGold[0]));
   const food = Math.round(SPOILS.campFood[0] + f * (SPOILS.campFood[1] - SPOILS.campFood[0]));

@@ -10,7 +10,7 @@ import type { BuildingKind } from '../sim/config.ts';
 import type { Building, SimState } from '../sim/types.ts';
 
 export const PART_NAME: Record<MoodPart, string> = {
-  food: 'Food variety', water: 'Water', church: 'Church', tavern: 'Tavern', burials: 'Burials', warmth: 'Warmth', safety: 'Safety', streets: 'Lit streets', taxes: 'Taxes',
+  food: 'Food variety', water: 'Water', church: 'Church', tavern: 'Tavern', wares: 'Copper wares', burials: 'Burials', warmth: 'Warmth', safety: 'Safety', streets: 'Lit streets', taxes: 'Taxes',
 };
 
 export const moodWord = (score: number): string => (score > MOOD.high ? 'happy' : score >= MOOD.low ? 'content' : score >= MOOD.leave ? 'unhappy' : 'miserable');
@@ -54,6 +54,7 @@ function tipFor(s: SimState, part: MoodPart, points: number, most: number): stri
       if (rooms.some((t) => !t.pours && !t.b.workers.length)) return 'A tavern has no keeper: free a villager';
       return s.ale > 0 ? 'A tavern is waiting for its keeper to fetch ale' : up('brewery') ? 'No ale: the brewery needs barley from a field' : 'No ale: build a brewery and grow barley';
     }
+    case 'wares': return coming('coppersmith') ? 'The coppersmith is being built' : up('coppersmith') ? (idle('coppersmith') ? 'The coppersmith has no worker: free a villager' : s.buildings.find((b) => b.kind === 'coppersmith' && b.note)?.note || 'Homes use more copper wares than are made') : 'Mine copper and build a coppersmith';
     case 'burials': return coming('morgue') ? 'The morgue is being built' : !up('morgue') ? 'Bodies lie unburied near the homes: build a morgue' : idle('morgue') ? 'Bodies lie unburied, and the morgue has no worker: free a villager' : s.buildings.find((b) => b.kind === 'morgue' && b.note)?.note || 'The dead are being brought in';
     case 'warmth': return s.wood < 10 ? 'No firewood left: cut wood' : 'Some homes have no firewood of their own: free hands carry it';
     case 'safety': return `A closed ring of walls round the homes, and a tower or barracks within ${AREA.guard} tiles`;

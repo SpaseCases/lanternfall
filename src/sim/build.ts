@@ -55,7 +55,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   const land = landProblem(s, kind, x, y);
   if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
-  if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
+  if (kind === 'mine' && digTiles(s, 'seam', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'gatherer' && !bushesNear(s, x, y).length) return 'noBerries';
   if (kind === 'hunter' && !herdsNear(s, x, y).length) return 'noDeer'; // 9d
   if (kind === 'fisher' && jettyTurn(s, x, y) < 0) return 'noWater';
@@ -84,7 +84,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   stone: 'Not enough stone.',
   deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
   noStone: 'A quarry has to be on or beside a stone deposit.',
-  noOre: 'A mine has to be on or beside an ore seam.',
+  noOre: 'A mine has to be on or beside a seam of ore or coal.',
   field: 'A field is there: take it up first.',
   yard: 'A graveyard is there.',
   pasture: 'A pasture is there: take it up first.',

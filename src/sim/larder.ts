@@ -2,13 +2,14 @@
 // vegetables and berries beside the grain; each house keeps a pantry of the same kinds. Wheat and
 // flour can't be eaten: they're the food that keeps, until the bakery makes bread of them.
 
-import { FOOD_KINDS, FOOD_PER_DAY, LEVELS, PERISHABLE, RECIPES, SPOIL, type BuildingKind, type Perishable, type Resource } from './config.ts';
+import { FOOD_KINDS, FOOD_PER_DAY, FORGE, JOBS, LEVELS, PERISHABLE, RECIPES, SPOIL, type BuildingKind, type JobKind, type Perishable, type Resource } from './config.ts';
 import { seasonOf } from './clock.ts';
+import { full } from './stores.ts';
 import type { Larder, SimState } from './types.ts';
 
 /** The goods as messages name them. */
 export const GOOD_WORD: Record<Resource, string> = {
-  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', meat: 'meat', fish: 'fish', smoked: 'smoked food', eggs: 'eggs', milk: 'milk', hay: 'hay', wool: 'wool', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
+  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', meat: 'meat', fish: 'fish', smoked: 'smoked food', eggs: 'eggs', milk: 'milk', hay: 'hay', wool: 'wool', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'iron ore', coal: 'coal', copper: 'copper ore', goldore: 'gold ore', iron: 'iron', steel: 'steel', weapons: 'weapons', steelarms: 'steel weapons', wares: 'copper wares', gold: 'gold',
 };
 
 export const isFood = (r: Resource | null): r is keyof Larder => FOOD_KINDS.includes(r as keyof Larder);
@@ -18,9 +19,21 @@ export const foodOf = (l: Larder): number => FOOD_KINDS.reduce((n, k) => n + l[k
 
 export const emptyLarder = (): Larder => ({ bread: 0, veg: 0, berries: 0, meat: 0, fish: 0, smoked: 0, eggs: 0, milk: 0 });
 
-/** What a workshop's next batch takes. 9d: a smokehouse takes meat or fish, whichever there's more of. */
-export const recipeOf = (s: SimState, kind: BuildingKind): Partial<Record<Resource, number>> | undefined =>
-  kind === 'smokehouse' && s.fish > s.meat ? { fish: RECIPES.smokehouse!.meat, wood: RECIPES.smokehouse!.wood } : RECIPES[kind];
+/**
+ * What a workshop's next batch takes. 9d: a smokehouse takes meat or fish, whichever there's more of.
+ * 9e: the smelter burns coal rather than wood when there's enough for the forge too; the smithy makes
+ * steel weapons when it has steel, unless there are more of those than plain ones already.
+ */
+export function recipeOf(s: SimState, kind: BuildingKind): Partial<Record<Resource, number>> | undefined {
+  const plain = RECIPES[kind];
+  if (kind === 'smokehouse' && s.fish > s.meat) return { fish: plain!.meat, wood: plain!.wood };
+  if (kind === 'smelter' && s.coal >= FORGE.coal + (s.buildings.some((b) => b.kind === 'forge') ? FORGE.spare : 0)) return { ore: plain!.ore, coal: FORGE.coal };
+  if (kind === 'smithy' && s.steel >= FORGE.arms.steel && !full(s, 'steelarms') && (s.steelarms <= s.weapons || s.iron < plain!.iron! || full(s, 'weapons'))) return FORGE.arms;
+  return plain;
+}
+
+/** What a workshop's batch makes. 9e: at the smithy, weapons of what it's made of. */
+export const makesOf = (kind: JobKind, of: Resource | undefined): Resource => (kind === 'smithy' && of === 'steel' ? 'steelarms' : JOBS[kind].res);
 
 export const noSpoil = (): Record<Perishable, number> => ({ fish: 0, meat: 0, smoked: 0, eggs: 0, milk: 0, berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
 

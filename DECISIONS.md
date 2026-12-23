@@ -531,3 +531,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **The deer's head is not in his view** (owner: "Don't be able the see the deer head when holding it over your shoulder"): only the bound legs in his fists.
 - **A deer on the bench is always drawn as a doe,** because a stag's antlers would go through it.
 - **No outside view of a load or a tool:** he loses both on leaving first person.
+
+## 2026-12-23 · 9e: ores, steel and copper wares
+- **Owner's answers:** steel is a button on the squad; copper wares go to homes first and pedlars buy the rest; the mint needs the manor; coal burns in the forge and smelter only.
+- **One mine for every ore:** it digs the seam it stands on, so a new ore needs no new building.
+- **Wares took 5 points from the tavern** in the happiness score, which stays at 100.
+- **Seams are far out,** a day's walk from the keep, so a mine needs a storehouse beside it. The mine's tooltip says so and the bot builds one.
+- **The forge's fires never go out,** even with no smith: the owner asked for fire and smoke, and a cold forge read as broken.

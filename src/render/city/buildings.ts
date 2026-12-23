@@ -9,6 +9,7 @@ import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof
 import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
 import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
+import type { Deposit } from '../../sim/config.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { breweryModels } from './brewery.ts';
@@ -23,6 +24,7 @@ import { penModels } from './pens.ts';
 import { scoutPost, stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
+import { coppersmith, forge, mint } from './forges.ts';
 import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
@@ -474,7 +476,7 @@ function site(n: number): Model {
 }
 
 /** A deposit tile (townView scales it by what's left): `rocks.ts`. 7e: told apart by shape, not only colour, so each reads from the overhead camera. */
-const depositRocks = (ore: boolean): Model => ({ parts: ore ? orePile() : stonePile() });
+const depositRocks = (kind: Deposit): Model => ({ parts: kind === 'stone' ? stonePile() : orePile(kind) });
 
 // ---------- M6: outposts and bandit camps ----------
 
@@ -627,6 +629,9 @@ export const MODELS = {
   mine: mine(),
   smelter: smelter(),
   smithy: smithy(),
+  forge: forge(),
+  coppersmith: coppersmith(),
+  mint: mint(),
   barracks: barracks(),
   stable: stable(),
   scoutpost: scoutPost(),
@@ -635,8 +640,11 @@ export const MODELS = {
   site3: site(3),
   site4: site(4),
   site5: site(5),
-  stoneRocks: depositRocks(false),
-  oreRocks: depositRocks(true),
+  stoneRocks: depositRocks('stone'),
+  oreRocks: depositRocks('ore'),
+  coalRocks: depositRocks('coal'),
+  copperRocks: depositRocks('copper'),
+  goldRocks: depositRocks('goldore'),
   outpost: outpost(),
   lamp: lampPost(),
   wallTorch: wallTorch(),

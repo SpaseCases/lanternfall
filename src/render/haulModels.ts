@@ -4,7 +4,7 @@
 // space: +z ahead of them, the cart behind. The hands' places are in src/data/villagerHold.ts;
 // tools/people/rig.ts closes the hands there, so the crate's outside and the shafts stay put.
 import { CRATE, SHAFT } from '../data/villagerHold.ts';
-import type { Resource } from '../sim/config.ts';
+import { ORES, type Ore, type Resource } from '../sim/config.ts';
 import type { Part } from './props.ts';
 
 /** What a load looks like. */
@@ -12,7 +12,7 @@ import type { Part } from './props.ts';
 /** 9d: meat, fish and smoked food look like what they are. */
 export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk' | 'hay' | 'wool';
 export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked', 'eggs', 'milk', 'hay', 'wool'];
-export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' || r === 'eggs' || r === 'milk' || r === 'hay' || r === 'wool' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
+export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' || r === 'eggs' || r === 'milk' || r === 'hay' || r === 'wool' ? r : ORES.includes(r as Ore) || r === 'iron' || r === 'steel' || r === 'weapons' || r === 'steelarms' || r === 'wares' || r === 'gold' ? 'metal' : 'food');
 
 const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
 

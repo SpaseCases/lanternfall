@@ -331,6 +331,7 @@ const army = mountArmyPanel(hudEl, {
   disband: (squad) => queue({ t: 'disband', squad }),
   buyHorses: (n) => queue({ t: 'horses', n }),
   bard: (squad) => queue({ t: 'bard', squad }),
+  steel: (squad) => queue({ t: 'steel', squad }),
   select: (squad, add) => {
     if (squad === null) orders.chosen = [];
     else if (!add) orders.chosen = orders.chosen.length === 1 && orders.chosen[0] === squad ? [] : [squad];

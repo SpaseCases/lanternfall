@@ -13,7 +13,7 @@
 
 import {
   BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, FORESTER, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
+  FIREWOOD_REACH, FORESTER, FORGE, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Deposit, type Perishable, type Resource,
 } from './config.ts';
 import { planBurial, stepDead, undertaker } from './burials.ts';
 import { catchFish, dressDeer, killDeer, mayCatch, pickPrey, preyOf, stepWildlife, waterOf } from './wildlife.ts';
@@ -21,7 +21,7 @@ import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berri
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
-import { eat, enoughBread, recipeOf, foodOf, isFood, spoilFood } from './larder.ts';
+import { eat, enoughBread, foodOf, GOOD_WORD, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
@@ -33,17 +33,18 @@ import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { pickPlantTile, plantProblem } from './forester.ts';
-import { dig, digTiles, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
+import { depositsAt, dig, digTiles, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 import { onFinished } from './territory.ts';
+import { tradeWares } from './wares.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", hunter: 'A hunting hut', fisher: 'A fishing hut', smokehouse: 'A smokehouse', coop: 'A chicken coop', pigpen: 'A pigpen', byre: 'A byre', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
-  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue',
+  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue', forge: 'A forge', coppersmith: 'A coppersmith', mint: 'The mint',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -69,6 +70,7 @@ export function stepEconomy(s: SimState): void {
   if (isDawn(s.tick)) {
     upkeep(s);
     if (stepMood(s)) fedUp(s); // 9c
+    tradeWares(s); // 9e
     stepHerds(s); // 9p
     spoilFood(s); // 9b
     restFields(s);
@@ -200,7 +202,7 @@ export function removeVillager(s: SimState, u: Unit): void {
 // ---- Jobs ----
 
 /** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'brewery', 'tavern', 'church'];
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'brewery', 'tavern', 'church'];
 
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
@@ -252,7 +254,7 @@ function slots(s: SimState, b: Building): number {
   if (room === 0) return 0;
   if (b.work > 0 || b.fire > 0) return 0; // 7r: nobody works in a burning building
   if (b.kind === 'quarry' && digTiles(s, 'stone', b.x, b.y, def.size).length === 0) return 0;
-  if (b.kind === 'mine' && digTiles(s, 'ore', b.x, b.y, def.size).length === 0) return 0;
+  if (b.kind === 'mine' && digTiles(s, 'seam', b.x, b.y, def.size).length === 0) return 0;
   return Math.min(b.staff, room);
 }
 
@@ -523,11 +525,9 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     }
     case 'quarry':
     case 'mine': {
-      const res = b.kind === 'quarry' ? 'stone' : 'ore';
-      if (digTiles(s, res, b.x, b.y, BUILDINGS[b.kind].size).length === 0) {
-        return setNote(s, b, res === 'stone' ? 'Its stone has run out.' : 'The ore seam is worked out.', true), false;
-      }
-      if (full(s, res)) return setNote(s, b, `The stores are full of ${res}.`), false;
+      const there = depositsAt(s, b);
+      if (!there.length) return setNote(s, b, b.kind === 'quarry' ? 'Its stone has run out.' : 'The seam is worked out.', true), false;
+      if (there.every((r) => full(s, r))) return setNote(s, b, `The stores are full of ${GOOD_WORD[there[0]!]}.`), false;
       setNote(s, b, '');
       u.task = 'toWork';
       return true;
@@ -611,9 +611,18 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     case 'brewery':
     case 'smokehouse':
     case 'smelter':
-    case 'smithy': {
-      const out = JOBS[b.kind].res;
-      if (full(s, out)) return setNote(s, b, `The stores are full of ${out}.`), false;
+    case 'smithy':
+    case 'forge':
+    case 'coppersmith':
+    case 'mint': {
+      const recipe = recipeOf(s, b.kind)!;
+      const out = makesOf(b.kind, b.held >= 1 ? b.batch : (Object.keys(recipe)[0] as Resource));
+      if (full(s, out)) return setNote(s, b, `The stores are full of ${GOOD_WORD[out]}.`), false;
+      if (b.kind === 'forge' && b.held < 1) {
+        // 9e: steel isn't made at the smithy's cost.
+        if (s.steel >= FORGE.enough) return setNote(s, b, 'Steel enough for now.'), false;
+        if (s.iron >= recipe.iron! && s.iron < recipe.iron! + FORGE.iron) return setNote(s, b, 'Leaving the last iron for the smithy.'), false;
+      }
       if (b.kind === 'bakery' && b.held < 1 && enoughBread(s)) return setNote(s, b, 'Bread enough for now: the rest keeps better as flour.'), false;
       if (b.held >= 1 && headedTo(s, b.id, ['toWork', 'work']) === 0) {
         setNote(s, b, '');
@@ -622,9 +631,8 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
         return true;
       }
       if (b.held >= 1) return false;
-      const recipe = recipeOf(s, b.kind)!;
       for (const [r, n] of Object.entries(recipe) as [Resource, number][]) {
-        if (s[r] < n) return setNote(s, b, b.kind === 'smokehouse' && r !== 'wood' ? 'Waiting for meat or fish.' : `Waiting for ${r}.`), false;
+        if (s[r] < n) return setNote(s, b, b.kind === 'smokehouse' && r !== 'wood' ? 'Waiting for meat or fish.' : `Waiting for ${GOOD_WORD[r]}.`), false;
       }
       setNote(s, b, '');
       u.task = 'fetch';
@@ -856,8 +864,12 @@ function doWork(s: SimState, u: Unit): UnitInput {
   switch (job.kind) {
     case 'quarry':
     case 'mine': {
-      const res = job.kind === 'quarry' ? 'stone' : 'ore';
-      return carry(u, res, dig(s, job, res, JOBS[job.kind].amount));
+      // 9e: a mine between two seams digs what the stores have less of.
+      const res = depositsAt(s, job).filter((r) => !full(s, r)).reduce<Deposit | null>((a, r) => (a !== null && s[a] <= s[r] ? a : r), null);
+      if (!res) return idle(u);
+      const n = dig(s, job, res, JOBS[job.kind].amount);
+      if (res !== 'stone' && res !== 'ore') s.stats.forged[res] += n;
+      return carry(u, res, n);
     }
     case 'coop':
     case 'pigpen':
@@ -881,10 +893,16 @@ function doWork(s: SimState, u: Unit): UnitInput {
       job.held -= 1;
       return made(s, u, JOBS[job.kind].res, JOBS[job.kind].amount);
     case 'smelter':
-    case 'smithy': {
+    case 'smithy':
+    case 'forge':
+    case 'coppersmith':
+    case 'mint': {
       if (job.held < 1) return idle(u);
       job.held -= 1;
-      return carry(u, JOBS[job.kind].res, JOBS[job.kind].amount);
+      const res = makesOf(job.kind, job.batch);
+      const n = JOBS[job.kind].amount;
+      if (res === 'steel' || res === 'steelarms' || res === 'wares' || res === 'gold') s.stats.forged[res] += n;
+      return carry(u, res, n);
     }
   }
   return idle(u);
@@ -971,7 +989,10 @@ function doDeliver(s: SimState, u: Unit): UnitInput {
   if (dest.kind === 'house') {
     if (u.carryRes === 'wood') dest.fuel += u.carry;
     else if (dest.larder && isFood(u.carryRes)) dest.larder[u.carryRes] += u.carry;
-  } else dest.held += 1;
+  } else {
+    dest.held += 1;
+    if (dest.kind === 'smithy' && u.carryRes) dest.batch = u.carryRes;
+  }
   u.carry = 0;
   u.carryRes = null;
   return idle(u);

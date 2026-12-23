@@ -55,7 +55,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   const s = town();
   const part = (p: (typeof MOOD_PARTS)[number]): number => moodNow(s).parts[p];
   assert.equal(homesOf(s).reduce((a, h) => a + h.folk, 0), 24);
-  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, burials: 10, warmth: 10, safety: 0, streets: 0, taxes: 2.5 });
+  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, wares: 0, burials: 10, warmth: 10, safety: 0, streets: 0, taxes: 2.5 });
   s.bread = s.berries = 240;
   assert.equal(part('food'), 15);
   addBuilding(s, 'well', MID, MID - 5, true);
@@ -70,7 +70,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   const inn = staffed(s, 'tavern', MID - 5, MID - 14);
   assert.equal(part('tavern'), 0, 'no ale');
   inn.held = 2;
-  assert.ok(part('tavern') > 15);
+  assert.ok(part('tavern') > 11);
   addBuilding(s, 'tower', MID, MID - 6, true);
   assert.ok(part('safety') > 0 && part('safety') <= 5, 'a tower is half of it');
   for (let x = MID - 16; x < MID + 16; x++) buildRoad(s, x, MID - 10, x, MID - 10);

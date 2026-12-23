@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, GearItem, Grazer, Level, LordId, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, Forged, GearItem, Grazer, Level, LordId, Ore, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
 
 /** 9b: food by kind. */
 export type Larder = Record<FoodKind, number>;
@@ -92,6 +92,8 @@ export interface Building {
   staff: number;
   /** M5: a workshop's batches of inputs waiting. */
   held: number;
+  /** 9e: what the batch at a smithy is made of (steel, or iron). */
+  batch?: Resource;
   /** 9b: a house's pantry (null for everything else). */
   larder: Larder | null;
   /** M5: a house's firewood. */
@@ -260,7 +262,7 @@ export interface Shot {
  * so a node's index is its id.
  */
 export interface ResourceNode {
-  kind: 'tree' | 'stone' | 'ore';
+  kind: 'tree' | 'stone' | Ore;
   /** Tile index of the trunk or the deposit. */
   t: number;
   /** A land tree's placement index (its spot is `treeSpot(i)`); 6e: -1 for a planted tree (its spot is hashed from `t`, see `treePos`). */
@@ -603,6 +605,8 @@ export interface Squad {
   side: 0 | 1;
   /** 7h: cavalry on armoured horses. */
   barded: boolean;
+  /** 9e: armed with steel (STEEL). */
+  steel: boolean;
   /** "1st Pikemen". */
   name: string;
   /** The barracks that trains and refills it, or -1 if it's gone. */
@@ -701,6 +705,13 @@ export interface SimState {
   barley: number;
   ale: number;
   ore: number;
+  /** 9e */
+  coal: number;
+  copper: number;
+  goldore: number;
+  steel: number;
+  steelarms: number;
+  wares: number;
   iron: number;
   weapons: number;
   gold: number;
@@ -783,7 +794,7 @@ export interface SimState {
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares the pedlars bought. */ forged: Record<Forged, number>; sold: number };
 }
 
 export type Command =
@@ -852,6 +863,8 @@ export type Command =
   | { t: 'squad'; type: SquadType; size: number; x: number; z: number; fx?: number; fz?: number; /** 7h: 1 for an enemy squad (a mock battle). */ side?: 0 | 1 }
   /** 7h: armour a cavalry squad's horses. */
   | { t: 'bard'; squad: number }
+  /** 9e: steel weapons for a squad. */
+  | { t: 'steel'; squad: number }
   /** 7h: buy horses for the stables. */
   | { t: 'horses'; n: number }
   /** 8b: buy the general a weapon at the smithy, or his war horse at the stable. */

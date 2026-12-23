@@ -10,11 +10,12 @@
 // is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
 // loose homing arrows like the towers'. No trig: facings are directions.
 
-import { BUILDINGS, CALL, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
+import { BUILDINGS, CALL, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, STEEL, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { landBlocked, nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
+import { GOOD_WORD } from './larder.ts';
 import { canSee } from './lights.ts';
 import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, sameFloor, toward, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
 import { ladderNear } from './siege.ts';
@@ -157,7 +158,7 @@ export function newSquad(s: SimState, type: SquadType, x: number, z: number, wan
   let k = 1;
   while (used.has(`${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`)) k++;
   const q: Squad = {
-    id: s.nextId++, type, side: 0, barded: false, name: `${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`, barracks,
+    id: s.nextId++, type, side: 0, barded: false, steel: false, name: `${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`, barracks,
     want: clampSize(want), order: 'hold', ax: x, az: z, gx: x, gz: z, fx: 0, fz: 1, ofx: 0, ofz: 0,
     target: -1, posts: [], state: 'ready', timer: 0, peak: 0, flankX: -1, flankZ: 0, flanking: false, lost: 0, cols: 0, group: 0, placed: false,
   };
@@ -236,11 +237,44 @@ function sendHome(s: SimState, u: Unit, q: Squad): void {
 export function kitOf(q: Squad): Partial<Record<Resource, number>> {
   const kit: Partial<Record<Resource, number>> = { ...SOLDIER[q.type].kit };
   if (q.barded) kit.iron = (kit.iron ?? 0) + CAVALRY.bardIron;
+  if (q.steel) {
+    kit.steelarms = kit.weapons;
+    delete kit.weapons;
+  }
   return kit;
 }
 
 /** A fresh man's hp in this squad. */
-export const fullHp = (q: Squad): number => SOLDIER[q.type].hp + (q.barded ? CAVALRY.bardHp : 0);
+export const fullHp = (q: Squad): number => Math.round(SOLDIER[q.type].hp * (q.steel ? STEEL.hp : 1)) + (q.barded ? CAVALRY.bardHp : 0);
+
+const menOf = (s: SimState, q: Squad): Unit[] => s.units.filter((u) => u.kind === 'soldier' && u.squad === q.id && u.hp > 0);
+
+/** 9e: why a squad can't be armed with steel now, or null. */
+export function steelProblem(s: SimState, q: Squad): string | null {
+  if (q.steel) return 'They carry steel already.';
+  if (q.state !== 'ready') return 'They are in no state to change weapons: wait until the fight is over.';
+  const men = menOf(s, q).length;
+  if (!men) return 'There is nobody in this squad yet.';
+  return s.steelarms < men ? `Steel for all of them takes ${men} steel weapons (you have ${s.steelarms}): a forge makes steel, a smithy the weapons.` : null;
+}
+
+/** 9e, the 'steel' command: a steel weapon for each man, his old one back to the stores. */
+export function armSteel(s: SimState, id: number): void {
+  const q = s.squads.find((o) => o.id === id && !o.side);
+  if (!q) return;
+  const why = steelProblem(s, q);
+  if (why) {
+    emit(s, 'denied', why);
+    return;
+  }
+  const before = fullHp(q);
+  q.steel = true;
+  const men = menOf(s, q);
+  for (const u of men) u.hp += fullHp(q) - before;
+  s.steelarms -= men.length;
+  addToStores(s, 'weapons', men.length);
+  emit(s, 'recruited', `${q.name} carry steel now.`);
+}
 
 /** Why a squad's horses can't be armoured now, or null. */
 export function bardProblem(s: SimState, q: Squad): string | null {
@@ -590,7 +624,7 @@ function train(s: SimState, c: Ctx): void {
       continue;
     }
     for (const [r, n] of Object.entries(kit) as [Resource, number][]) if (s[r] < n) {
-      if (s.tick % (SQUAD.trainTicks * 8) === 0) emit(s, 'idle', `${q.name} waits for ${r} to arm its next man.`);
+      if (s.tick % (SQUAD.trainTicks * 8) === 0) emit(s, 'idle', `${q.name} waits for ${GOOD_WORD[r]} to arm its next man.`);
       return;
     }
     const [mx, mz] = musterOf(b);
@@ -1108,15 +1142,18 @@ function nearestFoe(x: number, z: number, r: number, foes: Unit[], sight?: SimSt
 /** 7h: whom a squad fights: the town's soldiers for an enemy squad, else raiders, rams and enemy squads. */
 const foesOf = (q: Squad, c: Ctx): Unit[] => (q.side ? c.soldiers : c.foes);
 
+/** 9e: how much harder a squad's steel bites. */
+const edge = (q: Squad): number => (q.steel ? STEEL.damage : 1);
+
 /** 7h: damage by who strikes whom (VS), and a rider's lance after a run-up. */
 function blow(u: Unit, q: Squad, e: Unit): number {
   const struck = e.kind === 'soldier' ? ctx.squads.get(e.squad)?.type : e.role === 'rider' ? 'cavalry' : undefined;
   if (q.type === 'cavalry') {
     const charge = u.timer >= CAVALRY.runUp && struck !== 'pike';
     u.timer = 0;
-    if (charge) return CAVALRY.charge;
+    if (charge) return CAVALRY.charge * edge(q);
   }
-  return SOLDIER[q.type].damage * ((struck && VS[q.type]?.[struck]) ?? 1);
+  return SOLDIER[q.type].damage * edge(q) * ((struck && VS[q.type]?.[struck]) ?? 1);
 }
 
 function strike(u: Unit, e: Unit, dmg: number, cooldown: number): void {
@@ -1169,7 +1206,7 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       const dx = u.x - threat.x;
       const dz = u.z - threat.z;
       const d = Math.sqrt(dx * dx + dz * dz) || 1;
-      if (d <= def.reach && u.attackCd === 0) strike(u, threat, def.damage, def.cooldown);
+      if (d <= def.reach && u.attackCd === 0) strike(u, threat, def.damage * edge(q), def.cooldown);
       return out({ mx: dx / d, mz: dz / d, attack: -1 });
     }
     if (u.timer === 0 && (onTop(u) || !offGround(u))) {
@@ -1177,7 +1214,7 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
       const range = def.range * (onTop(u) ? WALK.rangeUp : 1);
       const t = nearestFoe(u.x, u.z, range, foes, s);
       if (t) {
-        s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5 + heightOf(s, u), z: u.z, target: t.id, ttl: Math.ceil((range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow });
+        s.arrows.push({ id: s.nextId++, x: u.x, y: 1.5 + heightOf(s, u), z: u.z, target: t.id, ttl: Math.ceil((range * 2) / TOWER.arrowSpeed / DT), dmg: def.arrow * edge(q) });
         u.timer = def.reload;
       }
     }

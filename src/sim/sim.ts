@@ -30,7 +30,7 @@ import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, raiderBrain } from './units.ts';
 import { growCamps, holdAware, holdBrain, standing } from './warlords.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
-import { armyOut, bard, callSquads, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { armSteel, armyOut, bard, callSquads, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
 import { buyHorses } from './stable.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
@@ -93,6 +93,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'disband': disband(s, c.squad); break;
       case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz, c.side); break;
       case 'bard': bard(s, c.squad); break;
+      case 'steel': armSteel(s, c.squad); break;
       case 'horses': buyHorses(s, c.n); break;
       case 'gear': buyGear(s, c.item); break;
       case 'giveGear': for (const item of c.items) giveGear(s, item); break;

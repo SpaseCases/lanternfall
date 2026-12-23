@@ -65,8 +65,14 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     barley: 0,
     ale: 0,
     ore: 0,
+    coal: 0,
+    copper: 0,
+    goldore: 0,
     iron: 0,
+    steel: 0,
     weapons: 0,
+    steelarms: 0,
+    wares: 0,
     gold: 0,
     nodes,
     nodeRev: 0,
@@ -115,7 +121,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0, forged: { coal: 0, copper: 0, goldore: 0, steel: 0, steelarms: 0, wares: 0, gold: 0 }, sold: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);

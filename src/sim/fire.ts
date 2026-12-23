@@ -276,6 +276,8 @@ function stepPools(s: SimState): void {
   s.pools = left;
 }
 
+/** 9e: workshops with an open fire. */
+const HEARTHS = new Set<Building['kind']>(['smithy', 'forge', 'coppersmith']);
 /** Once a day, at an hour that changes: a hearth in winter, or a smithy. Its dice are the day's own, so the town's other luck doesn't move. */
 function accidents(s: SimState): void {
   if (!s.territory || yearOf(s.tick) < 2) return;
@@ -284,9 +286,9 @@ function accidents(s: SimState): void {
   if (s.tick < at || s.tick >= at + TICK_HZ || s.raids.some((r) => !r.done)) return;
   const homes = new Set<number>();
   if (seasonOf(s.tick) === 'winter') for (const u of s.units) if (u.kind === 'villager' && u.home >= 0) homes.add(u.home);
-  const list = s.buildings.filter((b) => b.work === 0 && b.fire === 0 && (homes.has(b.id) || (b.kind === 'smithy' && b.workers.length > 0)));
+  const list = s.buildings.filter((b) => b.work === 0 && b.fire === 0 && (homes.has(b.id) || (HEARTHS.has(b.kind) && b.workers.length > 0)));
   let p = 0;
-  for (const b of list) p += b.kind === 'smithy' ? FIRE.accident.smithy : FIRE.accident.house;
+  for (const b of list) p += HEARTHS.has(b.kind) ? FIRE.accident.smithy : FIRE.accident.house;
   if (!list.length || hash2(s.seed + 57, day) >= Math.min(FIRE.accident.most, p)) return;
   catchFire(s, list[Math.floor(hash2(s.seed + 83, day) * list.length)]!, FIRE.start);
 }

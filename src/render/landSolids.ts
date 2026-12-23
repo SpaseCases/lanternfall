@@ -2,8 +2,8 @@
 // walk round (motion.ts, villagerLife.ts, tools/collision-check.ts). Render-only: the sim walks
 // over a deposit and through a camp. No DOM, no three.js.
 
-import { BUILDINGS, GRID, NODES, TILE } from '../sim/config.ts';
-import { digTiles, treePos, treesOn, treeStands } from '../sim/nodes.ts';
+import { BUILDINGS, GRID, TILE, type Deposit } from '../sim/config.ts';
+import { digTiles, tileHolds, treePos, treesOn, treeStands } from '../sim/nodes.ts';
 import { holdIn } from '../sim/holds.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor, type Valley } from '../sim/valley.ts';
@@ -38,19 +38,19 @@ function pileRoom(state: SimState, tx: number, ty: number, v: Valley | null): [n
   return best;
 }
 
-export interface Pile { t: number; kind: 'stone' | 'ore'; x: number; z: number; /** Scale. */ k: number; /** A quarry or a mine digs here: its workers go in among the rocks, so it stops only the general. */ dug: boolean }
+export interface Pile { t: number; kind: Deposit; x: number; z: number; /** Scale. */ k: number; /** A quarry or a mine digs here: its workers go in among the rocks, so it stops only the general. */ dug: boolean }
 
 /** Every pile drawn now: not dug out, not built on, not in unexplored land (6d: the HUD doesn't name those either). */
 export function pilesOf(state: SimState): Pile[] {
   const v = state.territory ? valleyFor(state.seed) : null;
   const out: Pile[] = [];
   const dug = new Set<number>();
-  for (const b of state.buildings) if (b.kind === 'quarry' || b.kind === 'mine') for (const i of digTiles(state, b.kind === 'quarry' ? 'stone' : 'ore', b.x, b.y, BUILDINGS[b.kind].size)) dug.add(state.nodes[i]!.t);
+  for (const b of state.buildings) if (b.kind === 'quarry' || b.kind === 'mine') for (const i of digTiles(state, b.kind === 'quarry' ? 'stone' : 'seam', b.x, b.y, BUILDINGS[b.kind].size)) dug.add(state.nodes[i]!.t);
   for (const n of state.nodes) {
     if (n.kind === 'tree' || n.left <= 0 || state.grid[n.t] || (v && state.regions[v.regionOf[n.t]!]?.revealed === false)) continue;
     const tx = n.t % GRID;
     const ty = (n.t - tx) / GRID;
-    const full = n.kind === 'stone' ? NODES.stoneTile : NODES.oreTile;
+    const full = tileHolds(n.kind);
     const [ox, oz, room] = pileRoom(state, tx, ty, v);
     out.push({ t: n.t, kind: n.kind, x: (tx + 0.5) * TILE + ox, z: (ty + 0.5) * TILE + oz, k: Math.min(room, 0.45 + 0.55 * Math.min(1, n.left / full)), dug: dug.has(n.t) });
   }

@@ -2,6 +2,7 @@
 // weathered tops, so it reads as split stone from any side (the quarry and mine used round balls).
 // Also the stone and ore piles you quarry and mine (townView scales them down as they are used up).
 
+import type { Ore } from '../../sim/config.ts';
 import type { Part } from '../props.ts';
 import { blob, rng, shade } from './kit.ts';
 import { centred } from './masonry.ts';
@@ -110,28 +111,40 @@ export function stonePile(): Part[] {
   return p;
 }
 
+/** 9e: what tells the seams apart: the rock, the ore bedded in it, its fleck of metal, the scree and the stain on the ground. */
+const SEAMS: Record<Ore, { rock: number; ore: number; fleck: number; scree: number; soil: number; big: number }> = {
+  ore: { rock: 0x4a4442, ore: 0xa24a26, fleck: 0xd9c48c, scree: 0x743c25, soil: 0x5b3a2b, big: 1 },
+  coal: { rock: 0x24242a, ore: 0x0f1014, fleck: 0x8f98a8, scree: 0x1a1a1e, soil: 0x2e2a28, big: 1.25 },
+  copper: { rock: 0x6d6a5e, ore: 0x2f9a86, fleck: 0xe08a4e, scree: 0x3f7f70, soil: 0x5d5a42, big: 1.12 },
+  goldore: { rock: 0xd2cbbd, ore: 0xd99a1e, fleck: 0xffd95a, scree: 0xb7a27a, soil: 0x8a7550, big: 1 },
+};
+
 /**
  * An ore pile: a hump of near-black broken rock with steep splinters standing out of it, rust-red
  * ore bedded in the breaks between them, red scree on stained ground, a few bright flecks of metal.
+ * 9e: coal is black and glinting, copper green with orange flecks, gold yellow in white quartz.
  */
-export function orePile(): Part[] {
+export function orePile(kind: Ore = 'ore'): Part[] {
+  const S = SEAMS[kind];
   const r = rng(77);
-  const dark = 0x4a4442;
-  const rust = 0xa24a26;
-  const p: Part[] = [{ ...blob(0, -0.12, 0, 1.76, 0.25, 1.66, 0x5b3a2b, 1), ry: 0.3 }];
+  const dark = S.rock;
+  const rust = S.ore;
+  const p: Part[] = [{ ...blob(0, -0.12, 0, 1.76, 0.25, 1.66, S.soil, 1), ry: 0.3 }];
   // The hump, then splinters: tall narrow lumps, each leaning its own way.
   for (const [x, z, w, h, d] of [[0.02, -0.02, 1.1, 0.8, 1.0], [-0.46, 0.2, 0.78, 0.6, 0.7], [0.44, 0.24, 0.8, 0.56, 0.74], [0.16, -0.5, 0.84, 0.66, 0.64], [-0.44, -0.36, 0.7, 0.48, 0.66]] as const) p.push(lump(r, x, z, w, h, d, shade(dark, 0.84 + r() * 0.3)));
   for (const [x, z, w, h, rx, rz, k] of [[-0.12, -0.12, 0.62, 1.66, 0.12, 0.16, 1.14], [0.3, 0.06, 0.5, 1.3, 0.2, -0.26, 0.92], [-0.16, 0.36, 0.44, 1.06, -0.16, 0.26, 1.04]] as const) p.push(centred({ s: 'ico', x, z, w, h, d: w * 0.84, c: shade(dark, k), n: 0, rx, rz, ry: r() * 6 }, h * 0.38));
   // Ore bedded in the breaks: half-sunk red lumps up the sides of the hump, each with a fleck of metal on it.
   for (const [i, [a, d, y, s]] of ([[0.5, 0.5, 0.5, 0.36], [1.7, 0.56, 0.4, 0.34], [2.9, 0.5, 0.52, 0.34], [4.1, 0.52, 0.46, 0.38], [5.3, 0.55, 0.4, 0.33]] as const).entries()) {
+    // The lumps of some seams are bigger, sunk as deep.
+    const k = S.big;
     const x = Math.sin(a) * d;
     const z = Math.cos(a) * d;
-    p.push(centred({ s: 'ico', x, z, w: s * 1.1, h: s, d: s, c: shade(rust, 0.86 + (i % 3) * 0.13), n: 0, ry: r() * 6, rx: 0.3 }, y));
+    p.push(centred({ s: 'ico', x, z, w: s * 1.1 * k, h: s * k, d: s * k, c: shade(rust, 0.86 + (i % 3) * 0.13), n: 0, ry: r() * 6, rx: 0.3 }, y));
     // Off to one side of the lump, or it reads as an eye.
-    if (i !== 2) p.push({ ...blob(Math.sin(a + 0.2) * (d + 0.11), y + 0.02, Math.cos(a + 0.2) * (d + 0.11), 0.09, 0.08, 0.09, 0xd9c48c), ry: r() * 6 });
+    if (i !== 2) p.push({ ...blob(Math.sin(a + 0.2) * (d + 0.11), y + 0.02, Math.cos(a + 0.2) * (d + 0.11), 0.09, 0.08, 0.09, S.fleck), ry: r() * 6 });
   }
   // Broken out at the foot.
   for (const [x, z, s] of [[0.66, -0.22, 0.28], [-0.7, 0.0, 0.25], [0.34, 0.66, 0.26], [-0.42, 0.62, 0.23], [-0.2, -0.72, 0.22]] as const) p.push(lump(r, x, z, s, s * 0.62, s * 0.9, shade(rust, 0.76 + r() * 0.34)));
-  p.push(...scree(r, 8, 0.74, 0.84, 0x743c25));
+  p.push(...scree(r, 8, 0.74, 0.84, S.scree));
   return p;
 }

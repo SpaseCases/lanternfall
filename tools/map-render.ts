@@ -156,10 +156,11 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('map-render.ts') &
     for (const reg of v.regions) {
       const st = s.regions[reg.id]!;
       const ore = s.nodes.filter((n) => n.kind === 'ore' && v.regionOf[n.t] === reg.id).length;
+      const seam = (k: string): number => s.nodes.filter((n) => n.kind === k && v.regionOf[n.t] === reg.id).length;
       const stone = s.nodes.filter((n) => n.kind === 'stone' && v.regionOf[n.t] === reg.id).length;
       const trees = s.nodes.filter((n) => n.kind === 'tree' && v.regionOf[n.t] === reg.id).length;
       console.log(
-        `  ${String(reg.id).padStart(2)} ${reg.name.padEnd(12)} ${reg.kind.padEnd(6)} ${reg.across ? 'across' : '      '} ${String(reg.tiles).padStart(5)} tiles  trees ${String(trees).padStart(4)} stone ${String(stone).padStart(3)} ore ${String(ore).padStart(3)}` +
+        `  ${String(reg.id).padStart(2)} ${reg.name.padEnd(12)} ${reg.kind.padEnd(6)} ${reg.across ? 'across' : '      '} ${String(reg.tiles).padStart(5)} tiles  trees ${String(trees).padStart(4)} stone ${String(stone).padStart(3)} iron ${String(ore).padStart(2)} coal ${String(seam('coal')).padStart(2)} copper ${String(seam('copper')).padStart(2)} gold ${String(seam('goldore')).padStart(2)}` +
           `  ${reg.wild ? 'wild' : '    '} ${st.claimed ? 'claimed' : st.revealed ? 'seen   ' : 'fog    '} ${front.has(reg.id) ? 'FRONTIER' : '        '} camp ${st.camp}  nb ${reg.neighbours.join(',')}`,
       );
     }

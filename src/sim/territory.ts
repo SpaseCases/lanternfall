@@ -22,7 +22,7 @@ import { clearUnder as clearUnderNodes } from './nodes.ts';
 import { campSpoils, regionCap, regionsHeld } from './seat.ts';
 import { addToStores } from './stores.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
-import { valleyFor, type Valley } from './valley.ts';
+import { ringsOf, valleyFor, type Valley } from './valley.ts';
 import { addHoldMen, holdFell, standing } from './warlords.ts';
 
 export const valleyOf = (s: SimState): Valley => valleyFor(s.seed);
@@ -372,6 +372,13 @@ export function townChecks(s: SimState): string[] {
   let homeStone = 0;
   for (const nd of s.nodes) if (nd.kind === 'stone' && v.regionOf[nd.t] === 0) homeStone += nd.left;
   if (homeStone < LAND.homeStone) out.push(`home region has ${homeStone} stone (want ≥ ${LAND.homeStone})`);
+  // 9e: iron, coal and copper within two borders of home (copper next to it), gold only past the first.
+  const ring = ringsOf(v);
+  for (const [kind, from, to] of [['ore', 0, 3], ['coal', 0, 3], ['copper', 1, 1], ['goldore', 2, Infinity]] as const) {
+    const rings = s.nodes.filter((n) => n.kind === kind && n.left > 0).map((n) => ring[v.regionOf[n.t]!]!);
+    const near = Math.min(...rings);
+    if (!(near >= from && near <= to)) out.push(`the nearest ${kind} is ${near} borders from home (want ${from} to ${to})`);
+  }
   const near = new Set(start);
   for (let r = 0; r < s.regions.length; r++) if (s.regions[r]!.revealed !== near.has(r)) out.push(`region ${r} revealed ${s.regions[r]!.revealed}, want ${near.has(r)}`);
   // The first claim needs no fight: some camp-free unclaimed region beside the start land with room for an outpost.

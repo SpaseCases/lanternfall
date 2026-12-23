@@ -2,7 +2,7 @@
 // (`stepMood`) and kept in `s.mood`; `moodNow` says what it would be this minute, for the panel.
 // Homes are what counts: a part's share is the share of the villagers whose home it reaches.
 
-import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WELL, type MoodPart } from './config.ts';
+import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WARES, WELL, type MoodPart } from './config.ts';
 import { blessed, unburied } from './burials.ts';
 import { seasonOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
@@ -66,6 +66,9 @@ export function taverns(s: SimState, homes = homesOf(s)): Taproom[] {
   });
 }
 
+/** 9e: copper wares this many homes use a day. */
+export const waresNeed = (homes: number): number => Math.ceil(homes / WARES.homes);
+
 /** Kinds of food the town has enough of to notice. */
 export function foodKinds(s: SimState): number {
   const least = Math.max(1, eaters(s) * FOOD_PER_DAY * MOOD.enough);
@@ -106,6 +109,7 @@ export function moodShares(s: SimState): Record<MoodPart, number> {
     water: share((h) => (hasWater(s, h.b) ? 1 : 0)),
     church: share((h) => (served(s, 'church', h.b) ? 1 : 0)),
     tavern: share((h) => (poured.has(h.b.id) ? 1 : 0)),
+    wares: Math.min(1, s.wares / Math.max(1, waresNeed(homes.length))), // 9e
     burials: 1 - unburied(s, homes), // 9m
     // Firewood at home is warm; fetching it from the stores every morning is a quarter less so.
     warmth: !winter ? 1 : share((h) => (h.b.kind === 'house' && h.b.fuel >= h.folk ? 1 : s.wood < all ? 0 : h.b.kind === 'house' ? 0.75 : 1)),

@@ -27,6 +27,7 @@ import { hash2 } from '../sim/rng.ts';
 import { isRoad } from '../sim/roads.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { goodsOf, type Goods } from './haulModels.ts';
+import { FORGE_MAN } from './city/forges.ts';
 import { personOf } from './villagerLooks.ts';
 
 /** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
@@ -38,7 +39,7 @@ const TOO_CLOSE = 28;
 /** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
 export const SMITH = [-0.02, 0.41] as const;
 /** Yards people work inside, and how thick their beaten floor is (m). */
-const YARDS: Partial<Record<Building['kind'], number>> = { smithy: 0.04, smelter: 0.04 };
+const YARDS: Partial<Record<Building['kind'], number>> = { smithy: 0.04, smelter: 0.04, forge: 0.04 };
 /**
  * Whether (x, z) is inside a finished yard: its corner and size (m), its floor's thickness, and how
  * far onto that floor (0 at the edge, 1 from 0.25 m in). A building stands level on its footing, so
@@ -498,6 +499,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     };
     if (o.kind === 'job') {
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
+      if (b.kind === 'forge') return inside([FORGE_MAN[0], 2.5], [[FORGE_MAN[0], 1.6], [...FORGE_MAN]], Math.PI, () => 'smith');
       if (b.kind === 'fisher') return inside([DECK_WAY[0][0], DECK_WAY[0][1]], DECK_WAY.slice(1).map((q): V2 => [q[0], q[1]]), Math.PI, () => 'angle');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
     }

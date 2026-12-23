@@ -167,7 +167,7 @@ export function createObstacles(): Obstacles {
         const x1 = (b.x + size) * TILE - inset;
         const z1 = (b.y + size) * TILE - inset;
         const i = rects.length / 5;
-        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'smithy' || b.kind === 'smelter' || b.kind === 'fisher' ? 2 : 0);
+        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'smithy' || b.kind === 'smelter' || b.kind === 'forge' || b.kind === 'fisher' ? 2 : 0);
         cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => (rectGrid[c] ??= []).push(i));
       }
       if (lamps.length !== posts.length || lamps.some((n, i) => n !== posts[i])) {
