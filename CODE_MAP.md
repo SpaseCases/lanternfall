@@ -22,7 +22,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/nodes.ts` | M5: resource nodes placed from the seed (6c: from the land: `keptTree` shared with `forest.ts`, 10,000 trees, stone on rock plus `homeStone` outcrops, ore round ore hearts); felling, digging, clearing under buildings and roads, regrowth |
 | `src/sim/stores.ts` | M5: storage caps (keep + storehouses), adding to and taking from the shared stock, nearest store |
 | `src/sim/economy.ts` | M5: settling, dawn upkeep (food, firewood, tax, hunger, leaving), job assignment, the villager brain (work, build, haul, firewood); `finishAll` for scripted towns (read by range) |
-| `src/sim/bot.ts` | M5: the bot mayor (`botCommands`, every `BOT_EVERY` ticks) for the year runner and `botTown` |
+| `src/sim/bot.ts` | M5: the bot mayor (`botCommands`, every `BOT_EVERY` ticks) for the year runner and `botTown`; 8a: only with raids on (`raidsOn`) it also defends: a ring of archer towers sized to the next raid (`threat`, `towersNext`), all hands to the towers (`allHands`), squads (`muster`) |
 | `src/sim/repairs.ts` | 7p: wear at dawn (`wearDown`, `workSpeed`), what a hut's builders do next (`planRepair`), repairs paid from the stores (`repairOnce`), rubble (`addRuin`, `ruinAt`, `ruinPrice`), `setFirst`, `hutInReach` |
 | `src/sim/fire.ts`, `test/fire.test.ts` | 7r: fire: `setAlight` (the one way in), `stepFire` (once a second: burn, spread, burn down, wildfires, pitch, accidents), bucket lines (`bucketBrain`, `planLines`), `fuelAt`, `fireLights`, `charredTrees`; numbers in `config.ts` `FIRE` |
 | `src/sim/forester.ts` | 6e: the forester's planting rules (`plantCircle`, `forestGround`, `plantProblem`, `pickPlantTile`, the cap via `standingIn`); planted trees are tree nodes with `i = -1` (`plantTree`, `plantSpot`, `treePos` in `nodes.ts`) |
@@ -156,4 +156,5 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `tools/animal-strip.ts` | 7g: side-view frame strips of an animal clip with the ground scrolling at its speed: `node tools/animal-strip.ts horse gallop 8 [--yaw=] [--size=] [--out=]` |
 | `tools/bake/quadruped.ts`, `loft.ts`, `horseBody.ts` | 7g: the code-built horse (skeleton, gaits, lofted body); the owner picked the CC0 horse, so only `--code` bakes it (into `reference/baked-animals/`) |
 | `tools/headless-raid.ts` | Headless raid runner over seeds |
-| `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing |
+| `tools/siege-check.ts` | M2 siege check: layouts, rams, rebuild timing; prints 8a's set pieces at the end |
+| `src/sim/siege.ts`, `test/siege.test.ts`, `tools/siege-pieces.ts` | 8a: the winter siege: the camp (`startCamp`), engines being built, rolling and throwing (`engineBrain`; they are units of kind `ram` with `Unit.engine`), ladders and docked towers (`stepLadders`, `climberBrain`, `topBrain`), where enemy stones land (`stoneLands`); its tests; one set piece per engine. The numbers: `SIEGE`, `SIEGE_SHOT`, `siegeForce`, `raidPlan` in `config.ts` |

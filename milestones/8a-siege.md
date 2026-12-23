@@ -14,6 +14,23 @@ Branch `m8a-siege`. Row: `GAME_DESIGN.md`, 8a. Opus 5.6, high. Merge 8 first.
 - `siege-check`'s lone-ram runs all say NOT AS EXPECTED, and did on `main` before 8. Look at that before building on the ram.
 - Every fire goes through `setAlight` (`fire.ts`): burning pitch too. Things in flight: `src/render/missiles.ts`.
 
+## Status
+**Part A (rules, tests, set pieces, bot) is done, on `m8a-siege`. Part B is next: see the end of this file.** Until part B, all engines look like the ram and ladders can't be seen.
+
+### Checks (part A)
+- `npm test` (46 files), typecheck, build, `headless-raid` (20 seeds), `squad-check` (16 of 16), `raid-check` (seeds 1-3, years 2 and 4: cost 551 / 1010 / 2063 easy to hard): pass.
+- `siege-check`: layouts as expected, lone rams 12 of 12. Set pieces all ok: ladders 5 men inside; a ladder pushed over and a fight on the walk; ram through the gatehouse in 123 s; siege tower at the wall after 93 s, 10 men over in 40 s; catapult through a stone wall in 94 s; trebuchet at 63 m (your engines reach 44 m); siege tower destroyed by ballistas on its way; trebuchet ridden down by 12 cavalry.
+- Bot mayor to the Great Siege (`raid-check --live=42`): **Easy won 6 of 6 (seeds 1-6), Normal 9 of 12 (seeds 1-12; lost 1, 4, 6), Hard 0 of 6 (seeds 1-6).** 9k's targets are 80 / 50 / 20%.
+
+### Not checked
+- The bot builds no walls and hardly any squads, so its games never test ladders, rams or siege towers against a wall. Only the set pieces do.
+- Nothing has been looked at in the browser, and no frame time was read.
+
+### For 9k
+- Normal is easier for the bot than the target and Hard is harder.
+- Villagers stay sheltered while a broken band is still running home, which costs work.
+- The bot is short of wood because the woods are far.
+
 ## Seam
 Part A: rules, tests, set pieces in `siege-check`, the bot mayor. Part B: models, drawing, screen (win screen, siege line), pictures.
 
@@ -33,3 +50,14 @@ Part A: rules, tests, set pieces in `siege-check`, the bot mayor. Part B: models
 - `src/sim/army.ts`: `raiderFoe`, `soldierBrain`, `nearestFoe` (fights up top). `src/sim/walks.ts`: `stepWalks`, `heightOf`, `climbTicks`, `walkTop`.
 - `src/sim/sim.ts`: `step` (order of business), `applyCommands`. `src/sim/units.ts`: `ramBrain`, `applyInput`.
 - `src/sim/bot.ts`: `buildNext`. `tools/siege-check.ts`: `ramRuns`.
+- `tools/siege-pieces.ts`: the set pieces (`besiege` sets one up); `siegeFort` in `src/sim/town.ts` is their town.
+
+## Part B plan
+1. **Models** in `src/render/engineModels.ts`, reusing its parts: the ram as it is now or better, siege tower, catapult, trebuchet, ladder. Each also half built (`Unit.timer` > 0 in camp). Dark timber and hide, so they read as the enemy's from above.
+2. **At work:** `Unit.engine` picks the model; `attackCd` drives the throwing arm; `dest` and `plant` give the facing; a docked tower's bridge is down.
+3. **Ladders and climbers:** `SimState.ladders` (up, or lying after a push), men climbing and men on the walk (`Raid.climbs`).
+4. **The camp:** tents, fires and timber piles where the army stands.
+5. **Enemy stones** in `src/render/engineView.ts`: shots with `foe` set have their own flight times, and the view's progress uses `ENGINE.catapult.flight`. Enemy pitch pools have `pools[].foe`.
+6. **Screen** (`src/ui/hud.ts`, the raid line and end screen; `src/main.ts`): the siege line (camped, building, assault), and a won screen with "Play on" that sends `playOn`.
+7. **Pictures into the chat:** each engine close up and at work, and a whole siege from above. Then the owner playtest: one winter siege.
+8. **Before finishing:** open questions for 8c in `milestones/8c-warlords.md`, the ✅ on row 8a, the checks in `CLAUDE.md`.
