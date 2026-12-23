@@ -161,9 +161,10 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier' | '
  * Villager tasks. toWork/work: at their job (or the tree they fell); toKeep: carrying goods to
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
  * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; toRepair/repair (7p): a hut's builder mending `dest`; crew (7n):
- * up to their engine and working it, while raiders are about; bucket (7r): in a bucket line (`s.lines`).
+ * up to their engine and working it, at night and while raiders are about; shelter/sheltered: running to hide in
+ * `dest`, and in it; toBed/asleep (9a): on the way home to `dest`, and in bed; watch (9a): a night watchman on his round; bucket (7r): in a bucket line (`s.lines`).
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch';
 
 export interface Unit {
   id: number;
@@ -578,6 +579,8 @@ export interface SimState {
   /** 7p: parts of a wood and a stone used in repairs and not yet taken from the stores (0 to 1). */
   owed: { wood: number; stone: number };
   units: Unit[];
+  /** 9a: the villagers on watch tonight (picked at dusk; they sleep in the morning after). */
+  watch: number[];
   arrows: Arrow[];
   /** The general's arrows (M4). */
   bolts: Bolt[];

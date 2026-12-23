@@ -7,7 +7,7 @@ import { siegeFort } from '../src/sim/town.ts';
 test("the Great Siege's whole army makes camp, and nobody storms the town before the assault", () => {
   for (const edge of [0, 1] as const) {
     const s = siegeFort(1);
-    step(s, [{ t: 'raid', size: 1, edge, siege: 5 }]);
+    step(s, [{ t: 'raid', size: 1, edge, siege: 4 }]);
     const raid = s.raids.at(-1)!;
     for (let n = 0; n < 3000 && raid.phase !== 'gather'; n++) step(s, []);
     assert.equal(raid.phase, 'gather');

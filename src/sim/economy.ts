@@ -9,14 +9,16 @@
 //   - otherwise (no job, or the job has nothing to do: a farm in winter, a smelter with no ore):
 //     build a site that needs hands, or carry food (and firewood in winter) to a house pantry;
 //   - nothing: stand and look again in a second.
-// Raids send everyone to shelter in the keep, as before.
+// 9a (home.ts): at night they go home to bed, and a raid sends them to the nearest house with room.
 
 import {
-  BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
+  BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
   FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, type BuildingKind, type Resource,
 } from './config.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
+import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
+import { isDusk } from './lights.ts';
 import { roomFor } from './engines.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
 import { onRaised } from './seat.ts';
@@ -55,6 +57,10 @@ export function stepEconomy(s: SimState): void {
   if (isDawn(s.tick)) {
     upkeep(s);
     wearDown(s); // 7p
+  }
+  if (isDusk(s.tick)) {
+    for (const u of s.units) if (u.kind === 'villager' && u.home < 0) u.home = homeFor(s, u); // 9a: whoever lost theirs
+    pickWatch(s);
   }
   assignJobs(s);
 }
@@ -257,28 +263,60 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
   const keep = keepOf(s);
   if (!keep) return IDLE;
   if (u.task === 'bucket') return bucketBrain(s, u) ?? idle(u); // 7r: also in a raid, out of the raiders' way
-  if (raidOn && u.task !== 'sheltered') {
-    if (u.task !== 'shelter') {
-      u.node = -1;
-      u.plant = -1;
-      if (u.task === 'build' || u.task === 'toSite' || u.task === 'toRepair' || u.task === 'repair') u.dest = -1;
-    }
-    u.task = 'shelter';
-  }
-  if (!raidOn && (u.task === 'shelter' || u.task === 'sheltered')) {
-    u.task = 'idle';
-    u.timer = 0;
-  }
+  if (raidOn) {
+    if (u.task === 'asleep') u.task = 'sheltered'; // woken, and already safe
+    else if (u.task !== 'shelter' && u.task !== 'sheltered') head(u, 'shelter', pickShelter(s, u));
+  } else if (onWatch(s, u)) {
+    if (u.task !== 'watch') head(u, 'watch', null);
+  } else if (bedtime(s, u)) {
+    const bed = bedOf(s, u) ?? keep;
+    if (indoors(u) && u.dest === bed.id) u.task = 'asleep';
+    else if ((u.task !== 'toBed' || u.dest !== bed.id) && !mayFinish(s, u)) head(u, 'toBed', bed);
+  } else if (indoors(u) || u.task === 'shelter' || u.task === 'toBed' || u.task === 'watch') idle(u);
   switch (u.task) {
-    case 'shelter':
-      if (onFootprint(u, keep)) {
-        storeLoad(s, u);
+    case 'shelter': {
+      let to = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!to || !shelters(s, u, to)) to = pickShelter(s, u) ?? keep;
+      u.dest = to.id;
+      if (onFootprint(u, to)) {
+        if (to === keep) storeLoad(s, u);
+        u.dest = to.id;
         u.task = 'sheltered';
         return IDLE;
       }
+      const way = walkTo(s, u, to);
+      if (way !== IDLE || to === keep) return way;
+      u.dest = keep.id; // no way to that house
       return walkTo(s, u, keep);
-    case 'sheltered':
+    }
+    case 'sheltered': {
+      // The house fell or caught fire: on to the next.
+      const b = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      if (!b || (b !== keep && b.fire > 0)) head(u, 'shelter', pickShelter(s, u));
       return IDLE;
+    }
+    case 'toBed': {
+      const bed = findBuilding(s, u.dest) ?? keep;
+      if (!onFootprint(u, bed)) return walkTo(s, u, bed);
+      if (bed === keep) storeLoad(s, u);
+      u.dest = bed.id;
+      u.task = 'asleep';
+      return IDLE;
+    }
+    case 'asleep':
+      return IDLE;
+    case 'watch': {
+      if (u.timer > 0) {
+        u.timer--;
+        return IDLE;
+      }
+      const stop = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      const way = stop && !atRound(u, stop) ? walkTo(s, u, stop) : IDLE;
+      if (way !== IDLE) return way;
+      u.dest = nextRound(s, u)?.id ?? -1;
+      u.timer = BED.pause;
+      return IDLE;
+    }
     case 'idle':
       if (u.timer > 0) {
         u.timer--;
@@ -345,6 +383,15 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     }
   }
   return IDLE;
+}
+
+/** 9a: drops what they were at (a load stays on their back) and sets out for `to`. */
+function head(u: Unit, task: 'shelter' | 'toBed' | 'watch', to: Building | null): void {
+  u.task = task;
+  u.dest = to ? to.id : -1;
+  u.node = -1;
+  u.plant = -1;
+  u.timer = 0;
 }
 
 function idle(u: Unit): UnitInput {

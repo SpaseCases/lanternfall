@@ -8,6 +8,8 @@
 // The sim is only read. No three here: the game (unitView.ts), the tests and the pictures
 // without a browser (tools/villager-town.ts) all run this.
 
+import { indoors } from '../sim/home.ts';
+import { OPEN, doorOf, type DoorPlace } from './doors.ts';
 import { atEngine } from './engineView.ts';
 import type { VillagerClip } from '../data/villagerClips.ts';
 import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
@@ -70,8 +72,10 @@ export interface Living {
   act: VillagerClip | null;
   load: Load;
   goods: Goods;
-  /** Safe inside the keep. */
+  /** Indoors: asleep, or safe from a raid. */
   hidden: boolean;
+  /** 9a: on a doorstep: the house, and how far up its step (0 to 1); null anywhere else. */
+  step: { b: number; up: number } | null;
   /** Standing exactly where they are (at work, at rest): nothing pushes them. */
   fixed: boolean;
 }
@@ -90,8 +94,13 @@ interface Folk extends Living {
   idle: number;
   fear: boolean;
   safe: boolean;
+  /** 9a: off to bed or in it: whatever they were still at waits till morning. */
+  bed: boolean;
   // The drawn one.
-  mode: 'trail' | 'goto' | 'work' | 'rest' | 'cower' | 'in';
+  /** enter, leave (9a): waiting at a house's door or going through it. */
+  mode: 'trail' | 'goto' | 'work' | 'rest' | 'cower' | 'in' | 'enter' | 'leave';
+  /** 9a: the building they're in or heading in to. */
+  house: number;
   way: V2[];
   /** The next place on the trail. */
   i: number;
@@ -112,6 +121,8 @@ interface Folk extends Living {
   best: number;
   jam: number;
   goal: number;
+  /** 9a: on the way straight to a door or a wall to go in at (`way`), not on the trail. */
+  asked: boolean;
 }
 
 export interface Hearth { x: number; z: number }
@@ -121,6 +132,8 @@ export interface Life {
   /** Once a frame: `dt` game seconds. */
   move(state: SimState, dt: number): void;
   at(id: number): Living | undefined;
+  /** 9a: how far each house door stands open (0 to 1), by building; shut ones aren't listed. */
+  readonly doors: ReadonlyMap<number, number>;
   /** The town's hearth, by the keep, once there's room for one. */
   hearth(): Hearth | null;
 }
@@ -133,6 +146,8 @@ const BERTH = 0.38;
 const AHEAD = 2.2;
 /** Seconds without getting nearer before they give up going round. */
 const JAM = 4;
+/** 9a: this near home (m) they go straight there. */
+const NEAR_HOME = 28;
 
 /**
  * `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't
@@ -141,6 +156,9 @@ const JAM = 4;
  */
 export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0, solids: (x0: number, z0: number, x1: number, z1: number) => readonly number[] = () => []): Life {
   const folk = new Map<number, Folk>();
+  /** 9a: how far doors stand open, and for how long (s) somebody still wants each so. */
+  const doors = new Map<number, number>();
+  const knocks = new Map<number, number>();
   let world: SimState | null = null;
   let lastTick = -1;
   let rev = '';
@@ -236,9 +254,9 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     const [x, z] = outside(s, u.x, u.z);
     const load = loadOf(u.carry), goods = goodsOf(u.carryRes);
     return {
-      x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: u.task === 'sheltered', fixed: false,
-      id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: false,
-      mode: u.task === 'sheltered' ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN,
+      x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: indoors(u), fixed: false, step: null, house: indoors(u) ? u.dest : -1,
+      id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: indoors(u), bed: u.task === 'asleep',
+      mode: indoors(u) ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN, asked: false,
     };
   };
   const mark = (f: Folk, stop: Stop | null): void => {
@@ -280,7 +298,14 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (fear && !f.fear) fright(s, f);
     if (!fear && f.fear) relief(f);
     f.fear = fear;
-    f.safe = u.task === 'sheltered';
+    const safe = indoors(u);
+    if (!safe && f.safe && f.mode === 'in' && !fear && u.task !== 'toBed') (f.t = 0), (f.until = Math.min(f.until, 0.8));
+    f.safe = safe;
+    if (safe) f.house = u.dest;
+    const bed = u.task === 'toBed' || u.task === 'asleep';
+    if (bed) f.house = u.dest;
+    if (bed && !f.bed) f.called = 0;
+    f.bed = bed;
   };
 
   // ---- Ways round things
@@ -297,13 +322,21 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     }
     return true;
   };
-  /** A way from a to b round the buildings: tiles searched outward, then the corners pulled straight. */
-  const route = (s: SimState, a: V2, b: V2): V2[] => {
+  /** Whether nothing drawn (a cart, a woodpile, a tree) stands between a and b; the last bit at either end doesn't count. */
+  const bare = (a: V2, b: V2): boolean => {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let k = 0.6; k < d - 0.6; k += 0.4) if (!clear(a[0] + ((b[0] - a[0]) * k) / d, a[1] + ((b[1] - a[1]) * k) / d, 0.3)) return false;
+    return true;
+  };
+  /** A way from a to b round the buildings and (9a) the things in the yards, or if there's none only round the buildings. */
+  const route = (s: SimState, a: V2, b: V2): V2[] => routeBy(s, a, b, true) ?? routeBy(s, a, b, false) ?? [b];
+  /** Tiles searched outward, then the corners pulled straight. Null: no way. */
+  const routeBy = (s: SimState, a: V2, b: V2, round: boolean): V2[] | null => {
     const from = tileAt(...a), to = tileAt(...b);
-    if (from === to || straight(s, a, b, from, to)) return [b];
+    if (from === to || (straight(s, a, b, from, to) && (!round || bare(a, b)))) return [b];
     const fx = from % GRID, fz = (from - fx) / GRID, tx = to % GRID, tz = (to - tx) / GRID;
     const x0 = Math.max(0, Math.min(fx, tx) - 8), z0 = Math.max(0, Math.min(fz, tz) - 8), w = Math.min(GRID, Math.max(fx, tx) + 9) - x0, h = Math.min(GRID, Math.max(fz, tz) + 9) - z0;
-    if (w * h > 6400) return [b];
+    if (w * h > 6400) return null;
     const back = new Int32Array(w * h).fill(-1), start = (tz - z0) * w + tx - x0, goal = (fz - z0) * w + fx - x0;
     const queue = [start];
     back[start] = start;
@@ -314,20 +347,20 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
         const n = nz * w + nx;
         if (back[n]! >= 0) continue;
-        const ok = (x: number, z: number): boolean => { const i = z * w + x; return i === goal || i === start || open(s, (z + z0) * GRID + x + x0); };
+        const ok = (x: number, z: number): boolean => { const i = z * w + x; return i === goal || i === start || (open(s, (z + z0) * GRID + x + x0) && (!round || clear((x + x0 + 0.5) * TILE, (z + z0 + 0.5) * TILE, 0.3))); };
         if (!ok(nx, nz) || (dx && dz && (!ok(cx + dx, cz) || !ok(cx, cz + dz)))) continue;
         back[n] = c;
         queue.push(n);
       }
     }
-    if (back[goal]! < 0) return [b];
+    if (back[goal]! < 0) return null;
     const all: V2[] = [a];
     for (let c = goal; c !== start; c = back[c]!) if (c !== goal) all.push([(x0 + (c % w) + 0.5) * TILE, (z0 + Math.floor(c / w) + 0.5) * TILE]);
     all.push(b);
     const way: V2[] = [];
     for (let i = 0; i < all.length - 1; ) {
       let j = Math.min(all.length - 1, i + 24);
-      while (j > i + 1 && !straight(s, all[i]!, all[j]!, from, to)) j--;
+      while (j > i + 1 && !(straight(s, all[i]!, all[j]!, from, to) && (!round || bare(all[i]!, all[j]!)))) j--;
       way.push(all[j]!);
       i = j;
     }
@@ -460,7 +493,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     let best = f.i, bd = Infinity;
     for (let j = f.i; j < f.pts.length; j++) {
       const p = f.pts[j]!;
-      if (!f.fear && p.load !== f.load) break;
+      if (!f.fear && !f.bed && p.load !== f.load) break;
       const d = Math.hypot(p.x - from[0], p.z - from[1]);
       if (d <= bd) (bd = d), (best = j);
       if (p.stop && p.stop.kind !== 'swap' && !f.fear) break;
@@ -469,6 +502,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     const p = f.pts[best];
     f.way = p ? [...out, ...route(s, from, [p.x, p.z])] : out;
     f.mode = 'trail';
+    f.asked = false;
     f.act = null;
     f.fixed = false;
     f.stop = null;
@@ -476,7 +510,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     leaveSlot(f);
   };
   function fright(s: SimState, f: Folk): void {
-    if (f.mode === 'in') return;
+    if (f.mode === 'in' || f.mode === 'enter' || f.mode === 'leave') return;
     f.fear = true;
     f.look = 0;
     rejoin(s, f);
@@ -562,7 +596,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     for (let j = f.pts.length - 1; j > f.i; j--) {
       const p = f.pts[j]!;
       if (p.s < here.s + (f.fear ? 1 : 4)) return;
-      if ((f.fear || p.load === f.load) && Math.abs(p.x - f.x) < r && Math.hypot(p.x - f.x, p.z - f.z) < r) {
+      if ((f.fear || f.bed || p.load === f.load) && Math.abs(p.x - f.x) < r && Math.hypot(p.x - f.x, p.z - f.z) < r) {
         f.i = j;
         if (r > 1) f.way = route(s, [f.x, f.z], [p.x, p.z]);
         return;
@@ -580,6 +614,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
   const live = (s: SimState, f: Folk, dt: number): void => {
     f.t += dt;
     f.scared = f.fear;
+    if (f.mode === 'enter' || f.mode === 'leave') return doorway(s, f, dt);
     if (f.mode === 'in' || f.mode === 'cower') {
       if (f.fear) {
         if (f.mode === 'cower' && !f.way.length) {
@@ -596,13 +631,24 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
           f.way = route(s, [f.x, f.z], [f.outX, f.outZ]);
           f.until = -1;
         }
-        if (f.mode === 'in') return;
+        if (f.mode === 'in') {
+          // Out of a house that's gone, and on to the next.
+          if (f.safe || f.house < 0 || byId.has(f.house)) return;
+          f.hidden = false;
+          rejoin(s, f);
+        }
       } else {
+        if (f.mode === 'in' && (f.safe || f.bed)) return; // a raid's over, but it's night: they stay in
         if (f.t < f.until) return;
+        if (f.mode === 'in' && doorFor(s, f)) {
+          f.mode = 'leave';
+          return;
+        }
         f.hidden = false;
         rejoin(s, f);
       }
     }
+    if (f.bed && !f.fear) homeward(s, f, dt);
     if (f.mode === 'work') {
       const o = f.stop!, sec = Math.max(o.sec, STINT[o.kind]), b = o.b >= 0 ? byId.get(o.b) : undefined;
       const over = o.kind === 'swap' ? f.t >= sec : (!o.open && f.t >= sec) || (o.b >= 0 && (!b || (o.kind === 'build' && b.work === 0))) || (o.kind === 'fell' && !o.open && f.t > o.sec && (s.nodes[o.node]?.left ?? 0) <= 0);
@@ -741,11 +787,23 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (f.i > 256) (f.pts.splice(0, f.i - 1), (f.i = 1));
     // ---- Caught up
     if (f.mode !== 'trail' || f.way.length || f.i < f.pts.length) return;
-    if (f.fear && f.safe) {
+    if (f.safe || f.bed) {
+      const door = doorFor(s, f);
+      if (door) {
+        if (Math.hypot(f.x - door.front[0], f.z - door.front[1]) > 0.3) {
+          f.asked = true;
+          f.way = route(s, [f.x, f.z], door.front);
+          return;
+        }
+        f.asked = false;
+        f.mode = 'enter';
+        f.t = 0;
+        return;
+      }
       // At the keep: in, or down by its wall while they're still far off.
       const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
       // (Not the smith: his leather apron won't fold small.)
-      if (keep && r < 0.35 && personOf(f.id).body !== 'villager-smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
+      if (f.fear && keep && f.house === keep.id && r < 0.35 && personOf(f.id).body !== 'villager-smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
         const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.6, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 1.3);
         const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;
@@ -759,8 +817,97 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
           return;
         }
       }
+      if (f.bed && !f.fear) {
+        // The main building, or their work: in at the nearest side.
+        const b = byId.get(f.house);
+        if (b) {
+          const side = BUILDINGS[b.kind].size * TILE - 0.5, near = (v: number, lo: number): number => Math.min(lo + side, Math.max(lo + 0.5, v));
+          const to = outside(s, near(f.x, b.x * TILE), near(f.z, b.y * TILE));
+          if (Math.hypot(to[0] - f.x, to[1] - f.z) > 0.5) {
+            f.asked = true;
+            f.way = route(s, [f.x, f.z], to);
+            return;
+          }
+        }
+      }
+      f.asked = false;
       goIn(f);
     } else if (f.idle > 1.5) rest(s, f);
+  };
+  /** 9a: bedtime. A last few strokes, then home: along the trail without its stops, and straight there once it's near. */
+  const homeward = (s: SimState, f: Folk, dt: number): void => {
+    f.called += dt;
+    if (f.mode === 'work' || f.mode === 'goto' || f.mode === 'rest') {
+      if (f.called < 1 + hash2(f.id, 17) * 3) return;
+      for (let j = f.i; j < f.pts.length; j++) f.pts[j]!.stop = null;
+      rejoin(s, f);
+      f.load = f.simLoad;
+      f.goods = f.simGoods;
+      return;
+    }
+    if (f.mode !== 'trail') return;
+    const b = byId.get(f.house);
+    if (!b || f.i >= f.pts.length) return;
+    for (let j = f.i; j < f.pts.length; j++) f.pts[j]!.stop = null;
+    const c = buildingCentre(b);
+    if (Math.hypot(c.x - f.x, c.z - f.z) > NEAR_HOME) return;
+    f.i = f.pts.length;
+    if (!f.asked) f.way = [];
+    f.load = f.simLoad;
+    f.goods = f.simGoods;
+  };
+  /** 9a: the front door of the house they're for, if its front is clear. */
+  const doorFor = (s: SimState, f: Folk): DoorPlace | null => {
+    const d = doorOf(byId.get(f.house));
+    return d && free(s, d.front[0], d.front[1]) ? d : null;
+  };
+  /** 9a: at a house door: wait for it to open, then through it; in, or out and off. */
+  const doorway = (s: SimState, f: Folk, dt: number): void => {
+    const d = doorFor(s, f), going = f.mode === 'enter';
+    f.act = null;
+    f.speed = 0;
+    const wanted = f.safe || f.bed;
+    if (!d || (going && !wanted && !f.step)) {
+      // The house is gone, or called off again before the door.
+      f.hidden = false;
+      f.step = null;
+      return rejoin(s, f);
+    }
+    if (going && !wanted) return void (f.mode = 'leave');
+    knocks.set(f.house, 0.45);
+    f.fixed = true;
+    if (!f.step && (doors.get(f.house) ?? 0) < OPEN) {
+      if (going) f.face = d.face;
+      return;
+    }
+    if (!going && f.hidden) {
+      f.hidden = false;
+      [f.x, f.z] = d.inside;
+    }
+    const to = going ? d.inside : d.front, dx = to[0] - f.x, dz = to[1] - f.z, left = Math.hypot(dx, dz), hop = (f.fear ? 2.4 : 1.25) * dt;
+    f.face = going ? d.face : d.face + Math.PI;
+    if (left > hop) {
+      f.x += (dx / left) * hop;
+      f.z += (dz / left) * hop;
+      f.speed = hop / dt;
+      const deep = Math.hypot(d.inside[0] - d.front[0], d.inside[1] - d.front[1]);
+      f.step = { b: f.house, up: Math.min(1, 1.6 * (going ? 1 - left / deep : left / deep)) };
+      return;
+    }
+    [f.x, f.z] = to;
+    f.step = null;
+    f.fixed = false;
+    if (going) goIn(f);
+    else rejoin(s, f);
+  };
+  /** Doors swing toward open while somebody wants them so, and shut after. */
+  const swing = (dt: number): void => {
+    for (const [id, t] of knocks) if (t > 0 || (doors.get(id) ?? 0) > 0) {
+      const now = Math.min(1, Math.max(0, (doors.get(id) ?? 0) + (t > 0 ? dt / 0.35 : -dt / 0.6)));
+      if (now > 0) doors.set(id, now);
+      else doors.delete(id);
+      knocks.set(id, t - dt);
+    } else knocks.delete(id);
   };
   const goIn = (f: Folk): void => {
     f.mode = 'in';
@@ -779,6 +926,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     world = s;
     lastTick = -1;
     folk.clear();
+    doors.clear();
+    knocks.clear();
     hearth = null;
     rev = '';
   };
@@ -799,8 +948,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (s !== world) reset(s); // another town: nobody of the old one
       if (dt <= 0) return;
       for (const f of folk.values()) for (let left = dt; left > 1e-6; left -= 0.25) live(s, f, Math.min(0.25, left));
+      swing(dt);
     },
     at: (id) => folk.get(id),
+    doors,
     hearth: () => hearth,
   };
 }

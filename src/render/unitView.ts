@@ -37,6 +37,8 @@ import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LA
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
+import { createDoors, doorOf } from './doors.ts';
+import { indoors } from '../sim/home.ts';
 import { rollOn } from './haulModels.ts';
 import { pailAt } from '../sim/fire.ts';
 import { tileCentre } from '../sim/grid.ts';
@@ -76,6 +78,8 @@ export interface UnitView {
   wantBody(ch: Char): Promise<void>;
   /** Whether crowds cast shadows (M3 measurement). */
   setShadows(on: boolean): void;
+  /** 9a: the watchmen's lanterns at night (world positions). */
+  readonly lanternPoints: THREE.Vector3[];
   /** Night glow points (torches), world positions. */
   /** 7r: the buckets in bucket lines' hands this frame. */
   readonly buckets: BucketHeld[];
@@ -258,6 +262,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     return k;
   };
   const torchPoints: THREE.Vector3[] = [];
+  const lanternPoints: THREE.Vector3[] = [];
+  const doors = createDoors(scene); // 9a
   const squadById = new Map<number, Squad>();
   const soldiers: Unit[] = [];
   const foes: Unit[] = [];
@@ -397,6 +403,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     wantBody,
     buckets,
     torchPoints,
+    lanternPoints,
     hideGeneral: false,
     handTorch: [],
     motion,
@@ -458,6 +465,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       dead.watch(state, lastSeen(state));
       dead.update(state, animTime);
       let nt = 0;
+      lanternPoints.length = 0;
       for (const ch of FILES) counts[ch] = 0;
       const torchesOn = daylight < 0.6;
       const gone = Math.max(0, animTime - lastAnim);
@@ -510,7 +518,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       buckets.length = 0;
       for (const u of state.units) {
         const own = u.kind === 'villager' ? life.at(u.id) : undefined;
-        if (own ? own.hidden : u.task === 'sheltered') continue;
+        if (own ? own.hidden : u.kind === 'villager' && indoors(u)) continue;
         const gen = u.kind === 'general' ? state.general : null;
         if (gen && this.hideGeneral && !gen.mounted) continue;
         // 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too).
@@ -525,6 +533,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         let bob = feetAt(state, u, x, z);
         const yard = own ? yardAt(state, x, z) : null;
         if (yard) bob += Math.max(0, footingSpan(yard.x, yard.z, yard.size)[0] + yard.floor - bob) * yard.on;
+        // 9a: up a house's step and over its sill.
+        const sill = own?.step ? byId.get(own.step.b) : undefined;
+        if (sill) bob += Math.max(0, footingSpan(sill.x * TILE, sill.y * TILE, BUILDINGS.house.size * TILE)[0] + (doorOf(sill)?.floor ?? 0) - bob) * own!.step!.up;
         const speed = Math.hypot(b.vx, b.vz);
         /** Where it wants to face; NaN keeps the last facing. */
         let face = NaN;
@@ -763,6 +774,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.cart = own && !own.act && own.load === 2 ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
           if (own && b.cart) carts.cart(m, own.goods, b.cart.roll);
           else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
+          else if (u.task === 'watch' && torchesOn) {
+            const at = new THREE.Vector3();
+            carts.lantern(m, at);
+            lanternPoints.push(at);
+          }
           if (u.task === 'bucket') {
             const line = state.lines.find((l) => l.men.includes(u.id));
             buckets.push({ m: m.clone(), full: !!line && pailAt(state, line, line.men.indexOf(u.id)).full });
@@ -958,6 +974,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       }
       missiles.finish();
       carts.finish();
+      doors.update(life.doors, byId, (b) => footingSpan(b.x * TILE, b.y * TILE, BUILDINGS.house.size * TILE)[0], daylight);
       const fire = life.hearth();
       hearth.update(fire, fire ? groundAt(fire.x, fire.z) : 0, animTime);
       if (fire) (torchPoints[nt] ??= new THREE.Vector3()).copy(hearth.light);

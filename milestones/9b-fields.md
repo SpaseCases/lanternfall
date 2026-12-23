@@ -5,7 +5,7 @@
 Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b waits only for 9a.
 
 ## Where things stand
-- **A farm is one 3×3 building** (`BUILDINGS.farm`: 20 wood, 2 workers). Its crop is `held` on the building: tended by its workers up to `CROP.max` (160) from spring to summer, harvested into `food` in autumn, nothing in winter (`economy.ts`, the villager brain). The town view draws crop rows that turn gold in autumn and vanish in winter.
+- **A farm is one 3×3 building** (`BUILDINGS.farm`: 20 wood, 2 workers). Its crop is `held` on the building: tended by its workers up to `CROP.max` (240 since 9a) from spring to summer, harvested into `food` in autumn, nothing in winter (`economy.ts`, the villager brain). The town view draws crop rows that turn gold in autumn and vanish in winter.
 - **Food is one number** (`s.food`), eaten at dawn upkeep (`FOOD_PER_DAY` a villager); `GAME_DESIGN.md` says it should be "made of kinds" (bread, vegetables, meat, fish, berries, eggs), more kinds making people happier (that part is 9c's happiness).
 - **The bot mayor** builds a farm first, then one per six villagers (`bot.ts`); the year runner passes on that.
 - **No wild food.** No berry bushes, deer or fish (deer and fish are 9d).
@@ -17,7 +17,7 @@ Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal a
 - **Food by kind:** the stock keeps bread, vegetables and berries apart (meat and fish join in 9d); upkeep eats from all of them; the HUD shows the split.
 - **Berry bushes:** wild bushes from the seed in meadows and forest edges; a gatherer's hut picks those in reach from summer to autumn; bushes bear again next year.
 - **Food spoils** (owner, 2026-12-21: "Make food spoilage a thing"). Each kind loses a share at dawn, in the stores and in house pantries (`home.held`). Grain and flour hardly spoil, so the bakery bakes only as much bread as the town will soon eat. A **granary** slows spoilage for what it holds. The HUD says how much spoiled today.
-  - A year is only 8 days (2 a season) and the big harvest comes once a year, so a small daily rate is a big loss: 10% a day is 57% gone in a year. Set the rates with the year runner, not by feel.
+  - A year is 12 days since 9a (3 a season, 4 minutes each) and the big harvest comes once a year, so a small daily rate is a big loss: 10% a day is 57% gone in a year. Set the rates with the year runner, not by feel.
   - The rate is multiplied by the town's difficulty (table in 8). If 8 isn't built yet, leave one named number in `config.ts` for it.
   - Meat, fish and the smokehouse come with 9d.
 - **Winter rest:** fields show stubble after harvest and snow in winter, so a resting field reads at a glance.

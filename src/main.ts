@@ -449,8 +449,8 @@ startLoop(
     }
     // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
     const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
-    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.handTorch], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire', 'hand'], night, animTime);
+    glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.lanternPoints], night);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.handTorch, units.lanternPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire', 'hand', 'lantern'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();

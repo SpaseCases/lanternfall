@@ -151,7 +151,7 @@ test('M5: woodcutters fell trees in reach; a felled tree is a stump that regrows
   const b = addBuilding(s, 'woodcutter', ...woodsSpot(s), true);
   step(s, [{ t: 'reserve', n: 0 }]);
   const wood = s.wood;
-  run(s, 240 * TICK_HZ); // 6c: 120 → 240 s: the nearest woods stand 30+ tiles from the keep now
+  run(s, 420 * TICK_HZ); // 9a: into the second day; 6c: 120 → 240 s: the nearest woods stand 30+ tiles from the keep now
   assert.ok(s.wood > wood, `wood ${wood} -> ${s.wood}`);
   const felled = s.nodes.findIndex((n) => n.kind === 'tree' && n.left === 0 && n.grow > 0);
   assert.ok(felled >= 0, 'no stump');

@@ -11,12 +11,23 @@ export interface Carts {
   cart(m: THREE.Matrix4, goods: Goods, roll: number): void;
   /** A crate in the arms of a villager at `m`. */
   crate(m: THREE.Matrix4, goods: Goods): void;
+  /** 9a: a night watchman's lantern, out on its pole; `light`: where its flame is (world). */
+  lantern(m: THREE.Matrix4, light: THREE.Vector3): void;
   /** After the units: draws this frame's. */
   finish(): void;
   setShadows(on: boolean): void;
 }
 
 const CAP = 1024;
+
+/** 9a: a pole over the watchman's right shoulder with a lantern hung before him. */
+const FLAME = [-0.3, 1.5, 0.92] as const;
+const LANTERN: Part[] = [
+  { s: 'cyl', x: -0.3, y: 1.42, z: 0.25, w: 0.035, h: 1.4, d: 0.035, c: 0x6a4a2c, n: 5, rx: 1.3 },
+  { s: 'box', x: -0.3, y: 1.38, z: 0.92, w: 0.15, h: 0.03, d: 0.15, c: 0x2c2a28 },
+  { s: 'box', x: -0.3, y: 1.41, z: 0.92, w: 0.11, h: 0.16, d: 0.11, c: 0xffd27a },
+  { s: 'cone', x: -0.3, y: 1.57, z: 0.92, w: 0.2, h: 0.09, d: 0.2, c: 0x2c2a28, n: 4 },
+];
 
 export function createCarts(scene: THREE.Scene): Carts {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -38,6 +49,7 @@ export function createCarts(scene: THREE.Scene): Carts {
   const inCart = each(cartGoods);
   const box = mk(crateParts());
   const inBox = each(crateGoods);
+  const lamp = mk(LANTERN, 8);
   const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4): void => {
     if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, m);
   };
@@ -60,6 +72,11 @@ export function createCarts(scene: THREE.Scene): Carts {
       begin();
       put(box, m);
       put(inBox[goods], m);
+    },
+    lantern(m, light) {
+      begin();
+      put(lamp, m);
+      light.set(FLAME[0], FLAME[1], FLAME[2]).applyMatrix4(m);
     },
     finish() {
       begin();

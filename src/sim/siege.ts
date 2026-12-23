@@ -14,6 +14,7 @@ import { buildingAt, buildingCentre, distToBuilding, inGrid, keepOf, tileIndex, 
 import { randRange } from './rng.ts';
 import { addRaider, emit } from './state.ts';
 import { openGround } from './stairs.ts';
+import { indoors } from './home.ts';
 import type { Building, Ladder, Raid, Shot, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, pushed, ramBrain, towards } from './units.ts';
 import { isHigh, nodeOf, offGround, startClimb, toward, walkTop } from './walks.ts';
@@ -357,7 +358,7 @@ function markFor(s: SimState, u: Unit, def: Thrower, pitch: boolean): Building |
 export function stoneLands(s: SimState, b: Shot): void {
   const def = b.foe === 'trebuchet' ? SIEGE_SHOT.trebuchet : SIEGE_SHOT.catapult;
   for (const u of s.units) {
-    if (u.hp <= 0 || u.kind === 'raider' || u.kind === 'ram' || (u.kind === 'villager' && u.task === 'sheltered')) continue;
+    if (u.hp <= 0 || u.kind === 'raider' || u.kind === 'ram' || (u.kind === 'villager' && indoors(u))) continue;
     if ((u.x - b.x) ** 2 + (u.z - b.z) ** 2 > def.radius ** 2) continue;
     if (u.kind === 'villager') continue; // villagers dive for cover
     u.hp -= def.men;

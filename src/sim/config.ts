@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 28;
+export const SIM_VERSION = 29;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -12,10 +12,14 @@ export const TILE = 2;
 /** Tiles per side of the valley (6c: 384, a 768 m valley, = LAND.size; M6: 128; was 64). */
 export const GRID = 384;
 
-// ---- Time: a short test year ----
-/** One day at 1× speed: 150 s. */
-export const DAY_TICKS = 150 * TICK_HZ;
-export const DAYS_PER_SEASON = 2;
+// ---- Time ----
+/**
+ * One day at 1× speed: 4 minutes, 2.5 of them light; three days a season (9a, owner, 2026-12-23: "Make the
+ * seasons longer and have three days per season"; 150 s and two days before). Work stops at night, so a
+ * day's daylight is as long as a whole day used to be; with the walk home, work is a fifth quicker to make up.
+ */
+export const DAY_TICKS = 240 * TICK_HZ;
+export const DAYS_PER_SEASON = 3;
 export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
 export type Season = (typeof SEASONS)[number];
 /** The game starts at 06:00 on day 1. */
@@ -285,6 +289,15 @@ export const START = { wood: 200, stone: 50, food: 120, villagers: 4 };
 
 // ---- Economy (M5) ----
 export const VILLAGERS_PER_HOUSE = 2;
+/**
+ * 9a: nights (hours of the day). home: when they're home, each at their own moment; earliest: nobody
+ * leaves before this, however far; hoursPerMetre: how early they set off (a bit more than the straight
+ * way at a walk); far: with work further than this from home (m) they sleep there; finishBy: till then they first finish what they carry or work at; up: when they rise.
+ * crowd: a house hides this many times its folk in a raid (owner: "Twice its own limit").
+ * watch: villagers in town for one watchman and for two (owner); they walk the streets within `round`
+ * tiles of the main building all night, stopping `pause` ticks at each place, and sleep till `watchUp`.
+ */
+export const BED = { home: [20, 21] as const, earliest: 16.5, hoursPerMetre: 0.06, far: 80, finishBy: 22, up: [5, 6] as const, crowd: 2, watch: [6, 20] as const, round: 30, pause: 3 * TICK_HZ, watchUp: 11 };
 /** Ticks between new villagers while there's housing and food. */
 export const VILLAGER_SPAWN_TICKS = 10 * TICK_HZ;
 /** New villagers only move in while the stores hold at least this much food per villager. */
@@ -294,17 +307,17 @@ export const SETTLE_FOOD = 2;
  * Storage: the keep holds this much of each good, every finished storehouse adds STORE_ADD.
  * Gold has no cap. Goods past the cap are lost at the door, and work that makes them waits.
  */
-export const STORE_KEEP = 300;
-export const STORE_ADD = 200;
+export const STORE_KEEP = 400;
+export const STORE_ADD = 250;
 
 /** Builders: up to this many at one site; each tick of work takes a tick off the site. */
 export const BUILDERS_PER_SITE = 3;
 /**
  * 7p: wear. Each dawn a finished building loses `perDay` of its full hp, down to `floor` (half in two
- * years of 8 days, and there it stops: owner, 2026-12-22). Below `slowBelow` a workplace slows, to
+ * years of 12 days, and there it stops: owner, 2026-12-22). Below `slowBelow` a workplace slows, to
  * `slowest` of its speed at the floor.
  */
-export const WEAR = { perDay: 1 / 32, floor: 0.5, slowBelow: 0.8, slowest: 0.7 };
+export const WEAR = { perDay: 1 / 48, floor: 0.5, slowBelow: 0.8, slowest: 0.7 };
 
 /**
  * 7p: repairs, by the builders of a hut, within `reach` tiles of it. They start on a wall, gate or
@@ -385,8 +398,8 @@ export const NODES = {
   stoneCluster: { radius: 2.6, spacing: 18, clearOre: 8 },
   oreRadius: 1.6,
 } as const;
-/** A felled tree grows back after a year. */
-export const TREE_REGROW = DAYS_PER_SEASON * 4 * DAY_TICKS;
+/** A felled tree grows back after 8 days (9a: a year's worth of days before the years got longer; work is measured in days). */
+export const TREE_REGROW = 8 * DAY_TICKS;
 
 /** Woodcutters fell trees within this many tiles of their yard. */
 export const WOOD_REACH = 12;
@@ -396,9 +409,9 @@ export const WOOD_REACH = 12;
  * hut (WOOD_REACH, so a woodcutter beside it fells what it grows), only in a forest region of
  * yours, never next to another tree or stump (`spacing`: tiles kept clear round each), and not
  * while `cap` trees and saplings already stand in that circle. Planting takes `plantTicks`; a
- * sapling can't be felled and is a tree after `growTicks` (one season, 5 minutes at 1×).
+ * sapling can't be felled and is a tree after `growTicks` (two days: a season before 9a made them longer).
  */
-export const FORESTER = { reach: 12, cap: 36, spacing: 1, plantTicks: 4 * TICK_HZ, growTicks: DAYS_PER_SEASON * DAY_TICKS };
+export const FORESTER = { reach: 12, cap: 36, spacing: 1, plantTicks: 4 * TICK_HZ, growTicks: 2 * DAY_TICKS };
 
 /** From autumn, villagers with nothing to do cut firewood from trees this many tiles from a store. */
 export const FIREWOOD_REACH = 22;
@@ -411,12 +424,12 @@ export const DIG_RING = 1;
  * Smelters and smithies fetch their inputs from a store first.
  */
 export const JOBS = {
-  woodcutter: { res: 'wood', amount: 5, workTicks: 5 * TICK_HZ },
-  quarry: { res: 'stone', amount: 4, workTicks: 7 * TICK_HZ },
-  mine: { res: 'ore', amount: 3, workTicks: 8 * TICK_HZ },
-  farm: { res: 'food', amount: 8, workTicks: 4 * TICK_HZ },
-  smelter: { res: 'iron', amount: 2, workTicks: 10 * TICK_HZ },
-  smithy: { res: 'weapons', amount: 1, workTicks: 12 * TICK_HZ },
+  woodcutter: { res: 'wood', amount: 5, workTicks: Math.round(5 * 0.8 * TICK_HZ) },
+  quarry: { res: 'stone', amount: 4, workTicks: Math.round(7 * 0.8 * TICK_HZ) },
+  mine: { res: 'ore', amount: 3, workTicks: Math.round(8 * 0.8 * TICK_HZ) },
+  farm: { res: 'food', amount: 8, workTicks: Math.round(4 * 0.8 * TICK_HZ) },
+  smelter: { res: 'iron', amount: 2, workTicks: Math.round(10 * 0.8 * TICK_HZ) },
+  smithy: { res: 'weapons', amount: 1, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
 } as const satisfies Partial<Record<BuildingKind, { res: Resource; amount: number; workTicks: number }>>;
 export type JobKind = keyof typeof JOBS;
 
@@ -427,7 +440,7 @@ export const RECIPES: Partial<Record<BuildingKind, Partial<Record<Resource, numb
 };
 
 /** A farm's crop: each tending cycle adds `tend`, up to `max`; harvest in autumn, none in winter. */
-export const CROP = { tend: 1, tendTicks: 6 * TICK_HZ, max: 160 };
+export const CROP = { tend: 1, tendTicks: Math.round(4.8 * TICK_HZ), max: 240 };
 
 /**
  * Upkeep, once a day at dawn (DAWN_UPKEEP_HOUR): every villager eats FOOD_PER_DAY, and in winter
@@ -635,7 +648,7 @@ export const WALK = {
 /** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
 export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
 export const FIRST_RAID_SIZE = 5;
-/** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching, half a day. */
+/** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching. */
 export const RAID_APPROACH = 60;
 
 /**
@@ -656,7 +669,7 @@ export const LEVELS: Record<Level, { raid: number; growth: number; start: number
  * `year2` men in the second year's biggest band, `more` a year after that.
  */
 export const RAID_YEAR = {
-  first: [{ day: 0, hour: 11, share: 0 }, { day: 1, hour: 22, share: 0 }],
+  first: [{ day: 0, hour: 11, share: 0 }, { day: 2, hour: 22, share: 0 }],
   second: 8,
   later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 2, share: 1 }],
   spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
@@ -693,21 +706,21 @@ export type SiegeEngine = 'ram' | 'tower' | 'catapult' | 'trebuchet';
  * breaks: it runs when this share of its men is left (`greatBreaks` in the Great Siege). guard: how far
  * men in camp go for a soldier (m). men: by year, then `more` a year.
  */
-export const GREAT_SIEGE_YEAR = 5;
+/** The winter of year 4 (owner, 2026-12-23: "make the big raid at 4 years to speed up the gameplay"; year 5 before). */
+export const GREAT_SIEGE_YEAR = 4;
 export const SIEGE = {
-  day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: Math.round(DAY_TICKS * 1.5),
+  day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: 225 * TICK_HZ,
   breaks: 0.3, greatBreaks: 0.2, guard: 14,
-  men: [10, 18, 26, 34, 50], more: 8,
+  men: [10, 20, 32, 50], more: 8,
   /** Ladders and engines by year (the last row for every later year). */
   kit: [
     { ladders: 2, ram: 0, tower: 0, catapult: 0, trebuchet: 0 },
     { ladders: 2, ram: 1, tower: 0, catapult: 0, trebuchet: 0 },
     { ladders: 3, ram: 1, tower: 1, catapult: 1, trebuchet: 0 },
-    { ladders: 3, ram: 1, tower: 1, catapult: 1, trebuchet: 1 },
     { ladders: 4, ram: 2, tower: 2, catapult: 2, trebuchet: 2 },
   ],
-  /** Seconds in the building, in ticks; one standing half built has `raw` of its hp. */
-  build: { ram: 20 * TICK_HZ, tower: 75 * TICK_HZ, catapult: 45 * TICK_HZ, trebuchet: 60 * TICK_HZ } as Record<SiegeEngine, number>,
+  /** Seconds in the building, in ticks (9a: stretched with the days, so the camp is spent building and they throw no longer than before); one standing half built has `raw` of its hp. */
+  build: { ram: 45 * TICK_HZ, tower: 120 * TICK_HZ, catapult: 100 * TICK_HZ, trebuchet: 130 * TICK_HZ } as Record<SiegeEngine, number>,
   raw: 0.4,
   hp: { ram: 400, tower: 700, catapult: 260, trebuchet: 320 } as Record<SiegeEngine, number>,
   /** m/s; the trebuchet stays where it was built. */

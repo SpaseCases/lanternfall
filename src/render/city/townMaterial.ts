@@ -20,10 +20,10 @@ const uniforms = {
   uPaneShare: { value: 0 },
 };
 
-/** Share of a town's windows lit at an hour: most after dusk, a few through the night, some before dawn. */
+/** Share of a town's windows lit at an hour: most after dusk, then to bed (9a): hardly one through the night, some before dawn. */
 export function paneShare(hour: number): number {
-  if (hour >= 12) return hour < 20.5 ? 0.85 : 0.1 + 0.75 * Math.max(0, (24 - hour) / 3.5);
-  return hour < 4.5 ? 0.1 : Math.min(0.55, 0.1 + (hour - 4.5) * 0.4);
+  if (hour >= 12) return hour < 21.5 ? 0.85 : 0.03 + 0.82 * Math.max(0, (23.5 - hour) / 2);
+  return hour < 4.5 ? 0.03 : Math.min(0.55, 0.03 + (hour - 4.5) * 0.4);
 }
 
 /** Once a frame: the working parts' clock, the light of day (0 to 1) and the hour. */
@@ -65,7 +65,7 @@ function moving(): THREE.MeshLambertMaterial {
         bool work_ = mw.x < 0.0;
         float beat_ = (work_ ? uWorkTime : uWind) * abs(mw.x) + mv.w + at_.x * 0.23 + at_.y * 0.19;
         transformed += mv.xyz * townWave(beat_, work_) * (work_ ? life_.x : uWindAmp);
-        vPane = mw.y > 0.0 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < uPaneShare ? uPaneLight * life_.y : 0.0;`);
+        vPane = mw.y > 0.0 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < max(uPaneShare, life_.y - 1.0) ? uPaneLight * min(life_.y, 1.0) : 0.0; // life 2 (9a): everyone awake in there, every window lit`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPane;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.5, 0.16) * vPane * 1.15;');

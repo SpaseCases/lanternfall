@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAYS_PER_SEASON, ENGINE, FIRE, GRID, TICK_HZ, TREE_REGROW, type BuildingKind } from '../src/sim/config.ts';
+import { BUILDINGS, DAYS_PER_SEASON, ENGINE, FIRE, GRID, STORE_ADD, STORE_KEEP, TICK_HZ, TREE_REGROW, type BuildingKind } from '../src/sim/config.ts';
 import { tickAt } from '../src/sim/clock.ts';
 import { charredTrees, burns, fireLights, fuelAt, setAlight } from '../src/sim/fire.ts';
 import { buildingAt, buildingCentre, tileCentre, tileIndex } from '../src/sim/grid.ts';
@@ -172,7 +172,7 @@ test('a burnt storehouse takes part of the wood and food, not the stone', () => 
   b.hp = 1;
   light(s, b);
   run(s, 5);
-  assert.equal(s.wood, 400 - Math.floor(((400 * 200) / 500) * FIRE.goods));
+  assert.equal(s.wood, 400 - Math.floor(((400 * STORE_ADD) / (STORE_KEEP + STORE_ADD)) * FIRE.goods));
   assert.equal(s.stone, 400);
 });
 

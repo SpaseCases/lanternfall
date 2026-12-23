@@ -8,6 +8,7 @@
 
 import { BAND, CROWD, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
+import { indoors } from './home.ts';
 import { soldiersOut, typeOf } from './army.ts';
 import { burns } from './fire.ts';
 import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField } from './field.ts';
@@ -453,7 +454,7 @@ function pillage(s: SimState, u: Unit, raid: Raid, px: number, pz: number): Unit
   let v: Unit | null = null;
   let bd = RIDER.chase ** 2;
   for (const m of s.units) {
-    if (m.kind !== 'villager' || m.hp <= 0 || m.task === 'sheltered' || offGround(m)) continue;
+    if (m.kind !== 'villager' || m.hp <= 0 || indoors(m) || offGround(m)) continue;
     const d = (m.x - u.x) ** 2 + (m.z - u.z) ** 2;
     if (d < bd && openLine(s, u.x, u.z, m.x, m.z)) (bd = d), (v = m);
   }

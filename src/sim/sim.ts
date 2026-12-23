@@ -9,6 +9,7 @@ import { crewBrain, roomFor, setEngine, setEngineFire, stepEngines, stepShots } 
 import { setAlight, stepFire } from './fire.ts';
 import { setFirst } from './repairs.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
+import { isNight } from './clock.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { setBrazier, setTorch, stepLights } from './lights.ts';
@@ -168,7 +169,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       : u.kind === 'ram' ? engineBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'scout' ? scoutBrain(s, u)
-      : crewBrain(s, u, raidOn) // 7n: up to their engine
+      : crewBrain(s, u, raidOn || isNight(s.tick)) // 7n: up to their engine; 9a: and all night
         ?? (offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
         : villagerBrain(s, u, raidOn));
     applyInput(s, u, input);

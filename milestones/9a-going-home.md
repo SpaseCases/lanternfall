@@ -29,3 +29,24 @@ Owner, 2026-12-21: "Add animations for villagers going into the house". When: at
 1. **When is bedtime?** Recommended: home at about 20:00 to 21:00 and out from 05:00 to 06:00, each at their own moment so the street doesn't empty at once.
 2. **Does anyone stay up?** Recommended: soldiers and engine crews do; everyone else sleeps. The tavern (9c) keeps some out until 22:00.
 3. **How many fit in a house in a raid?** Recommended: twice the people who live there.
+
+## Answers (owner, 2026-12-23)
+1. Home 20:00 to 21:00, up 5:00 to 6:00, each at their own moment.
+2. Soldiers and engine crews stay up, and a night watchman or two.
+3. A house hides twice its own number.
+4. Days are 4 minutes, three to a season; the Great Siege comes in year 4; the siege camp still spans two days.
+
+## Where things are
+- `src/sim/home.ts` (new): the rules. `economy.ts` `villagerBrain` (tasks `toBed`, `asleep`, `watch`, `shelter`), `head`; `config.ts` `BED`, `DAY_TICKS`, `SIEGE`, `JOBS`, `CROP`, `STORE_*`.
+- `src/render/doors.ts` (new); `villagerLife.ts` `homeward`, `doorFor`, `doorway`, `swing`, `route` (now also round yard props); `carts.ts` `lantern`; `townMaterial.ts` `paneShare` and `life` 2 (every window lit); `townView.ts` `townLife`.
+
+## Result (2026-12-23)
+Built. Save version 29 (older saves are refused).
+- `npm test` 452 pass, typecheck, build.
+- Economy, 4 seeds, averages, old against new: villagers at the end of year 2: 25 / 30, year 3: 41 / 45, year 4: 60 / 73. Per day a town grows slower (day 24: 41 / 30). Nobody left hungry. 3 of 4 towns have a keep by the end of year 4; seed 1 hadn't. (Before 9a only 2 of 4 had one after five years, so year-runner already said FAIL.) Left for 9k.
+- `collision-check` on 3 towns: calm 1 fault; in a raid two one-frame hurries each in two towns. Nobody goes through a shut door (`test/home-view.test.ts`).
+- Looked at in the browser: dusk, a door close up, midnight, dawn, the raid run, a night raid (`9a-shots/`).
+- Test changes to know about: the "ladder pushed" siege piece may now succeed on any of four forts (it failed on most forts with the old army sizes too, so one fort was luck); men crossing by siege tower count while they climb.
+- **Not checked:** balance of the winters before the Great Siege, now 10, 20 and 32 men (9k). Only houses have opening doors; into the main building and work huts people slip in at the wall. No new clips were baked: they walk in with the ordinary walk.
+
+**Owner playtest (pending):** watch one street from dusk to morning, then through a night raid. Report: is the night too long at 1x, does the street look alive at dusk and dawn, do people reach shelter in time.

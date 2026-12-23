@@ -31,7 +31,7 @@ const TIPS: Record<Tool, string> = {
   builder: '2 builders repair worn and damaged buildings within 40 tiles, walls first, and put fallen walls and towers up again; free, they build twice as fast',
   quarry: 'Must sit on or beside stone; 2 workers dig it until it runs out',
   mine: 'Must sit on or beside an ore seam; 2 workers dig ore until it runs out',
-  storehouse: '+200 room for every good, and a nearer place to drop it',
+  storehouse: '+250 room for every good, and a nearer place to drop it',
   smelter: '1 worker turns 4 ore and 2 wood into 2 iron',
   smithy: '1 worker turns 2 iron and 1 wood into weapons. Click it to buy the general a mace, axe, bow, crossbow or lance',
   wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',

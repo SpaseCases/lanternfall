@@ -151,14 +151,14 @@ test('the Great Siege: each warlord left brings his own men and engines; with no
     s.nextRaid = NO_RAIDS;
     for (let k = 0; k < beaten; k++) take(s, k);
     step(s);
-    step(s, [{ t: 'raid', size: 1, siege: 5 }]);
+    step(s, [{ t: 'raid', size: 1, siege: 4 }]);
     const raid = s.raids.at(-1)!;
     assert.ok(raid.great);
     const left = s.warlords.filter((w) => !w.beaten);
     assert.deepEqual(raid.hosts.map((o) => o.lord), left.map((w) => w.id));
-    assert.equal(raid.men, siegeForce(5).men + left.length * LORD.siege);
+    assert.equal(raid.men, siegeForce(4).men + left.length * LORD.siege);
     for (const o of raid.hosts) assert.equal(s.units.filter((u) => u.raid === raid.id && u.id >= o.from && u.id <= o.to).length, LORD.siege);
-    assert.equal(raid.engines.length, siegeForce(5).engines.length + left.reduce((a, w) => a + LORDS[w.id].kit.engines.length, 0));
+    assert.equal(raid.engines.length, siegeForce(4).engines.length + left.reduce((a, w) => a + LORDS[w.id].kit.engines.length, 0));
     assert.ok(raid.men < last);
     last = raid.men;
   }

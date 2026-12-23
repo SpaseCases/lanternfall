@@ -57,6 +57,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     warlords: territory ? freshWarlords(valley) : [],
     buildings: [],
     ruins: [],
+    watch: [],
     owed: { wood: 0, stone: 0 },
     units: [],
     arrows: [],

@@ -138,7 +138,7 @@ test('6e: a sapling can\'t be felled; it is a tree after one season, and its stu
   run(s, left - 31);
   assert.equal(s.nodes[k]!.sap, true, 'grew too soon');
   run(s, 62);
-  assert.equal(s.nodes[k]!.sap, false, 'still a sapling after one season');
+  assert.equal(s.nodes[k]!.sap, false, 'still a sapling after its time');
   assert.ok(s.nodes[k]!.left > 0);
   assert.ok(Math.abs(s.nodes[k]!.left - Math.round(5 + 8 * treePos(s.nodes[k]!).size)) === 0);
   while (s.nodes[k]!.left > 0) fell(s, k, 5);
@@ -148,14 +148,14 @@ test('6e: a sapling can\'t be felled; it is a tree after one season, and its stu
 
 test('6e: the circle is capped; the hut says so; a woodcutter beside it fells what it grows', () => {
   const { s, hut } = forestTown(3);
-  run(s, 6 * 60 * 30);
+  run(s, 9 * 60 * 30); // 9a: they sleep at night
   const n = standingIn(s, hut);
   assert.ok(n <= FORESTER.cap, `${n} standing, cap ${FORESTER.cap}`);
-  assert.ok(n >= FORESTER.cap - 2, `only ${n} standing after six minutes`);
+  assert.ok(n >= FORESTER.cap - 2, `only ${n} standing after nine minutes`);
   assert.match(hut.note, /full grown/);
   // Grown trees in its circle are a woodcutter's: within WOOD_REACH of a hut beside it.
   const grown = planted(s).filter((k) => s.nodes[k]!.left > 0);
-  assert.ok(grown.length > 0, 'nothing grew in six minutes');
+  assert.ok(grown.length > 0, 'nothing grew in nine minutes');
 });
 
 test('6e: planting checks: water, roads, buildings, deposits and neighbours refuse; a cleared planted tree\'s node is used again', () => {

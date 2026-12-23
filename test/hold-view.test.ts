@@ -75,7 +75,7 @@ test('in the Great Siege each warlord left has a bearer and a banner in the camp
   const s = createState(5);
   claimStartPair(s);
   step(s);
-  step(s, [{ t: 'raid', size: 1, siege: 5 }]);
+  step(s, [{ t: 'raid', size: 1, siege: 4 }]);
   const raid = s.raids.at(-1)!;
   assert.equal(bearers(s).size, raid.hosts.length);
   const hosts = ['torch', 'widow', 'hammer'] as const;

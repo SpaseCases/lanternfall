@@ -23,16 +23,16 @@ for (const [name, piece] of Object.entries(PIECES)) test(`set piece: ${name}`, (
   for (const p of piece()) assert.ok(p.ok, `${p.name}: ${p.say}`);
 });
 
-test('a siege every winter, each bigger; the fifth is the Great Siege with every engine', () => {
+test('a siege every winter, each bigger; the fourth is the Great Siege with every engine', () => {
   const sieges = Array.from({ length: 30 }, (_, i) => raidPlan(i)).filter((p) => p.siege);
   sieges.slice(0, 6).forEach((p, i) => {
     assert.equal(p.year, i + 1);
     assert.equal(seasonOf(tickAt(p.day, p.hour)), 'winter');
     if (i) assert.ok(p.size > sieges[i - 1]!.size);
   });
-  assert.equal(GREAT_SIEGE_YEAR, 5);
-  assert.deepEqual([4, 5, 6].map((y) => siegeForce(y).great), [false, true, false]);
-  assert.deepEqual([...new Set(siegeForce(5).engines)].sort(), ['catapult', 'ram', 'tower', 'trebuchet']);
+  assert.equal(GREAT_SIEGE_YEAR, 4);
+  assert.deepEqual([3, 4, 5].map((y) => siegeForce(y).great), [false, true, false]);
+  assert.deepEqual([...new Set(siegeForce(4).engines)].sort(), ['catapult', 'ram', 'tower', 'trebuchet']);
   assert.ok(siegeForce(3, 'easy').men < siegeForce(3).men && siegeForce(3).men < siegeForce(3, 'hard').men);
   assert.ok(SIEGE.clear - 6 > Math.max(ENGINE.ballista.range, ENGINE.catapult.range), 'the trebuchet stands beyond your engines');
   assert.ok(SIEGE_SHOT.trebuchet.range > SIEGE.clear);
@@ -41,8 +41,10 @@ test('a siege every winter, each bigger; the fifth is the Great Siege with every
 test('on the land: the army makes for the keep, camps out of range of everything, and attacks when its time comes', () => {
   const s = createState(6);
   s.nextRaid = 1e9;
+  s.warlords = []; // the wild's own army
   spawnRaid(s, 1, { siege: 4 });
   const r = s.raids[0]!;
+  r.engines = ['catapult', 'trebuchet']; // all of the Great Siege's would have the bare town down before the assault
   assert.equal(r.target, keepOf(s)!.id);
   assert.equal(r.men, siegeForce(4).men);
   for (let i = 0; i < 100 * TICK_HZ && r.phase === 'march'; i++) step(s);
@@ -52,7 +54,8 @@ test('on the land: the army makes for the keep, camps out of range of everything
   const engines = s.units.filter((u) => u.kind === 'ram');
   assert.ok(engines.length >= 2 && engines.every((u) => u.timer > 0), 'they are being built');
   assert.ok(!s.units.some((u) => u.engine === 'ram' || u.engine === 'tower'), 'nothing here for a ram or a siege tower');
-  while (r.phase === 'gather') step(s);
+  while (r.phase === 'gather' && s.outcome === 'playing') step(s);
+  assert.equal(r.phase, 'assault');
   assert.ok(s.tick >= r.until);
 });
 

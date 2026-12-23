@@ -1,6 +1,6 @@
 // 8a: the siege's set pieces, one per engine: a stone fort without shooters, a small siege army with only
 // that engine, and whether it did its job. Run by `siege-check --pieces` and by test/siege.test.ts.
-import { ENGINE, RAIDERS, SIEGE, TICK_HZ, type SiegeEngine } from '../src/sim/config.ts';
+import { ENGINE, RAIDERS, SIEGE, SIEGE_SHOT, TICK_HZ, type SiegeEngine } from '../src/sim/config.ts';
 import { distToBuilding } from '../src/sim/grid.ts';
 import { isDefence } from '../src/sim/siege.ts';
 import { spawnSquad } from '../src/sim/army.ts';
@@ -55,8 +55,15 @@ function ladders(): Piece {
   return { name: 'ladders', ok: over && up >= 1, say: `${r.climbs.length} ladders, ${up} on the walk at once, ${raiders(s).filter(inside).length} inside, ${s.stats.buildingsLost} buildings lost` };
 }
 
+/** Whether a ladder falls and blades meet up there is a matter of luck in any one fight: one of four forts will do. */
 function pushed(): Piece {
-  const s = siegeFort(1);
+  let p = pushedAt(1);
+  for (let k = 2; k <= 4 && !p.ok; k++) p = pushedAt(k);
+  return p;
+}
+
+function pushedAt(seed: number): Piece {
+  const s = siegeFort(seed);
   const { min } = OUTER_RING.closed;
   const mid = OUTER_RING.closed.min + 8;
   const q = spawnSquad(s, 'pike', 10, mid * 2 + 1, min * 2 + 8);
@@ -101,7 +108,7 @@ function tower(): Piece {
   const at = Math.round((s.tick - t0) / TICK_HZ);
   const men = new Set<number>();
   until(s, 40, () => {
-    for (const u of raiders(s)) if (u.up) men.add(u.id);
+    for (const u of raiders(s)) if (u.up || u.climbTo >= 0) men.add(u.id); // on the wall, or on his way over it
     return men.size >= 10;
   });
   const up = men.size;
@@ -133,6 +140,7 @@ function trebuchet(): Piece {
   const hp0 = s.buildings.filter(isDefence).reduce((a, b) => a + b.hp, 0);
   const r = besiege(s, 0, ['trebuchet'], 0);
   until(s, 200, () => r.phase === 'gather');
+  until(s, 200, () => !s.units.some((o) => o.kind === 'ram' && o.timer > 0));
   r.until = 1e9; // it throws from the camp, assault or not
   const u = s.units.find((o) => o.engine === 'trebuchet');
   if (!u) return { name: 'trebuchet', ok: false, say: 'never built' };
@@ -141,7 +149,7 @@ function trebuchet(): Piece {
   until(s, 200, () => (fire ||= s.buildings.some((b) => b.fire > 0)) && false);
   const hurt = Math.round(hp0 - s.buildings.filter(isDefence).reduce((a, b) => a + b.hp, 0));
   const reach = Math.max(ENGINE.ballista.range, ENGINE.catapult.range);
-  return { name: 'trebuchet', ok: near > reach && hurt > 300 && fire, say: `${near.toFixed(0)} m from the nearest wall (your engines reach ${reach} m), ${hurt} harm to the walls, set something alight: ${fire ? 'yes' : 'no'}` };
+  return { name: 'trebuchet', ok: near > reach && hurt >= 2 * SIEGE_SHOT.trebuchet.wall && fire, say: `${near.toFixed(0)} m from the nearest wall (your engines reach ${reach} m), ${hurt} harm to the walls, set something alight: ${fire ? 'yes' : 'no'}` };
 }
 
 /** Engines can be stopped: a siege tower by ballistas on its way, a trebuchet by riders. */

@@ -7,6 +7,7 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
+import { indoors } from '../sim/home.ts';
 import { atEngine, ladderAt } from './engineView.ts';
 import { climbOn } from './siegeClimb.ts';
 import { ENGINE_ROOM } from './siegeModels.ts';
@@ -497,7 +498,7 @@ export function createMotion(): Motion {
       const relax = Math.exp(-dt / 0.6);
       for (const u of state.units) {
         const own = u.kind === 'villager' ? folk?.(u.id) : undefined;
-        if (own ? own.hidden : u.task === 'sheltered') continue;
+        if (own ? own.hidden : u.kind === 'villager' && indoors(u)) continue;
         // 7n: on an engine tower's ladder, on its rungs; just off it, where the sim has them (it moved them in one tick).
         const rung = u.climbTo >= 0 ? (ladderAt(state, u) ?? climbOn(state, u)) : null; // 8a: a raider on a ladder, too
         const [bx, bz] = own ? [own.x, own.z] : rung ? [rung.x, rung.z] : u.climb < 0 && u.task === 'crew' ? [u.x, u.z] : lerp(u);

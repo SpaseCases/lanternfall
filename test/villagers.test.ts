@@ -108,11 +108,11 @@ test('a town is seen walking, working and resting; a raid sends it running, then
   const grow = (): SimState => {
     const s = createState(1);
     s.nextRaid = NO_RAIDS;
-    while (s.tick < 5 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    while (s.tick < 7 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     return s;
   };
   const s = grow(), plain = JSON.parse(JSON.stringify(s)) as SimState, life = createLife();
-  const RAID = 2400;
+  const RAID = 3600;
   const go = (st: SimState, i: number): void => {
     if (i === RAID + 900) for (const r of st.raids) r.done = true;
     step(st, i === RAID ? [{ t: 'raid', size: 8 }] : st.tick % BOT_EVERY === 0 ? botCommands(st) : []);
@@ -136,7 +136,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
       else if (i > RAID + 1300) { assert.ok(!a.scared); back++; }
     }
   }
-  assert.ok(seen.has('chop') && (seen.has('sit') || seen.has('warm')), `work seen: ${[...seen]}`);
+  assert.ok(['chop', 'reap', 'hoe'].some((a) => seen.has(a)) && (seen.has('sit') || seen.has('warm')), `work seen: ${[...seen]}`);
   assert.ok(ran > 50 && hid > 50 && back > 50, `ran ${ran}, hid ${hid}, back ${back}`);
   for (let i = 0; i < RAID + 1500; i++) go(plain, i);
   assert.equal(hashState(s), hashState(plain));

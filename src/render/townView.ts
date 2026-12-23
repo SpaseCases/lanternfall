@@ -13,6 +13,7 @@
 // shader (city/townMaterial.ts) and chimneys smoke (city/buildingFx.ts). Which ones is read from
 // the villagers (who is at work where, who lives where) four times a second.
 
+import { indoors } from '../sim/home.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, WEAR } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
@@ -148,13 +149,16 @@ const WORK_NEAR = 3;
 const LOOK_EVERY = 0.25;
 
 /** Who is about, as the drawing needs it: buildings somebody is working at, and houses somebody lives in. */
-export function townLife(state: SimState): { busy: Set<number>; lived: Set<number> } {
+export function townLife(state: SimState): { busy: Set<number>; lived: Set<number>; home: Map<number, boolean> } {
+  /** 9a: buildings with somebody in, and whether they're up (hiding from a raid) or in bed. */
+  const home = new Map<number, boolean>();
   const busy = new Set<number>();
   const lived = new Set<number>();
   let byId: Map<number, Building> | null = null;
   for (const u of state.units) {
     if (u.kind !== 'villager') continue;
     if (u.home >= 0) lived.add(u.home);
+    if (indoors(u)) home.set(u.dest, u.task === 'sheltered');
     if (u.task !== 'work' || u.job < 0 || busy.has(u.job)) continue;
     byId ??= new Map(state.buildings.map((b) => [b.id, b]));
     const b = byId.get(u.job);
@@ -163,7 +167,7 @@ export function townLife(state: SimState): { busy: Set<number>; lived: Set<numbe
     const reach = half + WORK_NEAR;
     if (Math.abs(u.x - b.x * TILE - half) < reach && Math.abs(u.z - b.y * TILE - half) < reach) busy.add(b.id);
   }
-  return { busy, lived };
+  return { busy, lived, home };
 }
 
 /** A model's smoke, fire or sparks where a building of it stands. */
@@ -642,7 +646,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
 
   /** Who works and lives where, onto the moving parts, the windows and the chimneys. */
   const layLife = (state: SimState, ease: number): void => {
-    const { busy, lived } = townLife(state);
+    const { busy, lived, home: folkIn } = townLife(state);
     const idx = new Map<ModelName, number>();
     const dirty = new Set<ModelName>();
     for (const p of placed) {
@@ -654,7 +658,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const goal = busy.has(b.id) ? 1 : 0;
       const now = a.getX(i);
       const x = Math.abs(goal - now) <= ease ? goal : now + Math.sign(goal - now) * ease;
-      const home = b.work > 0 && b.kind !== 'keep' ? 0 : b.kind === 'house' ? (lived.has(b.id) ? 1 : 0) : b.kind === 'forester' ? (b.workers.length ? 1 : 0) : 1;
+      const home = b.work > 0 && b.kind !== 'keep' ? 0 : b.kind === 'house' ? (folkIn.has(b.id) ? (folkIn.get(b.id) ? 2 : 1) : 0) : b.kind === 'forester' ? (b.workers.length ? 1 : 0) : 1;
       if (x === now && home === a.getY(i)) continue;
       a.setXY(i, x, home);
       dirty.add(p.model);

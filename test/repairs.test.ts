@@ -52,9 +52,9 @@ test('wear: a building left alone is at half in two years, and stays there', () 
   const h = put(s, 'house', 6, 0);
   const lamp = put(s, 'lamp', 10, 0);
   const site = addBuilding(s, 'house', K + 6, K + 6);
-  for (let d = 0; d < 8; d++) wearDown(s);
-  assert.equal(condition(h), 0.75, 'a year');
-  for (let d = 0; d < 8; d++) wearDown(s);
+  for (let d = 0; d < 12; d++) wearDown(s);
+  assert.ok(Math.abs(condition(h) - 0.75) < 1e-9, 'a year');
+  for (let d = 0; d < 13; d++) wearDown(s);
   assert.equal(condition(h), WEAR.floor, 'two years');
   for (let d = 0; d < 30; d++) wearDown(s);
   assert.equal(condition(h), WEAR.floor);

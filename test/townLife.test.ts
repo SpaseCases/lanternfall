@@ -17,7 +17,7 @@ import { testTown } from '../src/sim/town.ts';
 
 test('working parts run only where somebody is at work, and a house smokes only when lived in', () => {
   const state = testTown(1);
-  for (let i = 0; i < DAY_TICKS * 0.55; i++) step(state, []);
+  for (let i = 0; i < DAY_TICKS * 0.25; i++) step(state, []);
   const { busy, lived } = townLife(state);
   assert.ok(busy.size > 0, 'nobody at work by midday');
   for (const id of busy) assert.ok(state.units.some((u) => u.kind === 'villager' && u.task === 'work' && u.job === id));

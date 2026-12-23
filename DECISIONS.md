@@ -467,3 +467,10 @@ Owner: a cheap ransom, three keys for the squads, "climb up, press E" for the ba
 - **He was far too strong** (8 raiders in about 4 s). Now a swing catches one man, raiders rush him, a blow already on its way still lands, and theirs hurt him half as much again.
 - **At a ballista the eye rides the weapon** and the bolt crosses the line of sight at 35 m.
 - **Builder's choices, open to change:** men on walls ignore his calls; following squads hold when he's left; the axe is left stronger than the sword (worth 8).
+
+## 2026-12-23 · 9a: longer days and seasons, and the Great Siege in year 4
+- **Days are 4 minutes, three to a season** (owner: "Make the seasons longer and have three days per season"). Work stops at night and is a fifth quicker by day, fields hold 240 instead of 160 and stores 400 + 250 each (were 300 + 200), because a town must now live nine days between harvests, not six. Towns end each year a little bigger than before; per day they grow slower.
+- **The Great Siege comes in the winter of year 4, not 5** (owner: "Maybe make the big raid at 4 years to speed up the gameplay"). It keeps its 50 men and its engines; the winters before it climb faster (10, 20, 32), and the first trebuchets now come with it.
+- **The siege camp spans two days** (owner, 2026-12-23: "I like how the camps stay for two days to build"): from 13:00 to 11:00 the next day, with slower engine building so they don't throw for longer than before.
+- **Work far from home (over 80 m) is slept at**, or those men walked all day and never worked (builder's choice).
+- Nights: home between 20:00 and 21:00, up between 5:00 and 6:00; soldiers, engine crews and a night watchman or two stay up; a house hides twice its own number in a raid (owner).
