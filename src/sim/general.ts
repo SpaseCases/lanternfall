@@ -4,7 +4,7 @@
 // No trig here: facing arrives as a direction and arcs are cosines.
 
 import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
-import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
+import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone } from './stairs.ts';
 import { buildingById } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
@@ -42,7 +42,7 @@ export function commandGeneral(s: SimState, on: boolean): void {
     u = {
       id: GENERAL_ID, kind: 'general', ctrl: 'player', x: (keep.x + 1.5) * TILE, z: (keep.y + 3.3) * TILE, hp: GENERAL.hp,
       ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
-      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
     };
     s.units.push(u);
     g.unit = u.id;
@@ -242,10 +242,9 @@ function startSwing(s: SimState, g: General, combo: number): void {
 /** The strike tick: every attacker within reach and inside the arc in front of him takes the hit. */
 function strike(s: SimState, u: Unit, g: General): void {
   const w = MELEE[g.weapon as 'sword' | 'axe'];
-  // 7j: up top his blade doesn't reach the ground.
-  if (offGround(u)) return;
+  // 7j: up top his blade doesn't reach the ground (8a: only who's up there with him).
   for (const o of s.units) {
-    if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram')) continue;
+    if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram') || !sameFloor(u, o)) continue;
     const dx = o.x - u.x;
     const dz = o.z - u.z;
     const reach = w.reach + (o.kind === 'ram' ? 0.7 : 0);
@@ -329,7 +328,8 @@ export function stepBolts(s: SimState): void {
         const r = o.kind === 'ram' ? 1.0 : 0.45;
         const dx = o.x - b.x;
         const dz = o.z - b.z;
-        if (dx * dx + dz * dz > r * r || b.y > (o.kind === 'ram' ? 1.4 : 1.9)) continue;
+        const foot = offGround(o) ? heightOf(s, o) : 0; // 8a: a raider on the wall or a ladder
+        if (dx * dx + dz * dz > r * r || b.y < foot - 0.1 || b.y > foot + (o.kind === 'ram' ? 1.4 : 1.9)) continue;
         hurt(s, o, b.damage, BOW.stagger);
         alive = false;
         break;
@@ -367,8 +367,8 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     if (d > 1e-6) moveBy(s, r, (dx / d) * STAGGER_SPEED * DT, (dz / d) * STAGGER_SPEED * DT);
     return IDLE;
   }
-  // 7j: a raider's sword can't reach him up top.
-  if (offGround(gu)) {
+  // 7j: a raider's sword can't reach him up top (8a: but one who's up there too).
+  if (!sameFloor(r, gu)) {
     r.timer = 0;
     return null;
   }
@@ -382,7 +382,7 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     }
     return IDLE;
   }
-  if (d > (r.role === 'sling' || r.role === 'bow' || r.role === 'firebow' ? RAIDERS.torch.aggro : RAIDER_MELEE.aggro) || !clearLine(s, r, gu)) return null;
+  if (d > (r.role === 'sling' || r.role === 'bow' || r.role === 'firebow' ? RAIDERS.torch.aggro : RAIDER_MELEE.aggro) || (!r.up && !clearLine(s, r, gu))) return null;
   if (d <= RAIDER_MELEE.reach && r.attackCd === 0) {
     r.timer = RAIDER_MELEE.windup;
     return IDLE;

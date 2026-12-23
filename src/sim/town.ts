@@ -6,7 +6,7 @@ import { GRID } from './config.ts';
 import { finishAll } from './economy.ts';
 import { addDeposit, clearDeposits } from './nodes.ts';
 import { step } from './sim.ts';
-import { createState } from './state.ts';
+import { addVillager, createState } from './state.ts';
 import { OLD_OFFSET } from './raids.ts';
 import type { Command, SimState } from './types.ts';
 
@@ -91,5 +91,26 @@ export function siegeTown(layout: SiegeLayout, seed: number): SimState {
   finishAll(s);
   // The checks run their own raids: the schedule's never start.
   s.nextRaid = 1e6;
+  return s;
+}
+
+/** 8a: a stone ring round the keep for the siege's set pieces: a south gate, a stair tower north and south, no shooters. `ballistas` engine towers with one each, crewed. */
+export function siegeFort(seed: number, ballistas = 0): SimState {
+  const s = siegeTown('closed', seed);
+  s.wood = s.stone = 5000;
+  s.iron = 500;
+  s.food = 5000;
+  const { min, max } = OUTER_RING.closed;
+  for (const b of s.buildings.filter((o) => o.kind === 'wall' || o.kind === 'gate')) step(s, [{ t: 'upgrade', x: b.x, y: b.y }]);
+  finishAll(s);
+  const at = Math.floor((min + max) / 2);
+  const wide = [[at + 3, min], [at - 5, max - 1], [min, at + 2], [max - 1, at - 3]].slice(0, ballistas) as [number, number][];
+  step(s, [
+    { t: 'build', kind: 'stairtower', x: at - 3, y: min }, { t: 'build', kind: 'stairtower', x: at + 3, y: max - 1 },
+    ...wide.map(([x, y]) => ({ t: 'build' as const, kind: 'enginetower' as const, x, y })),
+  ]);
+  finishAll(s);
+  for (let i = 0; i < ballistas * 2; i++) addVillager(s);
+  step(s, wide.map(([x, y]) => ({ t: 'engine' as const, kind: 'ballista' as const, x, y })));
   return s;
 }

@@ -88,7 +88,9 @@ export function heightOf(s: SimState, u: Unit): number {
   if (u.climbTo < 0) return from;
   const to = Math.max(0, deckOf(s, u.climbTo));
   const left = Math.max(0, Math.min(1, u.climb / climbTicks(s, u)));
-  return from * left + to * (1 - left);
+  // 8a: over a palisade: up its face and down behind it.
+  const over = u.kind === 'raider' && from === 0 && to === 0 ? 4 * left * (1 - left) * WALK.deck.wall : 0;
+  return from * left + to * (1 - left) + over;
 }
 
 /** Who may man a wall: every foot squad. Horsemen (7g) stay on the ground: a new squad type has to say here. */
@@ -475,7 +477,8 @@ export function stepWalks(s: SimState): void {
     if (u.climbTo < 0) continue;
     const goingHigh = isHigh(s, u.climbTo);
     // The tower he was climbing is gone: he's still at its foot.
-    if (!goingHigh && !u.up && u.tw < 0) {
+    // (8a: a raider on a ladder goes over a palisade, or in where the wall was.)
+    if (!goingHigh && !u.up && u.tw < 0 && u.kind !== 'raider') {
       fall(0);
       continue;
     }
@@ -488,7 +491,7 @@ export function stepWalks(s: SimState): void {
     u.climbTo = -1;
     u.climb = -WALK.settle;
     // Down a bare wall's face, not a ladder: he lands hard.
-    if (bare) u.hp -= WALK.dropHurt;
+    if (bare && !(u.kind === 'raider' && s.ladders.some((l) => l.t === mine))) u.hp -= WALK.dropHurt;
   }
 }
 
@@ -512,6 +515,9 @@ export function clearWalk(s: SimState, t: number): void {
 
 /** Is a unit up top, on a ladder or in a stair tower: out of a raider's sword reach? */
 export const offGround = (u: Unit): boolean => u.up || u.climbTo >= 0 || u.tw >= 0;
+
+/** 8a: can these two reach each other with a blade: both on the ground, or both on a floor up top (not on a ladder or a tower's stairs)? */
+export const sameFloor = (a: Unit, b: Unit): boolean => (offGround(a) ? a.up && b.up && a.climbTo < 0 && b.climbTo < 0 : !offGround(b));
 
 /** On a floor he can shoot from: a wall's walk, a small tower, or a stair tower's roof (not on its stairs or in its rooms). */
 export const onTop = (u: Unit): boolean => u.climbTo < 0 && (u.up || (u.tw >= 0 && u.h > ROOF - 0.1));

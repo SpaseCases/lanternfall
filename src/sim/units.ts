@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BAND, BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
+import { BAND, BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -220,6 +220,7 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
   const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
   const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : u.role ? raiderSpeed(s, u) : SPEED[u.kind];
+  const pace = u.kind === 'ram' ? SIEGE.speed[u.engine || 'ram'] : speed;
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);
@@ -227,7 +228,7 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
     mx /= len;
     mz /= len;
   }
-  moveBy(s, u, mx * speed * DT, mz * speed * DT);
+  moveBy(s, u, mx * pace * DT, mz * pace * DT);
   if (u.attackCd > 0) u.attackCd--;
   if (input.attack < 0 || u.attackCd > 0 || u.kind === 'villager') return;
   const b = findBuilding(s, input.attack);
@@ -235,7 +236,7 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   if (u.kind === 'raider' && distToBuilding(b, u.x, u.z) <= RAIDER.reach + 0.05) {
     damageBuilding(s, b, RAIDER.damage);
     u.attackCd = RAIDER.attackTicks;
-  } else if (u.kind === 'ram' && b.kind === 'gate' && distToBuilding(b, u.x, u.z) <= RAM.reach + 0.05) {
+  } else if (u.kind === 'ram' && u.engine === 'ram' && b.kind === 'gate' && distToBuilding(b, u.x, u.z) <= RAM.reach + 0.05) {
     damageBuilding(s, b, RAM.damage);
     u.attackCd = RAM.attackTicks;
   }

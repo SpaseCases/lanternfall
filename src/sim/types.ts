@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, EngineKind, Level, RaiderRole, Resource, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, EngineKind, Level, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -129,6 +129,8 @@ export interface Shot {
   hit: number[];
   /** 7r: burning. */
   lit: boolean;
+  /** 8a: the besiegers' stone: which engine threw it ('' for the town's own shots). */
+  foe: 'catapult' | 'trebuchet' | '';
 }
 
 /**
@@ -194,9 +196,14 @@ export interface Unit {
   // Raider and ram
   /** 8: what kind of raider ('' for everyone else, rams too). */
   role: RaiderRole | '';
+  /** 8a: what a unit of kind 'ram' is ('' for everyone else). */
+  engine: SiegeEngine | '';
   raid: number;
   /** M6: the region whose bandit camp this raider guards, or -1. */
   camp: number;
+  // (8a: a siege engine's `timer` is the ticks left in the building, `attackCd` its reload, `dest` the building it's
+  // after, `plant` the tile it throws at or rolls to, `node` the stones it has thrown. An axe's `node` is his place in
+  // Raid.climbs, or -1.)
   // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered. 8: `slot` is a man's way
   // in, `Raid.goals`; `dest` a shooter's or rider's mark, a unit id, or -2: a rider going home; a rider's `plant` is
   // his run-up in ticks and `node` the ticks he still rides off after a blow.)
@@ -346,6 +353,33 @@ export interface Raid {
   broke: boolean;
   fled: number;
   seen: boolean;
+  /** 8a: a winter siege (the year it comes in, 0 for a raid), and the Great Siege. */
+  siege: number;
+  great: boolean;
+  /** 8a: the tick it leaves its camp and attacks, and what it will build there (emptied once begun). */
+  until: number;
+  engines: SiegeEngine[];
+  ladders: number;
+  /** 8a: where its ladders and siege towers go: a wall tile and the ground tile outside it (t -1: given up), and the siege tower's unit id or -1. */
+  climbs: { t: number; g: number; tower: number }[];
+}
+
+/** 8a: a ladder against a wall, or a siege tower that has let down its bridge. */
+export interface Ladder {
+  id: number;
+  raid: number;
+  /** The wall's tile and the ground tile it stands on. */
+  t: number;
+  g: number;
+  /** The siege tower's unit id, or -1 for a ladder. */
+  tower: number;
+  /** Ticks until it's up, until the next man may climb, and until a fallen one is raised again. */
+  raising: number;
+  gap: number;
+  down: number;
+  /** How far it's pushed (ticks), and how often it has fallen. */
+  shove: number;
+  falls: number;
 }
 
 /** 8: the next raid, once the horn has gone: which one, its region (-1: the old edge raid), the wild tile it comes from and that side. */
@@ -426,7 +460,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -496,11 +530,13 @@ export interface SimState {
   wild: Wildfire[];
   ash: { t: number; tick: number }[];
   lines: BucketLine[];
-  pools: { x: number; z: number; until: number }[];
+  pools: { x: number; z: number; until: number; /** 8a: the besiegers' pitch: it burns the town's men. */ foe: boolean }[];
   /** 7r: bumped when a fire's light changes. */
   fireRev: number;
   general: General;
   raids: Raid[];
+  /** 8a: ladders and docked siege towers against the walls. */
+  ladders: Ladder[];
   /** M7: the army's squads. */
   squads: Squad[];
   /** 7h: horses in the stables, without a rider. */
@@ -516,7 +552,8 @@ export interface SimState {
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
   eventSeq: number;
-  outcome: 'playing' | 'lost';
+  /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
+  outcome: 'playing' | 'lost' | 'won';
   stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number };
 }
 
@@ -548,7 +585,9 @@ export type Command =
   /** M5: workers wanted at a building. */
   | { t: 'staff'; id: number; n: number }
   /** 8: `mix`: who's in it (else by year; axes only in a test town); `tactics`: false for the plain march, true in a test town. */
-  | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean }
+  | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; /** 8a: the winter siege of this year instead (size and the rest don't count). */ siege?: number }
+  /** 8a: play on after winning. */
+  | { t: 'playOn' }
   | { t: 'unit'; id: number; input: UnitInput }
   /** Take (on) or let go of (off) the general. Let go, he walks back into the keep. */
   | { t: 'general'; on: boolean }
