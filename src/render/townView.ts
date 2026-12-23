@@ -21,6 +21,8 @@ import { BUILDINGS, GRID, TILE, WEAR, type Deposit, type Season } from '../sim/c
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
+import { PITCHES } from './city/trading.ts';
+import { openStalls } from '../sim/market.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
 import { bushCircles, bushesOf } from './bushes.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -162,6 +164,8 @@ export function ruinOf(state: SimState, r: Ruin): ModelName {
 const WORK_NEAR = 3;
 /** Seconds between looks at who is working and living where. */
 const LOOK_EVERY = 0.25;
+/** 9f: seconds between looks at the market's stalls. */
+const STALLS_EVERY = 4;
 
 /** Who is about, as the drawing needs it: buildings somebody is working at, and houses somebody lives in. */
 export function townLife(state: SimState): { busy: Set<number>; lived: Set<number>; home: Map<number, boolean> } {
@@ -290,6 +294,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   const v = new THREE.Vector3();
 
   /** Where every model instance goes, from the building list (on a grid change only). */
+  let stallsNow: number[] = [];
+  let stallWait = 0;
   const layout = (state: SimState): void => {
     const occ = new Map<number, string>();
     const occGrade = new Map<number, number>();
@@ -367,6 +373,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'forge':
         case 'coppersmith':
         case 'mint':
+        case 'weaver':
+        case 'tradepost':
         case 'barracks':
         case 'stable':
         case 'scoutpost':
@@ -387,6 +395,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'morgue':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
+        case 'market': { // 9f: the square, and a stall on a pitch for each kind of goods
+          const ry = (turn * Math.PI) / 2;
+          put('market', b, cx, cz, ry);
+          for (const [k, i] of stallsNow.entries()) {
+            const [sx, sz, face] = PITCHES[k]!;
+            put(`stall${i}` as ModelName, b, cx + sx * Math.cos(ry) + sz * Math.sin(ry), cz - sx * Math.sin(ry) + sz * Math.cos(ry), ry + face);
+          }
+          break;
+        }
         case 'church': // 9c: the small one, or the grand one it grew into
         case 'tavern':
           put(b.grade === 1 ? `${b.kind}Grand` : b.kind, b, cx, cz, (turn * Math.PI) / 2);
@@ -963,6 +980,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
       let stone = 0;
       for (const b of state.buildings) stone += b.grade;
+      // 9f: which stalls stand on the market; looked at now and then, as goods come and go.
+      stallWait -= dt;
+      if (state !== lastState || stallWait <= 0) {
+        stallWait = STALLS_EVERY;
+        const now = openStalls(state);
+        if (now.join() !== stallsNow.join()) (stallsNow = now), (lastRev = -1);
+      }
       const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64);
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');

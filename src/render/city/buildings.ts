@@ -25,6 +25,7 @@ import { scoutPost, stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
 import { coppersmith, forge, mint } from './forges.ts';
+import { tradeModels } from './trading.ts';
 import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
@@ -632,6 +633,7 @@ export const MODELS = {
   forge: forge(),
   coppersmith: coppersmith(),
   mint: mint(),
+  ...tradeModels, // 9f
   barracks: barracks(),
   stable: stable(),
   scoutpost: scoutPost(),

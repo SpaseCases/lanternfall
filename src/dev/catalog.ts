@@ -9,6 +9,7 @@
 //          shows it on the baked person named in `on`
 // test/catalog.test.ts checks nothing is missing (every MODELS key, weapon and baked body).
 
+import { WAGON_WHEELS, wagonParts, wagonWheel, wheelRadius } from '../render/wagon.ts';
 import { RIDERS } from '../data/riders.ts';
 import { FARM_BODIES } from '../data/farmAnimals.ts';
 import { FISH_BODIES } from '../data/fish.ts';
@@ -148,6 +149,7 @@ function entries(): Entry[] {
     out.push({ id: `haul:cart-${g}`, group: 'prop', build: () => parts({ parts: [...cartParts(), ...cartGoods(g), ...[1, -1].flatMap((side) => wheelParts(0).map((p) => ({ ...p, x: p.x + side * WHEEL.x, y: p.y + WHEEL.y, z: p.z + WHEEL.z })))] }) });
   }
   out.push({ id: 'haul:pack', group: 'prop', build: () => parts({ parts: packParts() }) }, { id: 'haul:bow', group: 'prop', build: () => parts({ parts: bowParts() }) });
+  out.push({ id: 'haul:wagon', group: 'prop', build: () => parts({ parts: [...wagonParts(), ...WAGON_WHEELS.flatMap(([x, z, k]) => [1, -1].flatMap((side) => wagonWheel().map((p) => ({ ...p, x: p.x * k + side * x, y: (p.y + p.h / 2) * k + wheelRadius(k) - (p.h * k) / 2, z: p.z * k + z, w: p.w * k, h: p.h * k, d: p.d * k }))))] }) }); // 9f
   out.push({ id: 'haul:hearth', group: 'prop', build: () => parts({ parts: hearthParts() }, { parts: hearthFlame() }) });
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k, on }) });

@@ -10,9 +10,9 @@ import type { Part } from './props.ts';
 /** What a load looks like. */
 /** 9m: bier: a morgue's empty handcart; dead: the covered dead on it (they only ever go by cart). */
 /** 9d: meat, fish and smoked food look like what they are. */
-export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk' | 'hay' | 'wool';
-export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked', 'eggs', 'milk', 'hay', 'wool'];
-export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' || r === 'eggs' || r === 'milk' || r === 'hay' || r === 'wool' ? r : ORES.includes(r as Ore) || r === 'iron' || r === 'steel' || r === 'weapons' || r === 'steelarms' || r === 'wares' || r === 'gold' ? 'metal' : 'food');
+export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk' | 'hay' | 'wool' | 'cloth';
+export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked', 'eggs', 'milk', 'hay', 'wool', 'cloth'];
+export const goodsOf = (r: Resource | null): Goods => (r === 'flax' ? 'hay' : r === 'cloth' || r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' || r === 'eggs' || r === 'milk' || r === 'hay' || r === 'wool' ? r : ORES.includes(r as Ore) || r === 'iron' || r === 'steel' || r === 'weapons' || r === 'steelarms' || r === 'wares' || r === 'gold' ? 'metal' : 'food');
 
 const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
 
@@ -102,6 +102,7 @@ export function crateGoods(g: Goods): Part[] {
   if (g === 'eggs') return [lump(x, top - 0.085, z, 0.42, 0.13, 0.32, STRAW), ...[[-0.12, 0.05], [-0.05, -0.07], [0.03, 0.06], [0.11, -0.03], [-0.13, -0.05], [0.14, 0.08]].map(([a, b], i) => lump(x + a!, top - 0.01, z + b!, 0.068, 0.085, 0.068, i % 2 ? EGG : 0xf3e8d6, i))];
   if (g === 'milk') return [-0.105, 0.105].flatMap((o) => pail(x + o, top - 0.12, z, 0.085, 0.2));
   if (g === 'hay') return [lump(x, top - 0.07, z, 0.46, 0.3, 0.36, STRAW), lump(x - 0.08, top + 0.03, z + 0.03, 0.3, 0.2, 0.28, 0xc9ab57, 1), box(x + 0.02, top + 0.1, z, 0.03, 0.24, 0.34, TIE)];
+  if (g === 'cloth') return [[-0.1, 0, 0xa63a2c], [0.1, 0, 0x3d5f8c], [0, 0.13, 0xcf9a35]].map(([a, b, c]) => box(x + a!, top - 0.06 + b!, z, 0.18, 0.14, 0.32, c!)); // 9f: bolts
   if (g === 'wool') return [[-0.1, -0.03, 0.24], [0.09, 0.03, 0.25], [0, -0.02, 0.22]].map(([a, b, w], i) => lump(x + a!, top - 0.06 + (i === 2 ? 0.09 : 0), z + b!, w!, w! * 0.8, w!, i === 1 ? 0xd2c8b0 : FLEECE, i));
   // Bread and roots.
   return [
@@ -207,6 +208,7 @@ export function cartGoods(g: Goods): Part[] {
   ]);
   if (g === 'milk') return [[-0.2, -1.54], [0.2, -1.52], [-0.19, -1.1], [0.21, -1.08]].flatMap(([x, zz]) => pail(x!, y, zz!, 0.155, 0.36));
   if (g === 'hay') return [lump(0, y - 0.04, z, 0.82, 0.62, 1.06, STRAW), lump(-0.1, y + 0.2, -1.42, 0.62, 0.5, 0.66, 0xc9ab57, 0.6), lump(0.1, y + 0.22, -1.08, 0.6, 0.46, 0.6, 0xe0c878, 1.4), box(0, y + 0.42, -1.27, 0.05, 0.5, 0.9, TIE)];
+  if (g === 'cloth') return [[-0.2, 0, 0xa63a2c], [0.2, 0, 0x3d5f8c], [0, 0.22, 0xcf9a35]].map(([x, up, c]) => box(x!, y - 0.02 + up!, -1.3, 0.36, 0.24, 0.8, c!)); // 9f
   if (g === 'wool') return [[-0.2, -1.52, 0], [0.2, -1.5, 0], [-0.19, -1.08, 0], [0.2, -1.07, 0], [0, -1.3, 0.24]].map(([x, zz, up], i) => lump(x!, y - 0.02 + up!, zz!, 0.44, 0.36, 0.48, i % 2 ? 0xd2c8b0 : FLEECE, i * 1.3));
   return [
     ...sack(-0.2, y, -1.56, 0.19, SACK, 0.2), ...sack(0.2, y, -1.54, 0.19, SACK_D, -0.3), ...sack(-0.2, y, -1.15, 0.185, SACK_D, 0.5), ...sack(0.01, y + 0.36, -1.36, 0.16, SACK, 0.9),

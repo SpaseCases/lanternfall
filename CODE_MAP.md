@@ -121,7 +121,12 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/city/horseYard.ts` | 7h: the stable (`STALLS`: where unitView.ts stands its horses) and the scout post |
 | `src/render/riderActs.ts` | 7h: a horseman's gait and pace from his speed (`rideGait`); drawn in `unitView.ts` |
 | `src/render/city/forges.ts` | 9e: the forge (brick bottle kiln, stone mouth, trip-hammer shed; always smoking, `fx`), the coppersmith and the mint; `FORGE_MAN`, where the smith stands |
-| `src/sim/wares.ts`, `test/ores.test.ts` | 9e: copper wares, homes first and then the dawn pedlars (`tradeWares`); the tests for the ores, forges, mint and steel |
+| `src/sim/market.ts`, `test/ores.test.ts` | 9f: the market: `STALLS`, `openStalls`, rent and the dawn pedlars (`marketDay`); the tests for 9e's ores, forges, mint, steel and wares |
+| `src/sim/prices.ts`, `test/prices.test.ts` | 9f: what each good costs today (drift, season, what was traded); the test searches for buy-and-resell loops |
+| `src/sim/trade.ts`, `test/trade.test.ts` | 9f: the trading post: caravans on the road (`stepTrade`), buying and selling (`tradeLots`), standing orders, robbers |
+| `src/ui/tradePanel.ts`, `tradeWords.ts` | 9f: the trading post's card and orders; its words (pure) |
+| `src/render/city/trading.ts` | 9f: the weaver's, the market square, its eight stalls (`PITCHES`) and the trading post; `WEAVER_MAN` |
+| `src/render/wagon.ts`, `caravanView.ts` | 9f: the covered wagon as data; the caravan drawn on its road (horse and trader go through `UnitView.train`) |
 | `src/render/city/houses.ts`, `worksites.ts` | Buildings pass, round 2: the four houses; the woodcutter, smithy, smelter, mine, bandit camp and other work buildings |
 | `src/render/city/huts.ts`, `src/render/jetty.ts` | 9d-b: the hunting hut, fishing hut and smokehouse models, their catch spots (`CATCH_SPOT`, for 9n) and shake roofs; the jetty as a floor (`deckAt`) |
 | `src/render/city/pens.ts` | 9p-b: the coop, pigpen and byre models, and the pasture's crib, standing grass and hayricks (`penModels`, `PASTURE_MODELS`; laid by `townView.ts` `layPastures`) |

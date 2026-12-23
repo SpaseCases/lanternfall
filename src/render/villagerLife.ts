@@ -28,6 +28,7 @@ import { isRoad } from '../sim/roads.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { goodsOf, type Goods } from './haulModels.ts';
 import { FORGE_MAN } from './city/forges.ts';
+import { WEAVER_MAN } from './city/trading.ts';
 import { personOf } from './villagerLooks.ts';
 
 /** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
@@ -499,6 +500,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     };
     if (o.kind === 'job') {
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
+      if (b.kind === 'weaver') return inside([WEAVER_MAN[0], 2.5], [[WEAVER_MAN[0], 1.0], [...WEAVER_MAN]], Math.PI, () => 'smith'); // 9f
       if (b.kind === 'forge') return inside([FORGE_MAN[0], 2.5], [[FORGE_MAN[0], 1.6], [...FORGE_MAN]], Math.PI, () => 'smith');
       if (b.kind === 'fisher') return inside([DECK_WAY[0][0], DECK_WAY[0][1]], DECK_WAY.slice(1).map((q): V2 => [q[0], q[1]]), Math.PI, () => 'angle');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');

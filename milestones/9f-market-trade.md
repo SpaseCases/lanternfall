@@ -8,13 +8,33 @@ Goal and done-when: `GAME_DESIGN.md` row 9f. Opus 5.6 medium. No `year-runner` h
 - **Happiness** has a wares share (`waresNeed` in `happiness.ts`); cloth could join it.
 - Workshops with a recipe: `RECIPES` and `JOBS` in `config.ts`, `recipeOf` in `larder.ts`, `planJob`, `doWork`, `doDeliver` in `economy.ts`. The coppersmith is the pattern for the weaver.
 
-## Open questions for the owner (recommended first)
-1. **How do you trade?** (a) A caravan comes every few days and you choose what to buy and sell on a card; (b) standing orders ("sell wood over 200") that run by themselves; (c) both.
-2. **What does the weaver use?** (a) Wool only, as sheep already exist; (b) wool, and flax as a new crop.
-3. **What is cloth for?** (a) Homes want it, like copper wares, and the rest is sold; (b) selling only.
-4. **Can raiders rob a caravan?** (a) Yes, if a raid is on the map when it comes, so roads are worth guarding; (b) no, they turn back.
+## Owner's answers (2026-12-23)
+1. **Trading: both.** A card while a caravan is at the post, and standing orders every caravan follows.
+2. **The weaver uses wool and flax;** flax is a new crop.
+3. **Cloth is for selling only.** Homes don't use it.
+4. **Raiders can rob a caravan.**
 
-## Checks
-- Tests: buying, selling, not enough gold or room, prices that move and come back, and a search over seeds that no buy-and-resell loop makes gold; same seed, same state hash; the bot uses the new buildings.
-- `clip-check` on the new buildings; one look in the game.
-- Owner playtest: buy your way out of a food shortage.
+## Rules picked while building
+- Weaver, market square and trading post all need a hall. One market and one post a town.
+- **Weaver:** 2 wool or 6 flax make 2 cloth, whichever makes more.
+- **Market:** a stall opens for each kind of goods the town has enough of, one for every 2 homes, up to 8. Each pays 1 gold at dawn; none in a raid. The pedlars now need a market: they buy spare cloth and copper wares there. Taxes were already in (9c).
+- **Prices** drift by the seed, the season and what you trade, and calm down by themselves. Caravans sell dear and buy cheap (`PRICES.buy`, `PRICES.sell`), so buying to resell never pays.
+- **Caravans** come every 2 days or so, always with bread and vegetables and with whatever you ordered. Their purse is limited. They wait at shut gates, and turn back after a day.
+- **Robbery:** a raider within 10 m takes it, unless a soldier or the general is within 16 m. The next one takes twice as long.
+
+## Where things are
+- `src/sim/config.ts`: `WEAVER`, `PRICES`, `TRADE`, `MARKET`. `src/sim/prices.ts`: `buyPrice`, `sellPrice`, `pushPrice`, `calmPrices`.
+- `src/sim/market.ts` (replaces `wares.ts`): `STALLS`, `openStalls`, `marketDay`. `src/sim/trade.ts`: `stepTrade`, `tradeLots`, `setOrder`, `caravanRoad`, `robbers`. `src/sim/bot.ts`: `trading`.
+- `src/ui/tradePanel.ts`, `tradeWords.ts`. `src/render/city/trading.ts`: the models. `src/render/wagon.ts`, `caravanView.ts`: the caravan; its horse and trader are `UnitView.train`.
+
+## Result (2026-12-23)
+Built as planned. Save version 37, so older saves are refused.
+
+**Checked:** `npm test`, typecheck and build pass; `clip-check` passes for the three buildings and eight stalls. The price search (40 seeds, 5 years, every good, knowing the prices ahead) finds no buy-and-resell loop that makes gold. In Chrome (dev build): stalls stand by goods in store, a caravan came down the road to the post, and buying 10 bread from the card took 10 gold and filled an empty larder. Pictures: `milestones/9f-shots/`.
+
+**Known and left:**
+- The keep's old decorative stalls still stand beside it and can be mistaken for the market.
+- Not checked: `year-runner` (9k looks, 9l tunes prices and rent), a robbery or standing orders on screen (tests only), a caravan at shut gates on screen, frame time under slowdown, `collision-check`, flax in the field, the production build in a browser.
+- No sound yet.
+
+**Owner playtest:** let the food run low, then buy your way out with a caravan. Say whether the card is easy to find and use, whether prices feel fair, and whether guarding a caravan is worth it.

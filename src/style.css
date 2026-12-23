@@ -114,7 +114,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .gate-panel button { padding: 2px 7px; }
 .gate-panel button.on { border-color: #d6aa46; color: #ffe6a8; }
 /* 9f: the trading post's card */
-.trade-panel { width: 330px; max-height: min(56vh, 520px); overflow-y: auto; align-self: flex-end; }
+.trade-panel { width: 330px; max-height: max(150px, min(520px, calc(100vh - var(--bar-h, 0px) - 250px))); overflow-y: auto; align-self: flex-end; }
 .trade-list, .trade-orders { display: flex; flex-direction: column; gap: 3px; }
 .trade-row { display: grid; grid-template-columns: 1fr 34px 88px 88px; gap: 5px; align-items: center; }
 .trade-order { border-top: 1px solid rgb(255 220 160 / 0.14); padding-top: 4px; }

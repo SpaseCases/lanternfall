@@ -25,7 +25,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Make different kind of ores" · "Add blacksmiths and forgeries" | One ore; a smelter and a smithy exist | 9e ✅ (coal, copper, gold; forge, coppersmith, mint) |
 | 2026-12-16 | Owner | "Give upgrades to the general like a war horse ... ax in both separate ... torch, the sword and the shield to start" | He has every weapon from the start | 8b |
 | 2026-12-16 | Owner | "Have scouts that you can send out" | Fog lifts only by claiming or walking there | 7h |
-| 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f |
+| 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f ✅ (market square, weaver, trading post, caravans) |
 | 2026-12-16 | Owner | "Weather cycles with storms and clouds and rain" | New | 9h |
 | 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d ✅ (day/night: always daylight setting), 9h (weather) |
 | 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d ✅ (N, nearest the keep first, again for the next band) |

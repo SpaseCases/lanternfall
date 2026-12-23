@@ -538,3 +538,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Wares took 5 points from the tavern** in the happiness score, which stays at 100.
 - **Seams are far out,** a day's walk from the keep, so a mine needs a storehouse beside it. The mine's tooltip says so and the bot builds one.
 - **The forge is the first design, refined:** a brick bottle kiln beside a trip-hammer shed. An open hearth with moving flames was built and dropped (owner: "I liked the original design just refine it. Don't worry about the animated fire but keep the smoke"). It smokes even with no smith; its coals glow but don't move.
+
+## 2026-12-23 · 9f: market and trade
+- **Owner's answers:** a caravan card and standing orders, both; the weaver takes wool and flax; cloth is only for selling; raiders can rob a caravan.
+- **A wide gap between buying and selling prices** keeps resale from paying, instead of a rule against it. A test searches 40 seeds over 5 years.
+- **Pedlars need a market now,** so copper wares no longer sell by themselves without one.
+- **Caravans always bring bread and vegetables,** so gold can always end a food shortage.

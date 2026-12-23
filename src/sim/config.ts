@@ -692,7 +692,7 @@ export const TRADABLES = Object.keys(PRICES.goods) as Tradable[];
  * the general is within `guard` m; then the next one takes `scared` times as long.
  */
 export const TRADE = {
-  every: 2 * DAY_TICKS, first: Math.round(0.3 * DAY_TICKS), out: 80, speed: 2.4, stays: Math.round(0.4 * DAY_TICKS),
+  every: 2 * DAY_TICKS, first: Math.round(0.3 * DAY_TICKS), out: 80, speed: 2, stays: Math.round(0.4 * DAY_TICKS),
   always: ['bread', 'veg'] as readonly Tradable[], others: 5, worth: 50, folk: 20, big: 4, purse: 100, each: 5,
   reach: 10, guard: 16, scared: 2, look: 15,
 };

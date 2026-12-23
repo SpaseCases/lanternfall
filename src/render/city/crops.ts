@@ -165,11 +165,13 @@ const SPROUT = linear(0x86b547);
 const GREEN = linear(0x6f9a3e);
 const GOLD = linear(0xd2ae4e);
 const BARLEY = linear(0xe2d391); // 9c: paler than wheat
+const FLAX = linear(0xb9a566); // 9f: duller, after its blue-green summer
+const FLAX_GREEN = linear(0x6f93a8);
 const WHITE = [1, 1, 1] as const;
 
 /** Everything standing on a field that looks like `l`; `id` (the field's) sets each patch's own height and shade. */
 export function standsOf(l: CropLook, id: number, patches: readonly { x: number; z: number }[], crop: Crop = 'wheat'): Stand[] {
-  const gold = crop === 'barley' ? BARLEY : GOLD;
+  const gold = crop === 'barley' ? BARLEY : crop === 'flax' ? FLAX : GOLD;
   if (!l.model) return [];
   const out: Stand[] = [];
   for (const [i, { x, z }] of patches.entries()) {
@@ -182,7 +184,7 @@ export function standsOf(l: CropLook, id: number, patches: readonly { x: number;
     // No two patches quite the same height or shade, and they don't all turn gold on one day.
     const own = ((Math.imul(id * 32 + i, 2654435761) >>> 0) % 1000) / 1000;
     const g = l.model === 'cropVeg' ? 0 : Math.min(1, l.ripe * (0.85 + 0.3 * own));
-    const from = l.model === 'cropSprout' ? SPROUT : GREEN;
+    const from = l.model === 'cropSprout' ? SPROUT : crop === 'flax' ? FLAX_GREEN : GREEN;
     const k = 0.9 + 0.16 * own;
     out.push({ k: l.model, x, z, h: l.h * (0.92 + 0.1 * own), c: [0, 1, 2].map((j) => (from[j]! + (gold[j]! - from[j]!) * g) * k) as [number, number, number] });
   }

@@ -68,6 +68,8 @@ export interface Extra {
   /** 7g: a clip by its place in the body's own file instead (a trot, a lowered lance), and its start: a rider and his horse share both, or they come apart. */
   slot?: number;
   start?: number;
+  /** 9f: the ground speed (m/s) its feet should keep up with; left out, the clip plays as it is. */
+  pace?: number;
 }
 
 export interface UnitView {
@@ -78,6 +80,8 @@ export interface UnitView {
   /** 4c: every look draws the low-poly people (the voxel look keeps only the world as voxels). */
   setKit(kit: Kit): Promise<void>;
   extras: Extra[];
+  /** 9f: the caravan's horse and trader (caravanView.ts sets them each frame). */
+  train: Extra[];
   /** 7g: load a body that isn't loaded with the cast (the animals); resolves once it can draw. */
   wantBody(ch: Char): Promise<void>;
   /** Whether crowds cast shadows (M3 measurement). */
@@ -432,6 +436,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
 
   return {
     extras,
+    train: [],
     wantBody,
     buckets,
     torchPoints,
@@ -992,7 +997,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         }
         if (torchesOn && (by === 'fire' || by === 'torch')) (torchPoints[nt++] ??= new THREE.Vector3()).copy(pos).addScaledVector(dir, by === 'fire' ? 0.44 : 0); // on the arrow's head
       }
-      extras.forEach((ex, i) => {
+      [...extras, ...this.train].forEach((ex, i) => {
         q.setFromEuler(e.set(0, ex.yaw, 0));
         pos.set(ex.x, groundAt(ex.x, ex.z), ex.z);
         const id = i + 7919;
@@ -1007,7 +1012,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (!ex.exact || ARMY.includes(body)) body = lodOf(body, eye ? eye.distanceToSquared(pos) : 0, false);
         }
         const once = ex.slot === undefined ? isFall(ex.clip) : LAZY.has(body) && HORSE_SLOTS[horseClip(ex.slot)] === 'fall';
-        put(body, m, ex.slot ?? ACLIP[ex.clip], ex.start ?? (once ? 0 : -phase(id)), !once, 1, tintFor(body, id, tint));
+        put(body, m, ex.slot ?? ACLIP[ex.clip], ex.start ?? (once ? 0 : -phase(id)), !once, ex.pace ? Math.min(2, ex.pace / paceOf(body)(ex.slot ?? ACLIP[ex.clip])) : 1, tintFor(body, id, tint));
       });
       // 9d: the deer, and an arrow on its way to one.
       for (const d of herd.place(state, alpha, dt, animTime, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1), deerPace, life)) {

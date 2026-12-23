@@ -20,6 +20,7 @@ import { steerGeneral } from './render/motion.ts';
 import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
 import { createCatchView } from './render/catchView.ts';
+import { createCaravanView } from './render/caravanView.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
@@ -89,6 +90,7 @@ let landSeed = state.seed;
 const units = createUnitView(world.scene);
 const fish = createFishView(world.scene); // 9d
 const catches = createCatchView(world.scene); // 9n
+const caravan = createCaravanView(world.scene); // 9f
 const rodTip = world.camera.position.clone();
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
@@ -450,6 +452,7 @@ startLoop(
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
+    caravan.update(state, paused ? 0 : dt * speed, units);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     fish.update(state, animTime, world.camera.position);
     fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
