@@ -10,9 +10,9 @@ import { add, clamp, cross, dot, lerp, mix3, mul, norm, plain, put, shade, slot,
 import { gripFrame, handFrame } from './hand.ts';
 import { joint, RIDE, type RigMesh } from './skin.ts';
 
-export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow';
+export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow' | 'sling' | 'slingstone';
 /** Handle radius under the hand (m). */
-export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004 };
+export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004, sling: 0.0135, slingstone: 0.0135 };
 /** Two-handed things whose far hand holds another thickness, and how far it lies aslant the handle (degrees). */
 export const FAR: Partial<Record<Held, { r: number; aslant: number }>> = { 'general-crossbow': { r: 0.012, aslant: 48 } };
 
@@ -419,6 +419,20 @@ function lance(m: RigMesh, fly = 0): void {
   for (const y of [1.675, 1.865]) band(m, y, 0.012, 0.0205, LEATHER, 8);
 }
 
+/** 8: how far below the fist a sling's pouch hangs (m). */
+export const SLING_LEN = 0.5;
+/** 8: a sling hanging from the fist: two cords and a leather pouch. Its stone (`slingstone`) is made apart, so it can be thrown. */
+function sling(m: RigMesh): void {
+  m.part('haft', 50);
+  for (const s of [-1, 1]) stick(m, [[0, -SLING_LEN + 0.01, s * 0.034], [0, -0.3, s * 0.016], [0, -0.04, s * 0.004], [0, 0.03, s * 0.004]], [0.0055, 0.005, 0.005, 0.0055], 4, (i) => shade(STRING, [0.7, 0.85, 0.9, 0.75][i]!));
+  m.part('haft', 40).ball([0, -SLING_LEN, 0], [0.036, 0.021, 0.052], LEATHER, 4, 7);
+  // The knot that stops the cords slipping through his fingers.
+  m.part('haft', 40).ball([0, 0.045, 0], [0.013, 0.012, 0.013], shade(STRING, 0.8), 3, 5);
+}
+function slingstone(m: RigMesh): void {
+  m.part('stone', 40).ball([0, -SLING_LEN + 0.022, 0], [0.026, 0.024, 0.03], plain('#8d8a83'), 4, 6);
+}
+
 /** Builds a held thing in weapon space (picture sheets), or in a hand (`f` = its grip frame). */
 export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { /** The lance's pennon, radians from square to the shaft. */ fly?: number; nock?: V3; /** The string in two straight halves, for bones to draw. */ rigged?: boolean; /** For his own view: the axe with room for both hands, the arrow's feathers clear of his knuckles. */ long?: boolean } = {}): void {
   m.kind = 'gear';
@@ -429,6 +443,8 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { /** The lance's
     else if (kind === 'spear') spear(m);
     else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock, o.rigged);
     else if (kind === 'torch') torch(m);
+    else if (kind === 'sling') sling(m);
+    else if (kind === 'slingstone') slingstone(m);
     else if (kind === 'general-mace') mace(m);
     else if (kind === 'general-crossbow') crossbow(m, !!o.nock);
     else if (kind === 'lance') lance(m, o.fly);

@@ -1,5 +1,5 @@
 // 7g: does anything a ridden horse wears or carries pass through anything else?
-//   node tools/tack-check.ts [--clips=idle,walk,trot,gallop,rear,fall] [--carry=up,low] [--kits=0] [--every=1] [--part=1/2] [--war] [--mm=2]
+//   node tools/tack-check.ts [--clips=idle,walk,trot,gallop,rear,fall] [--carry=up,low] [--kits=0] [--every=1] [--part=1/2] [--war] [--raider] [--mm=2]
 // Every frame of the horse's movements. Things that lie on others (straps and cloth on the hide, saddle and girth on
 // the cloth) may touch them underneath: they fail when what's below comes up through their outer face. The rider, his
 // arms, the stirrups and the reins may not cross anything. Left and right apart. A line per problem; exits 1.
@@ -8,7 +8,7 @@
 import { cross, dot, norm, sub, type Soup, type V3 } from './people/mesh.ts';
 import { crossings } from './people/army/clip.ts';
 import { figure, pair, some, take, type RideClip } from './people/army/ridden.ts';
-import { cavalry, type Carry } from './people/army/rider.ts';
+import { cavalry, raiderRider, type Carry } from './people/army/rider.ts';
 import { horse } from './people/army/mount.ts';
 import { Solid } from './people/army/rein.ts';
 import type { Rigged } from './people/army/skin.ts';
@@ -44,7 +44,7 @@ let frames = 0, bad = 0, where = '';
 const note = (k: string, span: number, at: V3): void => { const w = worst.get(k); bad++; if (!w || span > w.span) worst.set(k, { span, n: (w?.n ?? 0) + 1, at: `${where} at ${at.map((v) => v.toFixed(2)).join(' ')}` }); else w.n++; };
 const t0 = Date.now();
 for (const kit of opt('kits', '0').split(',').map(Number)) for (const clip of opt('clips', 'idle,walk,trot,gallop,rear,fall').split(',') as RideClip[]) for (const carry of opt('carry', 'up,low').split(',') as Carry[]) {
-  const war = args.includes('--war'), f = cavalry(2 + kit, kit, { girth: 1.06 }), [pt, of_] = opt('part', '1/1').split('/').map(Number) as [number, number], N = take(f, clip, carry, war).frames.length, F = figure(f, war), man = some(F.r, 0, F.man), tack = some(F.r, F.man, F.man + F.tack), still = own(man, pair(f, 'idle', 0, carry, war).man);
+  const war = args.includes('--war'), f = args.includes('--raider') ? raiderRider(kit) : cavalry(2 + kit, kit, { girth: 1.06 }), [pt, of_] = opt('part', '1/1').split('/').map(Number) as [number, number], N = take(f, clip, carry, war).frames.length, F = figure(f, war), man = some(F.r, 0, F.man), tack = some(F.r, F.man, F.man + F.tack), still = own(man, pair(f, 'idle', 0, carry, war).man);
   for (let i = Math.floor((N * (pt - 1)) / of_); i < Math.floor((N * pt) / of_); i += every) {
     const q = pair(f, clip, i, carry, war);
     const m = { ...q, r: man, tack };

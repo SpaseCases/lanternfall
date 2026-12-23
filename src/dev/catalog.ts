@@ -90,7 +90,7 @@ export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 
 
 /** Who carries each weapon, shield or tool (the page shows it on them): tools/people/army/weapons.ts Held, and 'shield-' + Shield. */
 export const GEAR_ON: Record<string, string> = {
-  axe: 'raider', 'axe-broad': 'raider-c', 'axe-hook': 'raider-b', seax: 'raider-scout', cleaver: 'raider-scout-b', greataxe: 'raider-brute', torch: 'raider',
+  axe: 'raider', 'axe-broad': 'raider-c', 'axe-hook': 'raider-b', seax: 'raider-scout', cleaver: 'raider-scout-b', greataxe: 'raider-brute', torch: 'raider', sling: 'raider-slinger',
   'shield-round-chief': 'raider-chief',
   sword: 'knight', 'shield-cross': 'knight', 'shield-pale': 'knight-sergeant', 'sword-fine': 'knight-captain', 'shield-fine': 'knight-captain',
   spear: 'knight-spear', 'shield-chevron': 'knight-spear', bow: 'knight-archer', arrow: 'knight-archer', quiver: 'knight-archer',

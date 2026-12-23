@@ -35,25 +35,22 @@ Part A: rules and tests (types, tactics, schedule, difficulty table). Part B: bo
 - `raid-check --live=14`, seeds 1 and 2: every level is lost on day 6 to the first raid, because the bot mayor builds no towers or squads. For 8a, whose row needs the bot to win some games.
 - **Not run yet:** `npm run build`, `headless-raid`, `squad-check`, `siege-check`, `army-motion check`, any browser look.
 
-## Part B: plan (nothing edited yet)
-Start: "Continue Milestone 8, part B, from milestones/8-raids.md". The questions are answered; don't ask again.
+## Part B: done (2026-12-22)
+- **Bodies:** `raider-archer`, `raider-slinger` (three outfits each, near and far), `raider-rider` (two). Kinds `hunter` and `slinger` in `clips.ts` (`slingShot`, `things`), `raiderRider` in `rider.ts`.
+- **Drawing** (`unitView.ts`): shooters loose on the sim's shots and face their mark; a broken band runs; riders use the cavalry's branch and fall when killed, not when they ride home. Stones, torches and flames: `missiles.ts`.
+- **Screen:** the raid line (`hud.ts`), red toasts for the horn and for villagers cut down, N skips unseen bands, `?level=easy|normal|hard`.
 
-**1. Bodies** (`tools/people/army/`; bake with `node tools/bake-army.ts --only=<kind>`)
-- `clips.ts`: `Kind`, `KINDS`, `BONES_OF`, `things` (the bow bones: line 429 lets only `archer` and `general-bow` through). `files.ts`: `ARMY_FILES`. The archer's `chop` starts at the release, 1.6 s loop.
-- **Archer:** new kind `hunter`, 3 scouts with `force {right: null, left: 'bow', quiver: true}`, files `raider-archer`, `-b`, `-c`; add it wherever `archer` is tested for bow bones. `cast.ts` lines 117 and 350 give every rigged reaver and scout a torch: leave out those with a quiver, a sling or a horse.
-- **Slinger:** new kind `slinger` (reaver kit 1, scout kit 1, reaver kit 2) with `force {right: 'sling', left: null}`, files `raider-slinger` x3. New `Held` `'sling'` with a `HOLD` (about 0.0135) and mesh in `weapons.ts` (`buildHeld`, beside `torch`): cords and pouch about 0.5 m on their own bone `sling`, hanging straight down in `things`, whirled overhead in `chop` (2 s loop, release at t = 0). `kitOf` falls to 'onehand'.
-- **Torch-bearer:** the `raider` and `raider-scout` bodies with their torch clips; no new model.
-- **Horseman:** `raider-rider`, 2 outfits: a reaver, `right: 'lance'`, round shield, `mounted: true`, height 1. In `cast.ts` the raider branch needs `splitTail` instead of `tail` when mounted (knights: lines 253 to 260). Built by `figure` (`ridden.ts`) and `rider.ts`; only bones in `boneList(false)`, so it shares the plain lancers' frames file. Add to `tools/bake-riders.ts` (about 40 s) and `RIDERS` in `src/data/riders.ts`; `test/catalog.test.ts:26` matches files on `/^lancer/`, so widen it. The tack's crest slots 5 and 6 take the town's colours: raiders need dark red and brown (`crowd.ts`, `crest.ts`).
-- Lists: `ARMED` in `src/data/armyClips.ts` (`raider-archer`, `raider-slinger`); `BODY_SCALE`, `roleOf`, `outfitOf`, `bodyFor` in `src/render/castLooks.ts`; `test/army-models.test.ts`.
+### Checks
+- `npm test` all passed (two halves), typecheck and build clean. `squad-check` 15 of 15. `headless-raid` 20 of 20 survived.
+- `siege-check`: the layouts are as expected. All 12 lone-ram runs say NOT AS EXPECTED; `main` before 8 (890179a) gives exactly the same output (2 seeds), so 8 didn't cause it. Not looked into.
+- `army-motion check`: `hunter` 12 of 13 (the shot: right forearm turned 101°, limit 86). `slinger`: the shot (a wrist at 79° for a moment overhead), guard and idle (2.6 and 3.0 cm of hand or cord in the skirt) are listed; left, too small to see. Its `rest` has 3.6 cm of cord in the skirt, left too.
+- `tack-check --raider`: idle, walk, trot, rear and fall pass; gallop has the horse's cheek 1 to 2 mm through the bridle. Sampled frames (every 3rd to 8th), not all.
+- Browser, production build: no errors after one fix (the flame's shape failed to build and stopped the drawing; no test covers it). 150 fps on the PC, unthrottled.
+- **Not checked:** the frame time at 4× CPU slowdown, riders pillaging and raiders fleeing on screen, sound (raids have none yet).
 
-**2. Screen**
-- `src/render/unitView.ts`: `lookOf` (about 160) picks the body by `u.role`. Raider branch (560 to 583): shooters play `chop` when `attackCd` jumps, like archers (`SHOT_SECONDS`), and face their mark; a broken band flees. Riders (`u.role === 'rider'`) use the cavalry branch (clips 503 to 526, drawing about 625: `rideOf`, `riding`, `fallen`) with raider bodies. `won` (about 401) counts `!r.leaving || r.broke`. Arrows (about 684): stones, fire arrows and thrown torches (`Arrow.by`), flame glow through `torchPoints`. New bodies in `FILES`/`LAZY` (line 92).
-- `src/ui/hud.ts` 331 to 346: the raid line always shows a countdown now (`ticksToNextRaid`); show it only once the horn has gone (`s.coming`), with the side from `comingFrom(s)`, otherwise "no raid in sight". Toasts for `raidWarning`, `raidBroken`, `villagerKilled`.
-- `src/game/raidBands.ts`: the N key and raid button jump to bands; keep unseen bands (`Raid.seen`) out of it.
-- `src/main.ts`: `?level=` and `newTown(seed, level)` (`createState` at 64, `newTown` about 610; the on-screen choice is M10); the `spawnRaid` dev hook (about 490) passes `mix` and `tactics`.
+### Pictures
+`milestones/8-shots/`: the new raiders, a band shooting at a manned wall, fire arrows, horsemen riding down archers, thrown torches.
 
-**3. Checks, once at the end** (independent ones side by side)
-- `army-motion check --kinds=hunter,slinger`, `tack-check` for the rider, `npm test`, typecheck, build, `headless-raid`, `squad-check`, `siege-check` (compare with M2), then one browser look on the production build.
-- Pictures to `milestones/8-shots/` and into chat (the owner is on their phone): each new raider close up, and a band shooting at a manned wall.
-
-**4. Docs:** `CODE_MAP.md` rows (`raiderTactics.ts`, `raids.ts`, `raid-check.ts`, `raids.test.ts`, the new kinds), a `TOOLS.md` line for `raid-check`, a `DECISIONS.md` entry, `GAME_DESIGN.md` status and row 8, open item 1 in `milestones/2-siege-pathing.md` (fixed), a Result section here with the owner playtest (an early raid and a year-4 raid), and 8a's notes with its open questions. Then commit, and ask before pushing.
+### Owner playtest
+1. An early raid: a new town to its first autumn. Is the horn a day ahead enough warning? Does the band look like it has a plan?
+2. A year-4 raid (or in the console `__lanternfall.spawnRaid({size: 30, tactics: true, mix: ['rider','rider','rider','sling','sling','bow','bow','firebow','torch']})`). Are archers on the wall losing too many men? Are the horsemen frightening or unfair?

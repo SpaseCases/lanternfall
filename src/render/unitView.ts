@@ -19,7 +19,7 @@ import { BUILDINGS, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WA
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
-import { baseOf, BODY_SCALE, bodyFor, outfitOf, sizeOf, tintFor, type Role } from './castLooks.ts';
+import { baseOf, BODY_SCALE, bodyFor, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
 import { ACLIP, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
@@ -29,7 +29,7 @@ import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
-import { HORSE_SLOTS, horseClip, LANCERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
+import { HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
@@ -39,6 +39,8 @@ import { tileCentre } from '../sim/grid.ts';
 import type { BucketHeld } from './fireView.ts';
 import { hash2 } from '../sim/rng.ts';
 import { carriesTorch } from '../sim/lights.ts';
+import { isShooter } from '../sim/raiderTactics.ts';
+import { createMissiles } from './missiles.ts';
 import { ATTACK, createMotion, ease, wrap, type Body, type Motion } from './motion.ts';
 
 export interface Extra {
@@ -157,20 +159,21 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     let l = looks.get(u.id);
     if (!l) {
       const type = u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '';
-      const body = u.kind === 'raider' ? bodyFor('raider', u.id) : type === 'knight' ? bodyFor('knight', u.id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', u.id);
+      const body = u.kind === 'raider' ? raiderFor(u.id, u.role) : type === 'knight' ? bodyFor('knight', u.id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', u.id);
       looks.set(u.id, (l = { body, size: sizeOf(body, u.id), tints: tintFor(body, u.id) }));
     }
     return l;
   };
   /** 7h: a horseman's outfit, colours and horse (worked out once); in armour he wears the same outfit's war body. */
   const rides = new Map<number, { outfit: number; coat: string; tints: number[] }>();
-  const rideOf = (id: number): { outfit: number; coat: string; tints: number[] } => {
+  const rideOf = (id: number, raider = false): { outfit: number; coat: string; tints: number[] } => {
     let l = rides.get(id);
-    if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * LANCERS.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(LANCERS[0]!, id) }));
+    const list = raider ? RAIDER_RIDERS : LANCERS;
+    if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * list.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(list[0]!, id) }));
     return l;
   };
   /** 7h: horsemen as last drawn (`frame`: this update's number), so one who's killed falls where he was. */
-  interface Ridden { x: number; y: number; z: number; yaw: number; body: string; coat: string; tints: number[]; low: boolean; frame: number }
+  interface Ridden { x: number; y: number; z: number; yaw: number; body: string; coat: string; tints: number[]; low: boolean; frame: number; /** 8: a raider's band, and how many of it had gone home then. */ raid: number; fled: number }
   const riding = new Map<number, Ridden>();
   const fallen: (Ridden & { at: number })[] = [];
   let drawn = 0;
@@ -210,6 +213,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const tip = new THREE.Vector3();
   const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
   const arrows = arrowMesh(scene, CAP);
+  const missiles = createMissiles(scene);
+  /** 8: which way a raider shot his last fire arrow (a roof, not a man). */
+  const aims = new Map<number, number>();
 
   let prev = new Map<number, number[]>();
   let spare = new Map<number, number[]>();
@@ -393,12 +399,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       if (state !== lastState) {
         lastState = state;
         riding.clear();
+        looks.clear();
+        rides.clear();
+        aims.clear();
         fallen.length = 0;
       }
       raidById.clear();
       for (const r of state.raids) if (!r.done) raidById.set(r.id, r);
       // A beaten raid: the soldiers cheer for a few seconds.
-      const won = state.events.some((ev) => ev.type === 'raidSurvived' && state.tick - ev.tick < CHEER_TICKS) && state.raids.some((r) => r.done && !r.leaving);
+      const won = state.events.some((ev) => ev.type === 'raidSurvived' && state.tick - ev.tick < CHEER_TICKS) && state.raids.some((r) => r.done && (!r.leaving || r.broke));
       life.move(state, Math.min(1, gone));
       motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
       engines.update(state, alpha, dt);
@@ -500,28 +509,32 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
           if (g.moving) face = Math.atan2(b.vx, b.vz);
           else if (u.timer > 0) face = unitRandom(u.id, 60 + Math.floor(u.timer / (2 * TICK_HZ))) * Math.PI * 2;
-        } else if (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry') {
+        } else if (u.role === 'rider' || (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry')) {
+          // 8: the raiders' horsemen move as the town's do.
           // 7h: man and horse in one movement: a trot in formation, a gallop at a foe with the lance
           // down. A blow has no movement of its own; now and then the horse rears on one.
-          const sq = squadById.get(u.squad)!;
-          const foe = sq.state === 'broken' ? null : nearestOf(sq.side ? townsmen : townFoes, u.x, u.z, 16);
+          const raid = u.role === 'rider' ? raidById.get(u.raid) : undefined;
+          const sq = u.role === 'rider' ? undefined : squadById.get(u.squad)!;
+          const broken = sq ? sq.state === 'broken' : !!raid?.leaving;
+          const foe = broken ? null : nearestOf(!sq || sq.side ? townsmen : townFoes, u.x, u.z, 16);
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
           const now = b.clip < 0 ? -1 : horseClip(b.clip);
-          const low = sq.state !== 'broken' && (u.timer > 0 || d < 7);
+          // A raider's lance comes down as he spurs at his mark (`plant`: ticks at the gallop).
+          const low = !broken && ((sq ? u.timer > 0 : u.plant > 8) || d < 7);
           const hit = u.attackCd > b.cd;
           b.cd = u.attackCd;
-          const cheers = !foe && won && sq.state === 'ready' && !sq.side;
+          const cheers = !foe && won && sq?.state === 'ready' && !sq.side;
           if (speed < 0.6 && now === SLOT.rear && animTime - b.start < REAR_SECONDS) motion.play(b, b.clip, 1, false, animTime, false);
           else if (speed < 0.6 && ((hit && hash2(u.id, state.tick) < 0.3) || (cheers && hash2(u.id, Math.floor(animTime)) < 0.15))) motion.play(b, riderClip(SLOT.rear, low), 1, false, animTime, true);
           else {
-            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id).coat)?.data.clips[slot]?.speed || 1);
+            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id, !sq).coat)?.data.clips[slot]?.speed || 1);
             // Raising or lowering the lance keeps the horse in step.
             const step = g.slot === now ? animTime - ((animTime - b.start) * b.rate) / g.rate : animTime - phase(u.id);
             motion.play(b, riderClip(g.slot, low), g.rate, true, animTime, false, step);
             if (g.slot !== SLOT.idle) face = Math.atan2(b.vx, b.vz);
           }
           if (foe && d < 4.5 && speed < 0.6) face = Math.atan2(foe.x - u.x, foe.z - u.z);
-          else if (Number.isNaN(face) && !foe) face = Math.atan2(sq.fx, sq.fz);
+          else if (sq && Number.isNaN(face) && !foe) face = Math.atan2(sq.fx, sq.fz);
           // A horse comes round slower than a man.
           if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, 0.22);
           if (!Number.isNaN(b.yaw)) face = NaN;
@@ -559,14 +572,41 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (u.timer === RAIDER_WINDUP) motion.play(b, ACLIP.chop, ATTACK.impact / (RAIDER_WINDUP / TICK_HZ), false, animTime, true);
           else motion.play(b, ACLIP.chop, b.rate, false, animTime, false);
           if (genUnit) face = Math.atan2(genUnit.x - u.x, genUnit.z - u.z);
+        } else if (isShooter(u.role) && raidById.get(u.raid)?.tactics) {
+          // 8: loose, reach back and draw again (or whirl the next stone) each time the sim shoots, facing the mark.
+          const raid = raidById.get(u.raid)!;
+          if (u.attackCd > b.cd) {
+            motion.play(b, ACLIP.chop, 1, true, animTime, true);
+            const roof = u.dest === 0 ? state.arrows.find((a) => a.by === 'fire' && Math.hypot(a.x - u.x, a.z - u.z) < 3) : undefined;
+            if (roof) aims.set(u.id, Math.atan2(roof.tx! - u.x, roof.tz! - u.z));
+          }
+          b.cd = u.attackCd;
+          const shooting = !raid.leaving && b.clip === ACLIP.chop && animTime - b.start < (speed > 0.8 ? 0.4 : u.role === 'sling' ? SLING_SECONDS : SHOT_SECONDS);
+          const aiming = !raid.leaving && u.dest >= 0 && u.attackCd > 0;
+          if (!shooting) act(raid.leaving ? (raid.broke ? 'flee' : 'easy') : aiming ? 'attack' : raid.phase === 'assault' ? 'ready' : 'easy', 'raider', easyStand(u.id, animTime, false));
+          if (aiming && speed < 0.8) {
+            const mark = u.dest > 0 ? state.units.find((o) => o.id === u.dest) : undefined;
+            face = mark ? Math.atan2(mark.x - u.x, mark.z - u.z) : u.dest === 0 ? aims.get(u.id) ?? NaN : NaN;
+          }
         } else {
           const foe = nearestOf(soldiers, u.x, u.z, 12);
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
           const raid = raidById.get(u.raid);
           const goal = raid && !raid.leaving ? byId.get(raid.target) : undefined;
           const near = d < 12 || (genUnit && Math.hypot(genUnit.x - u.x, genUnit.z - u.z) < 12) || (goal && Math.hypot((goal.x + 1) * TILE - u.x, (goal.y + 1) * TILE - u.z) < 20);
-          const mood: Mood = near ? 'attack' : 'easy';
-          if (u.attackCd > 0 && foe && d < RAIDER_MELEE.reach + 0.6) {
+          // 8: a band that broke runs for the wild.
+          const mood: Mood = raid?.leaving && raid.broke ? 'flee' : near ? 'attack' : 'easy';
+          // 8: a torch thrown at a roof: one swing, then he waits for the next.
+          const threw = u.role === 'torch' && u.attackCd > RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
+          if (threw) {
+            if (u.attackCd > b.cd) {
+              motion.play(b, ACLIP.chop, 1, false, animTime, true, animTime - 0.35); // it leaves his hand now
+              const brand = state.arrows.find((a) => a.by === 'torch' && Math.hypot(a.x - u.x, a.z - u.z) < 3);
+              if (brand) face = b.yaw = Math.atan2(brand.tx! - u.x, brand.tz! - u.z);
+            }
+            b.cd = u.attackCd;
+            if (!midSwing(b, animTime) || speed > 0.8) act(mood, 'raider', easyStand(u.id, animTime, false));
+          } else if (u.attackCd > 0 && foe && d < RAIDER_MELEE.reach + 0.6) {
             // M7: a raider fighting a soldier swings on the sim's blows and faces him.
             swingLoop(motion, b, u.attackCd, (RAIDER_MELEE.cooldown + RAIDER_MELEE.windup) / TICK_HZ, animTime);
             face = Math.atan2(foe.x - u.x, foe.z - u.z);
@@ -618,14 +658,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.near = body === full;
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           drawBody(b, body, b.clip, animTime, who.tints);
-        } else if (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry') {
-          const look = rideOf(u.id);
-          const body = (squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
+        } else if (u.role === 'rider' || (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry')) {
+          const raider = u.role === 'rider';
+          const look = rideOf(u.id, raider);
+          const body = (raider ? RAIDER_RIDERS : squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
           const both = [ready(body), ready(look.coat)];
           if (!both[0] || !both[1]) continue;
           let r = riding.get(u.id);
-          if (!r) riding.set(u.id, (r = { x, y: bob, z, yaw, body, coat: look.coat, tints: look.tints, low: false, frame: 0 }));
-          Object.assign(r, { x, y: bob, z, yaw, body, low: b.clip >= HORSE_SLOTS.length, frame: drawn });
+          if (!r) riding.set(u.id, (r = { x, y: bob, z, yaw, body, coat: look.coat, tints: look.tints, low: false, frame: 0, raid: -1, fled: 0 }));
+          Object.assign(r, { x, y: bob, z, yaw, body, low: b.clip >= HORSE_SLOTS.length, frame: drawn, raid: raider ? u.raid : -1, fled: raidById.get(u.raid)?.fled ?? 0 });
           // The horse fades from its own frame in the clip they're leaving.
           const from = b.shown;
           const horse = crowds.get(look.coat)!;
@@ -652,6 +693,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const [id, r] of riding) {
         if (r.frame === drawn) continue;
         riding.delete(id);
+        // 8: a raider who reached the wild has only ridden off.
+        if (r.raid >= 0 && (state.raids.find((q) => q.id === r.raid)?.fled ?? 1e9) > r.fled) continue;
         if (!state.units.some((u) => u.id === id)) fallen.push({ ...r, at: animTime });
       }
       while (fallen.length && animTime - fallen[0]!.at > FALLEN_SECONDS) fallen.shift();
@@ -681,6 +724,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (idle <= 0) break;
       }
       let na = 0;
+      missiles.begin();
       for (const a of [...state.arrows, ...state.bolts]) {
         if (na >= CAP) break;
         const p = prev.get(a.id);
@@ -692,8 +736,16 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         pos.y += groundAt(pos.x, pos.z);
         dir.set(a.x - px, a.y - py, a.z - pz);
         if (dir.lengthSq() > 1e-8) q.setFromUnitVectors(Z, dir.normalize());
-        m.compose(pos, q, one);
-        arrows.setMatrixAt(na++, m);
+        // 8: raiders' stones, fire arrows and thrown torches.
+        const by = 'by' in a ? a.by : undefined;
+        if (by === 'stone' || by === 'torch') {
+          missiles.add(by, pos, q, a.id, animTime);
+        } else {
+          m.compose(pos, q, one);
+          arrows.setMatrixAt(na++, m);
+          if (by === 'fire') missiles.add('fire', pos, q, a.id, animTime);
+        }
+        if (torchesOn && (by === 'fire' || by === 'torch')) (torchPoints[nt++] ??= new THREE.Vector3()).copy(pos).addScaledVector(dir, by === 'fire' ? 0.44 : 0); // on the arrow's head
       }
       extras.forEach((ex, i) => {
         q.setFromEuler(e.set(0, ex.yaw, 0));
@@ -718,6 +770,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         c.finish(counts[ch]!);
         c.setTime(animTime);
       }
+      missiles.finish();
       carts.finish();
       const fire = life.hearth();
       hearth.update(fire, fire ? groundAt(fire.x, fire.z) : 0, animTime);
@@ -743,6 +796,8 @@ const BODY_CAP = 1024;
 const FALLEN_SECONDS = 14;
 /** An archer's shot: loose, reach back, nock and draw again (s). */
 const SHOT_SECONDS = 1.6;
+/** 8: a slinger's: let go, load, twice round over his head (s; the sim's reload). */
+const SLING_SECONDS = 2;
 /** How long soldiers cheer a beaten raid. */
 const CHEER_TICKS = 6 * TICK_HZ;
 

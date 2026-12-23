@@ -3,12 +3,12 @@
 // only writes the DOM when a text actually changes.
 
 import { BUILDING_NAMES } from './repairWords.ts';
-import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, DAY_TICKS, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
-import { NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
+import { comingFrom, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
@@ -328,17 +328,22 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       set(clock, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · Day ${dayIndex(s.tick) + 1} · ${season[0]!.toUpperCase()}${season.slice(1)} · Year ${yearOf(s.tick)}`);
       const live = s.raids.filter((r) => !r.done);
       if (live.length) {
-        const left = live.reduce((a, r) => a + r.alive, 0);
-        set(raid, `RAID! ${left} raider${left === 1 ? '' : 's'} left`);
+        // 8: a band nobody has seen yet isn't counted.
+        const left = live.reduce((a, r) => a + (r.seen ? r.alive : 0), 0);
+        set(raid, left ? `RAID! ${left} raider${left === 1 ? '' : 's'} left` : 'RAID! Not seen yet');
         raid.classList.add('on');
       } else if (s.nextRaid >= NO_RAIDS) {
         set(raid, 'Raids off');
         raid.classList.remove('on');
+      } else if (!s.coming) {
+        // 8: nothing is known until the horn goes, a day ahead.
+        set(raid, 'No raid in sight');
+        raid.classList.remove('on');
       } else {
         const t = ticksToNextRaid(s);
         const secs = Math.ceil(t / TICK_HZ);
-        const days = t / DAY_TICKS;
-        set(raid, days > 1 ? `Next raid in ${days.toFixed(1)} days` : `Next raid in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
+        const from = comingFrom(s);
+        set(raid, `Raid in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}${from ? `, from the ${from}` : ''}`);
         raid.classList.remove('on');
       }
       speedBtns.forEach((b, i) => b.classList.toggle('on', i === 0 ? ui.paused : !ui.paused && ui.speed === i));
