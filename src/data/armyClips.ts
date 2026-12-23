@@ -36,5 +36,5 @@ export const TORCH_TIPS: Partial<Record<number, readonly [number, number, number
 };
 
 /** The armed roles, by file name (test/army-models.test.ts holds the raiders' to the sim's list), and the endings of each one's three outfits. */
-export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer'] as const;
+export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-archer', 'raider-slinger', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer'] as const;
 export const OUTFITS = ['', '-b', '-c'] as const;

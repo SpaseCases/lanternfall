@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAM, ROAD, SCOUT, SOLDIER_SPEED, TILE, GRID, VILLAGER } from './config.ts';
+import { BAND, BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -29,7 +29,7 @@ function tileOf(u: Unit): number {
 }
 
 /** Adds a crowding push to an input (applyInput clamps the length). */
-function pushed(input: UnitInput, px: number, pz: number): UnitInput {
+export function pushed(input: UnitInput, px: number, pz: number): UnitInput {
   if (px === 0 && pz === 0) return input;
   const w = input.attack >= 0 ? CROWD.pushWhileAttacking : CROWD.push;
   return { mx: input.mx + px * w, mz: input.mz + pz * w, attack: input.attack };
@@ -40,13 +40,14 @@ function pushed(input: UnitInput, px: number, pz: number): UnitInput {
  * gets attacked when it's in reach. A raider standing at a wall also hits
  * it if breaking through here costs no more than BREACH_SPREAD over the
  * band's best way in, so a band works a stretch of wall, not one segment.
+ * 8: `goal`: a building to make for instead of the raid's target, or -2 to go home.
  */
-export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0): UnitInput {
+export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0, goal = -1): UnitInput {
   // M6: a frontier raid marches on its region's outpost, and leaves when it has fallen.
   let raid = null;
   for (const r of s.raids) if (r.id === u.raid) raid = r;
   const t = tileOf(u);
-  const f = !raid || raid.target < 0 ? raiderField(s, -1, t) : raid.leaving ? leaveField(s, t) : raiderField(s, raid.target, t);
+  const f = raid && (raid.leaving || goal === -2) ? leaveField(s, t) : goal >= 0 ? raiderField(s, goal, t) : raiderField(s, raid ? raid.target : -1, t);
   if (!f) return IDLE;
   let n = nextAt(f, t);
   let attack: Building | null = null;
@@ -146,6 +147,11 @@ export function walkTo(s: SimState, u: Unit, b: Building): UnitInput {
 }
 
 const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, general: GENERAL.walk, soldier: SOLDIER_SPEED, scout: SCOUT.speed };
+/** 8: raiders by role; a broken band runs. */
+function raiderSpeed(s: SimState, u: Unit): number {
+  const v = RAIDERS[u.role as RaiderRole].speed;
+  return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
+}
 /** 7h: a rider's top speed is the gallop (his brain asks for less in formation). */
 const mounted = (s: SimState, u: Unit): boolean => u.kind === 'soldier' && s.squads.some((q) => q.id === u.squad && q.type === 'cavalry');
 
@@ -213,7 +219,7 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
   const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
-  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : SPEED[u.kind];
+  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : u.role ? raiderSpeed(s, u) : SPEED[u.kind];
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);

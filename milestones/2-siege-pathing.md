@@ -76,6 +76,6 @@ Another program (`larp`) was using about 6 cores during the review.
 - **The band** walks in as files that meet at one breach and pour through it.
 
 **Open, not fixed:**
-1. A ram that outlives its band and is out of every tower's reach never ends the raid, so villagers stay sheltered. It happens beside the keep (it never hits it; checked: `siegeTown(closed)`, ram alone, 10 min, raid not done) and outside a ring with no gate. In the test town the towers kill the ram. Only the dev hook spawns rams now; fix before M8.
+1. **Fixed in 8 (rams are left behind and the raid ends).** A ram that outlives its band and is out of every tower's reach never ends the raid, so villagers stay sheltered. It happens beside the keep (it never hits it; checked: `siegeTown(closed)`, ram alone, 10 min, raid not done) and outside a ring with no gate. In the test town the towers kill the ram. Only the dev hook spawns rams now; fix before M8.
 2. `migrate()` is tested but nothing calls it: there is no save loading yet (M10).
 3. The PR changed CLAUDE.md, DECISIONS.md, `sim.ts`, `types.ts` and `units.ts` from CRLF to LF line endings. The repo has no `.gitattributes`.

@@ -22,6 +22,7 @@ import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/
 import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
+import { newRaid } from '../src/sim/raids.ts';
 import { addBuilding, addRaider, addVillager, createState } from '../src/sim/state.ts';
 import { fullHp } from '../src/sim/army.ts';
 import { claimProblem } from '../src/sim/territory.ts';
@@ -46,8 +47,7 @@ export function keepCentre(s: SimState): [number, number] {
 
 /** A raid band of n raiders (and rams) bunched round (x, z). */
 export function band(s: SimState, n: number, x: number, z: number, rams = 0): Raid {
-  const raid: Raid = { id: s.nextId++, size: n + rams, night: false, edge: 0, tick: s.tick, alive: n + rams, done: false, region: -1, target: -1, leaving: false };
-  s.raids.push(raid);
+  const raid = newRaid(s, n, rams);
   const cols = Math.ceil(Math.sqrt(n * 2));
   for (let k = 0; k < n; k++) addRaider(s, x + ((k % cols) - (cols - 1) / 2) * 1.6, z + Math.floor(k / cols) * 1.6, RAIDER.hp, raid.id);
   for (let k = 0; k < rams; k++) addRaider(s, x + (k - (rams - 1) / 2) * 4, z + Math.ceil(n / cols) * 1.6 + 2, RAM.hp, raid.id, 'ram');

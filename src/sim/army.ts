@@ -10,7 +10,7 @@
 // is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
 // loose homing arrows like the towers'. No trig: facings are directions.
 
-import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
+import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
@@ -46,6 +46,10 @@ const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], soldiers: [], 
 let ctx: Ctx = EMPTY;
 
 /** Any soldiers on the field this tick? (sim.ts skips the army's work for raiders when not.) */
+/** 8: the town's soldiers out this tick, and a soldier's type (for the raiders' tactics). */
+export const soldiersOut = (): readonly Unit[] => ctx.soldiers;
+export const typeOf = (m: Unit): SquadType | undefined => ctx.squads.get(m.squad)?.type;
+
 export const armyOut = (): boolean => ctx.soldiers.length > 0;
 
 // ---- Formation ----
@@ -1030,7 +1034,7 @@ const foesOf = (q: Squad, c: Ctx): Unit[] => (q.side ? c.soldiers : c.foes);
 
 /** 7h: damage by who strikes whom (VS), and a rider's lance after a run-up. */
 function blow(u: Unit, q: Squad, e: Unit): number {
-  const struck = e.kind === 'soldier' ? ctx.squads.get(e.squad)?.type : undefined;
+  const struck = e.kind === 'soldier' ? ctx.squads.get(e.squad)?.type : e.role === 'rider' ? 'cavalry' : undefined;
   if (q.type === 'cavalry') {
     const charge = u.timer >= CAVALRY.runUp && struck !== 'pike';
     u.timer = 0;
@@ -1144,9 +1148,9 @@ function clearLine(s: SimState, ax: number, az: number, bx: number, bz: number):
 }
 
 /** The soldier a raider turns on: the nearest within RAIDER_VS_SOLDIER.aggro with nothing in between. */
-export function raiderFoe(s: SimState, r: Unit): Unit | null {
+export function raiderFoe(s: SimState, r: Unit, aggro: number = RAIDER_VS_SOLDIER.aggro): Unit | null {
   let best: Unit | null = null;
-  let bd = RAIDER_VS_SOLDIER.aggro ** 2;
+  let bd = aggro ** 2;
   for (const m of ctx.soldiers) {
     // 7j: up top (or on the ladder) a raider's sword can't reach him.
     if (m.hp <= 0 || offGround(m)) continue;
@@ -1167,7 +1171,7 @@ export function raiderVsSoldier(r: Unit, m: Unit, px: number, pz: number): UnitI
   const w = CROWD.push;
   if (d <= RAIDER_MELEE.reach) {
     if (r.attackCd === 0) {
-      m.hp -= RAIDER_MELEE.damage;
+      m.hp -= RAIDERS[r.role || 'axe'].damage;
       r.attackCd = RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
     }
     return { mx: px * w, mz: pz * w, attack: -1 };

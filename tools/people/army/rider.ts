@@ -27,6 +27,9 @@ const flip = (v: V3, s: number): V3 => [v[0] * s, v[1], v[2]];
 /** One of the cavalry: a knight's three helms, a lance for the sword. */
 export const cavalry = (seed: number, kit: number, more: Partial<Fighter> = {}): Fighter => rollFighter('knight', seed, { kit, right: 'lance', shield: 'cross', height: 1, mounted: true, ...more });
 
+/** 8: a raider horseman: a reaver with a lance and a round board shield. */
+export const raiderRider = (kit: number): Fighter => rollFighter('reaver', 2 + kit, { kit, right: 'lance', left: null, shield: kit ? 'round-half' : 'round-rays', height: 1, girth: 1.0, mounted: true });
+
 /** Seated, in his own space (feet where a standing man's would be), then moved so that his hips are at the origin. */
 export function seated(carry: Carry): { pose: Pose; hips: V3 } {
   const p = sample('Idle_Loop', 0.35), K = LANCED[carry];

@@ -64,6 +64,8 @@ export function figure(f: Fighter, war = false, dirs = 48): Figure {
   });
   const name = (b: string[]): string[] => b.map((n, i) => (tack.kind[Math.floor(i / 3)] === 'stirrup' ? `stirrup_${side(tack.pos[i * 3]! < 0 ? 1 : 0)}` : H + n));
   const worn: Rigged = { ...tack, b0: name(tack.b0), b1: name(tack.b1) }, r = merge([man, worn, reinMesh()]);
+  // 8: a raider's saddle cloth and pennon take his own cloth's colours (red and hide), not the town's crest.
+  if (f.role === 'reaver') r.slot = r.slot.map((s) => (s === 5 ? 2 : s === 6 ? 1 : s));
   // A bone nothing hangs on is left out, whatever weight of nought names it.
   const used = new Set<string>();
   r.b0.forEach((b, i) => { if (Math.round((1 - r.w0[i]!) * 255) === 0) r.b1[i] = b; used.add(b); used.add(r.b1[i]!); });

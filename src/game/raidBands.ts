@@ -2,7 +2,7 @@
 // and the raid button. Raiders and rams count; bandits (raiders guarding a camp), soldiers and
 // the general don't. Pure.
 
-import type { Unit } from '../sim/types.ts';
+import type { Raid, Unit } from '../sim/types.ts';
 
 export interface Band {
   x: number;
@@ -15,8 +15,10 @@ export interface Band {
 /** Raiders within this of one another (m) are one band. */
 export const BAND_LINK = 18;
 
-export function raidBands(units: readonly Unit[], keepX: number, keepZ: number): Band[] {
-  const foes = units.filter((u) => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && u.camp < 0);
+/** `raids`: 8: bands nobody has seen yet are left out. */
+export function raidBands(units: readonly Unit[], keepX: number, keepZ: number, raids: readonly Raid[] = []): Band[] {
+  const unseen = new Set(raids.filter((r) => !r.done && !r.seen).map((r) => r.id));
+  const foes = units.filter((u) => !unseen.has(u.raid) && (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && u.camp < 0);
   const band = new Int32Array(foes.length).fill(-1);
   const out: Band[] = [];
   for (let i = 0; i < foes.length; i++) {

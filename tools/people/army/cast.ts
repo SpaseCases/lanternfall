@@ -78,7 +78,7 @@ export function rollFighter(role: Role, seed: number, force: Partial<Fighter> = 
 /** The colour each tint slot takes on this fighter (src/render/crowd.ts): cloth A and B, hair, skin, the crest's field and charge. */
 export function tintsOf(f: Fighter): V3[] {
   const raider = ['reaver', 'scout', 'brute', 'chief'].includes(f.role);
-  return [[1, 1, 1], dye(f.a, raider ? 0.3 : 0.12), dye(f.b, raider ? 0.36 : 0.12), dye(f.hair, 0.16), dye(f.skin, hex(f.skin)[1] < 0.3 ? 0.24 : 0.12), dye('#22408c', 0.2), dye('#dec460', 0.15)];
+  return [[1, 1, 1], dye(f.a, raider ? 0.3 : 0.12), dye(f.b, raider ? 0.36 : 0.12), dye(f.hair, 0.16), dye(f.skin, hex(f.skin)[1] < 0.3 ? 0.24 : 0.12), raider ? dye(f.b, 0.36) : dye('#22408c', 0.2), raider ? dye(f.a, 0.3) : dye('#dec460', 0.15)];
 }
 
 /** Radius of a loose empty hand's hold. */
@@ -95,6 +95,8 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   const A = slot(1), B = slot(2), H = slot(3), S = slot(4), CR = slot(5), CH = slot(6);
   const role = f.role, kit = f.kit;
   const raider = ['reaver', 'scout', 'brute', 'chief'].includes(role);
+  /** The game's axemen and scouts light a torch at night; bowmen, slingers and horsemen have their hands full. */
+  const lights = !!o.rig && (role === 'reaver' || role === 'scout') && !f.quiver && f.right !== 'sling' && !f.mounted;
   const hem = { reaver: 0.62, scout: 0.76, brute: 0.6, chief: 0.55, knight: 0.55, sergeant: 0.62, captain: 0.53, spearman: 0.63, archer: 0.7, general: 0.6 }[role];
   const fig = new Fig(m, { woman: false, girth: f.girth, belly: role === 'brute' ? 0.45 : 0, shoulders: { brute: 1.1, chief: 1.06, scout: 0.96, archer: 0.98, general: 1.05 }[role as 'brute'] ?? 1.02, stoop: 0, weight: 0 }, { hem, flare: role === 'scout' ? 0.7 : 0.85, folds: raider ? 0.6 : 0.75 }, r);
   const leather = plain(['#5b3a26', '#6b4a2f', '#4a3022'][Math.floor(r() * 3)]!), leatherD = plain('#33231a');
@@ -113,8 +115,8 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   const hands = (look: (s: number) => HandLook): void => {
     for (const s of [1, -1]) {
       const holds = s < 0 ? f.right : f.left ?? (o.one ? null : f.right && TWO.has(f.right) ? f.right : null);
-      const fist = holds || (s > 0 && f.shield) || (role === 'archer' && s < 0) || (o.rig && f.quiver);
-      const lit = o.rig && s > 0 && (role === 'reaver' || role === 'scout'), string = s < 0 && (o.arrow || (o.rig && f.quiver));
+      const fist = holds || (s > 0 && f.shield) || (f.quiver && role !== 'general' && s < 0) || (o.rig && f.quiver);
+      const lit = lights && s > 0, string = s < 0 && (o.arrow || (o.rig && f.quiver));
       const far = s > 0 && f.right ? FAR[f.right] : undefined;
       if (far) { buildHand(m, s, { ...look(s), cup: { aslant: far.aslant, half: 0.0195 } }, far.r); continue; }
       buildHand(m, s, look(s), string ? DRAWN : lit ? HOLD.torch : fist ? GRIP(f, s) : LOOSE, fist || lit ? 0 : 0.35);
@@ -125,12 +127,14 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
 
   if (raider) {
     const boots = kit !== 1 || role === 'chief';
-    fig.dressLegs(shade(role === 'scout' ? A : B, role === 'scout' ? 0.8 : 0.5), { wraps: boots ? undefined : shade(linen, [0.66, 0.6, 0.52]), from: 0.35, shoe: boots ? 'boot' : 'shoe', leather: shade(leatherD, 1.2) });
+    fig.dressLegs(shade(role === 'scout' ? A : B, role === 'scout' ? 0.8 : 0.5), { wraps: boots ? undefined : shade(linen, [0.66, 0.6, 0.52]), from: f.mounted ? 0.12 : 0.35, shoe: boots ? 'boot' : 'shoe', leather: shade(leatherD, 1.2) });
     if (role === 'reaver' && kit === 0) {
       // Leather coat, a fur collar, long sleeves.
       fig.trunk((y, a) => shade(A, 0.95 + 0.06 * Math.sin(a * 7 + y * 20)), { top: 1.44 });
-      fig.tail(hem, 0, (v, j) => shade(A, [1, 1, 0.98, 0.92, 0.82][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.05 * ragged[(j * 5) % 24]! });
-      fig.tail(0.86, 0.016, (_v, j) => shade(leather, 0.8 + 0.25 * ragged[j]!), { cut: (j) => (j % 4 < 2 ? 0.0 : 0.035), name: 'coat-tail', rows: 2 });
+      // 8: in the saddle the coat is split over the thighs, like the knights' mail.
+      if (f.mounted) fig.splitTail({ yoke: 0.87, hem: 0.56, off: 0, drop: 0.13, name: 'coat', col: (v, u) => shade(leather, (1 - 0.2 * v) * (0.9 + 0.15 * ragged[Math.round(u * 23)]!)), edge: leatherD, inner: shade(leatherD, 0.6) });
+      else fig.tail(hem, 0, (v, j) => shade(A, [1, 1, 0.98, 0.92, 0.82][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.05 * ragged[(j * 5) % 24]! });
+      if (!f.mounted) fig.tail(0.86, 0.016, (_v, j) => shade(leather, 0.8 + 0.25 * ragged[j]!), { cut: (j) => (j % 4 < 2 ? 0.0 : 0.035), name: 'coat-tail', rows: 2 });
       fig.throat(S);
       for (const s of [1, -1]) { fig.clothArm(s, A); fig.bracer(s, leather, leatherD, { from: 1.4, bare: false, off: 0.006 }); }
       fig.pelt([1.515, 1.45, 1.37, 1.30], fur, { back: 0.05 });
@@ -138,8 +142,9 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
       // Bare arms, a hide vest crossed with straps, a fur kilt.
       fig.trunk((y, a) => shade(leather, 0.92 + 0.08 * Math.sin(a * 5 + y * 26)), { low: 0.085, edge: fur, off: 0.009 });
       fig.tuck = 0.12;
-      fig.tail(hem, 0, (v, j) => shade(B, [0.95, 0.95, 0.92, 0.85, 0.74][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.06 * ragged[(j * 5) % 24]! });
-      fig.tail(0.84, 0.017, (v, j) => shade(fur, 0.65 + 0.6 * ragged[(j * 3 + Math.round(v * 9)) % 24]!), { cut: (j) => (j % 2 ? 0 : 0.045), name: 'kilt', rows: 3, strip: true });
+      if (f.mounted) fig.splitTail({ yoke: 0.87, hem: 0.62, off: 0.004, drop: 0.12, name: 'kilt', col: (v, u) => shade(fur, 0.65 + 0.6 * ragged[(Math.round(u * 23) * 3 + Math.round(v * 9)) % 24]!), edge: shade(fur, 0.6), inner: shade(fur, 0.35) });
+      else fig.tail(hem, 0, (v, j) => shade(B, [0.95, 0.95, 0.92, 0.85, 0.74][Math.round(v * 4)]! * (0.94 + 0.1 * ragged[j]!)), { vs: [0.25, 0.5, 0.75, 1], cut: (j) => 0.06 * ragged[(j * 5) % 24]! });
+      if (!f.mounted) fig.tail(0.84, 0.017, (v, j) => shade(fur, 0.65 + 0.6 * ragged[(j * 3 + Math.round(v * 9)) % 24]!), { cut: (j) => (j % 2 ? 0 : 0.045), name: 'kilt', rows: 3, strip: true });
       fig.throat(S, 0.12);
       for (const s of [1, -1]) { fig.bareArm(s, S); fig.bracer(s, leather, leatherD, { from: 1.3 }); }
       fig.furCuff(-1, 1.3, fur);
@@ -163,6 +168,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
       fig.throat(S);
       for (const s of [1, -1]) { fig.clothArm(s, kit === 1 ? shade(linen, 0.62) : A); fig.bracer(s, leather, leatherD, { from: 1.35, bare: false, off: 0.004 }); }
       fig.collar((v, j) => shade(kit === 2 ? A : B, [0.7, 0.85, 1, 0.95, 0.85][Math.round(v * 4)]! * (0.94 + 0.12 * ragged[j]!)), 1.525, 1.35, { point: 0.05, dag: kit === 0 ? 0.03 : 0, off: 0.002 });
+      if (f.quiver) fig.strapOver(-1, leatherD, { off: 0.0235 });
     } else if (role === 'brute' && kit === 0) {
       // The bear: bare arms under a great fur mantle, a fur kilt.
       fig.trunk((y, a) => shade(y > 1.12 ? A : leather, y > 1.12 ? 0.92 + 0.08 * Math.sin(a * 5 + y * 24) : 0.8), { low: 0.09, edge: fur });
@@ -335,7 +341,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
     buildHeld(m, what, frame, how);
     m.kinds.forEach((k, i) => { if (k === 'gear' && m.skins[i] === skin) m.kinds[i] = kind; });
   };
-  if (f.right) give(f.right, gripFrame(-1, HOLD[f.right]), 'gear_r', RIDE('hand_r'), f.right === 'general-crossbow' ? { nock: o.nock } : f.fly ? { fly: f.fly } : {});
+  if (f.right) give(f.right, gripFrame(-1, HOLD[f.right]), 'gear_r', RIDE(o.rig && f.right === 'sling' ? 'sling' : 'hand_r'), f.right === 'general-crossbow' ? { nock: o.nock } : f.fly ? { fly: f.fly } : {});
   if (f.left) {
     const g = gripFrame(1, HOLD[f.left]);
     // The string's middle rides the drawing hand, its ends the limbs, and the limbs bend from near the grip.
@@ -347,7 +353,8 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
     };
     give(f.left, g, 'gear_l', o.rig ? flex : RIDE('hand_l'), { nock: o.nock, rigged: o.rig });
   }
-  if (o.rig && (role === 'reaver' || role === 'scout')) give('torch', gripFrame(1, HOLD.torch), 'torch', RIDE('torch'));
+  if (o.rig && f.right === 'sling') give('slingstone', gripFrame(-1, HOLD.sling), 'arrow', RIDE('stone'));
+  if (lights) give('torch', gripFrame(1, HOLD.torch), 'torch', RIDE('torch'));
   if (o.arrow || (o.rig && f.quiver)) give('arrow', arrowFrame(), 'arrow', RIDE(o.rig ? 'arrow' : 'hand_r'));
   if (f.shield) { m.skin = RIDE('lowerarm_l'); const rf = plain('#7a2f22'), rc = plain('#2f2c29'); buildShield(m, f.shield, f.role === 'general' ? { field: plain('#80141a'), charge: plain('#d6aa46') } : raider ? { field: rf, charge: rc } : { field: CR, charge: CH }, shieldFrame(0.8, role === 'general' ? 0.084 : 0.074)); }
   if (f.quiver) { buildQuiver(m, quiverFrame(role === 'general' ? 0.28 : 0.236), { col: role === 'general' ? plain('#6e231e') : leather, trim: role === 'general' ? GOLD : leatherD }); m.kinds.forEach((k, i) => { if (k === 'gear') m.kinds[i] = 'quiver'; }); }

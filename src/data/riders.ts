@@ -10,7 +10,9 @@
 /** Three outfits, plain and with the horse in armour. */
 export const LANCERS: readonly string[] = ['lancer', 'lancer-b', 'lancer-c'];
 export const WAR_LANCERS: readonly string[] = ['lancer-war', 'lancer-war-b', 'lancer-war-c'];
-export const RIDERS: readonly string[] = [...LANCERS, ...WAR_LANCERS];
+/** 8: the raiders' horsemen, two outfits, on the plain lancers' frames. */
+export const RAIDER_RIDERS: readonly string[] = ['raider-rider', 'raider-rider-b'];
+export const RIDERS: readonly string[] = [...LANCERS, ...WAR_LANCERS, ...RAIDER_RIDERS];
 /** The horse's slots in file order, and the rider's: his second seven carry the lance low. */
 export const HORSE_SLOTS = ['idle', 'walk', 'gallop', 'graze', 'fall', 'rear', 'trot'] as const;
 export type HorseSlot = (typeof HORSE_SLOTS)[number];

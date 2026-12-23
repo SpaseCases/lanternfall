@@ -12,6 +12,8 @@ export const ARMY_FILES: Record<Kind, string[]> = {
   swords: [...three('knight'), ...three('knight-sergeant'), ...three('knight-captain')],
   spear: three('knight-spear'),
   archer: three('knight-archer'),
+  hunter: three('raider-archer'),
+  slinger: three('raider-slinger'),
   general: ['general'],
   'general-axe': ['general-axe'],
   'general-bow': ['general-bow'],

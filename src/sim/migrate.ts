@@ -99,6 +99,14 @@ const STEPS: Record<number, Step> = {
     s.scouting = [];
     return s;
   },
+  /** 8: raiders' roles, bands' tactics, the horn and the difficulty. */
+  21: (s) => {
+    for (const u of s.units as Obj[]) u.role = u.kind === 'raider' ? 'axe' : '';
+    for (const r of s.raids as Obj[]) Object.assign(r, { tactics: false, phase: 'march', gx: -1, gz: -1, since: r.tick, men: r.size, melee: r.size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: true });
+    s.coming = null;
+    s.level = 'normal';
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

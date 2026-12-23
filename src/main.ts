@@ -21,12 +21,12 @@ import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
-import { DAY_TICKS, GRID, TICK_HZ, TILE } from './sim/config.ts';
+import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE } from './sim/config.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
-import type { Season, SquadType } from './sim/config.ts';
+import type { Level, RaiderRole, Season, SquadType } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
@@ -61,7 +61,9 @@ import { lightSources, litMask, paidLights } from './sim/lights.ts';
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff;
-let state: SimState = createState(Number(params.get('seed')) || newSeed());
+/** 8: how hard a new town is (`?level=easy|normal|hard`; the choice on screen is M10's). */
+const LEVEL = (Object.keys(LEVELS) as Level[]).find((l) => l === params.get('level')) ?? 'normal';
+let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL });
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
@@ -235,7 +237,7 @@ let bandTime = -1e9;
 const BAND_AGAIN = 8;
 function nextBand(first = false): void {
   const k = state.buildings.find((b) => b.kind === 'keep');
-  const bands = raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2);
+  const bands = raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2, state.raids);
   if (!bands.length) return;
   const now = performance.now() / 1000;
   bandAt = first || now - bandTime > BAND_AGAIN ? 0 : (bandAt + 1) % bands.length;
@@ -248,7 +250,7 @@ const hud = mountHud(hudEl, {
   setSpeed,
   togglePause: () => (paused = !paused),
   restart: () => {
-    state = createState(newSeed());
+    state = createState(newSeed(), { level: LEVEL });
     pending.length = 0;
   },
   focusRaid: () => nextBand(true),
@@ -486,8 +488,9 @@ window.__lanternfall = {
     animTime += n / TICK_HZ;
     return state.tick;
   },
-  spawnRaid(cfg: { size?: number; edge?: number; rams?: number } = {}) {
-    queue({ t: 'raid', size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams });
+  /** `mix`: 8: the first men's roles, one each (sling, bow, firebow, torch, rider, axe); the rest are axes; `tactics`: gather, split and hang back. */
+  spawnRaid(cfg: { size?: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean } = {}) {
+    queue({ t: 'raid', size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams, mix: cfg.mix, tactics: cfg.tactics });
   },
   cmd(c: Command) {
     queue(c);
@@ -605,10 +608,10 @@ window.__lanternfall = {
   /** 7d: the raider bands, nearest the keep first. */
   bands: () => {
     const k = state.buildings.find((b) => b.kind === 'keep');
-    return raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2);
+    return raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2, state.raids);
   },
-  newTown: (seed?: number) => {
-    state = createState(seed ?? newSeed());
+  newTown: (seed?: number, level: Level = LEVEL) => {
+    state = createState(seed ?? newSeed(), { level });
   },
   /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
   botTown(seed = 1, days = 8) {

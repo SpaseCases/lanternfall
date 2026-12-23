@@ -6,7 +6,8 @@
 
 import { ARMED, OUTFITS } from '../data/armyClips.ts';
 import { packTint } from './crowd.ts';
-import { bodyHash, RAIDER_BODIES } from '../sim/lights.ts';
+import { bodyHash, RAIDER_BODIES, raiderBody } from '../sim/lights.ts';
+import type { Unit } from '../sim/types.ts';
 import { fade, GREYS, personOf, SKINS, unitRandom, VILLAGER_BODIES } from './villagerLooks.ts';
 
 export type Role = 'raider' | 'knight' | 'villager';
@@ -31,7 +32,7 @@ export const outfitOf = (base: string, id: number): string => base + OUTFITS[Mat
 
 /** Render-only size per role (instance scale); a villager's size comes with the rest of them (villagerLooks.ts). */
 export const BODY_SCALE: Record<string, number> = {
-  'raider-scout': 0.965, 'raider-brute': 1.05, 'raider-chief': 1.1, 'knight-captain': 1.02, 'knight-archer': 0.985, general: 1.03, 'general-axe': 1.03, 'general-bow': 1.03,
+  'raider-scout': 0.965, 'raider-archer': 0.965, 'raider-slinger': 0.98, 'raider-brute': 1.05, 'raider-chief': 1.1, 'knight-captain': 1.02, 'knight-archer': 0.985, general: 1.03, 'general-axe': 1.03, 'general-bow': 1.03,
 };
 /** How big this man is drawn: his role's size, give or take a few centimetres. */
 export const sizeOf = (body: string, id: number): number => {
@@ -61,6 +62,9 @@ export function bodyFor(role: Role, id: number): string {
   }
   return list[0]![0];
 }
+
+/** 8: a raider's body by what he does in his band (horsemen: src/data/riders.ts). */
+export const raiderFor = (id: number, role: Unit['role']): string => (role === 'sling' ? outfitOf('raider-slinger', id) : role === 'bow' || role === 'firebow' ? outfitOf('raider-archer', id) : role === 'torch' ? outfitOf(raiderBody(id, role), id) : bodyFor('raider', id));
 
 export function roleOf(body: string): Role {
   return body.startsWith('raider') ? 'raider' : /knight|lancer/.test(body) ? 'knight' : 'villager'; // 7g: the lancers are knights

@@ -477,8 +477,9 @@ export function createMotion(): Motion {
         else near.set(k, [id]);
       }
       const stamp = state.tick;
+      // 8: raiders ride too.
       const mounted = new Set(state.squads.filter((q) => q.type === 'cavalry').map((q) => q.id));
-      const radius = (u: Unit): number => (u.kind === 'soldier' && mounted.has(u.squad) ? HORSE_R : RADIUS[u.kind]);
+      const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : RADIUS[u.kind]);
       const kSmooth = ease(dt, 0.07);
       const kOff = ease(dt, 0.12);
       const relax = Math.exp(-dt / 0.6);

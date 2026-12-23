@@ -414,3 +414,9 @@ The owner took the recommended answer each time: accidents happen but rarely; to
 - **Who beats whom is a damage table** (`VS`) plus the lance's charge, which a braced pikeman doesn't suffer.
 - **Squads have a side.** Raiders have no troop types yet, so the match-ups are checked with enemy squads in mock battles; 8 and 8c can use them.
 - **A claim no longer shows the land beyond it.** Every region has to be scouted, or walked into by a squad or the general.
+
+## 2026-12-22 · Raids and raiders (8)
+- **You know nothing until the horn.** It sounds a day ahead; only a finished scout post names the side. So the raid line reads "No raid in sight" before it, and a band nobody has seen is left out of the count and the N key.
+- **New raiders reuse the bodies there were.** Archers are hooded scouts on the town archers' movements, slingers come from both bands with a sling on a bone of its own, horsemen are reavers in the lancers' saddle and share their frames file. Torch-bearers needed no new body.
+- **Raider horsemen wear dark red and hide, not the town's crest,** so the two sides can be told apart from above.
+- **Difficulty is set by `?level=` for now;** the choice on screen is M10's.

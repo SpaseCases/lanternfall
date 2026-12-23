@@ -1,12 +1,17 @@
 // Damage to buildings, archer towers and their arrows.
 
-import { DT, SEAT, TOWER } from './config.ts';
+import { DT, SEAT, SHOT, TOWER } from './config.ts';
 import { isNight } from './clock.ts';
 import { canSee } from './lights.ts';
 import { buildingCentre } from './grid.ts';
+import { setAlight } from './fire.ts';
+import { shotAtGeneral } from './general.ts';
+import { shotSpeed } from './raiderTactics.ts';
 import { addRuin } from './repairs.ts';
+import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
+import { heightOf } from './walks.ts';
 
 export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
@@ -67,17 +72,21 @@ export function stepTowers(s: SimState): void {
 
 /** Arrows home in on their target and hit when they reach it. */
 export function stepArrows(s: SimState): void {
-  const step = TOWER.arrowSpeed * DT;
   const keep: typeof s.arrows = [];
   for (const a of s.arrows) {
-    const t = s.units.find((u) => u.id === a.target && u.hp > 0);
-    if (!t || --a.ttl <= 0) continue;
-    const dx = t.x - a.x;
-    const dy = 1.2 - a.y;
-    const dz = t.z - a.z;
+    // 8: a fire arrow or a torch flies to a building, everything else to its man.
+    const t = a.target >= 0 ? s.units.find((u) => u.id === a.target && u.hp > 0) : null;
+    if ((!t && a.tx === undefined) || --a.ttl <= 0) continue;
+    const step = shotSpeed(a.by) * DT;
+    const dx = (t ? t.x : a.tx!) - a.x;
+    const dy = (t && a.by ? 1.2 + heightOf(s, t) : t ? 1.2 : 2.5) - a.y;
+    const dz = (t ? t.z : a.tz!) - a.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d <= step) {
-      t.hp -= a.dmg;
+      if (!t) {
+        if (a.by === 'torch' || chance(s, SHOT.fireCatch)) setAlight(s, a.tx!, a.tz!, a.by === 'torch' ? SHOT.torchHeat : SHOT.fireHeat);
+      } else if (t.kind === 'general') shotAtGeneral(s, t, a.dmg, dx, dz);
+      else t.hp -= a.dmg;
       continue;
     }
     a.x += (dx / d) * step;

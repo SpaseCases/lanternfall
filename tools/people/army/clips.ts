@@ -11,12 +11,12 @@ import { asBroadAs, bulk, chest, clearArm, dirs, forearmRoll, hold, kitOf, lean,
 import { base, carried, fwdOf, gripNow, reach, wristBend } from './pose.ts';
 import { bones, clip, minv, mm, mp, mv, nodeOf, org, qaxis, qfrom, rotOf, sample, setRot, shift, slerp, trs, turn, type Bones, type M, type Pose, type Q } from './rig.ts';
 import { BIND, cloakAngle, cloakAt, type Rigged } from './skin.ts';
-import { arrowFrame, DRAWN, HOLD, quiverFrame, shieldFrame, STRING_X } from './weapons.ts';
+import { arrowFrame, DRAWN, HOLD, quiverFrame, shieldFrame, SLING_LEN, STRING_X } from './weapons.ts';
 import { ARMY_CLIPS, type ArmyClip } from '../../../src/data/armyClips.ts';
 
 export const FPS = 30;
 const D = Math.PI / 180;
-export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'general' | 'general-axe' | 'general-bow';
+export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow';
 /** Who shares each set of frames: [role, seed, outfit], the first outfit of each role is the plain-named file. */
 export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?: Partial<Fighter> }[]> = {
   raiders: [...[0, 1, 2].map((k) => ({ role: 'reaver' as Role, seed: [2, 3, 4][k]!, kit: k })), ...[0, 1, 2].map((k) => ({ role: 'scout' as Role, seed: [2, 3, 4][k]!, kit: k }))],
@@ -25,6 +25,9 @@ export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?
   swords: (['knight', 'sergeant', 'captain'] as Role[]).flatMap((role) => [0, 1, 2].map((k) => ({ role, seed: 2 + k, kit: k }))),
   spear: [0, 1, 2].map((k) => ({ role: 'spearman' as Role, seed: 2 + k, kit: k })),
   archer: [0, 1, 2].map((k) => ({ role: 'archer' as Role, seed: 2 + k, kit: k })),
+  // 8: the raiders' shooters: hooded scouts with bows, and slingers out of both bands.
+  hunter: [0, 1, 2].map((k) => ({ role: 'scout' as Role, seed: 5 + k, kit: k, force: { right: null, left: 'bow', quiver: true } })),
+  slinger: ([['reaver', 1], ['scout', 1], ['reaver', 2]] as [Role, number][]).map(([role, kit], k) => ({ role, seed: 8 + k, kit, force: { right: 'sling', left: null } })),
   general: [{ role: 'general', seed: 2, kit: 0 }],
   'general-axe': [{ role: 'general', seed: 2, kit: 0, force: { right: 'general-axe', shield: null, left: null } }],
   'general-bow': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: 'general-bow', shield: null, quiver: true } }],
@@ -35,7 +38,9 @@ export const fighterOf = (o: { role: Role; seed: number; kit: number; force?: Pa
 
 const BODY = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((e) => ['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball'].map((n) => `${n}_${e}`))];
 const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow'];
-export const BONES_OF = (k: Kind): string[] => [...BODY, ...(CLOAKED.includes(k) ? ['cloak'] : []), ...(k === 'raiders' ? ['torch'] : []), ...(k === 'archer' || k === 'general-bow' ? ['nock', 'limb_u', 'limb_d', 'arrow'] : [])];
+/** Who draws a bow: string, limbs and arrow on bones of their own. */
+const BOWS: Kind[] = ['archer', 'hunter', 'general-bow'];
+export const BONES_OF = (k: Kind): string[] => [...BODY, ...(CLOAKED.includes(k) ? ['cloak'] : []), ...(k === 'raiders' ? ['torch'] : []), ...(BOWS.includes(k) ? ['nock', 'limb_u', 'limb_d', 'arrow'] : []), ...(k === 'slinger' ? ['sling', 'stone'] : [])];
 
 // ---- Arm keys --------------------------------------------------------------------------------
 
@@ -140,7 +145,7 @@ const spread = (p: Pose, s: number, deg = 4): void => turn(p, s > 0 ? 'upperarm_
 // ---- Clips -----------------------------------------------------------------------------------
 
 /** What hangs on hands rather than bones of his own. */
-interface Extra { torch?: boolean; /** String held by the right hand: how tightly (0 none, 1 in the fingers). */ string?: number; /** The arrow: 0 not there, just over 0 leaving the quiver, 1 on the string. */ arrow?: number }
+interface Extra { torch?: boolean; /** String held by the right hand: how tightly (0 none, 1 in the fingers). */ string?: number; /** The arrow: 0 not there, just over 0 leaving the quiver, 1 on the string. */ arrow?: number; /** The sling: which way it swings round him (radians from straight ahead toward his left), how far up from hanging, and whether its stone is in. */ sling?: { phi: number; tilt: number; stone?: boolean } }
 interface Spec { id: ArmyClip; seconds: number; loop: boolean; /** Ground speed at its own pace, m/s. */ speed?: number; frame: (t: number) => { p: Pose; x?: Extra } }
 
 const IDLE = 'Idle_Loop', WALK = 'Walk_Loop', RUN = 'Jog_Fwd_Loop', GUARD = 'Sword_Idle', SWING = 'Sword_Attack', CROUCH = 'Crouch_Idle_Loop', EASY = 'Idle_Talking_Loop';
@@ -178,7 +183,9 @@ function specs(f: Fighter, kind: Kind): Spec[] {
       const g = gripNow(bones(p), -1, R);
       hold(p, 1, mad(g.o, g.y, -0.17), g.y, R, d([1, -0.3, 0.1]));
     } else if (kit === 'onehand') {
-      hold(p, -1, C([-0.28 - wide, 1.15, 0.3]), d([0.25, 0.8, 0.5]), R, d([-0.8, -0.6, -0.4]), undefined, 12);
+      // A sling hangs clear of the front leg.
+      const s = f.right === 'sling';
+      hold(p, -1, C(s ? [-0.44 - wide, 1.24, 0.28] : [-0.28 - wide, 1.15, 0.3]), d([0.25, 0.8, 0.5]), R, d([-0.8, -0.6, -0.4]), undefined, 12);
       reach(p, 1, C([0.2 + wide, 1.2, 0.34]), d([0.8, -0.8, 0]));
     }
   });
@@ -200,7 +207,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     else reach(p, 1, C([0.4 + wide, 1.16, 0.32]), d([1, 0, -0.3]));
   });
   // Weapon up on the run
-  const charge = kit === 'bow' ? run : on(sample(RUN, 0.23), (p, C, d) => {
+  const charge = kit === 'bow' || f.right === 'sling' ? run : on(sample(RUN, 0.23), (p, C, d) => {
     if (two) {
       hold(p, -1, C([-0.18, 1.6, big.front + 0.31]), d([-0.62, 0.74, 0.1]), R, d([-1, -0.2, -0.2]), undefined, 15);
       const g = gripNow(bones(p), -1, R);
@@ -243,6 +250,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
     const x: Extra = { torch };
     const id = torch ? 'chop-torch' : 'chop';
     if (kit === 'bow') { list.push(bowShot()); return; }
+    if (f.right === 'sling') { list.push(slingShot()); return; }
     if (kit === 'spear') {
       const body = (t: number): Pose => {
         const p = sample(GUARD, 0.3);
@@ -319,6 +327,33 @@ function specs(f: Fighter, kind: Kind): Spec[] {
       return { p, x: { torch } };
     });
   };
+
+  /** 8: a sling shot: let go at the start, a stone into the pouch, twice round over his head. */
+  function slingShot(): Spec {
+    const T = 2, wind = 0.95;
+    const body = (t: number): Pose => {
+      const p = sample(GUARD, 0.3);
+      lean(p, along([[0, 9], [0.16, 13], [0.55, 5], [wind, 4], [1.7, -3], [T, 9]], t));
+      twist(p, along([[0, 14], [0.16, 24], [0.55, 0], [wind, 0], [1.6, -22], [T, 14]], t), 1);
+      const f0 = fwdOf(bones(sample(GUARD, 0.3)));
+      step(p, add(mul(f0, along([[0, 0.09], [0.16, 0.12], [0.6, 0], [1.5, -0.05], [T, 0.09]], t)), [0, along([[0, -0.02], [0.16, -0.035], [0.6, 0], [T, -0.02]], t), 0]));
+      return p;
+    };
+    const grip = (t: number, at_: V3, y: V3, pole: V3): Key => R1(on(body(t), (p, C, d) => { hold(p, -1, C(at_), d(y), R, d(pole), undefined, 35); }));
+    const left = (t: number, at_: V3, pole: V3): Key => L1(on(body(t), (p, C, d) => { reach(p, 1, C(at_), d(pole)); }));
+    const let_ = grip(0, [-0.17, 1.8, 0.27], [0, 0.6, 0.8], [-1, 0.1, 0.3]), down = grip(0.16, [-0.06, 1.42, 0.46], [0.1, 0.2, 1], [-1, -0.4, 0]), load = grip(0.7, [-0.14, 1.6, 0.46], [0.2, 0.7, 0.7], [-1, -0.2, 0]);
+    // Over his head the fist makes a small round of its own, ahead of the stone.
+    const ahead = grip(1.5, [-0.25, 1.85, 0.12], [0, 0.8, 0.5], [-1, 0, 0.1]), behind = grip(1.5, [-0.28, 1.86, 0.02], [0, 0.8, 0.5], [-1, 0, 0.1]);
+    const l: Track = [[0, left(0, [0.36 + wide, 1.05, -0.04], [0.7, 0.1, -1])], [0.2, left(0.2, [0.38 + wide, 1.05, 0], [0.8, 0, -1])], [0.55, left(0.55, [0.12, 1.2, 0.46], [1, -0.4, -0.1])], [0.85, left(0.85, [0.08, 1.18, 0.47], [1, -0.4, -0.1])], [1.3, left(1.3, [0.2, 1.42, 0.45], [1, -0.5, 0])], [1.8, left(1.8, [0.2, 1.42, 0.45], [1, -0.5, 0])], [T, left(0, [0.36 + wide, 1.05, -0.04], [0.7, 0.1, -1]), 'in']];
+    const turnAt = (t: number): number => (t < wind ? 0 : 4 * Math.PI * (1 - ((t - wind) / (T - wind)) ** 1.5));
+    return { id: 'chop', seconds: T, loop: true, frame: (t) => {
+      const p = body(t), phi = turnAt(t), round = mix(behind, ahead, 0.5 + 0.5 * Math.cos(phi));
+      const r: Track = [[0, let_], [0.16, down, 'out'], [0.5, load], [0.85, load], [1.2, round], [1.85, round], [T, let_, 'lin']];
+      put(p, -1, at(r, t));
+      put(p, 1, at(l, t));
+      return { p, x: { sling: { phi, tilt: along([[0, 95], [0.1, 80], [0.4, 8], [0.55, -14], [0.72, 0], [wind, 0], [1.2, 84], [T, 95]], t) * D, stone: t > 0.72 } } };
+    } };
+  }
 
   // ---- Bows
   const rb = f.left ? HOLD[f.left] : 0;
@@ -411,7 +446,7 @@ function specs(f: Fighter, kind: Kind): Spec[] {
       step(p, [0, -0.045 * (1 - w), 0]);
       if (kit !== 'bow') { if (f.shield) put(p, 1, L1(idle)); else clearArm(p, 1, big.hip); } else clearArm(p, -1, big.hip);
       put(p, s, mix(key(lo, s), key(hi, s), w));
-      return { p };
+      return { p, x: { sling: { phi: -Math.PI / 2, tilt: 0.6 } } };
     });
   }
   if (kind === 'raiders') { loops(true); chop(true); guards(true); stagger(true); }
@@ -426,7 +461,18 @@ const GONE = (o: V3): M => [0, 0, 0, o[0], 0, 0, 0, o[1], 0, 0, 0, o[2]];
 function things(k: Kind, f: Fighter, p: Pose, x: Extra, out: Map<string, M>): void {
   const b = bones(p), L = carried(b, 'hand_l'), Rh = carried(b, 'hand_r');
   if (k === 'raiders') out.set('torch', x.torch ? L : GONE(org(b, 'hand_l')));
-  if (k !== 'archer' && k !== 'general-bow') return;
+  if (k === 'slinger') {
+    // It hangs from his fist; near the ground it trails out along it.
+    const o = gripNow(b, -1, HOLD.sling).o, ahead = fwdOf(b), s = x.sling ?? { phi: 0, tilt: 0 }, far = SLING_LEN + 0.03;
+    const phi = Math.atan2(ahead[0], ahead[2]) + s.phi, tilt = Math.abs(s.tilt) < 1 ? (Math.sign(s.tilt) || 1) * Math.max(Math.abs(s.tilt), Math.acos(clamp((o[1] - 0.02) / far, -0.2, 1))) : s.tilt;
+    // Weapon space: the pouch down −Y, X across the swing.
+    const X: V3 = [Math.cos(phi), 0, -Math.sin(phi)], Y: V3 = [-Math.sin(tilt) * Math.sin(phi), Math.cos(tilt), -Math.sin(tilt) * Math.cos(phi)], Z = cross(X, Y);
+    const g = gripFrame(-1, HOLD.sling), at0: M = [g.x[0], g.y[0], g.z[0], g.o[0], g.x[1], g.y[1], g.z[1], g.o[1], g.x[2], g.y[2], g.z[2], g.o[2]];
+    const m = mm([X[0], Y[0], Z[0], o[0], X[1], Y[1], Z[1], o[1], X[2], Y[2], Z[2], o[2]], minv(at0));
+    out.set('sling', m);
+    out.set('stone', x.sling?.stone ? m : GONE(o));
+  }
+  if (!BOWS.includes(k)) return;
   const rb = HOLD[f.left!], g0 = gripFrame(1, rb), G: M = [g0.x[0], g0.y[0], g0.z[0], g0.o[0], g0.x[1], g0.y[1], g0.z[1], g0.o[1], g0.x[2], g0.y[2], g0.z[2], g0.o[2]];
   const own = mm(L, G), inG = minv(own), Gi = minv(G);
   const h = gripNow(b, -1, DRAWN), s = x.string ?? 0;
