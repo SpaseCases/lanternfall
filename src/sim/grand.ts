@@ -2,7 +2,7 @@
 // upgrade to a gothic church. The gothic church has more range", "Same with the tavern", "Put the bigger ones behind a
 // larger town hall level"). It has `grade` 1, like a stone wall, and is a building site (serving nobody) while it's built.
 
-import { AREA, ARROW_STOP_HEIGHT, GRAND, SEAT, TICK_HZ, type BuildingKind } from './config.ts';
+import { AREA, ARROW_STOP_HEIGHT, GRAND, SEAT, TICK_HZ, UPGRADES, type BuildingKind } from './config.ts';
 import { buildingAt } from './grid.ts';
 import { seatLevel } from './seat.ts';
 import { emit } from './state.ts';
@@ -20,7 +20,7 @@ export const grandOf = (b: Graded): (typeof GRAND)[GrandKind] | null => (b.grade
 export const areaOf = (b: { kind: 'well' | GrandKind; grade?: number }): number => (b.grade === 1 && b.kind !== 'well' ? GRAND[b.kind].area : AREA[b.kind]);
 
 /** How high it stops arrows. */
-export const topOf = (b: Graded): number => grandOf(b)?.tall ?? ARROW_STOP_HEIGHT[b.kind];
+export const topOf = (b: Graded): number => grandOf(b)?.tall ?? UPGRADES[b.kind]?.[b.grade - 1]?.tall ?? ARROW_STOP_HEIGHT[b.kind];
 
 export type GrandProblem = 'none' | 'building' | 'grand' | 'locked' | 'wood' | 'stone' | null;
 

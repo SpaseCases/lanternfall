@@ -8,6 +8,7 @@ import { setAlight } from './fire.ts';
 import { shotAtGeneral } from './general.ts';
 import { shotSpeed } from './raiderTactics.ts';
 import { addRuin } from './repairs.ts';
+import { towerRange } from './upgrades.ts';
 import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
@@ -43,7 +44,6 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
  * on lit ground or carrying a torch).
  */
 export function stepTowers(s: SimState): void {
-  const r2 = TOWER.range * TOWER.range;
   const night = isNight(s.tick);
   for (const b of s.buildings) {
     if (b.kind !== 'tower' || b.work > 0) continue; // M5: a tower site shoots once it's built
@@ -53,7 +53,7 @@ export function stepTowers(s: SimState): void {
     }
     const c = buildingCentre(b);
     let best: Unit | null = null;
-    let bestD = r2;
+    let bestD = towerRange(b) ** 2;
     for (const u of s.units) {
       if ((u.kind !== 'raider' && u.kind !== 'ram') || u.hp <= 0) continue;
       const dx = u.x - c.x;
@@ -65,7 +65,7 @@ export function stepTowers(s: SimState): void {
       }
     }
     if (!best) continue;
-    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((TOWER.range * 2) / TOWER.arrowSpeed / DT), dmg: TOWER.damage });
+    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((towerRange(b) * 2) / TOWER.arrowSpeed / DT), dmg: TOWER.damage });
     b.cooldown = TOWER.reloadTicks;
   }
 }

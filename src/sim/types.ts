@@ -102,8 +102,10 @@ export interface Building {
   note: string;
   /** 7c: quarter turns (0–3) the player gave it (Z on the ghost); footprints are square, so only the model turns. */
   turn: number;
-  /** 7c: walls and gates: 0 = logs and timber, 1 = stone (STONE_GRADE); 0 for everything else. */
+  /** 7c: walls and gates: 0 = logs and timber, 1 = stone (STONE_GRADE). 9c: 1 = a grand church or tavern. 9g: the steps taken in UPGRADES. 0 for everything else. */
   grade: number;
+  /** 9g: builder ticks still to go on an upgrade; it stands and works as it was meanwhile. 0 = none. */
+  up: number;
   /** 7c: a gate stands open (anyone may pass, raiders too); false for everything else. */
   open: boolean;
   /** 7c: a gate held by the player: 0 = opens and shuts by itself, 1 = held open, 2 = held shut. */

@@ -1,0 +1,91 @@
+// 9g: houses, workshops, storehouses, barracks and archer towers built up in place (owner, 2026-12-23: a house gives
+// "Room, happiness, and taxes" at each step; workshops 25% faster, a storehouse twice the room, a barracks a third
+// squad, a tower more range and hp). It keeps working as it was while the builders are on it: what's left to do is in
+// `Building.up`, not `work`, and `grade` goes up when that's done. Numbers in UPGRADES, HOUSE and BETTER (config.ts).
+
+import { BETTER, HOUSE, SEAT, SQUAD, STORE_ADD, TICK_HZ, TOWER, UPGRADES, WORKSHOPS, type BuildingKind, type UpgradeStep } from './config.ts';
+import { seatLevel } from './seat.ts';
+import { emit } from './state.ts';
+import type { Building, SimState } from './types.ts';
+
+type Graded = Pick<Building, 'kind' | 'grade'>;
+
+const stepsOf = (kind: BuildingKind): readonly UpgradeStep[] => UPGRADES[kind] ?? [];
+
+/** The step a building stands at (null as first built, or if its kind has none). */
+export const stepOf = (b: Graded): UpgradeStep | null => stepsOf(b.kind)[b.grade - 1] ?? null;
+/** The step it can still be built up to (null at the top). */
+export const nextStep = (b: Graded): UpgradeStep | null => stepsOf(b.kind)[b.grade] ?? null;
+
+/** Do builders have work here: a site, or an upgrade under way. */
+export const inHand = (b: Pick<Building, 'work' | 'up'>): boolean => b.work > 0 || b.up > 0;
+
+/** What its upgrades cost, up to the step it stands at. */
+export function stepsPrice(b: Graded): { wood: number; stone: number } {
+  const p = { wood: 0, stone: 0 };
+  for (const g of stepsOf(b.kind).slice(0, b.grade)) (p.wood += g.wood), (p.stone += g.stone);
+  return p;
+}
+
+/** Villagers a house has room for. */
+export const roomIn = (b: Graded): number => HOUSE.room[b.grade] ?? HOUSE.room[0]!;
+/** Of each good, what a storehouse holds. */
+export const storeRoom = (b: Graded): number => STORE_ADD * (b.grade ? BETTER.store : 1);
+/** Squads a barracks trains. */
+export const squadsAt = (b: Graded): number => SQUAD.perBarracks + (b.grade ? BETTER.squads : 0);
+/** How far an archer tower shoots (m). */
+export const towerRange = (b: Graded): number => (b.grade ? BETTER.range : TOWER.range);
+/** How fast a workshop works for being a better one. */
+export const shopPace = (b: Graded): number => (b.grade && WORKSHOPS.includes(b.kind) ? BETTER.pace : 1);
+
+export type StepProblem = 'none' | 'building' | 'fire' | 'top' | 'locked' | 'wood' | 'stone' | null;
+
+/** Why this building can't be built up now, or null if it can. */
+export function stepProblem(s: SimState, b: Building | null | undefined): StepProblem {
+  if (!b || !UPGRADES[b.kind]) return 'none';
+  if (inHand(b)) return 'building';
+  if (b.fire > 0) return 'fire';
+  const g = nextStep(b);
+  if (!g) return 'top';
+  if (seatLevel(s) < g.level) return 'locked';
+  if (s.wood < g.wood) return 'wood';
+  if (s.stone < g.stone) return 'stone';
+  return null;
+}
+
+export function stepSays(b: Graded, p: Exclude<StepProblem, null>): string {
+  switch (p) {
+    case 'none': return "That can't be built up.";
+    case 'building': return 'The builders are still at it.';
+    case 'fire': return 'It is on fire.';
+    case 'top': return 'It is as good as it gets.';
+    case 'locked': return `That needs a ${SEAT.names[nextStep(b)?.level ?? 0]!.toLowerCase()}: raise your main building first.`;
+    case 'wood': return 'Not enough wood.';
+    case 'stone': return 'Not enough stone.';
+  }
+}
+
+/** The 'upgrade' command on one of these: paid now, built by the villagers. */
+export function buildUp(s: SimState, b: Building): boolean {
+  const p = stepProblem(s, b);
+  if (p) {
+    emit(s, 'denied', stepSays(b, p));
+    return false;
+  }
+  const g = nextStep(b)!;
+  s.wood -= g.wood;
+  s.stone -= g.stone;
+  b.up = Math.max(1, Math.round(g.build * TICK_HZ));
+  return true;
+}
+
+/** The builders are done: a step better. It keeps its damage and gains the difference in hp. */
+export function builtUp(s: SimState, b: Building, hpOf: (b: Building) => number): void {
+  const old = hpOf(b);
+  b.up = 0;
+  b.grade++;
+  b.hp += hpOf(b) - old;
+  b.pathHp = b.hp;
+  s.gridRev++; // its drawing, and the way round its door
+  s.walkRev++;
+}

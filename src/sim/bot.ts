@@ -22,7 +22,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -47,6 +47,7 @@ import { scoutBound } from './scouts.ts';
 import { areaOf, canGrow, grandProblem, type GrandKind } from './grand.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind } from './config.ts';
+import { roomIn, squadsAt, stepProblem } from './upgrades.ts';
 
 /** How often the year-runner asks the bot (ticks). */
 export const BOT_EVERY = 150;
@@ -454,7 +455,7 @@ function muster(s: SimState): Command[] {
   if (!raidsOn(s) || !keep) return [];
   const out: Command[] = [];
   const men = s.units.filter((u) => u.kind === 'soldier').length;
-  const room = s.buildings.filter((b) => b.kind === 'barracks' && b.work <= 0).length * SQUAD.perBarracks;
+  const room = s.buildings.reduce((n, b) => n + (b.kind === 'barracks' && b.work <= 0 ? squadsAt(b) : 0), 0);
   const wanted = s.squads.reduce((a, q) => a + q.want, 0);
   if (s.squads.length < room && s.weapons >= 4 && wanted + 8 <= (villagerCount(s) + men) * 0.45) out.push({ t: 'recruit', barracks: -1, type: s.squads.length % 2 ? 'pike' : 'archer', size: 8 });
   const [kx, kz] = [(keep.x + 1.5) * TILE, (keep.y + 1.5) * TILE];
@@ -475,6 +476,27 @@ function muster(s: SimState): Command[] {
     if (q.order === 'charge') out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
   }
   return out;
+}
+
+/** 9g: what the mayor builds up next: a full barracks, a tower under raids, a storehouse when the stores are full, a workshop somebody works at, then the oldest full house. */
+function toBuildUp(s: SimState, nearCap: boolean): Building | null {
+  if (s.buildings.some((b) => b.up > 0) || s.stone < 80) return null;
+  const folk = new Map<number, number>();
+  for (const u of s.units) if (u.kind === 'villager' && u.home >= 0) folk.set(u.home, (folk.get(u.home) ?? 0) + 1);
+  const rank = (b: Building): number => {
+    if (b.kind === 'barracks') return s.squads.filter((q) => q.barracks === b.id).length >= squadsAt(b) ? 0 : -1;
+    if (b.kind === 'tower') return raidsOn(s) ? 1 : -1;
+    if (b.kind === 'storehouse') return nearCap ? 2 : -1;
+    if (b.kind === 'house') return (folk.get(b.id) ?? 0) >= roomIn(b) ? 4 : -1;
+    return b.workers.length ? 3 : -1;
+  };
+  let best: Building | null = null;
+  let k = Infinity;
+  for (const b of s.buildings) {
+    const r = stepProblem(s, b) === null ? rank(b) : -1;
+    if (r >= 0 && r < k) (k = r), (best = b);
+  }
+  return best;
 }
 
 function buildNext(s: SimState): Command[] {
@@ -510,6 +532,7 @@ function buildNext(s: SimState): Command[] {
   const ready = level < 3 && villagers >= [0, 8, 14][level]!;
   const saving = ready && s.stone >= next.stone / 2 && s.gold >= next.gold / 2;
   const spare = !saving || s.wood >= next.wood + firewoodNeed(s, villagers) + 60;
+  const better = toBuildUp(s, nearCap);
   const lasting = s.buildings.filter((b) => b.work === 0 && b.kind !== 'lamp');
   const uncared = lasting.filter((b) => !hutInReach(s, b));
   const cared = lasting.filter((b) => b.kind !== 'wall').length;
@@ -558,6 +581,8 @@ function buildNext(s: SimState): Command[] {
       const small = s.buildings.find((b) => b.kind === kind && grandProblem(s, b) === null);
       return [!!small && warm && spare && without(kind, AREA[kind]).length > 0, () => [{ t: 'upgrade', x: small!.x, y: small!.y }]];
     }),
+    // 9g: one thing at a time is built up, when its stone and wood can be spared.
+    [better !== null && villagers >= 10 && warm && spare, () => [{ t: 'upgrade', x: better!.x, y: better!.y }]],
     // 8a: a town under raids lives on wood (towers, and what's burnt or broken), and needs its walls mended early.
     [raidsOn(s) && woodcutters.length < Math.min(6, Math.floor(villagers / 3)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
     [raidsOn(s) && villagers >= 9 && s.raids.length > 0 && count(s, 'builder') === 0, () => buildAt(s, 'builder', inTown(s))],

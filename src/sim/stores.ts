@@ -2,8 +2,9 @@
 // shared stock (a villager can drop goods at, or take them from, whichever store is nearest);
 // each store adds room for each good. Gold is the keep's treasury and has no cap.
 
-import { BUILDINGS, PERISHABLE, SPOIL, STORE_ADD, STORE_KEEP, TILE, type Perishable, type Resource } from './config.ts';
+import { BUILDINGS, PERISHABLE, SPOIL, STORE_KEEP, TILE, type Perishable, type Resource } from './config.ts';
 import type { Building, SimState } from './types.ts';
+import { storeRoom } from './upgrades.ts';
 
 /** 9b: food and grain: what a granary takes. */
 const isPerishable = (res: Resource): boolean => PERISHABLE.includes(res as Perishable);
@@ -14,7 +15,7 @@ export function capacity(s: SimState, res: Resource): number {
   let n = 0;
   for (const b of s.buildings) {
     if (b.kind === 'keep') n += STORE_KEEP;
-    else if (b.kind === 'storehouse' && b.work === 0) n += STORE_ADD;
+    else if (b.kind === 'storehouse' && b.work === 0) n += storeRoom(b);
     else if (b.kind === 'granary' && b.work === 0 && isPerishable(res)) n += SPOIL.holds;
   }
   return n;

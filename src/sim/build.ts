@@ -16,6 +16,7 @@ import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { ruinAt } from './repairs.ts';
+import { nextStep, stepsPrice } from './upgrades.ts';
 import { besideRoad, buildRoad, removeRoad } from './roads.ts';
 import { laddersAt, planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
@@ -266,6 +267,11 @@ export function demolish(s: SimState, x: number, y: number): boolean {
   if (grand) (s.wood += Math.floor(grand.wood * (b.work > 0 ? 1 : REFUND))), (s.stone += Math.floor(grand.stone * (b.work > 0 ? 1 : REFUND)));
   s.wood += Math.floor(def.wood * back);
   s.stone += Math.floor(def.stone * back);
+  // 9g: its upgrades too, and all of one still being built.
+  const more = stepsPrice(b);
+  const next = b.up > 0 ? nextStep(b) : null;
+  s.wood += Math.floor(more.wood * back) + (next?.wood ?? 0);
+  s.stone += Math.floor(more.stone * back) + (next?.stone ?? 0);
   if (b.kind === 'farm') s.wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);
   if (b.kind === 'byre') for (const p of pasturesOf(s, b.id)) s.wood += Math.floor(pasturePrice(p) * REFUND); // 9p
   // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).

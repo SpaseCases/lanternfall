@@ -1,11 +1,12 @@
 // 9a: going home. At night villagers walk home and sleep, a watchman or two walks the streets, and
 // in a raid everyone runs to the nearest house with room (or the main building). The brain in
 // economy.ts asks this file where to go; whoever is in, or on the way in, has the building in `dest`.
-import { BED, BUILDINGS, TILE, VILLAGERS_PER_HOUSE, type BuildingKind } from './config.ts';
+import { BED, BUILDINGS, TILE, type BuildingKind } from './config.ts';
 import { dayIndex, hourOf, isNight } from './clock.ts';
 import { distToBuilding, findBuilding, keepOf } from './grid.ts';
 import { resting } from './townEvents.ts';
 import type { Building, SimState, Unit } from './types.ts';
+import { roomIn } from './upgrades.ts';
 
 /** 0..1, the same for the same two numbers. */
 function mix(a: number, b: number): number {
@@ -85,7 +86,7 @@ export function shelters(s: SimState, u: Unit, b: Building): boolean {
   if (b.kind !== 'house' || b.work > 0 || b.fire > 0) return false;
   let n = 0;
   for (const o of s.units) if (o !== u && o.kind === 'villager' && o.dest === b.id && (o.task === 'shelter' || indoors(o))) n++;
-  return n < VILLAGERS_PER_HOUSE * BED.crowd;
+  return n < roomIn(b) * BED.crowd;
 }
 
 /** The nearest place to hide. */

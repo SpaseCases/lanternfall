@@ -2,7 +2,7 @@
 // (`stepMood`) and kept in `s.mood`; `moodNow` says what it would be this minute, for the panel.
 // Homes are what counts: a part's share is the share of the villagers whose home it reaches.
 
-import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WARES, WELL, type MoodPart } from './config.ts';
+import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, HOUSE, MOOD, MOOD_PARTS, WARES, WELL, type MoodPart } from './config.ts';
 import { blessed, unburied } from './burials.ts';
 import { seasonOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
@@ -13,6 +13,7 @@ import { litMask } from './lights.ts';
 import { isRoad } from './roads.ts';
 import { townLift } from './townEvents.ts';
 import type { Building, SimState } from './types.ts';
+import { shopPace } from './upgrades.ts';
 
 export interface Home {
   b: Building;
@@ -105,6 +106,8 @@ export function moodShares(s: SimState): Record<MoodPart, number> {
   const ring = walledIn(s);
   const guards = s.buildings.filter((b) => (b.kind === 'tower' || b.kind === 'stairtower' || b.kind === 'enginetower' || b.kind === 'barracks') && b.work === 0);
   const winter = seasonOf(s.tick) === 'winter';
+  const houses = homes.filter((h) => h.b.kind === 'house');
+  const housed = houses.reduce((a, h) => a + h.folk, 0);
   return {
     food: Math.min(1, foodKinds(s) / MOOD.kinds),
     water: share((h) => (hasWater(s, h.b) ? 1 : 0)),
@@ -112,6 +115,7 @@ export function moodShares(s: SimState): Record<MoodPart, number> {
     tavern: share((h) => (poured.has(h.b.id) ? 1 : 0)),
     wares: Math.min(1, s.wares / Math.max(1, waresNeed(homes.length))), // 9e
     burials: 1 - unburied(s, homes), // 9m
+    homes: housed ? houses.reduce((a, h) => a + h.folk * HOUSE.mood[h.b.grade]!, 0) / housed : 0, // 9g: of those who live in a house
     // Firewood at home is warm; fetching it from the stores every morning is a quarter less so.
     warmth: !winter ? 1 : share((h) => (h.b.kind === 'house' && h.b.fuel >= h.folk ? 1 : s.wood < all ? 0 : h.b.kind === 'house' ? 0.75 : 1)),
     safety: share((h) => (ring[(h.b.y + 1) * GRID + h.b.x + 1] ? 0.5 : 0) + (guards.some((g) => inArea(g, h.b, AREA.guard)) ? 0.5 : 0)),
@@ -153,7 +157,7 @@ export function moodNow(s: SimState): Mood {
 export const moodSpeed = (s: SimState): number => (s.mood.score > MOOD.high ? MOOD.fast : s.mood.score < MOOD.low ? MOOD.slow : 1);
 
 /** How fast a workplace works: happiness, and water for the bakery and the brewery. */
-export const workPace = (s: SimState, b: Building | null): number => moodSpeed(s) * (b && (b.kind === 'bakery' || b.kind === 'brewery') && hasWater(s, b) ? WELL.work : 1);
+export const workPace = (s: SimState, b: Building | null): number => moodSpeed(s) * (b && (b.kind === 'bakery' || b.kind === 'brewery') && hasWater(s, b) ? WELL.work : 1) * (b ? shopPace(b) : 1);
 
 /** Dawn: the day's score, then the ale that was poured for it. True if somebody has had enough and leaves. */
 export function stepMood(s: SimState): boolean {

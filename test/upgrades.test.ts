@@ -1,0 +1,202 @@
+// 9g: houses, workshops, storehouses, barracks and towers built up in place.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { botCommands } from '../src/sim/bot.ts';
+import { costOf } from '../src/sim/seat.ts';
+import { BETTER, BUILDINGS, DAY_TICKS, GRID, HOUSE, MOOD, REFUND, STORE_ADD, STORE_KEEP, TAXES, TOWER, UPGRADES, WORKSHOPS, type BuildingKind } from '../src/sim/config.ts';
+import { finishAll, housingCap, upkeep } from '../src/sim/economy.ts';
+import { buildingAt, buildingCentre, keepOf } from '../src/sim/grid.ts';
+import { moodNow, workPace } from '../src/sim/happiness.ts';
+import { hashState } from '../src/sim/hash.ts';
+import { migrate } from '../src/sim/migrate.ts';
+import { clearTrees } from '../src/sim/nodes.ts';
+import { addRuin, ruinPrice } from '../src/sim/repairs.ts';
+import { step } from '../src/sim/sim.ts';
+import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
+import { capacity } from '../src/sim/stores.ts';
+import type { Building, SimState } from '../src/sim/types.ts';
+import { nextStep, roomIn, squadsAt, stepProblem, towerRange } from '../src/sim/upgrades.ts';
+import { maxHp } from '../src/sim/walls.ts';
+
+const MID = GRID / 2;
+
+function town(seed = 5): SimState {
+  const s = createState(seed, { territory: false });
+  s.nextRaid = 1e9;
+  clearTrees(s, MID - 40, MID - 40, 80, 80);
+  s.nodes = s.nodes.filter((n) => n.kind === 'tree');
+  s.nodeRev++;
+  s.wood = s.stone = s.veg = 300;
+  return s;
+}
+const up = (b: Building) => ({ t: 'upgrade', x: b.x, y: b.y }) as const;
+const goods = (s: SimState) => ({ wood: s.wood, stone: s.stone });
+
+test('every kind: paid once, works on as it was, then a step better with its damage kept', () => {
+  for (const kind of Object.keys(UPGRADES) as BuildingKind[]) {
+    const s = town();
+    const b = addBuilding(s, kind, MID + 6, MID - 10, true);
+    b.hp -= 20;
+    for (const [i, g] of UPGRADES[kind]!.entries()) {
+      s.wood = s.stone = 300;
+      step(s, [up(b), up(b)]); // the second is refused: it can't be paid for twice
+      assert.deepEqual(goods(s), { wood: 300 - g.wood, stone: 300 - g.stone }, kind);
+      assert.ok(b.up > 0 && b.work === 0 && b.grade === i, `${kind} still stands as it was`);
+      assert.equal(stepProblem(s, b), 'building');
+      finishAll(s);
+      assert.deepEqual([b.grade, b.up, maxHp(b), b.hp], [i + 1, 0, g.hp, g.hp - 20], kind);
+      assert.ok(g.hp > (UPGRADES[kind]![i - 1]?.hp ?? BUILDINGS[kind].hp));
+    }
+    assert.equal(stepProblem(s, b), 'top');
+  }
+  for (const k of WORKSHOPS) assert.ok(UPGRADES[k], k);
+});
+
+test('it waits for the hall or the manor, and says no when goods are short', () => {
+  const s = town();
+  const h = addBuilding(s, 'house', MID + 6, MID - 10, true);
+  s.territory = true;
+  const k = keepOf(s)!;
+  k.grade = 0;
+  assert.equal(stepProblem(s, h), 'locked');
+  step(s, [up(h)]);
+  assert.equal(h.up, 0);
+  k.grade = 1;
+  assert.equal(stepProblem(s, h), null);
+  h.grade = 1;
+  assert.equal(stepProblem(s, h), 'locked');
+  k.grade = 2;
+  assert.equal(stepProblem(s, h), null);
+  s.stone = 0;
+  assert.equal(stepProblem(s, h), 'stone');
+});
+
+test('villagers build it: nobody moves out, no goods or workers are lost, and new folk move in after', () => {
+  const s = town();
+  const h = addBuilding(s, 'house', MID + 6, MID - 10, true);
+  const bakery = addBuilding(s, 'bakery', MID + 10, MID - 10, true);
+  const store = addBuilding(s, 'storehouse', MID + 14, MID - 10, true);
+  for (let i = 0; i < 2; i++) addVillager(s).home = h.id;
+  s.flour = 200;
+  step(s, []);
+  const staff = bakery.workers.length;
+  assert.ok(staff > 0);
+  const [people, cap, room] = [s.units.filter((u) => u.kind === 'villager').length, capacity(s, 'wood'), housingCap(s)];
+  assert.equal(cap, STORE_KEEP + STORE_ADD);
+  step(s, [up(h), up(bakery), up(store)]);
+  let working = 0;
+  for (let i = 0; i < DAY_TICKS && (h.up || bakery.up || store.up); i++) {
+    step(s);
+    if (h.up) assert.equal(housingCap(s), room);
+    if (store.up) assert.equal(capacity(s, 'wood'), cap);
+    if (bakery.up && bakery.workers.length === staff) working++;
+    assert.ok(s.units.filter((u) => u.home === h.id).length >= 2);
+  }
+  assert.deepEqual([h.grade, bakery.grade, store.grade], [1, 1, 1], 'done within a day');
+  assert.ok(working > 0);
+  assert.ok(s.units.filter((u) => u.kind === 'villager').length >= people);
+  assert.equal(housingCap(s), room + 1);
+  assert.equal(capacity(s, 'wood'), cap + STORE_ADD * (BETTER.store - 1));
+});
+
+test('what each gives: room, happiness and tax; pace; squads; range', () => {
+  const s = town();
+  const h = addBuilding(s, 'house', MID + 6, MID - 10, true);
+  s.tax = 1;
+  for (let i = 0; i < 2; i++) addVillager(s).home = h.id;
+  h.larder!.veg = 100;
+  h.fuel = 100;
+  const day = (): number => { const g = s.gold; upkeep(s); return s.gold - g; };
+  const base = day();
+  const mood = moodNow(s).parts.homes;
+  for (const grade of [1, 2]) {
+    h.grade = grade;
+    assert.equal(roomIn(h), 2 + grade);
+    assert.equal(day(), base + HOUSE.tax[grade]! * TAXES[1]);
+    assert.equal(moodNow(s).parts.homes, MOOD.parts.homes * HOUSE.mood[grade]!);
+  }
+  assert.equal(mood, 0);
+  s.tax = 0;
+  assert.equal(day(), 0, 'no taxes, no share');
+  for (const kind of WORKSHOPS) {
+    const b = addBuilding(s, kind, MID + 10, MID - 10, true);
+    const slow = workPace(s, b);
+    b.grade = 1;
+    assert.equal(workPace(s, b), slow * BETTER.pace);
+    s.buildings.pop();
+  }
+  assert.equal(squadsAt({ kind: 'barracks', grade: 1 }), squadsAt({ kind: 'barracks', grade: 0 }) + 1);
+});
+
+test('a great tower shoots at a raider a plain one cannot reach', () => {
+  for (const grade of [0, 1]) {
+    const s = town();
+    const t = addBuilding(s, 'tower', MID + 12, MID - 10, true);
+    t.grade = grade;
+    const c = buildingCentre(t);
+    step(s, []);
+    const d = (TOWER.range + BETTER.range) / 2;
+    const r = addVillager(s);
+    Object.assign(r, { kind: 'raider', x: c.x + d, z: c.z, hp: 30 });
+    s.tick = Math.round(DAY_TICKS / 4); // daylight
+    step(s, []);
+    assert.equal(s.arrows.length, grade, `range ${towerRange(t)}`);
+  }
+});
+
+test('taken down it pays back its steps, one under way in full; its ruin goes up again as good as it was', () => {
+  const s = town();
+  const h = addBuilding(s, 'house', MID + 6, MID - 10, true);
+  h.grade = 1;
+  const [a, b] = UPGRADES.house!;
+  step(s, [up(h)]);
+  const had = goods(s);
+  step(s, [{ t: 'demolish', x: h.x, y: h.y }]);
+  assert.equal(s.wood - had.wood, Math.floor(BUILDINGS.house.wood * REFUND) + Math.floor(a!.wood * REFUND) + b!.wood);
+  assert.equal(s.stone - had.stone, Math.floor(a!.stone * REFUND) + b!.stone);
+  const t = town();
+  const tower = addBuilding(t, 'tower', MID + 6, MID - 10, true);
+  const hut = addBuilding(t, 'builder', MID + 10, MID - 10, true);
+  for (let i = 0; i < 3; i++) addVillager(t);
+  tower.grade = 1;
+  t.buildings = t.buildings.filter((o) => o !== tower);
+  addRuin(t, tower);
+  t.gridRev++;
+  const price = ruinPrice(t, t.ruins[0]!);
+  const alone = costOf(t, 'tower', tower.x, tower.y); // a lookout: timber only
+  assert.deepEqual(price, { wood: alone.wood + UPGRADES.tower![0]!.wood, stone: alone.stone + UPGRADES.tower![0]!.stone });
+  const before = goods(t);
+  let again: Building | undefined;
+  for (let i = 0; i < DAY_TICKS && !again; i++) step(t), (again = t.buildings.find((o) => o.kind === 'tower'));
+  assert.ok(again && hut.workers.length);
+  assert.deepEqual([again!.grade, again!.hp], [1, UPGRADES.tower![0]!.hp]);
+  assert.equal(before.stone - t.stone, price.stone);
+});
+
+test('the bot mayor builds up a full house once there is stone to spare', () => {
+  const s = createState(3);
+  keepOf(s)!.grade = 2;
+  let asked = false;
+  for (let i = 0; i < DAY_TICKS * 4 && !asked; i++) {
+    for (const r of ['wood', 'stone', 'veg'] as const) s[r] = 380;
+    const cmds = botCommands(s);
+    asked = cmds.some((c) => c.t === 'upgrade' && !!UPGRADES[buildingAt(s, c.x, c.y)!.kind]);
+    step(s, cmds);
+  }
+  assert.ok(asked);
+  assert.ok(s.buildings.some((b) => b.up > 0));
+});
+
+test('same seed, same town; a save in the middle of an upgrade goes on the same', () => {
+  const run = (save: boolean): string => {
+    let s = town();
+    const h = addBuilding(s, 'house', MID + 6, MID - 10, true);
+    step(s, [up(h)]);
+    for (let i = 0; i < 300; i++) step(s);
+    if (save) s = migrate(JSON.parse(JSON.stringify(s)));
+    for (let i = 0; i < 1500; i++) step(s);
+    assert.equal(nextStep(s.buildings.find((b) => b.id === h.id)!)?.name, 'Stone house');
+    return hashState(s);
+  };
+  assert.equal(run(true), run(false));
+});

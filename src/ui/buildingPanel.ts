@@ -16,6 +16,8 @@ import type { Building, Field, Graveyard, Pasture, Ruin, SimState } from '../sim
 import { tradeSays } from './tradeWords.ts';
 import { CROP_NAME, cropFixed, fieldSays } from './foodWords.ts';
 import { canFirst, conditionSays, hutSays, low, nameOf, repairSays, ruinSays } from './repairWords.ts';
+import { nextStep, stepProblem, stepSays } from '../sim/upgrades.ts';
+import { betterSays, homeSays } from './upgradeWords.ts';
 
 /** What the panel is about: a building by its id, the rubble at a place, (9b) a field, (9m) a graveyard or (9p) a pasture. */
 export type Picked = { id: number } | { field: number } | { yard: number } | { pasture: number } | { x: number; y: number } | null;
@@ -99,6 +101,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   const taxes = TAXES.map((_, level) => button(taxLabel(level), ['No taxes: people are happiest', 'A gold from each fed villager every morning', 'Twice the gold; people grumble'][level]!, () => h.setTax(level)));
   // 9c: a church or tavern into the grand one.
   const grow = button('', '', () => b && h.enlarge(b.x, b.y));
+  const better = button('', '', () => b && h.enlarge(b.x, b.y)); // 9g
   const takeUp = button('Take up the field', 'Half the wood its fence cost comes back', () => field && h.clear(field.x, field.y));
   const unYard = button('Take up the graveyard', 'Only while nobody lies in it', () => yard && h.clear(yard.x, yard.y)); // 9m
   const unPasture = button('Take up the pasture', 'Half the wood its fence cost comes back; the herd is lost', () => pasture && h.clear(pasture.x, pasture.y)); // 9p
@@ -119,13 +122,13 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       else if (yard) text = yardSays(s, yard);
       else if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
-        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), tradeSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
+        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', b.kind === 'house' && b.work === 0 ? homeSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), tradeSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
       } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
       const game = b && b.work === 0 ? stockOf(s, b) : null;
       const herd = pasture ? herdingOf(s, pasture) : b?.flock ? herdingOf(s, b) : null; // 9p
       const stock = game ?? (herd && { now: herd.f.n, cap: herd.room });
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field || yard || pasture ? [...text, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field || yard || pasture ? [...text, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), stepProblem(s, b), b?.grade, b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b && !ruin && !field && !yard && !pasture;
@@ -173,6 +176,14 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
         grow.disabled = why !== null;
         grow.textContent = `Build a ${low(g.name)}: ${g.wood} wood, ${g.stone} stone`;
         grow.title = why ? GRAND_SAY[why] : `Serves ${g.area} tiles round it, not ${AREA[b.kind]}. It is closed while the builders work`;
+      }
+      const step = b && b.work === 0 && b.up === 0 ? nextStep(b) : null;
+      better.hidden = !step;
+      if (b && step) {
+        const why = stepProblem(s, b);
+        better.disabled = why !== null;
+        better.textContent = `Build it up: ${low(step.name)}, ${step.wood} wood, ${step.stone} stone`;
+        better.title = why && why !== 'none' ? stepSays(b, why) : `${betterSays(b)}. It carries on while the builders work`;
       }
       unYard.hidden = !yard || yard.graves + yard.pit > 0;
       takeUp.hidden = !field;

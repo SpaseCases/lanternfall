@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 38;
+export const SIM_VERSION = 39;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -139,6 +139,27 @@ export const GRAND = {
   church: { name: 'Gothic church', level: 2, wood: 60, stone: 160, build: 150, hp: 900, from: 300, area: 28, tall: 13 },
   tavern: { name: 'Coaching inn', level: 2, wood: 90, stone: 40, build: 80, hp: 380, from: 220, area: 22, tall: 7.5 },
 } as const;
+
+/** 9g: one step of building up: the main building's level it needs, its price, seconds of work for one builder, and its hp then. */
+export interface UpgradeStep { name: string; level: 1 | 2; wood: number; stone: number; build: number; hp: number; tall?: number }
+/** 9g: the workshops that can be built up: every one that turns goods into others under a roof. */
+export const WORKSHOPS: readonly BuildingKind[] = ['windmill', 'bakery', 'smokehouse', 'brewery', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver'];
+const shop = (name: string, hp: number): readonly UpgradeStep[] => [{ name, level: 2, wood: 20, stone: 45, build: 40, hp }];
+/** 9g: what these can be built up to, in order (sim/upgrades.ts); `grade` counts the steps taken. */
+export const UPGRADES: Partial<Record<BuildingKind, readonly UpgradeStep[]>> = {
+  house: [
+    { name: 'Cottage', level: 1, wood: 25, stone: 10, build: 24, hp: 180 },
+    { name: 'Stone house', level: 2, wood: 20, stone: 50, build: 45, hp: 320, tall: 5 },
+  ],
+  storehouse: [{ name: 'Warehouse', level: 2, wood: 40, stone: 50, build: 45, hp: 360, tall: 5 }],
+  barracks: [{ name: 'Great barracks', level: 2, wood: 60, stone: 90, build: 70, hp: 800 }],
+  tower: [{ name: 'Great tower', level: 2, wood: 30, stone: 40, build: 40, hp: 900 }],
+  windmill: shop('Stone windmill', 340), bakery: shop('Stone bakery', 280), smokehouse: shop('Stone smokehouse', 290), brewery: shop('Stone brewery', 290),
+  smelter: shop('Great smelter', 330), smithy: shop('Stone smithy', 300), forge: shop('Great forge', 380), coppersmith: shop('Stone coppersmith', 300),
+  mint: shop('Great mint', 480), weaver: shop('Stone weaving house', 270),
+};
+/** 9g: what the others give once built up: a workshop's pace, a storehouse's room (times), a barracks' extra squads, a tower's range (m). */
+export const BETTER = { pace: 1.25, store: 2, squads: 1, range: 25 };
 
 /**
  * 7f: the main building (the `keep` kind) has a level in its `grade`: 0 camp, 1 hall, 2 manor,
@@ -345,6 +366,8 @@ export const START = { wood: 200, stone: 50, food: 120, villagers: 4 };
 
 // ---- Economy (M5) ----
 export const VILLAGERS_PER_HOUSE = 2;
+/** 9g: by a house's grade (hut, cottage, stone house): its room, the taxes it pays a day on top of its people's (times the tax for one villager), and how much of the homes' happiness it gives. */
+export const HOUSE = { room: [VILLAGERS_PER_HOUSE, 3, 4], tax: [0, 1, 2], mood: [0, 0.5, 1] } as const;
 /**
  * 9a: nights (hours of the day). home: when they're home, each at their own moment; earliest: nobody
  * leaves before this, however far; hoursPerMetre: how early they set off (a bit more than the straight
@@ -745,12 +768,12 @@ export const GRIEF = { near: 16, each: 0.1, lift: 3, days: 2 };
 /**
  * 9c: happiness, one town score from 0 to 100, worked out at dawn (src/sim/happiness.ts). `parts`: the
  * most each part gives (owner, 2026-12-23: "Church and tavern"; they add up to 100). 9m took the
- * points for burials from safety and church (5 each), 9e those for copper wares from the tavern. `kinds`: kinds of food for all of the variety points,
+ * points for burials from safety and church (5 each), 9e those for copper wares from the tavern, 9g those for better homes from warmth. `kinds`: kinds of food for all of the variety points,
  * each at least `enough` of a day's food. A small town is content with little: at least `small.score`,
  * falling to nothing between `small.from` and `small.to` villagers.
  */
 export const MOOD = {
-  parts: { food: 15, water: 15, church: 15, tavern: 15, wares: 5, burials: 10, warmth: 10, safety: 5, streets: 5, taxes: 5 },
+  parts: { food: 15, water: 15, church: 15, tavern: 15, wares: 5, burials: 10, homes: 5, warmth: 5, safety: 5, streets: 5, taxes: 5 },
   kinds: 3, enough: 0.5,
   small: { score: 45, from: 4, to: 24 },
   /** What the score does (owner: "Gentle"): above `high` work is `fast` and settlers come `sooner` (share of the wait); below `low` work is `slow`; `days` dawns running below `leave`, one villager leaves each dawn. */

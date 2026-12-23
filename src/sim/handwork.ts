@@ -3,7 +3,7 @@
 // on the screen both ask it); the mouse works the tool he has out.
 
 import { BUILDINGS, CATCH_SPOT, GENERAL, HANDWORK, TICK_HZ, TILE } from './config.ts';
-import { finish } from './economy.ts';
+import { labour } from './economy.ts';
 import { landBlocked } from './field.ts';
 import { distToBuilding, inGrid, tileIndex } from './grid.ts';
 import { handsFull } from './gear.ts';
@@ -14,6 +14,7 @@ import type { Building, General, GeneralInput, SimState, Unit } from './types.ts
 import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { deerById, spook, watersOf } from './wildlife.ts';
+import { inHand } from './upgrades.ts';
 
 type Hut = 'hunter' | 'fisher';
 /** What E would do. `no`: nothing, and why. `down`: set the load down; `lacks`: the hut the town doesn't have. */
@@ -54,7 +55,7 @@ export function workBy(s: SimState, u: Unit, any = false): Building | null {
   let best: Building | null = null;
   let bestK = Infinity;
   for (const b of s.buildings) {
-    if (b.work <= 0 && !(mendable(b) && (any || condition(b) < HANDWORK.mendBelow))) continue;
+    if (!inHand(b) && !(mendable(b) && (any || condition(b) < HANDWORK.mendBelow))) continue;
     const d = distToBuilding(b, u.x, u.z);
     if (d > HANDWORK.reach) continue;
     // Toward the nearest of its ground (its middle, if he stands on a site's own tiles).
@@ -64,7 +65,7 @@ export function workBy(s: SimState, u: Unit, any = false): Building | null {
     const dz = (mid ? b.y * TILE + size / 2 : Math.max(b.y * TILE, Math.min(b.y * TILE + size, u.z))) - u.z;
     const len = Math.sqrt(dx * dx + dz * dz);
     if (len > 0.3 && dx * g.fx + dz * g.fz < HANDWORK.cos * len) continue;
-    const k = (b.work > 0 ? 0 : 10 + condition(b)) + d * 0.1;
+    const k = (inHand(b) ? 0 : 10 + condition(b)) + d * 0.1;
     if (k < bestK) (bestK = k), (best = b);
   }
   return best;
@@ -129,7 +130,7 @@ export function reachOf(s: SimState, u: Unit): Reach | null {
   const h = g.horse;
   if (h && canMount(s, u) && (h.x - u.x) * g.fx + (h.z - u.z) * g.fz > 0.6 * Math.sqrt((h.x - u.x) ** 2 + (h.z - u.z) ** 2)) return null;
   const b = workBy(s, u);
-  if (b) return { do: b.work > 0 ? 'build' : 'mend', b };
+  if (b) return { do: inHand(b) ? 'build' : 'mend', b };
   const c = castSpot(s, u);
   if (c) return s.waters[c.w]!.fish > 0 ? { do: 'fish', ...c } : canMount(s, u) ? null : { do: 'no', why: 'fishedOut' };
   return null;
@@ -245,15 +246,14 @@ export function handsAct(s: SimState, u: Unit, inp: GeneralInput): void {
 
 function hammer(s: SimState, u: Unit, g: General, on: boolean): void {
   const b = on && !offGround(u) ? workBy(s, u, true) : null;
-  if (!b || (b.work <= 0 && mendShort(s, b))) {
+  if (!b || (!inHand(b) && mendShort(s, b))) {
     g.blow = -1;
     return;
   }
   g.blow++;
-  if (b.work > 0) {
+  if (inHand(b)) {
     // Like that many builders, a tick of work each.
-    b.work = Math.max(0, b.work - HANDWORK.hands);
-    if (b.work === 0) finish(s, b);
+    labour(s, b, HANDWORK.hands);
   } else if (g.blow % TICK_HZ === TICK_HZ - 1) {
     for (let k = 0; k < HANDWORK.hands; k++) if (!repairOnce(s, b)) break;
   }

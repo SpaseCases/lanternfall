@@ -30,6 +30,7 @@ import { goodsOf, type Goods } from './haulModels.ts';
 import { FORGE_MAN } from './city/forges.ts';
 import { WEAVER_MAN } from './city/trading.ts';
 import { personOf } from './villagerLooks.ts';
+import { inHand } from '../sim/upgrades.ts';
 
 /** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
 export const WALK = { ease: 1.55, most: 1.85, from: 15, over: 60 } as const;
@@ -489,7 +490,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isPasture(s, o.plant) ? () => (mowing ? 'reap' : 'interact') : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
     }
     const b = byId.get(o.b);
-    if (!b || (o.kind === 'build') !== b.work > 0) return null;
+    if (!b || (o.kind === 'build' ? !inHand(b) : b.work > 0)) return null;
     const c = buildingCentre(b), th = (b.turn * Math.PI) / 2, cs = Math.cos(th), sn = Math.sin(th);
     const out = (x: number, z: number): V2 => [c.x + x * cs + z * sn, c.z - x * sn + z * cs];
     const k = Math.max(0, b.workers.indexOf(f.id)), r = hash2(f.id, 91);
@@ -723,7 +724,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (f.bed && !f.fear) homeward(s, f, dt);
     if (f.mode === 'work') {
       const o = f.stop!, sec = Math.max(o.sec, STINT[o.kind]), b = o.b >= 0 ? byId.get(o.b) : undefined;
-      const over = o.kind === 'swap' ? f.t >= sec : (!o.open && f.t >= sec) || (o.b >= 0 && (!b || (o.kind === 'build' && b.work === 0))) || (o.kind === 'fell' && !o.open && f.t > o.sec && (s.nodes[o.node]?.left ?? 0) <= 0);
+      const over = o.kind === 'swap' ? f.t >= sec : (!o.open && f.t >= sec) || (o.b >= 0 && (!b || (o.kind === 'build' && !inHand(b)))) || (o.kind === 'fell' && !o.open && f.t > o.sec && (s.nodes[o.node]?.left ?? 0) <= 0);
       if (o.kind === 'shoot' && !o.hit && f.t >= LOOSE_AT) {
         const d = lying(o.node), [x, z] = d ? [d.x, d.z] : o.to!;
         if (!o.off) shots.push({ x: f.x, z: f.z, deer: o.node });

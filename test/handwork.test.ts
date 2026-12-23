@@ -282,7 +282,7 @@ function site(work = 90): { s: SimState; u: Unit; b: Building } {
 
 test('building: he works like three villagers and his last blow finishes it', () => {
   const { s, u, b } = site();
-  assert.match(handSays(s, u), /Help build the house/);
+  assert.match(handSays(s, u), /Help build the hut/);
   go(s, 1, { use: true });
   assert.equal(s.general.tool, 'hammer');
   go(s, 10);

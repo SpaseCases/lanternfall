@@ -10,7 +10,7 @@
 // Repairs are paid from the stores as they go; parts of a wood or stone wait in `s.owed`.
 
 import { build, buildProblem } from './build.ts';
-import { BUILDINGS, FIRE, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE, WEAR, type BuildingKind } from './config.ts';
+import { BUILDINGS, FIRE, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE, UPGRADES, WEAR, type BuildingKind } from './config.ts';
 import { nextAt, tileField, villagerField } from './field.ts';
 import { buildingAt, buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { clearUnder } from './nodes.ts';
@@ -20,6 +20,7 @@ import { addToStores } from './stores.ts';
 import type { Building, Ruin, SimState, Unit } from './types.ts';
 import { onFootprint } from './units.ts';
 import { grandOf, toGrand } from './grand.ts';
+import { stepsPrice } from './upgrades.ts';
 import { maxHp, toStone } from './walls.ts';
 
 type Price = { wood: number; stone: number };
@@ -69,7 +70,9 @@ function defencePrice(s: SimState, b: { kind: BuildingKind; x: number; y: number
   const p = costOf(s, b.kind, b.x, b.y);
   const grand = grandOf(b);
   if (grand) return { wood: p.wood + grand.wood, stone: p.stone + grand.stone };
-  return b.kind === 'gate' && b.grade === 1 ? { wood: p.wood, stone: p.stone + STONE_GRADE.gate.stone } : { ...p };
+  if (b.kind === 'gate' && b.grade === 1) return { wood: p.wood, stone: p.stone + STONE_GRADE.gate.stone };
+  const more = stepsPrice(b); // 9g
+  return { wood: p.wood + more.wood, stone: p.stone + more.stone };
 }
 
 /** One builder's ticks for a repair from nothing to whole. */
@@ -194,6 +197,14 @@ function rebuild(s: SimState, r: Ruin): Building | null {
       s.stone -= grand.stone;
       toGrand(b);
     }
+  }
+  if (UPGRADES[r.kind] && r.grade) {
+    // 9g: it goes up again as good as it was.
+    const more = stepsPrice(r);
+    s.wood -= more.wood;
+    s.stone -= more.stone;
+    b.grade = r.grade;
+    b.hp = b.pathHp = maxHp(b);
   }
   b.hold = r.hold;
   if (r.torch) {

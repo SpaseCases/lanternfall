@@ -8,6 +8,7 @@ import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, type SquadType } fr
 import { bardProblem, steelProblem } from '../sim/army.ts';
 import { horseProblem, horseRoom } from '../sim/stable.ts';
 import type { SimState, SquadOrder } from '../sim/types.ts';
+import { squadsAt } from '../sim/upgrades.ts';
 
 export interface ArmyHandlers {
   recruit(type: SquadType, size: number): void;
@@ -139,10 +140,10 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         b.title = no ?? `${HORSE.gold} gold each. Every horseman needs one`;
       }
       set(sizeText, ` ${size} `);
-      const room = done.length * SQUAD.perBarracks - s.squads.filter((q) => q.barracks >= 0).length;
+      const room = done.reduce((n, b) => n + squadsAt(b), 0) - s.squads.filter((q) => q.barracks >= 0).length;
       raise.hidden = room <= 0;
       const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · right-drag (or Move) lays their line` : '';
-      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: build another to raise more squads' : ''));
+      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : ''));
       note.hidden = !note.textContent;
 
       const men = new Map<number, number>();

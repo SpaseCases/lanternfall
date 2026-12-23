@@ -5,6 +5,7 @@ import { grandOf } from '../sim/grand.ts';
 import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { maxHp } from '../sim/walls.ts';
+import { nextStep, stepOf } from '../sim/upgrades.ts';
 
 /** What the player calls each building (the build bar's names too). */
 export const BUILDING_NAMES: Record<Exclude<BuildingKind, 'keep'> | 'stonewall', string> = {
@@ -57,7 +58,8 @@ export function nameOf(s: SimState, b: Pick<Building, 'kind' | 'grade'>): string
   if (b.kind === 'keep') return s.territory ? SEATS[Math.max(0, Math.min(3, b.grade))]! : 'Keep';
   if (b.grade === 1 && b.kind === 'wall') return BUILDING_NAMES.stonewall;
   if (b.grade === 1 && b.kind === 'gate') return 'Gatehouse';
-  return grandOf(b)?.name ?? BUILDING_NAMES[b.kind];
+  if (b.kind === 'house' && !b.grade) return 'Hut'; // 9g
+  return grandOf(b)?.name ?? stepOf(b)?.name ?? BUILDING_NAMES[b.kind];
 }
 
 const raided = (s: SimState): boolean => s.raids.some((r) => !r.done);
@@ -71,6 +73,7 @@ export const canFirst = (b: Building): boolean => b.work === 0 && b.kind !== 'la
 export function conditionSays(b: Building): string {
   if (b.fire > 0) return `On fire! Condition ${Math.round(condition(b) * 100)}%`;
   if (b.work > 0) return 'Being built';
+  if (b.up > 0) return `The builders are making it a ${low(nextStep(b)!.name)}; it carries on meanwhile`; // 9g
   const pc = Math.round(condition(b) * 100);
   const speed = Math.round(workSpeed(b) * 100);
   return `Condition ${pc}%${b.workers.length && speed < 100 ? `: work goes at ${speed}% speed` : ''}`;

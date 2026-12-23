@@ -6,18 +6,19 @@
 // - A road dragged across a wall leaves a gate there, and a wall dragged across a road leaves a
 //   gate where they cross, each paying the gate's cost (with too little wood it stays wall).
 
-import { BUILDINGS, GATE, GRID, STONE_GRADE, TICK_HZ } from './config.ts';
+import { BUILDINGS, GATE, GRID, STONE_GRADE, TICK_HZ, UPGRADES } from './config.ts';
 import { buildingAt, buildingCentre, inGrid, lineTiles, tileIndex, tileOfMetres } from './grid.ts';
 import { roadMask } from './roads.ts';
 import { emit } from './state.ts';
 import type { Building, SimState } from './types.ts';
 import { enlarge, grandOf, canGrow } from './grand.ts';
 import { seatHp, stoneLocked } from './seat.ts';
+import { buildUp, stepOf } from './upgrades.ts';
 
 /** A building's full hp: its BUILDINGS row, or the stone grade's for a stone wall or gatehouse. */
 export function maxHp(b: Building): number {
   if (b.kind === 'keep') return seatHp(b); // 7f: by the main building's level
-  return b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate') ? STONE_GRADE[b.kind].hp : (grandOf(b)?.hp ?? BUILDINGS[b.kind].hp);
+  return b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate') ? STONE_GRADE[b.kind].hp : (grandOf(b)?.hp ?? stepOf(b)?.hp ?? BUILDINGS[b.kind].hp);
 }
 
 /** A gate standing open: raiders, rams and everyone else walk through it. */
@@ -64,10 +65,11 @@ export function upgradeProblem(s: SimState, x: number, y: number, stone = s.ston
   return null;
 }
 
-/** The 'upgrade' command: a palisade to a stone wall, a timber gate to a gatehouse; 9c: a church or tavern to the grand one. */
+/** The 'upgrade' command: a palisade to a stone wall, a timber gate to a gatehouse; 9c: a church or tavern to the grand one; 9g: a house, workshop, storehouse, barracks or tower a step up. */
 export function upgrade(s: SimState, x: number, y: number): boolean {
   const at = buildingAt(s, x, y);
   if (at && canGrow(at.kind)) return enlarge(s, x, y);
+  if (at && UPGRADES[at.kind]) return buildUp(s, at);
   const problem = upgradeProblem(s, x, y);
   if (problem) {
     emit(s, 'denied', UPGRADE_SAY[problem]);

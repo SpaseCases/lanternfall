@@ -25,6 +25,7 @@ import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
 import { valleyFor } from './valley.ts';
 import { standing } from './warlords.ts';
+import { squadsAt } from './upgrades.ts';
 
 const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
 const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
@@ -176,11 +177,11 @@ function musterOf(b: Building): [number, number] {
 /** The 'recruit' command: a new squad at a barracks (the first finished one with room when id is -1). */
 export function recruit(s: SimState, barracks: number, type: SquadType, size: number): Squad | null {
   if (!SOLDIER[type]) return null;
-  const room = (b: Building): boolean => b.kind === 'barracks' && b.work === 0 && s.squads.filter((q) => q.barracks === b.id).length < SQUAD.perBarracks;
+  const room = (b: Building): boolean => b.kind === 'barracks' && b.work === 0 && s.squads.filter((q) => q.barracks === b.id).length < squadsAt(b);
   const b = barracks >= 0 ? s.buildings.find((o) => o.id === barracks && room(o)) : s.buildings.find(room);
   if (!b) {
     const any = s.buildings.some((o) => o.kind === 'barracks' && o.work === 0);
-    emit(s, 'denied', any ? `Each barracks trains ${SQUAD.perBarracks} squads: build another to raise more.` : 'Build a barracks first: squads are trained there.');
+    emit(s, 'denied', any ? 'Your barracks are full: enlarge one or build another to raise more squads.' : 'Build a barracks first: squads are trained there.');
     return null;
   }
   const [x, z] = musterOf(b);

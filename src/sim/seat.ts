@@ -120,6 +120,9 @@ function unlockedAt(level: number): string {
   const names = (Object.keys(SEAT.unlock) as BuildableKind[]).filter((kind) => SEAT.unlock[kind] === level);
   if (level === SEAT.stoneWall) names.push('stone wall' as BuildableKind);
   if (level === GRAND.church.level) names.push('a Gothic church' as BuildableKind, 'a coaching inn' as BuildableKind);
+  // 9g: what can be built up from here on.
+  const up = [...(level === 1 ? ['cottages'] : level === 2 ? ['stone houses', 'better workshops', 'storehouses, barracks and towers'] : [])];
+  names.push(...(up as BuildableKind[]));
   return names.length ? `, and build ${names.join(', ')}` : '';
 }
 

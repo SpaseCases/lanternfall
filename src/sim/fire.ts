@@ -5,7 +5,7 @@
 
 import { FOOD_KINDS } from './config.ts';
 import { GOOD_WORD } from './larder.ts';
-import { AREA, BUILDINGS, ENGINE, FIRE, GRID, STORE_ADD, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WELL } from './config.ts';
+import { AREA, BUILDINGS, ENGINE, FIRE, GRID, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WELL } from './config.ts';
 import { dayIndex, seasonOf, tickAt, yearOf } from './clock.ts';
 import { NAMES } from './combat.ts';
 import { landBlocked, nextAt, tileField, villagerField } from './field.ts';
@@ -24,6 +24,7 @@ import { IDLE, towards } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { maxHp } from './walls.ts';
+import { storeRoom } from './upgrades.ts';
 
 // ---- What burns ----
 
@@ -202,7 +203,7 @@ function burnDown(s: SimState, b: Building): void {
   let lost = '';
   if (b.kind === 'storehouse' && b.work === 0) {
     const gone = (['wood', ...FOOD_KINDS] as const).map((r) => {
-      const n = Math.floor(((s[r] * STORE_ADD) / capacity(s, r)) * FIRE.goods);
+      const n = Math.floor(((s[r] * storeRoom(b)) / capacity(s, r)) * FIRE.goods);
       s[r] -= n;
       return n > 0 ? `${n} ${GOOD_WORD[r]}` : '';
     }).filter(Boolean);

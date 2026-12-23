@@ -4,6 +4,7 @@ import { biting, reachOf, workBy } from '../sim/handwork.ts';
 import { mendShort } from '../sim/repairs.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { nameOf } from './repairWords.ts';
+import { inHand } from '../sim/upgrades.ts';
 
 const fishes = (n: number): string => (n === 1 ? 'the fish' : `the ${n} fish`);
 
@@ -20,8 +21,8 @@ export function handSays(s: SimState, u: Unit): string {
   if (g.tool === 'hammer') {
     const b = workBy(s, u, true);
     if (!b) return 'E · Put the hammer away';
-    if (b.work <= 0 && mendShort(s, b)) return 'Not enough wood or stone to mend it · E put the hammer away';
-    return `Hold left to ${b.work > 0 ? 'build' : 'mend'} the ${name(b)} · E put the hammer away`;
+    if (!inHand(b) && mendShort(s, b)) return 'Not enough wood or stone to mend it · E put the hammer away';
+    return `Hold left to ${inHand(b) ? 'build' : 'mend'} the ${name(b)} · E put the hammer away`;
   }
   if (!r) return '';
   switch (r.do) {

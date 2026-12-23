@@ -13,7 +13,7 @@
 
 import {
   BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, FORESTER, FORGE, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Deposit, type Perishable, type Resource,
+  FIREWOOD_REACH, FORESTER, FORGE, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, HOUSE, MOOD, TICK_HZ, TILE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Deposit, type Perishable, type Resource,
 } from './config.ts';
 import { planBurial, stepDead, undertaker } from './burials.ts';
 import { catchFish, dressDeer, killDeer, mayCatch, pickPrey, preyOf, stepWildlife, waterOf } from './wildlife.ts';
@@ -42,6 +42,8 @@ import { onFinished } from './territory.ts';
 import { marketDay } from './market.ts';
 import { stepTrade } from './trade.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
+import { builtUp, inHand, roomIn, stepOf } from './upgrades.ts';
+import { maxHp } from './walls.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
@@ -49,10 +51,10 @@ const NAME: Record<BuildingKind, string> = {
   well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue', forge: 'A forge', coppersmith: 'A coppersmith', mint: 'The mint', weaver: "A weaver's", market: 'The market square', tradepost: 'The trading post',
 };
 
-/** Villagers the town can house: the keep's folk plus two per finished house. */
+/** Villagers the town can house: the keep's folk plus the room in each finished house. */
 export function housingCap(s: SimState): number {
   let n = START.villagers;
-  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0) n += VILLAGERS_PER_HOUSE;
+  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0) n += roomIn(b);
   return n;
 }
 
@@ -114,7 +116,7 @@ export function homeFor(s: SimState, u: Unit): number {
     else inKeep++;
   }
   if (inKeep < START.villagers) return -1;
-  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0 && (folk.get(b.id) ?? 0) < VILLAGERS_PER_HOUSE) return b.id;
+  for (const b of s.buildings) if (b.kind === 'house' && b.work === 0 && (folk.get(b.id) ?? 0) < roomIn(b)) return b.id;
   return -1;
 }
 
@@ -139,6 +141,7 @@ export function upkeep(s: SimState): void {
   let hungry = 0;
   let turn = 0; // 9b: everyone's plate starts with another kind, so the kinds go down evenly
   const leaving: Unit[] = [];
+  const paid = new Set<Building>(); // 9g: better homes that have paid their own share
   for (const u of s.units) {
     if (u.kind !== 'villager') continue;
     const home = u.home >= 0 ? findBuilding(s, u.home) : null;
@@ -158,6 +161,10 @@ export function upkeep(s: SimState): void {
       s.wood -= fuel;
       u.hunger = 0;
       if (!fromStores || !home) s.gold += TAXES[s.tax]!;
+      if (!fromStores && home && !paid.has(home)) {
+        paid.add(home);
+        s.gold += HOUSE.tax[home.grade]! * TAXES[s.tax]!;
+      }
     } else {
       u.hunger++;
       hungry++;
@@ -379,7 +386,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
       return doDeliver(s, u);
     case 'toSite': {
       const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
-      if (!site || site.work === 0) return idle(u);
+      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0)) return idle(u);
       if (onFootprint(u, site)) {
         u.task = 'build';
         return IDLE;
@@ -388,10 +395,9 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     }
     case 'build': {
       const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
-      if (!site || site.work === 0) return idle(u);
+      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0)) return idle(u);
       // 7p: a hut's builder works at twice the speed.
-      site.work = Math.max(0, site.work - (jobOf(s, u)?.kind === 'builder' ? REPAIR.siteSpeed : 1) * moodSpeed(s));
-      if (site.work === 0) finish(s, site);
+      labour(s, site, (jobOf(s, u)?.kind === 'builder' ? REPAIR.siteSpeed : 1) * moodSpeed(s));
       return IDLE;
     }
     case 'toDead':
@@ -451,8 +457,21 @@ function storeLoad(s: SimState, u: Unit): void {
   u.dest = -1;
 }
 
-/** A site's last tick of work is done (9n: the general's too). */
-export function finish(s: SimState, b: Building): void {
+/** `n` ticks of building at a site, or (9g) at an upgrade (9n: the general's too). */
+export function labour(s: SimState, b: Building, n: number): void {
+  if (b.work > 0) {
+    b.work = Math.max(0, b.work - n);
+    if (b.work === 0) finish(s, b);
+    return;
+  }
+  b.up = Math.max(0, b.up - n);
+  if (b.up > 0) return;
+  builtUp(s, b, maxHp);
+  emit(s, 'built', `${NAME[b.kind]} is now a ${stepOf(b)!.name.toLowerCase()}.`);
+}
+
+/** A site's last tick of work is done. */
+function finish(s: SimState, b: Building): void {
   b.work = 0;
   s.walkRev++;
   if (b.kind === 'keep') return onRaised(s, b); // 7f: a raise is done
@@ -688,14 +707,16 @@ function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): numb
   return best;
 }
 
-/** The oldest site that still needs hands (up to BUILDERS_PER_SITE each). */
+/** The oldest site that still needs hands (up to BUILDERS_PER_SITE each); 9g: upgrades after every new building. */
 function planBuild(s: SimState, u: Unit): boolean {
-  for (const b of s.buildings) {
-    if (b.work === 0) continue;
-    if (headedTo(s, b.id, ['toSite', 'build']) >= BUILDERS_PER_SITE) continue;
-    u.task = 'toSite';
-    u.dest = b.id;
-    return true;
+  for (const upgrades of [false, true]) {
+    for (const b of s.buildings) {
+      if (upgrades ? b.up <= 0 || b.fire > 0 : b.work === 0) continue;
+      if (headedTo(s, b.id, ['toSite', 'build']) >= BUILDERS_PER_SITE) continue;
+      u.task = 'toSite';
+      u.dest = b.id;
+      return true;
+    }
   }
   return false;
 }
@@ -1012,5 +1033,6 @@ export function finishAll(s: SimState): void {
     s.walkRev++;
     if (raising) onRaised(s, b); // 7f: a raise in progress is done
     else onFinished(s, b);
+    if (b.up > 0) builtUp(s, b, maxHp); // 9g
   }
 }

@@ -55,7 +55,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   const s = town();
   const part = (p: (typeof MOOD_PARTS)[number]): number => moodNow(s).parts[p];
   assert.equal(homesOf(s).reduce((a, h) => a + h.folk, 0), 24);
-  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, wares: 0, burials: 10, warmth: 10, safety: 0, streets: 0, taxes: 2.5 });
+  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, wares: 0, burials: 10, homes: 0, warmth: 5, safety: 0, streets: 0, taxes: 2.5 });
   s.bread = s.berries = 240;
   assert.equal(part('food'), 15);
   addBuilding(s, 'well', MID, MID - 5, true);
@@ -84,7 +84,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   s.tick = tickAt(DAYS_PER_SEASON * 3, 9);
   const cool = part('warmth');
   for (const b of s.buildings) b.fuel = 4;
-  assert.ok(cool < 10 && part('warmth') === 10, 'firewood at home');
+  assert.ok(cool < 5 && part('warmth') === 5, 'firewood at home');
   s.wood = 0;
   for (const b of s.buildings) b.fuel = 0;
   assert.equal(part('warmth'), 0);
@@ -112,7 +112,7 @@ test('a small town is content with little, a bigger one is not', () => {
   assert.ok(smallTown(14) < 30 && smallTown(14) > 0);
   assert.equal(smallTown(24), 0);
   assert.equal(moodNow(town(0)).score, 45);
-  assert.equal(moodNow(town(10)).score, 28);
+  assert.equal(moodNow(town(10)).score, 23);
 });
 
 test('above 60 work is faster and settlers come sooner, below 30 it is slower', () => {

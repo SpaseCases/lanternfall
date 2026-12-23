@@ -172,7 +172,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? emptyLarder() : null, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false, flock: flockFor(kind), rack: 0,
+    grade: 0, up: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false, flock: flockFor(kind), rack: 0,
   };
 
 

@@ -11,7 +11,7 @@ import type { BuildingKind } from '../sim/config.ts';
 import type { Building, SimState } from '../sim/types.ts';
 
 export const PART_NAME: Record<MoodPart, string> = {
-  food: 'Food variety', water: 'Water', church: 'Church', tavern: 'Tavern', wares: 'Copper wares', burials: 'Burials', warmth: 'Warmth', safety: 'Safety', streets: 'Lit streets', taxes: 'Taxes',
+  food: 'Food variety', water: 'Water', church: 'Church', tavern: 'Tavern', wares: 'Copper wares', burials: 'Burials', homes: 'Better homes', warmth: 'Warmth', safety: 'Safety', streets: 'Lit streets', taxes: 'Taxes',
 };
 
 export const moodWord = (score: number): string => (score > MOOD.high ? 'happy' : score >= MOOD.low ? 'content' : score >= MOOD.leave ? 'unhappy' : 'miserable');
@@ -57,6 +57,7 @@ function tipFor(s: SimState, part: MoodPart, points: number, most: number): stri
     }
     case 'wares': return coming('coppersmith') ? 'The coppersmith is being built' : up('coppersmith') ? (idle('coppersmith') ? 'The coppersmith has no worker: free a villager' : s.buildings.find((b) => b.kind === 'coppersmith' && b.note)?.note || 'Homes use more copper wares than are made') : 'Mine copper and build a coppersmith';
     case 'burials': return coming('morgue') ? 'The morgue is being built' : !up('morgue') ? 'Bodies lie unburied near the homes: build a morgue' : idle('morgue') ? 'Bodies lie unburied, and the morgue has no worker: free a villager' : s.buildings.find((b) => b.kind === 'morgue' && b.note)?.note || 'The dead are being brought in';
+    case 'homes': return 'Click a house to build it up: a cottage is happier than a hut, a stone house happiest';
     case 'warmth': return s.wood < 10 ? 'No firewood left: cut wood' : 'Some homes have no firewood of their own: free hands carry it';
     case 'safety': return `A closed ring of walls round the homes, and a tower or barracks within ${AREA.guard} tiles`;
     case 'streets': return s.roads.length ? 'Dark roads beside homes: put up lamp posts' : 'Lay roads by the homes and light them';
