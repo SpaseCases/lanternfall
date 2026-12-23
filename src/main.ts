@@ -324,6 +324,8 @@ const genHud = mountGeneralHud(hudEl, {
   ransom: () => queue({ t: 'ransom' }),
   // 9: over to the camp that holds him.
   look: () => {
+    const way = state.general.captive?.way;
+    if (way) return camera.setPose({ tx: way.x, tz: way.z, dist: 40, pitch: 0.85 });
     const r = valleyFor(state.seed).regions[state.general.captive?.region ?? -1];
     if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
   },

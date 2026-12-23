@@ -18,7 +18,7 @@ import { engineBrain, stepLadders, topBrain } from './siege.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { buyGear, giveGear } from './gear.ts';
-import { capture, payRansom } from './capture.ts';
+import { bearerBrain, bearsGeneral, capture, payRansom, stepCaptive } from './capture.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
@@ -136,6 +136,11 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       // M6: bandits only leave their fire for the general when he comes near the camp.
       // 8: a band that broke only runs.
       const raid = u.raid >= 0 ? s.raids.find((r) => r.id === u.raid) : undefined;
+      if (bearsGeneral(s, u)) {
+        u.timer = 0;
+        applyInput(s, u, bearerBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)); // 9: he has the fallen general
+        continue;
+      }
       const running = raid?.broke === true || u.dest === -2;
       const hold = u.camp >= 0 ? standing(s, u.camp) : null; // 8c
       const woke = gen !== null && u.camp >= 0 && (hold ? holdAware(hold, u, gen.x, gen.z) : banditsWake(s, u, gen));
@@ -208,6 +213,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     s.units = s.units.filter((u) => u.hp > 0);
     checkCamps(s);
   }
+  stepCaptive(s); // 9
   revealWalkers(s);
   s.tick++;
 }

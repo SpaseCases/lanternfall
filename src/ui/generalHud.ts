@@ -79,15 +79,18 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const cap = ui.firstPerson ? null : g.captive;
       const price = ransomPrice(s);
       const why = cap ? ransomProblem(s) : null;
-      set('held', cap ? `${cap.region}|${price.gold}|${price.food}|${why ?? ''}` : '', () => {
+      set('held', cap ? `${cap.region}|${cap.way ? (cap.way.up ? 'up' : 'down') : ''}|${price.gold}|${price.food}|${why ?? ''}` : '', () => {
         held.style.display = cap ? '' : 'none';
         if (!cap) return;
         const reg = valleyFor(s.seed).regions[cap.region];
-        heldText.textContent = reg ? `The general is a captive at the camp in ${reg.name}. Pay, or send a squad to clear it.` : 'The general is a captive in the wild.';
+        const way = cap.way;
+        heldText.textContent = way ? (way.up ? 'A raider is carrying the general off to their camp!' : 'The general is down. The raiders want to carry him off.') : reg ? `The general is a captive at the camp in ${reg.name}. Pay, or send a squad to clear it.` : 'The general is a captive in the wild.';
         pay.textContent = `Pay ${price.gold} gold, ${price.food} food`;
         pay.disabled = why !== null;
         pay.title = why ?? 'He is back at the keep at once';
-        look.style.display = reg ? '' : 'none';
+        pay.style.display = way ? 'none' : '';
+        look.textContent = way ? 'Show him' : 'Show the camp';
+        look.style.display = reg || way ? '' : 'none';
       });
       const label = g.unit >= 0 && !g.driven ? 'F · General (going home)' : 'F · Take the general';
       set('take', `${ui.firstPerson || !!cap}|${label}`, () => {

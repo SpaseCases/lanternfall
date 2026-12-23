@@ -31,7 +31,8 @@ function out(seed = 3, x?: number, z?: number): { s: SimState; g: Unit } {
   if (x !== undefined) [g.x, g.z] = [x, z!];
   return { s, g };
 }
-const fall = (s: SimState, g: Unit): void => { g.hp = 0; step(s); };
+/** He falls, and with no raider about he's at the camp a moment later. */
+const fall = (s: SimState, g: Unit): void => { g.hp = 0; run(s, CAPTURE.lie + 2); };
 const camps = (s: SimState): number[] => s.regions.flatMap((r, i) => (r.camp === 'held' ? [i] : []));
 const heart = (s: SimState, r: number): [number, number] => [(valleyOf(s).regions[r]!.hx + 0.5) * TILE, (valleyOf(s).regions[r]!.hy + 0.5) * TILE];
 
@@ -42,7 +43,7 @@ test('captured: the nearest camp takes him, its region is shown, and he cannot b
   fall(s, g);
   assert.equal(s.general.captive?.region, near);
   assert.ok(s.regions[near]!.revealed);
-  assert.ok(seen(s, 'generalFell'));
+  assert.ok(seen(s, 'generalFell') && seen(s, 'generalTaken'));
   assert.match(campWords(s, near), /general is held here/);
   step(s, [{ t: 'general', on: true }]);
   assert.equal(generalUnit(s), null);
@@ -58,6 +59,80 @@ test('captured by a warlord\'s band: one of his own camps, unless he fell beside
   const r = camps(s).find((o) => campLord(s, o)!.id !== other.id)!;
   const [x, z] = heart(s, r);
   assert.equal(captorsOf(s, x + 6, z), r);
+});
+
+/** A raid of n men round the fallen general, 60 m from the keep. */
+function felled(n: number): { s: SimState; men: Unit[] } {
+  const { s, g } = out();
+  step(s, [{ t: 'raid', size: n }]);
+  const men = s.units.filter((u) => u.kind === 'raider' && u.raid >= 0);
+  const k = keepOf(s)!;
+  [g.x, g.z] = [k.x * TILE, k.y * TILE + 60];
+  men.forEach((m, i) => ([m.x, m.z] = [g.x + 5 + i * 1.5, g.z + 3]));
+  g.hp = 0;
+  step(s);
+  return { s, men };
+}
+const until = (s: SimState, done: () => boolean, seconds: number): boolean => { for (let i = 0; i < seconds * TICK_HZ && !done(); i++) step(s); return done(); };
+
+test('a raider lifts him and carries him off the field; only then is he at the camp', () => {
+  const { s, men } = felled(4);
+  const c = s.general.captive!;
+  assert.ok(c.way && !c.way.up, 'he lies where he fell');
+  assert.ok(ransomProblem(s) && !campWords(s, c.region).includes('general is held'));
+  assert.ok(until(s, () => !!c.way?.up, 15), 'lifted');
+  const man = men.find((m) => m.id === c.way!.by)!;
+  const from = [c.way!.x, c.way!.z];
+  run(s, 5 * TICK_HZ);
+  assert.ok(Math.hypot(c.way!.x - from[0]!, c.way!.z - from[1]!) > 4, 'on the move');
+  assert.deepEqual([c.way!.x, c.way!.z], [man.x, man.z]);
+  assert.ok(until(s, () => !c.way, 400), 'off the field with him');
+  assert.equal(man.raid, -2, 'the bearer went home');
+  assert.ok(s.general.captive && seen(s, 'generalTaken'));
+});
+
+test('kill the bearer and he is dropped for the next; kill them all and he still ends up at the camp', () => {
+  const { s, men } = felled(3);
+  const c = s.general.captive!;
+  until(s, () => !!c.way?.up, 15);
+  const first = c.way!.by;
+  men.find((m) => m.id === first)!.hp = 0;
+  step(s);
+  assert.ok(c.way && !c.way.up, 'dropped');
+  assert.ok(until(s, () => !!c.way?.up, 20));
+  assert.notEqual(c.way!.by, first, 'the next man has him');
+  for (const m of men) m.hp = 0;
+  run(s, 3);
+  assert.equal(s.general.captive, c);
+  assert.equal(c.way, null, 'gone all the same');
+  assert.equal(s.regions[c.region]!.camp, 'held');
+  assert.equal(generalUnit(s), null);
+});
+
+test('no ransom while a raid is on', () => {
+  const { s, g } = out();
+  fall(s, g);
+  [s.gold, s.food] = [100, 100];
+  step(s, [{ t: 'raid', size: 3 }]);
+  step(s, [{ t: 'ransom' }]);
+  assert.ok(s.general.captive && s.gold === 100);
+  assert.match(ransomProblem(s)!, /raid is over/);
+  for (const u of s.units) if (u.kind === 'raider' && u.raid >= 0) u.hp = 0;
+  step(s);
+  step(s, [{ t: 'ransom' }]);
+  assert.equal(s.general.captive, null);
+});
+
+test('the men of a camp he fell beside carry him to their own fire', () => {
+  const { s, g } = out();
+  const r = camps(s).find((o) => s.units.some((u) => u.camp === o))!;
+  [g.x, g.z] = [heart(s, r)[0] + 7, heart(s, r)[1] + 7];
+  g.hp = 0;
+  step(s);
+  const c = s.general.captive!;
+  assert.ok(until(s, () => !!c.way?.up, 20), 'lifted');
+  assert.ok(until(s, () => !c.way, 40), 'brought in');
+  assert.equal(c.region, r);
 });
 
 test('the ransom: the same all the first year, a little more each season after; paid in full or not at all', () => {
@@ -120,7 +195,7 @@ test('squads lose heart sooner while he is a captive', () => {
     const s = createState(1, { territory: false });
     clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
     s.nextRaid = 1e6;
-    if (captive) s.general.captive = { region: -1, since: 0 };
+    if (captive) s.general.captive = { region: -1, since: 0, way: null };
     const q = squadOut(s, 'pike', 10, 60, 60, 0, 1);
     addRaider(s, 60, 66, 500, -1);
     run(s, 2);
@@ -267,4 +342,13 @@ test('the same commands give the same game, from a saved copy too', () => {
     run(s, 100, [gin({ mz: 1, click: true })]);
   }
   assert.equal(hashState(a), hashState(b));
+});
+
+test('a game saved while he is being carried goes on the same', () => {
+  const { s } = felled(4);
+  until(s, () => !!s.general.captive?.way?.up, 15);
+  const b = JSON.parse(JSON.stringify(s)) as SimState;
+  for (const q of [s, b]) run(q, 10 * TICK_HZ);
+  assert.ok(s.general.captive?.way?.up);
+  assert.equal(hashState(s), hashState(b));
 });

@@ -275,6 +275,14 @@ export interface WarHorse {
   pace: number;
 }
 
+/** 9: a fallen general who isn't at the camp yet: where he lies or is carried, the raider who has him or is coming for him (-1: nobody), and whether he's on that man's shoulder. */
+export interface CaptiveWay {
+  x: number;
+  z: number;
+  by: number;
+  up: boolean;
+}
+
 /** The general (M4). One per town; his body is a unit of kind 'general' while he's out of the keep. */
 export interface General {
   /** Unit id while he's in the field, or -1 while he's in the keep. */
@@ -282,7 +290,7 @@ export interface General {
   /** Driven by the player's commands (the 'general' command); otherwise he walks back into the keep. */
   driven: boolean;
   /** 9: held since a tick, at the camp in a region (-1: in the wild, no camp stands); null while he's free. */
-  captive: { region: number; since: number } | null;
+  captive: { region: number; since: number; way: CaptiveWay | null } | null;
   /** 9: the ballista (its tower's id) he aims himself, or -1. */
   engine: number;
   weapon: WeaponName;
@@ -507,7 +515,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */

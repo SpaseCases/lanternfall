@@ -462,7 +462,8 @@ Owner: "9d into hunting and fishing, then livestock" and "13 into the optimizati
 
 ## 2026-12-22 · Milestone 9: the general in the real game
 Owner: a cheap ransom, three keys for the squads, "climb up, press E" for the ballista, worth 4 or 5 raiders on foot.
-- **Ransom:** 30 gold and 15 food, rising slowly; payable at any time, even mid-raid. No raider is seen carrying him off: he's at the camp at once.
+- **Ransom:** 30 gold and 15 food, rising slowly. Not while a raid is on (owner, 2026-12-23).
+- **Carried off (owner, 2026-12-23):** the nearest raider with a clear way lifts him and carries him off the field. Kill that man and he's dropped for the next. "If the raiders are all killed but the general dies first he should still end up at the camp": killing them all doesn't save him. If he falls where none of them can reach him (a wall top, behind closed walls), he lies there till the raid ends and is then at the camp.
 - **He was far too strong** (8 raiders in about 4 s). Now a swing catches one man, raiders rush him, a blow already on its way still lands, and theirs hurt him half as much again.
 - **At a ballista the eye rides the weapon** and the bolt crosses the line of sight at 35 m.
 - **Builder's choices, open to change:** men on walls ignore his calls; following squads hold when he's left; the axe is left stronger than the sword (worth 8).

@@ -2,7 +2,7 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BAND, BREACH_SPREAD, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
+import { BAND, BREACH_SPREAD, CAPTURE, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
@@ -150,6 +150,8 @@ const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, 
 /** 8: raiders by role; a broken band runs. */
 function raiderSpeed(s: SimState, u: Unit): number {
   const v = RAIDERS[u.role as RaiderRole].speed;
+  const way = s.general.captive?.way;
+  if (way?.up && way.by === u.id) return v * CAPTURE.pace; // 9: a man in armour on his shoulder
   return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
 }
 /** 7h: a rider's top speed is the gallop (his brain asks for less in formation). */

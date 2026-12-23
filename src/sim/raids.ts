@@ -6,6 +6,7 @@
 // on the keep as before, so the M2 checks stay comparable.
 
 import { BAND, GRID, LORD, LORDS, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TILE, bandMix, lordMix, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { gotAway } from './capture.ts';
 import { isNight, tickAt, yearOf } from './clock.ts';
 import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
 import { distToBuilding, keepOf } from './grid.ts';
@@ -336,7 +337,7 @@ function stepRaids(s: SimState): void {
   for (const raid of s.raids) {
     if (raid.done) continue;
     const band = men.get(raid.id) ?? [];
-    if (!band.length && raid.men > 0) for (const u of rams.get(raid.id) ?? []) goHome(raid, u);
+    if (!band.length && raid.men > 0) for (const u of rams.get(raid.id) ?? []) goHome(s, raid, u);
     if (raid.target >= 0 && !raid.leaving && !buildingById(s, raid.target)) {
       raid.leaving = true;
       emit(s, 'raidSpotted', 'The raiders turn back for the wild with their plunder.');
@@ -352,16 +353,17 @@ function stepRaids(s: SimState): void {
       const tx = Math.floor(u.x / TILE);
       const ty = Math.floor(u.z / TILE);
       const edge = tx <= 0 || ty <= 0 || tx >= GRID - 1 || ty >= GRID - 1;
-      if (edge || (raid.tactics && look && !s.buildings.some((b) => distToBuilding(b, u.x, u.z) < BAND.gone))) goHome(raid, u);
+      if (edge || (raid.tactics && look && !s.buildings.some((b) => distToBuilding(b, u.x, u.z) < BAND.gone))) goHome(s, raid, u);
     }
-    if (raid.leaving) for (const u of rams.get(raid.id) ?? []) if (raid.tactics) goHome(raid, u);
+    if (raid.leaving) for (const u of rams.get(raid.id) ?? []) if (raid.tactics) goHome(s, raid, u);
     if (raid.alive <= 0) endRaid(s, raid);
   }
 }
 
 /** Off the map without being killed (sim.ts skips raid -2 in its count of the fallen). */
-function goHome(raid: Raid, u: Unit): void {
+function goHome(s: SimState, raid: Raid, u: Unit): void {
   if (u.hp <= 0) return;
+  gotAway(s, u); // 9
   u.hp = 0;
   u.raid = -2;
   raid.alive--;

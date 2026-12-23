@@ -201,6 +201,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** 9: the post the captive general is tied to. */
   const post = heldPost();
   scene.add(post);
+  /** 9: he has been picked up since he fell: from then on he's drawn tied, on a shoulder or dropped. */
+  let lifted = false;
+  const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+  /** Face down, his head to the man's left; and face down along the way he faces. */
+  const laid = (head: THREE.Vector3): THREE.Quaternion => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(head.clone().cross(DOWN), head, DOWN));
+  const ACROSS = laid(new THREE.Vector3(1, 0, 0)), FLAT = laid(new THREE.Vector3(0, 0, 1));
   let lastState: SimState | null = null;
   const asked = new Set<string>();
   /** Has this lazy body loaded? If not, it's sent for. */
@@ -771,8 +777,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         }
       }
       // 7k: the killed go down where they stood, lie there till the fight is over and sink away.
+      const way = state.general.captive?.way;
+      if (!way) lifted = false;
+      else if (way.up) lifted = true;
       for (const f of dead.list) {
-        if (f.kind === 'general' && this.hideGeneral) continue; // the camera is falling with him
+        if (f.kind === 'general' && (this.hideGeneral || lifted || !state.general.captive?.way)) continue; // the camera is falling with him; 9: he's been carried off
         dead.pose(f, animTime, pos, q);
         m.compose(pos, q, size.set(f.size, f.size, f.size));
         if (f.coat) {
@@ -785,7 +794,21 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         put(body, m, f.kind === 'villager' || f.kind === 'scout' ? VCLIP.death : fallClip(f), f.at, false, 1, f.tints, f.frame, f.at);
       }
       // 9: a captive: tied to a post by the camp's fire, seen from the south.
-      const jail = state.general.captive ? valleyFor(state.seed).regions[state.general.captive.region] : undefined;
+      if (way && lifted && ready('general-held')) {
+        // Across a raider's shoulders, behind his neck; or dropped, on his face in the grass.
+        const k = BODY_SCALE['general-held']!, man = way.up ? state.units.find((u) => u.id === way.by) : undefined, b = man && motion.body(man.id);
+        const [x, z] = man ? this.lerpPosition(man.id, man.x, man.z, alpha) : [way.x, way.z];
+        const yaw = b && !Number.isNaN(b.yaw) ? b.yaw : 0;
+        q.setFromEuler(e.set(0, yaw, 0)).multiply(man ? ACROSS : FLAT);
+        // His feet: half his length from the middle of the man's shoulders.
+        pos.set(man ? -1.02 : 0, man ? 1.5 : 0.2, man ? -0.24 : -0.9).applyAxisAngle(UP, yaw);
+        pos.x += x;
+        pos.y += groundAt(x, z);
+        pos.z += z;
+        m.compose(pos, q, size.set(k, k, k));
+        put('general-held', m, ACLIP.rest, 0, true, 1, GENERAL_TINTS);
+      }
+      const jail = state.general.captive && !way ? valleyFor(state.seed).regions[state.general.captive.region] : undefined;
       post.visible = !!jail;
       if (jail) {
         const x = (jail.hx + 0.5) * TILE, z = (jail.hy + 0.5) * TILE + CAPTURE.spot;
