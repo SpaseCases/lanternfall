@@ -30,6 +30,7 @@ import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import type { Building, Command, SimState } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
+import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind } from './config.ts';
@@ -210,6 +211,7 @@ function claimNext(s: SimState, want: RegionKind | null): Command[] {
   for (const reg of v.regions) {
     const p = claimProblem(s, reg.id);
     if (p !== null && p !== 'camp' && p !== 'hidden') continue;
+    if (standing(s, reg.id)) continue; // 8c: its camps are cleared for free, but a stronghold takes an army
     const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && reg.kind === want ? 1e6 : 0);
     if (d < best) (best = d), (pick = reg.id);
   }

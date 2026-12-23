@@ -19,6 +19,7 @@ import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
 import { isOpenGate } from './walls.ts';
 import { walkable } from './landgen.ts';
+import { holdsOf } from './holds.ts';
 import { valleyFor, isWildEdge } from './valley.ts';
 
 export const UNREACHABLE = 1e9;
@@ -241,20 +242,32 @@ export function refreshPathCosts(s: SimState): void {
 
 // ---- The land's passability (6c) ----
 
-const blockedBySeed = new Map<number, Uint8Array>();
+const blockedBySeed = new Map<string, Uint8Array>();
+/** 8c: each state's mask, until a stronghold falls. */
+const blockedFor = new WeakMap<SimState, { seed: number; down: number; m: Uint8Array }>();
 const OPEN = new Uint8Array(GRID * GRID);
 
-/** 1 on tiles nobody can walk (water but fords, mountain cores); all 0 for a town with territory off. */
+/** 1 on tiles nobody can walk (water but fords, mountain cores, 8c: a stronghold's stakes); all 0 for a town with territory off. */
 export function landBlocked(s: SimState): Uint8Array {
   if (!s.territory) return OPEN;
-  let m = blockedBySeed.get(s.seed);
+  let down = 0;
+  for (let i = 0; i < s.warlords.length; i++) if (s.warlords[i]!.beaten) down |= 1 << i;
+  const had = blockedFor.get(s);
+  if (had && had.down === down && had.seed === s.seed) return had.m;
+  const key = `${s.seed}|${down}`;
+  let m = blockedBySeed.get(key);
   if (!m) {
     const v = valleyFor(s.seed);
     m = new Uint8Array(GRID * GRID);
     for (let t = 0; t < m.length; t++) m[t] = walkable(v, t) ? 0 : 1;
-    if (blockedBySeed.size >= 3) blockedBySeed.delete(blockedBySeed.keys().next().value!);
-    blockedBySeed.set(s.seed, m);
+    // 8c: a standing stronghold's stakes, hall and watchtower.
+    holdsOf(v).forEach((h, i) => {
+      if (!(down & (1 << i))) for (const t of h.solid) m![t] = 1;
+    });
+    if (blockedBySeed.size >= 6) blockedBySeed.delete(blockedBySeed.keys().next().value!);
+    blockedBySeed.set(key, m);
   }
+  blockedFor.set(s, { seed: s.seed, down, m });
   return m;
 }
 

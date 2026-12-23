@@ -22,6 +22,7 @@ import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, 
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, raiderBrain } from './units.ts';
+import { growCamps, holdAware, holdBrain, standing } from './warlords.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, bard, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
@@ -64,7 +65,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'alight': setAlight(s, c.x, c.z, c.heat ?? 1); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
-        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), { edge: c.edge, rams, mix: c.mix, tactics: c.tactics, siege: Math.max(0, Math.floor(c.siege ?? 0)) });
+        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), { edge: c.edge, rams, mix: c.mix, tactics: c.tactics, siege: Math.max(0, Math.floor(c.siege ?? 0)), lord: c.lord });
         break;
       }
       case 'unit': playerInputs.units.set(c.id, c.input); break;
@@ -98,6 +99,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   if (s.outcome !== 'playing') return;
 
   stepSchedule(s);
+  growCamps(s); // 8c
   tickGeneral(s);
 
   // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
@@ -133,11 +135,12 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       // 8: a band that broke only runs.
       const raid = u.raid >= 0 ? s.raids.find((r) => r.id === u.raid) : undefined;
       const running = raid?.broke === true || u.dest === -2;
-      const woke = gen !== null && u.camp >= 0 && banditsWake(s, u, gen);
+      const hold = u.camp >= 0 ? standing(s, u.camp) : null; // 8c
+      const woke = gen !== null && u.camp >= 0 && (hold ? holdAware(hold, u, gen.x, gen.z) : banditsWake(s, u, gen));
       if (gen && (!running || u.timer < 0) && (u.camp < 0 || u.timer !== 0 || woke)) input = raiderVsGeneral(s, u, gen, push[i * 2]!, push[i * 2 + 1]!);
       else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
       // M7: a raider turns on a soldier in arm's reach with a clear line; bandits on soldiers near their camp.
-      if (!input && army && !running) {
+      if (!input && army && !running && !hold) {
         const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u, u.up ? SIEGE.top : raid?.siege && raid.phase === 'gather' && u.role === 'axe' ? SIEGE.guard : RAIDERS[u.role || 'axe'].aggro);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
@@ -148,6 +151,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       }
       if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
+      if (!input && hold) input = holdBrain(s, u, hold, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=

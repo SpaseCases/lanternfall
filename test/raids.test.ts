@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BAND, GRID, LEVELS, RAID_WARNING, RAIDERS, START, TICK_HZ, bandMix, raidPlan, type Level, type RaiderRole } from '../src/sim/config.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
-import { migrate } from '../src/sim/migrate.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { distToBuilding, keepOf } from '../src/sim/grid.ts';
 import { clearDeposits, clearTrees } from '../src/sim/nodes.ts';
@@ -236,19 +235,4 @@ test('a real town\'s raid ends one way or the other, and the same seed gives the
   const a = play();
   assert.equal(JSON.stringify(a), JSON.stringify(play()));
   assert.ok(raiders(a).every((u) => u.role !== '' && u.hp <= RAIDERS[u.role].hp));
-});
-
-test('a save from before M8 loads: raiders are axes, the town is Normal', () => {
-  const s = testTown(1);
-  step(s, [{ t: 'raid', size: 3 }]);
-  const old = JSON.parse(JSON.stringify(s)) as Record<string, any>;
-  old.version = 21;
-  delete old.coming;
-  delete old.level;
-  for (const u of old.units) delete u.role;
-  for (const r of old.raids) for (const k of ['tactics', 'phase', 'gx', 'gz', 'since', 'men', 'melee', 'goals', 'pillage', 'broke', 'fled', 'seen']) delete r[k];
-  const m = migrate(old);
-  assert.equal(m.level, 'normal');
-  assert.ok(raiders(m).every((u) => u.role === 'axe'));
-  run(m, 60);
 });

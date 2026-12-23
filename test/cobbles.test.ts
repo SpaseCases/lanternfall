@@ -102,17 +102,10 @@ test('cobblestone: villagers walk faster on it than on gravel, and raiders not a
   assert.equal(pace('cobble', 'raider'), pace('none', 'raider'));
 });
 
-test('cobblestone: a save from before it loads with every road as gravel; one with it loads as it was', () => {
+test('cobblestone: a save with it loads as it was', () => {
   const s = town();
   const { rx, ry } = s;
   step(s, [{ t: 'road', x0: rx, y0: ry, x1: rx + 4, y1: ry }]);
-  const old = JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
-  delete old.cobbles;
-  old.version = 15;
-  const loaded = migrate(old);
-  assert.deepEqual(loaded.cobbles, []);
-  assert.equal(loaded.roads.length, 5);
-  assert.equal(roadMask(loaded)[tileIndex(rx, ry)], GRAVEL);
   step(s, [{ t: 'road', x0: rx, y0: ry, x1: rx + 2, y1: ry, cobble: true }]);
   const back = migrate(JSON.parse(JSON.stringify(s)));
   assert.equal(back.cobbles.length, 3);

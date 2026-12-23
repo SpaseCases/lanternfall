@@ -12,7 +12,8 @@
 // revealed once it is claimed, borders claimed land, or the general or a squad banner stands in
 // it, and stays revealed. Mountain cores belong to no region (NO_REGION).
 
-import { BUILDINGS, CAMP, CROWD, DT, GRID, LAND, RAIDER, SEAT, TILE, type BuildableKind } from './config.ts';
+import type { LandProblem } from './landWords.ts';
+import { BUILDINGS, CAMP, CROWD, DT, GRID, HOLD, LAND, RAIDER, SEAT, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
 import { CORE, CREEK, STEEP, WATER, walkable } from './landgen.ts';
 import { addBuilding, addRaider, emit } from './state.ts';
@@ -21,6 +22,7 @@ import { campSpoils, regionCap, regionsHeld } from './seat.ts';
 import { addToStores } from './stores.ts';
 import type { Building, RegionState, SimState, Unit, UnitInput } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
+import { addHoldMen, holdFell, standing } from './warlords.ts';
 
 export const valleyOf = (s: SimState): Valley => valleyFor(s.seed);
 
@@ -106,12 +108,12 @@ export function claimProblem(s: SimState, r: number): 'claimed' | 'pending' | 'c
   if (st.claimed) return 'claimed';
   if (st.outpost >= 0) return 'pending';
   if (st.camp === 'held' && st.revealed) return 'camp';
-  if (!valleyOf(s).regions[r]!.neighbours.some((n) => s.regions[n]!.claimed)) return 'far';
+  // 8c: a beaten warlord's land can be claimed at once, however far from yours.
+  if (!valleyOf(s).regions[r]!.neighbours.some((n) => s.regions[n]!.claimed) && !s.warlords.some((w) => w.region === r && w.beaten)) return 'far';
   if (!st.revealed) return 'hidden'; // 7h
   return null;
 }
 
-export type LandProblem = 'water' | 'mountain' | 'steep' | 'creek' | 'unclaimed' | 'straddle' | 'claimed' | 'pending' | 'camp' | 'far' | 'hidden' | 'nearCamp' | 'cap' | null;
 
 /**
  * 6c: what the ground at tile t forbids building on it (water and fords, a mountain core, a steep
@@ -154,26 +156,11 @@ export function landProblem(s: SimState, kind: BuildableKind, x: number, y: numb
   // Nobody builds in a held camp's yard.
   for (const reg of v.regions) {
     if (s.regions[reg.id]!.camp !== 'held') continue;
-    if (x + size - 1 >= reg.hx - CAMP.keepOut && x <= reg.hx + CAMP.keepOut && y + size - 1 >= reg.hy - CAMP.keepOut && y <= reg.hy + CAMP.keepOut) return 'nearCamp';
+    const out = standing(s, reg.id) ? HOLD.keepOut : CAMP.keepOut;
+    if (x + size - 1 >= reg.hx - out && x <= reg.hx + out && y + size - 1 >= reg.hy - out && y <= reg.hy + out) return 'nearCamp';
   }
   return null;
 }
-
-export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
-  water: 'Nothing can be built on the river or its fords.',
-  mountain: 'Nothing can be built on the mountain.',
-  steep: 'The ground is too steep to build on.',
-  creek: 'Only walls can be built across a creek.',
-  unclaimed: 'That land is not yours yet: build an outpost to claim the region first.',
-  straddle: 'An outpost has to stand inside one region.',
-  claimed: 'This region is already yours.',
-  pending: 'An outpost is already going up in this region.',
-  camp: 'Bandits hold this region: clear their camp first.',
-  hidden: 'Nobody has scouted this land yet: send a scout from a scout post, or march a squad there.',
-  far: 'You can only claim a region next to your land.',
-  nearCamp: 'Too close to the bandit camp.',
-  cap: 'Your main building can hold no more regions: raise it a level to hold more.',
-};
 
 /** A building is placed: an outpost marks its region as being claimed. */
 export function onPlaced(s: SimState, b: Building): void {
@@ -271,6 +258,11 @@ export function spawnCamps(s: SimState): void {
   const v = valleyOf(s);
   for (const reg of v.regions) {
     if (s.regions[reg.id]!.camp !== 'held') continue;
+    const hold = standing(s, reg.id);
+    if (hold) {
+      addHoldMen(s, hold, 0, HOLD.men[0]);
+      continue;
+    }
     const n = campBandits(v, reg.id);
     for (let k = 0; k < n; k++) {
       const u = addRaider(s, (reg.hx + 0.5) * TILE, (reg.hy + 0.5) * TILE, RAIDER.hp, -1);
@@ -300,6 +292,11 @@ export function checkCamps(s: SimState): void {
     if (s.units.some((u) => u.camp === r && u.hp > 0)) continue;
     st.camp = 'cleared';
     s.territoryRev++;
+    const won = holdFell(s, r);
+    if (won) {
+      emit(s, 'strongholdTaken', won);
+      continue;
+    }
     // 7f: the camp's spoils.
     const sp = campSpoils(s, r);
     const gold = addToStores(s, 'gold', sp.gold);

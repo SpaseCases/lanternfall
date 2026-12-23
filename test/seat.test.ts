@@ -213,7 +213,7 @@ test('7f spoils: a camp pays gold and food (outer camps more); a beaten raid pay
 
   // Clearing a camp puts its spoils in the stores.
   const t = richTown(9);
-  const camp = valleyOf(t).regions.find((g) => t.regions[g.id]!.camp === 'held')!;
+  const camp = valleyOf(t).regions.find((g) => t.regions[g.id]!.camp === 'held' && !t.warlords.some((w) => w.region === g.id))!;
   const want = campSpoils(t, camp.id);
   const g0 = t.gold;
   t.food = 0;

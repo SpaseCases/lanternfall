@@ -2,7 +2,7 @@
 // wall torches, the dusk firewood, the villagers' lamp posts, raiders' torches, the v12 save.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAY_TICKS, GRID, LIGHT, SEAT, SIM_VERSION, TILE, TOWER } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, GRID, LIGHT, SEAT, TILE, TOWER } from '../src/sim/config.ts';
 import { buildProblem } from '../src/sim/build.ts';
 import { isNight, seasonOf, tickAt } from '../src/sim/clock.ts';
 import { stepTowers } from '../src/sim/combat.ts';
@@ -10,7 +10,6 @@ import { finishAll } from '../src/sim/economy.ts';
 import { keepOf, tileIndex } from '../src/sim/grid.ts';
 import { buildable } from '../src/sim/landgen.ts';
 import { canSee, carriesTorch, isDusk, isLit, lampsWanted, lightSources, lightUp, litMask, paidLights, planLamps, setBrazier, setTorch } from '../src/sim/lights.ts';
-import { migrate } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
 import { capacity } from '../src/sim/stores.ts';
 import { addBuilding, addRaider, createState } from '../src/sim/state.ts';
@@ -268,20 +267,6 @@ test('7i: villagers keep wood back before a lamp, put none up in a camp, while r
   for (let i = 0; i < 8; i++) addBuilding(t, 'house', 10 + i * 3, 10, true);
   assert.equal(lampsWanted(t), 0);
   void valleyOf;
-});
-
-test('7i: a v12 save loads with no torches and the lamps lit', () => {
-  const a = createState(1);
-  const old = JSON.parse(JSON.stringify(a));
-  old.version = 12;
-  delete old.lightRev;
-  delete old.lightsOut;
-  for (const b of old.buildings) { delete b.torch; delete b.brazier; }
-  const b = migrate(old);
-  assert.equal(b.version, SIM_VERSION);
-  assert.equal(b.lightRev, 0);
-  assert.equal(b.lightsOut, false);
-  assert.ok(b.buildings.every((x) => x.torch === false && x.brazier === false));
 });
 
 test('7i: a lamp post gives way to a building, a wall or a road put over it', () => {

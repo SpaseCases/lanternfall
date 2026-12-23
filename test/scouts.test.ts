@@ -53,7 +53,7 @@ test('7h scouting: a held camp is reported from a safe distance', () => {
     until(s, 400, () => s.regions[r]!.revealed);
     assert.equal(s.regions[r]!.revealed, true, `seed ${seed}`);
     assert.equal(s.events.some((e) => e.type === 'scoutLost'), false, `seed ${seed}`);
-    assert.ok(s.events.some((e) => e.type === 'scouted' && e.msg.includes('bandits hold it')));
+    assert.ok(s.events.some((e) => e.type === 'scouted' && /bandits hold it|the stronghold of/.test(e.msg)));
   }
 });
 

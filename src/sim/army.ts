@@ -13,7 +13,7 @@
 import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
-import { nextAt, tileField } from './field.ts';
+import { landBlocked, nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
 import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, sameFloor, toward, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
@@ -23,6 +23,7 @@ import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
 import { valleyFor } from './valley.ts';
+import { standing } from './warlords.ts';
 
 const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
 const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
@@ -705,7 +706,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       const hz = (v.regions[q.target]!.hy + 0.5) * TILE;
       const near = (q.ax - hx) ** 2 + (q.az - hz) ** 2 <= SQUAD.campR ** 2 || contact <= SQUAD.fightR;
       if (near) {
-        const band = bandOf(foes, hx, hz, CAMP.leash * TILE * 2, (e) => e.camp === q.target);
+        const band = bandOf(foes, hx, hz, CAMP.leash * TILE * (standing(s, q.target) ? 3 : 2), (e) => e.camp === q.target);
         if (band) {
           q.gx = r4(band.x);
           q.gz = r4(band.z);
@@ -1163,12 +1164,16 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
 
 // ---- Raiders against soldiers ----
 
-/** Does anything stand between two points (any building)? */
-function clearLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
+/** Does anything stand between two points (any building; 8c: water, rock or a stronghold's stakes)? */
+export function clearLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
   const dx = bx - ax;
   const dz = bz - az;
   const n = Math.ceil(Math.sqrt(dx * dx + dz * dz));
-  for (let i = 1; i < n; i++) if (s.grid[tileIndex(tileOfMetres(ax + (dx * i) / n), tileOfMetres(az + (dz * i) / n))]) return false;
+  const land = landBlocked(s);
+  for (let i = 1; i < n; i++) {
+    const t = tileIndex(tileOfMetres(ax + (dx * i) / n), tileOfMetres(az + (dz * i) / n));
+    if (s.grid[t] || land[t]) return false;
+  }
   return true;
 }
 
@@ -1189,15 +1194,15 @@ export function raiderFoe(s: SimState, r: Unit, aggro: number = RAIDER_VS_SOLDIE
   return best;
 }
 
-/** A raider fights a soldier: closes in and hits on its cooldown (no wind-up, unlike the general's fight). */
-export function raiderVsSoldier(r: Unit, m: Unit, px: number, pz: number): UnitInput {
+/** A raider fights a soldier: closes in and hits on its cooldown (no wind-up, unlike the general's fight). `hard`: × his damage (8c: a warlord's own men). */
+export function raiderVsSoldier(r: Unit, m: Unit, px: number, pz: number, hard = 1): UnitInput {
   const dx = m.x - r.x;
   const dz = m.z - r.z;
   const d = Math.sqrt(dx * dx + dz * dz);
   const w = CROWD.push;
   if (d <= RAIDER_MELEE.reach) {
     if (r.attackCd === 0) {
-      m.hp -= RAIDERS[r.role || 'axe'].damage;
+      m.hp -= RAIDERS[r.role || 'axe'].damage * hard;
       r.attackCd = RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
     }
     return { mx: px * w, mz: pz * w, attack: -1 };

@@ -9,6 +9,7 @@ import type { Building, EventType, General, SimState, Unit } from './types.ts';
 import { useValley } from './land.ts';
 import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
 import { valleyFor } from './valley.ts';
+import { freshWarlords } from './warlords.ts';
 
 export interface FoundOptions {
   /** Regions, claims, camps and frontier raids (default on; off for the scripted test towns). */
@@ -53,6 +54,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     territory,
     regions: territory ? freshRegions(valley) : [],
     territoryRev: 0,
+    warlords: territory ? freshWarlords(valley) : [],
     buildings: [],
     ruins: [],
     owed: { wood: 0, stone: 0 },

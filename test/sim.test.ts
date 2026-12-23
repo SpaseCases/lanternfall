@@ -82,15 +82,12 @@ test('save round-trip: a JSON copy steps to the same hash (mid-raid)', () => {
   assert.equal(hashState(a), hashState(b));
 });
 
-test('saves (6c, 6e, 7c, 7e): a save from before the land (version < 8), the forester (8), the walls (9), the hills and creeks (10) or the full-keep start (11) is refused cleanly; a current one loads as is', () => {
+test('saves: one from before the valley (version < 8) or from an older version of the game (8c: 8 to 24) is refused cleanly; a current one loads as it was', () => {
   const a = testTown(3);
   run(a, 30);
   const old = { ...JSON.parse(JSON.stringify(a)), version: 7 };
   assert.throws(() => migrate(old), (e: unknown) => e instanceof OldSaveError && /before the big valley/.test((e as Error).message));
-  assert.throws(() => migrate({ ...old, version: 8 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message));
-  assert.throws(() => migrate({ ...old, version: 9 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message));
-  assert.throws(() => migrate({ ...old, version: 10 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message), '7e: the land changed under every seed');
-  assert.throws(() => migrate({ ...old, version: 11 }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message), '7f: a town starts as a camp');
+  for (let version = 8; version < SIM_VERSION; version++) assert.throws(() => migrate({ ...old, version }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message), `version ${version}`);
   assert.throws(() => migrate({ version: SIM_VERSION + 1 }), /newer version/);
   const b = migrate(JSON.parse(JSON.stringify(a)));
   assert.equal(b.version, SIM_VERSION);

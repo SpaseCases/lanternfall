@@ -5,12 +5,13 @@
 //
 // His state sits in the unit's villager fields (types.ts, Unit): job, node, plant, timer.
 
-import { CAMP, GRID, SCOUT, TILE, VILLAGER } from './config.ts';
+import { CAMP, GRID, HOLD, LORDS, SCOUT, TILE, VILLAGER } from './config.ts';
 import { removeVillager } from './economy.ts';
 import { UNREACHABLE, distAt, landBlocked, nextAt, tileField } from './field.ts';
 import { distToBuilding, findBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { addScout, emit } from './state.ts';
 import { valleyOf } from './territory.ts';
+import { campLord, standing } from './warlords.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, towards } from './units.ts';
 
@@ -49,7 +50,7 @@ function lookout(s: SimState, r: number, door: number): number {
   const reg = valleyOf(s).regions[r]!;
   const regionOf = valleyOf(s).regionOf;
   const blocked = landBlocked(s);
-  const want = s.regions[r]!.camp === 'held' ? CAMP.aggro + SCOUT.clear : 3;
+  const want = s.regions[r]!.camp === 'held' ? (standing(s, r) ? HOLD : CAMP).aggro + SCOUT.clear : 3;
   const field = tileField(s, door, tileIndex(reg.hx, reg.hy));
   let best = -1;
   let score = Infinity;
@@ -74,7 +75,10 @@ function report(s: SimState, r: number): string {
   const found: string[] = [];
   for (const kind of ['stone', 'ore'] as const) if (s.nodes.some((n) => n.kind === kind && n.left > 0 && valleyOf(s).regionOf[n.t] === r)) found.push(kind);
   const bandits = s.units.filter((u) => u.kind === 'raider' && u.camp === r && u.hp > 0).length;
-  return `${reg.name} is scouted: ${bandits ? `${bandits} bandits hold it` : 'no bandits'}, ${found.length ? found.join(' and ') : 'no stone or ore'} in the ground.`;
+  // 8c: whose they are.
+  const w = campLord(s, r);
+  const who = !bandits ? 'no bandits' : !w ? `${bandits} bandits hold it` : standing(s, r) ? `the stronghold of ${LORDS[w.id].name}, ${bandits} men` : `${bandits} bandits hold it for ${LORDS[w.id].name}`;
+  return `${reg.name} is scouted: ${who}, ${found.length ? found.join(' and ') : 'no stone or ore'} in the ground.`;
 }
 
 /** Once a tick: regions seen some other way drop off the list, and free scouts set out. */

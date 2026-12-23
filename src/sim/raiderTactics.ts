@@ -6,11 +6,11 @@
 // raids.ts spawns a band and calls stepBand once a tick; bandBrain is a raider's input, or null when
 // the plain march of units.ts (raiderBrain) will do.
 
-import { BAND, CROWD, FIRE, GRID, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
+import { BAND, CROWD, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
 import { soldiersOut, typeOf } from './army.ts';
 import { burns } from './fire.ts';
-import { buildingById, distAt, landBlocked, nextAt, raiderField } from './field.ts';
+import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField } from './field.ts';
 import { buildingCentre, distToBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { randRange } from './rng.ts';
@@ -32,9 +32,9 @@ export const isMelee = (r: RaiderRole | ''): boolean => r === 'axe' || r === '';
 const tileAt = (x: number, z: number): number => tileIndex(tileOfMetres(x), tileOfMetres(z));
 const mid = (t: number): [number, number] => [((t % GRID) + 0.5) * TILE, (Math.floor(t / GRID) + 0.5) * TILE];
 
-/** The tiles of a band's way from tile `from` to its target, the target's own left out. */
-function wayIn(s: SimState, raid: Raid, from: number): number[] {
-  const f = raiderField(s, raid.target, from);
+/** The tiles of a band's way from tile `from` to its target (or building `to`), that one's own left out. */
+function wayIn(s: SimState, raid: Raid, from: number, to = raid.target): number[] {
+  const f = raiderField(s, to, from);
   const path = [from];
   if (!f) return path;
   for (let i = 0; i < GRID * 4 && distAt(f, path[path.length - 1]!) > 0; i++) {
@@ -63,6 +63,18 @@ export function planBand(s: SimState, raid: Raid, from: number): void {
 
 /** The axes' ways in: the band's own (-1), then the nearest gate, then the weakest stretch, each apart from the others. */
 function planEntries(s: SimState, raid: Raid, axes: number): number[] {
+  // 8c: the Grey Widow's whole band goes for the weakest stretch on its side of the town.
+  if (raid.lord && LORDS[raid.lord].weak && raid.gx >= 0) {
+    let weak = -1;
+    let least = Infinity;
+    for (const b of s.buildings) {
+      if (!ENTRY.has(b.kind) || isOpenGate(b)) continue;
+      const d = distToBuilding(b, raid.gx, raid.gz);
+      const score = b.hp + d * 1.5;
+      if (d <= LORD.weakWithin && score < least) (least = score), (weak = b.id);
+    }
+    return [weak];
+  }
   if (axes < BAND.split[0] || raid.gx < 0) return [-1];
   let entry: Building | null = null;
   for (const t of wayIn(s, raid, tileAt(raid.gx, raid.gz))) {
@@ -95,8 +107,12 @@ function planEntries(s: SimState, raid: Raid, axes: number): number[] {
   return goals;
 }
 
-/** What riders bent on plunder go for: the nearest work building or house they can ride up to, or -1. */
-function pickLoot(s: SimState, x: number, z: number): number {
+/** What riders bent on plunder go for: the nearest work building or house they can ride up to, or -1. 8c: the Red Rider never breaks a wall for it. */
+function pickLoot(s: SimState, raid: Raid, x: number, z: number): number {
+  const walled = (id: number): boolean => wayIn(s, raid, tileAt(x, z), id).some((t) => {
+    const b = s.grid[t] ? buildingById(s, s.grid[t]!) : null;
+    return b !== null && b.id !== id && ENTRY.has(b.kind) && !isOpenGate(b);
+  });
   const near = s.buildings
     .filter((b) => LOOT.has(b.kind) && b.work <= 0)
     .map((b) => ({ b, d: distToBuilding(b, x, z) }))
@@ -104,8 +120,9 @@ function pickLoot(s: SimState, x: number, z: number): number {
     .slice(0, 4);
   for (const { b, d } of near) {
     const f = raiderField(s, b.id, tileAt(x, z));
-    // Tenths of a tile: a way through a wall costs far more than going round a little.
-    if (f && distAt(f, tileAt(x, z)) <= (d / TILE) * 16 + 80) return b.id;
+    // Tenths of a tile: a way through a wall costs far more than going round a little. (8c: less what
+    // the building itself takes to break, which the field counts too: near ones were never picked.)
+    if (f && distAt(f, tileAt(x, z)) - breakCost(b.pathHp, RAIDER) <= (d / TILE) * 16 + 80 && !(plunders(s, raid) && walled(b.id))) return b.id;
   }
   return -1;
 }
@@ -137,13 +154,19 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
       if (s.tick >= raid.until) attack(s, raid, men);
       return;
     }
+    // 8c: the Hammer's engines go ahead; his men set off to arrive with them, unless they're being shot at.
+    if (men.length === raid.men && s.tick - raid.since <= LORD.wait) {
+      const engines = s.units.filter((u) => u.raid === raid.id && u.kind === 'ram' && u.hp > 0);
+      const rams = engines.filter((u) => u.engine === 'ram');
+      if (engines.length && !(rams.length ? rams.some((u) => atGate(s, u)) : engines.some((u) => u.node >= LORD.stones))) return;
+    }
     // Shot at while they wait, they don't stand there.
     if (there >= men.length * BAND.ready || men.length < raid.men || s.tick - raid.since > BAND.wait) attack(s, raid, men);
     return;
   }
   if (s.tick % 15 !== 0) return;
   // A way in is open: everyone makes for it.
-  if (raid.goals.length > 1) {
+  if (raid.goals.length > 1 || raid.goals[0]! >= 0) {
     const t = buildingById(s, raid.target);
     if (raid.goals.some((g) => g >= 0 && !buildingById(s, g)) || (t && men.some((u) => distToBuilding(t, u.x, u.z) < 6))) raid.goals = [-1];
   }
@@ -151,11 +174,12 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
     if (s.tick - raid.since > RIDER.loot) sendRidersHome(raid, men);
     else if (!buildingById(s, raid.pillage)) {
       const r = men.find((u) => u.role === 'rider');
-      raid.pillage = r ? pickLoot(s, r.x, r.z) : -1;
+      raid.pillage = r ? pickLoot(s, raid, r.x, r.z) : -1;
       if (raid.pillage < 0) sendRidersHome(raid, men);
+      if (plunders(s, raid)) return plunder(s, raid);
     }
   }
-  if (s.tick - raid.since > (raid.siege ? SIEGE.lasts : BAND.assault)) {
+  if (s.tick - raid.since > (raid.siege ? SIEGE.lasts : raid.lord ? LORDS[raid.lord].assault : BAND.assault)) {
     raid.leaving = true;
     emit(s, 'raidBroken', raid.siege ? 'The besiegers give up and break camp.' : 'The raiders give up and turn back for the wild.');
   }
@@ -177,8 +201,26 @@ function attack(s: SimState, raid: Raid, men: Unit[]): void {
     emit(s, 'siege', 'The assault begins!');
   }
   const rider = men.find((u) => u.role === 'rider');
-  if (rider && randRange(s, 0, 1) < RIDER.pillage) raid.pillage = pickLoot(s, rider.x, rider.z);
+  if (rider && (randRange(s, 0, 1) < RIDER.pillage || (raid.lord && LORDS[raid.lord].pillage))) raid.pillage = pickLoot(s, raid, rider.x, rider.z);
+  if (plunders(s, raid)) plunder(s, raid);
 }
+
+/** 8c: is this the Red Rider's own band, come for the town and not for an outpost? */
+function plunders(s: SimState, raid: Raid): boolean {
+  return !!raid.lord && LORDS[raid.lord].pillage && !raid.siege && (raid.target < 0 || buildingById(s, raid.target)?.kind === 'keep');
+}
+
+/** 8c: the Red Rider's whole band goes where his horsemen do; with all of it safe behind walls, he doesn't storm them. */
+function plunder(s: SimState, raid: Raid): void {
+  raid.goals = [raid.pillage];
+  if (raid.pillage >= 0) return;
+  raid.leaving = true;
+  emit(s, 'raidBroken', `${raid.lord ? cap(LORDS[raid.lord].name) : 'The band'} finds nothing left to plunder outside your walls and rides off.`);
+}
+const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
+
+/** 8c: is this ram so near the walls that men setting off now arrive with it? */
+const atGate = (s: SimState, u: Unit): boolean => s.buildings.some((b) => ENTRY.has(b.kind) && distToBuilding(b, u.x, u.z) < LORD.ramNear);
 
 /** How wide a band stands where it gathers (m). */
 const gatherR = (raid: Raid): number => 3 + Math.sqrt(raid.men) * 0.8;
@@ -298,7 +340,10 @@ function throwAt(s: SimState, u: Unit, b: Building, by: 'fire' | 'torch'): void 
   s.arrows.push({ id: s.nextId++, x: u.x, y: 1.7, z: u.z, target: -1, ttl: 300, dmg: 0, by, tx: c.x, tz: c.z });
 }
 
-function shooterBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px: number, pz: number): UnitInput {
+/** 8c: with no raid he guards a stronghold: he shoots whoever he can reach, and null leaves him to its brain. */
+export function shooterBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px: number, pz: number): UnitInput;
+export function shooterBrain(s: SimState, u: Unit, raid: null, gen: Unit | null, px: number, pz: number): UnitInput | null;
+export function shooterBrain(s: SimState, u: Unit, raid: Raid | null, gen: Unit | null, px: number, pz: number): UnitInput | null {
   const def = RAIDERS[u.role as RaiderRole];
   // Give ground to a soldier on foot who comes close.
   let near: Unit | null = null;
@@ -329,6 +374,7 @@ function shooterBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px: nu
     }
   }
   if (u.dest >= 0) return pushed(IDLE, px, pz); // reloading, his mark still there
+  if (!raid) return null;
   return hangBack(s, u, raid, px, pz);
 }
 

@@ -1,8 +1,9 @@
 // 8, 8a: the raid panel's line: what's coming, who's here, and where a siege stands. Pure, for the HUD and its tests.
 
-import { raidPlan, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
-import { comingFrom, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
+import { LORDS, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
+import { comingFrom, comingLord, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import type { SimState, Unit } from '../sim/types.ts';
+import { campLord, nextPlan, standing } from '../sim/warlords.ts';
 
 const clock = (ticks: number): string => {
   const secs = Math.max(0, Math.ceil(ticks / TICK_HZ));
@@ -37,15 +38,30 @@ export function raidLine(s: SimState): RaidLine {
   if (live.length) {
     // 8: a band nobody has seen yet isn't counted.
     const left = live.reduce((a, r) => a + (r.seen ? r.alive : 0), 0);
-    return { text: left ? `RAID! ${count(left, 'raider')} left` : 'RAID! Not seen yet', more: LOOK, on: true };
+    // 8c: whose band it is, once it's been seen.
+    const lord = live.find((r) => r.seen && r.lord)?.lord;
+    return { text: left ? `RAID! ${count(left, 'raider')} left` : 'RAID! Not seen yet', more: lord ? `${cap(LORDS[lord].name)}'s band. ${LOOK}` : LOOK, on: true };
   }
   if (s.nextRaid >= NO_RAIDS) return { text: 'Raids off', more: LOOK, on: false };
   // 8: nothing is known until the horn goes, a day ahead.
   if (!s.coming) return { text: 'No raid in sight', more: LOOK, on: false };
-  const p = raidPlan(s.nextRaid, s.level);
+  const p = nextPlan(s);
   const from = comingFrom(s);
-  const what = !p.siege ? 'Raid' : siegeForce(p.year, s.level).great ? 'The Great Siege' : 'Siege';
-  return { text: `${what} in ${clock(ticksToNextRaid(s))}${from ? `, from the ${from}` : ''}`, more: p.siege ? 'A siege army makes camp, builds its engines and attacks the next morning.' : LOOK, on: false };
+  // 8c: the scouts say whose band it is, what it brings and how to be ready.
+  const lord = p.siege ? null : comingLord(s);
+  const what = lord ? cap(LORDS[lord].name) : !p.siege ? 'Raid' : siegeForce(p.year, s.level).great ? 'The Great Siege' : 'Siege';
+  return { text: `${what} in ${clock(ticksToNextRaid(s))}${from ? `, from the ${from}` : ''}`, more: p.siege ? 'A siege army makes camp, builds its engines and attacks the next morning.' : lord ? `${cap(LORDS[lord].name)} brings ${LORDS[lord].brings}. ${LORDS[lord].against}` : LOOK, on: false };
+}
+
+const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
+
+/** 8c: a region that a camp still holds, for its hover: whose it is and what clearing it does. */
+export function campWords(s: SimState, r: number): string {
+  const men = s.units.filter((u) => u.camp === r && u.hp > 0).length;
+  const own = s.warlords.find((w) => w.region === r);
+  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it and ${LORDS[own.id].their} raids end`;
+  const lord = campLord(s, r);
+  return lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first';
 }
 
 /** The end screen's words once the Great Siege is survived. */

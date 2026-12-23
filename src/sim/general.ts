@@ -6,7 +6,7 @@
 import { ARROW_STOP_HEIGHT, BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone } from './stairs.ts';
-import { buildingById } from './field.ts';
+import { buildingById, landBlocked } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
 import { canHold, torchLit } from './gear.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
@@ -390,15 +390,17 @@ export function stepBolts(s: SimState): void {
   s.bolts = keep;
 }
 
-/** Nothing built between two units (sampled every metre). */
+/** Nothing built between two units (sampled every metre), nor (8c) water, rock or stakes. */
 function clearLine(s: SimState, a: Unit, b: Unit): boolean {
+  const land = landBlocked(s);
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const n = Math.ceil(Math.sqrt(dx * dx + dz * dz));
   for (let i = 1; i < n; i++) {
     const x = a.x + (dx * i) / n;
     const z = a.z + (dz * i) / n;
-    if (s.grid[tileIndex(Math.floor(x / TILE), Math.floor(z / TILE))]) return false;
+    const t = tileIndex(Math.floor(x / TILE), Math.floor(z / TILE));
+    if (s.grid[t] || land[t]) return false;
   }
   return true;
 }

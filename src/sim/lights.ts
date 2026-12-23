@@ -53,7 +53,8 @@ export function raiderBody(id: number, role: Unit['role'] = 'axe'): string {
 /** A raider carrying a torch: at night every third axe, of the bodies that have one (about 23%); 8: a torch-bearer always. */
 export function carriesTorch(s: SimState, u: Unit): boolean {
   if (u.role === 'torch') return u.hp > 0;
-  return u.role === 'axe' && u.hp > 0 && isNight(s.tick) && u.id % 3 === 0 && TORCH_BODIES.has(raiderBody(u.id));
+  // 8c: the Grey Widow's come in the dark.
+  return u.role === 'axe' && u.hp > 0 && isNight(s.tick) && u.id % 3 === 0 && !s.raids.some((r) => r.id === u.raid && r.lord === 'widow') && TORCH_BODIES.has(raiderBody(u.id));
 }
 
 // ---- Lights and lit ground ----

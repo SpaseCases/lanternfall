@@ -4,9 +4,10 @@
 // round each ore region's outcrop; never on water, fords or mountain cores. Placed once, when a
 // town is founded, and kept in the state, so felled and cleared trees stay gone across a reload.
 
-import { BUILDINGS, CAMP, DIG_RING, GRID, LAND, NODES, TILE, TREE_REGROW } from './config.ts';
+import { BUILDINGS, CAMP, DIG_RING, GRID, HOLD, LAND, NODES, TILE, TREE_REGROW } from './config.ts';
 import { inGrid, tileIndex, tileOfMetres } from './grid.ts';
 import { CORE, CREEK, STEEP, WATER } from './landgen.ts';
+import { holdsOf } from './holds.ts';
 import { hash2 } from './rng.ts';
 import type { Building, ResourceNode, SimState } from './types.ts';
 import { valleyFor, type Valley } from './valley.ts';
@@ -63,6 +64,8 @@ export function onCampGround(v: Valley | null, tx: number, ty: number): boolean 
   if (!v) return false;
   const r2 = CAMP.clearing * CAMP.clearing;
   for (const r of v.regions) if (r.camp && (r.hx - tx) ** 2 + (r.hy - ty) ** 2 <= r2) return true;
+  // 8c: a stronghold's is wider.
+  for (const h of holdsOf(v)) if ((h.x - tx) ** 2 + (h.y - ty) ** 2 <= HOLD.clearing * HOLD.clearing) return true;
   return false;
 }
 

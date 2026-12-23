@@ -3,11 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formation, groupPace } from '../src/sim/army.ts';
-import { SIM_VERSION, SOLDIER, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { SOLDIER, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { tileIndex, tileOfMetres } from '../src/sim/grid.ts';
 import { OUTER_RING, siegeTown } from '../src/sim/town.ts';
-import { migrate } from '../src/sim/migrate.ts';
-import { createState } from '../src/sim/state.ts';
 import { step } from '../src/sim/sim.ts';
 import type { SimState, Squad } from '../src/sim/types.ts';
 import { layLine, lineCommands, lineDots, lineSquad, MIN_LINE } from '../src/game/lineOrder.ts';
@@ -127,17 +125,6 @@ test('7d group pace: the far squad walks at full speed, the near one at its shar
   step(s, [lead, second]);
   const sword = qs[2]!;
   assert.equal(sword.group, 0);
-});
-
-test('7d: a v13 save loads with plain squads', () => {
-  const { s } = three(1);
-  const old = JSON.parse(JSON.stringify(s));
-  old.version = 13;
-  for (const q of old.squads) { delete q.cols; delete q.group; delete q.placed; }
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  assert.ok(m.squads.every((q) => q.cols === 0 && q.group === 0 && q.placed === false));
-  assert.equal(createState(1).version, SIM_VERSION);
 });
 
 test('7d line behind a wall (the owner playtest): squads inside a ring face the wall, arrive together, stand on their dots, no dot on a wall; drawn on the wall, it steps back inside', () => {

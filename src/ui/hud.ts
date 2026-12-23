@@ -12,6 +12,7 @@ import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
+import { campWords } from './siegeWords.ts';
 import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
@@ -402,7 +403,7 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   if (st.claimed) what = frontierRegions(s).includes(r) ? 'yours, frontier: raids come here' : 'yours, safe behind your land';
   else {
     const why = claimProblem(s, r);
-    what = why === 'pending' ? 'outpost going up' : why === 'camp' ? 'bandit camp: clear it first' : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
+    what = why === 'pending' ? 'outpost going up' : why === 'camp' ? campWords(s, r) : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
   }
   out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}${ground}`;
   return out;

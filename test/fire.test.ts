@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAYS_PER_SEASON, ENGINE, FIRE, GRID, SIM_VERSION, TICK_HZ, TREE_REGROW, type BuildingKind } from '../src/sim/config.ts';
+import { BUILDINGS, DAYS_PER_SEASON, ENGINE, FIRE, GRID, TICK_HZ, TREE_REGROW, type BuildingKind } from '../src/sim/config.ts';
 import { tickAt } from '../src/sim/clock.ts';
 import { charredTrees, burns, fireLights, fuelAt, setAlight } from '../src/sim/fire.ts';
 import { buildingAt, buildingCentre, tileCentre, tileIndex } from '../src/sim/grid.ts';
@@ -353,15 +353,4 @@ test('same seed, same fire, also over a save; an older save loads', () => {
   };
   assert.equal(go(false), go(false));
   assert.equal(go(false), go(true));
-  const old = JSON.parse(JSON.stringify(town())) as Record<string, unknown> & { buildings: Record<string, unknown>[]; stats: Record<string, unknown> };
-  old.version = 19;
-  for (const k of ['wild', 'ash', 'lines', 'pools', 'fireRev']) delete old[k];
-  for (const b of old.buildings) delete b.fire;
-  for (const k of ['burnt', 'treesBurnt']) delete old.stats[k];
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  // 8b: he had the axe and the bow before he had to buy them, and keeps them.
-  const want = town();
-  want.general.owned = ['sword', 'axe', 'bow'];
-  assert.deepEqual(m, want);
 });

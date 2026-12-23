@@ -26,7 +26,7 @@ import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
-import type { Level, RaiderRole, Season, SquadType } from './sim/config.ts';
+import type { Level, LordId, RaiderRole, Season, SquadType } from './sim/config.ts';
 import { hashState } from './sim/hash.ts';
 import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
@@ -509,9 +509,9 @@ window.__lanternfall = {
     animTime += n / TICK_HZ;
     return state.tick;
   },
-  /** `mix`: 8: the first men's roles, one each (sling, bow, firebow, torch, rider, axe); the rest are axes; `tactics`: gather, split and hang back. */
-  spawnRaid(cfg: { size?: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; siege?: number } = {}) {
-    queue({ t: 'raid', siege: cfg.siege, size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams, mix: cfg.mix, tactics: cfg.tactics });
+  /** `mix`: 8: the first men's roles, one each (sling, bow, firebow, torch, rider, axe); the rest are axes; `tactics`: gather, split and hang back; `lord`: 8c: a warlord's band ('torch', 'widow', 'hammer', 'rider'). */
+  spawnRaid(cfg: { size?: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; siege?: number; lord?: LordId } = {}) {
+    queue({ t: 'raid', siege: cfg.siege, size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams, mix: cfg.mix, tactics: cfg.tactics, lord: cfg.lord });
   },
   cmd(c: Command) {
     queue(c);

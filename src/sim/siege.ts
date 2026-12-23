@@ -267,6 +267,8 @@ export function engineBrain(s: SimState, u: Unit): UnitInput {
     }
     return IDLE;
   }
+  // 8c: the Hammer's engines roll with an ordinary band: a catapult stops where it has a mark.
+  if (raid && !raid.siege && u.engine === 'catapult') return thrower(s, u, raid, SIEGE_SHOT.catapult) ? IDLE : rollOn(s, u, raid);
   if (!raid?.siege) return ramBrain(s, u);
   if (u.engine === 'trebuchet') return thrower(s, u, raid, SIEGE_SHOT.trebuchet), IDLE;
   if (raid.phase !== 'assault') return IDLE;

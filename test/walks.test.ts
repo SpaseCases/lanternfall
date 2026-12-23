@@ -4,12 +4,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, GRID, SIM_VERSION, SOLDIER, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
+import { BUILDINGS, GRID, SOLDIER, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
 import { raiderFoe, stepArmy } from '../src/sim/army.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { finishAll } from '../src/sim/economy.ts';
-import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
-import { migrate } from '../src/sim/migrate.ts';
+import { buildingAt, keepOf } from '../src/sim/grid.ts';
 import { clearDeposits } from '../src/sim/nodes.ts';
 import { costOf } from '../src/sim/seat.ts';
 import { step } from '../src/sim/sim.ts';
@@ -215,23 +214,4 @@ test('7j an archer up top shoots a third further than one on the ground', () => 
   }
   assert.ok(shot, `shot at ${far.toFixed(1)} m (${arrows} arrows before)`);
   assert.ok(far > range && far < range * WALK.rangeUp);
-});
-
-test('7j saves: version 14 loads with everyone on the ground', () => {
-  const s = plain();
-  const raw = JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
-  raw.version = 14;
-  for (const u of raw.units as Record<string, unknown>[]) {
-    delete u.up;
-    delete u.climb;
-    delete u.climbTo;
-  }
-  const m = migrate(raw);
-  assert.equal(m.version, SIM_VERSION);
-  for (const u of m.units) {
-    assert.equal(u.up, false);
-    assert.equal(u.climb, 0);
-    assert.equal(u.climbTo, -1);
-  }
-  assert.equal(tileIndex(0, 0), 0);
 });

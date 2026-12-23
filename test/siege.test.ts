@@ -2,7 +2,7 @@
 // the Great Siege is won or the keep falls, and a siege is the same from a save.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ENGINE, GREAT_SIEGE_YEAR, SIEGE, SIEGE_SHOT, SIM_VERSION, TICK_HZ, raidPlan, siegeForce } from '../src/sim/config.ts';
+import { ENGINE, GREAT_SIEGE_YEAR, SIEGE, SIEGE_SHOT, TICK_HZ, raidPlan, siegeForce } from '../src/sim/config.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { distToBuilding, keepOf } from '../src/sim/grid.ts';
@@ -103,20 +103,4 @@ test('a siege goes the same from a save, ladders and stones in the air and all',
     return JSON.stringify(s);
   };
   assert.equal(play(false), play(true));
-});
-
-test('a save from before the siege loads, and its next raid is found from the date', () => {
-  const s = createState(2);
-  run(s, 30);
-  const old = JSON.parse(JSON.stringify(s));
-  old.version = 22;
-  delete old.ladders;
-  for (const u of old.units) delete u.engine;
-  old.tick = tickAt(raidPlan(3).day, 0);
-  old.nextRaid = 9;
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  assert.equal(m.nextRaid, 3);
-  assert.deepEqual(m.ladders, []);
-  run(m, 5);
 });

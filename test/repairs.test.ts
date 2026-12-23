@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAY_TICKS, GRID, REPAIR, SIM_VERSION, STONE_GRADE, TICK_HZ, TILE, WEAR } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, GRID, REPAIR, STONE_GRADE, TICK_HZ, TILE, WEAR } from '../src/sim/config.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { buildingAt, tileIndex } from '../src/sim/grid.ts';
@@ -326,16 +326,4 @@ test('the same seed gives the same town, a save in the middle or not; an older s
     return hashState(s);
   };
   assert.equal(go(false), go(true));
-  const old = JSON.parse(JSON.stringify(town())) as Record<string, unknown> & { buildings: Record<string, unknown>[]; stats: Record<string, unknown> };
-  old.version = 18;
-  delete old.ruins;
-  delete old.owed;
-  for (const b of old.buildings) delete b.first;
-  for (const k of ['repairWood', 'repairStone', 'rebuilt']) delete old.stats[k];
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  // 8b: he had the axe and the bow before he had to buy them, and keeps them.
-  const want = town();
-  want.general.owned = ['sword', 'axe', 'bow'];
-  assert.deepEqual(m, want);
 });

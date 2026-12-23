@@ -440,3 +440,13 @@ The owner took the recommended answer each time.
 - **The horse has its own health.** Killed, it throws him and a new one costs full price. Left standing in the field it can't be hurt.
 - **Middling prices:** 40 to 90 gold and a little iron a weapon, 120 gold for the horse. What he owns he keeps.
 - **The torch goes in the shield hand,** so it gives light or a block, never both.
+
+## 2026-12-22 · 8c: how the warlords' raids work
+Owner: small camps grow a man a season up to 10; a stronghold pays gold, weapons, his banner and his region at once; in the Great Siege each one left leads his own part; no peace or tribute here.
+Chosen while building:
+- **Turns.** The first raid stays the wild's, small and by day (7f). After it each raid that isn't a siege is one warlord's, each once in every three. A beaten one's turn is a plain band at 0.6 size, so the game never goes quiet. Clearing all his small camps cuts his bands to 0.6.
+- **Not every band keeps to the frontier.** The Grey Widow and the Hammer march on the main building, a partial departure from the frontier rule of 2026-12-13: a weak wall and a gate are what they're about. The Torchman keeps to the frontier, the Red Rider to outposts.
+- **The Red Rider never storms walls.** He plunders what lies outside them and rides off when nothing does. In the first check he was the worst of the four against every walled town.
+- **The Great Siege** gets 10 men a warlord left on top of its own, so leaving them all makes it harder than 8a's.
+- **A stronghold takes an army:** its men have 2.4 times a raider's health and hit twice as hard. As plain bandits a full army lost nobody.
+- **`lord-check` compares a town with its fault and with it put right,** not harm alone, which mostly counted how many houses stood near the wall.

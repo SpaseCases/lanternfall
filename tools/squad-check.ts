@@ -16,9 +16,11 @@
 //      the first pick of posts, the swords fill the gaps and strike down; vs the archers alone.
 //   L  7h mock battles, 10 against 10 on open ground, both charging: pikes beat cavalry, cavalry beat archers (who
 //      stand and shoot), knights beat pikes; a rider's armour helps him.
+//   M  8c strongholds: a full army (12 knights, 12 pikemen, 10 archers, 8 cavalry) sent at a warlord's stronghold takes
+//      it most times, at its size in year 1 and at its largest; one squad of 12 knights doesn't. One stronghold a seed, the lords in turn.
 //   Determinism: scenario A twice gives the same hash.
 
-import { RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type SquadType } from '../src/sim/config.ts';
+import { HOLD, RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type LordId, type SquadType } from '../src/sim/config.ts';
 import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
@@ -32,6 +34,8 @@ import { toStone } from '../src/sim/walls.ts';
 import { onTop } from '../src/sim/walks.ts';
 import type { Command, Raid, SimState, Squad, Unit } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
+import { holdsOf } from '../src/sim/holds.ts';
+import { addHoldMen } from '../src/sim/warlords.ts';
 
 /** An open field round the keep, no raids on the schedule. */
 export function field(seed: number): SimState {
@@ -554,13 +558,45 @@ function scenarioL(seeds: number): Row[] {
   });
 }
 
+/** 8c: an army at the main opening of a warlord's stronghold, sent in; how it went. */
+export function storm(seed: number, lord: LordId | null, army: readonly (readonly [SquadType, number])[], grown = false): { lord: LordId; taken: boolean; lost: number; men: number; left: number; secs: number } {
+  const s = createState(seed);
+  s.nextRaid = 1e6;
+  const h = holdsOf(valleyFor(seed)).find((o) => o.lord === lord) ?? holdsOf(valleyFor(seed))[seed % 3]!;
+  if (grown) addHoldMen(s, h, HOLD.men[0], HOLD.men[1] - HOLD.men[0]);
+  const g = h.gates[0]!;
+  // 50 m out from the fire along the main way in, one behind the other.
+  const qs = army.map(([type, n], i) => squadOut(s, type, n, (h.x + 0.5 + g.dx * (25 + i * 3)) * TILE, (h.y + 0.5 + g.dy * (25 + i * 3)) * TILE, -g.dx, -g.dy));
+  step(s, qs.map((q) => ({ t: 'order' as const, squad: q.id, order: 'camp' as const, target: h.region, x: 0, z: 0 })));
+  const men = army.reduce((a, [, n]) => a + n, 0);
+  const t0 = s.tick;
+  const mine = (): number => s.units.filter((u) => u.kind === 'soldier').length;
+  for (let i = 0; i < 120 * TICK_HZ && s.regions[h.region]!.camp === 'held' && mine() > 0; i++) step(s);
+  return { lord: h.lord, taken: s.regions[h.region]!.camp === 'cleared', lost: men - mine(), men, left: s.units.filter((u) => u.camp === h.region).length, secs: (s.tick - t0) / TICK_HZ };
+}
+
+function scenarioM(seeds: number): Row[] {
+  const full = [['knight', 12], ['pike', 12], ['archer', 10], ['cavalry', 8]] as const;
+  const runs = (army: readonly (readonly [SquadType, number])[], grown: boolean): ReturnType<typeof storm>[] => Array.from({ length: seeds }, (_, i) => storm(i + 1, null, army, grown));
+  const say = (r: ReturnType<typeof storm>[]): string => `${r.filter((o) => o.taken).length}/${r.length} taken: ${r.map((o) => `${o.lord} ${o.taken ? 'yes' : `no (${o.left} left)`} lost ${o.lost}/${o.men} ${o.secs.toFixed(0)} s`).join('; ')}`;
+  const a = runs(full, false);
+  const b = runs(full, true);
+  const c = runs([['knight', 12]], false);
+  const won = (r: ReturnType<typeof storm>[]): number => r.filter((o) => o.taken).length / r.length;
+  return [
+    { name: `M a full army against ${HOLD.men[0]} men`, expect: 'takes it most times', pass: won(a) >= 0.8, got: say(a) },
+    { name: `M a full army against ${HOLD.men[1]} men`, expect: 'takes it more often than not', pass: won(b) > 0.5, got: say(b) },
+    { name: `M one squad against ${HOLD.men[0]} men`, expect: 'loses', pass: won(c) <= 0.34, got: say(c) },
+  ];
+}
+
 function determinism(): Row[] {
   const a = holdLine(3, true).hash;
   const b = holdLine(3, true).hash;
   return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
 }
 
-const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK, L: scenarioL };
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK, L: scenarioL, M: scenarioM };
 
 if (import.meta.main) {
   const args = process.argv.slice(2);

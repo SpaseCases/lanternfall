@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, EngineKind, GearItem, Level, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, EngineKind, GearItem, Level, LordId, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -392,6 +392,9 @@ export interface Raid {
   ladders: number;
   /** 8a: where its ladders and siege towers go: a wall tile and the ground tile outside it (t -1: given up), and the siege tower's unit id or -1. */
   climbs: { t: number; g: number; tower: number }[];
+  /** 8c: whose band it is ('' the wild's), and each warlord's own men in it (unit ids, first to last). */
+  lord: LordId | '';
+  hosts: { lord: LordId; from: number; to: number }[];
 }
 
 /** 8a: a ladder against a wall, or a siege tower that has let down its bridge. */
@@ -415,9 +418,18 @@ export interface Ladder {
 /** 8: the next raid, once the horn has gone: which one, its region (-1: the old edge raid), the wild tile it comes from and that side. */
 export interface Coming {
   raid: number;
+  /** 8c: whose band it is, or '' for one out of the wild. */
+  lord: LordId | '';
   region: number;
   from: number;
   edge: number;
+}
+
+/** 8c: a warlord of the far valley: his stronghold's region, and whether it has fallen. In holdsOf's order. */
+export interface Warlord {
+  id: LordId;
+  region: number;
+  beaten: boolean;
 }
 
 /** M6: a region as the town holds it (the valley itself comes from the seed, src/sim/valley.ts). */
@@ -490,7 +502,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -544,6 +556,8 @@ export interface SimState {
   regions: RegionState[];
   /** M6: bumped when a region is claimed or lost or a camp cleared, so drawings know. */
   territoryRev: number;
+  /** 8c: the warlords (none with territory off). */
+  warlords: Warlord[];
   buildings: Building[];
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
   ruins: Ruin[];
@@ -615,7 +629,7 @@ export type Command =
   /** M5: workers wanted at a building. */
   | { t: 'staff'; id: number; n: number }
   /** 8: `mix`: who's in it (else by year; axes only in a test town); `tactics`: false for the plain march, true in a test town. */
-  | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; /** 8a: the winter siege of this year instead (size and the rest don't count). */ siege?: number }
+  | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; /** 8a: the winter siege of this year instead (size and the rest don't count). */ siege?: number; /** 8c: a warlord's band. */ lord?: LordId }
   /** 8a: play on after winning. */
   | { t: 'playOn' }
   | { t: 'unit'; id: number; input: UnitInput }

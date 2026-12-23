@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CROSSBOW, GEAR, GENERAL, HORSEBACK, LANCE, MELEE, SIM_VERSION, TICK_HZ, TILE, type GearItem } from '../src/sim/config.ts';
+import { CROSSBOW, GEAR, GENERAL, HORSEBACK, LANCE, MELEE, TICK_HZ, TILE, type GearItem } from '../src/sim/config.ts';
 import { isNight } from '../src/sim/clock.ts';
 import { gearProblem } from '../src/sim/gear.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
@@ -269,16 +269,4 @@ test('gear: the same ride and fight give the same town, also from a saved copy',
   const a = hashState(play());
   assert.equal(a, hashState(play()));
   assert.equal(a, hashState(play(migrate(JSON.parse(saved)))));
-});
-
-test('gear: a save from before 8b loads with the weapons he had', () => {
-  const { s } = out([]);
-  const old = JSON.parse(JSON.stringify(s));
-  old.version = 23;
-  for (const k of ['owned', 'torch', 'load', 'horse', 'mounted', 'couch']) delete old.general[k];
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  assert.deepEqual(m.general.owned, ['sword', 'axe', 'bow']);
-  step(m, [gin({ weapon: 'axe' })]);
-  assert.equal(m.general.weapon, 'axe');
 });

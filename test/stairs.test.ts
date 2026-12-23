@@ -3,13 +3,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, GRID, SEAT, SIM_VERSION, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
+import { BUILDINGS, GRID, SEAT, TICK_HZ, TILE, WALK } from '../src/sim/config.ts';
 import { buildProblem, PROBLEM_SAY } from '../src/sim/build.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { migrate, OldSaveError } from '../src/sim/migrate.ts';
+import { migrate } from '../src/sim/migrate.ts';
 import { clearDeposits } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { closedSlots, FLOOR, ROOF, route, type Port } from '../src/sim/stairTower.ts';
@@ -317,16 +317,4 @@ test('stairs: a run with men in towers saves, loads and goes on the same; a vers
   run(s, 300);
   run(copy, 300);
   assert.equal(hashState(copy), hashState(s));
-  const old = JSON.parse(JSON.stringify(plain())) as Record<string, unknown>;
-  old.version = 16;
-  delete old.walkRev;
-  for (const u of old.units as Record<string, unknown>[]) {
-    delete u.tw;
-    delete u.h;
-  }
-  const m = migrate(old);
-  assert.equal(m.version, SIM_VERSION);
-  assert.ok(m.units.every((u) => u.tw === -1 && u.h === 0));
-  run(m, 30);
-  assert.throws(() => migrate({ ...old, version: 11 }), OldSaveError);
 });

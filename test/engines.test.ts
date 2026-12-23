@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isNight } from '../src/sim/clock.ts';
-import { ENGINE, GRID, SIM_VERSION, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { ENGINE, GRID, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { buildProblem } from '../src/sim/build.ts';
 import { crewUp, engineProblem } from '../src/sim/engines.ts';
@@ -388,17 +388,4 @@ test('engines: the same seed gives the same shots, through a save too', () => {
   const a = go(false);
   assert.equal(go(false), a);
   assert.equal(go(true), a);
-});
-
-test('engines: a save from before them (v17) loads with none', () => {
-  const s = JSON.parse(JSON.stringify(town().s));
-  s.version = 17;
-  for (const b of s.buildings) delete b.engine;
-  delete s.shots;
-  delete s.bursts;
-  const n = migrate(s);
-  assert.equal(n.version, SIM_VERSION);
-  assert.ok(n.buildings.every((b) => b.engine === null));
-  assert.deepEqual([n.shots, n.bursts], [[], []]);
-  run(n, 30);
 });

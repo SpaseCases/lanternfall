@@ -4,7 +4,7 @@
 // towns that ignore the land.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMP, GRID, LAND, NODES, TICK_HZ, TILE, type BuildableKind } from '../src/sim/config.ts';
+import { CAMP, GRID, HOLD, LAND, NODES, TICK_HZ, TILE, type BuildableKind } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { landBlocked, raiderField, UNREACHABLE } from '../src/sim/field.ts';
 import { tileIndex, tileOfMetres } from '../src/sim/grid.ts';
@@ -117,7 +117,7 @@ test('6c start (7f: as claimStartPair sets it up): the keep\'s region and the st
   for (const reg of v.regions) {
     const bandits = s.units.filter((u) => u.camp === reg.id && u.hp > 0).length;
     const held = reg.camp && !start.includes(reg.id);
-    assert.equal(bandits, held ? campBandits(v, reg.id) : 0, reg.name);
+    assert.equal(bandits, !held ? 0 : s.warlords.some((w) => w.region === reg.id) ? HOLD.men[0] : campBandits(v, reg.id), reg.name);
     assert.equal(s.regions[reg.id]!.camp, held ? 'held' : 'none');
   }
   // A start outpost is like any other: losing it loses the region.
@@ -317,14 +317,15 @@ test('M6 frontier: a region off the wild edge is safe once its neighbours are yo
 test('M6 camps: the command clears a camp; so does killing its bandits; bandits stay home', () => {
   const s = frontierTown(9);
   const v = valleyOf(s);
-  const camps = v.regions.filter((g) => s.regions[g.id]!.camp === 'held');
+  const holds = s.warlords.map((w) => w.region);
+  const camps = v.regions.filter((g) => s.regions[g.id]!.camp === 'held' && !holds.includes(g.id));
   const [a, b] = [camps[0]!, camps[1]!];
   run(s, 20 * TICK_HZ);
   for (const u of s.units) {
     if (u.camp < 0) continue;
     const reg = v.regions[u.camp]!;
     const d = Math.hypot(u.x - (reg.hx + 0.5) * TILE, u.z - (reg.hy + 0.5) * TILE);
-    assert.ok(d < CAMP.leash * TILE, `bandit ${u.id} wandered ${d.toFixed(1)} m`);
+    assert.ok(d < (holds.includes(u.camp) ? HOLD.ring : CAMP.leash) * TILE, `bandit ${u.id} wandered ${d.toFixed(1)} m`);
   }
   const rev = s.territoryRev;
   step(s, [{ t: 'clearCamp', region: a.id }]);

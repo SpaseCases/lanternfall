@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 24;
+export const SIM_VERSION = 25;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -279,7 +279,7 @@ export const LAND = {
 };
 
 /** Bandit camps: bandits per camp (inner ring, outer ring); they guard within `leash` tiles and go for the general within `aggro`; nothing is built within `keepOut` of a held camp; no trees or rocks within `clearing` of a camp's heart. */
-export const CAMP = { bandits: [4, 6] as const, leash: 7, aggro: 9, keepOut: 3, clearing: 4 };
+export const CAMP = { bandits: [4, 6] as const, leash: 7, aggro: 9, keepOut: 3, clearing: 4, /** 8c: a held camp gains a man each season, up to this many. */ most: 10 };
 
 export const START = { wood: 200, stone: 50, food: 120, villagers: 4 };
 
@@ -779,6 +779,75 @@ export function bandMix(size: number, year: number): RaiderRole[] {
  * gone: men going home are off the map this far from every building (m); sight: how near a band is seen (m).
  */
 export const BAND = { clear: 34, muster: 45, ready: 0.8, wait: 30 * TICK_HZ, entries: 30, apart: 8, split: [6, 12] as const, breaks: 0.34, fleeing: 1.35, assault: 300 * TICK_HZ, gone: 90, sight: 55 };
+
+/**
+ * 8c: the warlords. Three of these four hold the far valley. mix: shares of his band (the rest are
+ * axes); men: his band's size against the year's; goes: what he marches on (the main building; any
+ * frontier region near him, as the wild does; or an outpost before all else); night: he comes in the dark; weak: the whole band goes for the weakest stretch of wall;
+ * pillage: his riders always plunder; assault: ticks before he gives up; engines: what rolls with an
+ * ordinary band, from a year on. Every raid but the first is one lord's turn (`lordOfRaid`); a beaten one's turn is
+ * a plain band out of the wild at `wild` of its size. In the Great Siege each one left brings `siege` more men
+ * (at the town's level) and `kit`. A lord with none of his small camps left has `alone` of his strength.
+ */
+export type LordId = 'torch' | 'widow' | 'hammer' | 'rider';
+export const LORD_IDS: readonly LordId[] = ['torch', 'widow', 'hammer', 'rider'];
+export interface Lord {
+  name: string;
+  /** "his" or "her". */
+  their: string;
+  mix: readonly (readonly [RaiderRole, number])[];
+  men: number;
+  goes: 'keep' | 'any' | 'frontier';
+  night: boolean;
+  weak: boolean;
+  pillage: boolean;
+  assault: number;
+  engines: readonly { engine: 'ram' | 'catapult'; year: number }[];
+  kit: { ladders: number; engines: readonly SiegeEngine[] };
+  /** How he fights and what holds him off, for the town's scouts to tell. */
+  brings: string;
+  against: string;
+}
+export const LORDS: Record<LordId, Lord> = {
+  torch: {
+    name: 'the Torchman', their: 'his', mix: [['torch', 0.28], ['firebow', 0.28], ['sling', 0.12]], men: 1, goes: 'any', night: false, weak: false, pillage: false, assault: BAND.assault, engines: [],
+    kit: { ladders: 0, engines: [] }, brings: 'fire arrows and torches', against: 'Build in stone and leave gaps between houses.',
+  },
+  widow: {
+    name: 'the Grey Widow', their: 'her', mix: [['bow', 0.25], ['sling', 0.2]], men: 1, goes: 'keep', night: true, weak: true, pillage: false, assault: BAND.assault, engines: [],
+    kit: { ladders: 2, engines: [] }, brings: 'archers in the dark, at the weakest wall', against: 'Light braziers, man lookouts and mend your walls.',
+  },
+  hammer: {
+    name: 'the Hammer', their: 'his', mix: [['sling', 0.12]], men: 0.85, goes: 'keep', night: false, weak: false, pillage: false, assault: BAND.assault, engines: [{ engine: 'ram', year: 1 }, { engine: 'catapult', year: 3 }, { engine: 'ram', year: 4 }],
+    kit: { ladders: 0, engines: ['ram', 'catapult'] }, brings: 'rams and catapults', against: 'Put engines on towers, or ride out at his.',
+  },
+  rider: {
+    name: 'the Red Rider', their: 'his', mix: [['rider', 0.6]], men: 0.75, goes: 'frontier', night: false, weak: false, pillage: true, assault: 110 * TICK_HZ, engines: [],
+    kit: { ladders: 0, engines: [] }, brings: 'horsemen who plunder and leave', against: 'Keep pikemen near your outposts and farms.',
+  },
+};
+export const LORD = {
+  wild: 0.6, alone: 0.6, siege: 10,
+  /** Ticks a band waits at its gathering place while its engines go ahead: until a ram is this near the walls (m), or with no ram the catapults have thrown this many stones. */
+  wait: 130 * TICK_HZ, ramNear: 18, stones: 5,
+  /** The Grey Widow's band is seen this much nearer than others (× BAND.sight), and looks this far for a weak wall (m). */
+  sight: 0.6, weakWithin: 70,
+} as const;
+
+/**
+ * 8c: strongholds, in tiles. far: from the main building; ring: the stakes' radius; gate: half an
+ * opening's width; clearing: no trees or rocks within this; men at the start, one more a season up to
+ * the last, each with `tough` times a raider's hp and `hard` times his blow at a soldier; leash and aggro as in CAMP: somebody that near the fire has
+ * them gather inside the nearest opening; within `close` m of one of them, he's gone for. Beating one pays `gold` and `weapons`.
+ */
+export const HOLD = { count: 3, far: 150, ring: 9, gate: 1.8, clearing: 12, men: [15, 25] as const, tough: 2.4, hard: 2, leash: 22, aggro: 20, close: 6, gold: 200, weapons: 12, keepOut: 11 };
+
+/** 8c: the men of a warlord's band: axes first, then his own kinds, at least one of each in a band of 4. */
+export function lordMix(size: number, lord: LordId): RaiderRole[] {
+  const rest: RaiderRole[] = [];
+  if (size >= 4) for (const [role, share] of LORDS[lord].mix) for (let k = Math.max(1, Math.round(size * share)); k > 0; k--) rest.push(role);
+  return [...new Array<RaiderRole>(Math.max(0, size - rest.length)).fill('axe'), ...rest].slice(0, size);
+}
 
 /** 8: the horn goes this long before a raid (a day). */
 export const RAID_WARNING = DAY_TICKS;
