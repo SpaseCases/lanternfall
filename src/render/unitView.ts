@@ -27,6 +27,8 @@ import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
+import { climbOn } from './siegeClimb.ts';
+import { createSiegeView } from './siegeView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
 import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
@@ -118,17 +120,6 @@ export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` |
 const GENERAL_CHAR = { sword: 'general', mace: 'general', axe: 'general-axe', bow: 'general-bow', crossbow: 'general-bow', lance: 'general' } as const;
 /** 8b: how long his killed horse lies there (s), sinking away in the last few. */
 const HORSE_LIES = 14;
-
-function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number): THREE.InstancedMesh {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  geo.translate(0, y, 0);
-  const mesh = new THREE.InstancedMesh(geo, mat, cap);
-  mesh.frustumCulled = false;
-  mesh.castShadow = true;
-  mesh.count = 0;
-  scene.add(mesh);
-  return mesh;
-}
 
 /** Arrows in flight, point along +z: twice as thick as the ones in the quivers, so they show from overhead. */
 function arrowMesh(scene: THREE.Scene, cap: number): THREE.InstancedMesh {
@@ -222,7 +213,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const extras: Extra[] = [];
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
   const tip = new THREE.Vector3();
-  const rams = boxMesh(scene, 1.4, 1.3, 2.8, 0.65, new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), 64);
+  const siege = createSiegeView(scene); // 8a
+  const engineAt: [number, number, number] = [0, 0, 0];
   const arrows = arrowMesh(scene, CAP);
   const missiles = createMissiles(scene);
   /** 8: which way a raider shot his last fire arrow (a roof, not a man). */
@@ -369,6 +361,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       carts.setShadows(on);
       hearth.setShadows(on);
       engines.setShadows(on);
+      siege.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -409,7 +402,6 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       dead.update(state, animTime);
       let nt = 0;
       for (const ch of FILES) counts[ch] = 0;
-      let nm = 0;
       const torchesOn = daylight < 0.6;
       const gone = Math.max(0, animTime - lastAnim);
       const dt = Math.min(0.1, gone);
@@ -445,6 +437,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       life.move(state, Math.min(1, gone));
       motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
       engines.update(state, alpha, dt);
+      siege.begin(state, alpha, dt);
       const turn = ease(dt, 0.09);
       /** A raider or soldier in his outfit, his size and his colours; returns the size. */
       const armed = (b: Body, u: Unit, clip: number): number => {
@@ -581,7 +574,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, 0.22);
           if (!Number.isNaN(b.yaw)) face = NaN;
         } else if (u.kind === 'ram') {
-          face = speed > 0.05 ? Math.atan2(b.vx, b.vz) : NaN;
+          siege.engine(u, x, z, b.vx, b.vz, engineAt); // 8a: siegeView.ts draws it, and says where it stands
+          [b.x, b.z, b.yaw] = engineAt;
+          continue;
         } else if (u.kind === 'soldier') {
           // M7: he swings on the sim's blows (an archer looses and draws again); between fights he
           // stands, marches or trots by his squad's state. He faces the foe he's fighting, else
@@ -607,6 +602,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const walks = !striking && act(mood, 'knight', easyStand(u.id, animTime, false));
           if (foe && d < (archer ? 24 : 4.5) && !broken && (striking || !walks)) face = Math.atan2(foe.x - u.x, foe.z - u.z);
           else if (!striking && !walks && sq) face = Math.atan2(sq.fx, sq.fz);
+        } else if (u.kind === 'raider' && u.climbTo >= 0) {
+          // 8a: over the wall, by a ladder or a siege tower.
+          const way = climbOn(state, u);
+          const clip = way?.act === 'run' ? ACLIP.run : ACLIP.climb;
+          motion.play(b, clip, clip === ACLIP.climb ? CLIMB_RATE : 1, true, animTime, false, animTime - phase(u.id));
+          if (way) face = way.face;
         } else if (u.timer < 0) {
           motion.play(b, ACLIP.stagger, 1, false, animTime, false); // knocked back
         } else if (u.timer > 0) {
@@ -729,14 +730,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const hc = horseClip(b.clip);
           b.horseFrame = horse.frameAt(hc, b.start, b.loop, b.rate, animTime);
           put(look.coat, m, hc, b.start, b.loop, b.rate, undefined, b.horseFrom ?? -1, b.fadeAt);
-        } else if (u.kind === 'ram') {
-          if (nm >= 64) continue;
-          rams.setMatrixAt(nm++, m);
         } else if (u.kind === 'soldier') {
           armed(b, u, b.clip); // M7: swordsmen wear the knights' bodies; spearmen and archers their own
         } else {
           // 7i: the sim's rule (`carriesTorch`: reavers and scouts), so what's lit on screen is what the towers can see.
-          const bearer = carriesTorch(state, u);
+          const bearer = carriesTorch(state, u) && b.clip !== ACLIP.climb; // (8a: both hands on a ladder)
           const clip = bearer ? withTorch(b.clip) : b.clip;
           const k = armed(b, u, clip);
           if (bearer) torchGlow(nt++, clip, k);
@@ -861,8 +859,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       if (fire) (torchPoints[nt] ??= new THREE.Vector3()).copy(hearth.light);
       torchPoints.length = nt + (fire ? 1 : 0);
       arrows.count = na;
-      rams.count = nm;
-      for (const mesh of [rams, arrows]) mesh.instanceMatrix.needsUpdate = true;
+      siege.finish((x, z, r) => motion.obstacles.clear(x, z, r), animTime);
+      for (const l of siege.lights) torchPoints.push(l);
+      arrows.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -878,6 +877,8 @@ const BODY_CAP = 1024;
 
 /** An archer's shot: loose, reach back, nock and draw again (s). */
 const SHOT_SECONDS = 1.6;
+/** 8a: the climb clip's rate, so its rungs match the three seconds a ladder takes. */
+const CLIMB_RATE = 1.4;
 /** 8: a slinger's: let go, load, twice round over his head (s; the sim's reload). */
 const SLING_SECONDS = 2;
 /** How long soldiers cheer a beaten raid. */
@@ -950,6 +951,8 @@ export function feetAt(state: SimState, u: Unit, x: number, z: number): number {
     if (f !== null) return f;
     if (!u.up) return Math.max(g, doorstepAt(x, z));
   }
+  const way = u.climbTo >= 0 ? climbOn(state, u) : null; // 8a
+  if (way) return way.y;
   const rung = u.climbTo >= 0 ? ladderAt(state, u) : null;
   if (rung) {
     const b = engineTowerAt(state, u.up ? deckTile(state, u.x, u.z, edgeOf(u)) : u.climbTo)!;

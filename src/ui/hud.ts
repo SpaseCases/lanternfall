@@ -3,12 +3,11 @@
 // only writes the DOM when a text actually changes.
 
 import { BUILDING_NAMES } from './repairWords.ts';
-import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, TICK_HZ, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
-import { comingFrom, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
@@ -17,6 +16,7 @@ import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
+import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
@@ -59,6 +59,8 @@ export interface HudHandlers {
   setSpeed(n: number): void;
   togglePause(): void;
   restart(): void;
+  /** 8a: the Great Siege is won: carry on with this town. */
+  playOn(): void;
   focusRaid(): void;
   /** Round 4: the settings menu's graphics quality. */
   setQuality(q: Quality): void;
@@ -135,7 +137,6 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   resPlus.addEventListener('click', () => h.setReserve(reserveNow + 1));
   const clock = div('panel clock', top);
   const raid = div('panel raid', top);
-  raid.title = 'Click to look at the raiders';
   raid.addEventListener('click', () => h.focusRaid());
   const speed = div('panel speed', top);
   const speedBtns: HTMLButtonElement[] = [];
@@ -268,6 +269,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   over.hidden = true;
   const overTitle = div('over-title', over);
   const overText = div('over-text', over);
+  const on = document.createElement('button');
+  on.textContent = 'Play on';
+  on.addEventListener('click', () => h.playOn());
+  over.appendChild(on);
   const again = document.createElement('button');
   again.textContent = 'Start a new town';
   again.addEventListener('click', () => h.restart());
@@ -339,26 +344,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       const mm = String(Math.floor((hour % 1) * 60 / 10) * 10).padStart(2, '0');
       const season = seasonOf(s.tick);
       set(clock, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · Day ${dayIndex(s.tick) + 1} · ${season[0]!.toUpperCase()}${season.slice(1)} · Year ${yearOf(s.tick)}`);
-      const live = s.raids.filter((r) => !r.done);
-      if (live.length) {
-        // 8: a band nobody has seen yet isn't counted.
-        const left = live.reduce((a, r) => a + (r.seen ? r.alive : 0), 0);
-        set(raid, left ? `RAID! ${left} raider${left === 1 ? '' : 's'} left` : 'RAID! Not seen yet');
-        raid.classList.add('on');
-      } else if (s.nextRaid >= NO_RAIDS) {
-        set(raid, 'Raids off');
-        raid.classList.remove('on');
-      } else if (!s.coming) {
-        // 8: nothing is known until the horn goes, a day ahead.
-        set(raid, 'No raid in sight');
-        raid.classList.remove('on');
-      } else {
-        const t = ticksToNextRaid(s);
-        const secs = Math.ceil(t / TICK_HZ);
-        const from = comingFrom(s);
-        set(raid, `Raid in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}${from ? `, from the ${from}` : ''}`);
-        raid.classList.remove('on');
-      }
+      const line = raidLine(s);
+      set(raid, line.text);
+      if (raid.title !== line.more) raid.title = line.more;
+      raid.classList.toggle('on', line.on);
       speedBtns.forEach((b, i) => b.classList.toggle('on', i === 0 ? ui.paused : !ui.paused && ui.speed === i));
       for (const [t, b] of toolBtns) b.classList.toggle('on', ui.tool === t);
 
@@ -372,8 +361,15 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         while (toasts.children.length > 4) toasts.firstChild!.remove();
       }
 
-      if (s.outcome === 'lost' && over.hidden) {
+      if (s.outcome === 'won' && over.hidden) {
+        over.hidden = on.hidden = false;
+        over.classList.add('won');
+        set(overTitle, 'The Great Siege is broken');
+        set(overText, wonText(s, dayIndex(s.tick) + 1));
+      } else if (s.outcome === 'lost' && over.hidden) {
         over.hidden = false;
+        on.hidden = true;
+        over.classList.remove('won');
         const lv = keepOf(s) ? seatLevel(s) : 3;
         set(overTitle, `The ${s.territory ? seatName(lv) : 'keep'} has fallen`);
         set(overText, `Your town lasted ${dayIndex(s.tick) + 1} days and survived ${s.stats.raidsSurvived} raid${s.stats.raidsSurvived === 1 ? '' : 's'}. Raiders slain: ${s.stats.raidersKilled}.`);

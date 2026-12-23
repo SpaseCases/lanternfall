@@ -10,6 +10,8 @@ export const ARMY_CLIPS = [
   'crouch', 'rest', 'cheer', 'stagger',
   /** 7k: killed (besides `death`, a crumple): knocked on his back, down on his face, dropped on his side by an arrow. */
   'fall-back', 'fall-front', 'fall-side',
+  /** 8a: up a ladder, his weapon in one hand (the raiders who carry axes; the others stand idle in it). */
+  'climb',
   // Reavers and scouts only: the same with a lit torch in the left hand.
   'idle-torch', 'walk-torch', 'run-torch', 'chop-torch', 'guard-torch', 'charge-torch', 'stagger-torch',
 ] as const;

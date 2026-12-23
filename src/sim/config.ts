@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 23;
+export const SIM_VERSION = 24;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -639,40 +639,94 @@ export const LEVELS: Record<Level, { raid: number; growth: number; start: number
 
 /**
  * 8: a year's raids, as days into the year, the hour and a share of that year's size. The first year
- * has only its autumn; from year `spring` on one comes in spring too. Winter is the siege's (8a).
+ * has only its autumn; from year `spring` on one comes in spring too. Every winter brings a siege (8a, SIEGE).
  * `year2` men in the second year's biggest band, `more` a year after that.
  */
 export const RAID_YEAR = {
   first: [{ day: 0, hour: 11, share: 0 }, { day: 1, hour: 22, share: 0 }],
   second: 8,
-  later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 22, share: 1 }],
+  later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 2, share: 1 }],
   spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
   year2: 15, more: 7,
 } as const;
 
-/** 8: raid i of a town: `day` (0 = the town's first), the hour, how many men, and the year (1 on). */
-export function raidPlan(i: number, level: Level = 'normal'): { day: number; hour: number; size: number; year: number } {
+/** 8: raid i of a town: `day` (0 = the town's first), the hour, how many men, and the year (1 on). 8a: the last of each year is the winter's siege. */
+export function raidPlan(i: number, level: Level = 'normal'): { day: number; hour: number; size: number; year: number; siege: boolean } {
   const L = LEVELS[level];
-  if (i < RAID_YEAR.first.length) {
-    const r = RAID_YEAR.first[i]!;
-    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((i === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.raid)), year: 1 };
+  // How many come in a year, its siege among them.
+  const count = (y: number): number => (y === 1 ? RAID_YEAR.first.length : RAID_YEAR.later.length + (y >= RAID_YEAR.spring ? 1 : 0)) + 1;
+  let year = 1;
+  let k = i;
+  if (k >= 1e5) (year = Math.floor(k / count(RAID_YEAR.spring))), (k = 0); // the checks' "no raids" index
+  while (k >= count(year)) (k -= count(year)), year++;
+  const from = (year - 1) * 4 * DAYS_PER_SEASON;
+  if (k === count(year) - 1) return { day: from + SIEGE.day, hour: SIEGE.hour, size: siegeForce(year, level).men, year, siege: true };
+  if (year === 1) {
+    const r = RAID_YEAR.first[k]!;
+    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((k === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.raid)), year, siege: false };
   }
-  let k = i - RAID_YEAR.first.length;
-  const plain = RAID_YEAR.later.length;
-  const quiet = (RAID_YEAR.spring - 2) * plain; // raids in the years before spring ones start
-  let year: number;
-  let r: { day: number; hour: number; share: number };
-  if (k < quiet) {
-    year = 2 + Math.floor(k / plain);
-    r = RAID_YEAR.later[k % plain]!;
-  } else {
-    k -= quiet;
-    year = RAID_YEAR.spring + Math.floor(k / (plain + 1));
-    const n = k % (plain + 1);
-    r = n === 0 ? RAID_YEAR.springRaid : RAID_YEAR.later[n - 1]!;
-  }
+  const r = year < RAID_YEAR.spring ? RAID_YEAR.later[k]! : k === 0 ? RAID_YEAR.springRaid : RAID_YEAR.later[k - 1]!;
   const men = (RAID_YEAR.year2 + RAID_YEAR.more * (year - 2) * L.growth) * L.raid * r.share;
-  return { day: (year - 1) * 4 * DAYS_PER_SEASON + r.day, hour: r.hour, size: Math.max(3, Math.round(men)), year };
+  return { day: from + r.day, hour: r.hour, size: Math.max(3, Math.round(men)), year, siege: false };
+}
+
+/** 8a: what a siege army builds in its camp. The ram is M2's (RAM). */
+export type SiegeEngine = 'ram' | 'tower' | 'catapult' | 'trebuchet';
+
+/**
+ * 8a: the winter siege. It comes on `day` of the year at `hour`, `approach` tiles along its path from
+ * the keep, camps `clear` m from every wall and tower (beyond every engine in ENGINE), builds its
+ * engines there and attacks `camp` ticks after it came; `lasts` ticks into the assault it gives up.
+ * breaks: it runs when this share of its men is left (`greatBreaks` in the Great Siege). guard: how far
+ * men in camp go for a soldier (m). men: by year, then `more` a year.
+ */
+export const GREAT_SIEGE_YEAR = 5;
+export const SIEGE = {
+  day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: Math.round(DAY_TICKS * 1.5),
+  breaks: 0.3, greatBreaks: 0.2, guard: 14,
+  men: [10, 18, 26, 34, 50], more: 8,
+  /** Ladders and engines by year (the last row for every later year). */
+  kit: [
+    { ladders: 2, ram: 0, tower: 0, catapult: 0, trebuchet: 0 },
+    { ladders: 2, ram: 1, tower: 0, catapult: 0, trebuchet: 0 },
+    { ladders: 3, ram: 1, tower: 1, catapult: 1, trebuchet: 0 },
+    { ladders: 3, ram: 1, tower: 1, catapult: 1, trebuchet: 1 },
+    { ladders: 4, ram: 2, tower: 2, catapult: 2, trebuchet: 2 },
+  ],
+  /** Seconds in the building, in ticks; one standing half built has `raw` of its hp. */
+  build: { ram: 20 * TICK_HZ, tower: 75 * TICK_HZ, catapult: 45 * TICK_HZ, trebuchet: 60 * TICK_HZ } as Record<SiegeEngine, number>,
+  raw: 0.4,
+  hp: { ram: 400, tower: 700, catapult: 260, trebuchet: 320 } as Record<SiegeEngine, number>,
+  /** m/s; the trebuchet stays where it was built. */
+  speed: { ram: 0.7, tower: 0.7, catapult: 0.8, trebuchet: 0 } as Record<SiegeEngine, number>,
+  /** Ladders and siege towers: how far along the wall from the nearest spot they go (m), and how far apart. */
+  front: 30, apart: 6, climbers: 0.6,
+  /** A ladder goes up in `raise`; one man climbs at a time, the next `gap` after him; a man up top pushes it over in `shove` while nobody is on it; it lies `lies`, hurts whoever stands at its foot, and after `falls` it is broken. */
+  raise: 3 * TICK_HZ, gap: Math.round(4.5 * TICK_HZ), shove: Math.round(1.2 * TICK_HZ), lies: 8 * TICK_HZ, fallHurt: 8, falls: 3,
+  /** A docked siege tower: ticks for the stairs, and between men. */
+  towerClimb: Math.round(1.5 * TICK_HZ), towerGap: Math.round(1.3 * TICK_HZ),
+  /** How far from the foot the men behind him wait (m). */
+  wait: 4.5,
+  /** Up top: how near a foe or a ladder a man on the walk goes for (m). */
+  top: 5,
+} as const;
+
+/** 8a: the stones they throw. range and min (m), reload and flight as in ENGINE; wall: harm to a building it hits, men: to men within `radius`; spread: how far off it may land (m); pitch: every n-th shot burns, from year `pitchYear`. */
+export const SIEGE_SHOT = {
+  catapult: { range: 38, min: 10, height: 2.4, reloadTicks: 9 * TICK_HZ, flight: 2.6, wall: 90, men: 25, radius: 1.6, spread: 1.4, pitch: 4 },
+  trebuchet: { range: 105, min: 40, height: 7, reloadTicks: 15 * TICK_HZ, flight: 4.6, wall: 150, men: 35, radius: 2.4, spread: 3, pitch: 2 },
+  pitchYear: 3,
+} as const;
+
+/** 8a: a year's siege at a level: its men, ladders and engines, and whether it's the Great Siege. */
+export function siegeForce(year: number, level: Level = 'normal'): { men: number; ladders: number; engines: SiegeEngine[]; great: boolean } {
+  const L = LEVELS[level];
+  const n = SIEGE.men.length;
+  const base = year <= n ? SIEGE.men[Math.max(1, year) - 1]! : SIEGE.men[n - 1]! + SIEGE.more * (year - n);
+  const men = Math.max(4, Math.round((SIEGE.men[0]! + (base - SIEGE.men[0]!) * L.growth) * L.raid));
+  const kit = SIEGE.kit[Math.min(n, Math.max(1, year)) - 1]!;
+  const engines = (['ram', 'tower', 'catapult', 'trebuchet'] as const).flatMap((e) => new Array<SiegeEngine>(kit[e]).fill(e));
+  return { men, ladders: kit.ladders, engines, great: year === GREAT_SIEGE_YEAR };
 }
 
 /**

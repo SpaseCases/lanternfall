@@ -1,7 +1,7 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
-import { RAIDERS } from './config.ts';
+import { RAIDERS, SIEGE } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
@@ -14,13 +14,14 @@ import { stepArrows, stepTowers } from './combat.ts';
 import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
 import { bandBrain } from './raiderTactics.ts';
+import { engineBrain, stepLadders, topBrain } from './siege.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { buyGear, giveGear } from './gear.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
-import { IDLE, applyInput, ramBrain, raiderBrain } from './units.ts';
+import { IDLE, applyInput, raiderBrain } from './units.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armyOut, bard, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
@@ -42,6 +43,7 @@ export interface PlayerInputs {
 
 export function applyCommands(s: SimState, commands: readonly Command[]): PlayerInputs {
   const playerInputs: PlayerInputs = { units: new Map<number, UnitInput>(), general: null };
+  if (s.outcome === 'won' && commands.some((c) => c.t === 'playOn')) s.outcome = 'playing'; // 8a
   if (s.outcome !== 'playing') return playerInputs;
   for (const c of commands) {
     switch (c.t) {
@@ -62,7 +64,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'alight': setAlight(s, c.x, c.z, c.heat ?? 1); break;
       case 'raid': {
         const rams = Math.max(0, Math.min(20, Math.floor(c.rams ?? 0)));
-        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), { edge: c.edge, rams, mix: c.mix, tactics: c.tactics });
+        spawnRaid(s, Math.max(rams > 0 ? 0 : 1, Math.min(400, Math.floor(c.size))), { edge: c.edge, rams, mix: c.mix, tactics: c.tactics, siege: Math.max(0, Math.floor(c.siege ?? 0)) });
         break;
       }
       case 'unit': playerInputs.units.set(c.id, c.input); break;
@@ -91,8 +93,9 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
 }
 
 export function step(s: SimState, commands: readonly Command[] = []): void {
-  if (s.outcome !== 'playing') return;
+  if (s.outcome === 'lost') return;
   const playerInputs = applyCommands(s, commands);
+  if (s.outcome !== 'playing') return;
 
   stepSchedule(s);
   tickGeneral(s);
@@ -107,10 +110,12 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepGates(s);
   // M7: training, the squads' states and banners (before anyone moves).
   stepWalks(s);
+  stepLadders(s); // 8a
   stepArmy(s);
   stepScouts(s); // 7h
   const army = armyOut();
-  const raidOn = s.raids.some((r) => !r.done);
+  // 8a: while a siege army sits in its camp, life in the town goes on.
+  const raidOn = s.raids.some((r) => !r.done && !(r.siege > 0 && r.phase !== 'assault'));
   const push = crowdPushes(s);
   const units = s.units;
   // The general (M4): raiders near him fight him instead of the wall.
@@ -133,7 +138,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       else if (u.timer !== 0) u.timer = 0; // he left mid-fight: forget the wind-up or stagger
       // M7: a raider turns on a soldier in arm's reach with a clear line; bandits on soldiers near their camp.
       if (!input && army && !running) {
-        const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u, RAIDERS[u.role || 'axe'].aggro);
+        const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u, u.up ? SIEGE.top : raid?.siege && raid.phase === 'gather' && u.role === 'axe' ? SIEGE.guard : RAIDERS[u.role || 'axe'].aggro);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
       // 7h: and on a scout who comes too near.
@@ -141,13 +146,14 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         const m = scoutNear(s, u);
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
+      if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);
     }
     input ??=
       u.ctrl === 'player' ? (playerInputs.units.get(u.id) ?? IDLE)
       : u.kind === 'raider' ? raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
-      : u.kind === 'ram' ? ramBrain(s, u)
+      : u.kind === 'ram' ? engineBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'scout' ? scoutBrain(s, u)
       : crewBrain(s, u, raidOn) // 7n: up to their engine

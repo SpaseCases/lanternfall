@@ -127,6 +127,23 @@ export function offWalls(s: SimState, x: number, z: number, r: number, ux: numbe
   }
 }
 
+/** 8a: the drawn wall nearest (x, z), palisades too: the spot on its middle line, its foot's height, and the level way out of its face toward (ox, oz). */
+export interface WallFace { x: number; z: number; y: number; nx: number; nz: number; log: boolean }
+export function wallFace(x: number, z: number, ox: number, oz: number): WallFace | null {
+  let best: WallFace | null = null;
+  let bd = REACH * REACH;
+  for (const g of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    const t = Math.max(0, Math.min(g.len, (x - g.ax) * g.ux + (z - g.az) * g.uz));
+    const [qx, qz] = [g.ax + g.ux * t, g.az + g.uz * t];
+    const d = (qx - x) ** 2 + (qz - z) ** 2;
+    if (d >= bd - 1e-9) continue;
+    bd = d;
+    const side = -(ox - qx) * g.uz + (oz - qz) * g.ux < 0 ? -1 : 1;
+    best = { x: qx, z: qz, y: g.ay + g.rise * t, nx: -g.uz * side, nz: g.ux * side, log: g.log };
+  }
+  return best;
+}
+
 /** Points every 10 cm along the middle of every wall as drawn, for the tests. */
 export function drawnMiddle(): [number, number][] {
   const out: [number, number][] = [];

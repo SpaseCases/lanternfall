@@ -426,6 +426,13 @@ The owner took the recommended answer each time: falls that fit the hit, bodies 
 - **The fallen are drawing only** (`src/render/fallen.ts`): found by comparing the units before and after a step, so the sim and the save know nothing of them.
 - **Falls are made clips, no ragdoll:** key poses settled on the ground frame by frame. Weapons stay in the hands, so nothing has to be drawn on its own.
 
+## 2026-12-22 · The siege (8a)
+The owner took the recommended answer each time: the Great Siege in year 5, two to three days a siege, ladders you can push over, a trebuchet only riders can stop.
+- **Year 5, not 8 to 10,** so a game can be finished. A siege comes every winter: ladders in year 1, a ram from 2, a siege tower and catapult from 3, a trebuchet from 4, two of each engine in 5. Ordinary raids bring no engines.
+- **The engines are units of kind `ram` with a name in `Unit.engine`,** so towers, soldiers and the general fight them with the rules that were there.
+- **A ladder can be pushed over only while nobody is on it,** and the climbers behind the next man wait back from the foot, or pikemen on the wall kill them all there.
+- **The bot mayor defends only when raids are on,** so the economy runs stay as they were.
+
 ## 2026-12-22 · The general's gear (8b)
 The owner took the recommended answer each time.
 - **The horse turns where you look;** W and S set the pace, Shift gallops. Works on a trackpad.

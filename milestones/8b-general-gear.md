@@ -79,4 +79,4 @@ Part A: rules and tests (owning, buying, mace, crossbow, torch, horse, lance). P
 
 **Owner playtest (pending):** buy a horse and a lance, ride down a band. Report how the horse turns, whether the lance hits when it should, how mace and crossbow feel, and whether the torch is bright enough at night.
 
-**Before merging:** 8a also takes save version 23. Whichever merges second merges `main` in first and becomes 24.
+**Merged** (2026-12-22) after 8a; 8b's save step is 23 to 24. In the merge the general's sword, mace and axe use 8a's `sameFloor`, and the lance and the horse leave men on walls and ladders alone.

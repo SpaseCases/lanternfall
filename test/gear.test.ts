@@ -274,7 +274,7 @@ test('gear: the same ride and fight give the same town, also from a saved copy',
 test('gear: a save from before 8b loads with the weapons he had', () => {
   const { s } = out([]);
   const old = JSON.parse(JSON.stringify(s));
-  old.version = 22;
+  old.version = 23;
   for (const k of ['owned', 'torch', 'load', 'horse', 'mounted', 'couch']) delete old.general[k];
   const m = migrate(old);
   assert.equal(m.version, SIM_VERSION);

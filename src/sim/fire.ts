@@ -265,7 +265,7 @@ function stepPools(s: SimState): void {
   const r2 = ENGINE.catapult.radius ** 2;
   for (const p of s.pools) {
     for (const u of s.units) {
-      if ((u.kind !== 'raider' && u.kind !== 'ram') || u.hp <= 0 || (u.x - p.x) ** 2 + (u.z - p.z) ** 2 > r2) continue;
+      if (!(p.foe ? u.kind === 'soldier' || u.kind === 'general' : u.kind === 'raider' || u.kind === 'ram') || u.hp <= 0 || (u.x - p.x) ** 2 + (u.z - p.z) ** 2 > r2) continue; // 8a: the besiegers' pitch burns the town's men
       u.hp -= u.kind === 'ram' ? ENGINE.fire.rams : ENGINE.fire.men;
     }
   }
