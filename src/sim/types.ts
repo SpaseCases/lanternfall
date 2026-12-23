@@ -95,6 +95,36 @@ export interface Building {
   first: boolean;
   /** 7r: how hard it burns, 0 (not at all) to 1. */
   fire: number;
+  /** 9d: a hunting or fishing hut told to take the whole stock, not leave half. */
+  takeAll: boolean;
+}
+
+/** 9d: a herd of deer: the tile its woods are round, the tile it grazes at, its full size, the part of a fawn grown (0 to 1), and the ticks it moves on and stops running at. */
+export interface Herd {
+  home: number;
+  at: number;
+  cap: number;
+  grow: number;
+  next: number;
+  fled: number;
+}
+/** 9d: a deer at x, z (m), of herd `herd` (an index). `to`: the tile it walks to, -1 while it grazes. `down`: the tick it was shot, 0 alive. */
+export interface Deer {
+  id: number;
+  herd: number;
+  buck: boolean;
+  x: number;
+  z: number;
+  to: number;
+  down: number;
+}
+/** 9d: the fish in a pond or a stretch of river, round tile t (watersOf in wildlife.ts says which tiles). */
+export interface Water {
+  t: number;
+  pond: boolean;
+  cap: number;
+  fish: number;
+  grow: number;
 }
 
 /** 7p: the rubble of a wall, gate or tower raiders knocked down, or (7r) the burnt shell of any building (src/sim/repairs.ts). Its tiles are free ground. */
@@ -242,6 +272,8 @@ export interface Unit {
   node: number;
   /** 6e: the tile a forester's worker is planting (a tile index), 9b: or a farmer works or a bush is picked on, or -1. */
   plant: number;
+  /** 9d: the deer a hunter is after (its id), or -1. */
+  prey: number;
   /** M5: the site being built, or the house or workshop a load goes to, or -1. */
   dest: number;
   /** M5: the house a villager lives in, or -1 for the keep. */
@@ -609,6 +641,10 @@ export interface SimState {
   bread: number;
   veg: number;
   berries: number;
+  /** 9d: a hunter's meat, a fisher's catch, and either of them smoked. */
+  meat: number;
+  fish: number;
+  smoked: number;
   wheat: number;
   flour: number;
   barley: number;
@@ -640,6 +676,10 @@ export interface SimState {
   /** 9b: wild berry bushes: tile, and the berries on it now. bushRev: bumped when one changes. */
   bushes: { t: number; left: number }[];
   bushRev: number;
+  /** 9d: herds of deer, every deer, and the fish in each water (src/sim/wildlife.ts). */
+  herds: Herd[];
+  deer: Deer[];
+  waters: Water[];
   /** 9b: food lost at the last dawn, and the parts of one not yet taken off (0 to 1). */
   spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
@@ -707,6 +747,8 @@ export type Command =
   | { t: 'yard'; x0: number; y0: number; x1: number; y1: number }
   /** 9b: what a field grows. */
   | { t: 'crop'; id: number; crop: Crop }
+  /** 9d: a hunting or fishing hut takes all it can (on) or leaves half the stock. */
+  | { t: 'takeAll'; id: number; on: boolean }
   /** 9c: the tax level: 0 low, 1 normal, 2 high. */
   | { t: 'tax'; level: number }
   | { t: 'demolish'; x: number; y: number }

@@ -364,6 +364,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'bakery':
         case 'granary':
         case 'gatherer':
+        case 'hunter':
+        case 'fisher':
+        case 'smokehouse':
         case 'well':
         case 'brewery':
         case 'morgue':

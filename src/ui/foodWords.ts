@@ -8,11 +8,11 @@ import { eaters, foodOf, GOOD_WORD } from '../sim/larder.ts';
 import { capacity } from '../sim/stores.ts';
 import type { Field, SimState } from '../sim/types.ts';
 
-/** "Food 214 · 5 days: bread 60, vegetables 140, berries 14". */
+/** "Food 214 · 5 days: bread 60, vegetables 140, berries 14" (9d: the kinds there are). */
 export function foodSays(s: SimState): string {
   const all = foodOf(s);
   const days = Math.floor(all / Math.max(1, eaters(s) * FOOD_PER_DAY));
-  return `Food ${all} · ${days} ${days === 1 ? 'day' : 'days'}: ${FOOD_KINDS.map((k) => `${GOOD_WORD[k]} ${s[k]}`).join(', ')}`;
+  return `Food ${all} · ${days} ${days === 1 ? 'day' : 'days'}: ${FOOD_KINDS.filter((k) => s[k] > 0 || k === 'veg').map((k) => `${GOOD_WORD[k]} ${s[k]}`).join(', ')}`;
 }
 
 export const foodTip = (s: SimState): string => `Food in store, by kind, and how many days it feeds the town. Room for ${FOOD_KINDS.map((k) => `${capacity(s, k)} ${GOOD_WORD[k]}`).join(', ')} (storehouses and granaries add more)`;

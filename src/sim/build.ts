@@ -8,6 +8,7 @@ import { refundEngine } from './engines.ts';
 import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop } from './config.ts';
 import { addToStores } from './stores.ts';
 import { bushesNear } from './berries.ts';
+import { herdsNear, jettyTurn } from './wildlife.ts';
 import { dragYard, isLaid, isYard, removeYard, yardAt, YARD_SAY } from './yards.ts';
 import { dragField, fieldAt, fieldPrice, FIELD_SAY, isField, removeField, starterField, tilesOf } from './fields.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
@@ -24,7 +25,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'noBerries' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -54,6 +55,8 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
   if (kind === 'gatherer' && !bushesNear(s, x, y).length) return 'noBerries';
+  if (kind === 'hunter' && !herdsNear(s, x, y).length) return 'noDeer'; // 9d
+  if (kind === 'fisher' && jettyTurn(s, x, y) < 0) return 'noWater';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
   if (kind === 'stairtower' || kind === 'enginetower') {
     for (let k = 0; k < 4; k++) if (!s.grid[tileIndex(x + (k & 1), y + (k >> 1))] && depositUnder(s, x + (k & 1), y + (k >> 1), 1)) return 'deposit';
@@ -83,6 +86,8 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   field: 'A field is there: take it up first.',
   yard: 'A graveyard is there.',
   noBerries: 'No berry bushes are in reach here: they grow at the edge of the woods.',
+  noDeer: 'No herd of deer is in reach here: they live in the woods.',
+  noWater: 'A fishing hut has to stand right on the bank of a river or a pond, with deep water before it.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
   onLog: 'That tower goes on a stone wall: turn these logs to stone first.',
@@ -131,6 +136,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
       if (l) removeBuilding(s, l);
     }
   }
+  if (kind === 'fisher') turn = jettyTurn(s, x, y, turn); // 9d: its jetty over the water
   const cost = costOf(s, kind, x, y);
   s.wood -= cost.wood;
   s.stone -= cost.stone;

@@ -25,6 +25,8 @@ const step01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 
 
 export interface Stream {
   river: boolean;
+  /** 9d: a pond: no current. */
+  still?: boolean;
   /** The middle line's points (m), the metres run so far, half the width (m) and the surface (m). */
   x: Float32Array;
   z: Float32Array;
@@ -244,6 +246,14 @@ export function makeStreams(v: Valley, depth: number, creekRise: number): Stream
     if (into) st.joins = into[0].half[into[1]]!;
     out.push(st);
   });
+  // 9d: a pond is a short, broad water that runs nowhere, a little wider than its tiles like the rivers.
+  for (const p of v.ponds) {
+    const n = p.line.length;
+    const st = makeStream(true, Float32Array.from(p.line, (q) => q[0] * TILE), Float32Array.from(p.line, (q) => q[1] * TILE), Float32Array.from(p.line, (q) => (q[2] + 0.3) * TILE), new Float32Array(n).fill(p.level), new Float32Array(n));
+    st.bend.fill(0);
+    st.still = true;
+    out.push(st);
+  }
   return out;
 }
 

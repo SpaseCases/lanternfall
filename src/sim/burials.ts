@@ -150,6 +150,7 @@ function idle(u: Unit): UnitInput {
   u.timer = 0;
   u.dest = -1;
   u.plant = -1;
+  u.prey = -1;
   return IDLE;
 }
 

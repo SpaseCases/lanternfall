@@ -1,8 +1,9 @@
 // A fresh town: the main building (7f: a camp) in the middle of an empty valley, a few villagers.
 
 import { placeBushes } from './berries.ts';
+import { placeFish, placeHerds } from './wildlife.ts';
 import { dropFields } from './fields.ts';
-import { noSpoil } from './larder.ts';
+import { emptyLarder, noSpoil } from './larder.ts';
 import { BUILDINGS, GENERAL, GRID, LEVELS, MOOD, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
@@ -50,6 +51,9 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     bread: 0,
     veg: Math.round(START.food * start),
     berries: 0,
+    meat: 0,
+    fish: 0,
+    smoked: 0,
     wheat: 0,
     flour: 0,
     barley: 0,
@@ -71,6 +75,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     yards: [],
     bushes: placeBushes(seed, valley, nodes),
     bushRev: 0,
+    ...placeHerds(seed, valley, nodes),
+    waters: placeFish(valley),
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     watch: [],
@@ -141,9 +147,9 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
   const id = s.nextId++;
   const b: Building = {
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
-    work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? { bread: 0, veg: 0, berries: 0 } : null, fuel: 0, note: '',
+    work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? emptyLarder() : null, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0,
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false,
   };
 
 
@@ -168,6 +174,7 @@ export function removeBuilding(s: SimState, b: Building): void {
       u.job = -1;
       u.node = -1;
       u.plant = -1;
+      u.prey = -1;
       if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
     }
     if (u.dest === b.id) {
@@ -184,7 +191,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, prey: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
   };
 }
 

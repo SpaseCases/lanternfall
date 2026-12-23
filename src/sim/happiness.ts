@@ -69,7 +69,9 @@ export function taverns(s: SimState, homes = homesOf(s)): Taproom[] {
 /** Kinds of food the town has enough of to notice. */
 export function foodKinds(s: SimState): number {
   const least = Math.max(1, eaters(s) * FOOD_PER_DAY * MOOD.enough);
-  return FOOD_KINDS.filter((k) => s.buildings.reduce((a, b) => a + (b.larder ? b.larder[k] : 0), s[k]) >= least).length;
+  const has = FOOD_KINDS.filter((k) => s.buildings.reduce((a, b) => a + (b.larder ? b.larder[k] : 0), s[k]) >= least);
+  // 9d: smoked meat or fish is no new taste beside the fresh.
+  return has.length - (has.includes('smoked') && (has.includes('meat') || has.includes('fish')) ? 1 : 0);
 }
 
 /** The share of the road tiles beside homes that are lit at night (none without roads). */

@@ -15,7 +15,7 @@ import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
 import { campWords } from './siegeWords.ts';
-import { CORE, CREEK, FORD, STEEP, WATER } from '../sim/landgen.ts';
+import { CORE, CREEK, FORD, POND, STEEP, WATER } from '../sim/landgen.ts';
 import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
@@ -38,6 +38,9 @@ const TIPS: Record<Tool, string> = {
   morgue: 'Its worker brings in the dead after a fight, 4 to a handcart, and buries them in a graveyard; it holds 30 until then. Bodies left near homes make people unhappy. In winter the ground is frozen',
   yard: 'Drag a graveyard on free ground: a grave each for your own, one pit for raiders. Each tile takes 2 graves. Graves stay for good',
   gatherer: '1 worker picks the wild berry bushes within 12 tiles from mid-summer to the end of autumn',
+  hunter: '1 hunter shoots deer of the herds within 26 tiles, 12 meat each. He leaves half of a herd to grow back; click the hut to have him take all',
+  fisher: 'Stands on the bank of a river or a pond; 1 fisher. A pond holds more fish, a river fills up again sooner. Leaves half unless told to take all',
+  smokehouse: '1 worker smokes 10 meat or fish with 1 wood: fresh they spoil in days, smoked they keep through the winter',
   windmill: '1 worker grinds wheat into flour',
   bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
   granary: 'Holds 300 more of each food, grain and ale, and halves what spoils of 300 in all, the fastest first',
@@ -68,7 +71,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -436,7 +439,7 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   const st = s.regions[r];
   // 6c: the ground under the cursor (water, ford, mountain).
   const g = hover[0] >= 0 && hover[1] >= 0 && hover[0] < GRID && hover[1] < GRID ? v.flags[hover[1] * GRID + hover[0]]! : 0;
-  const ground = g & FORD ? ' · a ford' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : g & CREEK ? ' · a creek: walls only' : '';
+  const ground = g & FORD ? ' · a ford' : g & POND ? ' · a pond' : g & WATER ? ' · the river' : g & CORE ? ' · mountain' : g & STEEP ? ' · steep' : g & CREEK ? ' · a creek: walls only' : '';
   if (!vr || !st) return ground ? `${out}\nMountain` : out;
   if (!st.revealed) {
     const going = s.units.some((u) => u.kind === 'scout' && u.node === r);

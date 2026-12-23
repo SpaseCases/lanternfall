@@ -298,6 +298,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   clear: (x, y) => queue({ t: 'demolish', x, y }),
   setTax: (level) => queue({ t: 'tax', level }),
   enlarge: (x, y) => queue({ t: 'upgrade', x, y }),
+  setTakeAll: (id, on) => queue({ t: 'takeAll', id, on }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),

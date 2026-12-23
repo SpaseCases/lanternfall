@@ -17,6 +17,7 @@ import { MinHeap } from './field.ts';
 import { eroded, smooth, valueNoise } from './land.ts';
 import { cutRegions } from './landRegions.ts';
 import { blurOn, carve } from './ridges.ts';
+import { placePonds, type Pond } from './ponds.ts';
 import { hash2 } from './rng.ts';
 
 /** Tile flags. */
@@ -28,6 +29,8 @@ export const FOOT = 16;
 export const WILD = 32;
 /** 7e: a shallow creek: walkable, roads cross it, only walls may be built on it. */
 export const CREEK = 64;
+/** 9d: still water: a pond's tile (WATER too). */
+export const POND = 128;
 /** `regionOf` for mountain cores: no region. */
 export const NO_REGION = 255;
 
@@ -81,6 +84,8 @@ export interface Land {
   rivers: River[];
   /** 7e: creeks' tiles from the spring down to where they meet a river or another creek (4-connected). */
   creeks: number[][];
+  /** 9d: the ponds, the first one near the keep (src/sim/ponds.ts). */
+  ponds: Pond[];
   regionOf: Uint8Array;
   regions: LandRegion[];
   /** The land's lean per tile (woods ×, woods shift, rocks ×, rocks shift), blurred, as M6's valley. */
@@ -459,6 +464,7 @@ export function makeLand(seed: number, w = LAND.size): Land {
     riverOf: remap(riverOf),
     rivers: rivers.map((r) => ({ ...r, path: r.path.map(tmap), fords: r.fords.map((f) => f.map(tmap).sort((a, b) => a - b)) })),
     creeks: creekPaths.map((p) => p.map(tmap)),
+    ponds: [],
     regionOf: remap(cut.regionOf),
     regions: cut.regions.map((r) => {
       const o = tmap(r.hy * w + r.hx);
@@ -487,6 +493,8 @@ export function makeLand(seed: number, w = LAND.size): Land {
       land.regions[r]!.edge.push(t);
     }
   }
+  // 9d: last of all, so nothing else moves for them.
+  land.ponds = placePonds(land);
   return land;
 }
 

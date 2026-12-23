@@ -1,7 +1,7 @@
 // 9c: what the happiness panel says: every part of the score with its points and how to raise it.
 // Pure, so the tests read it.
 
-import { ALE, AREA, FOOD_KINDS, GRAND, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } from '../sim/config.ts';
+import { ALE, AREA, GRAND, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import { areaOf, type GrandKind } from '../sim/grand.ts';
 import { low } from './repairWords.ts';
@@ -43,7 +43,7 @@ function tipFor(s: SimState, part: MoodPart, points: number, most: number): stri
   const coming = (k: BuildingKind): boolean => !up(k) && s.buildings.some((b) => b.kind === k);
   if (points >= most) return part === 'warmth' && seasonOf(s.tick) !== 'winter' ? 'Nobody is cold. In winter homes need firewood' : 'All it can be';
   switch (part) {
-    case 'food': return `${foodKinds(s)} of ${FOOD_KINDS.length} kinds in store: vegetables, bread, berries`;
+    case 'food': return `${foodKinds(s)} kinds in store (${MOOD.kinds} is plenty): vegetables, bread, berries, meat, fish`;
     case 'water': return up('well') ? `Some homes are over ${AREA.well} tiles from a well` : 'Build a well near the homes';
     case 'church': return coming('church') ? 'The church is being built' : !up('church') ? 'Build a church' : idle('church') ? 'The church has no priest: free a villager' : `Some homes are out of the church's reach: ${more(s, 'church')}`;
     case 'tavern': {

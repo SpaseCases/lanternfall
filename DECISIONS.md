@@ -502,3 +502,11 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A graveyard remembers which graves are soldiers'** (`arms`), so they get their own stones. Everything else about a grave's look comes from its number, so nothing more is saved.
 - **Four tiles of a graveyard hold no graves** (pit, yew, way in): it reads as a churchyard and the porch never stands on a grave.
 - A side's last tile is never a gap in a fence or wall (fields too).
+
+## 2026-12-23 · 9d: hunting and fishing
+- Owner's answers (all as recommended): the herd bolts from a shot; a switch on each hut, "Leave half" (on at first) or "Take all"; huts work rivers and ponds; rough frontier look.
+- **Split in two** (owner: "Do the logic in one session, then ... the models in another session"): 9d has the rules, 9d-b the models. Until then the huts stand in other buildings' models and the deer aren't drawn.
+- **Smoked food is a kind of its own**, made in batches of 10 from meat or fish with a wood, not a slower rate for what lies in the stores: it goes through the same workshop, store and pantry code as bread. It adds no variety to happiness beside fresh meat or fish.
+- **Each deer is in the sim, fish are a count per water** (a pond, or about 40 tiles of river): 9n's general shoots a deer, but only casts a line.
+- **Deer and fish move by hashes of the seed and tick, never the sim's random numbers,** so raids and the rest play out as they would without them. Like the villagers, sim deer cut through trees; the drawing walks them round.
+- **A pond is a river that doesn't flow** to the drawing (`Stream.still`), so banks, reeds and winter ice came with it.

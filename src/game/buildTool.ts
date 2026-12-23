@@ -31,13 +31,15 @@ import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts';
 import { terrainHeight } from '../render/city/terrain.ts';
+import { jettyTurn } from '../sim/wildlife.ts';
+import { gameSays } from '../ui/gameWords.ts';
 import type { Command, SimState } from '../sim/types.ts';
 import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
 export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'yard' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
+export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -46,6 +48,9 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   field: { code: 'none', label: '' },
   wheat: { code: 'none', label: '' },
   gatherer: { code: 'none', label: '' },
+  hunter: { code: 'none', label: '' },
+  fisher: { code: 'none', label: '' },
+  smokehouse: { code: 'none', label: '' },
   windmill: { code: 'none', label: '' },
   bakery: { code: 'none', label: '' },
   granary: { code: 'none', label: '' },
@@ -369,7 +374,7 @@ export class BuildTool {
     const size = BUILDINGS[kind].size;
     const problem = buildProblem(s, kind, x, y);
     this.problem = problem ? PROBLEM_SAY[problem] : this.reaches(s, x, y);
-    const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : this.turn;
+    const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : kind === 'fisher' && problem !== 'noWater' ? Math.max(0, jettyTurn(s, x, y, this.turn)) : this.turn; // 9d: a jetty goes over the water
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
     this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
@@ -417,6 +422,7 @@ export class BuildTool {
   /** 9c: how many homes a well, church or tavern put here would serve (null for the rest). */
   private reaches(s: SimState, x: number, y: number): string | null {
     const kind = this.tool;
+    if (kind === 'hunter' || kind === 'fisher') return gameSays(s, kind, x, y); // 9d
     if (kind !== 'well' && kind !== 'church' && kind !== 'tavern') return null;
     const homes = homesOf(s);
     const n = homes.filter((h) => inArea({ kind, x, y }, h.b, AREA[kind])).length;

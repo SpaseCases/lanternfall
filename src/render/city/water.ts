@@ -66,7 +66,7 @@ const material = (): THREE.ShaderMaterial =>
         uniform vec3 iceCol;
         varying vec3 vW;
         varying vec4 vLie; // metres along, metres across, half the width, metres to the shore of the river it joins
-        varying vec4 vRun; // ford, broken water on a steep drop, 1 on a river (2 past the valley's edge), depth (m)
+        varying vec4 vRun; // ford, broken water on a steep drop, 1 on a river (2 past the valley's edge), -1 on a pond, depth (m)
         varying vec2 vFlow;
         #include <fog_pars_fragment>
         // Hash without sin (no precision bands at large coordinates; Dave Hoskins' hash12).
@@ -88,8 +88,12 @@ const material = (): THREE.ShaderMaterial =>
         void main() {
           // A river's run past the valley's edge is a strip of its own (vRun.z 2), only shown out there.
           if (vRun.z > 1.5 && vW.x > 0.0 && vW.z > 0.0 && vW.x < ${(GRID * TILE).toFixed(1)} && vW.z < ${(GRID * TILE).toFixed(1)}) discard;
-          float along = vLie.x, across = vLie.y, river = min(vRun.z, 1.0);
+          float along = vLie.x, across = vLie.y, river = min(abs(vRun.z), 1.0);
           float d = abs(across) - vLie.z; // metres to the shore, negative in the water
+          // 9d: a pond (vRun.z -1) has no current: small ripples that hardly wander, laid over the ground.
+          float still = step(vRun.z, -0.5);
+          along = mix(along, vW.x, still);
+          across = mix(across, vW.z, still);
           float ford = vRun.x, rush = vRun.y;
           float broken = clamp(ford * 0.55 + rush, 0.0, 1.0);
           vec2 dir = normalize(vFlow + vec2(1e-5, 0.0));
@@ -99,11 +103,11 @@ const material = (): THREE.ShaderMaterial =>
           float fine = 1.0 - smoothstep(0.12, 0.5, px);
           float mid = 1.0 - smoothstep(0.4, 1.6, px);
           // Three sizes of ripple, long along the current, each carried down at its own pace.
-          float pace = mix(0.55, 1.0, river) * (1.0 + broken * 0.6);
+          float pace = mix(0.55, 1.0, river) * (1.0 + broken * 0.6) * mix(1.0, 0.14, still);
           vec3 w1 = wave(vec2((along - time * 0.9 * pace) * 0.42, across * 0.6 + sin(along * 0.17) * 0.35));
           vec3 w2 = wave(vec2((along - time * 1.25 * pace) * 1.35 + 19.0, across * 1.7));
           vec3 w3 = wave(vec2((along - time * 1.7 * pace) * 3.2 + 7.0, across * 4.0 + 31.0));
-          float amp = mix(0.55, 1.0, river) * (1.0 + broken * 1.8);
+          float amp = mix(0.55, 1.0, river) * (1.0 + broken * 1.8) * mix(1.0, 0.45, still);
           // The surface's lean along and across the stream.
           vec2 lean = (w1.yz * vec2(0.42, 0.6) * 0.05 + w2.yz * vec2(1.35, 1.7) * 0.03 * mid + w3.yz * vec2(3.2, 4.0) * 0.013 * fine) * amp;
           float r = w1.x * 0.5 + w2.x * 0.32 * mid + w3.x * 0.18 * fine;
@@ -223,7 +227,7 @@ export function waterGeometry(surf: NonNullable<ReturnType<typeof landSurface>>)
       pos.push((k % W) * TILE, r.level[j]!, Math.floor(k / W) * TILE);
       lie.push(r.s[j]!, r.c[j]!, r.half[j]!, r.s[j]! > over ? -4 : laid[k]!);
       const rush = Math.min(1, Math.max(0, (r.drop[j]! - 0.05) / 0.2));
-      run.push(r.ford[j]!, rush, st.river ? 1 : 0, r.level[j]! - surf.corner[k]!);
+      run.push(r.ford[j]!, rush, st.still ? -1 : st.river ? 1 : 0, r.level[j]! - surf.corner[k]!);
       flow.push(r.fx[j]!, r.fz[j]!);
       return vert[k]!;
     };

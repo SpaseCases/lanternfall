@@ -9,6 +9,8 @@ import { canGrow, grandProblem, GRAND_SAY } from '../sim/grand.ts';
 import { AREA, CROPS, GEAR, GRAND, TAXES, WEAR, type Crop, type GearItem } from '../sim/config.ts';
 import { gearProblem, GEAR_NAMES, owns } from '../sim/gear.ts';
 import { condition } from '../sim/repairs.ts';
+import { stockOf } from '../sim/wildlife.ts';
+import { stockSays } from './gameWords.ts';
 import type { Building, Field, Graveyard, Ruin, SimState } from '../sim/types.ts';
 import { CROP_NAME, cropFixed, fieldSays } from './foodWords.ts';
 import { canFirst, conditionSays, hutSays, low, nameOf, repairSays, ruinSays } from './repairWords.ts';
@@ -36,7 +38,7 @@ const GEAR_TIPS: Record<GearItem, string> = {
   horse: 'His own horse: E to get on and off. It waits at the keep’s door when he comes out',
 };
 
-export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTax: (level: number) => void; enlarge: (x: number, y: number) => void; close: () => void }): BuildingPanel {
+export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTakeAll: (id: number, on: boolean) => void; setTax: (level: number) => void; enlarge: (x: number, y: number) => void; close: () => void }): BuildingPanel {
   const panel = document.createElement('div');
   panel.className = 'panel gate-panel';
   panel.hidden = true;
@@ -64,7 +66,13 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
     gearRow.appendChild(el);
     return { item, el };
   });
-  panel.append(title, line, bar, who, gearNote, gearRow, row);
+  // 9d: the stock of deer or fish a hut lives off.
+  const stockLine = document.createElement('div');
+  const stockBar = document.createElement('div');
+  stockBar.className = 'cond';
+  const stockFill = document.createElement('div');
+  stockBar.appendChild(stockFill);
+  panel.append(title, line, bar, stockLine, stockBar, who, gearNote, gearRow, row);
   let b: Building | undefined;
   let ruin: Ruin | undefined;
   let field: Field | undefined;
@@ -82,6 +90,8 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   const clear = button('Clear the rubble', 'Nobody rebuilds it then', () => ruin && h.clear(ruin.x, ruin.y));
   // 9b: a field's crop, and taking the field up.
   const crops = CROPS.map((crop) => ({ crop, el: button(CROP_NAME[crop], '', () => field && h.setCrop(field.id, crop)) }));
+  // 9d: how far a hunting or fishing hut may go.
+  const takes = [false, true].map((on) => ({ on, el: button(on ? 'Take all' : 'Leave half', on ? 'Takes the last one: an emptied stock needs about a year to come back' : 'Stops at half the stock, which grows back fastest from there', () => b && h.setTakeAll(b.id, on)) }));
   // 9c: taxes, at the main building.
   const taxes = TAXES.map((_, level) => button(taxLabel(level), ['No taxes: people are happiest', 'A gold from each fed villager every morning', 'Twice the gold; people grumble'][level]!, () => h.setTax(level)));
   // 9c: a church or tavern into the grand one.
@@ -105,8 +115,9 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
         text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
       } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
+      const stock = b && b.work === 0 ? stockOf(s, b) : null;
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field || yard ? [...text, yard?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), b?.id, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field || yard ? [...text, yard?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b && !ruin && !field && !yard;
@@ -116,6 +127,17 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       bar.hidden = pc < 0;
       fill.style.width = `${pc}%`;
       fill.className = pc < WEAR.floor * 100 ? 'bad' : pc < WEAR.slowBelow * 100 ? 'worn' : '';
+      stockLine.hidden = stockBar.hidden = !stock;
+      if (b && stock) {
+        stockLine.textContent = stockSays(s, b);
+        const share = stock.cap ? Math.round((stock.now / stock.cap) * 100) : 0;
+        stockFill.style.width = `${share}%`;
+        stockFill.className = share < 25 ? 'bad' : share < 50 ? 'worn' : '';
+      }
+      for (const { on, el } of takes) {
+        el.hidden = !stock;
+        el.classList.toggle('on', b?.takeAll === on);
+      }
       holds.forEach((el, i) => {
         el.hidden = b?.kind !== 'gate';
         el.classList.toggle('on', HOLDS[i]!.hold === b?.hold);

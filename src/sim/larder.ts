@@ -2,21 +2,27 @@
 // vegetables and berries beside the grain; each house keeps a pantry of the same kinds. Wheat and
 // flour can't be eaten: they're the food that keeps, until the bakery makes bread of them.
 
-import { FOOD_KINDS, FOOD_PER_DAY, LEVELS, PERISHABLE, SPOIL, type Perishable, type Resource } from './config.ts';
+import { FOOD_KINDS, FOOD_PER_DAY, LEVELS, PERISHABLE, RECIPES, SPOIL, type BuildingKind, type Perishable, type Resource } from './config.ts';
 import { seasonOf } from './clock.ts';
 import type { Larder, SimState } from './types.ts';
 
 /** The goods as messages name them. */
 export const GOOD_WORD: Record<Resource, string> = {
-  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
+  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', meat: 'meat', fish: 'fish', smoked: 'smoked food', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
 };
 
-export const isFood = (r: Resource | null): r is keyof Larder => r === 'bread' || r === 'veg' || r === 'berries';
+export const isFood = (r: Resource | null): r is keyof Larder => FOOD_KINDS.includes(r as keyof Larder);
 
 /** All the food in the stores or in a pantry. */
-export const foodOf = (l: Larder): number => l.bread + l.veg + l.berries;
+export const foodOf = (l: Larder): number => FOOD_KINDS.reduce((n, k) => n + l[k], 0);
 
-export const noSpoil = (): Record<Perishable, number> => ({ berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
+export const emptyLarder = (): Larder => ({ bread: 0, veg: 0, berries: 0, meat: 0, fish: 0, smoked: 0 });
+
+/** What a workshop's next batch takes. 9d: a smokehouse takes meat or fish, whichever there's more of. */
+export const recipeOf = (s: SimState, kind: BuildingKind): Partial<Record<Resource, number>> | undefined =>
+  kind === 'smokehouse' && s.fish > s.meat ? { fish: RECIPES.smokehouse!.meat, wood: RECIPES.smokehouse!.wood } : RECIPES[kind];
+
+export const noSpoil = (): Record<Perishable, number> => ({ fish: 0, meat: 0, smoked: 0, berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
 
 /** Eats up to `n` food, a piece of each kind in turn (`turn` picks the first, so a town's plates differ). Returns how much there was. */
 export function eat(l: Larder, n: number, turn = 0): number {

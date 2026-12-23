@@ -1,6 +1,7 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
+import { setTakeAll } from './wildlife.ts';
 import { layDead } from './burials.ts';
 import { layField, layYard } from './build.ts';
 import { setCrop } from './fields.ts';
@@ -65,6 +66,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'yard': layYard(s, c.x0, c.y0, c.x1, c.y1); break; // 9m
       case 'field': layField(s, c.x0, c.y0, c.x1, c.y1, c.crop); break;
       case 'crop': setCrop(s, c.id, c.crop); break;
+      case 'takeAll': setTakeAll(s, c.id, c.on); break; // 9d
       case 'tax': s.tax = Math.max(0, Math.min(2, Math.floor(c.level) || 0)); break;
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;

@@ -159,6 +159,7 @@ function home(u: Unit): UnitInput {
   u.job = -1;
   u.node = -1;
   u.plant = -1;
+  u.prey = -1;
   u.timer = 0;
   u.task = 'idle';
   return IDLE;
