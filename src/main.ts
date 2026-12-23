@@ -208,6 +208,12 @@ world.scene.add(viewModel.group);
 viewModel.group.visible = false;
 world.viewModel = viewModel.group;
 const blood = createBlood(world.scene);
+blood.on = settings.blood;
+/** 7k: the dark that closes in as the general falls, and lifts again overhead. */
+const dark = document.createElement('div');
+dark.style.cssText = 'position:fixed;inset:0;background:#050303;opacity:0;pointer-events:none;z-index:5';
+document.body.appendChild(dark);
+let darkness = 0;
 /** Hit-stop: seconds left of the arms' freeze after a blow lands. */
 let hitStop = 0;
 let lastHit = -1;
@@ -266,6 +272,11 @@ const hud = mountHud(hudEl, {
     settings.alwaysDay = on;
     saveSettings(settings);
   },
+  blood: () => settings.blood,
+  setBlood: (on) => {
+    settings.blood = blood.on = on;
+    saveSettings(settings);
+  },
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
@@ -312,7 +323,7 @@ fps.setInfo(world.renderer.info);
 
 function simStep(): void {
   units.beforeStep(state);
-  if (fp.active) {
+  if (fp.active && fp.dying < 0) {
     const c = fp.command(state);
     const gu = generalUnit(state);
     // The sim keeps his middle out of buildings and deep water; this, his body off them and off the trees and yard props as drawn.
@@ -356,15 +367,23 @@ startLoop(
     const gu = generalUnit(state);
     // (Just called out, he's only there from the next tick on: wait for it, or F does nothing on a fast screen.)
     const coming = pending.some((c) => c.t === 'general' && c.on);
-    if (fp.active && ((!gu && !coming) || state.outcome !== 'playing')) leaveFirstPerson(false);
+    // 7k: if he was killed, the view goes down with him first.
+    const killed = fp.active && !gu && !coming && state.general.respawn > 0 && state.outcome === 'playing';
+    if (killed) {
+      const k = fp.fall(world.camera, paused ? 0 : dt);
+      if (k < 0) leaveFirstPerson(false);
+      else darkness = k;
+    } else if (fp.active && ((!gu && !coming) || state.outcome !== 'playing')) leaveFirstPerson(false);
+    if (!fp.active) darkness = Math.max(0, darkness - dt / 0.7);
+    if (dark.style.opacity !== String(darkness)) dark.style.opacity = String(darkness);
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
       move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]));
-    } else camera.update(Math.min(0.1, (now - lastFrame) / 1000));
+    } else if (!fp.active) camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();
-      if (fp.active && gu) world.setView(world.camera.position.x, world.camera.position.z, 0, gu.tw >= 0 && gu.h < ROOF ? EYE_NEAR_INSIDE : EYE_NEAR);
+      if (fp.active) world.setView(world.camera.position.x, world.camera.position.z, 0, gu && gu.tw >= 0 && gu.h < ROOF ? EYE_NEAR_INSIDE : EYE_NEAR);
       else world.setView(v.tx, v.tz, v.dist);
     }
     lastFrame = now;
@@ -394,7 +413,7 @@ startLoop(
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
-    blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null);
+    blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null, units.fallen, animTime);
     const g = state.general;
     if (g.hitTick !== lastHit) {
       if (lastHit >= 0 || g.hitTick > 0) {
@@ -408,8 +427,8 @@ startLoop(
       lastHurt = g.hurtTick;
     }
     hitStop = Math.max(0, hitStop - dt);
-    viewModel.group.visible = fp.active;
-    if (fp.active) {
+    viewModel.group.visible = fp.active && fp.dying < 0;
+    if (viewModel.group.visible) {
       viewModel.group.position.copy(world.camera.position);
       viewModel.group.quaternion.copy(world.camera.quaternion);
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
@@ -512,6 +531,8 @@ window.__lanternfall = {
     size: [canvas.clientWidth, canvas.clientHeight],
   }),
   setSpeed,
+  /** 7k: who lies dead: [id, kind, fall, x, z, seconds down]. */
+  fallen: () => units.fallen.map((f) => [f.id, f.kind, f.fall, +f.x.toFixed(1), +f.z.toFixed(1), +(animTime - f.at).toFixed(1)]),
   /** M4: drop into the general (true) or back overhead (false). Needs a click in the page for mouse look. */
   firstPerson: (on: boolean) => (on ? enterFirstPerson() : leaveFirstPerson(true), fp.active),
   /** M4: the first-person look (radians) without the mouse, for checks and shots. */

@@ -67,6 +67,9 @@ export interface HudHandlers {
   scrollMode(): ScrollMode;
   setScrollMode(m: ScrollMode): void;
   alwaysDay(): boolean;
+  /** 7k: the Blood setting. */
+  blood(): boolean;
+  setBlood(on: boolean): void;
   setAlwaysDay(on: boolean): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   setReserve(n: number): void;
@@ -202,6 +205,14 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     showQuality();
   });
   dayRow.appendChild(day);
+  const gore = document.createElement('button');
+  gore.type = 'button';
+  gore.title = 'Blood in the general\u2019s fights and under the fallen.';
+  gore.addEventListener('click', () => {
+    h.setBlood(!h.blood());
+    showQuality();
+  });
+  dayRow.appendChild(gore);
   const showQuality = (): void => {
     const cur = h.quality();
     for (const [q, b] of qBtns) b.classList.toggle('on', q === cur);
@@ -209,6 +220,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     for (const [m, b] of sBtns) b.classList.toggle('on', m === h.scrollMode());
     day.textContent = h.alwaysDay() ? 'Always daylight: on' : 'Always daylight: off';
     day.classList.toggle('on', h.alwaysDay());
+    gore.textContent = h.blood() ? 'Blood: on' : 'Blood: off';
+    gore.classList.toggle('on', h.blood());
   };
   gear.addEventListener('click', () => {
     menu.hidden = !menu.hidden;

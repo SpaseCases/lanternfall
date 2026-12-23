@@ -11,6 +11,8 @@ import type { Keys } from './keys.ts';
 
 const SENSITIVITY = 0.0022;
 const FOV = 72;
+/** 7k: how long the view takes to go down with him (s). */
+const FALL_SECONDS = 1.6;
 const r4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 
 export class FirstPerson {
@@ -101,9 +103,31 @@ export class FirstPerson {
     if (!this.active) return;
     if (release) this.queue({ t: 'general', on: false });
     this.active = false;
+    this.dying = -1;
     camera.fov = this.fovSaved;
     camera.updateProjectionMatrix();
     if (this.locked) document.exitPointerLock();
+  }
+
+  /** 7k: he's been killed: seconds since, or -1. The view goes down with him, then back overhead. */
+  dying = -1;
+  /** One frame of it, from where his eyes last were; returns how dark it is (0..1), or -1 when it's over. */
+  fall(camera: THREE.PerspectiveCamera, dt: number): number {
+    if (this.dying < 0) {
+      this.dying = 0;
+      this.shake = 0;
+    }
+    this.dying += dt;
+    const t = this.dying / FALL_SECONDS;
+    if (t >= 1) {
+      this.dying = -1;
+      return -1;
+    }
+    // His knees give, then he tips onto his side; a small bounce as his head meets the ground.
+    const k = Math.min(1, t / 0.62), down = k * k, bounce = t > 0.62 ? Math.sin(Math.min(1, (t - 0.62) / 0.16) * Math.PI) * 0.05 : 0;
+    camera.position.set(this.prev.x, this.prev.y - (GENERAL.eye - 0.22) * down + bounce, this.prev.z);
+    camera.rotation.set(this.pitch * (1 - down) + 0.12 * down, this.yaw + 0.25 * down, 1.25 * down * (3 - 2 * k) * 0.95, 'YXZ');
+    return Math.max(0, Math.min(1, (t - 0.45) / 0.5));
   }
 
   /** Keys while in first person; returns true if the key was used. */

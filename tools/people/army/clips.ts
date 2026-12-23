@@ -10,9 +10,10 @@ import { gripFrame, handFrame } from './hand.ts';
 import { asBroadAs, bulk, chest, clearArm, dirs, forearmRoll, hold, kitOf, lean, moment, shieldTo, straight, twist, type Kit } from './moments.ts';
 import { base, carried, fwdOf, gripNow, reach, wristBend } from './pose.ts';
 import { bones, clip, minv, mm, mp, mv, nodeOf, org, qaxis, qfrom, rotOf, sample, setRot, shift, slerp, trs, turn, type Bones, type M, type Pose, type Q } from './rig.ts';
-import { BIND, cloakAngle, cloakAt, type Rigged } from './skin.ts';
+import { bend, BIND, cloakAngle, cloakAt, type Rigged } from './skin.ts';
 import { arrowFrame, DRAWN, HOLD, quiverFrame, shieldFrame, SLING_LEN, STRING_X } from './weapons.ts';
-import { ARMY_CLIPS, type ArmyClip } from '../../../src/data/armyClips.ts';
+import { falls, groundArms } from './falls.ts';
+import { ARMY_CLIPS, isFall, type ArmyClip } from '../../../src/data/armyClips.ts';
 
 export const FPS = 30;
 const D = Math.PI / 180;
@@ -160,7 +161,7 @@ function swingBody(t: number): Pose {
   return mixPose(p, sample(SWING, 0), u * u * (3 - 2 * u));
 }
 
-function specs(f: Fighter, kind: Kind): Spec[] {
+function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
   const kit: Kit = kitOf(f), big = bulk(f), wide = Math.max(0, big.side - 0.17), R = f.right ? HOLD[f.right] : 0.017;
   const bent = (p: Pose) => { const b: Bones = bones(p); return { C: (v: V3) => chest(b, v), d: dirs(b) }; };
   const lit: Fighter = { ...f, left: 'torch' };
@@ -407,12 +408,19 @@ function specs(f: Fighter, kind: Kind): Spec[] {
 
   loops(false);
   chop(false);
+  // 7k: killed. The crumple is the library's own fall, its arms laid down with what they hold.
+  const fallen = { right: f.right ? R : 0, shield: !!f.shield, left: f.left ? HOLD[f.left] : 0, long: kit === 'spear' };
+  const down = groundArms(sample('Death01', clip('Death01').seconds - 1e-4), 'death', fallen, low);
   add1('death', clip('Death01').seconds, false, (t) => {
-    const p = sample('Death01', t), own = copy(p), u = along([[0, 0], [0.1, 0], [0.55, 1]], t);
-    if (f.right) put(p, -1, mix(R1(idle), R1(own), u));
-    if (f.shield || f.left) put(p, 1, mix(L1(idle), L1(own), u));
+    const p = sample('Death01', t), own = copy(p), u = along([[0, 0], [0.1, 0], [0.55, 1]], t), v = along([[0, 0], [0.75, 0], [1.25, 1]], t);
+    if (f.right) put(p, -1, mix(mix(R1(idle), R1(own), u), R1(down), v));
+    // The shield goes straight to its place: by way of the clip's own arm it would flip over in one frame.
+    if (f.shield) put(p, 1, mix(L1(idle), L1(down), along([[0, 0], [0.45, 0], [1.2, 1]], t)));
+    else if (f.left) put(p, 1, mix(mix(L1(idle), L1(own), u), L1(down), v));
+    shift(p, [0, -low(p), 0]);
     return { p };
   });
+  for (const q of falls(idle, fallen, low)) add1(q.id, q.seconds, false, (t) => ({ p: q.at(t) }));
   guards(false);
   add1('advance', clip(WALK).seconds, true, (t) => {
     const p = sample(WALK, t);
@@ -544,11 +552,21 @@ function inArm(b: Bones, s: number, pts: V3[], fat: number, to = 1.1): number {
   return v;
 }
 
+/** 7k: what a fallen man rests on (arms and skirts give way). */
+const FLESH = /^(body|leg|head|helm|neck|belt|mantle|cowl|spaulder)$/;
 export interface Baked { id: ArmyClip; count: number; seconds: number; speed?: number; loop: boolean; frames: number[][][]; poses: { p: Pose; now: Bones; x: Extra; m: Map<string, M> }[] }
 /** Every clip of a kind: per frame, per bone, the 3 × 4 skin matrix. `cloaks`: meshes whose cloak must hang clear. */
 export function bakeKind(kind: Kind, cloaks: Rigged[], only?: string[], every = 1): Baked[] {
   const all = KINDS[kind].map(fighterOf), f = asBroadAs({ ...all[0]! }, all), names = BONES_OF(kind), cloth = shins(cloaks, /^(leg|skirt|belt|body)$/), legs = f.shield ? shins(cloaks, /^(leg|skirt|belt|body|helm|head)$/).filter((q) => q.p[0] > -0.2) : [], fat = f.role === 'general' ? 0.068 : 0.058;
-  return specs(f, kind).filter((c) => !only || only.includes(c.id)).map((c) => {
+  /** 7k: the lowest point of anyone's body and clothes in a pose (cloak and gear aside). */
+  const low = (p: Pose): number => {
+    const now = bones(p), mats = new Map(names.filter((n) => n !== 'cloak').map((n) => [n, BODY.includes(n) ? carried(now, n) : GONE([0, 9, 0])]));
+    mats.set('cloak', carried(now, 'spine_03'));
+    let y = Infinity;
+    for (const r of cloaks) { const s = bend(r, (b) => mats.get(b) ?? GONE([0, 9, 0])).pos; for (let v = 1; v < s.length; v += 3) if (s[v]! < y && FLESH.test(r.kind[Math.floor(v / 9)]!)) y = s[v]!; }
+    return y;
+  };
+  return specs(f, kind, low).filter((c) => !only || only.includes(c.id)).map((c) => {
     const n = Math.round(c.seconds * FPS), poses: Baked['poses'] = [];
     const made: { p: Pose; x: Extra }[] = [];
     for (let i = 0; i < n; i += every) {
@@ -567,7 +585,7 @@ export function bakeKind(kind: Kind, cloaks: Rigged[], only?: string[], every = 
       return o;
     };
     // Elbows swing out where a forearm would lie in the clothes.
-    if (c.id !== 'death') for (const s of f.shield ? [-1] : [-1, 1]) {
+    if (!isFall(c.id)) for (const s of f.shield ? [-1] : [-1, 1]) {
       const e = s > 0 ? 'l' : 'r';
       const u = eased(made.map(({ p }) => {
         const now = bones(p), pts = about(now, cloth, mul(add(org(now, `lowerarm_${e}`), org(now, `hand_${e}`)), 0.5), 0.5);
@@ -578,7 +596,7 @@ export function bakeKind(kind: Kind, cloaks: Rigged[], only?: string[], every = 
       }));
       made.forEach((q, i) => { if (u[i]! > 0.5) q.p = elbowOut(q.p, s, u[i]!); });
     }
-    if (f.shield && c.id !== 'death') {
+    if (f.shield && !isFall(c.id)) {
       const round = f.shield.startsWith('round');
       const u = eased(made.map(({ p }) => {
         const now = bones(p), pts = about(now, legs, org(now, 'hand_l'), 0.8);
@@ -598,7 +616,13 @@ export function bakeKind(kind: Kind, cloaks: Rigged[], only?: string[], every = 
     if (names.includes('cloak')) {
       // The widest swing any of them needs, eased over the frames round it so it falls like cloth.
       const a = eased(poses.map(({ now }) => Math.max(0, ...cloaks.map((r) => cloakAngle(r, now)))));
-      poses.forEach((q, i) => q.m.set('cloak', cloakAt(cloaks[0]!, q.now, a[i]!)));
+      poses.forEach((q, i) => {
+        const hang = cloakAt(cloaks[0]!, q.now, a[i]!);
+        if (!isFall(c.id)) { q.m.set('cloak', hang); return; }
+        // 7k: as he goes over it lies along his back instead of hanging straight down through the ground.
+        const back = carried(q.now, 'spine_03'), u = clamp((0.94 - back[5]!) / 0.35), k = u * u * (3 - 2 * u);
+        q.m.set('cloak', hang.map((v, j) => lerp(v, back[j]!, k)));
+      });
     }
     return { id: c.id, count: poses.length, seconds: poses.length / (FPS / every), speed: c.speed, loop: c.loop, poses, frames: poses.map((q) => names.map((b) => q.m.get(b)!)) };
   });

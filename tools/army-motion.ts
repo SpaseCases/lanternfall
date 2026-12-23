@@ -1,5 +1,5 @@
 // The army's animations without a browser: strips of frames, or every frame checked.
-//   node tools/army-motion.ts strip <out.png> --who=knight:0 --clips=walk,chop [--n=8] [--yaw=60] [--torch]
+//   node tools/army-motion.ts strip <out.png> --who=knight:0 --clips=walk,chop [--n=8] [--yaw=60] [--pitch=0..80] [--torch]
 //   node tools/army-motion.ts film <outDir> --who=knight:0:guard:30,reaver:1:chop --frames=60 [--fps=30]
 //   node tools/army-motion.ts check [--kinds=swords,brute] [--clips=chop] [--verbose]
 // The check, per clip: wrists and forearms inside what an arm does, the second hand on its haft,
@@ -15,6 +15,7 @@ import { gripNow, wristBend } from './people/army/pose.ts';
 import { org } from './people/army/rig.ts';
 import { bend, merge, type Rigged } from './people/army/skin.ts';
 import { HOLD } from './people/army/weapons.ts';
+import { isFall } from '../src/data/armyClips.ts';
 import { ground, join, place, render } from './people/soft.ts';
 import { writePng } from './png.ts';
 
@@ -31,8 +32,9 @@ const drawn = (r: Rigged, c: Baked, i: number): Soup => { const m = c.poses[i % 
 if (mode === 'strip') {
   const { kind, i } = one(opt.who ?? 'knight:0'), n = +(opt.n ?? 8), yaw = +(opt.yaw ?? 50), r = outfits(kind, 24)[i]!, tall = fighterOf(KINDS[kind][i]!).height;
   const rows = bake(kind, opt.clips && opt.clips !== 'all' ? opt.clips.split(',') : undefined).map((c) => {
-    const S = Array.from({ length: n }, (_, j) => place(drawn(r, c, Math.floor(((c.loop ? j / n : j / (n - 1)) * (c.count - (c.loop ? 0 : 1))))), [(j - (n - 1) / 2) * 1.45, 0, 0], yaw, tall)), s = join(S), H = 2.75;
-    return render(join([ground(-20, 20, -30, 3.2), s]), { w: 210 * n, h: 400, cam: { eye: [0, 1.6, 14], at: [0, 1.08, 0], fov: (2 * Math.atan(H / 2 / 14) * 180) / Math.PI }, hour: 10, ss: 1 } as never, s);
+    const S = Array.from({ length: n }, (_, j) => place(drawn(r, c, Math.floor(((c.loop ? j / n : j / (n - 1)) * (c.count - (c.loop ? 0 : 1))))), [(j - (n - 1) / 2) * 1.45, 0, 0], yaw, tall)), s = join(S), H = 2.75, up = +(opt.pitch ?? 0) * (Math.PI / 180), far = 14;
+    const eye: [number, number, number] = up ? [0, 0.6 + far * Math.sin(up), far * Math.cos(up)] : [0, 1.6, far], aim: [number, number, number] = up ? [0, 0.6, 0] : [0, 1.08, 0];
+    return render(join([ground(-20, 20, -30, up ? 12 : 3.2), s]), { w: 210 * n, h: 400, cam: { eye, at: aim, fov: (2 * Math.atan(H / 2 / 14) * 180) / Math.PI }, hour: 10, ss: 1 } as never, s);
   });
   const w = rows[0]!.w, h = rows[0]!.h, px = new Uint8Array(w * h * rows.length * (rows[0]!.px.length / (w * h)));
   rows.forEach((q, k) => px.set(q.px, k * q.px.length));
@@ -59,7 +61,7 @@ if (mode === 'strip') {
       for (const s of [-1, 1]) {
         const worst = { w: 0, wi: 0, lo: 0, hi: 0, li: 0, ui: 0 };
         c.poses.forEach(({ now }, i) => { const w = wristBend(now, s), r = forearmRoll(now, s); if (w > worst.w) { worst.w = w; worst.wi = i; } if (r < worst.lo) { worst.lo = r; worst.li = i; } if (r > worst.hi) { worst.hi = r; worst.ui = i; } });
-        const n = s > 0 ? 'left' : 'right', dead = c.id === 'death';
+        const n = s > 0 ? 'left' : 'right', dead = isFall(c.id);
         if (worst.w > 46 && !dead) say(`${n} wrist ${worst.w.toFixed(0)}° @${worst.wi}`);
         if ((worst.lo < -86 || worst.hi > 69) && !dead) say(`${n} forearm turned ${worst.lo.toFixed(0)}..${worst.hi.toFixed(0)} @${worst.li}/${worst.ui}`);
       }
@@ -86,7 +88,7 @@ if (mode === 'strip') {
           const n = r.part.length, K = r.kind;
           for (let v = 0; v < s.pos.length / 3; v++) if (/gear|arrow|torch|shield/.test(K[Math.floor(v / 3)]!)) low = Math.min(low, s.pos[v * 3 + 1]!);
           if (low < -0.03 && c.id !== 'death') { const q = through.get('ground'); if (!q || -low > q.span) through.set('ground', { span: -low, at: `${k}@${i}` }); }
-          if (c.id === 'death') continue;
+          if (isFall(c.id)) continue;
           const gone = (x: number): boolean => { const a = s.pos, o = x * 9; return a[o] === a[o + 3] && a[o + 1] === a[o + 4]; };
           const go = (label: string, A: (x: number) => boolean, B: (x: number) => boolean): void => {
             for (const h of crossings(r, s.pos, (x) => x < n && !gone(x) && A(x), (x) => !gone(x) && B(x))) if (h.span > 0.025) { const id = `${label} ${h.a} × ${h.b}`, q = through.get(id); if (!q || h.span > q.span) through.set(id, { span: h.span, at: `${k}@${i}` }); }

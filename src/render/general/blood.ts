@@ -1,17 +1,23 @@
-// Blood (M4, owner: "include blood"): render-only. When a raider's hp drops, a spray of dark-red
-// drops flies from the hit and falls; a kill leaves a splat on the ground that fades over ~25 s.
+// Blood (M4, owner: "include blood"): render-only. While the general is out, a raider's hp drop sprays dark-red drops
+// away from him. 7k: everyone who falls (src/render/fallen.ts) gets a pool under him in both views, which spreads as he
+// lies there and goes when he does. A setting turns all of it off.
 // Hits are found by watching hp between frames, so the sim carries nothing for it.
 
 import * as THREE from 'three';
+import { hash2 } from '../../sim/rng.ts';
 import { groundAt } from '../city/terrain.ts';
+import { FALLEN_CAP, SINK_SECONDS, type Fallen } from '../fallen.ts';
 import type { SimState } from '../../sim/types.ts';
 
 const DROPS = 384;
-const SPLATS = 48;
-const SPLAT_LIFE = 25;
+/** Room for the ones sinking away too. */
+const POOLS = FALLEN_CAP + 60;
 
 export interface Blood {
-  update(state: SimState, dt: number, from: { x: number; z: number } | null): void;
+  /** `from`: the general, if he's out; `time`: the animation clock the fallen go by. */
+  update(state: SimState, dt: number, from: { x: number; z: number } | null, fallen: readonly Fallen[], time: number): void;
+  /** The Blood setting. */
+  on: boolean;
   /** Hits seen this frame (for the hit feedback). */
   hits: number;
 }
@@ -21,23 +27,24 @@ export function createBlood(scene: THREE.Scene): Blood {
   const drops = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), dropMat, DROPS);
   drops.frustumCulled = false;
   drops.count = 0;
-  const splatGeo = new THREE.CircleGeometry(0.5, 7).rotateX(-Math.PI / 2);
-  const splatMat = new THREE.MeshLambertMaterial({ color: 0x4a0608, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  const splats = new THREE.InstancedMesh(splatGeo, splatMat, SPLATS);
-  splats.frustumCulled = false;
-  splats.count = 0;
-  splats.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(SPLATS * 3).fill(1), 3);
-  scene.add(drops, splats);
+  // A lobed edge, so it doesn't read as a disc.
+  const poolGeo = new THREE.CircleGeometry(0.5, 14);
+  const edge = poolGeo.attributes.position!;
+  for (let i = 1; i < edge.count; i++) { const a = Math.atan2(edge.getY(i), edge.getX(i)), k = 1 + 0.13 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 5); edge.setXY(i, edge.getX(i) * k, edge.getY(i) * k); }
+  poolGeo.rotateX(-Math.PI / 2);
+  const poolMat = new THREE.MeshLambertMaterial({ color: 0x4a0608, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const pools = new THREE.InstancedMesh(poolGeo, poolMat, POOLS);
+  pools.frustumCulled = false;
+  pools.count = 0;
+  scene.add(drops, pools);
 
   // Drops: position, velocity, life.
   const p = new Float32Array(DROPS * 3);
   const v = new Float32Array(DROPS * 3);
   const life = new Float32Array(DROPS);
   let nextDrop = 0;
-  const sp: { x: number; y: number; z: number; r: number; age: number; turn: number }[] = [];
   const hp = new Map<number, number>();
-  const where = new Map<number, [number, number]>();
-  let seen = new Set<number>();
+  let last = -1;
   let rnd = 12345;
   const rand = (): number => {
     rnd = (Math.imul(rnd, 1103515245) + 12345) >>> 0;
@@ -48,7 +55,6 @@ export function createBlood(scene: THREE.Scene): Blood {
   const s = new THREE.Vector3();
   const pos = new THREE.Vector3();
   const e = new THREE.Euler();
-  const col = new THREE.Color();
 
   const spray = (x: number, z: number, n: number, ax: number, az: number): void => {
     const y = groundAt(x, z) + 1.25;
@@ -65,20 +71,14 @@ export function createBlood(scene: THREE.Scene): Blood {
       life[k] = 0.5 + rand() * 0.5;
     }
   };
-  const splat = (x: number, z: number, r: number): void => {
-    if (sp.length >= SPLATS) sp.shift();
-    sp.push({ x, y: groundAt(x, z) + 0.03, z, r, age: 0, turn: rand() * 6.28 });
-  };
-
   const out: Blood = {
     hits: 0,
-    update(state, dt, from) {
+    on: true,
+    update(state, dt, from, fallen, time) {
       out.hits = 0;
       if (!from) {
-        // The general isn't out: no new blood, just let what's there settle and fade.
+        // The general isn't out: no new spray, just let what's there settle.
         hp.clear();
-        where.clear();
-        seen.clear();
       } else {
         const next = new Set<number>();
         for (const u of state.units) {
@@ -90,25 +90,15 @@ export function createBlood(scene: THREE.Scene): Blood {
             const dx = u.x - from.x;
             const dz = u.z - from.z;
             const d = Math.hypot(dx, dz) || 1;
-            spray(u.x, u.z, 14, dx / d, dz / d);
+            if (out.on) spray(u.x, u.z, 14, dx / d, dz / d);
             out.hits++;
           }
           hp.set(u.id, u.hp);
-          where.set(u.id, [u.x, u.z]);
         }
-        // Gone since last frame: a fallen raider leaves a pool where it dropped.
-        for (const id of seen) {
-          if (next.has(id)) continue;
-          const w = where.get(id);
-          if (w) {
-            spray(w[0], w[1], 22, 0, 0);
-            splat(w[0], w[1], 0.55 + rand() * 0.35);
-          }
-          hp.delete(id);
-          where.delete(id);
-        }
-        seen = next;
+        for (const id of hp.keys()) if (!next.has(id)) hp.delete(id);
+        for (const f of fallen) if (out.on && f.at > last && f.kind === 'raider') spray(f.x, f.z, 22, 0, 0);
       }
+      last = time;
 
       let n = 0;
       for (let k = 0; k < DROPS; k++) {
@@ -132,24 +122,17 @@ export function createBlood(scene: THREE.Scene): Blood {
       drops.instanceMatrix.needsUpdate = true;
 
       let ns = 0;
-      for (const o of sp) {
-        o.age += dt;
-        if (o.age > SPLAT_LIFE) continue;
-        const grow = Math.min(1, o.age * 3);
-        pos.set(o.x, o.y, o.z);
-        q.setFromEuler(e.set(0, o.turn, 0));
-        m.compose(pos, q, s.set(o.r * grow, 1, o.r * grow * 0.8));
-        splats.setMatrixAt(ns, m);
-        // Fade toward the ground colour by darkening and thinning out (one material: fade by colour).
-        const k = 1 - Math.max(0, (o.age - SPLAT_LIFE * 0.6) / (SPLAT_LIFE * 0.4));
-        splats.setColorAt(ns, col.setScalar(0.35 + 0.65 * k));
-        ns++;
+      for (const f of out.on ? fallen : []) {
+        // It starts once he's down and spreads for a while; it dries up as he goes.
+        const age = time - f.at - 0.9, left = 1 - Math.max(0, time - f.sinkAt) / SINK_SECONDS;
+        if (age <= 0 || left <= 0 || ns >= POOLS) continue;
+        const own = hash2(f.id, 73), r = (0.62 + 0.4 * own) * (f.coat ? 1.5 : 1) * (0.25 + 0.75 * (1 - Math.exp(-age / 3))) * left;
+        pos.set(f.px, f.py + 0.035, f.pz);
+        q.setFromEuler(e.set(0, own * 6.28, 0)).premultiply(f.tilt);
+        pools.setMatrixAt(ns++, m.compose(pos, q, s.set(r, 1, r * 0.8)));
       }
-      while (sp.length && sp[0]!.age > SPLAT_LIFE) sp.shift();
-      splats.count = ns;
-      splats.instanceMatrix.needsUpdate = true;
-      if (splats.instanceColor) splats.instanceColor.needsUpdate = true;
-      splatMat.opacity = 0.85;
+      pools.count = ns;
+      pools.instanceMatrix.needsUpdate = true;
     },
   };
   return out;
