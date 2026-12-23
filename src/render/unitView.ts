@@ -21,7 +21,7 @@ const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
 import { baseOf, BODY_SCALE, bodyFor, outfitOf, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
-import { ACLIP, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
+import { ACLIP, isFall, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { createLife, yardAt, type Life } from './villagerLife.ts';
@@ -38,6 +38,7 @@ import { pailAt } from '../sim/fire.ts';
 import { tileCentre } from '../sim/grid.ts';
 import type { BucketHeld } from './fireView.ts';
 import { hash2 } from '../sim/rng.ts';
+import { createFallen, fallClip, type Fallen, type Seen } from './fallen.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { ATTACK, createMotion, ease, wrap, type Body, type Motion } from './motion.ts';
 
@@ -76,6 +77,8 @@ export interface UnitView {
   lerpPosition(id: number, x: number, z: number, alpha: number, simOnly?: boolean): [number, number];
   /** First person (M4): the general's own body isn't drawn (the camera is in his head). */
   hideGeneral: boolean;
+  /** 7k: who lies dead on the field (render only). */
+  readonly fallen: readonly Fallen[];
   /** Round 5: bodies, obstacles and gaits (render only). */
   motion: Motion;
   /** What the villagers are seen doing, and where their hearth is (render only). */
@@ -169,12 +172,6 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * LANCERS.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(LANCERS[0]!, id) }));
     return l;
   };
-  /** 7h: horsemen as last drawn (`frame`: this update's number), so one who's killed falls where he was. */
-  interface Ridden { x: number; y: number; z: number; yaw: number; body: string; coat: string; tints: number[]; low: boolean; frame: number }
-  const riding = new Map<number, Ridden>();
-  const fallen: (Ridden & { at: number })[] = [];
-  let drawn = 0;
-  let lastState: SimState | null = null;
   const asked = new Set<string>();
   /** Has this lazy body loaded? If not, it's sent for. */
   const ready = (ch: string): boolean => {
@@ -291,6 +288,26 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
+  const dead = createFallen(groundAt);
+  /** 7k: how a unit was last drawn, for one who's just been killed; null if he wasn't. */
+  const lastSeen = (state: SimState) => (u: Unit): Seen | null => {
+    const b = motion.body(u.id);
+    const gen = u.kind === 'general' ? state.general : null; // (in first person he isn't drawn, but he falls all the same)
+    if (!b || (b.shown < 0 && !gen)) return null;
+    const x = u.x + b.ox, z = u.z + b.oz, climbing = u.climbTo >= 0;
+    const at = { x, z, yaw: Number.isNaN(b.yaw) ? 0 : b.yaw, low: false, near: b.near, frame: b.frame, horseFrame: -1, high: !climbing && (u.up || u.tw >= 0), y: climbing ? groundAt(x, z) : feetAt(state, u, x, z) };
+    if (gen) return { ...at, yaw: Math.atan2(gen.fx, gen.fz), frame: b.shown < 0 ? -1 : b.frame, body: GENERAL_CHAR[gen.weapon], size: sizeOf(GENERAL_CHAR[gen.weapon], u.id) };
+    if (u.kind === 'villager' || u.kind === 'scout') {
+      const who = personFor(u.id);
+      return { ...at, body: who.body, size: who.size, tints: who.tints };
+    }
+    const squad = squadById.get(u.squad);
+    if (u.kind === 'soldier' && squad?.type === 'cavalry') {
+      const look = rideOf(u.id);
+      return { ...at, body: (squad.barded ? WAR_LANCERS : LANCERS)[look.outfit]!, coat: look.coat, size: 1, tints: look.tints, low: b.clip >= HORSE_SLOTS.length, horseFrame: b.horseFrame ?? -1 };
+    }
+    return { ...at, ...lookOf(u) };
+  };
   /** What the villagers are seen doing: walking the sim's trail, working, resting, running for shelter. */
   const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1));
   /** The ground speeds a villager's clips were baked at. */
@@ -313,6 +330,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     torchPoints,
     hideGeneral: false,
     motion,
+    fallen: dead.list,
     life,
     lerpPosition(id, x, z, alpha, simOnly = false) {
       const p = prev.get(id);
@@ -345,6 +363,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       return loading;
     },
     beforeStep(state) {
+      dead.watch(state, lastSeen(state)); // before the bodies of those who are gone go too
       motion.tick(state);
       life.tick(state);
       motion.obstacles.fire = life.hearth();
@@ -364,6 +383,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       prev = next;
     },
     update(state, alpha, daylight, animTime, eye) {
+      dead.watch(state, lastSeen(state));
+      dead.update(state, animTime);
       let nt = 0;
       for (const ch of FILES) counts[ch] = 0;
       let nm = 0;
@@ -389,12 +410,6 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         } else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
       }
       townFoes.push(...foes);
-      drawn++;
-      if (state !== lastState) {
-        lastState = state;
-        riding.clear();
-        fallen.length = 0;
-      }
       raidById.clear();
       for (const r of state.raids) if (!r.done) raidById.set(r.id, r);
       // A beaten raid: the soldiers cheer for a few seconds.
@@ -623,9 +638,6 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const body = (squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
           const both = [ready(body), ready(look.coat)];
           if (!both[0] || !both[1]) continue;
-          let r = riding.get(u.id);
-          if (!r) riding.set(u.id, (r = { x, y: bob, z, yaw, body, coat: look.coat, tints: look.tints, low: false, frame: 0 }));
-          Object.assign(r, { x, y: bob, z, yaw, body, low: b.clip >= HORSE_SLOTS.length, frame: drawn });
           // The horse fades from its own frame in the clip they're leaving.
           const from = b.shown;
           const horse = crowds.get(look.coat)!;
@@ -647,19 +659,19 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (bearer) torchGlow(nt++, clip, k);
         }
       }
-      // 7h: a horseman who was there and is gone was killed (one sent home is a villager with his id):
-      // he and his horse go down, lie a while and sink away.
-      for (const [id, r] of riding) {
-        if (r.frame === drawn) continue;
-        riding.delete(id);
-        if (!state.units.some((u) => u.id === id)) fallen.push({ ...r, at: animTime });
-      }
-      while (fallen.length && animTime - fallen[0]!.at > FALLEN_SECONDS) fallen.shift();
-      for (const f of fallen) {
-        pos.set(f.x, f.y - Math.max(0, animTime - f.at - FALLEN_SECONDS + 3) * 0.4, f.z);
-        m.compose(pos, q.setFromEuler(e.set(0, f.yaw, 0)), one);
-        put(f.body, m, riderClip(SLOT.fall, f.low), f.at, false, 1, f.tints);
-        put(f.coat, m, SLOT.fall, f.at, false);
+      // 7k: the killed go down where they stood, lie there till the fight is over and sink away.
+      for (const f of dead.list) {
+        if (f.kind === 'general' && this.hideGeneral) continue; // the camera is falling with him
+        dead.pose(f, animTime, pos, q);
+        m.compose(pos, q, size.set(f.size, f.size, f.size));
+        if (f.coat) {
+          put(f.body, m, riderClip(SLOT.fall, f.low), f.at, false, 1, f.tints, f.frame, f.at);
+          put(f.coat, m, SLOT.fall, f.at, false, 1, undefined, f.horseFrame, f.at);
+          continue;
+        }
+        const full = have(f.body), body = f.kind === 'general' ? full : lodOf(full, eye ? eye.distanceToSquared(pos) : 0, f.near);
+        f.near = body === full;
+        put(body, m, f.kind === 'villager' || f.kind === 'scout' ? VCLIP.death : fallClip(f), f.at, false, 1, f.tints, f.frame, f.at);
       }
       // 7h: the horses waiting in the stables' yards, some with their heads down.
       let idle = state.horses;
@@ -709,7 +721,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (ex.clip.endsWith('-torch') && torchesOn) torchGlow(nt++, ACLIP[ex.clip as ArmyClip], k);
           if (!ex.exact || ARMY.includes(body)) body = lodOf(body, eye ? eye.distanceToSquared(pos) : 0, false);
         }
-        const once = ex.slot === undefined ? ex.clip === 'death' : LAZY.has(body) && HORSE_SLOTS[horseClip(ex.slot)] === 'fall';
+        const once = ex.slot === undefined ? isFall(ex.clip) : LAZY.has(body) && HORSE_SLOTS[horseClip(ex.slot)] === 'fall';
         put(body, m, ex.slot ?? ACLIP[ex.clip], ex.start ?? (once ? 0 : -phase(id)), !once, 1, tintFor(body, id, tint));
       });
       for (const ch of FILES) {
@@ -739,8 +751,6 @@ const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
 /** Room for this many of each body. */
 const BODY_CAP = 1024;
 
-/** 7h: how long a fallen horseman lies there (s), the last three sinking. */
-const FALLEN_SECONDS = 14;
 /** An archer's shot: loose, reach back, nock and draw again (s). */
 const SHOT_SECONDS = 1.6;
 /** How long soldiers cheer a beaten raid. */

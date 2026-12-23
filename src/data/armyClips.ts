@@ -8,12 +8,18 @@ export const ARMY_CLIPS = [
   'guard', 'advance', 'charge', 'flee',
   /** Hiding low; standing easy; cheering a win; knocked back. */
   'crouch', 'rest', 'cheer', 'stagger',
+  /** 7k: killed (besides `death`, a crumple): knocked on his back, down on his face, dropped on his side by an arrow. */
+  'fall-back', 'fall-front', 'fall-side',
   // Reavers and scouts only: the same with a lit torch in the left hand.
   'idle-torch', 'walk-torch', 'run-torch', 'chop-torch', 'guard-torch', 'charge-torch', 'stagger-torch',
 ] as const;
 export type ArmyClip = (typeof ARMY_CLIPS)[number];
 /** Each clip's number in an army file. */
 export const ACLIP = Object.fromEntries(ARMY_CLIPS.map((c, i) => [c, i])) as Record<ArmyClip, number>;
+/** 7k: the clips that end with him lying dead. */
+export const FALLS = ['death', 'fall-back', 'fall-front', 'fall-side'] as const satisfies readonly ArmyClip[];
+export type Fall = (typeof FALLS)[number];
+export const isFall = (clip: string): clip is Fall => (FALLS as readonly string[]).includes(clip);
 /** The torch bearer's version of a clip (the nearest one, where there's none of its own). */
 const TORCH: Partial<Record<ArmyClip, ArmyClip>> = {
   idle: 'idle-torch', walk: 'walk-torch', run: 'run-torch', chop: 'chop-torch', guard: 'guard-torch', charge: 'charge-torch', stagger: 'stagger-torch',

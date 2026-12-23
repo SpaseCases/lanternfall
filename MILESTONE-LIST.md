@@ -39,7 +39,7 @@
 |---|---|---|---|
 | 7g ✅ | (Built and merged 2026-12-22, waiting for playtest) Horse, deer, other animals, riders | 🖥 PC | Opus 5.6 high |
 | 7h | Pikemen, knights, archers, cavalry, scouts | ☁🖥 Either (if Duet: then a PC look check) | Opus 5.6 medium, both |
-| 7k | Death animations (not started, waits for your word; the morgue needs it: `milestones/7k-death-animations.md`) | Not set | Not set |
+| 7k | Death animations (built 2026-12-22, merges after M8, playtest pending) | 🖥 PC | Opus 5.6 medium |
 | 7m ✅ | (Built and merged 2026-12-22, waiting for playtest) Better walls, smooth curves, stair towers you can walk into, all foot squads on walls | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7n ✅ | (Built 2026-12-22, waiting for playtest) Ballistas and catapults on engine towers | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 7p | Builder's hut: wear and repairs | ☁🖥 Either 📷 | Opus 5.6 medium |
@@ -72,7 +72,7 @@
 | 13 | Optimization (first the stutter while raiders hit a wall) and release | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 22 on either, 10 only on the PC, 7k not set. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 22 on either, 10 only on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -87,7 +87,7 @@ New land, buildings, villagers, raiders, soldiers and weapons. No milestone is f
 | 9b | Look only: crops that grow, ripen and get cut | Everything else |
 | 9c | Look only: church and tavern (can't be built yet) | Everything else |
 
-Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke and moving parts on buildings. 7k (death animations) is not started.
+Extras that no milestone asked for: worn paths, cobblestone roads, chimney smoke and moving parts on buildings. 7k (death animations) is built and waits to merge after M8.
 
 ## Running two at once
 

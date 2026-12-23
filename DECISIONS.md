@@ -339,7 +339,7 @@ The owner's list is in `FEEDBACK.md`. Six new milestones (7m, 7n, 7p, 8a, 9a, 9m
 - **Upkeep goes before the raids.** Nothing in the game repairs a damaged building today, so yearly sieges can't be balanced until 7p exists.
 - **Night is for sleeping, in the rules and not only the drawing (owner).** So it's a sim milestone of its own, 9a, before 9b: the farms, mills and shops of 9b to 9g would otherwise be tuned on round-the-clock work and then again.
 - **M8 is split.** With new raiders, difficulty and a trebuchet it no longer fits one session. 8 is raids and raiders, 8a the siege and its engines. Where older notes say M8's ladders, siege towers or catapults, read 8a.
-- **Burials wait for death animations.** Bodies vanish today, and 7k is still not started at the owner's word, so 9m comes after it and after 9c's happiness.
+- **Burials wait for death animations.** Bodies vanished until 7k (built 2026-12-22), so 9m comes after it and after 9c's happiness.
 - **Difficulty is Easy, Normal or Hard, fixed per town (owner).** The rules go into 8 as one table with Normal as the baseline, 9k balances each level, 10 draws the choice.
 - **Order:** 7m, 7n and 7p come before 8 because each changes how strong a wall is. They don't wait for 7g's horses, so Duet can start now.
 - **Either builder (owner, same day):** "I'm almost out of duet usage for the week, so make sure it is flagged as both unless it's not". The 18 open Duet milestones are now "Either"; the 7 PC-only ones stay. Still one at a time.
@@ -414,3 +414,8 @@ The owner took the recommended answer each time: accidents happen but rarely; to
 - **Who beats whom is a damage table** (`VS`) plus the lance's charge, which a braced pikeman doesn't suffer.
 - **Squads have a side.** Raiders have no troop types yet, so the match-ups are checked with enemy squads in mock battles; 8 and 8c can use them.
 - **A claim no longer shows the land beyond it.** Every region has to be scouted, or walked into by a squad or the general.
+
+## 2026-12-22 · Death animations (7k)
+The owner took the recommended answer each time: falls that fit the hit, bodies until the fight ends, small pools from above with a setting, the view falls with the general.
+- **The fallen are drawing only** (`src/render/fallen.ts`): found by comparing the units before and after a step, so the sim and the save know nothing of them.
+- **Falls are made clips, no ragdoll:** key poses settled on the ground frame by frame. Weapons stay in the hands, so nothing has to be drawn on its own.
