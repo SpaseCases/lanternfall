@@ -13,7 +13,7 @@ const TONGUES = [
 ] as const;
 const SPARKS = 14;
 /** The light on his arms: brightness and reach (m). */
-const GLOW = { power: 0.5, range: 2.6, color: 0xff9440 };
+const GLOW = { power: 4, range: 4, color: 0xff9440 };
 
 /** Smooth noise from -1 to 1. */
 const wave = (t: number, s: number): number => (Math.sin(t * 7.3 + s) + Math.sin(t * 12.7 + s * 2.1) * 0.6 + Math.sin(t * 21.1 + s * 3.7) * 0.4) / 2;
@@ -56,7 +56,7 @@ export function createTorchFlame(foot: number, layer: number): TorchFlame {
   const sp = new Float32Array(SPARKS * 3);
   const sg = new THREE.BufferGeometry();
   sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage));
-  const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffb347, size: 0.007, sizeAttenuation: true, transparent: true, opacity: 0.9, fog: false }));
+  const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffb347, size: 0.005, sizeAttenuation: true, transparent: true, opacity: 0.9, fog: false }));
   sparks.frustumCulled = false;
   sparks.layers.set(layer);
   const life = Array.from({ length: SPARKS }, (_, i) => ({ t: i / SPARKS, a: i * 2.4, v: 0.7 + ((i * 37) % 10) / 16 }));

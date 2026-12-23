@@ -287,6 +287,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
   clear: (x, y) => queue({ t: 'demolish', x, y }),
+  buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),
 });
 const engines = mountEnginePanel(
@@ -379,7 +380,7 @@ startLoop(
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
-      move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]));
+      move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]), state.general.mounted);
     } else if (!fp.active) camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();
@@ -436,7 +437,7 @@ startLoop(
     // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
     const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
     glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights], night);
-    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire'], night, animTime);
+    nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.handTorch], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire', 'hand'], night, animTime);
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();

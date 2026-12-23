@@ -70,6 +70,9 @@ export function roleOf(body: string): Role {
   return body.startsWith('raider') ? 'raider' : /knight|lancer/.test(body) ? 'knight' : 'villager'; // 7g: the lancers are knights
 }
 
+/** 8b: the general's colours on his horse's cloth, his surcoat and his lance: crimson and gold. */
+export const GENERAL_TINTS: number[] = [packTint('#8a1a21'), packTint('#c99a3c'), 0, 0];
+
 /** The four packed tint colours (cloth A, cloth B, hair, skin) for a unit wearing `body`. */
 export function tintFor(body: string, id: number, out: number[] = [0, 0, 0, 0]): number[] {
   const role = roleOf(body);

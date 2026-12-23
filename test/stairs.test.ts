@@ -221,7 +221,7 @@ test('stairs: the tower destroyed with men inside: they fall and are hurt; men l
 
 // ---------- the general ----------
 
-const press = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: null });
+const press = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: null, use: false, torch: false, nx: 0, nz: 0 });
 const general = (s: SimState): Unit => s.units.find((u) => u.kind === 'general')!;
 
 test('stairs: the general walks in at the door, up the steps, out on the wall, back and up to the roof, with no jump', () => {

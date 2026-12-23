@@ -66,6 +66,8 @@ export function figure(f: Fighter, war = false, dirs = 48): Figure {
   const worn: Rigged = { ...tack, b0: name(tack.b0), b1: name(tack.b1) }, r = merge([man, worn, reinMesh()]);
   // 8: a raider's saddle cloth and pennon take his own cloth's colours (red and hide), not the town's crest.
   if (f.role === 'reaver') r.slot = r.slot.map((s) => (s === 5 ? 2 : s === 6 ? 1 : s));
+  // 8b: the general's take his (crimson and gold, `GENERAL_TINTS` in src/render/castLooks.ts).
+  if (f.role === 'general') r.slot = r.slot.map((s) => (s === 5 ? 1 : s === 6 ? 2 : s));
   // A bone nothing hangs on is left out, whatever weight of nought names it.
   const used = new Set<string>();
   r.b0.forEach((b, i) => { if (Math.round((1 - r.w0[i]!) * 255) === 0) r.b1[i] = b; used.add(b); used.add(r.b1[i]!); });
@@ -74,6 +76,12 @@ export function figure(f: Fighter, war = false, dirs = 48): Figure {
   return o;
 }
 /** The riders in the game's files: three outfits. They share one set of frames, solved on the first. */
+/** 8b: a figure with only some of its triangles (`seg`: the man's, the tack's or the reins'). */
+export function part(f: Figure, keep: (seg: 'man' | 'tack' | 'reins', kind: string, bone: string) => boolean): Rigged {
+  const { r, man, tack } = f, t = Array.from({ length: r.tris }, (_, i) => i).filter((i) => keep(i < man ? 'man' : i < man + tack ? 'tack' : 'reins', r.kind[i]!, r.b0[i * 3]!)), runs: Rigged[] = [];
+  for (let i = 0, a = 0; i < t.length; i++) if (t[i + 1] !== t[i]! + 1) runs.push(some(r, t[a]!, t[i]! + 1)), (a = i + 1);
+  return merge(runs);
+}
 export const lancer = (kit: number): Fighter => cavalry(2 + kit, kit, { girth: 1.06 });
 const lists = new Map<boolean, string[]>();
 /** Every bone any of the three needs. */

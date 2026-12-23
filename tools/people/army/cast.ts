@@ -428,7 +428,8 @@ function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown,
     const { hip, knee, foot } = fig.leg(s);
     fig.on('leg', (p) => (p[1] > knee[1] ? [[`thigh_${s > 0 ? 'l' : 'r'}`, 1]] : [[`calf_${s > 0 ? 'l' : 'r'}`, 1]]), false);
     const L = (t: number, a: V3, b: V3): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-    m.part('cuisse', 40).tube([0.3, 0.6, 0.86].map((t) => L(t, hip, knee)), [0.088, 0.078, 0.068], 10, (i) => shade(P, 0.9 + 0.06 * i), { face: [0, 0, 1] });
+    // 8b: in the saddle it starts lower, clear of the pommel; the split coat covers the rest.
+    m.part('cuisse', 40).tube((mounted ? [0.5, 0.68, 0.86] : [0.3, 0.6, 0.86]).map((t) => L(t, hip, knee)), mounted ? [0.079, 0.074, 0.068] : [0.088, 0.078, 0.068], 10, (i) => shade(P, 0.9 + 0.06 * i), { face: [0, 0, 1] });
     m.part('greave', 40).tube([0.12, 0.16, 0.34, 0.6, 0.84, 0.9].map((t) => L(t, knee, foot)), [0.058, 0.064, 0.0665, 0.058, 0.0515, 0.055], 10, (i) => (i === 0 || i === 5 ? GOLD : shade(P, 0.92 + 0.03 * i)), { face: [0, 0, 1] });
     fig.on('leg', () => [[`thigh_${s > 0 ? 'l' : 'r'}`, 0.5], [`calf_${s > 0 ? 'l' : 'r'}`, 0.5]], false);
     m.part('poleyn', 35).ball([knee[0], knee[1] + 0.004, knee[2] + 0.004], [0.072, 0.07, 0.074], shade(P, 1.05), 5, 10);

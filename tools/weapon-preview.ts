@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
-import { fakeGeneral, type FpId, poseFp, posesOf } from '../src/dev/fpPoses.ts';
+import { fakeGeneral, poseFp, posesOf } from '../src/dev/fpPoses.ts';
 
 // ---------- raster ----------
 

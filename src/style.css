@@ -70,9 +70,12 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .gen-bar b { display: block; height: 100%; }
 .gen-bar.hp b { background: #b8262a; }
 .gen-bar.st b { background: #d6aa46; }
+.gen-bar.horse b { background: #a98657; }
 .gen-bar.st.out { outline: 1px solid #ff6a40; }
-.gen-slots { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
-.gen-slots span { background: rgb(28 22 16 / 0.7); border: 1px solid rgb(255 220 160 / 0.18); border-radius: 5px; padding: 4px 10px; opacity: 0.65; }
+.gen-slots { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; white-space: nowrap; }
+.gen-slots span { background: rgb(28 22 16 / 0.7); border: 1px solid rgb(255 220 160 / 0.18); border-radius: 5px; padding: 4px 8px; font-size: 13px; opacity: 0.65; }
+.gen-slots span.off { opacity: 0.28; }
+.gen-prompt { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); font-size: 15px; text-shadow: 0 1px 3px #000; }
 .gen-slots span.on { opacity: 1; border-color: #d6aa46; color: #ffe6a8; }
 .gen-help { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.7; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }

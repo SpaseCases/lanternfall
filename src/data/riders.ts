@@ -12,7 +12,15 @@ export const LANCERS: readonly string[] = ['lancer', 'lancer-b', 'lancer-c'];
 export const WAR_LANCERS: readonly string[] = ['lancer-war', 'lancer-war-b', 'lancer-war-c'];
 /** 8: the raiders' horsemen, two outfits, on the plain lancers' frames. */
 export const RAIDER_RIDERS: readonly string[] = ['raider-rider', 'raider-rider-b'];
-export const RIDERS: readonly string[] = [...LANCERS, ...WAR_LANCERS, ...RAIDER_RIDERS];
+/**
+ * 8b: the general on his war horse, on the war lancers' frames: with a sword or a lance in his hand; what he sees of
+ * himself in first person (legs and saddlery, with the hand on the reins or without it); and the saddlery on a horse
+ * that waits for him. His horse is always the same one.
+ */
+export const GENERAL_RIDER = { sword: 'general-rider', lance: 'general-rider-lance', eyes: 'general-eyes', eyesFree: 'general-eyes-free', tack: 'general-tack' } as const;
+export const GENERAL_RIDERS: readonly string[] = Object.values(GENERAL_RIDER);
+export const GENERAL_COAT = 'horse-white';
+export const RIDERS: readonly string[] = [...LANCERS, ...WAR_LANCERS, ...RAIDER_RIDERS, ...GENERAL_RIDERS];
 /** The horse's slots in file order, and the rider's: his second seven carry the lance low. */
 export const HORSE_SLOTS = ['idle', 'walk', 'gallop', 'graze', 'fall', 'rear', 'trot'] as const;
 export type HorseSlot = (typeof HORSE_SLOTS)[number];

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { groundAt } from './city/terrain.ts';
 
 /** Which kind each source list is: lanterns burn steady, torches flicker; 7i braziers flicker and throw light far. */
-export type LightKind = 'lantern' | 'torch' | 'brazier' | 'fire'; // 7r: something burning
+export type LightKind = 'lantern' | 'torch' | 'brazier' | 'fire' | 'hand'; // 7r: something burning
 
 export interface NightLights {
   /** `lists` and `kinds` line up; `night` 0..1; `t` seconds (render clock). */
@@ -23,12 +23,12 @@ export interface NightLights {
 }
 
 const MAX = 12;
-const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33), brazier: new THREE.Color(0xff7a28), fire: new THREE.Color(0xff6a1f) };
-const POWER = { lantern: 9, torch: 13, brazier: 60, fire: 75 };
-const RANGE = { lantern: 9, torch: 11, brazier: 26, fire: 26 };
-const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15, fire: 13 };
+const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33), brazier: new THREE.Color(0xff7a28), fire: new THREE.Color(0xff6a1f), hand: new THREE.Color(0xff9440) };
+const POWER = { lantern: 9, torch: 13, brazier: 60, fire: 75, hand: 38 };
+const RANGE = { lantern: 9, torch: 11, brazier: 26, fire: 26, hand: 19 };
+const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15, fire: 13, hand: 8 };
 /** 7i: a brazier takes a real light first: its distance counts as this fraction of the true one when the pool picks. */
-const PICK = { lantern: 1, torch: 1, brazier: 0.25, fire: 0.2 };
+const PICK = { lantern: 1, torch: 1, brazier: 0.25, fire: 0.2, hand: 0.01 };
 
 interface Slot {
   light: THREE.PointLight;

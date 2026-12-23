@@ -12,6 +12,7 @@ import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.t
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
 import { atStairDoor } from '../sim/stairs.ts';
+import { nextStep } from '../sim/ride.ts';
 import { isFoot, isHigh, onWall, strandedDrop, walksOf } from '../sim/walks.ts';
 import { drawnAt, offWalls, onWalk } from './wallWalk.ts';
 import { CLIP } from './crowd.ts';
@@ -24,7 +25,7 @@ export const ATTACK = { seconds: 46 / 30, impact: 14 / 30 } as const;
 
 const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25, soldier: 0.36, scout: 0.3 } as const;
 /** 7h: a horse is 2.4 m long and 0.6 wide: a circle between the two. */
-const HORSE_R = 0.7;
+export const HORSE_R = 0.7;
 /** Building models sit inside their tiles by this much per side (walls, gates, towers fill theirs). */
 const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35 };
 
@@ -319,6 +320,15 @@ export function steerGeneral(o: Pick<Obstacles, 'near' | 'diggings'>, s: SimStat
     if (l > 1) (mx /= l), (mz /= l);
     return { ...input, mx, mz };
   }
+  // 8b: in the saddle the horse goes its own way (`nextStep`): only what holds it off the trunks and walls as drawn is sent.
+  if (s.general.mounted) {
+    const { dx, dz } = nextStep(s.general, input), l = Math.hypot(dx, dz);
+    if (l < 1e-5) return input;
+    const to: [number, number] = [0, 0], off: [number, number] = [0, 0], r = HORSE_R * 0.8;
+    keepOff(o, u.x, u.z, dx / l, dz / l, l, r, to);
+    offWalls(s, u.x + to[0] * l, u.z + to[1] * l, r, u.x, u.z, off);
+    return { ...input, nx: off[0] - u.x - dx, nz: off[1] - u.z - dz };
+  }
   if (u.up || u.climbTo >= 0 || u.tw >= 0 || (!input.mx && !input.mz)) return input;
   const R = RADIUS.general;
   const to: [number, number] = [0, 0];
@@ -479,7 +489,7 @@ export function createMotion(): Motion {
       const stamp = state.tick;
       // 8: raiders ride too.
       const mounted = new Set(state.squads.filter((q) => q.type === 'cavalry').map((q) => q.id));
-      const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : RADIUS[u.kind]);
+      const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'general' && state.general.mounted) || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : RADIUS[u.kind]);
       const kSmooth = ease(dt, 0.07);
       const kOff = ease(dt, 0.12);
       const relax = Math.exp(-dt / 0.6);

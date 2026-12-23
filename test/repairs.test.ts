@@ -334,5 +334,8 @@ test('the same seed gives the same town, a save in the middle or not; an older s
   for (const k of ['repairWood', 'repairStone', 'rebuilt']) delete old.stats[k];
   const m = migrate(old);
   assert.equal(m.version, SIM_VERSION);
-  assert.deepEqual(m, town());
+  // 8b: he had the axe and the bow before he had to buy them, and keeps them.
+  const want = town();
+  want.general.owned = ['sword', 'axe', 'bow'];
+  assert.deepEqual(m, want);
 });

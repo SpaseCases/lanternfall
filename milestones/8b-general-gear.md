@@ -58,3 +58,25 @@ Part A: rules and tests (owning, buying, mace, crossbow, torch, horse, lance). P
 - `tools/people/army/`: `firstPerson.ts` (mace and crossbow through his eyes), `moments.ts` (their body poses), `rider.ts` (`tackFor`, `seated`), `ridden.ts` (`figure`, `take`). `tools/bake-riders.ts`, `tools/bake-army.ts`.
 - `src/render/unitView.ts`: `GENERAL_CHAR`, the cavalry's branch in `update`, `torchPoints`. `src/render/riderActs.ts`: `rideGait`.
 - `src/ui/generalHud.ts`, `src/ui/buildingPanel.ts`.
+
+## Part B: done
+- First person: `src/render/general/viewModel.ts` (mace, crossbow, lance, torch), `torchFlame.ts` (the live flame and the light on his arms), `src/dev/fpPoses.ts` (one list of poses for the checks and pictures). The torch lights the world through `units.handTorch`, kind `hand` in `nightLights.ts`.
+- In the saddle: `GENERAL_RIDER` in `src/data/riders.ts` (whole body with sword or lance, his body without head and arms for his own view, the horse's tack alone); `generalRider` in `rider.ts`; `steerGeneral` in `motion.ts`; the mounted branches of `unitView.ts`.
+- Keys and panels: `firstPerson.ts` (1 to 6, Q, T, E), `generalHud.ts`, `buildingPanel.ts` (buying).
+
+## Result (2026-12-22)
+**Works, seen in the game (pictures in `milestones/8b-shots/`; the saddle also on the production build):** buying buttons at the smithy, all six weapons and the torch in first person, the torch lighting ground, walls, horse and arms at night, getting on, riding, the lance, the horse killed and him thrown, his ridden body from overhead.
+
+**Checks:** tests, typecheck and build pass. The weapon hold check is clean for sword, mace, crossbow, axe, bow and torch.
+
+**Not clean, or assumed:**
+- The left thigh plate goes up to 9 cm into the saddle's pommel under his coat (`tack-check --general --war`, idle, walk, gallop); while the horse rears, the arm plates cross the shoulder trim by up to 28 mm. Left: neither shows from overhead.
+- The lowered lance is let off the forearm turn check (a closed fist round it can't meet the limit).
+- On foot and from overhead the mace is drawn with the sword's body and the crossbow with the bow's. In the saddle the mace is drawn with the sword's.
+- Charging 14 raiders alone killed the horse and then him, with 4 of them down. Balance is 9k's.
+
+**Not checked:** frame time at the Neo's setting; the short look at 7i, 7m, 7n, 7p, 7r and 8 was only that a grown town and a raid load and run without console errors. Riding with a real mouse or trackpad.
+
+**Owner playtest (pending):** buy a horse and a lance, ride down a band. Report how the horse turns, whether the lance hits when it should, how mace and crossbow feel, and whether the torch is bright enough at night.
+
+**Before merging:** 8a also takes save version 23. Whichever merges second merges `main` in first and becomes 24.

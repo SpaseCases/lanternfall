@@ -19,7 +19,7 @@ import { BUILDINGS, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WA
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
-import { baseOf, BODY_SCALE, bodyFor, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
+import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
 import { ACLIP, isFall, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
@@ -29,7 +29,7 @@ import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
-import { HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
+import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
@@ -39,6 +39,8 @@ import { tileCentre } from '../sim/grid.ts';
 import type { BucketHeld } from './fireView.ts';
 import { hash2 } from '../sim/rng.ts';
 import { createFallen, fallClip, type Fallen, type Seen } from './fallen.ts';
+import { torchLit } from '../sim/gear.ts';
+import { eyeOf } from '../sim/general.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { isShooter } from '../sim/raiderTactics.ts';
 import { createMissiles } from './missiles.ts';
@@ -79,6 +81,8 @@ export interface UnitView {
   lerpPosition(id: number, x: number, z: number, alpha: number, simOnly?: boolean): [number, number];
   /** First person (M4): the general's own body isn't drawn (the camera is in his head). */
   hideGeneral: boolean;
+  /** 8b: where the general's own torch burns (one point, or none). */
+  handTorch: THREE.Vector3[];
   /** 7k: who lies dead on the field (render only). */
   readonly fallen: readonly Fallen[];
   /** Round 5: bodies, obstacles and gaits (render only). */
@@ -107,8 +111,13 @@ const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'genera
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
 /** A body's file name; 'villager' on its own is the role, a mix of its bodies. */
 export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` | `sheep${string}` | `chicken${string}` | `fish-${string}` | `lancer${string}` | 'villager' | `villager-${string}` | 'raider' | `raider-${string}` | 'knight' | `knight-${string}`;
-/** The general's model for the weapon in his hands (M4). */
-const GENERAL_CHAR = { sword: 'general', axe: 'general-axe', bow: 'general-bow' } as const;
+/**
+ * The general's model for the weapon in his hands (M4). 8b: on foot the mace and the crossbow borrow the sword's and the
+ * bow's bodies: from overhead he's only seen walking home (his own eyes see the real ones).
+ */
+const GENERAL_CHAR = { sword: 'general', mace: 'general', axe: 'general-axe', bow: 'general-bow', crossbow: 'general-bow', lance: 'general' } as const;
+/** 8b: how long his killed horse lies there (s), sinking away in the last few. */
+const HORSE_LIES = 14;
 
 function boxMesh(scene: THREE.Scene, w: number, h: number, d: number, y: number, mat: THREE.Material, cap: number): THREE.InstancedMesh {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -188,6 +197,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   let lastSwing = -1;
   let lastWeapon = '';
+  /** 8b: he was in the saddle last frame; where his horse was killed under him. */
+  let rode = false;
+  let horseYaw = 0;
+  let lostHorse: { x: number; y: number; z: number; yaw: number; at: number } | null = null;
   const tint: number[] = [0, 0, 0, 0];
   const size = new THREE.Vector3();
   /** The body to draw: the wanted one if its file loaded, else its role's plain outfit, else the kind's first body. */
@@ -291,7 +304,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!d) cache.set(url, (d = await loadCrowd(url)));
     if (crowds.has(ch)) return;
     // 7h: horses and riders blend between frames and movements, both the same way, or they'd come apart.
-    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') }));
+    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') || GENERAL_RIDERS.includes(ch) }));
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
@@ -337,6 +350,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     buckets,
     torchPoints,
     hideGeneral: false,
+    handTorch: [],
     motion,
     fallen: dead.list,
     life,
@@ -447,7 +461,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const own = u.kind === 'villager' ? life.at(u.id) : undefined;
         if (own ? own.hidden : u.task === 'sheltered') continue;
         const gen = u.kind === 'general' ? state.general : null;
-        if (gen && this.hideGeneral) continue;
+        if (gen && this.hideGeneral && !gen.mounted) continue;
         // 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too).
         if (u.camp >= 0 && state.regions[u.camp]?.revealed === false) continue;
         const b = motion.body(u.id);
@@ -470,7 +484,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (g.moving) face = Math.atan2(b.vx, b.vz);
           return g.moving;
         };
-        if (gen) {
+        if (gen?.mounted) {
+          // 8b: man and horse in one movement, as the lancers'; the horse's heading is the sim's, smoothed over its ticks.
+          const g = rideGait(speed, b.clip < 0 ? -1 : horseClip(b.clip), (slot) => crowds.get(GENERAL_COAT)?.data.clips[slot]?.speed || 1);
+          const same = b.clip >= 0 && g.slot === horseClip(b.clip);
+          const low = gen.weapon === 'lance' && (gen.couch > 0 || gen.swing >= 0);
+          motion.play(b, riderClip(g.slot, low), g.rate, true, animTime, false, same ? animTime - ((animTime - b.start) * b.rate) / g.rate : animTime);
+          const to = Math.atan2(gen.horse!.hx, gen.horse!.hz);
+          b.yaw = Number.isNaN(b.yaw) || !rode ? to : b.yaw + wrap(to - b.yaw) * ease(dt, 0.05);
+        } else if (gen) {
           const fresh = gen.swingTick !== lastSwing;
           lastSwing = gen.swingTick;
           if (gen.weapon === 'bow') {
@@ -480,7 +502,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
               if (speed > 0.6) motion.play(b, ACLIP.advance, Math.min(2.1, speed / paces.general(ACLIP.advance)), true, animTime, false);
               else motion.play(b, ACLIP.guard, 1, false, animTime, false, animTime - gen.draw / TICK_HZ);
             } else if (b.clip !== ACLIP.chop || animTime - b.start > (speed > 0.6 ? 0.35 : 1)) act('easy', 'general');
-          } else if (gen.swing >= 0) {
+          } else if (gen.swing >= 0 && gen.weapon !== 'crossbow' && gen.weapon !== 'lance') {
             // The blow lands on the sim's strike tick.
             if (fresh || b.clip !== ACLIP.chop) motion.play(b, ACLIP.chop, ATTACK.impact / (MELEE[gen.weapon].windup[gen.combo === 1 ? 1 : 0] / TICK_HZ), false, animTime, true);
           } else if (gen.stagger > 0) motion.play(b, ACLIP.stagger, 1, false, animTime, false);
@@ -650,8 +672,23 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         m.compose(pos, q, one);
         if (gen) {
           // Another weapon is another body: nothing to fade from.
-          if (gen.weapon !== lastWeapon) b.shown = -1;
-          lastWeapon = gen.weapon;
+          const as = gen.mounted ? `${gen.weapon === 'lance' ? GENERAL_RIDER.lance : GENERAL_RIDER.sword}${this.hideGeneral}` : gen.weapon;
+          if (as !== lastWeapon) b.shown = -1;
+          lastWeapon = as;
+          if (gen.mounted) {
+            // In first person: his legs, the saddle and the horse under him. His left hand is on the reins until it is seen at something else.
+            const busy = torchLit(gen) || gen.blocking || gen.weapon === 'bow';
+            const body = this.hideGeneral ? (busy ? GENERAL_RIDER.eyesFree : GENERAL_RIDER.eyes) : gen.weapon === 'lance' ? GENERAL_RIDER.lance : GENERAL_RIDER.sword;
+            const both = [ready(body), ready(GENERAL_COAT)];
+            if (both[0] && both[1]) {
+              drawBody(b, body, b.clip, animTime, GENERAL_TINTS);
+              const from = b.fadeAt === animTime ? b.horseFrame ?? -1 : b.horseFrom ?? -1;
+              b.horseFrom = b.fadeFrom < 0 ? -1 : from;
+              b.horseFrame = crowds.get(GENERAL_COAT)!.frameAt(horseClip(b.clip), b.start, b.loop, b.rate, animTime);
+              put(GENERAL_COAT, m, horseClip(b.clip), b.start, b.loop, b.rate, undefined, b.horseFrom, b.fadeAt);
+            }
+            continue;
+          }
           const body = GENERAL_CHAR[gen.weapon];
           place(body, u.id);
           drawBody(b, body, b.clip, animTime);
@@ -719,6 +756,37 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         f.near = body === full;
         put(body, m, f.kind === 'villager' || f.kind === 'scout' ? VCLIP.death : fallClip(f), f.at, false, 1, f.tints, f.frame, f.at);
       }
+      // 8b: the general's horse: waiting where he left it, or killed under him; its bodies are asked for as soon as he owns one.
+      const gen = state.general;
+      if (gen.horse) for (const n of [GENERAL_COAT, ...GENERAL_RIDERS]) ready(n);
+      if (rode && !gen.mounted && !gen.horse && genUnit) lostHorse = { x: genUnit.x, y: feetAt(state, genUnit, genUnit.x, genUnit.z), z: genUnit.z, yaw: horseYaw, at: animTime };
+      rode = gen.mounted;
+      if (gen.horse) horseYaw = Math.atan2(gen.horse.hx, gen.horse.hz);
+      const tack = (clip: number, start: number, loop: boolean): void => {
+        put(GENERAL_COAT, m, clip, start, loop);
+        put(GENERAL_RIDER.tack, m, clip, start, loop, 1, GENERAL_TINTS);
+      };
+      if (gen.horse?.out && !gen.mounted && ready(GENERAL_COAT) && ready(GENERAL_RIDER.tack)) {
+        pos.set(gen.horse.x, groundAt(gen.horse.x, gen.horse.z), gen.horse.z);
+        m.compose(pos, q.setFromEuler(e.set(0, horseYaw, 0)), one);
+        tack(SLOT.idle, -1.3, true);
+      }
+      if (lostHorse) {
+        const t = animTime - lostHorse.at;
+        if (t > HORSE_LIES || t < 0) lostHorse = null;
+        else {
+          pos.set(lostHorse.x, lostHorse.y - Math.max(0, t - HORSE_LIES + 4) * 0.35, lostHorse.z);
+          m.compose(pos, q.setFromEuler(e.set(0, lostHorse.yaw, 0)), one);
+          tack(SLOT.fall, lostHorse.at, false);
+        }
+      }
+      // 8b: his torch lights the ground from where he holds it: ahead of him and to his left.
+      this.handTorch.length = 0;
+      const gb = genUnit && torchLit(gen) ? motion.body(genUnit.id) : undefined;
+      if (gb) {
+        const l = Math.hypot(gen.fx, gen.fz) || 1, fx = gen.fx / l, fz = gen.fz / l;
+        this.handTorch.push(new THREE.Vector3(gb.x + fx * 0.75 + fz * 0.4, feetAt(state, genUnit!, gb.x, gb.z) + eyeOf(gen) + 0.12, gb.z + fz * 0.75 - fx * 0.4));
+      }
       // 7h: the horses waiting in the stables' yards, some with their heads down.
       let idle = state.horses;
       for (const b of idle > 0 ? state.buildings : []) {
@@ -756,7 +824,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (by === 'stone' || by === 'torch') {
           missiles.add(by, pos, q, a.id, animTime);
         } else {
-          m.compose(pos, q, one);
+          // 8b: a crossbow's bolt is short and thick.
+          m.compose(pos, q, 'heavy' in a && a.heavy ? size.set(1.7, 1.7, 0.6) : one);
           arrows.setMatrixAt(na++, m);
           if (by === 'fire') missiles.add('fire', pos, q, a.id, animTime);
         }

@@ -425,3 +425,11 @@ The owner took the recommended answer each time: accidents happen but rarely; to
 The owner took the recommended answer each time: falls that fit the hit, bodies until the fight ends, small pools from above with a setting, the view falls with the general.
 - **The fallen are drawing only** (`src/render/fallen.ts`): found by comparing the units before and after a step, so the sim and the save know nothing of them.
 - **Falls are made clips, no ragdoll:** key poses settled on the ground frame by frame. Weapons stay in the hands, so nothing has to be drawn on its own.
+
+## 2026-12-22 · The general's gear (8b)
+The owner took the recommended answer each time.
+- **The horse turns where you look;** W and S set the pace, Shift gallops. Works on a trackpad.
+- **In the saddle: lance, sword, mace, bow.** The axe and the crossbow need both hands and his feet on the ground.
+- **The horse has its own health.** Killed, it throws him and a new one costs full price. Left standing in the field it can't be hurt.
+- **Middling prices:** 40 to 90 gold and a little iron a weapon, 120 gold for the horse. What he owns he keeps.
+- **The torch goes in the shield hand,** so it gives light or a block, never both.

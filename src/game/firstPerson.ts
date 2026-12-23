@@ -1,12 +1,13 @@
 // First person as the general (M4): pointer-lock mouse look, WASD, left click swing (hold to
 // keep swinging; on the bow, hold to draw and let go to loose), right button block, Shift
-// sprint, 1/2/3 or Q for weapons, F back to the overhead view. The look runs every frame here;
+// sprint, 1 to 6 or Q for weapons, T for the torch, E on and off his horse, F back to the overhead view. The look runs every frame here;
 // the sim gets one 'gen' command per tick with the facing as a direction (no angles in the sim).
 
 import * as THREE from 'three';
-import { GENERAL, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
+import { GENERAL, HORSEBACK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import type { Command, GeneralInput, SimState } from '../sim/types.ts';
+import { canHold } from '../sim/gear.ts';
 import type { Keys } from './keys.ts';
 
 const SENSITIVITY = 0.0022;
@@ -29,7 +30,13 @@ export class FirstPerson {
   private want: WeaponName | null = null;
   /** The weapon in his hands as the sim last had it, and the one before (Q swaps back). */
   private seen: WeaponName = 'sword';
-  private last: WeaponName = 'axe';
+  private last: WeaponName = 'sword';
+  /** 8b: E and T, pressed since the last tick. */
+  private use = false;
+  private torch = false;
+  /** His eyes over his feet as drawn: they rise into the saddle and come down again (m); the hooves' beat (metres ridden). */
+  private eye = GENERAL.eye;
+  private beat = 0;
   private el: HTMLElement;
   private keys: Keys;
   private queue: (c: Command) => void;
@@ -91,7 +98,7 @@ export class FirstPerson {
     const g = s.general;
     this.yaw = g.unit >= 0 ? Math.atan2(-g.fx, -g.fz) : Math.PI;
     this.pitch = 0;
-    this.hold = this.block = this.click = false;
+    this.hold = this.block = this.click = this.use = this.torch = false;
     this.fovSaved = camera.fov;
     camera.fov = FOV;
     camera.updateProjectionMatrix();
@@ -141,6 +148,8 @@ export class FirstPerson {
       this.want = this.last;
       return true;
     }
+    if (code === 'KeyE') return (this.use = true);
+    if (code === 'KeyT') return (this.torch = true);
     return false;
   }
 
@@ -151,7 +160,8 @@ export class FirstPerson {
       this.last = this.seen;
       this.seen = s.general.weapon;
     }
-    if (this.want === s.general.weapon) this.want = null;
+    // What he can't take up now (not his, or not in the saddle) isn't asked for again later.
+    if (this.want === s.general.weapon || (this.want && !canHold(s.general, this.want))) this.want = null;
     let f = 0;
     let r = 0;
     if (k.down('KeyW') || k.down('ArrowUp')) f += 1;
@@ -179,20 +189,29 @@ export class FirstPerson {
       block: this.block && this.locked,
       sprint: k.down('ShiftLeft') || k.down('ShiftRight'),
       weapon: this.want,
+      use: this.use,
+      torch: this.torch,
+      nx: 0,
+      nz: 0,
     };
-    this.click = false;
+    this.click = this.use = this.torch = false;
     if (this.dev) Object.assign(input, this.dev);
     return { t: 'gen', input };
   }
 
   /**
    * Puts the camera in his head: his position between the last two ticks, on the land, plus
-   * the eye height; a small kick when he's hurt or lands a blow. Returns metres moved (for the bob).
+   * the eye height; a small kick when he's hurt or lands a blow. `mounted`: he's in the saddle, and rises and falls
+   * with the horse. Returns metres moved (for the bob).
    */
-  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number): number {
+  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number, mounted = false): number {
     // 7j: `feet`: up on a wall walk or a tower's floor (or on its ladder), where he stands.
-    const y = (feet ?? groundAt(x, z)) + GENERAL.eye;
     const moved = Math.hypot(x - this.prev.x, z - this.prev.z);
+    this.eye += ((mounted ? HORSEBACK.eye : GENERAL.eye) - this.eye) * Math.min(1, dt * 7);
+    const pace = dt > 0 && moved < 1 ? moved / dt : 0;
+    this.beat += mounted && moved < 1 ? moved : 0;
+    const bob = mounted ? Math.sin(this.beat * (pace > 5 ? 2.1 : 3.4)) * Math.min(0.05, pace * 0.008) : 0;
+    const y = (feet ?? groundAt(x, z)) + this.eye + bob;
     this.prev = { x, z, y };
     camera.position.set(x, y, z);
     let sx = 0;

@@ -36,7 +36,7 @@ const K = (s: SimState): { x: number; y: number } => {
 };
 const mid = (t: number): number => (t + 0.5) * TILE;
 const general = (s: SimState): Unit => s.units.find((u) => u.kind === 'general')!;
-const walk = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: null });
+const walk = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: null, use: false, torch: false, nx: 0, nz: 0 });
 
 /** A stone wall run north of the keep (row ky - 10, from kx - 6 to kx + 6) with a tower in it, and a lone tower east. */
 function town(s: SimState): { wy: number; tx: number; lx: number; ly: number } {

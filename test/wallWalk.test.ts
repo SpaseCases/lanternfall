@@ -23,7 +23,7 @@ import { drawnAt, drawnMiddle, EYE_NEAR, EYE_NEAR_INSIDE, onWalk, SIDE_IN, SIDE_
 import { menOf, squadOut } from '../tools/squad-check.ts';
 
 const mid = (t: number): number => (t + 0.5) * TILE;
-const press = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: 'sword' });
+const press = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: 'sword', use: false, torch: false, nx: 0, nz: 0 });
 const none = { near: () => [], diggings: new Float32Array(0) } as unknown as Parameters<typeof steerGeneral>[0];
 
 /** A stone wall through these points (tiles from the keep's middle), a stair tower on it, all built and drawn. */

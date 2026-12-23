@@ -150,7 +150,7 @@ step(s, [{ t: 'general', on: true }]);
 const gu = s.units.find((u) => u.kind === 'general')!;
 gu.x = mid(STONE.tower - 2);
 gu.z = mid(STONE.y - 1);
-const walk = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: 'bow' });
+const walk = (mx: number, mz: number): GeneralInput => ({ mx, mz, fx: 0, fy: 0, fz: 1, click: false, hold: false, block: false, sprint: false, weapon: 'bow', use: false, torch: false, nx: 0, nz: 0 });
 for (let i = 0; i < 3 * TICK_HZ && !gu.up; i++) step(s, [{ t: 'gen', input: walk(0, 1) }]);
 for (let i = 0; i < 4 * TICK_HZ && gu.x < mid(STONE.tower) - 0.1; i++) step(s, [{ t: 'gen', input: walk(1, 0) }]);
 for (let i = 0; i < 10; i++) step(s, [{ t: 'gen', input: walk(0, 0) }]);
