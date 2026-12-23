@@ -119,6 +119,7 @@ test('a man on a wall drops to the ground when it is torn down under him', () =>
 
 test('every baked fall ends lying flat on the ground, and nobody sinks into it on the way', () => {
   for (const [kind, names] of Object.entries(ARMY_FILES)) for (const name of names) {
+    if (name === 'general-held') continue; // 9: the captive only stands, tied
     const b = readArmy(name), n = b.pos.length / 3, bones = BONES_OF(kind as Kind);
     // Cloth may trail through the grass, and what he holds may brush it on the way down.
     const trails = (v: number, k: number): boolean => { const o = bones[b.joints[v * 2]!]!; return o === 'cloak' || (k < 1 && o.startsWith('hand')); };

@@ -22,6 +22,7 @@ import { horseClip, RIDERS } from './data/riders.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE } from './sim/config.ts';
+import { engineSpot, handEngine } from './sim/engines.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
@@ -318,7 +319,15 @@ const army = mountArmyPanel(hudEl, {
     orders.pending = null;
   },
 });
-const genHud = mountGeneralHud(hudEl, () => enterFirstPerson());
+const genHud = mountGeneralHud(hudEl, {
+  take: () => enterFirstPerson(),
+  ransom: () => queue({ t: 'ransom' }),
+  // 9: over to the camp that holds him.
+  look: () => {
+    const r = valleyFor(state.seed).regions[state.general.captive?.region ?? -1];
+    if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
+  },
+});
 const fps = mountFpsMeter(hudEl);
 fps.setVisible(settings.showFps || params.has('perf'));
 fps.setInfo(world.renderer.info);
@@ -370,7 +379,7 @@ startLoop(
     // (Just called out, he's only there from the next tick on: wait for it, or F does nothing on a fast screen.)
     const coming = pending.some((c) => c.t === 'general' && c.on);
     // 7k: if he was killed, the view goes down with him first.
-    const killed = fp.active && !gu && !coming && state.general.respawn > 0 && state.outcome === 'playing';
+    const killed = fp.active && !gu && !coming && state.general.captive !== null && state.outcome === 'playing';
     if (killed) {
       const k = fp.fall(world.camera, paused ? 0 : dt);
       if (k < 0) leaveFirstPerson(false);
@@ -381,7 +390,8 @@ startLoop(
     let move = 0;
     if (fp.active && gu) {
       const p = units.lerpPosition(gu.id, gu.x, gu.z, paused ? 1 : alpha);
-      move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]), state.general.mounted);
+      const handled = handEngine(state, state.general);
+      move = fp.updateCamera(world.camera, p[0], p[1], dt, feetAt(state, gu, p[0], p[1]), state.general.mounted, handled ? { ...engineSpot(handled), slope: handled.engine!.slope } : null);
     } else if (!fp.active) camera.update(Math.min(0.1, (now - lastFrame) / 1000));
     {
       const v = camera.view();
@@ -429,7 +439,7 @@ startLoop(
       lastHurt = g.hurtTick;
     }
     hitStop = Math.max(0, hitStop - dt);
-    viewModel.group.visible = fp.active && fp.dying < 0;
+    viewModel.group.visible = fp.active && fp.dying < 0 && g.engine < 0; // (9: both hands on the ballista)
     if (viewModel.group.visible) {
       viewModel.group.position.copy(world.camera.position);
       viewModel.group.quaternion.copy(world.camera.quaternion);

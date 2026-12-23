@@ -10,7 +10,7 @@
 // is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
 // loose homing arrows like the towers'. No trig: facings are directions.
 
-import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
+import { BUILDINGS, CALL, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { landBlocked, nextAt, tileField } from './field.ts';
@@ -46,8 +46,10 @@ interface Ctx {
   keepZ: number;
   /** 7d: march speed share per squad id, for squads marching in a group. */
   pace: Map<number, number>;
+  /** 9: the general while the player drives him: whom squads told to follow walk behind. */
+  general: Unit | null;
 }
-const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], low: [], high: [], soldiers: [], keepX: 0, keepZ: 0, pace: new Map() };
+const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], low: [], high: [], soldiers: [], keepX: 0, keepZ: 0, pace: new Map(), general: null };
 let ctx: Ctx = EMPTY;
 
 /** Any soldiers on the field this tick? (sim.ts skips the army's work for raiders when not.) */
@@ -550,6 +552,7 @@ export function stepArmy(s: SimState): void {
     keepX: keep ? (keep.x + 1.5) * TILE : (GRID * TILE) / 2,
     keepZ: keep ? (keep.y + 1.5) * TILE : (GRID * TILE) / 2,
     pace: new Map(),
+    general: s.general.driven ? s.units.find((u) => u.id === s.general.unit && u.hp > 0) ?? null : null,
   };
   for (const u of s.units) {
     if (u.hp <= 0) continue;
@@ -684,7 +687,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       q.timer = 0;
       q.peak = 0;
     }
-    if (q.state === 'fighting' && q.peak >= 4 && n <= q.peak * SQUAD.breakShare) {
+    if (q.state === 'fighting' && q.peak >= 4 && n <= q.peak * (s.general.captive && !q.side ? SQUAD.breakAlone : SQUAD.breakShare)) {
       q.state = 'broken';
       q.flanking = false;
       q.placed = false;
@@ -696,7 +699,27 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
 
   // Orders.
   let straight = false; // the banner walks straight (charges move with the band) instead of along the path field
-  if (q.order === 'camp') {
+  if (q.order === 'follow') {
+    // 9: behind the general, one squad behind another; he goes in or falls: they stand where they are.
+    const gu = c.general;
+    if (!gu) setHold(q);
+    else if ((s.tick + q.id) % CALL.every === 0) {
+      let k = 0;
+      for (const o of s.squads) if (o.id < q.id && o.order === 'follow' && !o.side) k++;
+      const gap = CALL.gap + CALL.file * k;
+      const dx = gu.x - q.ax;
+      const dz = gu.z - q.az;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d > gap + 1.5) {
+        q.gx = r4(gu.x - (dx / d) * gap);
+        q.gz = r4(gu.z - (dz / d) * gap);
+      } else {
+        q.gx = q.ax;
+        q.gz = q.az;
+      }
+    }
+    straight = q.order === 'follow' && soldierLine(s, q.ax, q.az, q.gx, q.gz);
+  } else if (q.order === 'camp') {
     const st = s.regions[q.target];
     if (!st || st.camp !== 'held') {
       setHold(q);
@@ -772,6 +795,50 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
     q.placed = true;
     q.group = 0;
   }
+}
+
+/** 9, the 'call' command: the general's own orders to the squads round him. Men on the walls keep their posts; broken squads don't hear. */
+export function callSquads(s: SimState, order: 'follow' | 'charge' | 'hold'): void {
+  const g = s.general;
+  const gu = g.driven ? s.units.find((u) => u.id === g.unit && u.hp > 0) : undefined;
+  if (!gu) return;
+  const near = s.squads.filter((q) => {
+    if (q.side || q.state === 'broken' || q.order === 'walls' || !s.units.some((u) => u.squad === q.id && u.hp > 0)) return false;
+    return q.order === 'follow' || (q.ax - gu.x) ** 2 + (q.az - gu.z) ** 2 <= CALL.r ** 2;
+  });
+  if (!near.length) {
+    emit(s, 'denied', 'No squad near enough to hear him.');
+    return;
+  }
+  const say = (what: string): void => emit(s, 'called', `${near.length === 1 ? near[0]!.name : `${near.length} squads`} ${what}`);
+  if (order === 'charge') {
+    // The raiders nearest to where he looks: a step aside counts like four further off.
+    let foe: Unit | null = null;
+    let best = Infinity;
+    for (const u of s.units) {
+      if (!isFoe(u) || u.hp <= 0) continue;
+      const dx = u.x - gu.x;
+      const dz = u.z - gu.z;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      const ahead = dx * g.fx + dz * g.fz;
+      if (d > CALL.ahead || ahead < CALL.cos * d) continue;
+      if (isNight(s.tick) && !canSee(s, gu.x, gu.z, u, true)) continue;
+      const score = ahead + Math.abs(dx * g.fz - dz * g.fx) * 4;
+      if (score < best) (best = score), (foe = u);
+    }
+    if (!foe) {
+      emit(s, 'denied', 'He sees no raiders that way.');
+      return;
+    }
+    for (const q of near) orderSquad(s, { t: 'order', squad: q.id, order: 'charge', x: foe.x, z: foe.z });
+    say(near.length === 1 ? 'charges!' : 'charge!');
+    return;
+  }
+  for (const q of near) {
+    orderSquad(s, { t: 'order', squad: q.id, order: 'hold' });
+    if (order === 'follow') q.order = 'follow';
+  }
+  say(near.length === 1 ? (order === 'follow' ? 'follows him.' : 'holds here.') : order === 'follow' ? 'follow him.' : 'hold here.');
 }
 
 function setHold(q: Squad): void {

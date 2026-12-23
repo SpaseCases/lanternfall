@@ -28,6 +28,8 @@ test('every armed body is baked, near and far, with the clips the game counts on
     assert.ok(b.triangles <= (far ? 960 : n.startsWith('general') ? 6600 : 4200), `${n}${far}: ${b.triangles} triangles`);
     // (8a: a clip this kind hasn't got points at its idle, so the last in the list needn't be the last in the file.)
     assert.equal(b.frames.length, Math.max(...b.clips.map((c) => c.start + c.count)) * b.bones * 12, `${n}${far}: frames`);
+    // 9: the captive only stands there, tied: his own clip is `rest`.
+    if (n === 'general-held') { assert.notEqual(b.clips.find((c) => c.name === 'rest')!.start, b.clips[0]!.start, 'his hands are tied'); continue; }
     const pace = (c: ArmyClip): number | undefined => b.clips.find((q) => q.name === c)!.speed;
     assert.equal(pace('walk'), 0.97);
     assert.equal(pace('run'), n.startsWith('general') ? 3.55 : 2.2, `${n}${far} runs at the pace the sim moves him`);

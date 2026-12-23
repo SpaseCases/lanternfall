@@ -15,7 +15,8 @@ import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
 import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
 import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
-import { BUILDINGS, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
+import { valleyFor } from '../sim/valley.ts';
+import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
@@ -96,6 +97,8 @@ export interface UnitView {
 
 const CHARS = [
   'general', 'general-axe', 'general-bow',
+  // 9: held captive, his hands tied; loaded once he is.
+  'general-held',
   // 7g: animals and riders (tools/bake-animals.ts); loaded only when asked for (`wantBody`).
   'horse', 'stag', 'doe', 'cow', 'bull',
 ] as const;
@@ -108,6 +111,8 @@ export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 const VILLAGERS = VILLAGER_BODIES.map((b) => `villager-${b.name}`);
 /** The raiders and soldiers (castLooks.ts): three outfits a role, each with its light version. */
 const ARMY = ARMED.flatMap((b) => OUTFITS.map((o) => b + o));
+/** Loaded only when asked for (`wantBody`): the animals, and the captive general. */
+const LATE = new Set<string>([...LAZY, 'general-held']);
 const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
 const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
@@ -121,6 +126,23 @@ export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` |
 const GENERAL_CHAR = { sword: 'general', mace: 'general', axe: 'general-axe', bow: 'general-bow', crossbow: 'general-bow', lance: 'general' } as const;
 /** 8b: how long his killed horse lies there (s), sinking away in the last few. */
 const HORSE_LIES = 14;
+
+/** 9: a rough post with a rope round it at the height of a man's hands. */
+function heldPost(): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, color: number, y: number, tilt = 0): void => {
+    const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    o.position.y = y;
+    o.rotation.z = tilt;
+    o.castShadow = true;
+    g.add(o);
+  };
+  add(new THREE.CylinderGeometry(0.075, 0.1, 2.3, 7), 0x6b4a2e, 0.95);
+  add(new THREE.CylinderGeometry(0.05, 0.075, 0.12, 7), 0xb08a5c, 2.16);
+  for (const [y, tilt] of [[0.98, 0.1], [1.04, -0.08], [1.1, 0.05]] as const) add(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 8), 0xc9ae7c, y, tilt);
+  g.visible = false;
+  return g;
+}
 
 /** Arrows in flight, point along +z: twice as thick as the ones in the quivers, so they show from overhead. */
 function arrowMesh(scene: THREE.Scene, cap: number): THREE.InstancedMesh {
@@ -176,6 +198,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * list.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(list[0]!, id) }));
     return l;
   };
+  /** 9: the post the captive general is tied to. */
+  const post = heldPost();
+  scene.add(post);
   let lastState: SimState | null = null;
   const asked = new Set<string>();
   /** Has this lazy body loaded? If not, it's sent for. */
@@ -265,7 +290,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     const base = import.meta.env.BASE_URL;
     const datas = await Promise.all(
       FILES.map(async (ch) => {
-        if (LAZY.has(ch) && !wanted.has(ch)) return null;
+        if (LATE.has(ch) && !wanted.has(ch)) return null;
         const url = `${base}units/${ch}.bin`;
         let d = cache.get(url);
         if (!d) {
@@ -758,6 +783,18 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const full = have(f.body), body = f.kind === 'general' ? full : lodOf(full, eye ? eye.distanceToSquared(pos) : 0, f.near);
         f.near = body === full;
         put(body, m, f.kind === 'villager' || f.kind === 'scout' ? VCLIP.death : fallClip(f), f.at, false, 1, f.tints, f.frame, f.at);
+      }
+      // 9: a captive: tied to a post by the camp's fire, seen from the south.
+      const jail = state.general.captive ? valleyFor(state.seed).regions[state.general.captive.region] : undefined;
+      post.visible = !!jail;
+      if (jail) {
+        const x = (jail.hx + 0.5) * TILE, z = (jail.hy + 0.5) * TILE + CAPTURE.spot;
+        post.position.set(x, groundAt(x, z - 0.44), z - 0.44);
+        if (ready('general-held')) {
+          const k = BODY_SCALE['general-held']!;
+          m.compose(pos.set(x, groundAt(x, z), z), q.identity(), size.set(k, k, k));
+          put('general-held', m, ACLIP.rest, 0, true, 1, GENERAL_TINTS);
+        }
       }
       // 8b: the general's horse: waiting where he left it, or killed under him; its bodies are asked for as soon as he owns one.
       const gen = state.general;

@@ -17,7 +17,7 @@ import { ARMY_CLIPS, isFall, type ArmyClip } from '../../../src/data/armyClips.t
 
 export const FPS = 30;
 const D = Math.PI / 180;
-export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow';
+export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow' | 'general-held';
 /** Who shares each set of frames: [role, seed, outfit], the first outfit of each role is the plain-named file. */
 export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?: Partial<Fighter> }[]> = {
   raiders: [...[0, 1, 2].map((k) => ({ role: 'reaver' as Role, seed: [2, 3, 4][k]!, kit: k })), ...[0, 1, 2].map((k) => ({ role: 'scout' as Role, seed: [2, 3, 4][k]!, kit: k }))],
@@ -32,13 +32,15 @@ export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?
   general: [{ role: 'general', seed: 2, kit: 0 }],
   'general-axe': [{ role: 'general', seed: 2, kit: 0, force: { right: 'general-axe', shield: null, left: null } }],
   'general-bow': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: 'general-bow', shield: null, quiver: true } }],
+  // 9: a captive, his weapons taken.
+  'general-held': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: null, shield: null } }],
 };
 export const fighterOf = (o: { role: Role; seed: number; kit: number; force?: Partial<Fighter> }): Fighter => rollFighter(o.role, o.seed, { kit: o.kit, ...(o.role === 'reaver' || o.role === 'scout' ? { left: null } : {}), ...o.force });
 
 // ---- Bones -----------------------------------------------------------------------------------
 
 const BODY = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((e) => ['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball'].map((n) => `${n}_${e}`))];
-const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow'];
+const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow', 'general-held'];
 /** Who draws a bow: string, limbs and arrow on bones of their own. */
 const BOWS: Kind[] = ['archer', 'hunter', 'general-bow'];
 export const BONES_OF = (k: Kind): string[] => [...BODY, ...(CLOAKED.includes(k) ? ['cloak'] : []), ...(k === 'raiders' ? ['torch'] : []), ...(BOWS.includes(k) ? ['nock', 'limb_u', 'limb_d', 'arrow'] : []), ...(k === 'slinger' ? ['sling', 'stone'] : [])];
@@ -238,6 +240,12 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
     else if (f.shield || f.left) { put(p, 1, L1(from)); if (k) sway(p, 1, name, t, k * 0.6); if (f.shield && name === RUN) spread(p, 1); }
     else if (two && kind !== 'brute' && from !== run) { const o = key(from, 1, R); put(p, 1, o); attach(p, o.off!, R); }
     else clearArm(p, 1, big.hip);
+  };
+  /** 9: a captive: bowed a little, his wrists crossed behind him. */
+  const tied = (p: Pose): void => {
+    lean(p, 7);
+    const { C, d } = bent(p);
+    for (const s of [-1, 1] as const) reach(p, s, C([0.07 * s, 1.0 + 0.03 * s, -big.front - 0.1]), d([s, -0.2, -0.7]));
   };
   const loops = (torch: boolean): void => {
     const s = torch ? '-torch' : '', x: Extra = { torch };
@@ -470,6 +478,7 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
       return { p };
     });
   }
+  if (kind === 'general-held') add1('rest', clip(EASY).seconds, true, (t) => { const p = sample(EASY, t); tied(p); return { p }; });
   if (kind === 'raiders') { loops(true); chop(true); guards(true); stagger(true); }
   const order = (id: string): number => ARMY_CLIPS.indexOf(id as ArmyClip);
   return list.sort((a, b) => order(a.id) - order(b.id));
@@ -579,7 +588,7 @@ export function bakeKind(kind: Kind, cloaks: Rigged[], only?: string[], every = 
     for (const r of cloaks) { const s = bend(r, (b) => mats.get(b) ?? GONE([0, 9, 0])).pos; for (let v = 1; v < s.length; v += 3) if (s[v]! < y && FLESH.test(r.kind[Math.floor(v / 9)]!)) y = s[v]!; }
     return y;
   };
-  return specs(f, kind, low).filter((c) => !only || only.includes(c.id)).map((c) => {
+  return specs(f, kind, low).filter((c) => (!only || only.includes(c.id)) && (kind !== 'general-held' || c.id === 'idle' || c.id === 'rest')).map((c) => {
     const n = Math.round(c.seconds * FPS), poses: Baked['poses'] = [];
     const made: { p: Pose; x: Extra }[] = [];
     for (let i = 0; i < n; i += every) {

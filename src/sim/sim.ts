@@ -18,13 +18,14 @@ import { engineBrain, stepLadders, topBrain } from './siege.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
 import { buyGear, giveGear } from './gear.ts';
-import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
+import { capture, payRansom } from './capture.ts';
+import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, raiderBrain } from './units.ts';
 import { growCamps, holdAware, holdBrain, standing } from './warlords.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
-import { armyOut, bard, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
+import { armyOut, bard, callSquads, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
 import { buyHorses } from './stable.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
@@ -73,6 +74,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'clearCamp': clearCamp(s, c.region); break;
       case 'gen': playerInputs.general = c.input; break;
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
+      case 'call': callSquads(s, c.order); break;
+      case 'ransom': payRansom(s); break;
       case 'recruit': recruit(s, c.barracks, c.type, c.size); break;
       case 'order': orderSquad(s, c); break;
       case 'resize': resizeSquad(s, c.squad, c.size); break;
@@ -100,7 +103,6 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
 
   stepSchedule(s);
   growCamps(s); // 8c
-  tickGeneral(s);
 
   // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
   stepEconomy(s);
@@ -186,7 +188,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         continue;
       }
       if (u.kind === 'general') {
-        generalGone(s, u);
+        if (generalGone(s, u)) capture(s, u); // 9
         continue;
       }
       if (u.kind === 'soldier') {

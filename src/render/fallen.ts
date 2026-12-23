@@ -176,7 +176,7 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
         for (const u of units) {
           if (u.hp > 0 || u.kind === 'ram' || u.raid === -2) continue;
           // The general is off the field alive when he walks into the keep.
-          if (u.kind === 'general' && state.general.respawn <= 0) continue;
+          if (u.kind === 'general' && !state.general.captive) continue;
           const seen = look(u);
           if (seen) add(state, u, seen, units);
         }

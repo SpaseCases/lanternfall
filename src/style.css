@@ -81,6 +81,8 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .gen-slots span.on { opacity: 1; border-color: #d6aa46; color: #ffe6a8; }
 .gen-help { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; opacity: 0.7; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .gen-click { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 18px; }
+.gen-held { position: absolute; white-space: normal; bottom: max(130px, calc(var(--bar-h, 0px) + 18px)); right: 12px; width: 230px; pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+.gen-held div { flex-basis: 100%; }
 .gen-take { position: absolute; bottom: max(130px, calc(var(--bar-h, 0px) + 18px)); right: 12px; pointer-events: auto; }
 #hud.fp .buildbar, #hud.fp .help, #hud.fp .speed, #hud.fp .settings { display: none; }
 

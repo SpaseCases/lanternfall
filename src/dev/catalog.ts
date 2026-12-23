@@ -77,7 +77,7 @@ export function tintOf(p: Piece, season: Season): number {
 }
 
 /** The raiders, soldiers and the general (tools/bake-army.ts): three outfits a role, one general per weapon, and the soldiers' and raiders' light versions for far away. */
-export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMap((o) => [b + o, `${b}${o}-far`])), 'general', 'general-axe', 'general-bow'];
+export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMap((o) => [b + o, `${b}${o}-far`])), 'general', 'general-axe', 'general-bow', 'general-held'];
 /** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
 export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
 

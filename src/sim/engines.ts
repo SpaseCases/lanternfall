@@ -16,7 +16,7 @@ import { ROOF } from './stairTower.ts';
 import { behindSlot, laddersAt } from './stairs.ts';
 import { stoneLands } from './siege.ts';
 import { addToStores, takeRecipe } from './stores.ts';
-import type { Building, Engine, Shot, SimState, Unit, UnitInput } from './types.ts';
+import type { Building, Engine, General, Shot, SimState, Unit, UnitInput } from './types.ts';
 import { towards } from './units.ts';
 import { deckAt, engineTowerAt, goUp, nodeOf, offGround, onTop, standAt, walkTop, wayUp } from './walks.ts';
 
@@ -246,8 +246,9 @@ export function stepEngines(s: SimState): void {
     const spot = engineSpot(b);
     const y = spot.floor + def.height;
     // The arm is already swinging: that one goes, crew or not.
-    if (e.release > 0 && --e.release === 0) loose(s, b.id, e, spot.x, y, spot.z);
-    if (crewUp(s, b) < ENGINE.crew) {
+    if (e.release > 0 && --e.release === 0) loose(s, b.id, e, spot.x, y, spot.z, s.general.engine === b.id);
+    const byHand = s.general.engine === b.id; // 9: the general has it: he winds and aims it himself
+    if (!byHand && crewUp(s, b) < ENGINE.crew) {
       e.target = -1;
       continue;
     }
@@ -261,6 +262,10 @@ export function stepEngines(s: SimState): void {
         b.note = `No ${SHOT_NAME[e.kind]}.`;
         emit(s, 'idle', `${ENGINE_NAME[e.kind]} stands idle: no ${SHOT_NAME[e.kind]}.`);
       }
+    }
+    if (byHand) {
+      e.target = -1;
+      continue;
     }
     if (e.release > 0) continue;
     let u = e.target >= 0 ? s.units.find((o) => o.id === e.target && o.hp > 0) ?? null : null;
@@ -300,9 +305,9 @@ export function stepEngines(s: SimState): void {
 }
 
 /** The shot leaves the engine for the place it was aimed at. */
-function loose(s: SimState, from: number, e: Engine, x: number, y: number, z: number): void {
+function loose(s: SimState, from: number, e: Engine, x: number, y: number, z: number, mine: boolean): void {
   const at = (px: number, py: number, pz: number, vx: number, vy: number, vz: number, ttl: number): void => {
-    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [], lit: e.lit, foe: '' });
+    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [], lit: e.lit, foe: '', ...(mine ? { mine } : {}) });
   };
   if (e.kind === 'ballista') {
     const { speed, muzzle } = ENGINE.ballista;
@@ -312,6 +317,53 @@ function loose(s: SimState, from: number, e: Engine, x: number, y: number, z: nu
   }
   const { flight, gravity } = ENGINE.catapult;
   at(x, y, z, (e.lx - x) / flight, (gravity * flight) / 2 - y / flight, (e.lz - z) / flight, 2 * Math.ceil(flight * TICK_HZ));
+}
+
+// ---------- 9: the general at a ballista ----------
+
+/** The finished ballista whose roof he stands on, or null. */
+export function engineInReach(s: SimState, u: Unit): Building | null {
+  const b = u.up && u.climbTo < 0 ? engineTowerAt(s, nodeOf(s, u)) : null;
+  return b?.engine?.kind === 'ballista' && b.work <= 0 ? b : null;
+}
+
+/** The ballista he has in hand, while it's there. */
+export function handEngine(s: SimState, g: General): Building | null {
+  const b = buildingById(s, g.engine);
+  return b?.engine?.kind === 'ballista' ? b : null;
+}
+
+/** He steps up behind it; its crew leave it to him. */
+export function takeEngine(s: SimState, u: Unit, b: Building): void {
+  const g = s.general;
+  g.engine = b.id;
+  g.swing = -1;
+  g.blocking = false;
+  g.draw = 0;
+  b.engine!.target = -1;
+  behind(u, b);
+}
+
+function behind(u: Unit, b: Building): void {
+  const spot = engineSpot(b);
+  u.x = spot.x - b.engine!.ax * ENGINE.hand.back;
+  u.z = spot.z - b.engine!.az * ENGINE.hand.back;
+}
+
+/** One tick of it: it turns toward where he looks as fast as its crew could turn it, and looses along where it points. */
+export function aimByHand(s: SimState, u: Unit, g: General, shoot: boolean): void {
+  const b = handEngine(s, g)!;
+  const e = b.engine!;
+  const def = ENGINE.ballista;
+  turnTo(e, g.fx, g.fz);
+  const flat = Math.sqrt(Math.max(1e-6, 1 - g.fy * g.fy));
+  e.slope += (Math.max(ENGINE.hand.down, Math.min(ENGINE.hand.up, g.fy / flat + ENGINE.hand.sight / ENGINE.hand.meet)) - e.slope) * 0.35;
+  behind(u, b);
+  if (!shoot || !e.loaded || e.release > 0) return;
+  e.loaded = false;
+  e.shot = s.tick;
+  e.release = def.releaseTicks;
+  g.swingTick = s.tick;
 }
 
 // ---------- in the air ----------
@@ -328,6 +380,8 @@ export function stepShots(s: SimState): void {
 function flyBolt(s: SimState, b: Shot): boolean {
   if (--b.ttl <= 0) return false;
   const def = ENGINE.ballista;
+  // 9: aimed by hand it can be sent anywhere: past the crew's reach it drops.
+  if (b.mine && (3 * TICK_HZ - b.ttl) * DT * def.speed > def.range + ENGINE.hand.true) b.vy -= ENGINE.hand.drop * DT;
   const [dx, dy, dz] = [b.vx * DT, b.vy * DT, b.vz * DT];
   const len2 = dx * dx + dz * dz || 1e-9;
   // Where on this tick's way it meets each of them, nearest first.
@@ -353,6 +407,10 @@ function flyBolt(s: SimState, b: Shot): boolean {
     if (m.k > end) break;
     m.u.hp -= m.u.kind === 'ram' ? def.ramDamage * (b.lit ? ENGINE.fire.ram : 1) : def.damage;
     b.hit.push(m.u.id);
+    if (b.mine) {
+      s.general.hitTick = s.tick;
+      if (m.u.hp <= 0) s.general.kills++;
+    }
     if (m.u.kind === 'ram') return false;
   }
   if (end < 1 || b.y + dy <= 0) return false;

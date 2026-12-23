@@ -3,14 +3,14 @@
 // Taking and letting go of him are commands; the camera switch itself sends nothing.
 // No trig here: facing arrives as a direction and arcs are cosines.
 
-import { ARROW_STOP_HEIGHT, BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { ARROW_STOP_HEIGHT, BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
-import { hitsStone } from './stairs.ts';
+import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
 import { canHold, torchLit } from './gear.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
-import { emit } from './state.ts';
+import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
 import type { MeleeName } from './config.ts';
 import type { General, GeneralInput, SimState, Unit, UnitInput } from './types.ts';
@@ -36,52 +36,55 @@ export function commandGeneral(s: SimState, on: boolean): void {
     g.blocking = false;
     g.draw = 0;
     g.couch = 0;
+    g.engine = -1;
     if (u) u.ctrl = 'ai';
     return;
   }
   if (!u) {
-    if (g.respawn > 0) return;
+    if (g.captive) return;
     const keep = keepOf(s);
     if (!keep) return;
-    u = {
-      id: GENERAL_ID, kind: 'general', ctrl: 'player', x: (keep.x + 1.5) * TILE, z: (keep.y + 3.3) * TILE, hp: GENERAL.hp,
-      ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
-      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
-    };
-    s.units.push(u);
-    g.unit = u.id;
-    g.fx = 0;
-    g.fy = 0;
-    g.fz = 1;
-    g.swing = -1;
-    g.stagger = 0;
-    g.draw = 0;
-    g.stamina = GENERAL.stamina;
+    u = spawnGeneral(s, (keep.x + 1.5) * TILE, (keep.y + 3.3) * TILE, 'player', GENERAL.hp);
     bringHorse(s, u); // 8b
   }
   u.ctrl = 'player';
   g.driven = true;
 }
 
-/** Once a tick, before the units act. */
-export function tickGeneral(s: SimState): void {
-  if (s.general.respawn > 0) s.general.respawn--;
+/** Puts him in the field at (x, z), on foot and unhurried. */
+export function spawnGeneral(s: SimState, x: number, z: number, ctrl: 'player' | 'ai', hp: number): Unit {
+  const g = s.general;
+  const u: Unit = {
+      id: GENERAL_ID, kind: 'general', ctrl, x, z, hp,
+      ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
+      node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+  };
+  s.units.push(u);
+  g.unit = u.id;
+  g.fx = 0;
+  g.fy = 0;
+  g.fz = 1;
+  g.swing = -1;
+  g.stagger = 0;
+  g.draw = 0;
+  g.engine = -1;
+  g.stamina = GENERAL.stamina;
+  return u;
 }
 
-/** Called when his unit is taken off the field: fallen (wait in the keep) or walked inside. */
-export function generalGone(s: SimState, u: Unit): void {
+/** Called when his unit is taken off the field. True: he fell (sim.ts has him carried off, capture.ts); false: he walked inside. */
+export function generalGone(s: SimState, u: Unit): boolean {
   const g = s.general;
-  if (g.unit === u.id) {
-    g.respawn = GENERAL.respawnTicks;
-    emit(s, 'generalFell', `The general has fallen. He can ride out again in ${Math.round(GENERAL.respawnTicks * DT)} s.`);
-  }
+  const fell = g.unit === u.id;
   g.unit = -1;
+  g.engine = -1;
   g.driven = false;
   g.swing = -1;
   g.blocking = false;
   g.draw = 0;
   g.stagger = 0;
   stableHorse(s); // 8b
+  return fell;
 }
 
 function spend(g: General, n: number): void {
@@ -141,7 +144,17 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.fy = inp.fy / l;
   }
   // 8b: on or off the horse; the torch for the shield.
-  if (inp.use && g.stagger === 0) useHorse(s, u);
+  // 9: at a ballista he only aims and looses it, until E again (or it's gone).
+  if (g.engine >= 0 && (inp.use || !handEngine(s, g))) g.engine = -1;
+  else if (inp.use && g.stagger === 0) {
+    const e = engineInReach(s, u);
+    if (e) takeEngine(s, u, e);
+    else useHorse(s, u);
+  }
+  if (g.engine >= 0) {
+    aimByHand(s, u, g, inp.click || inp.hold);
+    return;
+  }
   if (inp.torch && g.swing < 0 && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
   // Weapon swap (not mid-swing), to one he has and can use here.
   if (inp.weapon && inp.weapon !== g.weapon && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
@@ -236,6 +249,13 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   }
 }
 
+/** 9: is ground tile g the foot of one of the crew's ladders up the engine tower on tile h, straight in front of it? */
+function engineFoot(s: SimState, h: number, g: number): boolean {
+  const b = engineTowerAt(s, h);
+  if (!b || Math.abs((h % GRID) - (g % GRID)) + Math.abs(Math.floor(h / GRID) - Math.floor(g / GRID)) !== 1) return false;
+  return laddersAt(s, b.x, b.y).some((k) => tileIndex(b.x + SLOT_TILE[k]![0], b.y + SLOT_TILE[k]![1]) === g);
+}
+
 /** 7j: the general presses toward (dx, dz): start a climb if that's into a ladder from its foot, or off the floor onto one. */
 function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
   if (u.climb < 0) return;
@@ -250,7 +270,7 @@ function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
   if (!u.up) {
     const here = tileIndex(Math.floor(u.x / TILE), Math.floor(u.z / TILE));
     const ahead = tileIndex(Math.floor((u.x + dx * 0.7) / TILE), Math.floor((u.z + dz * 0.7) / TILE));
-    if (ahead !== here && isHigh(s, ahead) && isFoot(s, ahead, here)) startClimb(s, u, ahead);
+    if (ahead !== here && isHigh(s, ahead) && (isFoot(s, ahead, here) || engineFoot(s, ahead, here))) startClimb(s, u, ahead);
     return;
   }
   // Up top: off the floor's edge, onto the tile beside his own the way he presses hardest.
@@ -263,7 +283,7 @@ function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
     return;
   }
   const foot = Math.abs(dx) >= Math.abs(dz) ? h + Math.sign(dx) : h + Math.sign(dz) * GRID;
-  if (isFoot(s, h, foot)) startClimb(s, u, foot);
+  if (isFoot(s, h, foot) || engineFoot(s, h, foot)) startClimb(s, u, foot);
 }
 
 function startSwing(s: SimState, g: General, combo: number): void {
@@ -276,9 +296,10 @@ function startSwing(s: SimState, g: General, combo: number): void {
   spend(g, w.stamina);
 }
 
-/** The strike tick: every attacker within reach and inside the arc in front of him takes the hit. */
+/** The strike tick: the nearest attackers within reach and inside the arc in front of him take the hit, as many as the weapon goes through. */
 function strike(s: SimState, u: Unit, g: General): void {
   const w = MELEE[g.weapon as MeleeName];
+  const met: { o: Unit; d: number }[] = [];
   // 7j: up top his blade doesn't reach the ground (8a: only who's up there with him).
   for (const o of s.units) {
     if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram') || !sameFloor(u, o)) continue;
@@ -289,8 +310,10 @@ function strike(s: SimState, u: Unit, g: General): void {
     if (d2 > reach * reach) continue;
     const d = Math.sqrt(d2);
     if (d > 0.3 && dx * g.fx + dz * g.fz < w.cos * d) continue;
-    hurt(s, o, Math.round(w.damage * rideBlow(g)), w.stagger);
+    met.push({ o, d });
   }
+  met.sort((a, b) => a.d - b.d || a.o.id - b.o.id);
+  for (const { o } of met.slice(0, w.men)) hurt(s, o, Math.round(w.damage * rideBlow(g)), w.stagger);
 }
 
 /** Damage from the general to a raider or ram; a raider that lives staggers. */
@@ -299,7 +322,7 @@ export function hurt(s: SimState, o: Unit, dmg: number, stagger: number): void {
   o.hp -= dmg;
   g.hitTick = s.tick;
   if (o.hp <= 0) g.kills++;
-  else if (o.kind === 'raider') o.timer = -stagger;
+  else if (o.kind === 'raider' && !(o.timer > 0 && o.timer <= RAIDER_MELEE.committed && stagger < RAIDER_MELEE.heavy)) o.timer = -stagger; // 9: a sword doesn't stop a blow already coming down
 }
 
 /** His eyes, bow and crossbow over the ground he stands or rides on (m). */
@@ -432,7 +455,7 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     if (--r.timer === 0) {
       if (d <= RAIDER_MELEE.reach) hitGeneral(s, r, gu, d);
       r.attackCd = RAIDER_MELEE.cooldown;
-    }
+    } else if (!r.up && d > RAIDER_MELEE.standOff) moveBy(s, r, (dx / d) * RAIDER_MELEE.rush * DT, (dz / d) * RAIDER_MELEE.rush * DT); // 9: he steps into it: backing off a pace doesn't save you
     return IDLE;
   }
   if (d > (r.role === 'sling' || r.role === 'bow' || r.role === 'firebow' ? RAIDERS.torch.aggro : RAIDER_MELEE.aggro) || (!r.up && !clearLine(s, r, gu))) return null;
@@ -442,6 +465,9 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
   }
   const w = CROWD.push;
   if (d <= RAIDER_MELEE.standOff || d < 1e-6) return { mx: px * w, mz: pz * w, attack: -1 };
+  // 9: on open ground they rush him: applyInput walks them at their own pace, and this adds the rest.
+  const more = Math.max(0, RAIDER_MELEE.rush - RAIDER.speed) * DT;
+  if (!r.up && r.role !== 'rider' && d > RAIDER_MELEE.reach) moveBy(s, r, (dx / d) * more, (dz / d) * more);
   return { mx: dx / d + px * w, mz: dz / d + pz * w, attack: -1 };
 }
 
@@ -463,7 +489,7 @@ export function shotAtGeneral(s: SimState, gu: Unit, dmg: number, dx: number, dz
 /** A raider's blow lands on the general: blocked from the front while he has the stamina. */
 function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number): void {
   const g = s.general;
-  let dmg: number = RAIDERS[r.role || 'axe'].damage;
+  let dmg: number = RAIDERS[r.role || 'axe'].damage * RAIDER_MELEE.hard;
   const front = d < 1e-6 || (r.x - gu.x) * g.fx + (r.z - gu.z) * g.fz >= GENERAL.blockCos * d;
   if (g.blocking && front) {
     if (g.stamina >= GENERAL.blockCost) {

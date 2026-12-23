@@ -459,3 +459,10 @@ Owner: "9d into hunting and fishing, then livestock" and "13 into the optimizati
 - **13 is the optimization pass,** with the raid stutter first; **14 is the release** (credits screen, Firebase).
 - **Older entries keep their wording:** where they say 9d for sheep or pastures read 9p, and where they say 13 for the release or the public site read 14.
 - **The builder's own choices, open to change:** the numbers 9p and 14, the smokehouse staying in 9d (its meat and fish come first), and the new checks in 9p, 13 and 14.
+
+## 2026-12-22 · Milestone 9: the general in the real game
+Owner: a cheap ransom, three keys for the squads, "climb up, press E" for the ballista, worth 4 or 5 raiders on foot.
+- **Ransom:** 30 gold and 15 food, rising slowly; payable at any time, even mid-raid. No raider is seen carrying him off: he's at the camp at once.
+- **He was far too strong** (8 raiders in about 4 s). Now a swing catches one man, raiders rush him, a blow already on its way still lands, and theirs hurt him half as much again.
+- **At a ballista the eye rides the weapon** and the bolt crosses the line of sight at 35 m.
+- **Builder's choices, open to change:** men on walls ignore his calls; following squads hold when he's left; the axe is left stronger than the sword (worth 8).

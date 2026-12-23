@@ -58,10 +58,12 @@ const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
 /** 8c: a region that a camp still holds, for its hover: whose it is and what clearing it does. */
 export function campWords(s: SimState, r: number): string {
   const men = s.units.filter((u) => u.camp === r && u.hp > 0).length;
+  // 9: the captured general is here.
+  const general = s.general.captive?.region === r ? '. Your general is held here' : '';
   const own = s.warlords.find((w) => w.region === r);
-  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it and ${LORDS[own.id].their} raids end`;
+  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it and ${LORDS[own.id].their} raids end${general}`;
   const lord = campLord(s, r);
-  return lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first';
+  return (lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first') + general;
 }
 
 /** The end screen's words once the Great Siege is survived. */

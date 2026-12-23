@@ -131,6 +131,8 @@ export interface Shot {
   lit: boolean;
   /** 8a: the besiegers' stone: which engine threw it ('' for the town's own shots). */
   foe: 'catapult' | 'trebuchet' | '';
+  /** 9: the general loosed it. */
+  mine?: true;
 }
 
 /**
@@ -253,7 +255,7 @@ export interface GeneralInput {
   sprint: boolean;
   /** Weapon wanted, or null to keep the one in hand. */
   weapon: WeaponName | null;
-  /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse), and swap shield and torch (T). */
+  /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse, 9: to and from a ballista), and swap shield and torch (T). */
   use: boolean;
   torch: boolean;
   /** 8b: in the saddle, metres this tick the horse is held off trunks and props as they're drawn (the sim only lets it shorten or bend the step). */
@@ -279,8 +281,10 @@ export interface General {
   unit: number;
   /** Driven by the player's commands (the 'general' command); otherwise he walks back into the keep. */
   driven: boolean;
-  /** Ticks until he can come out again after falling. */
-  respawn: number;
+  /** 9: held since a tick, at the camp in a region (-1: in the wild, no camp stands); null while he's free. */
+  captive: { region: number; since: number } | null;
+  /** 9: the ballista (its tower's id) he aims himself, or -1. */
+  engine: number;
   weapon: WeaponName;
   /** Facing, normalized: horizontal (fx, fz) and the up part fy. */
   fx: number;
@@ -444,7 +448,8 @@ export interface RegionState {
 }
 
 /** M7: a squad's standing order. */
-export type SquadOrder = 'hold' | 'move' | 'charge' | 'walls' | 'gate' | 'camp';
+/** 'follow' (9): behind the general, only by his own call. */
+export type SquadOrder = 'hold' | 'move' | 'charge' | 'walls' | 'gate' | 'camp' | 'follow';
 
 /**
  * M7: a squad of soldiers. Its banner (ax, az) is where the formation stands; it walks toward the
@@ -502,7 +507,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -639,6 +644,10 @@ export type Command =
   | { t: 'clearCamp'; region: number }
   /** The general's input for this tick (only while driven). */
   | { t: 'gen'; input: GeneralInput }
+  /** 9: the general calls the squads round him. */
+  | { t: 'call'; order: 'follow' | 'charge' | 'hold' }
+  /** 9: pay for the captured general. */
+  | { t: 'ransom' }
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */

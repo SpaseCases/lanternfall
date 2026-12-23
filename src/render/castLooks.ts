@@ -32,7 +32,7 @@ export const outfitOf = (base: string, id: number): string => base + OUTFITS[Mat
 
 /** Render-only size per role (instance scale); a villager's size comes with the rest of them (villagerLooks.ts). */
 export const BODY_SCALE: Record<string, number> = {
-  'raider-scout': 0.965, 'raider-archer': 0.965, 'raider-slinger': 0.98, 'raider-brute': 1.05, 'raider-chief': 1.1, 'knight-captain': 1.02, 'knight-archer': 0.985, general: 1.03, 'general-axe': 1.03, 'general-bow': 1.03,
+  'raider-scout': 0.965, 'raider-archer': 0.965, 'raider-slinger': 0.98, 'raider-brute': 1.05, 'raider-chief': 1.1, 'knight-captain': 1.02, 'knight-archer': 0.985, general: 1.03, 'general-axe': 1.03, 'general-bow': 1.03, 'general-held': 1.03,
 };
 /** How big this man is drawn: his role's size, give or take a few centimetres. */
 export const sizeOf = (body: string, id: number): number => {

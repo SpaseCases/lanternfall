@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 25;
+export const SIM_VERSION = 26;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -475,11 +475,21 @@ export const GENERAL = {
   /** hp back per second after regenDelay ticks without being hurt. */
   regen: 2,
   regenDelay: 6 * TICK_HZ,
-  /** After he falls: waiting in the keep before he can come out again. */
-  respawnTicks: 20 * TICK_HZ,
   /** Eye and bow height above the ground (m). */
   eye: 1.62,
 };
+
+/**
+ * 9: a captured general's ransom (cheap: the owner's pick): gold and food in the first year, and how much more each season
+ * after it. beside: he falls within this (m) of a camp and its own men have him. spot: where he's kept, south of
+ * the camp's fire (m). hurt: the share of his health he has when he's freed there.
+ */
+export const CAPTURE = { gold: 30, food: 15, goldMore: 5, foodMore: 3, beside: 45, spot: 4.2, hurt: 0.5 };
+/**
+ * 9: the general calls squads within `r` (m). A charge goes at the raiders nearest to where he looks, within `ahead` (m) and
+ * `cos` of it. Following, the first squad keeps `gap` behind him and each other one `file` more; they look where he is every `every` ticks.
+ */
+export const CALL = { r: 40, ahead: 60, cos: 0.82, gap: 5, file: 5, every: TICK_HZ };
 
 export type WeaponName = 'sword' | 'mace' | 'axe' | 'bow' | 'crossbow' | 'lance';
 /** The weapons on their keys, 1 to 6. */
@@ -504,13 +514,13 @@ export const ONE_HANDED: ReadonlySet<WeaponName> = new Set<WeaponName>(['sword',
 
 /**
  * Melee swings: [first, second] of the two-swing combo. A swing winds up for `windup` ticks,
- * strikes on that tick (every raider within reach and inside the arc), and is over at `total`.
+ * strikes on that tick (9: the `men` nearest within reach and inside the arc: a blade stops in bodies), and is over at `total`.
  * A click after the strike chains the next swing of the combo.
  */
 export const MELEE = {
-  sword: { windup: [5, 4], total: [13, 11], damage: 16, reach: 2.1, cos: 0.643, stamina: 10, stagger: 8 },
-  mace: { windup: [7, 6], total: [17, 15], damage: 20, reach: 1.9, cos: 0.643, stamina: 12, stagger: 27 },
-  axe: { windup: [9, 8], total: [22, 20], damage: 32, reach: 2.3, cos: 0.423, stamina: 18, stagger: 16 },
+  sword: { windup: [5, 4], total: [13, 11], damage: 16, reach: 2.1, men: 1, cos: 0.643, stamina: 10, stagger: 8 },
+  mace: { windup: [7, 6], total: [17, 15], damage: 20, reach: 1.9, men: 1, cos: 0.643, stamina: 12, stagger: 27 },
+  axe: { windup: [9, 8], total: [22, 20], damage: 32, reach: 2.3, men: 1, cos: 0.423, stamina: 18, stagger: 16 },
 } as const;
 /** Staggered raiders slide back from the hit at this speed (m/s): sword 0.8 m, axe 1.6 m. */
 export const STAGGER_SPEED = 3;
@@ -546,7 +556,7 @@ export const HORSEBACK = {
 export const LANCE = { ready: 7, recover: 20, jab: 12, charge: 75, reach: 3.3, cos: 0.95, stamina: 8, stagger: 30 };
 
 /** Raiders that go for the general instead of the wall. Their hit is telegraphed by a wind-up. */
-export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };
+export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05, /** 9: this close to landing (ticks) a blow can't be stopped by a hit that staggers less than `heavy`: block it. */ committed: 9, heavy: 14, /** 9: how much harder a blade hits him than a soldier (duel-check: he's worth 4 or 5 of them). */ hard: 1.5, /** 9: they rush him at this (m/s): faster than he backs off fighting, slower than he walks away. */ rush: 2.8 };
 
 /** Building heights the general's arrows stop at (m). */
 export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 0.6, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
@@ -567,6 +577,8 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
  */
 export type EngineKind = 'ballista' | 'catapult';
 export const ENGINE = {
+  /** 9: the general at a ballista: how far behind its middle he stands (m), how steeply he can aim it (rise per metre, down and up), how far past the crew's reach a bolt flies true, and how fast it drops from there. */
+  hand: { back: 1.55, down: -0.62, up: 0.3, true: 6, drop: 30, /** His eye is this far over the bolt (m); the bolt is pointed up to cross his line of sight this far out. */ sight: 0.78, meet: 35 },
   crew: 2, corner: 1.7, lookTicks: 15, markHeight: 1.2,
   ballista: {
     cost: { wood: 40, stone: 0, iron: 10 }, ammo: { wood: 1 }, range: 38, min: 14, height: 1.6,
@@ -933,6 +945,8 @@ export const SQUAD = {
   chargeR: 24,
   fightR: 8,
   breakShare: 0.5,
+  /** 9: the same while the general is a captive: they lose heart sooner. */
+  breakAlone: 0.65,
   rallyTicks: 10 * TICK_HZ,
   shy: 5,
   screen: 6,

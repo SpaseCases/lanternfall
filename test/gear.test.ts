@@ -249,7 +249,7 @@ test('horse: let go in the saddle he rides home, and it is stabled with him', ()
   step(s, [{ t: 'general', on: false }]);
   for (let i = 0; i < 60 * TICK_HZ && generalUnit(s); i++) step(s, []);
   assert.equal(generalUnit(s), null);
-  assert.equal(s.general.respawn, 0, 'not a fall');
+  assert.equal(s.general.captive, null, 'not a fall');
   assert.equal(s.general.horse!.out, false);
   assert.equal(s.general.mounted, false);
 });

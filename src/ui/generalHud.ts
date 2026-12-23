@@ -1,11 +1,14 @@
 // The general's HUD (M4): a crosshair, health and stamina, the weapon slots, controls, a red
 // edge when he's hurt and a flash when a block holds. Overhead, one button to take him (F),
-// or how long until he can ride out again. Writes the DOM only when something changes.
+// or, when he's a captive (9), where he's held and what they ask for him. Writes the DOM only when something changes.
 
-import { BOW, CROSSBOW, GENERAL, HORSEBACK, LANCE, ONE_HANDED, TICK_HZ, WEAPON_ORDER } from '../sim/config.ts';
+import { BOW, CROSSBOW, ENGINE, GENERAL, HORSEBACK, LANCE, ONE_HANDED, WEAPON_ORDER } from '../sim/config.ts';
+import { ransomPrice, ransomProblem } from '../sim/capture.ts';
+import { engineInReach, handEngine } from '../sim/engines.ts';
 import { canHold } from '../sim/gear.ts';
 import { canMount } from '../sim/ride.ts';
 import type { SimState } from '../sim/types.ts';
+import { valleyFor } from '../sim/valley.ts';
 
 const LABEL = { sword: 'Sword', mace: 'Mace', axe: 'Axe', bow: 'Bow', crossbow: 'Crossbow', lance: 'Lance' } as const;
 /** 8b: what the mouse does with what he holds. */
@@ -18,7 +21,7 @@ export interface GeneralHud {
   update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean }): void;
 }
 
-export function mountGeneralHud(root: HTMLElement, take: () => void): GeneralHud {
+export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom: () => void; look: () => void }): GeneralHud {
   const el = document.createElement('div');
   el.className = 'gen';
   el.innerHTML = `
@@ -34,8 +37,17 @@ export function mountGeneralHud(root: HTMLElement, take: () => void): GeneralHud
   const takeBtn = document.createElement('button');
   takeBtn.className = 'gen-take';
   takeBtn.title = 'Drop into the general in first person';
-  takeBtn.addEventListener('click', take);
-  root.append(el, takeBtn);
+  takeBtn.addEventListener('click', h.take);
+  // 9: the captive's panel stands where that button was.
+  const held = document.createElement('div');
+  held.className = 'gen-held panel';
+  held.innerHTML = '<div></div><button data-pay></button><button data-look>Show the camp</button>';
+  const heldText = held.querySelector('div')!;
+  const pay = held.querySelector<HTMLButtonElement>('[data-pay]')!;
+  const look = held.querySelector<HTMLButtonElement>('[data-look]')!;
+  pay.addEventListener('click', h.ransom);
+  look.addEventListener('click', h.look);
+  root.append(el, takeBtn, held);
   const q = <T extends HTMLElement>(sel: string): T => el.querySelector(sel) as T;
   const hurt = q('.gen-hurt');
   const blockFx = q('.gen-block');
@@ -64,11 +76,23 @@ export function mountGeneralHud(root: HTMLElement, take: () => void): GeneralHud
     update(s, ui) {
       const g = s.general;
       set('fp', String(ui.firstPerson), () => (el.style.display = ui.firstPerson ? '' : 'none'));
-      const label = g.respawn > 0 ? `General: back in ${Math.ceil(g.respawn / TICK_HZ)} s` : g.unit >= 0 && !g.driven ? 'F · General (going home)' : 'F · Take the general';
-      set('take', `${ui.firstPerson}|${label}`, () => {
-        takeBtn.style.display = ui.firstPerson ? 'none' : '';
+      const cap = ui.firstPerson ? null : g.captive;
+      const price = ransomPrice(s);
+      const why = cap ? ransomProblem(s) : null;
+      set('held', cap ? `${cap.region}|${price.gold}|${price.food}|${why ?? ''}` : '', () => {
+        held.style.display = cap ? '' : 'none';
+        if (!cap) return;
+        const reg = valleyFor(s.seed).regions[cap.region];
+        heldText.textContent = reg ? `The general is a captive at the camp in ${reg.name}. Pay, or send a squad to clear it.` : 'The general is a captive in the wild.';
+        pay.textContent = `Pay ${price.gold} gold, ${price.food} food`;
+        pay.disabled = why !== null;
+        pay.title = why ?? 'He is back at the keep at once';
+        look.style.display = reg ? '' : 'none';
+      });
+      const label = g.unit >= 0 && !g.driven ? 'F · General (going home)' : 'F · Take the general';
+      set('take', `${ui.firstPerson || !!cap}|${label}`, () => {
+        takeBtn.style.display = ui.firstPerson || cap ? 'none' : '';
         takeBtn.textContent = label;
-        takeBtn.disabled = g.respawn > 0;
       });
       if (!ui.firstPerson) return;
       set('click', String(ui.locked), () => (click.style.display = ui.locked ? 'none' : ''));
@@ -96,10 +120,12 @@ export function mountGeneralHud(root: HTMLElement, take: () => void): GeneralHud
         horse.parentElement!.style.display = hk < 0 ? 'none' : '';
         horse.style.width = `${Math.max(0, hk) * 100}%`;
       });
-      set('prompt', unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!));
-      set('help', `${g.weapon}|${g.mounted}`, () => (help.textContent = `${g.mounted ? 'W S pace · Shift gallop · the horse turns where you look · E get off' : 'WASD move · Shift sprint'} · ${USE[g.weapon]} · 1-6 / Q weapons · F overhead`));
+      // 9: the ballista he has in hand, or could take.
+      const engine = handEngine(s, g)?.engine;
+      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!));
+      set('help', `${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}`, () => (help.textContent = engine ? 'look to aim · left shoot · E let go of it · F overhead' : `${s.squads.length ? 'C squads follow · V charge · X hold · ' : ''}${g.mounted ? 'W S pace · Shift gallop · the horse turns where you look · E get off' : 'WASD move · Shift sprint'} · ${USE[g.weapon]} · 1-6 / Q weapons · F overhead`));
       // The bow's draw, the crossbow's loading and the lance coming down share the bar under the crosshair.
-      const dk = g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
+      const dk = engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
       set('draw', dk.toFixed(2), () => {
         draw.style.display = dk > 0 ? '' : 'none';
         drawBar.style.width = `${dk * 100}%`;

@@ -498,7 +498,7 @@ test('general: taking him steps him out of the keep; letting go walks him back i
   run(s, 15 * TICK_HZ);
   assert.equal(generalUnit(s), null);
   assert.equal(s.general.unit, -1);
-  assert.equal(s.general.respawn, 0, 'walking in is not a fall');
+  assert.equal(s.general.captive, null, 'walking in is not a fall');
   assert.ok(!s.units.some((u) => u.kind === 'general'));
 });
 
@@ -555,9 +555,34 @@ test('general: a sword swing hits raiders in front within reach, staggers them, 
   assert.ok(front.timer < 0, 'staggered');
   assert.equal(behind.hp, 30);
   assert.ok(s.general.stamina < GENERAL.stamina);
+  const was = front.z;
   step(s, [gin()]);
-  assert.ok(front.z > 41.5, `knocked back: ${front.z}`);
+  assert.ok(front.z > was, `knocked back: ${was} to ${front.z}`);
   assert.ok(g.hp === GENERAL.hp);
+});
+
+test('general: a swing catches one man, the nearest, not the whole crowd (9)', () => {
+  const { s } = withGeneral(5);
+  const near = addRaider(s, 40, 41.4, 500, -1);
+  const far = addRaider(s, 40.6, 41.9, 500, -1);
+  step(s, [gin({ click: true })]);
+  for (let i = 0; i < MELEE.sword.windup[0] + 1; i++) step(s, [gin()]);
+  assert.equal(near.hp, 500 - MELEE.sword.damage);
+  assert.equal(far.hp, 500);
+});
+
+test('general: a blow already on its way still lands: a sword hit does not stop it (9)', () => {
+  const { s, g } = withGeneral(6);
+  const r = addRaider(s, 40, 41.3, 500, -1);
+  for (let i = 0; i < 4 * TICK_HZ && !(r.timer > 0 && r.timer <= RAIDER_MELEE.committed); i++) step(s, [gin()]);
+  assert.ok(r.timer > 0, 'winding up');
+  assert.equal(g.hp, GENERAL.hp);
+  // His sword lands on the raider a tick or two before the raider's own blow does.
+  s.general.swing = MELEE.sword.windup[0]! - 1;
+  s.general.swingTick = s.tick;
+  for (let i = 0; i < RAIDER_MELEE.committed + 2; i++) step(s, [gin()]);
+  assert.ok(r.hp < 500, 'he hit the raider');
+  assert.ok(g.hp < GENERAL.hp, 'and was hit all the same');
 });
 
 test('general: holding the swing tires him out; a tired general waits until he has the stamina for a whole swing', () => {
@@ -603,11 +628,11 @@ test('general: raiders nearby come for him, wind up and hit; a block from the fr
     if (r.timer > 0) wound = true;
   }
   assert.ok(wound, 'a visible wind-up before the blow');
-  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage);
+  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage * RAIDER_MELEE.hard);
   // Now block, facing it.
   const st = s.general.stamina;
   for (let i = 0; i < 3 * TICK_HZ; i++) step(s, [gin({ block: true })]);
-  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage, 'no more damage while blocking');
+  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage * RAIDER_MELEE.hard, 'no more damage while blocking');
   assert.ok(s.general.blockTick > 0);
   assert.ok(s.general.stamina < st + 60, 'blocks cost stamina');
 });
@@ -618,7 +643,7 @@ test('general: a block with no stamina left breaks: he staggers and takes half',
   s.general.stamina = 3;
   s.general.rest = -9999;
   for (let i = 0; i < 3 * TICK_HZ && g.hp === GENERAL.hp; i++) step(s, [gin({ block: true })]);
-  assert.equal(g.hp, GENERAL.hp - RAIDER_MELEE.damage / 2);
+  assert.equal(g.hp, GENERAL.hp - (RAIDER_MELEE.damage * RAIDER_MELEE.hard) / 2);
   assert.ok(s.general.stagger > 0);
   assert.ok(r.hp > 0);
 });
@@ -654,7 +679,7 @@ test('general: the bow draws, looses an arrow that drops with distance, and hits
   assert.equal(miss.s.bolts.length, 0, 'gone (down or out of time)');
 });
 
-test('general: when he falls he waits in the keep, then can ride out again; it is not a raider kill', () => {
+test('general: when he falls he is a captive (capture.test.ts) and cannot come out; it is not a raider kill', () => {
   const { s, g } = withGeneral(8);
   g.hp = 1;
   const r = addRaider(s, 40, 41.2, 30, -1);
@@ -662,11 +687,8 @@ test('general: when he falls he waits in the keep, then can ride out again; it i
   assert.equal(generalUnit(s), null);
   assert.equal(s.stats.raidersKilled, 0);
   assert.ok(s.events.some((e) => e.type === 'generalFell'));
-  assert.equal(s.general.respawn > GENERAL.respawnTicks - TICK_HZ, true);
+  assert.ok(s.general.captive);
   step(s, [{ t: 'general', on: true }]);
   assert.equal(generalUnit(s), null, 'not yet');
-  run(s, GENERAL.respawnTicks);
-  step(s, [{ t: 'general', on: true }]);
-  assert.ok(generalUnit(s));
   assert.equal(r.timer, 0, 'the raider forgot its swing when he fell');
 });

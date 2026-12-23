@@ -4,7 +4,7 @@
 // the sim gets one 'gen' command per tick with the facing as a direction (no angles in the sim).
 
 import * as THREE from 'three';
-import { GENERAL, HORSEBACK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
+import { ENGINE, GENERAL, HORSEBACK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import type { Command, GeneralInput, SimState } from '../sim/types.ts';
 import { canHold } from '../sim/gear.ts';
@@ -12,9 +12,14 @@ import type { Keys } from './keys.ts';
 
 const SENSITIVITY = 0.0022;
 const FOV = 72;
+/** 9: his eye while he works a ballista: this far over its stock and behind its pivot (m), tilting with it. */
+const SIGHT = { up: ENGINE.hand.sight, back: 1.05 };
 /** 7k: how long the view takes to go down with him (s). */
 const FALL_SECONDS = 1.6;
 const r4 = (n: number): number => Math.round(n * 1e4) / 1e4;
+
+/** 9: his calls to the squads round him: come with me, charge, hold. */
+const CALL_KEYS: Record<string, 'follow' | 'charge' | 'hold' | undefined> = { KeyC: 'follow', KeyV: 'charge', KeyX: 'hold' };
 
 export class FirstPerson {
   active = false;
@@ -36,6 +41,7 @@ export class FirstPerson {
   private torch = false;
   /** His eyes over his feet as drawn: they rise into the saddle and come down again (m); the hooves' beat (metres ridden). */
   private eye = GENERAL.eye;
+  private tilt = 0;
   private beat = 0;
   private el: HTMLElement;
   private keys: Keys;
@@ -85,9 +91,9 @@ export class FirstPerson {
     }
   }
 
-  /** Can he come out? (Not while he's waiting in the keep after a fall.) */
+  /** Can he come out? (Not while he's a captive.) */
   static ready(s: SimState): boolean {
-    return s.general.respawn === 0 && s.buildings.some((b) => b.kind === 'keep') && s.outcome === 'playing';
+    return !s.general.captive && s.buildings.some((b) => b.kind === 'keep') && s.outcome === 'playing';
   }
 
   enter(s: SimState, camera: THREE.PerspectiveCamera): void {
@@ -149,6 +155,11 @@ export class FirstPerson {
       return true;
     }
     if (code === 'KeyE') return (this.use = true);
+    const call = CALL_KEYS[code];
+    if (call) {
+      this.queue({ t: 'call', order: call });
+      return true;
+    }
     if (code === 'KeyT') return (this.torch = true);
     return false;
   }
@@ -204,7 +215,7 @@ export class FirstPerson {
    * the eye height; a small kick when he's hurt or lands a blow. `mounted`: he's in the saddle, and rises and falls
    * with the horse. Returns metres moved (for the bob).
    */
-  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number, mounted = false): number {
+  updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number, mounted = false, engine: { x: number; z: number; slope: number } | null = null): number {
     // 7j: `feet`: up on a wall walk or a tower's floor (or on its ladder), where he stands.
     const moved = Math.hypot(x - this.prev.x, z - this.prev.z);
     this.eye += ((mounted ? HORSEBACK.eye : GENERAL.eye) - this.eye) * Math.min(1, dt * 7);
@@ -214,6 +225,13 @@ export class FirstPerson {
     const y = (feet ?? groundAt(x, z)) + this.eye + bob;
     this.prev = { x, z, y };
     camera.position.set(x, y, z);
+    if (engine) {
+      // 9: he looks along the ballista, so it never swings up in front of his eyes.
+      this.tilt += (engine.slope - this.tilt) * Math.min(1, dt * 20);
+      const [ax, az] = [engine.x - x, engine.z - z], d = Math.hypot(ax, az) || 1, c = 1 / Math.hypot(1, this.tilt), s = c * this.tilt;
+      const out = -SIGHT.back * c - SIGHT.up * s;
+      camera.position.set(engine.x + (ax / d) * out, (feet ?? groundAt(x, z)) + ENGINE.ballista.height + SIGHT.up * c - SIGHT.back * s, engine.z + (az / d) * out);
+    } else this.tilt = 0;
     let sx = 0;
     let sy = 0;
     if (this.shake > 0) {
