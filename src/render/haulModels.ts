@@ -9,9 +9,10 @@ import type { Part } from './props.ts';
 
 /** What a load looks like. */
 /** 9m: bier: a morgue's empty handcart; dead: the covered dead on it (they only ever go by cart). */
-export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead';
-export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead'];
-export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
+/** 9d: meat, fish and smoked food look like what they are. */
+export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked';
+export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked'];
+export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
 
 const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
 
@@ -46,6 +47,39 @@ export function crateParts(): Part[] {
   return p;
 }
 
+// ---- 9d: what the hunter and the fisher bring in
+const RED = 0x9c4436, FAT = 0xd9b9a0, BONE = 0xe0d6bc, HIDE = 0xa9764a, SMOKED = 0x7a3a24;
+/** A joint of meat lying along z: the flesh, a rim of fat, the bone's end. */
+const joint = (x: number, y: number, z: number, k: number, c: number, ry = 0): Part[] => {
+  const [s, o] = [Math.sin(ry), Math.cos(ry)];
+  return [lump(x, y - 0.075 * k, z, 0.17 * k, 0.15 * k, 0.26 * k, c, ry), lump(x + s * 0.05 * k, y - 0.06 * k, z + o * 0.05 * k, 0.15 * k, 0.14 * k, 0.17 * k, c === SMOKED ? 0x935030 : FAT, ry), box(x - s * 0.16 * k, y, z - o * 0.16 * k, 0.035 * k, 0.035 * k, 0.1 * k, BONE, { ry })];
+};
+/** A fish lying along z, its tail out behind. */
+const laid = (x: number, y: number, z: number, k: number, c: number, ry = 0): Part[] => {
+  const [s, o] = [Math.sin(ry), Math.cos(ry)];
+  return [lump(x, y - 0.04 * k, z, 0.09 * k, 0.085 * k, 0.32 * k, c, ry), lump(x, y - 0.045 * k, z, 0.08 * k, 0.05 * k, 0.3 * k, 0xd9d6c4, ry), box(x - s * 0.18 * k, y, z - o * 0.18 * k, 0.012 * k, 0.1 * k, 0.07 * k, 0x66756a, { ry })];
+};
+/** The hunter's own load, on his back: the deer's quarters rolled in its hide and roped, a hoof or two sticking out. */
+export function packParts(): Part[] {
+  const [y, z] = [1.2, -0.27], p: Part[] = [mid('cyl', 0, y, z, 0.32, 0.6, 0.29, HIDE, { n: 9, rz: Math.PI / 2 })];
+  for (const s of [-1, 1]) p.push(mid('cyl', s * 0.302, y, z, 0.25, 0.03, 0.22, RED, { n: 9, rz: Math.PI / 2 }), mid('cyl', s * 0.17, y, z, 0.345, 0.03, 0.315, TIE, { n: 9, rz: Math.PI / 2 }), box(s * 0.36, y + 0.05, z - 0.03, 0.17, 0.035, 0.035, 0x8a6a48), box(s * 0.45, y + 0.05, z - 0.03, 0.045, 0.04, 0.04, 0x2c2622));
+  for (const s of [-1, 1]) p.push(box(s * 0.13, y + 0.17, z + 0.14, 0.03, 0.03, 0.24, TIE));
+  return p;
+}
+/** His bow and quiver, slung on his back. */
+export function bowParts(): Part[] {
+  const p: Part[] = [], z = -0.165;
+  // The stave in five straight lengths, leaning over the back, and its string.
+  const at = (v: number, o: number): [number, number] => [0.36 * v + o * 0.93, 1.18 + 0.68 * v - o * 0.36];
+  const seg = (a: [number, number], b: [number, number], t: number, c: number): Part => mid('box', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, t, Math.hypot(b[0] - a[0], b[1] - a[1]) + 0.01, t, c, { rz: Math.atan2(-(b[0] - a[0]), b[1] - a[1]) });
+  const bend = [[-0.9, 0], [-0.5, 0.11], [-0.12, 0.15], [0.12, 0.15], [0.5, 0.11], [0.9, 0]].map(([v, o]) => at(v!, o!));
+  for (let i = 0; i + 1 < bend.length; i++) p.push(seg(bend[i]!, bend[i + 1]!, i === 2 ? 0.034 : 0.026, i === 2 ? DARK : OAK));
+  p.push(seg(bend[0]!, bend[5]!, 0.008, 0xd8cba6));
+  p.push(mid('cyl', -0.1, 1.2, -0.2, 0.1, 0.44, 0.1, 0x6b4a2e, { n: 7, rz: -0.35 }));
+  for (const o of [-0.025, 0.005, 0.03]) p.push(mid('box', -0.005 + o, 1.47 + o * 0.4, -0.2 + o * 0.6, 0.02, 0.14, 0.02, 0xd9d2c2, { rz: -0.35 }));
+  return p;
+}
+
 /** What shows over the crate's rim. */
 export function crateGoods(g: Goods): Part[] {
   const [x, y, z] = CRATE.at, top = y + CRATE.size[1] / 2;
@@ -56,6 +90,8 @@ export function crateGoods(g: Goods): Part[] {
   if (g === 'metal') return [
     lump(x - 0.1, top - 0.09, z - 0.03, 0.19, 0.15, 0.2, 0x5a4a44), lump(x + 0.09, top - 0.09, z + 0.04, 0.2, 0.17, 0.18, 0x6e4a38, 0.8), lump(x + 0.02, top - 0.07, z - 0.07, 0.15, 0.13, 0.14, 0x7d5a44, 2),
   ];
+  if (g === 'meat' || g === 'smoked') { const c = g === 'meat' ? RED : SMOKED; return [...joint(x - 0.1, top + 0.01, z, 0.95, c, 0.2), ...joint(x + 0.09, top + 0.01, z + 0.01, 0.95, c, -0.3)]; }
+  if (g === 'fish') return [-0.13, -0.045, 0.04, 0.125].flatMap((o, i) => laid(x + o, top + 0.01 + (i % 2) * 0.02, z + 0.02, 0.92, i % 2 ? 0x7f8f86 : 0x8c8450, (i - 1.5) * 0.12));
   // Bread and roots.
   return [
     lump(x - 0.1, top - 0.075, z - 0.04, 0.2, 0.12, 0.17, 0xb87f42, 0.4), lump(x + 0.09, top - 0.07, z - 0.06, 0.18, 0.12, 0.15, 0xc48e4e, 1.3), lump(x - 0.03, top - 0.075, z + 0.075, 0.2, 0.12, 0.13, 0xa87038, 0.1),
@@ -149,6 +185,11 @@ export function cartGoods(g: Goods): Part[] {
     box(0, y + 0.1, z, 0.74, 0.2, 0.94, 0x4a3d38),
     ...([[-0.2, -1.52, 0.38, 0x5a4a44], [0.18, -1.5, 0.4, 0x6e4a38], [-0.17, -1.12, 0.42, 0x7d5a44], [0.19, -1.04, 0.38, 0x554640], [0, -1.3, 0.42, 0x6a5148], [0.02, -0.98, 0.3, 0x86624a]] as const).map(([x, zz, r, c], i) => lump(x, y + 0.1 + (i === 4 ? 0.12 : 0), zz, r, r * 0.75, r, c, i * 1.1)),
   ];
+  if (g === 'meat' || g === 'smoked') {
+    const c = g === 'meat' ? RED : SMOKED;
+    return [box(0, y + 0.05, z, 0.74, 0.1, 0.94, 0xc9bd9c), ...([[-0.2, -1.52, 0.3], [0.17, -1.5, -0.4], [-0.18, -1.08, 0.2], [0.2, -1.06, -0.1]] as const).flatMap(([x, zz, ry]) => joint(x, y + 0.2, zz, 1.45, c, ry)), ...joint(0, y + 0.36, -1.28, 1.4, c, 1.2)];
+  }
+  if (g === 'fish') return [box(0, y + 0.06, z, 0.74, 0.12, 0.94, OAK_D), ...[0, 1].flatMap((r) => [-0.28, -0.14, 0, 0.14, 0.28].flatMap((x, i) => laid(x, y + 0.16, -1.52 + r * 0.46, 1.3, (i + r) % 2 ? 0x7f8f86 : 0x8c8450, (i - 2) * 0.06))), ...[-0.18, 0, 0.18].flatMap((x, i) => laid(x, y + 0.25, -1.28, 1.3, i % 2 ? 0x8c8450 : 0x7f8f86, 0.2 - i * 0.2))];
   return [
     ...sack(-0.2, y, -1.56, 0.19, SACK, 0.2), ...sack(0.2, y, -1.54, 0.19, SACK_D, -0.3), ...sack(-0.2, y, -1.15, 0.185, SACK_D, 0.5), ...sack(0.01, y + 0.36, -1.36, 0.16, SACK, 0.9),
     // A basket of roots and greens at the front.

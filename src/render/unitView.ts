@@ -25,7 +25,7 @@ import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.
 import { ACLIP, isFall, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
-import { createLife, yardAt, type Life } from './villagerLife.ts';
+import { ARROW_SPEED, createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
 import { climbOn } from './siegeClimb.ts';
@@ -37,6 +37,8 @@ import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LA
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
+import { createDeerLife } from './deerLife.ts';
+import { deckAt } from './jetty.ts';
 import { createDoors, doorOf } from './doors.ts';
 import { indoors } from '../sim/home.ts';
 import { rollOn } from './haulModels.ts';
@@ -303,7 +305,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     c.set(n, m4, clip, start, loop, rate, tints, fadeFrom, fadeAt);
   };
   /** Draw a body in a clip, fading from the frame he was in when the clip changes. */
-  const drawBody = (b: Body, body: string, clip: number, t: number, tints?: number[]): void => {
+  const drawBody = (b: Pick<Body, 'shown' | 'frame' | 'fadeFrom' | 'fadeAt' | 'start' | 'loop' | 'rate'>, body: string, clip: number, t: number, tints?: number[]): void => {
     const c = crowds.get(body);
     if (!c) return;
     if (b.shown !== clip) {
@@ -344,9 +346,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       }),
     );
     FILES.forEach((ch, i) => {
+      const d = datas[i];
+      // A lazy body asked for (and there) while these were loading stays: nobody would ask for it again.
+      if (!d && LATE.has(ch) && wanted.has(ch)) return;
       crowds.get(ch)?.dispose();
       crowds.delete(ch);
-      const d = datas[i];
       if (!d) return;
       crowds.set(ch, createCrowd(scene, d, ch.startsWith('general') ? 64 : BODY_CAP, true, { smooth: !ch.endsWith('-far') }));
       crowds.get(ch)!.mesh.castShadow = shadows;
@@ -361,7 +365,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!d) cache.set(url, (d = await loadCrowd(url)));
     if (crowds.has(ch)) return;
     // 7h: horses and riders blend between frames and movements, both the same way, or they'd come apart.
-    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') || GENERAL_RIDERS.includes(ch) }));
+    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') || GENERAL_RIDERS.includes(ch) || ch === 'stag' || ch === 'doe' }));
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
@@ -402,7 +406,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     return { ...at, ...lookOf(u) };
   };
   /** What the villagers are seen doing: walking the sim's trail, working, resting, running for shelter. */
-  const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1));
+  const life = createLife((x, z, r) => motion.obstacles.clear(x, z, r), () => motion.obstacles.rev, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1), (id) => herd.at(id));
+  /** 9d: the deer, and the arrows hunters have in the air (render only: the sim's hunter just hits). */
+  const herd = createDeerLife();
+  let shots: { x: number; z: number; deer: number; at: number }[] = [];
+  const deerPace = (buck: boolean, slot: number): number => crowds.get(buck ? 'stag' : 'doe')?.data.clips[slot]?.speed || 1;
   /** The ground speeds a villager's clips were baked at. */
   const pacesOf = (body: string): { walk: number; run: number } => {
     const clips = crowds.get(have(body))?.data.clips;
@@ -463,6 +471,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       dead.watch(state, lastSeen(state)); // before the bodies of those who are gone go too
       motion.tick(state);
       life.tick(state);
+      herd.tick(state);
       motion.obstacles.fire = life.hearth();
       const next = spare;
       next.clear();
@@ -551,6 +560,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         let bob = feetAt(state, u, x, z);
         const yard = own ? yardAt(state, x, z) : null;
         if (yard) bob += Math.max(0, footingSpan(yard.x, yard.z, yard.size)[0] + yard.floor - bob) * yard.on;
+        // 9d: on the fishing hut's deck and jetty, over the water.
+        if (own) bob = Math.max(bob, deckAt(state, x, z) ?? -Infinity);
         // 9a: up a house's step and over its sill.
         const sill = own?.step ? byId.get(own.step.b) : undefined;
         if (sill) bob += Math.max(0, footingSpan(sill.x * TILE, sill.y * TILE, BUILDINGS.house.size * TILE)[0] + (doorOf(sill)?.floor ?? 0) - bob) * own!.step!.up;
@@ -614,10 +625,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             const g = villagerGait(speed, b.clip, '', pacesOf(who.body), who.size, true, false);
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
             if (g.moving) face = Math.atan2(b.vx, b.vz);
-          } else if (own.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
+          } else if (own.act === 'shoot') motion.play(b, VCLIP.shoot, 1, true, animTime, false);
+          else if (own.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
           else {
             const who = personFor(u.id);
-            const g = villagerGait(own.speed, b.clip, HAULS[own.load], pacesOf(who.body), who.size, own.scared, panics(u.id));
+            const g = villagerGait(own.speed, b.clip, packs(state, u) && own.goods === 'meat' ? '' : HAULS[own.load], pacesOf(who.body), who.size, own.scared, panics(u.id));
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
           }
           if (own) face = own.face;
@@ -789,12 +801,16 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.near = body === full;
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           // The crate and the cart are where the baked hands are, so they take the body's size too.
-          b.cart = own && !own.act && own.load === 2 ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
+          // 9d: a hunter brings his meat home on his back, and goes out with his bow there.
+          const hunts = !!own && packs(state, u), pack = hunts && own.load > 0 && own.goods === 'meat';
+          if (pack && own.act !== 'shoot') carts.pack(m);
+          else if (hunts && !own.act && own.load === 0) carts.bow(m);
+          b.cart = own && !own.act && own.load === 2 && !pack ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
           if (own && b.cart) {
             carts.cart(m, own.goods, b.cart.roll);
             if (own.goods === 'dead' || own.goods === 'bier') parked.set(u.id, { m: m.clone(), roll: b.cart.roll });
           } else if (own?.act && own.load === 2 && parked.has(u.id)) carts.cart(parked.get(u.id)!.m, own.goods, parked.get(u.id)!.roll); // 9m: left standing while he lifts or digs
-          else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
+          else if (own && !own.act && own.load === 1 && !pack) carts.crate(m, own.goods);
           else if (u.task === 'watch' && torchesOn) {
             const at = new THREE.Vector3();
             carts.lantern(m, at);
@@ -987,6 +1003,26 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const once = ex.slot === undefined ? isFall(ex.clip) : LAZY.has(body) && HORSE_SLOTS[horseClip(ex.slot)] === 'fall';
         put(body, m, ex.slot ?? ACLIP[ex.clip], ex.start ?? (once ? 0 : -phase(id)), !once, 1, tintFor(body, id, tint));
       });
+      // 9d: the deer, and an arrow on its way to one.
+      for (const d of herd.place(state, alpha, dt, animTime, (x0, z0, x1, z1) => motion.obstacles.near(x0, z0, x1, z1), deerPace, life)) {
+        const body = d.buck ? 'stag' : 'doe';
+        if (eye && Math.hypot(d.x - eye.x, d.z - eye.z) > DEER_FAR) continue;
+        if (!ready(body)) continue;
+        m.compose(pos.set(d.x, groundAt(d.x, d.z), d.z), q.setFromEuler(e.set(0, d.yaw, 0)), one);
+        drawBody(d, body, d.clip, animTime);
+      }
+      for (const a of life.shots) shots.push({ ...a, at: animTime });
+      life.shots.length = 0;
+      shots = shots.filter((a) => {
+        const d = herd.at(a.deer);
+        if (!d || na >= CAP) return false;
+        dir.set(d.x - a.x, groundAt(d.x, d.z) + 0.95 - groundAt(a.x, a.z) - 1.45, d.z - a.z);
+        const far = dir.length(), f = ((animTime - a.at) * ARROW_SPEED + 0.8) / far;
+        if (f >= 1 || animTime < a.at) return false;
+        pos.set(a.x, groundAt(a.x, a.z) + 1.45, a.z).addScaledVector(dir, f);
+        arrows.setMatrixAt(na++, m.compose(pos, q.setFromUnitVectors(Z, dir.normalize()), one));
+        return true;
+      });
       for (const ch of FILES) {
         const c = crowds.get(ch);
         if (!c) continue;
@@ -1012,6 +1048,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
 /** People nearer than this (m) get their full body; past NEAR_OUT they go back to the light one. */
 const NEAR_IN = 24;
 const NEAR_OUT = 28;
+/** 9d: past this (m) from the camera a deer is a pixel or two, and isn't drawn. */
+const DEER_FAR = 260;
 /** 7n: what an engine's crew are seen doing. */
 const CREW_CLIP = { wind: 'wind', watch: 'idle', duck: 'cower' } as const;
 const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];
@@ -1026,6 +1064,9 @@ const CLIMB_RATE = 1.4;
 const SLING_SECONDS = 2;
 /** How long soldiers cheer a beaten raid. */
 const CHEER_TICKS = 6 * TICK_HZ;
+
+/** 9d: at work for a hunting hut. */
+const packs = (s: SimState, u: Unit): boolean => u.job > 0 && (u.task === 'toWork' || u.task === 'work' || u.task === 'toKeep') && s.buildings.find((b) => b.id === u.job)?.kind === 'hunter';
 
 /** M7: the nearest of `list` within r of (x, z), or null. */
 function nearestOf(list: Unit[], x: number, z: number, r: number): Unit | null {

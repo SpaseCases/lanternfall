@@ -18,7 +18,7 @@ import * as N from '../render/city/nature.ts';
 import { ARMED, OUTFITS } from '../data/armyClips.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
-import { cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, WHEEL, wheelParts } from '../render/haulModels.ts';
+import { bowParts, cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, packParts, WHEEL, wheelParts } from '../render/haulModels.ts';
 import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 import type { Matrix4 } from 'three';
@@ -147,6 +147,7 @@ function entries(): Entry[] {
     out.push({ id: `haul:crate-${g}`, group: 'prop', build: () => parts({ parts: [...crateParts(), ...crateGoods(g)] }) });
     out.push({ id: `haul:cart-${g}`, group: 'prop', build: () => parts({ parts: [...cartParts(), ...cartGoods(g), ...[1, -1].flatMap((side) => wheelParts(0).map((p) => ({ ...p, x: p.x + side * WHEEL.x, y: p.y + WHEEL.y, z: p.z + WHEEL.z })))] }) });
   }
+  out.push({ id: 'haul:pack', group: 'prop', build: () => parts({ parts: packParts() }) }, { id: 'haul:bow', group: 'prop', build: () => parts({ parts: bowParts() }) });
   out.push({ id: 'haul:hearth', group: 'prop', build: () => parts({ parts: hearthParts() }, { parts: hearthFlame() }) });
   for (const [k, f] of Object.entries(NATURE)) out.push({ id: `tree:${k}`, group: 'nature', build: f });
   for (const [k, on] of Object.entries(GEAR_ON)) out.push({ id: `gear:${k}`, group: 'gear', build: () => ({ kind: 'gear', gear: k, on }) });

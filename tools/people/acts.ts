@@ -4,7 +4,8 @@
 // its own place along it, so nothing floats and nothing slips. rig.ts bakes the result.
 
 import { add, aim, clamp, cross, dot, len, lerp, mad, mix3, mul, norm, sub, type V3 } from './mesh.ts';
-import { AXE, HAMMER, HOE, PEG, PICK, SCYTHE, SPADE, STOOL, TONGS, TROWEL, type Thing } from './kit.ts';
+import { LOOSE_AT } from '../../src/data/villagerClips.ts';
+import { AXE, BOW, HAMMER, HOE, PEG, PICK, ROD, SCYTHE, SPADE, STOOL, TONGS, TROWEL, type Thing } from './kit.ts';
 import { atM, basisM, dirM, FPS, IDENT, mulM, turnM, type M34 } from './skeleton.ts';
 import { handFrame, reach, setArm, wristFor, type GroupName, type Pose, type Rest } from './rig.ts';
 
@@ -71,6 +72,19 @@ const pegAt = (): M34 => { const f = aim(PEG_TOP, PEG_IN, [0, 1, 0]); return bas
 const pegHand = (): Free => {
   const thumb = mul(PEG_IN, -1), d0: V3 = [-0.8, 0.45, 0.35], dir = norm(mad(d0, thumb, -dot(d0, thumb))), palm = cross(dir, thumb);
   return { W: wristFor(mad(PEG_TOP, PEG_IN, PEG.fist), dir, palm), dir, palm, pole: [0.8, -0.8, -0.4], close: 1 };
+};
+
+// 9d: the hunter's shot, side on to his mark: where the bow's grip is and how far back the string.
+const SHOT = 2.6;
+const bowAt = (u: number): { grip: V3; nock: V3; pull: number; on: boolean } => {
+  const up = bump(u, 0.02, 0.24, 0.72, 0.97), gone = LOOSE_AT / SHOT, pull = u < gone ? EASE.s(clamp((u - 0.2) / 0.28)) : Math.max(0, 1 - (u - gone) * 40);
+  const grip = mix3([-0.2, 1.06, 0.46], [-0.13, 1.43, 0.6], up);
+  return { grip, nock: add(grip, [0, 0, -BOW.rest - 0.33 * pull]), pull, on: u < gone };
+};
+/** Half the string: from a limb's tip to the nock, stretched to fit. */
+const cordTo = (a: V3, b: V3): M34 => {
+  const v = sub(b, a), l = len(v), f = aim(a, v, [1, 0, 0]);
+  return basisM(f.x, mul(f.y, l), f.z, a);
 };
 
 /** The act's things and pose at each key. */
@@ -313,6 +327,62 @@ export const ACTS = {
       };
       return { l: one(1), r: one(-1) };
     },
+  },
+  /** 9d: a hunter's shot: the bow up, the string back to the cheek, held, loosed, and down again. */
+  shoot: {
+    seconds: SHOT, feet: { l: { x: 0.05, z: 0.22, yaw: -38 }, r: { x: -0.06, z: -0.22, yaw: -82 } },
+    keys: [
+      { t: 0, p: [0, 0.88, -0.02], tilt: 2, bend: 8, yaw: -40, twist: -42, side: 0, look: [0, 1.0, 3], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.24, p: [0, 0.89, -0.03], bend: 2, yaw: -50, twist: -58, look: [0, 1.35, 3] },
+      { t: 0.5, bend: -2, twist: -64, side: -2 },
+      { t: 0.7, bend: -1, twist: -63 },
+      { t: 0.8, bend: 2, twist: -56, side: 0 },
+    ],
+    free: (u) => {
+      const { grip, nock, pull, on } = bowAt(u);
+      // The string hand: at the nock till it's loosed, then thrown a little back and brought down.
+      const t = clamp((u - LOOSE_AT / SHOT) / 0.3), hand: V3 = on ? nock : mix3(add(grip, [-0.02, -0.02, -0.6]), add(grip, [0, 0, -BOW.rest]), EASE.s(t));
+      return {
+        l: { W: wristFor(grip, [0, 0.05, 1], [-1, 0, 0]), dir: [0, 0.05, 1], palm: [-1, 0, 0], pole: [0.7, -0.7, 0], close: 1 },
+        r: { W: wristFor(hand, [0.12, 0.05, 1], [1, 0, -0.12]), dir: [0.12, 0.05, 1], palm: [1, 0, -0.12], pole: [-0.8, 0.05 - 0.4 * (1 - pull), -0.6], close: 0.85 },
+      };
+    },
+    things: (u) => {
+      const { grip, nock, on } = bowAt(u), [, y, z] = BOW.tip;
+      const own: [Thing, M34][] = [['bow', still(grip)], ['cord', cordTo(add(grip, [0, y, z]), nock)], ['cordb', cordTo(add(grip, [0, -y, z]), nock)]];
+      if (on) { const f = aim(nock, [0, 0, 1], [0, 1, 0]); own.push(['arrow', basisM(f.x, f.y, f.z, f.o)]); }
+      return own;
+    },
+  },
+  /** 9d: dressing a deer (or trimming what goes in the smoke), on one knee: long cuts, and a pull at the hide. */
+  dress: {
+    seconds: 2.6, tool: 'trowel', head: TROWEL.len, hands: ['r'], feet: { l: { x: 0.13, z: 0.34, yaw: 8 }, r: { x: -0.13, z: -0.5, yaw: -4 } },
+    long: { feet: { l: { x: 0.12, z: -0.47, yaw: 4 }, r: { x: -0.12, z: -0.5, yaw: -4 } }, hl: 62, p: [0, -0.01, -0.05] },
+    palm: { r: [0.3, -0.5, -0.6] }, pole: { r: [-0.8, 0.1, -0.6] },
+    keys: [
+      { t: 0, p: [-0.02, 0.5, -0.03], tilt: 16, bend: 36, yaw: 4, twist: 4, side: 0, look: [0, 0.2, 0.7], tip: [-0.26, 0.24, 0.72], up: [0.1, -0.7, 0.6], edge: [0.2, 0.5, 0.7], hr: 62, hl: 0, l: 0, r: 0.055 },
+      { t: 0.24, tip: [0.0, 0.2, 0.74], up: [0.35, -0.65, 0.55], bend: 41, twist: 12 },
+      { t: 0.36, tip: [-0.06, 0.36, 0.66], bend: 33, twist: 4 },
+      { t: 0.46, tip: [-0.24, 0.24, 0.74], up: [0.1, -0.7, 0.6], bend: 37, twist: 0 },
+      { t: 0.7, tip: [-0.01, 0.2, 0.74], up: [0.35, -0.65, 0.55], bend: 42, twist: 12 },
+      { t: 0.84, tip: [-0.16, 0.4, 0.62], bend: 31, twist: 0 },
+    ],
+    free: (u) => { const k = bump(u, 0.05, 0.25, 0.4, 0.55) + bump(u, 0.55, 0.72, 0.86, 0.98); return { l: { W: [0.17, 0.33 + 0.07 * k, 0.52 - 0.04 * k], dir: [-0.6, -0.5, 0.6], palm: [-0.4, -0.5, -0.6], pole: [0.8, 0.1, -0.5], close: 0.7 } }; },
+  },
+  /** 9d: fishing from the jetty: the rod out over the water, small lifts of its tip, now and then a strike. */
+  angle: {
+    seconds: 5.2, tool: 'rod', head: ROD.len, feet: { l: { x: 0.15, z: 0.16, yaw: 12 }, r: { x: -0.15, z: -0.12, yaw: -26 } },
+    palm: { l: [-0.4, 0.8, 0.1], r: [0.5, -0.5, 0.2] },
+    keys: [
+      { t: 0, p: [0, 0.89, -0.05], tilt: 2, bend: 6, yaw: -4, twist: -8, side: 0, look: [0.05, -0.6, 2.4], tip: [0.05, 1.9, 2.5], at: [-0.06, 1.04, 0.34], edge: [0, 1, -0.3], l: 0.44, r: 0.1, hl: 0, hr: 0 },
+      { t: 0.2, tip: [0.05, 2.02, 2.46], bend: 5 },
+      { t: 0.34, tip: [0.05, 1.88, 2.5], bend: 7 },
+      { t: 0.56, tip: [0.02, 1.96, 2.48], twist: -5 },
+      { t: 0.66, tip: [0.02, 1.86, 2.5], bend: 8 },
+      { t: 0.74, ease: 'out', p: [0, 0.885, -0.09], tip: [0.0, 2.6, 2.1], bend: -3, twist: -12, look: [0.05, -0.2, 2.4] },
+      { t: 0.86, p: [0, 0.89, -0.06], tip: [0.04, 2.1, 2.42], bend: 4, twist: -9 },
+    ],
+    things: (_u, tool) => (tool ? [['line', still(add(posOf(tool), dirM(tool, [0, ROD.len, 0])))]] : []),
   },
 } satisfies Record<string, Act>;
 export type ActId = keyof typeof ACTS;

@@ -273,7 +273,5 @@ export function berryFruit(half: 0 | 1): Model {
 
 export const farmsteadModels = {
   farm: farmhouse(), windmill: windmill(), bakery: bakery(), granary: granary(), gatherer: gatherer(),
-  // 9d: stand-ins until part b (`milestones/9d-b-hunting-models.md`) builds their own.
-  hunter: gatherer(), fisher: gatherer(), smokehouse: bakery(),
   scarecrow: scarecrow(), berryBush: berryBush(), berryFruit: berryFruit(0), berryFruitMore: berryFruit(1),
 } satisfies Record<string, Model>;

@@ -16,7 +16,7 @@ const args = process.argv.slice(2);
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const step = Number(opt('step') ?? 2), verbose = args.includes('--verbose');
 /** Kneeling, sitting and crouching turn the front hem back over the knees, where legs outside the cloth are right: looked at by eye. */
-const FOLDED = new Set<ClipId>(['interact', 'sit', 'cower']);
+const FOLDED = new Set<ClipId>(['interact', 'dress', 'sit', 'cower']);
 export const LIMIT = { slide: 13, sink: 8, float: 12, legs: 30, arms: 25, carry: 30, grip: 22 };
 type Row = Record<keyof typeof LIMIT, number>;
 
@@ -168,7 +168,7 @@ function faces(cs: Skinned[], cloth: number[], P: V3[]): Hit {
 }
 
 /** What each hand is on in an act: its tool, or the other thing it holds. */
-const IN_HAND: Partial<Record<ClipId, Partial<Record<'l' | 'r', Thing>>>> = { hammer: { l: 'peg' }, smith: { l: 'tongs' } };
+const IN_HAND: Partial<Record<ClipId, Partial<Record<'l' | 'r', Thing>>>> = { hammer: { l: 'peg' }, smith: { l: 'tongs' }, shoot: { l: 'bow' } };
 const TOOLS = new Set(['toolhaft', 'toolhead', 'tooledge', 'toolload']);
 /** Signed distance from a tool's handle. */
 function haft(t: Thing, m: number[]): (p: V3) => number {

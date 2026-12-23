@@ -21,6 +21,7 @@ import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
 import { scoutPost, stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
+import { hutModels } from './huts.ts';
 import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
@@ -619,6 +620,7 @@ export const MODELS = {
   quarry: quarry(),
   storehouse: storehouse(),
   ...farmsteadModels,
+  ...hutModels,
   ...cropModels,
   mine: mine(),
   smelter: smelter(),

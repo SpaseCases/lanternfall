@@ -19,6 +19,7 @@ import { createFireView } from './render/fireView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
+import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
 import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE } from './sim/config.ts';
@@ -83,6 +84,7 @@ const territory = createTerritoryView(world.scene);
 /** M6: the land is built for this seed's valley; a town with another seed rebuilds it. */
 let landSeed = state.seed;
 const units = createUnitView(world.scene);
+const fish = createFishView(world.scene); // 9d
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
 const nightLights = createNightLights(world.scene, world.camera);
@@ -438,6 +440,7 @@ startLoop(
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
+    fish.update(state, animTime, world.camera.position);
     fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null, units.fallen, animTime);
     const g = state.general;

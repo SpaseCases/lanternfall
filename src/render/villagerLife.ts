@@ -11,7 +11,8 @@
 import { indoors } from '../sim/home.ts';
 import { OPEN, doorOf, type DoorPlace } from './doors.ts';
 import { atEngine } from './engineView.ts';
-import type { VillagerClip } from '../data/villagerClips.ts';
+import { LOOSE_AT, type VillagerClip } from '../data/villagerClips.ts';
+import { DECK_WAY } from './city/huts.ts';
 import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import { bushAt } from '../sim/berries.ts';
@@ -55,7 +56,7 @@ const HEARTH_REACH = 45;
 
 type Load = 0 | 1 | 2;
 type V2 = [number, number];
-interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap' | 'lift' | 'grave'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from; 9m, lift and grave: where he stood. */ from?: V2; /** 9m: what he turned to. */ to?: V2 }
+interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap' | 'lift' | 'grave' | 'shoot' | 'dress'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from; 9m, lift and grave: where he stood. */ from?: V2; /** 9m: what he turned to. */ to?: V2; /** 9d, shoot: the arrow is off; it has struck. */ off?: boolean; hit?: boolean }
 /** A place on the sim villager's trail: how far along, what they carried from there, what they did there. */
 interface Pt { x: number; z: number; s: number; load: Load; goods: Goods; stop: Stop | null }
 interface Spot { x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
@@ -124,6 +125,9 @@ interface Folk extends Living {
   best: number;
   jam: number;
   goal: number;
+  /** 9d: he has been after a deer; the sim one is now. */
+  hunter: boolean;
+  stalks: boolean;
   /** 9a: on the way straight to a door or a wall to go in at (`way`), not on the trail. */
   asked: boolean;
 }
@@ -135,6 +139,11 @@ export interface Life {
   /** Once a frame: `dt` game seconds. */
   move(state: SimState, dt: number): void;
   at(id: number): Living | undefined;
+  /** 9d: a hunter has yet to loose at this deer; he has yet to be done with it. */
+  aims(deer: number): boolean;
+  needs(deer: number): boolean;
+  /** 9d: arrows hunters have just loosed: from where, at which deer. Whoever draws them empties it. */
+  readonly shots: { x: number; z: number; deer: number }[];
   /** 9a: how far each house door stands open (0 to 1), by building; shut ones aren't listed. */
   readonly doors: ReadonlyMap<number, number>;
   /** The town's hearth, by the keep, once there's room for one. */
@@ -170,13 +179,14 @@ const NEAR_HOME = 28;
 /**
  * `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't
  * know); `clearRev` goes up when those change; `solids`: those touching a box, flat [x, z, r, ...],
- * which they walk round.
+ * which they walk round; `lying` (9d): where a deer is drawn.
  */
-export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0, solids: (x0: number, z0: number, x1: number, z1: number) => readonly number[] = () => []): Life {
+export function createLife(clear: (x: number, z: number, r: number) => boolean = () => true, clearRev: () => number = () => 0, solids: (x0: number, z0: number, x1: number, z1: number) => readonly number[] = () => [], lying: (deer: number) => { x: number; z: number; yaw: number } | undefined = () => undefined): Life {
   const folk = new Map<number, Folk>();
   /** 9a: how far doors stand open, and for how long (s) somebody still wants each so. */
   const doors = new Map<number, number>();
   const knocks = new Map<number, number>();
+  const shots: Life['shots'] = [];
   let world: SimState | null = null;
   let lastTick = -1;
   let rev = '';
@@ -274,7 +284,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     return {
       x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: indoors(u), fixed: false, step: null, house: indoors(u) ? u.dest : -1,
       id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: indoors(u), bed: u.task === 'asleep',
-      mode: indoors(u) ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN, asked: false,
+      mode: indoors(u) ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN, hunter: false, stalks: false, asked: false,
     };
   };
   const mark = (f: Folk, stop: Stop | null): void => {
@@ -297,8 +307,20 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     f.idle = u.task === 'idle' ? f.idle + 1 / TICK_HZ : 0;
     // 9m: a morgue's worker at a body or a grave, his cart behind him.
     const sad = u.task === 'lift' || u.task === 'dig';
+    // 9d: a hunter's shot, and the dressing of what he shot.
+    const deer = u.prey >= 0 ? s.deer.find((d) => d.id === u.prey) : undefined;
+    f.stalks = !!deer;
     const working = sad || u.task === 'work' || u.task === 'build' || u.task === 'repair';
-    if (working) {
+    if (working && deer) {
+      f.hunter = true;
+      const kind = deer.down > 0 ? 'dress' : 'shoot', o = f.open;
+      if (o && o.kind === kind && o.node === deer.id) o.sec += 1 / TICK_HZ;
+      else {
+        if (o) o.open = false;
+        f.open = { kind, b: -1, node: deer.id, plant: -1, sec: 0, open: true, from: [f.outX, f.outZ], to: [deer.x, deer.z] };
+        mark(f, f.open);
+      }
+    } else if (working) {
       const mends = u.task === 'repair', b = sad ? -1 : u.task === 'build' || mends ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
       if (o && o.b === b && o.node === (sad ? u.dest : u.node) && o.plant === u.plant) o.sec += 1 / TICK_HZ;
       else {
@@ -430,6 +452,18 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 
   const spotFor = (s: SimState, f: Folk, o: Stop): Spot | null => {
     const from: V2 = [f.x, f.z];
+    if (o.kind === 'dress') {
+      // Down on a knee at the deer's side, whichever is nearer.
+      const d = lying(o.node), [px, pz] = d ? [d.x, d.z] : o.to!;
+      let a = Math.atan2(f.x - px, f.z - pz);
+      if (d) a = d.yaw + (Math.sin(a - d.yaw) >= 0 ? 1 : -1) * (Math.PI / 2);
+      const x = px + Math.sin(a) * 0.82, z = pz + Math.cos(a) * 0.82;
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: () => 'dress' };
+    }
+    if (o.kind === 'shoot') {
+      const [x, z] = o.from!, d = lying(o.node), [px, pz] = d ? [d.x, d.z] : o.to!;
+      return { x, z, face: Math.atan2(px - x, pz - z), way: route(s, from, [x, z]), clip: () => 'shoot' };
+    }
     if (o.from && o.to) {
       const [x, z] = o.from;
       return { x, z, face: Math.atan2(o.to[0] - x, o.to[1] - z), way: route(s, from, [x, z]), clip: o.kind === 'lift' ? () => 'interact' : () => 'dig' };
@@ -457,6 +491,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     };
     if (o.kind === 'job') {
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
+      if (b.kind === 'fisher') return inside([DECK_WAY[0][0], DECK_WAY[0][1]], DECK_WAY.slice(1).map((q): V2 => [q[0], q[1]]), Math.PI, () => 'angle');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
     }
     if (o.kind === 'repair') return mendSpot(s, f, o, b);
@@ -477,7 +512,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // The footing is dug along its edge, by the one at the end of the row: the spade clear of the footing, the heap on the outside, nobody ahead.
       const digs = o.kind === 'build' && g % 3 === 0 && free(s, x - nz * 0.95, z + nx * 0.95);
       const digging = (): boolean => digs && b.work > total * 0.75;
-      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => 'pick' : () => (digging() ? 'dig' : 'hammer') };
+      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => (b.kind === 'smokehouse' ? 'dress' : 'pick') : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
   };
@@ -498,6 +533,12 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 
   // ---- The drawn one
 
+  /** 9d: whether a hunter still has something of this sort to do with a deer. */
+  const due = (deer: number, is: (o: Stop) => boolean): boolean => {
+    const mine = (o: Stop | null): boolean => !!o && (o.kind === 'shoot' || o.kind === 'dress') && o.node === deer && is(o);
+    for (const f of folk.values()) if (f.hunter && (mine(f.stop) || f.pts.some((p, i) => i >= f.i && mine(p.stop)))) return true;
+    return false;
+  };
   const leaveSlot = (f: Folk): void => {
     if (f.slot >= 0 && taken[f.slot] === f.id) taken[f.slot] = -1;
     f.slot = -1;
@@ -625,6 +666,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     const who = personOf(f.id), own = 0.94 + hash2(f.id, 17) * 0.12;
     if (f.fear) return Math.min(f.load ? FLIGHT.loaded : 9, who.old ? FLIGHT.old : who.woman ? FLIGHT.woman : FLIGHT.man) * own;
     const behind = f.s - (f.pts[f.i]?.s ?? f.s);
+    // 9d: a hunter keeps up with the sim one, or he'd loose at a herd long gone.
+    if (f.stalks || (f.hunter && !f.load && behind > 1)) return Math.min(3, 2.1 + behind * 0.08);
     const most = WALK.ease + (WALK.most - WALK.ease) * Math.min(1, Math.max(0, (behind - WALK.from) / WALK.over));
     return most * own * (who.old ? 0.88 : 1) * (f.load === 2 ? 0.95 : 1);
   };
@@ -670,6 +713,12 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (f.mode === 'work') {
       const o = f.stop!, sec = Math.max(o.sec, STINT[o.kind]), b = o.b >= 0 ? byId.get(o.b) : undefined;
       const over = o.kind === 'swap' ? f.t >= sec : (!o.open && f.t >= sec) || (o.b >= 0 && (!b || (o.kind === 'build' && b.work === 0))) || (o.kind === 'fell' && !o.open && f.t > o.sec && (s.nodes[o.node]?.left ?? 0) <= 0);
+      if (o.kind === 'shoot' && !o.hit && f.t >= LOOSE_AT) {
+        const d = lying(o.node), [x, z] = d ? [d.x, d.z] : o.to!;
+        if (!o.off) shots.push({ x: f.x, z: f.z, deer: o.node });
+        o.off = true;
+        o.hit = f.t >= LOOSE_AT + Math.hypot(x - f.x, z - f.z) / ARROW_SPEED;
+      }
       if (!over) {
         f.speed = 0;
         f.act = o.kind === 'swap' ? null : f.spot!.clip(f.t);
@@ -969,13 +1018,18 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       swing(dt);
     },
     at: (id) => folk.get(id),
+    aims: (deer) => due(deer, (o) => o.kind === 'shoot' && !o.hit),
+    needs: (deer) => due(deer, () => true),
+    shots,
     doors,
     hearth: () => hearth,
   };
 }
 
+/** 9d: how fast a hunter's arrow flies (m/s). */
+export const ARROW_SPEED = 42;
 /** At least this long (s) at a piece of work: a few good strokes, however quick the sim is. */
-const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9, lift: 2.5, grave: 8 };
+const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9, lift: 2.5, grave: 8, shoot: 2.5, dress: 5 };
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** How far apart two people stand to talk. */
 const CHAT = 0.95;

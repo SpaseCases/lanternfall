@@ -3,7 +3,7 @@
 // hands are (src/data/villagerHold.ts). The cart's wheels turn with the ground it covers.
 
 import * as THREE from 'three';
-import { cartGoods, cartParts, crateGoods, crateParts, GOODS, WHEEL, wheelParts, type Goods } from './haulModels.ts';
+import { bowParts, cartGoods, cartParts, crateGoods, crateParts, GOODS, packParts, WHEEL, wheelParts, type Goods } from './haulModels.ts';
 import { smoothGeometry, type Part } from './props.ts';
 
 export interface Carts {
@@ -11,6 +11,9 @@ export interface Carts {
   cart(m: THREE.Matrix4, goods: Goods, roll: number): void;
   /** A crate in the arms of a villager at `m`. */
   crate(m: THREE.Matrix4, goods: Goods): void;
+  /** 9d: a hunter's bow and quiver on his back, and the meat he brings home there. */
+  bow(m: THREE.Matrix4): void;
+  pack(m: THREE.Matrix4): void;
   /** 9a: a night watchman's lantern, out on its pole; `light`: where its flame is (world). */
   lantern(m: THREE.Matrix4, light: THREE.Vector3): void;
   /** After the units: draws this frame's. */
@@ -50,6 +53,8 @@ export function createCarts(scene: THREE.Scene): Carts {
   const box = mk(crateParts());
   const inBox = each(crateGoods);
   const lamp = mk(LANTERN, 8);
+  const slung = mk(bowParts(), 64);
+  const pack = mk(packParts(), 64);
   const put = (mesh: THREE.InstancedMesh, m: THREE.Matrix4): void => {
     if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, m);
   };
@@ -72,6 +77,14 @@ export function createCarts(scene: THREE.Scene): Carts {
       begin();
       put(box, m);
       put(inBox[goods], m);
+    },
+    bow(m) {
+      begin();
+      put(slung, m);
+    },
+    pack(m) {
+      begin();
+      put(pack, m);
     },
     lantern(m, light) {
       begin();

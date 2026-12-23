@@ -24,3 +24,23 @@ Notes written on the PC, 2026-12-23. The rules are built and tested (`9d-hunting
 
 ## Questions
 None open: the look is picked. Unclear details take the sensible option.
+
+## Where things are
+- `src/render/city/huts.ts`: `hunter`, `fisher`, `smokehouse`; `shakes`/`shakeRoof` (rows of split shakes), `gableBoards`, `billets`, `lantern`. **For 9n:** `CATCH_SPOT` (where a catch goes down, model metres). `DECK` (the jetty's floors) and `DECK_WAY` (the fisher's way to its end).
+- `src/render/jetty.ts`: `outOf` (model metres to the world), `deckAt` (how high somebody on the deck stands). The fisher hut has no bank of earth (`townView.ts`) and villagers may walk inside it (`motion.ts`, `setBuildings`).
+- `src/render/deerLife.ts`: `createDeerLife` (pure; clip, facing, round trunks; a shot deer stands till the arrow is there and lies till it's dressed). Drawn in `unitView.ts` within `DEER_FAR`.
+- `src/render/pondFish.ts`: `showing`, `fishAt` (pure, by the clock). `src/render/fishView.ts`: `fishGeometry` (under 150 triangles each), the shader swim, rings at a leap.
+- `src/render/villagerLife.ts`: stops `shoot` and `dress`, `aims`/`needs`/`shots`, `ARROW_SPEED`; `packs` in `unitView.ts` puts the bow or the meat on a hunter's back.
+- `src/render/haulModels.ts`: goods `meat`, `fish`, `smoked`; `packParts`, `bowParts`. Clips `shoot`, `dress`, `angle`: `tools/people/acts.ts`, `kit.ts`; `LOOSE_AT` in `src/data/villagerClips.ts`.
+- `test/wildLook.test.ts`: the hunt, the jetty, explored land only, the pond fish, the catch spots.
+
+## Result (2026-12-23)
+- Built as planned. The owner asked part way: "Make them all look better", "All of the buildings". Read as these three: shake roofs, boarded gables, porches and lean-tos, chimneys, lanterns, a fish sign, oars, eel traps, a round hide, stacked wood, a fire hole. 5,000 to 7,600 triangles each (they were 1,600 to 4,200).
+- **Found and fixed:** animals asked for while the main cast was still loading were thrown away and never asked for again (`loadCast` in `unitView.ts`), so no deer showed.
+- Checks: `clip-check` clean on the three; `villager-check` passes the three new clips on all 12 villagers; `npm test`, typecheck and build pass. In the browser (dev build, the PC): about 150 fps, a crowd of 75,000 triangles with two herds near.
+- Pictures: `milestones/9d-shots/`.
+
+## Not checked
+- Frame time on the 4x slowed production build (11a).
+- A smokehouse's worker kneels at the wood by the door; bakers, millers and others still swing a pick at their work (older, not touched).
+- Owner playtest: hunt a herd down and watch the bar.

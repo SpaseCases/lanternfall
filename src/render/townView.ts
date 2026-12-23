@@ -324,6 +324,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
           fm.makeScale(4.1, hi - lo - 0.1, 4.1).setPosition(cx, lo - 0.35, cz);
           footings.setMatrixAt(nf++, fm);
         }
+      } else if (b.kind === 'fisher' && b.work === 0) {
+        // 9d: it stands on its own posts, half over the water: no bank of earth.
       } else if (!DEFENCE.has(b.kind)) {
         if (hi - lo > 0.06 || size > TILE) plots.push({ x: cx, z: cz, size, y: hi });
       } else if (b.kind !== 'wall' && nf < FOOTINGS && (hi - lo > 0.06 || size > TILE)) {

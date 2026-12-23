@@ -81,7 +81,7 @@ export interface Obstacles {
   /** Building rectangles, rebuilt when the grid changes. */
   setBuildings(state: SimState): void;
   /** Pushes (x, z) out of everything static; returns through `out`. */
-  /** `yards`: the smithies and smelters are open too (villagers work inside; villagerLife.ts takes them in by the gate). */
+  /** `yards`: the smithies, smelters and (9d) fishing huts are open too (villagers work inside; villagerLife.ts takes them in by the gate). */
   resolve(x: number, z: number, r: number, gatesOpen: boolean, out: [number, number], yards?: boolean): void;
   /** Whether a circle at (x, z) touches none of the trees and yard props. */
   clear(x: number, z: number, r: number): boolean;
@@ -167,7 +167,7 @@ export function createObstacles(): Obstacles {
         const x1 = (b.x + size) * TILE - inset;
         const z1 = (b.y + size) * TILE - inset;
         const i = rects.length / 5;
-        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'smithy' || b.kind === 'smelter' ? 2 : 0);
+        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'smithy' || b.kind === 'smelter' || b.kind === 'fisher' ? 2 : 0);
         cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => (rectGrid[c] ??= []).push(i));
       }
       if (lamps.length !== posts.length || lamps.some((n, i) => n !== posts[i])) {

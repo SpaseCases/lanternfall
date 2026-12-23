@@ -125,7 +125,40 @@ function rock(m: Mesh): void {
   m.ball([-0.42, 0.03, 0.06], [0.1, 0.07, 0.09], shade(c, 0.9), 2, 5);
   m.ball([0.36, 0.02, -0.2], [0.08, 0.055, 0.07], c, 2, 5);
 }
-export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg, rock } as const;
+/** 9d: a hunter's bow, strung and bent a little: its grip at 0, its limbs up and down, the string on the -Z side. */
+export const BOW = { tip: [0, 0.6, -0.2] as V3, rest: 0.2 };
+function bow(m: Mesh): void {
+  m.part('toolhaft', 45);
+  const [, y, z] = BOW.tip;
+  m.tube([[0, -y - 0.03, z - 0.02], [0, -y * 0.72, z * 0.5], [0, -0.1, 0], [0, 0.1, 0], [0, y * 0.72, z * 0.5], [0, y + 0.03, z - 0.02]], [0.007, 0.012, 0.0155, 0.0155, 0.012, 0.007], 5, (i) => (i === 2 ? DARK : shade(WOOD, 0.9)), { cap0: DARK, cap1: DARK });
+}
+/** Half the string, one metre long up +Y: the clip lays it from a limb's tip to the fingers. */
+function cord(m: Mesh): void {
+  m.part('toolhaft', 45);
+  m.tube([[0, 0, 0], [0, 1, 0]], [0.004, 0.004], 3, () => plain('#d8cba6'));
+}
+const cordb = (m: Mesh): void => cord(m);
+/** An arrow along +Y, its nock at 0. */
+export const ARROW = { len: 0.74 };
+function arrow(m: Mesh): void {
+  m.part('toolhaft', 45);
+  m.tube([[0, 0, 0], [0, ARROW.len, 0]], [0.006, 0.006], 4, () => plain('#a98c5e'), { cap0: DARK });
+  m.part('toolhead', 25);
+  m.tube([[0, ARROW.len - 0.02, 0], [0, ARROW.len + 0.05, 0]], [0.013, 0.001], 4, () => IRON, { cap0: IRON });
+  const f = plain('#d9d2c2');
+  m.loft([[[-0.026, 0.03, -0.002], [0.026, 0.03, -0.002], [0.026, 0.03, 0.002], [-0.026, 0.03, 0.002]], [[-0.022, 0.15, -0.002], [0.022, 0.15, -0.002], [0.022, 0.15, 0.002], [-0.022, 0.15, 0.002]]], () => f, { cap0: f, cap1: f });
+}
+/** A fisher's rod, butt at 0; its line hangs from the tip, straight down, on a bone of its own. */
+export const ROD = { len: 2.5 };
+function rod(m: Mesh): void {
+  m.part('toolhaft', 45);
+  m.tube([[0, 0, 0], [0, 0.6, 0], [0, 1.6, 0], [0, ROD.len, 0]], [0.0165, 0.0145, 0.01, 0.005], 5, (i) => shade(WOOD, 1.05 - 0.08 * i), { cap0: DARK, cap1: DARK });
+}
+function line(m: Mesh): void {
+  m.part('toolhaft', 45);
+  m.tube([[0, 0, 0], [0, -3.4, 0]], [0.004, 0.004], 3, () => plain('#e6e0cc'));
+}
+export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg, rock, bow, cord, cordb, arrow, rod, line } as const;
 export type Thing = keyof typeof THINGS;
 export const THING_NAMES = Object.keys(THINGS) as Thing[];
 /** Where hands may close on each tool: lines through its handle (and a crossbar), with their radius. */
@@ -139,4 +172,6 @@ export const HOLDS: Partial<Record<Thing, { line: V3[]; r: number }[]>> = {
   tongs: [{ line: [[0, 0, 0], [0, 0.42, 0]], r: 0.018 }],
   trowel: [{ line: [[0, 0, 0], [0, 0.13, 0]], r: 0.013 }],
   peg: [{ line: [[0, 0, 0], [0, 0.2, 0]], r: 0.02 }],
+  bow: [{ line: [[0, -0.1, 0], [0, 0.1, 0]], r: 0.0155 }],
+  rod: [{ line: [[0, 0, 0], [0, 0.8, 0]], r: 0.015 }],
 };
