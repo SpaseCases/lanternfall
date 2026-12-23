@@ -55,7 +55,7 @@ Owner, 2026-12-22: "Is there anyway for the general to fish or hunt or build? If
 - `src/render/general/viewModel.ts`: `poseHands`, `rodTip`; the pieces in `tools/people/army/handTools.ts`. `src/render/catchView.ts` (new): float, line, fish on the ground and the deck, `benchDeer` (drawn by `unitView.ts`); `deerLife.ts` (a held deer isn't drawn).
 
 ## Result (2026-12-23)
-Built as planned, on branch `m9n-general-works`. He shoots, lifts, carries, puts away, fishes, hammers and mends with E and the mouse. Save version 35; older saves are refused.
+Built as planned; merged to `main` 2026-12-23. He shoots, lifts, carries, puts away, fishes, hammers and mends with E and the mouse. Save version 35; older saves are refused.
 
 **Checked:** `npm test`, typecheck, build; `headless-raid` (raiders damaged a wall on 20 of 20 seeds) and `siege-check` (all as expected); the hold checks for hammer, rod, fish, rod with fish, and deer. Played in the production build in a 20-day bot town: one arrow felled a deer, it went to the bench; two fish landed; fish put on the deck; a house hammered. 155 fps in first person at 1280x800 on the PC (1.5 to 2.6 ms of script a frame, not throttled). That was also the short look at 8c, 9a to 9d, 9m and 9p: it loads, and the only console error is a missing favicon. Pictures: `9n-shots/`.
 
