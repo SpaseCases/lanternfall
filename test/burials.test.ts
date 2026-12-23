@@ -91,12 +91,12 @@ test('no graveyard, or a full one: they wait in the morgue, thirty at most', () 
   // The least graveyard there is fills up, and stays.
   step(s, [{ t: 'yard', x0: MID - 12, y0: MID + 4, x1: MID - 10, y1: MID + 6 }]);
   const g = s.yards[0]!;
-  assert.equal(gravesIn(g), 14);
-  g.graves = 12;
+  assert.equal(gravesIn(g), 10);
+  g.graves = 8;
   for (let i = 0; i < TICK_HZ * 230 && gravesLeft(g); i++) step(s);
   assert.equal(gravesLeft(g), 0);
   run(s, 5);
-  assert.match(yardSays(s, g).join(' '), /14 of 14 graves.*full/);
+  assert.match(yardSays(s, g).join(' '), /10 of 10 graves.*full/);
   assert.equal(demolish(s, g.x, g.y), false);
   assert.equal(s.yards.length, 1);
 });
@@ -178,7 +178,7 @@ test('a graveyard is free ground of its own: nothing is built on it, and an empt
   step(s, [yard()]);
   const g = s.yards[0]!;
   assert.ok(isYard(s, graveTile(g, 0)) && isYard(s, graveTile(g, gravesIn(g) - 1)));
-  assert.equal(gravesIn(g), (30 - YARD.pit) * YARD.graves);
+  assert.equal(gravesIn(g), (30 - YARD.pit - YARD.kept) * YARD.graves);
   assert.equal(yardPlan(s, g.x, g.y, g.x + 3, g.y + 3).problem, 'yard');
   build(s, 'house', g.x, g.y);
   assert.equal(s.grid[g.y * GRID + g.x], 0);

@@ -226,6 +226,7 @@ function bury(s: SimState, g: Graveyard, them: readonly Dead[]): void {
   s.dead = s.dead.filter((d) => !them.includes(d));
   if (them[0]!.foe) (g.pit += them.length), (s.stats.pitted += them.length);
   else {
+    if (them[0]!.kind !== 'villager') g.arms.push(g.graves);
     g.graves++;
     s.stats.buried++;
     const c = pitSpot(g);

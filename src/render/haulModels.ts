@@ -8,8 +8,9 @@ import type { Resource } from '../sim/config.ts';
 import type { Part } from './props.ts';
 
 /** What a load looks like. */
-export type Goods = 'food' | 'wood' | 'stone' | 'metal';
-export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal'];
+/** 9m: bier: a morgue's empty handcart; dead: the covered dead on it (they only ever go by cart). */
+export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead';
+export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead'];
 export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
 
 const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
@@ -120,6 +121,19 @@ export function cartParts(): Part[] {
 /** What's on the cart. */
 export function cartGoods(g: Goods): Part[] {
   const y = BED.top, z = WHEEL.z;
+  const LINEN = 0xcfc6b0, FOLD = 0xb3a990;
+  // A folded cloth and a spade on the bare boards.
+  if (g === 'bier') return [box(-0.2, y + 0.05, -1.55, 0.36, 0.1, 0.4, LINEN), box(-0.19, y + 0.12, -1.56, 0.32, 0.05, 0.35, FOLD), box(0.22, y + 0.03, -1.3, 0.045, 0.045, 0.95, OAK_L), box(0.22, y + 0.03, -1.72, 0.18, 0.03, 0.24, IRON)];
+  if (g === 'dead') {
+    // Two and two under linen, tied at the ankles and the chest, their feet out past the tailboard.
+    const p: Part[] = [];
+    for (const [i, [x, up]] of ([[-0.2, 0], [0.2, 0], [-0.17, 0.27], [0.19, 0.27]] as const).entries()) {
+      const zz = z - 0.12 - (i % 2) * 0.07, c = i % 2 ? 0xc5bba4 : LINEN;
+      p.push(lump(x, y + 0.24 + up, zz + 0.62, 0.25, 0.23, 0.29, c), lump(x, y + 0.22 + up, zz + 0.22, 0.4, 0.29, 0.86, c, i * 0.1), lump(x, y + 0.23 + up, zz - 0.38, 0.32, 0.25, 0.9, c), lump(x, y + 0.23 + up, zz - 0.82, 0.24, 0.27, 0.26, c));
+      for (const o of [0.32, -0.62]) p.push(box(x, y + 0.36 + up, zz + o, o > 0 ? 0.385 : 0.25, o > 0 ? 0.265 : 0.215, 0.035, TIE));
+    }
+    return p;
+  }
   if (g === 'wood') {
     const p: Part[] = [], bark = [0x5d4530, 0x6b5138, 0x4f3b2a];
     for (const [i, x] of [-0.27, 0, 0.27].entries()) p.push(...logZ(x, y + 0.13, z + (i - 1) * 0.03, 0.13, 1.0, bark[i]!));

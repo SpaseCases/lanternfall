@@ -31,6 +31,8 @@ export interface Graveyard {
   /** Graves dug so far, and raiders in the pit. */
   graves: number;
   pit: number;
+  /** Which of the graves are soldiers' or scouts' (their number, from 0): these get a soldier's stone. */
+  arms: number[];
 }
 
 /** 9m: one of the dead not yet buried (src/sim/burials.ts). */

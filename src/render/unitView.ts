@@ -14,7 +14,7 @@ import { footingSpan } from './townView.ts';
 import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
 import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
-import type { Building, SimState, Squad, Unit } from '../sim/types.ts';
+import type { Dead, Building, SimState, Squad, Unit } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
@@ -207,11 +207,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** An armed unit's outfit, size and colours (worked out once). */
   const looks = new Map<number, { body: string; size: number; tints: number[] }>();
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
-    let l = looks.get(u.id);
+    return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '');
+  };
+  /** The same from a raider's role, or (null) a soldier's squad type. */
+  const armedLook = (id: number, role: Unit['role'] | null, type: string): { body: string; size: number; tints: number[] } => {
+    let l = looks.get(id);
     if (!l) {
-      const type = u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '';
-      const body = u.kind === 'raider' ? raiderFor(u.id, u.role) : type === 'knight' ? bodyFor('knight', u.id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', u.id);
-      looks.set(u.id, (l = { body, size: sizeOf(body, u.id), tints: tintFor(body, u.id) }));
+      const body = role !== null ? raiderFor(id, role) : type === 'knight' ? bodyFor('knight', id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', id);
+      looks.set(id, (l = { body, size: sizeOf(body, id), tints: tintFor(body, id) }));
     }
     return l;
   };
@@ -363,6 +366,21 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   const motion = createMotion();
   const dead = createFallen(groundAt);
+  /** 9m: where a morgue's worker let go of his cart. */
+  const parked = new Map<number, { m: THREE.Matrix4; roll: number }>();
+  /** 9m: how one of the dead looks who was never seen alive (a loaded game): on his back where he lies. */
+  const seenDead = (d: Dead): Seen | null => {
+    const at = { x: d.x, y: groundAt(d.x, d.z), z: d.z, yaw: unitRandom(d.id, 73) * Math.PI * 2, low: false, near: false, frame: -1, horseFrame: -1, high: false };
+    if (d.kind === 'villager' || d.kind === 'scout') {
+      const who = personFor(d.id);
+      return { ...at, body: who.body, size: who.size, tints: who.tints };
+    }
+    if (d.role === 'rider' || d.role === 'cavalry') {
+      const look = rideOf(d.id, d.role === 'rider');
+      return { ...at, body: (d.role === 'rider' ? RAIDER_RIDERS : LANCERS)[look.outfit]!, coat: look.coat, size: 1, tints: look.tints };
+    }
+    return { ...at, ...armedLook(d.id, d.kind === 'raider' ? d.role as Unit['role'] : null, d.role) };
+  };
   /** 7k: how a unit was last drawn, for one who's just been killed; null if he wasn't. */
   const lastSeen = (state: SimState) => (u: Unit): Seen | null => {
     const b = motion.body(u.id);
@@ -463,7 +481,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     },
     update(state, alpha, daylight, animTime, eye) {
       dead.watch(state, lastSeen(state));
-      dead.update(state, animTime);
+      dead.update(state, animTime, seenDead);
       let nt = 0;
       lanternPoints.length = 0;
       for (const ch of FILES) counts[ch] = 0;
@@ -772,7 +790,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           // The crate and the cart are where the baked hands are, so they take the body's size too.
           b.cart = own && !own.act && own.load === 2 ? rollOn(b.cart, x, z, yaw, who.size) : undefined;
-          if (own && b.cart) carts.cart(m, own.goods, b.cart.roll);
+          if (own && b.cart) {
+            carts.cart(m, own.goods, b.cart.roll);
+            if (own.goods === 'dead' || own.goods === 'bier') parked.set(u.id, { m: m.clone(), roll: b.cart.roll });
+          } else if (own?.act && own.load === 2 && parked.has(u.id)) carts.cart(parked.get(u.id)!.m, own.goods, parked.get(u.id)!.roll); // 9m: left standing while he lifts or digs
           else if (own && !own.act && own.load === 1) carts.crate(m, own.goods);
           else if (u.task === 'watch' && torchesOn) {
             const at = new THREE.Vector3();

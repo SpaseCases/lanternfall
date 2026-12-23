@@ -23,6 +23,9 @@ import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
 import { bushCircles, bushesOf } from './bushes.ts';
+import { hash2 } from '../sim/rng.ts';
+import { graveModels, YARD_MODELS, type YardModel } from './city/morgue.ts';
+import { gravesIn, graveSpot, pitSpot, porchTile } from '../sim/yards.ts';
 import { type CropModel, cropLook, cropModels, earthOf, growingTime, patchesOf, scarecrowAt, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
 import { type Fx, WINTER_SMOKE } from './city/moving.ts';
@@ -64,7 +67,7 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3', 4: 'site4', 5: 'site5' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
@@ -363,6 +366,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'gatherer':
         case 'well':
         case 'brewery':
+        case 'morgue':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'church': // 9c: the small one, or the grand one it grew into
@@ -732,6 +736,69 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     }
   };
 
+  /** 9m: the graveyards: their low walls, piers and porch, the yew, a stone and a mound for each grave dug, and the pit, higher the more lie in it. */
+  let yardKey = '';
+  const layYards = (state: SimState, fresh: boolean): void => {
+    const key = state.yards.map((g) => `${g.id}:${g.graves}:${g.pit}`).join() + state.gridRev;
+    if (!fresh && key === yardKey) return;
+    yardKey = key;
+    const list = Object.fromEntries(YARD_MODELS.map((k) => [k, [] as THREE.Matrix4[]])) as Record<YardModel, THREE.Matrix4[]>;
+    const turn = new THREE.Euler();
+    const put = (k: YardModel, x: number, z: number, ry = 0, sy = 1, rx = 0, rz = 0): void => void list[k].push(new THREE.Matrix4().makeRotationFromEuler(turn.set(rx, ry, rz)).scale(new THREE.Vector3(1, sy, 1)).setPosition(x, groundAt(x, z), z));
+    /** A tile's length of wall, leaning with the ground along it. */
+    const wall = (x: number, z: number, turned: boolean): void => {
+      const [ax, az] = turned ? [0, 1] : [1, 0];
+      const a = groundAt(x - ax, z - az), b = groundAt(x + ax, z + az), k = (b - a) / TILE, m = new THREE.Matrix4();
+      if (turned) m.set(0, 0, -1, x, k, 1, 0, (a + b) / 2, 1, 0, 0, z, 0, 0, 0, 1);
+      else m.set(1, 0, 0, x, k, 1, 0, (a + b) / 2, 0, 0, 1, z, 0, 0, 0, 1);
+      list.yardStone.push(m);
+    };
+    for (const g of state.yards) {
+      const [x0, z0, x1, z1] = [g.x * TILE + 0.1, g.y * TILE + 0.1, (g.x + g.w) * TILE - 0.1, (g.y + g.h) * TILE - 0.1];
+      for (let i = 0; i < g.w; i++) if (!gapAt(i, g.w)) for (const z of [z0, z1]) wall((g.x + i + 0.5) * TILE, z, false);
+      for (let j = 0; j < g.h; j++) if (!gapAt(j, g.h)) for (const x of [x0, x1]) wall(x, (g.y + j + 0.5) * TILE, true);
+      // A pier at each corner and on both sides of every gap; at the front gap over the free tile the porch stands instead.
+      const piers = new Map<string, [number, number]>();
+      const pier = (x: number, z: number): void => {
+        const at: [number, number] = [Math.min(x1, Math.max(x0, x)), Math.min(z1, Math.max(z0, z))];
+        piers.set(at.join(), at);
+      };
+      for (const x of [x0, x1]) for (const z of [z0, z1]) pier(x, z);
+      for (let i = 0; i < g.w; i++) if (gapAt(i, g.w)) for (const e of [i, i + 1]) (pier((g.x + e) * TILE, z0), i > 1 && pier((g.x + e) * TILE, z1));
+      for (let j = 0; j < g.h; j++) if (gapAt(j, g.h)) for (const e of [j, j + 1]) for (const x of [x0, x1]) pier(x, (g.y + e) * TILE);
+      for (const [x, z] of piers.values()) put('yardPier', x, z);
+      const way = porchTile(g);
+      const [wx, wz] = [(g.x + (way % g.w) + 0.5) * TILE, (g.y + Math.floor(way / g.w) + 0.5) * TILE];
+      put('yardFlags', wx, wz);
+      put('yardPorch', wx, z1 - 0.3);
+      put('yardYew', (g.x + 2.5) * TILE, (g.y + 0.5) * TILE + 0.1);
+      const arms = new Set(g.arms);
+      const n = Math.min(g.graves, gravesIn(g));
+      for (let i = 0; i < n; i++) {
+        // Drawn a little in from the wall.
+        const spot = graveSpot(g, i);
+        const x = Math.min(x1 - 0.57, Math.max(x0 + 0.57, spot.x));
+        const z = Math.min(z1 - 1.12, Math.max(z0 + 1.08, spot.z));
+        const h = (q: number): number => hash2(g.id * 131 + i, 7 + q);
+        for (const k of graveModels(n - 1 - i, arms.has(i), x !== spot.x, h)) {
+          const stands = k.startsWith('mark') || k.startsWith('arms');
+          // Stones sink and lean a little with the years; what lies on the ground stays flat.
+          put(k, x, z + 0.06, (h(4) - 0.5) * 0.1, stands ? 0.92 + h(5) * 0.18 : 1, stands && k !== 'markSlab' && k !== 'markTomb' ? (h(6) - 0.5) * 0.12 : 0, stands && k !== 'markSlab' && k !== 'markTomb' ? (h(8) - 0.5) * (k === 'markOld' ? 0.3 : 0.1) : 0);
+        }
+      }
+      const p = pitSpot(g);
+      if (g.pit) put('pitMound', p.x, p.z + 0.15, 0, 0.35 + 0.65 * Math.min(1, g.pit / 40)), put('pitArms', p.x, p.z + 0.15);
+      put('yardCross', p.x, z0 + 0.5);
+    }
+    for (const k of YARD_MODELS) {
+      const mesh = list[k].length > capacity.get(k)! ? makeMesh(k, list[k].length * 2) : meshes.get(k)!;
+      list[k].forEach((m, i) => (mesh.setMatrixAt(i, m), mesh.setColorAt(i, c.setRGB(1, 1, 1))));
+      mesh.count = list[k].length;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  };
+
   /** Who works and lives where, onto the moving parts, the windows and the chimneys. */
   const layLife = (state: SimState, ease: number): void => {
     const { busy, lived, home: folkIn } = townLife(state);
@@ -848,6 +915,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         lifeWait = LOOK_EVERY;
         layLife(state, fresh ? 1 : 0.34);
         layCrops(state, fresh);
+        layYards(state, fresh); // 9m
         if (fresh || refire) {
           sources.length = 0;
           for (const f of townFx) sources.push(f.s);

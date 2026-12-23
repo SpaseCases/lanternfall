@@ -495,3 +495,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Two sizes of church and tavern** (owner: "a smaller wooden church that you upgrade to a gothic church. The gothic church has more range", "Same with the tavern", "Put the bigger ones behind a larger town hall level"). Small ones need a hall, grand ones a manor. Both stand on the plot the grand one needs (5 x 5, 4 x 4), so an upgrade never lacks room. Reach: church 16 then 28 tiles, tavern 13 then 22. It is `grade` 1 of the same kind, like a stone wall, and serves nobody while it's built.
 - **Buildings stand on banks of earth, not stone slabs** (owner: "the brown plots ... make them merge with the ground"). The bank uses the valley floor's material and position-based UVs, so grass, paths and snow run over it. Towers and gates keep stone footings. Render only: people still walk at the land's height.
 - A town of up to a few dozen people is content with little (a floor under the score that fades as it grows), so a new town isn't punished for having no church.
+
+## 2026-12-23 · 9m: the morgue and burials
+- Owner's answers: a grave for each of the town's own and one pit for raiders; happiness drops from the second day for bodies near homes, for a season at most; in winter the dead wait in the morgue (30).
+- **The dead are in the sim, their bodies are not.** `state.dead` says who lies where; `fallen.ts` draws them from it, so a loaded game shows them too.
+- **A graveyard remembers which graves are soldiers'** (`arms`), so they get their own stones. Everything else about a grave's look comes from its number, so nothing more is saved.
+- **Four tiles of a graveyard hold no graves** (pit, yew, way in): it reads as a churchyard and the porch never stands on a grave.
+- A side's last tile is never a gap in a fence or wall (fields too).

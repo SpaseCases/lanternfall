@@ -33,8 +33,9 @@ Owner, 2026-12-21: "add a morgue that you need build to bury bodies".
 1. "Yours + raiders' pit": your soldiers and villagers get a grave each, raiders one mass grave at the graveyard's edge.
 2. "Happiness drops": from the second day, for each body near homes; after a season the bodies are gone and the drop fades.
 3. "No, they wait inside": frozen ground in winter, the morgue holds 30.
-4. Look: "Stone dead-house": low rough stone, half sunk, steep shingles, double doors, a bell on the gable, the handcart beside it. Cost and unlock as recommended.
+4. Look (redone, see 6): "Stone dead-house": low rough stone, half sunk, steep shingles, double doors, a bell on the gable, the handcart beside it. Cost and unlock as recommended.
 5. Churchyard (not asked, the recommended answer): the church's own graves stay decoration.
+6. While it was being built: "Make the graves much better, with varied stuff and gravestones. Also redo the morgue building".
 
 ## Where things are
 - `sim/types.ts`: `Dead`, `Graveyard`, `SimState.dead`, `.yards`, `mood.funeral`; villager tasks `toDead`, `lift`, `bier`, `toGrave`, `dig`; commands `yard`.
@@ -43,3 +44,20 @@ Owner, 2026-12-21: "add a morgue that you need build to bury bodies".
 - `sim/happiness.ts`: part `burials`, the lift. Numbers: `config.ts` `MORGUE`, `YARD`, `MOOD`.
 - Drawing: `render/fallen.ts` (follows `s.dead`), `villagerLife.ts` (`loadNow`, stops `lift` and `grave`), `haulModels.ts` (goods `bier`, `dead`), `unitView.ts` (parked cart), `townView.ts` `layYards`, `city/morgue.ts` (models).
 - UI: `game/buildTool.ts` (tool `yard`), `ui/buildingPanel.ts`, `ui/moodWords.ts`, `ui/burialWords.ts`, `ui/hud.ts`.
+
+## Result (2026-12-23)
+- Rules as answered. Morgue 40 wood + 30 stone, 1 worker, from the manor on; the cart takes 4; a graveyard is 3 by 3 to 144 tiles, two graves a tile. Four tiles hold none: two for the raiders' pit, one for a yew and bench, one for the way in, so the least one (3 by 3) has 10 graves.
+- Happiness: burials give 10 points, taken from church (now 15) and safety (now 5).
+- **Morgue, second version:** a small stone chapel with stepped gables, a pointed doorway, a bell, and a coffin-maker's lean-to with the handcart before it.
+- **Graves:** ten kinds of marker (round, pointed and old stones, wheel cross, wreathed and roofed wooden crosses, ledger slab, chest tomb; soldiers get a carved sword or a cross with helmet and shield), five kinds of cover (the newest graves are bare earth, older ones green over), grave lights and flowers. The yard has a coped stone wall with piers, a roofed way in and a tall cross; the pit has the raiders' broken arms on it.
+- Save version 32: older saves are refused.
+- **Fences changed too:** a field's or graveyard's last tile on a side is never a gap any more, because it left a loose corner (`gapAt`).
+- Full `npm test`, typecheck and build pass; `clip-check` finds nothing on the new models.
+- Frame time, production build at 4x CPU, 1280x800x2, on the build PC: 140 fps before, 125 fps with 104 dead (p95 13 ms both times). A PC with a big graphics card: it says little about the MacBook's.
+- Shots: `9m-shots/`.
+
+## Not checked
+- `year-runner` (waits for 9k): no run over years with raids and burials, so the 10 points and the worker's pace are untuned.
+- The pictures come from a scripted town with graves and dead put in by hand, not from a raid played through. The loaded cart was shot on grass inside the walls, not on a road.
+- On steep ground, stones and piers stand level while the wall slopes.
+- **Owner playtest:** bury the dead after a big raid. Report: does the worker keep up, is it clear why he waits (winter, full, raiders near), does the happiness drop feel fair?

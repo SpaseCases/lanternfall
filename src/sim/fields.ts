@@ -86,8 +86,8 @@ export function groundOfField(s: SimState, f: Field): number {
 /** The most a field can bear, on its ground (9c). */
 export const cropMax = (s: SimState, f: Field): number => Math.round(f.w * f.h * CROP.perTile[f.crop] * groundOfField(s, f));
 
-/** Is there a gap in the fence at tile i of a side n tiles long? The middle of a short side, every fourth tile of a long one. */
-export const gapAt = (i: number, n: number): boolean => (n < 2 ? i === 0 : i % 4 === 1);
+/** Is there a gap in the fence at tile i of a side n tiles long? The second tile and every fourth after it, but never the last (that would leave a loose corner). */
+export const gapAt = (i: number, n: number): boolean => (n < 2 ? i === 0 : i % 4 === 1 && (n < 3 || i < n - 1));
 
 /** What a farmhouse with `n` tiles of field has paid for them, in wood. */
 export const fieldPrice = (n: number): number => Math.max(0, Math.min(n, FIELD.cheap) - FIELD.free) + Math.max(0, n - FIELD.cheap) * FIELD.dear;

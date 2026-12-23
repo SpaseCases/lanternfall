@@ -538,8 +538,8 @@ export const ALE = { homes: 5, cask: 4 };
  * `foes` m from raiders. A body left lying is gone after `lies` ticks; at most `most` are kept in mind.
  */
 export const MORGUE = { holds: 30, cart: 4, lift: 3 * TICK_HZ, gather: 20, dig: 14 * TICK_HZ, pit: 3 * TICK_HZ, reach: 60, foes: 30, lies: DAYS_PER_SEASON * DAY_TICKS, most: 200 };
-/** 9m: a graveyard (src/sim/yards.ts): its least side and most tiles, and graves to a tile. Its first `pit` tiles are the raiders' mass grave. */
-export const YARD = { least: 3, most: 144, graves: 2, pit: 2 };
+/** 9m: a graveyard (src/sim/yards.ts): its least side and most tiles, and graves to a tile. Its first `pit` tiles are the raiders' mass grave, and `kept` more hold the yew and the way in. */
+export const YARD = { least: 3, most: 144, graves: 2, pit: 2, kept: 2 };
 /** 9m: a body lying within `near` tiles of a home for a day takes `each` of the points for burials; a burial in reach of a church lifts happiness by `lift` for `days`. */
 export const GRIEF = { near: 16, each: 0.1, lift: 3, days: 2 };
 

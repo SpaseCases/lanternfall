@@ -13,6 +13,7 @@ import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { breweryModels } from './brewery.ts';
 import { gothicChurch } from './church.ts';
+import { morgueModels } from './morgue.ts';
 import { civicModels } from './civic.ts';
 import { coachingInn } from './inn.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
@@ -610,6 +611,7 @@ export const MODELS = {
   churchGrand: gothicChurch(),
   tavernGrand: coachingInn(),
   ...breweryModels,
+  ...morgueModels, // 9m
   woodcutter: woodcutter(),
   forester: forester(),
   builder: builderHut(),

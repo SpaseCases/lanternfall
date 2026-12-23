@@ -1,7 +1,7 @@
 // Graveyards (9m): rectangles of tiles dragged out on free ground, like a field without a farmhouse. They aren't in
 // `grid`: people walk over them, but nothing is built on them, and one with graves in it stays for good. A low wall
-// runs round each with the same gaps as a field's fence (`gapAt`). Its first tiles are the raiders' pit; each tile
-// after them takes two graves, in the order they are dug.
+// runs round each with the same gaps as a field's fence (`gapAt`). Its first tiles are the raiders' pit, then one
+// for a yew and a bench; each tile after them takes two graves, in the order they are dug, but for the way in (`porchTile`).
 
 import { BUILDINGS, GRID, SEAT, TILE, YARD } from './config.ts';
 import { isField } from './fields.ts';
@@ -27,12 +27,16 @@ export const isYard = (s: SimState, t: number): boolean => yardAt(s, t) !== null
 export const isLaid = (s: SimState, t: number): boolean => isField(s, t) || isYard(s, t);
 
 type Size = Pick<Graveyard, 'w' | 'h'>;
-export const gravesIn = (g: Size): number => Math.max(0, g.w * g.h - YARD.pit) * YARD.graves;
+export const gravesIn = (g: Size): number => Math.max(0, g.w * g.h - YARD.pit - YARD.kept) * YARD.graves;
 export const gravesLeft = (g: Graveyard): number => gravesIn(g) - g.graves;
+
+/** The tile kept free inside the front gap (+z), where the porch stands: its number, row by row. */
+export const porchTile = (g: Size): number => (g.h - 1) * g.w + 1;
 
 /** The tile grave i is dug on. */
 export function graveTile(g: Graveyard, i: number): number {
-  const k = YARD.pit + Math.floor(i / YARD.graves);
+  let k = YARD.pit + 1 + Math.floor(i / YARD.graves);
+  if (k >= porchTile(g)) k++;
   return tileIndex(g.x + (k % g.w), g.y + Math.floor(k / g.w));
 }
 /** The middle of grave i, in metres. It lies along z, its head to the north. */
@@ -107,7 +111,7 @@ export function dragYard(s: SimState, x0: number, y0: number, x1: number, y1: nu
   }
   addToStores(s, 'wood', clearTrees(s, p.x, p.y, p.w, p.h));
   s.ruins = s.ruins.filter((r) => !(r.x < p.x + p.w && p.x < r.x + BUILDINGS[r.kind].size && r.y < p.y + p.h && p.y < r.y + BUILDINGS[r.kind].size));
-  const g: Graveyard = { id: s.nextId++, x: p.x, y: p.y, w: p.w, h: p.h, graves: 0, pit: 0 };
+  const g: Graveyard = { id: s.nextId++, x: p.x, y: p.y, w: p.w, h: p.h, graves: 0, pit: 0, arms: [] };
   s.yards.push(g);
   s.gridRev++;
   return g;

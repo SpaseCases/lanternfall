@@ -137,3 +137,26 @@ test('every baked fall ends lying flat on the ground, and nobody sinks into it o
     }
   }
 });
+
+test('9m: the town\u2019s dead lie there till a cart takes them, a loaded game\u2019s too; the wild\u2019s sink away', () => {
+  const s = testTown(3), dead = createFallen(flat);
+  const mk = (id: number, over: object = {}) => ({ id, kind: 'raider' as const, role: 'axe', foe: true, x: 300 + id, z: 300, at: 0, cart: -1, morgue: -1, ...over });
+  s.dead = [mk(9001), mk(9002)];
+  const seen = (d: { x: number; z: number }): Seen => ({ ...look()(s.units[0]!), x: d.x, z: d.z });
+  dead.watch(s, look());
+  dead.update(s, 100, seen);
+  assert.deepEqual(dead.list.map((f) => f.id), [9001, 9002], 'drawn though nobody saw them fall');
+  dead.update(s, 100 + 10 * REST_SECONDS, seen);
+  assert.equal(dead.list.length, 2, 'still there long after');
+  s.dead[0]!.cart = 5;
+  dead.update(s, 500, seen);
+  assert.deepEqual(dead.list.map((f) => f.id), [9002], 'on the cart');
+  s.dead.pop();
+  dead.update(s, 501, seen);
+  dead.update(s, 502 + SINK_SECONDS, seen);
+  assert.equal(dead.list.length, 0, 'taken by the wild');
+  s.dead = Array.from({ length: 130 }, (_, i) => mk(9100 + i));
+  for (let k = 0; k < 8; k++) dead.update(s, 600 + k * 2, seen);
+  assert.equal(dead.list.length, FALLEN_CAP);
+  assert.ok(dead.list.every((f) => f.id >= 9130), 'the latest hundred');
+});

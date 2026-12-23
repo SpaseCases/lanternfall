@@ -1,5 +1,6 @@
 // 7k: the fallen, for drawing only: who was killed, how he goes down, where he lies and for how long. The sim takes a
-// dead unit off the field in the same tick and knows nothing of this, so nothing here is saved or read back.
+// dead unit off the field in the same tick and knows nothing of this, so nothing here is saved or read back. 9m: those who
+// die on the town's land are in `s.dead` till they're buried: they lie here till a cart takes them, a loaded game's too.
 // A unit is one object from tick to tick, so the list of units from before a step still shows who left it dead
 // (hp at 0) and who only went home, deserted or was disbanded.
 
@@ -7,7 +8,8 @@ import * as THREE from 'three';
 import { ACLIP, type Fall } from '../data/armyClips.ts';
 import { GRID, TILE } from '../sim/config.ts';
 import { hash2 } from '../sim/rng.ts';
-import type { SimState, Unit } from '../sim/types.ts';
+import { lying as outThere } from '../sim/burials.ts';
+import type { Dead, SimState, Unit } from '../sim/types.ts';
 
 /** How many lie there at most: past it the oldest sink away early. */
 export const FALLEN_CAP = 100;
@@ -69,7 +71,7 @@ export interface Seen {
   high: boolean;
 }
 export interface Fallen extends Seen {
-  /** The unit he was (9m's morgue will want it). */
+  /** The unit he was. */
   id: number;
   kind: Unit['kind'];
   fall: Fall;
@@ -81,6 +83,8 @@ export interface Fallen extends Seen {
   /** The building under him, and the floor he dropped from if it was torn down. */
   under: number;
   dropped: { from: number; at: number } | null;
+  /** 9m: he's one of the sim's dead: he lies there as long as they say. */
+  kept: boolean;
   /** The lie of the land under him. */
   tilt: THREE.Quaternion;
   /** The middle of him as he lies: his pool's place. */
@@ -93,8 +97,8 @@ export interface FallenView {
   readonly list: Fallen[];
   /** Before a sim step, and once more before drawing: finds who the last step killed. */
   watch(state: SimState, look: (u: Unit) => Seen | null): void;
-  /** Once a frame: ages them, drops them off torn-down floors, lets go of the oldest. */
-  update(state: SimState, time: number): void;
+  /** Once a frame: ages them, drops them off torn-down floors, lets go of the oldest. `look`: how one of the sim's dead looks whose death wasn't seen. */
+  update(state: SimState, time: number, look?: (d: Dead) => Seen | null): void;
   /** Where to draw him now: writes his place and turn. */
   pose(f: Fallen, time: number, pos: THREE.Vector3, q: THREE.Quaternion): void;
   clear(): void;
@@ -135,12 +139,13 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
     return best ? { dx: u.x - best.x, dz: u.z - best.z, arrow: false } : null;
   };
 
-  const add = (state: SimState, u: Unit, seen: Seen, all: Unit[]): void => {
+  /** `u`: the one killed just now, among `all`; without `all`, one who has lain there a while. */
+  const add = (state: SimState, u: Pick<Unit, 'id' | 'kind'>, seen: Seen, all: Unit[] | null): void => {
     const id = u.id, under = state.grid[tileAt(seen.x, seen.z)] ?? 0;
     // On the ground: clear of buildings. Up top: along the same floor.
     const free = (x: number, z: number): boolean => { const g = state.grid[tileAt(x, z)] ?? 0; return seen.high ? g === under || (g !== 0 && state.buildings.find((b) => b.id === g)?.kind === 'wall') : g === 0 || g === under; };
     // A horse and its rider have one fall between them.
-    const r = seen.coat ? { fall: 'death' as Fall, yaw: seen.yaw } : makeRoom(fallFor(seen.yaw, hitOn(state, u, all), hash2(id, 71)), seen.x, seen.z, seen.yaw, free);
+    const r = seen.coat ? { fall: 'death' as Fall, yaw: seen.yaw } : makeRoom(all ? fallFor(seen.yaw, hitOn(state, u as Unit, all), hash2(id, 71)) : 'fall-back', seen.x, seen.z, seen.yaw, free);
     const [hx, hz] = seen.coat ? [1.5, 0] : HEAD[r.fall], s = Math.sin(r.yaw), c = Math.cos(r.yaw), wx = hx * c + hz * s, wz = -hx * s + hz * c;
     const tilt = new THREE.Quaternion();
     const px = seen.x + wx * 0.95, pz = seen.z + wz * 0.95;
@@ -154,8 +159,8 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
       tilt.setFromUnitVectors(UP, n);
       py = seen.y + along * 0.95 * l;
     }
-    list.push({ ...seen, id, kind: u.kind, fall: r.fall, to: r.yaw, at: time, sinkAt: Infinity, under, dropped: null, tilt, px, py, pz });
-    lastFight = time;
+    list.push({ ...seen, id, kind: u.kind, fall: r.fall, to: r.yaw, at: all ? time : time - 60, sinkAt: Infinity, under, dropped: null, kept: false, tilt, px, py, pz });
+    if (all) lastFight = time;
   };
 
   const clear = (): void => {
@@ -186,9 +191,26 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
       for (const a of state.arrows) shots.push({ ref: a, x: a.x, z: a.z });
       for (const b of state.bolts) shots.push({ ref: b, x: b.x, z: b.z });
     },
-    update(state, now) {
+    update(state, now, look) {
       time = now;
-      if (!list.length) return;
+      if (!list.length && !state.dead.length) return;
+      // 9m: the sim's dead, the latest first as far as the cap goes: they lie till they're fetched.
+      const out = state.dead.filter(outThere), old = list.reduce((k, f) => k + (f.kept || out.some((d) => d.id === f.id) ? 0 : 1), 0);
+      const keep = new Map(out.slice(Math.max(0, out.length - Math.max(0, FALLEN_CAP - old))).map((d) => [d.id, d]));
+      for (let i = list.length - 1; i >= 0; i--) {
+        const f = list[i]!;
+        if (keep.has(f.id)) f.kept = true;
+        else if (f.kept) {
+          // On the cart: gone. Else the wild (or the cap) takes him.
+          if (state.dead.some((d) => d.id === f.id && !outThere(d))) list.splice(i, 1);
+          else (f.kept = false), (f.sinkAt = now);
+        }
+      }
+      if (look) for (const d of keep.values()) {
+        if (list.some((f) => f.id === d.id)) continue;
+        const seen = look(d);
+        if (seen) add(state, d, seen, null), (list[list.length - 1]!.kept = true);
+      }
       if (state.raids.some((r) => !r.done)) lastFight = now;
       const over = now - lastFight > 0.5;
       let lying = 0;
@@ -197,8 +219,8 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
       grid = key;
       for (const f of list) {
         if (f.sinkAt <= now) continue;
-        f.sinkAt = over ? Math.max(lastFight + REST_SECONDS, f.at + SINK_SECONDS) + hash2(f.id, 72) * SPREAD : Infinity;
-        if (lying > FALLEN_CAP) {
+        f.sinkAt = f.kept ? Infinity : over ? Math.max(lastFight + REST_SECONDS, f.at + SINK_SECONDS) + hash2(f.id, 72) * SPREAD : Infinity;
+        if (lying > FALLEN_CAP && !f.kept) {
           f.sinkAt = now;
           lying--;
           continue;
@@ -211,7 +233,7 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
           f.high = false;
           f.y = ground(f.x, f.z);
           f.py = ground(f.px, f.pz);
-        } else if (under) f.sinkAt = now; // built over
+        } else if (under && !f.kept) f.sinkAt = now; // built over
         f.under = under;
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i]!.sinkAt > SINK_SECONDS) list.splice(i, 1);

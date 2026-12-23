@@ -15,6 +15,7 @@ import type { VillagerClip } from '../data/villagerClips.ts';
 import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import { bushAt } from '../sim/berries.ts';
+import { gravesLeft, graveSpot, pitSpot } from '../sim/yards.ts';
 import { isField } from '../sim/fields.ts';
 import { landBlocked } from '../sim/field.ts';
 import { buildingCentre, keepOf } from '../sim/grid.ts';
@@ -54,7 +55,7 @@ const HEARTH_REACH = 45;
 
 type Load = 0 | 1 | 2;
 type V2 = [number, number];
-interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from. */ from?: V2 }
+interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap' | 'lift' | 'grave'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from; 9m, lift and grave: where he stood. */ from?: V2; /** 9m: what he turned to. */ to?: V2 }
 /** A place on the sim villager's trail: how far along, what they carried from there, what they did there. */
 interface Pt { x: number; z: number; s: number; load: Load; goods: Goods; stop: Stop | null }
 interface Spot { x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
@@ -141,6 +142,21 @@ export interface Life {
 }
 
 const loadOf = (carry: number): Load => (carry <= 0 ? 0 : carry < HAUL_LOAD ? 1 : 2);
+/** What they carry or pull, and what's in it. 9m: a morgue's worker has his cart out while he sees to the dead. */
+function loadNow(s: SimState, u: Unit, was: Goods): [Load, Goods] {
+  if (SAD.has(u.task) || (s.dead.length && s.dead.some((d) => d.cart === u.id))) return [2, s.dead.some((d) => d.cart === u.id) ? 'dead' : 'bier'];
+  return [loadOf(u.carry), u.carry > 0 ? goodsOf(u.carryRes) : was];
+}
+const SAD: ReadonlySet<Unit['task']> = new Set(['toDead', 'lift', 'bier', 'toGrave', 'dig']);
+/** 9m: the body he bends to, or the grave he digs. */
+function placeOf(s: SimState, u: Unit): V2 {
+  const d = u.task === 'lift' ? s.dead.find((o) => o.id === u.dest) : undefined;
+  if (d) return [d.x, d.z];
+  const g = s.yards.find((o) => o.id === u.dest);
+  if (!g) return [u.x, u.z + 1];
+  const own = gravesLeft(g) > 0 && s.dead.some((o) => o.cart === u.id && !o.foe), p = own ? graveSpot(g, g.graves) : pitSpot(g);
+  return [p.x, p.z];
+}
 const tileAt = (x: number, z: number): number => Math.min(GRID - 1, Math.max(0, Math.floor(z / TILE))) * GRID + Math.min(GRID - 1, Math.max(0, Math.floor(x / TILE)));
 
 /** Room (m) a walker keeps between their middle and whatever they go round, and how far ahead they see it. */
@@ -254,7 +270,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
   };
   const born = (s: SimState, u: Unit): Folk => {
     const [x, z] = outside(s, u.x, u.z);
-    const load = loadOf(u.carry), goods = goodsOf(u.carryRes);
+    const [load, goods] = loadNow(s, u, goodsOf(u.carryRes));
     return {
       x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: indoors(u), fixed: false, step: null, house: indoors(u) ? u.dest : -1,
       id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: indoors(u), bed: u.task === 'asleep',
@@ -279,17 +295,19 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     }
     const last = f.pts[f.pts.length - 1];
     f.idle = u.task === 'idle' ? f.idle + 1 / TICK_HZ : 0;
-    const working = u.task === 'work' || u.task === 'build' || u.task === 'repair';
+    // 9m: a morgue's worker at a body or a grave, his cart behind him.
+    const sad = u.task === 'lift' || u.task === 'dig';
+    const working = sad || u.task === 'work' || u.task === 'build' || u.task === 'repair';
     if (working) {
-      const mends = u.task === 'repair', b = u.task === 'build' || mends ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
-      if (o && o.b === b && o.node === u.node && o.plant === u.plant) o.sec += 1 / TICK_HZ;
+      const mends = u.task === 'repair', b = sad ? -1 : u.task === 'build' || mends ? u.dest : u.node < 0 && u.plant < 0 ? u.job : -1, o = f.open;
+      if (o && o.b === b && o.node === (sad ? u.dest : u.node) && o.plant === u.plant) o.sec += 1 / TICK_HZ;
       else {
         if (o) o.open = false;
-        f.open = { kind: mends ? 'repair' : u.task === 'build' ? 'build' : u.node >= 0 ? 'fell' : u.plant >= 0 ? 'plant' : 'job', b, node: u.node, plant: u.plant, sec: 0, open: true, ...(mends ? { from: [f.outX, f.outZ] as V2 } : {}) };
+        f.open = sad ? { kind: u.task === 'lift' ? 'lift' : 'grave', b, node: u.dest, plant: u.plant, sec: 0, open: true, from: [f.outX, f.outZ], to: placeOf(s, u) } : { kind: mends ? 'repair' : u.task === 'build' ? 'build' : u.node >= 0 ? 'fell' : u.plant >= 0 ? 'plant' : 'job', b, node: u.node, plant: u.plant, sec: 0, open: true, ...(mends ? { from: [f.outX, f.outZ] as V2 } : {}) };
         mark(f, f.open);
       }
     } else if (f.open) (f.open.open = false), (f.open = null);
-    const load = loadOf(u.carry), goods = u.carry > 0 ? goodsOf(u.carryRes) : f.simGoods;
+    const [load, goods] = loadNow(s, u, f.simGoods);
     if (load !== f.simLoad || goods !== f.simGoods) {
       f.simLoad = load;
       f.simGoods = goods;
@@ -412,6 +430,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 
   const spotFor = (s: SimState, f: Folk, o: Stop): Spot | null => {
     const from: V2 = [f.x, f.z];
+    if (o.from && o.to) {
+      const [x, z] = o.from;
+      return { x, z, face: Math.atan2(o.to[0] - x, o.to[1] - z), way: route(s, from, [x, z]), clip: o.kind === 'lift' ? () => 'interact' : () => 'dig' };
+    }
     if (o.kind === 'fell' || o.kind === 'plant') {
       const n = o.kind === 'fell' ? s.nodes[o.node] : undefined;
       if (o.kind === 'fell' && (!n || n.kind !== 'tree' || (n.left <= 0 && !o.open))) return null;
@@ -953,7 +975,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 }
 
 /** At least this long (s) at a piece of work: a few good strokes, however quick the sim is. */
-const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9 };
+const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9, lift: 2.5, grave: 8 };
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** How far apart two people stand to talk. */
 const CHAT = 0.95;

@@ -22,7 +22,7 @@ export function yardSays(s: SimState, g: Graveyard): [string, string, string] {
 }
 
 const near = (s: SimState, g: Pick<Graveyard, 'x' | 'y'>): boolean => {
-  const p = pitSpot({ ...g, id: 0, w: 0, h: 0, graves: 0, pit: 0 });
+  const p = pitSpot({ ...g, id: 0, w: 0, h: 0, graves: 0, pit: 0, arms: [] });
   return s.buildings.some((b) => {
     const c = buildingCentre(b);
     return b.kind === 'morgue' && (c.x - p.x) ** 2 + (c.z - p.z) ** 2 <= (MORGUE.reach * TILE) ** 2;
