@@ -86,7 +86,7 @@ Feel references, for feel only (Lanternfall is original): the town-building calm
 - **Weapons:** **sword or axe with a shield, plus a bow, with a swap** between them. Melee is click to swing and hold to block; the bow is draw and release.
 - **He starts with sword, shield and torch** (owner, 2026-12-16). The **axe** and the **bow** are bought separately at the blacksmith (gold and iron); so are a **mace**, a **crossbow** and, for the saddle, a **lance** (owner, 2026-12-21; prices, damage and reload times are open, looks in `milestones/army-raider-look.md`), the **war horse** at the stable.
 - **He works too (9n; owner, 2026-12-22):** he can hunt, fish, and **help build** or repair what he stands at. He carries a deer or his fish to its own hut and puts it away there with an interact key.
-- If the general falls, you're back in the overhead view and a raider carries him off to their nearest camp, where he's held until you pay his ransom (not during a raid; he's back at once) or your squads storm that camp (milestone 9).
+- If the general falls, you're back in the overhead view and two raiders carry him off between them to their nearest camp, where he's held until you pay his ransom (not during a raid; he's back at once) or your squads storm that camp (milestone 9).
 - The general is a normal unit in the simulation that takes the player's inputs (the "bots press the same buttons" rule), so switching in and out is just a change of camera and input.
 
 ### Look and mood

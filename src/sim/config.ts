@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 27;
+export const SIM_VERSION = 28;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -482,10 +482,10 @@ export const GENERAL = {
 /**
  * 9: a captured general's ransom (cheap: the owner's pick): gold and food in the first year, and how much more each season
  * after it. beside: he falls within this (m) of a camp and its own men have him. spot: where he's kept, south of
- * the camp's fire (m). hurt: the share of his health he has when he's freed there. A raider within `fetch` (m) with a clear
- * way comes for him, lifts him from `reach` (m) and carries him off at `pace` of his own speed. lie: he lies at least this long (ticks).
+ * the camp's fire (m). hurt: the share of his health he has when he's freed there. The two nearest raiders within `fetch` (m) with a
+ * clear way come for him, lift him from `reach` (m) and carry him off at `pace` of their speed, `gap` (m) apart; past `lost` they set him down. lie: he lies at least this long (ticks).
  */
-export const CAPTURE = { gold: 30, food: 15, goldMore: 5, foodMore: 3, beside: 45, spot: 4.2, hurt: 0.5, fetch: 40, reach: 0.9, pace: 0.75, lie: 2 * TICK_HZ };
+export const CAPTURE = { gold: 30, food: 15, goldMore: 5, foodMore: 3, beside: 45, spot: 4.2, hurt: 0.5, fetch: 40, reach: 1.4, pace: 0.75, gap: 2.7, lost: 5, lie: 2 * TICK_HZ };
 /**
  * 9: the general calls squads within `r` (m). A charge goes at the raiders nearest to where he looks, within `ahead` (m) and
  * `cos` of it. Following, the first squad keeps `gap` behind him and each other one `file` more; they look where he is every `every` ticks.

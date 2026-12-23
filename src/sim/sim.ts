@@ -157,6 +157,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
       if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
+      if (!input && raid && u.dest === -2) input = raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!, -2); // 9: sent home (he helped carry the general off)
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && hold) input = holdBrain(s, u, hold, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);

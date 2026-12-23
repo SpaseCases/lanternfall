@@ -151,7 +151,14 @@ const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, 
 function raiderSpeed(s: SimState, u: Unit): number {
   const v = RAIDERS[u.role as RaiderRole].speed;
   const way = s.general.captive?.way;
-  if (way?.up && way.by === u.id) return v * CAPTURE.pace; // 9: a man in armour on his shoulder
+  if (way?.up && (way.by === u.id || way.mate === u.id)) {
+    // 9: a man in armour between two of them, at the slower one's pace: the one behind closes up to `gap`, the one in front waits for him.
+    const o = s.units.find((m) => m.id === (way.by === u.id ? way.mate : way.by));
+    if (!o) return v * CAPTURE.pace;
+    const pace = Math.min(v, RAIDERS[o.role as RaiderRole].speed) * CAPTURE.pace;
+    const over = Math.sqrt((o.x - u.x) ** 2 + (o.z - u.z) ** 2) - CAPTURE.gap;
+    return pace * (way.by === u.id ? Math.max(0.3, Math.min(1, 1 - (over - 0.4) / 1.5)) : Math.max(0, Math.min(1.35, 1 + over * 1.5)));
+  }
   return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
 }
 /** 7h: a rider's top speed is the gallop (his brain asks for less in formation). */

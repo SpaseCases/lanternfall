@@ -124,6 +124,8 @@ export type Char = (typeof CHARS)[number] | `horse-${string}` | `pig${string}` |
  * bow's bodies: from overhead he's only seen walking home (his own eyes see the real ones).
  */
 const GENERAL_CHAR = { sword: 'general', mace: 'general', axe: 'general-axe', bow: 'general-bow', crossbow: 'general-bow', lance: 'general' } as const;
+/** 9: how high a raider of size 1 carries a pole on his shoulder (m). */
+const SHOULDER = 1.42;
 /** 8b: how long his killed horse lies there (s), sinking away in the last few. */
 const HORSE_LIES = 14;
 
@@ -140,6 +142,25 @@ function heldPost(): THREE.Group {
   add(new THREE.CylinderGeometry(0.075, 0.1, 2.3, 7), 0x6b4a2e, 0.95);
   add(new THREE.CylinderGeometry(0.05, 0.075, 0.12, 7), 0xb08a5c, 2.16);
   for (const [y, tilt] of [[0.98, 0.1], [1.04, -0.08], [1.1, 0.05]] as const) add(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 8), 0xc9ae7c, y, tilt);
+  g.visible = false;
+  return g;
+}
+
+/** 9: the pole two raiders carry him on, along +z, with the ropes he hangs in below it. */
+function carryPole(): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, color: number): void => {
+    const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    o.castShadow = true;
+    g.add(o);
+  };
+  add(new THREE.CylinderGeometry(0.034, 0.045, 3.5, 7).rotateX(Math.PI / 2), 0x6b4a2e);
+  for (const z of [-1.76, 1.76]) add(new THREE.CylinderGeometry(0.028, 0.028, 0.05, 7).rotateX(Math.PI / 2).translate(0, 0, z), 0xb08a5c);
+  // Slings at his ankles, hips and chest, each with a few turns round the pole.
+  for (const [z, w, h] of [[-0.74, 0.12, 0.23], [0.06, 0.2, 0.23], [0.46, 0.24, 0.24]] as const) {
+    add(new THREE.TorusGeometry(1, 0.09, 5, 14).scale(w, h, 0.2).translate(0, 0.04 - h, z), 0xc9ae7c);
+    add(new THREE.CylinderGeometry(0.056, 0.056, 0.1, 8).rotateX(Math.PI / 2).translate(0, 0, z), 0xc9ae7c);
+  }
   g.visible = false;
   return g;
 }
@@ -201,7 +222,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** 9: the post the captive general is tied to. */
   const post = heldPost();
   scene.add(post);
-  /** 9: he has been picked up since he fell: from then on he's drawn tied, on a shoulder or dropped. */
+  const pole = carryPole();
+  scene.add(pole);
+  /** 9: he has been picked up since he fell: from then on he's drawn tied, on the pole, on a shoulder or dropped. */
   let lifted = false;
   const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
   /** Face down, his head to the man's left; and face down along the way he faces. */
@@ -794,8 +817,24 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         put(body, m, f.kind === 'villager' || f.kind === 'scout' ? VCLIP.death : fallClip(f), f.at, false, 1, f.tints, f.frame, f.at);
       }
       // 9: a captive: tied to a post by the camp's fire, seen from the south.
-      if (way && lifted && ready('general-held')) {
-        // Across a raider's shoulders, behind his neck; or dropped, on his face in the grass.
+      const front = way?.up && way.mate >= 0 ? state.units.find((u) => u.id === way.by) : undefined, back = front && state.units.find((u) => u.id === way!.mate);
+      pole.visible = !!back;
+      if (front && back) {
+        // Slung face down under a pole on the two men's right shoulders, his head to the front.
+        const [fx, fz] = this.lerpPosition(front.id, front.x, front.z, alpha), [bx, bz] = this.lerpPosition(back.id, back.x, back.z, alpha);
+        const fy = groundAt(fx, fz) + SHOULDER * lookOf(front).size, by = groundAt(bx, bz) + SHOULDER * lookOf(back).size;
+        const yaw = Math.atan2(fx - bx, fz - bz);
+        pole.position.set((fx + bx) / 2 - Math.cos(yaw) * 0.21, (fy + by) / 2, (fz + bz) / 2 + Math.sin(yaw) * 0.21);
+        pole.quaternion.setFromEuler(e.set(-Math.atan2(fy - by, Math.max(1, Math.hypot(fx - bx, fz - bz))), yaw, 0, 'YXZ'));
+        e.order = 'XYZ';
+        if (ready('general-held')) {
+          const k = BODY_SCALE['general-held']!;
+          pos.set(0, -0.28, -0.9).applyQuaternion(pole.quaternion).add(pole.position);
+          m.compose(pos, q.copy(pole.quaternion).multiply(FLAT), size.set(k, k, k));
+          put('general-held', m, ACLIP.rest, 0, true, 1, GENERAL_TINTS);
+        }
+      } else if (way && lifted && ready('general-held')) {
+        // Alone: across his shoulders, behind his neck; or dropped, on his face in the grass.
         const k = BODY_SCALE['general-held']!, man = way.up ? state.units.find((u) => u.id === way.by) : undefined, b = man && motion.body(man.id);
         const [x, z] = man ? this.lerpPosition(man.id, man.x, man.z, alpha) : [way.x, way.z];
         const yaw = b && !Number.isNaN(b.yaw) ? b.yaw : 0;

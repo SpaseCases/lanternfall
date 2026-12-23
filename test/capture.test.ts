@@ -75,32 +75,47 @@ function felled(n: number): { s: SimState; men: Unit[] } {
 }
 const until = (s: SimState, done: () => boolean, seconds: number): boolean => { for (let i = 0; i < seconds * TICK_HZ && !done(); i++) step(s); return done(); };
 
-test('a raider lifts him and carries him off the field; only then is he at the camp', () => {
+test('two raiders lift him and carry him off the field between them; only then is he at the camp', () => {
   const { s, men } = felled(4);
   const c = s.general.captive!;
   assert.ok(c.way && !c.way.up, 'he lies where he fell');
   assert.ok(ransomProblem(s) && !campWords(s, c.region).includes('general is held'));
   assert.ok(until(s, () => !!c.way?.up, 15), 'lifted');
-  const man = men.find((m) => m.id === c.way!.by)!;
+  const [man, mate] = [c.way!.by, c.way!.mate].map((id) => men.find((m) => m.id === id)!) as [Unit, Unit];
+  assert.ok(man && mate && man !== mate);
   const from = [c.way!.x, c.way!.z];
   run(s, 5 * TICK_HZ);
   assert.ok(Math.hypot(c.way!.x - from[0]!, c.way!.z - from[1]!) > 4, 'on the move');
-  assert.deepEqual([c.way!.x, c.way!.z], [man.x, man.z]);
+  assert.deepEqual([c.way!.x, c.way!.z], [(man.x + mate.x) / 2, (man.z + mate.z) / 2]);
+  let [near, wide, steps] = [Infinity, 0, 0];
+  for (; c.way?.up && steps < 60 * TICK_HZ; steps++) {
+    const d = Math.hypot(man.x - mate.x, man.z - mate.z);
+    [near, wide] = [Math.min(near, d), Math.max(wide, d)];
+    step(s);
+  }
+  assert.ok(steps > 10 * TICK_HZ && near > 2 && wide < 3.6, `they keep a pole's length apart: ${near.toFixed(2)} to ${wide.toFixed(2)} m`);
   assert.ok(until(s, () => !c.way, 400), 'off the field with him');
-  assert.equal(man.raid, -2, 'the bearer went home');
+  assert.equal(man.raid, -2, 'the man in front went home');
+  assert.ok(mate.raid === -2 || until(s, () => mate.raid === -2, 30), 'and his mate after him');
   assert.ok(s.general.captive && seen(s, 'generalTaken'));
 });
 
-test('kill the bearer and he is dropped for the next; kill them all and he still ends up at the camp', () => {
+test('kill either bearer and he is dropped till another comes; the last man takes him alone; kill them all and he still ends up at the camp', () => {
   const { s, men } = felled(3);
   const c = s.general.captive!;
   until(s, () => !!c.way?.up, 15);
-  const first = c.way!.by;
-  men.find((m) => m.id === first)!.hp = 0;
+  const [first, second] = [c.way!.by, c.way!.mate];
+  const third = men.find((m) => m.id !== first && m.id !== second)!.id;
+  men.find((m) => m.id === second)!.hp = 0;
   step(s);
   assert.ok(c.way && !c.way.up, 'dropped');
-  assert.ok(until(s, () => !!c.way?.up, 20));
-  assert.notEqual(c.way!.by, first, 'the next man has him');
+  assert.ok(until(s, () => !!c.way?.up, 30));
+  assert.deepEqual([c.way!.by, c.way!.mate], [first, third], 'the next man helps');
+  men.find((m) => m.id === first)!.hp = 0;
+  step(s);
+  assert.ok(c.way && !c.way.up, 'dropped again');
+  assert.ok(until(s, () => !!c.way?.up, 30));
+  assert.deepEqual([c.way!.by, c.way!.mate], [third, -1], 'the last man on his own');
   for (const m of men) m.hp = 0;
   run(s, 3);
   assert.equal(s.general.captive, c);
@@ -131,6 +146,7 @@ test('the men of a camp he fell beside carry him to their own fire', () => {
   step(s);
   const c = s.general.captive!;
   assert.ok(until(s, () => !!c.way?.up, 20), 'lifted');
+  assert.ok(c.way!.mate >= 0, 'by two of them');
   assert.ok(until(s, () => !c.way, 40), 'brought in');
   assert.equal(c.region, r);
 });

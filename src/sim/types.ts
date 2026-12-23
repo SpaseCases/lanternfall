@@ -275,11 +275,12 @@ export interface WarHorse {
   pace: number;
 }
 
-/** 9: a fallen general who isn't at the camp yet: where he lies or is carried, the raider who has him or is coming for him (-1: nobody), and whether he's on that man's shoulder. */
+/** 9: a fallen general who isn't at the camp yet: where he lies or is carried, the two raiders who have him or are coming for him (`by` goes in front, `mate` behind; -1: nobody), and whether he's off the ground: slung between them, or on the shoulders of `by` alone. */
 export interface CaptiveWay {
   x: number;
   z: number;
   by: number;
+  mate: number;
   up: boolean;
 }
 

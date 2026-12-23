@@ -84,7 +84,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
         if (!cap) return;
         const reg = valleyFor(s.seed).regions[cap.region];
         const way = cap.way;
-        heldText.textContent = way ? (way.up ? 'A raider is carrying the general off to their camp!' : 'The general is down. The raiders want to carry him off.') : reg ? `The general is a captive at the camp in ${reg.name}. Pay, or send a squad to clear it.` : 'The general is a captive in the wild.';
+        heldText.textContent = way ? (way.up ? 'The raiders are carrying the general off to their camp!' : 'The general is down. The raiders want to carry him off.') : reg ? `The general is a captive at the camp in ${reg.name}. Pay, or send a squad to clear it.` : 'The general is a captive in the wild.';
         pay.textContent = `Pay ${price.gold} gold, ${price.food} food`;
         pay.disabled = why !== null;
         pay.title = why ?? 'He is back at the keep at once';
