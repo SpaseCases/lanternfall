@@ -4,7 +4,7 @@
 //   node tools/asset-shot.ts <id> [--angles=4] [--out=asset-shots] [--size=360] [--season=summer]
 //                                [--cams=yaw,pitch,metres,x,y,z;...]
 //                                [--wear=0..0.5] (7p: how run down a building is)
-//                                [--clip=idle] [--phase=0.35] [--pose=rest|block|swing0|swing1|half|full]
+//                                [--clip=idle] [--phase=0.35] [--pose=rest|block|swing0|half|pull... (src/dev/fpPoses.ts)]
 //
 // Ids are src/dev/catalog.ts's: tower, prop:well, tree:oak, gear:sword, unit:knight, fp:sword.
 // An unknown id prints the closest ones and exits 1. `--list` prints every id.
@@ -20,9 +20,10 @@ import { createViewModel } from '../src/render/general/viewModel.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import type { Part } from '../src/render/props.ts';
 import { partsAtWear } from '../src/render/city/wearing.ts';
-import { BOW, MELEE, type Season } from '../src/sim/config.ts';
+import type { Season } from '../src/sim/config.ts';
 import { horseClip, RIDERS } from '../src/data/riders.ts';
-import { Canvas, drawObject, FP_VIEW, fakeGeneral, readCrowd, sheet, skinnedMesh, toBytes, writePng, type View } from './weapon-preview.ts';
+import { type FpId, poseFp } from '../src/dev/fpPoses.ts';
+import { Canvas, drawObject, FP_VIEW, readCrowd, sheet, skinnedMesh, toBytes, writePng, type View } from './weapon-preview.ts';
 
 const SS = 2;
 
@@ -93,19 +94,9 @@ function crowdShot(id: string, name: string, clip: string, phase: number, units:
   return { id, root: mesh, ground: true, tris: c.index.length / 3, parts: `${k.name} frame ${Math.round(k.count * phase)} of ${k.count}`, checks: [] };
 }
 
-function fpShot(id: string, weapon: 'sword' | 'axe' | 'bow', pose: string): Shot {
+function fpShot(id: string, weapon: FpId, pose: string): Shot {
   const vm = createViewModel();
-  for (let i = 0; i < 60; i++) vm.update(fakeGeneral({ weapon }), 0, 0.05, 0, false);
-  if (pose === 'block' && weapon === 'sword') for (let i = 0; i < 60; i++) vm.update(fakeGeneral({ weapon, blocking: true }), 0, 0.05, 0, false);
-  if ((pose === 'half' || pose === 'full') && weapon === 'bow') {
-    const g = fakeGeneral({ weapon, draw: pose === 'full' ? BOW.fullDraw : Math.round(BOW.fullDraw * 0.5) });
-    for (let i = 0; i < 60; i++) vm.update(g, 0, 0.05, 0, false);
-  }
-  if ((pose === 'swing0' || pose === 'swing1') && weapon !== 'bow') {
-    const combo = pose === 'swing0' ? 0 : 1;
-    const t = MELEE[weapon].windup[combo]! + 1;
-    vm.update(fakeGeneral({ weapon, swing: Math.floor(t), combo }), t, 0, 0, false);
-  }
+  poseFp(vm, weapon, pose);
   let tris = 0;
   let meshes = 0;
   vm.group.traverse((o) => {

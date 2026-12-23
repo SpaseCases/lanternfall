@@ -2,6 +2,7 @@
 // (src/dev/viewer.ts) and the test run the same code: green in one is green in the other.
 // Pure three.js, no Node and no DOM.
 import * as THREE from 'three';
+import type { WeaponName } from '../sim/config.ts';
 import { FOREARM, SHIELD_GRIP, SHOULDER, SWORD_WRIST, TWIST, UPPER, WRIST, type createViewModel } from '../render/general/viewModel.ts';
 
 export const byName = (vm: ReturnType<typeof createViewModel>, name: string): THREE.Mesh => {
@@ -95,8 +96,22 @@ export function crosses(a: THREE.Mesh, b: THREE.Mesh): boolean {
 }
 
 export type VM = ReturnType<typeof createViewModel>;
-/** Pieces that must never pass through each other, per weapon. */
-export const PAIRS: Record<'sword' | 'axe' | 'bow', [string, string][]> = {
+/** What the checks take: a weapon, or 8b's sword and mace with the torch in the other hand. */
+export type Hold = WeaponName | 'sword+torch' | 'mace+torch';
+const SHIELDED = (w: string): [string, string][] => [[w, 'arm-r'], [w, 'arm-l'], [w, 'upper-r'], [w, 'upper-l'], [w, 'elbow-r'], [w, 'elbow-l'], [w, 'fist-shield'], [w, 'shield'], [`fist-${w}`, 'shield'], ['arm-r', 'shield'], ['arm-r', 'arm-l'], ['shield', 'elbow-r'], ['arm-l', 'shield'], ['elbow-l', 'shield'], ['upper-l', 'shield']];
+const TORCHED = (w: string): [string, string][] => [[w, 'arm-r'], [w, 'arm-l'], [w, 'upper-r'], [w, 'upper-l'], [w, 'elbow-r'], [w, 'elbow-l'], [w, 'fist-torch'], [w, 'torch'], [`fist-${w}`, 'torch'], ['arm-r', 'torch'], ['arm-r', 'fist-torch'], ['arm-r', 'arm-l'], ['torch', 'arm-l'], ['torch', 'elbow-l'], ['torch', 'upper-l']];
+/** Pieces that must never pass through each other, per hold. */
+export const PAIRS: Record<Hold, [string, string][]> = {
+  mace: SHIELDED('mace'),
+  'sword+torch': TORCHED('sword'),
+  'mace+torch': TORCHED('mace'),
+  lance: [['lance', 'arm-r'], ['lance', 'upper-r'], ['lance', 'elbow-r']],
+  // The left hand lies on the string and the bolt as it loads, so only the arms and the stock are held apart.
+  crossbow: [
+    ['crossbow', 'arm-r'], ['crossbow', 'arm-l'], ['crossbow', 'upper-r'], ['crossbow', 'upper-l'], ['crossbow', 'elbow-r'], ['crossbow', 'elbow-l'], ['crossbow', 'fist-shield'], ['crossbow', 'fist-crossbow-left'],
+    ['arm-r', 'arm-l'], ['fist-crossbow', 'arm-l'], ['fist-crossbow', 'fist-shield'], ['fist-crossbow', 'fist-crossbow-left'], ['bolt', 'crossbow'], ['bolt', 'arm-r'], ['bolt', 'arm-l'],
+    ...['prod-slack', 'prod-spanned', 'cord-r', 'cord-l'].flatMap((n) => [[n, 'arm-r'], [n, 'arm-l'], [n, 'fist-crossbow-left'], [n, 'elbow-l']] as [string, string][]),
+  ],
   sword: [['sword', 'arm-r'], ['sword', 'arm-l'], ['sword', 'upper-r'], ['sword', 'upper-l'], ['sword', 'elbow-r'], ['sword', 'elbow-l'], ['sword', 'fist-shield'], ['fist-sword', 'shield'], ['arm-r', 'shield'], ['arm-r', 'arm-l'], ['shield', 'elbow-r'], ['arm-l', 'shield'], ['elbow-l', 'shield'], ['upper-l', 'shield']],
   axe: [['axe', 'arm-r'], ['axe', 'arm-l'], ['axe', 'upper-r'], ['axe', 'upper-l'], ['axe', 'elbow-r'], ['axe', 'elbow-l'], ['arm-r', 'arm-l'], ['arm-r', 'upper-l'], ['arm-l', 'upper-r'], ['fist-axe', 'fist-axe-left'], ['fist-axe', 'arm-l'], ['fist-axe-left', 'arm-r'], ['elbow-r', 'elbow-l']],
   bow: [
@@ -108,7 +123,10 @@ export const PAIRS: Record<'sword' | 'axe' | 'bow', [string, string][]> = {
     ...[0, 1, 2, 3].flatMap((k) => [['string-top', `draw-finger-${k}`], ['string-bottom', `draw-finger-${k}`], ['arrow', `draw-finger-${k}`]] as [string, string][]),
   ],
 };
-export const HANDS = { sword: ['fist-sword', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-draw', 'fist-bow'] } as const;
+export const HANDS: Record<Hold, readonly [string, string | null]> = {
+  sword: ['fist-sword', 'fist-shield'], mace: ['fist-mace', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-draw', 'fist-bow'],
+  crossbow: ['fist-crossbow', 'fist-crossbow-left'], lance: ['fist-lance', null], 'sword+torch': ['fist-sword', 'fist-torch'], 'mace+torch': ['fist-mace', 'fist-torch'],
+};
 
 /** The wrist: the forearm's direction in the hand's space, as bend toward the back or palm (flex)
  * and toward the little finger (tilt, + down) or the thumb (-). */
@@ -139,8 +157,9 @@ export function forearmTurn(vm: VM, side: 'r' | 'l', fist: string): { tw: number
   if (new THREE.Vector3().crossVectors(n, back).dot(f) * sg < 0) tw = -tw;
   return { tw, k };
 }
-/** Which arms the forearm-turn check covers (the axe's chop was approved as it is, so it is left out). */
-export const TURN_CHECKED = { sword: ['r', 'l'], axe: [], bow: ['r', 'l'] } as const;
+/** Which arms the forearm-turn check covers (the axe's chop was approved as it is, so it is left out;
+ * nor can a closed fist meet the rule round a lance level under the arm). */
+export const TURN_CHECKED: Record<Hold, readonly ('r' | 'l')[]> = { sword: ['r', 'l'], mace: ['r', 'l'], axe: [], bow: ['r', 'l'], crossbow: ['r', 'l'], lance: [], 'sword+torch': ['r', 'l'], 'mace+torch': ['r', 'l'] };
 
 /** The camera's near plane and view (16:10, 72° tall): a piece cut by the near plane in view shows as a squashed stump. */
 export const NEAR = 0.3;
@@ -176,27 +195,30 @@ export function cutByNear(vm: VM): string | null {
  * listed pair crossing, both wrists inside their limits, the upper arms whole, the forearms'
  * turn in range, nothing cut by the near plane where it shows.
  */
-export function frameProblems(vm: VM, w: 'sword' | 'axe' | 'bow'): string[] {
+export function frameProblems(vm: VM, w: Hold): string[] {
   const out: string[] = [];
   vm.group.updateMatrixWorld(true);
   for (const [a, b] of PAIRS[w]) if (crosses(byName(vm, a), byName(vm, b))) out.push(`${a} through ${b}`);
   const eps = 1e-3;
-  for (const [side, fist] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
+  for (const [side, hand] of [['r', HANDS[w][0]], ['l', HANDS[w][1]]] as const) {
+    // Hidden: the lance's and the reins' left arm. Loading, the crossbow's left hand is the shut one.
+    if (!hand || !shown(byName(vm, `arm-${side}`))) continue;
+    const fist = shown(byName(vm, hand)) ? hand : 'fist-shield';
     const { flex, tilt } = wrist(vm, side, fist);
     // Round 3: the sword hand keeps a few degrees inside the wrist's limit.
-    const lim = w === 'sword' && side === 'r' ? SWORD_WRIST : WRIST;
+    const lim = side === 'r' && (fist === 'fist-sword' || fist === 'fist-mace') ? SWORD_WRIST : WRIST;
     if (!(Math.abs(flex) <= lim.flex + eps)) out.push(`${side} wrist bent ${Math.round((flex * 180) / Math.PI)}°`);
     if (!(tilt <= lim.down + eps && -tilt <= lim.up + eps)) out.push(`${side} wrist tilted ${Math.round((tilt * 180) / Math.PI)}°`);
     // The upper arm stretches a little to reach the shoulder, never by more than 8 cm.
     if (!(Math.abs(byName(vm, `upper-${side}`).scale.z - UPPER) < 0.08)) out.push(`${side} upper arm stretched`);
     // Round 3: the forearm can only turn so far palm down or palm up.
-    if ((TURN_CHECKED[w] as readonly string[]).includes(side)) {
+    if (TURN_CHECKED[w].includes(side)) {
       const { tw, k } = forearmTurn(vm, side, fist);
       const over = k * Math.max(0, tw - TWIST.pro, -TWIST.sup - tw);
       if (!(over < 0.03)) out.push(`${side} forearm turned ${Math.round((tw * 180) / Math.PI)}°`);
     }
   }
-  if (w === 'sword') out.push(...strapProblems(vm));
+  if (shown(byName(vm, 'shield'))) out.push(...strapProblems(vm));
   // Round 3: nothing sliced by the near plane where it shows.
   if (w !== 'axe') {
     const cut = cutByNear(vm);

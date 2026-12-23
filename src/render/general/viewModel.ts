@@ -5,12 +5,14 @@
 // Poses are keyframes timed from the sim's swing ticks; all of it is render-only.
 
 import * as THREE from 'three';
-import { BOW, MELEE } from '../../sim/config.ts';
+import { BOW, CROSSBOW, LANCE, MELEE } from '../../sim/config.ts';
+import { torchLit } from '../../sim/gear.ts';
 import type { General } from '../../sim/types.ts';
 import { fpPlace, type Place } from '../../data/sockets.ts';
 import { BOW_NOCK, FINGERS, WRISTS } from '../../data/generalGear.ts';
 import { SHIELD_GRIP as HOLD } from '../../data/generalHold.ts';
 import { gearGeometry } from './gearMesh.ts';
+import { createTorchFlame } from './torchFlame.ts';
 
 export const VIEW_LAYER = 1;
 
@@ -60,6 +62,40 @@ export const SWINGS: Record<'sword' | 'axe', [Key, Key, Key][]> = {
     [{ p: [0.11, 0.06, -0.47], b: [0.17, 0.86, 0.48] }, { p: [0.12, -0.29, -0.74], b: [0.43, 0.78, -0.46] }, { p: [0.08, -0.53, -0.68], b: [0.22, 0.65, -0.73] }],
   ],
 };
+/** 8b: the mace is swung with the sword's strokes, slower: `t` ticks into its swing as the sword's ticks. */
+export function maceTicks(combo: number, t: number): number {
+  const [m, s] = [MELEE.mace, MELEE.sword];
+  const [wm, ws, tm, ts] = [m.windup[combo]!, s.windup[combo]!, m.total[combo]!, s.total[combo]!];
+  if (t < wm) return (t / wm) * ws;
+  return t < wm + 2 ? ws + t - wm : ws + 2 + ((t - wm - 2) / (tm - wm - 2)) * (ts - ws - 2);
+}
+/** 8b: how far up the torch its flame starts (m). */
+const FLAME_FOOT = 0.4;
+/** 8b: the torch in the left hand, out to the side and leaning ahead, clear of the middle. */
+const TORCH_AT: Key = { p: [-0.36, -0.35, -0.66], b: [-0.1, 1, -0.16] };
+/** 8b: the lance: upright in the saddle, and lowered under the arm with its point at the crosshair. */
+const LANCE_UP: Key = { p: [0.406, -0.416, -0.592], b: [0.08, 1, -0.22] };
+const LANCE_LOW: Key = { p: [0.309, -0.401, -0.44], b: [-0.056, 0.072, -1] };
+/** Where his elbow goes: below, and out over the lance once it is lowered. */
+const LANCE_POLE = { up: new THREE.Vector3(-0.035, -0.456, -0.216).normalize(), low: new THREE.Vector3(0.595, 0.924, 0.117).normalize() };
+/**
+ * 8b: the crossbow (`CROSS` in tools/people/army/weapons.ts): where its trigger hand is and which way it points; the
+ * grip's lean on the stock; along the stock and over it from that hand (m): the left palm, the string slack and on the
+ * nut, and the bow's tips slack and spanned with how far out they are.
+ */
+const CROSS_AT = new THREE.Vector3(0.18, -0.352, -0.466);
+const CROSS_AIM = new THREE.Vector3(0, -0.1, -2.6).sub(CROSS_AT).normalize();
+const CROSS_LEAN = [Math.cos((20 * Math.PI) / 180), Math.sin((20 * Math.PI) / 180)] as const;
+const CROSS_PALM = [0.211, 0.052] as const;
+const CROSS_STRING = { slack: [0.365, 0.101], nut: [0.104, 0.102] } as const;
+const CROSS_TIPS = { slack: [0.418, 0.078, 0.305], spanned: [0.375, 0.078, 0.293] } as const;
+const CROSS_POLE = { r: new THREE.Vector3(0.706, -0.49, -0.22).normalize(), l: new THREE.Vector3(0.227, 0.029, 0.767).normalize(), string: new THREE.Vector3(-0.895, 0.12, 0.028).normalize() };
+/** Loading it: where his left hand goes for a bolt, how it is turned over the string (radians), and how far the wrist under the stock keeps off it. */
+const CROSS_BELT = new THREE.Vector3(-0.305, -0.444, -0.6);
+const CROSS_YAW = -0.331;
+const CROSS_OUT = 0.026;
+/** The parts of a reload (shares of it): muzzle down, hand to the string, the pull, away for a bolt, the bolt laid in, back under the stock. */
+const RELOAD = { down: 0.1, reach: 0.2, pull: 0.48, fetch: 0.62, lay: 0.76, back: 0.92 } as const;
 /**
  * The sword arm's forearm turn (radians, + palm down, - palm up; see `forearmTwist`) at rest and at
  * each stroke's keys. Each is set so the back of the fist faces square off the cut (the blade
@@ -493,7 +529,7 @@ export function createViewModel(): ViewModel {
   // Right hand: the sword, the axe (its upper hand) or the bowstring, each in a fist closed on it.
   // The sword's edges face the hand's ±Z; the axe's bit faces -Z, the way the knuckles point.
   const rHand = new THREE.Group();
-  const rFist = { sword: piece('fist-sword'), axe: piece('fist-axe'), draw: piece('fist-draw') };
+  const rFist = { sword: piece('fist-sword'), axe: piece('fist-axe'), draw: piece('fist-draw'), mace: piece('fist-mace'), crossbow: piece('fist-crossbow'), lance: piece('fist-lance') };
   // The drawing fingers are their own pieces: each hooks the string where it crosses that finger,
   // so the fingers follow the string's bend at full draw instead of the string cutting through.
   const drawFingers = DRAW_FINGERS.map((y, k) => {
@@ -504,6 +540,12 @@ export function createViewModel(): ViewModel {
   rFist.draw.add(...drawFingers);
   const sword = piece('sword');
   const axe = piece('axe');
+  // 8b: the mace, the lance, and the crossbow with its bow slack or spanned, its bolt and its string.
+  const mace = piece('mace');
+  const lance = piece('lance');
+  const crossbow = new THREE.Group();
+  const prod = { slack: piece('prod-slack'), spanned: piece('prod-spanned') };
+  const quarrel = piece('bolt');
   // The bow upright; the limb tips sit back toward us, the string between them. The bow is a
   // child of the left fist, turned each frame so it faces ahead whatever way the fist is turned.
   const bow = new THREE.Group();
@@ -526,17 +568,24 @@ export function createViewModel(): ViewModel {
   // The arrow lies along -Z from its nock at the origin; the red cock feather points right, away from the bow.
   const arrow = piece('arrow');
   bow.add(arrow);
-  rHand.add(rFist.sword, rFist.axe, rFist.draw, sword, axe);
+  const cord = { r: half('cord-r'), l: half('cord-l') };
+  crossbow.add(piece('crossbow'), prod.slack, prod.spanned, quarrel, cord.r, cord.l);
+  rHand.add(...Object.values(rFist), sword, axe, mace, lance, crossbow);
 
   // Left hand: the shield (sword only), the axe's lower hand, or the bow.
   const lHand = new THREE.Group();
-  const lFist = { shut: piece('fist-shield'), axe: piece('fist-axe-left'), bow: piece('fist-bow') };
+  const lFist = { shut: piece('fist-shield'), axe: piece('fist-axe-left'), bow: piece('fist-bow'), crossbow: piece('fist-crossbow-left'), torch: piece('fist-torch') };
+  // 8b: the torch and its live flame.
+  const torch = piece('torch');
+  const flame = createTorchFlame(FLAME_FOOT, VIEW_LAYER);
+  torch.add(flame.group);
+  group.add(flame.light);
   // The shield rides the fist: the grip's inverse. Its bar, pad and strap loop are built on the
   // same numbers (src/data/generalHold.ts).
   const shield = piece('shield');
   shield.quaternion.copy(GRIP_Q).invert();
   shield.position.copy(SHIELD_GRIP.bar).applyQuaternion(shield.quaternion).negate();
-  lHand.add(lFist.shut, lFist.axe, lFist.bow, shield, bow);
+  lHand.add(...Object.values(lFist), shield, bow, torch);
   // Forearms run along +Z from the wrist; the upper arms are unit length, stretched from the elbow to
   // the shoulder; the elbow cops cover the joint between.
   const arms = { r: piece('arm-r', 'forearm'), l: piece('arm-l', 'forearm') };
@@ -617,6 +666,118 @@ export function createViewModel(): ViewModel {
   let renock = 0;
   let loosed = false;
   const held = new THREE.Vector3();
+  // 8b
+  let couch = 0;
+  let loaded = 1;
+  let kick = 0;
+  let lastBolt = -1;
+  const cF = new THREE.Vector3();
+  const cU = new THREE.Vector3();
+  const cZ = new THREE.Vector3();
+  const cY = new THREE.Vector3();
+  const cX = new THREE.Vector3();
+  const under = new THREE.Vector3();
+  const lM = new THREE.Matrix4();
+  /** A point of the crossbow's stock in camera space (`f` along it from the trigger hand, `u` over it). */
+  const onStock = (at: THREE.Vector3, f: number, u: number, out: THREE.Vector3): THREE.Vector3 => out.copy(at).addScaledVector(cF, f).addScaledVector(cU, u);
+  /** The same in the hand's space, `z` out to the right: where the string and bolt are drawn. */
+  const stockIn = (f: number, u: number, z: number, out: THREE.Vector3): THREE.Vector3 => out.set(z, CROSS_LEAN[1] * f + CROSS_LEAN[0] * u, -(CROSS_LEAN[0] * f - CROSS_LEAN[1] * u));
+  const part = (t: number, a: number, b: number): number => ease(THREE.MathUtils.clamp((t - a) / (b - a), 0, 1));
+  /** The torch in the left hand; `walk`: his pace (m/s), which blows the flame back. */
+  const holdTorch = (dt: number, walk: number, dip: number, by: number): void => {
+    p.set(...TORCH_AT.p);
+    p.y += by - dip;
+    b.set(...TORCH_AT.b).normalize();
+    holdAt('l', lHand, p, b, POLE.l);
+    elbowBehind('l', lHand, POLE.l);
+    placeArm('l', lHand, 'torch', elbowAt.l);
+    lHand.updateMatrix();
+    flame.update(dt, _n.set(0, FLAME_FOOT, 0).applyMatrix4(lHand.matrix), _t.set(0, 1, 0).applyQuaternion(qInv.copy(lHand.quaternion).invert()), walk);
+  };
+  const poseLance = (g: General, swingT: number, dt: number, dip: number, bx: number, by: number): void => {
+    // Down while he holds it ready; after a blow it is thrown back and comes up again.
+    const want = g.swing >= 0 ? Math.max(0, 0.85 - swingT / LANCE.recover) : g.couch / LANCE.ready;
+    couch += (want - couch) * Math.min(1, dt * 14);
+    const k = ease(THREE.MathUtils.clamp(couch, 0, 1));
+    p.set(...LANCE_UP.p).lerp(pNext.set(...LANCE_LOW.p), k);
+    if (g.swing >= 0) p.z += 0.07 * Math.max(0, 1 - swingT / 6);
+    p.x += bx;
+    p.y += by - dip;
+    // It swings down in an arc, ahead of him.
+    b.set(...LANCE_UP.b).normalize();
+    bNext.set(...LANCE_LOW.b).normalize();
+    const a = Math.acos(THREE.MathUtils.clamp(b.dot(bNext), -1, 1));
+    bk.copy(b);
+    b.multiplyScalar(Math.sin((1 - k) * a) / Math.sin(a)).addScaledVector(bNext, Math.sin(k * a) / Math.sin(a)).normalize();
+    _t.copy(LANCE_POLE.up).lerp(LANCE_POLE.low, k).normalize();
+    holdAt('r', rHand, p, b, _t);
+    elbowBehind('r', rHand, _t);
+    placeArm('r', rHand, 'lance', elbowAt.r);
+  };
+  const poseCrossbow = (g: General, dt: number, dip: number, bx: number, by: number): void => {
+    const now = 1 - g.load / CROSSBOW.reload;
+    loaded = now < loaded ? now : Math.min(now, loaded + dt * 1.5);
+    if (g.swingTick !== lastBolt) {
+      if (lastBolt >= 0) kick = 1;
+      lastBolt = g.swingTick;
+    }
+    kick = Math.max(0, kick - dt * 5);
+    const t = loaded;
+    // To load it he braces the butt low against his hip, the muzzle up and the string toward him.
+    const low = part(t, 0, RELOAD.down) * (1 - part(t, RELOAD.back, 1));
+    const pulled = part(t, RELOAD.reach, RELOAD.pull);
+    cF.copy(CROSS_AIM).applyAxisAngle(_t.set(1, 0, 0), kick * kick * 0.07 + low * 0.17);
+    cU.set(0, 1, 0).addScaledVector(cF, -cF.y).normalize();
+    cZ.crossVectors(cF, cU);
+    cY.copy(cF).multiplyScalar(CROSS_LEAN[1]).addScaledVector(cU, CROSS_LEAN[0]);
+    cX.copy(cF).multiplyScalar(CROSS_LEAN[0]).addScaledVector(cU, -CROSS_LEAN[1]);
+    p.copy(CROSS_AT);
+    p.x += bx;
+    p.y += by - dip - low * 0.083;
+    p.z += kick * kick * 0.05 - low * 0.061;
+    rHand.position.copy(p);
+    rHand.quaternion.setFromRotationMatrix(lM.makeBasis(cZ, cY, _t.copy(cX).negate()));
+    elbowFor(shoulderAt.r, p, CROSS_POLE.r, elbowAt.r);
+    placeArm('r', rHand, 'crossbow', elbowAt.r);
+    // The string: from the bow's tips to its middle, slack at the front or back on the nut.
+    const spanned = pulled > 0.5;
+    prod.slack.visible = !spanned;
+    prod.spanned.visible = spanned;
+    const [S, N, T] = [CROSS_STRING.slack, CROSS_STRING.nut, CROSS_TIPS[spanned ? 'spanned' : 'slack']];
+    const f = S[0] + (N[0] - S[0]) * pulled;
+    const u = S[1] + (N[1] - S[1]) * pulled;
+    for (const [m, s] of [[cord.r, 1], [cord.l, -1]] as const) aim(m, stockIn(T[0], T[1], T[2] * s, _n), stockIn(f, u, s * 0.004, _t), true);
+    // The left hand: under the stock, or on the string, or fetching the bolt from his belt and laying it in.
+    const busy = t > RELOAD.down && t < RELOAD.back;
+    lFist.crossbow.visible = !busy;
+    lFist.shut.visible = busy;
+    onStock(p, CROSS_PALM[0], CROSS_PALM[1], under);
+    const carry = part(t, RELOAD.fetch, RELOAD.lay);
+    // The bolt comes in under his hand.
+    quarrel.visible = carry > 0.6;
+    quarrel.position.set(0, (1 - carry) * 0.08, (1 - carry) * 0.1);
+    if (!busy) {
+      lHand.position.copy(under);
+      lHand.quaternion.setFromRotationMatrix(lM.makeBasis(_t.crossVectors(cZ, cF), cF, _n.copy(cZ).negate()));
+      elbowFor(shoulderAt.l, under, CROSS_POLE.l, elbowAt.l);
+      placeArm('l', lHand, 'crossbow-left', elbowAt.l, CROSS_OUT);
+      return;
+    }
+    // Over the string, its knuckles just clear of the stock.
+    onStock(p, f - 0.012, u + 0.054, tmp).addScaledVector(cZ, -0.07);
+    const reach = part(t, RELOAD.down, RELOAD.reach);
+    const away = part(t, RELOAD.pull, (RELOAD.pull + RELOAD.fetch) / 2) * (1 - carry) + part(t, RELOAD.lay, RELOAD.back);
+    const belt = CROSS_BELT;
+    tmp.addScaledVector(cU, 0.05 * carry);
+    tmp.lerp(t < RELOAD.lay ? belt : under.addScaledVector(cU, -0.12), away);
+    if (reach < 1) tmp.lerpVectors(_n.copy(under).addScaledVector(cU, -0.06).addScaledVector(cZ, -0.1), tmp.clone(), reach);
+    // Between the string and anywhere else his hand goes round the stock's left side, never through it.
+    tmp.addScaledVector(cZ, -0.06 * (Math.sin(Math.PI * reach) + Math.sin(Math.PI * Math.min(1, away))));
+    _n.copy(cZ).multiplyScalar(Math.cos(CROSS_YAW)).addScaledVector(cF, Math.sin(CROSS_YAW));
+    holdAt('l', lHand, tmp, _n, CROSS_POLE.string);
+    elbowBehind('l', lHand, CROSS_POLE.string);
+    placeArm('l', lHand, 'shield', elbowAt.l);
+  };
   let lastWeapon = '';
   let swap = 1;
 
@@ -635,7 +796,7 @@ export function createViewModel(): ViewModel {
     qInv.copy(hand.quaternion).invert();
     dir.copy(target).sub(wrist).applyQuaternion(qInv);
     const sx = left ? -dir.x : dir.x;
-    const lim = fist === 'sword' ? SWORD_WRIST : WRIST;
+    const lim = fist === 'sword' || fist === 'mace' ? SWORD_WRIST : WRIST;
     const flex = THREE.MathUtils.clamp(Math.atan2(sx, dir.z), -lim.flex, lim.flex);
     const tilt = THREE.MathUtils.clamp(Math.atan2(-dir.y, Math.hypot(dir.x, dir.z)), -lim.up, lim.down);
     dir.set(Math.sin(flex) * Math.cos(tilt) * (left ? -1 : 1), -Math.sin(tilt), Math.cos(flex) * Math.cos(tilt)).applyQuaternion(hand.quaternion);
@@ -708,35 +869,55 @@ export function createViewModel(): ViewModel {
       swap = Math.min(1, swap + dt * 4);
       const dip = (1 - ease(swap)) * 0.3;
       const w = g.weapon;
+      /** 8b: sword or mace: one hand, the other free for shield, torch or reins. */
+      const one = w === 'sword' || w === 'mace';
+      const lit = torchLit(g);
+      if (w === 'mace') swingT = maceTicks(g.combo, swingT);
       shoulderAt.r.copy(SHOULDER.r).setY(SHOULDER.r.y - dip + by * 0.5);
       shoulderAt.l.copy(SHOULDER.l).setY(SHOULDER.l.y - dip + by * 0.5);
       sword.visible = w === 'sword';
       axe.visible = w === 'axe';
-      shield.visible = w === 'sword';
+      mace.visible = w === 'mace';
+      lance.visible = w === 'lance';
+      crossbow.visible = w === 'crossbow';
+      torch.visible = lit;
+      flame.light.intensity = 0;
       bow.visible = w === 'bow';
       rFist.sword.visible = w === 'sword';
       rFist.axe.visible = w === 'axe';
       rFist.draw.visible = w === 'bow';
-      lFist.shut.visible = w === 'sword';
+      rFist.mace.visible = w === 'mace';
+      rFist.lance.visible = w === 'lance';
+      rFist.crossbow.visible = w === 'crossbow';
+      lFist.torch.visible = lit;
+      lFist.crossbow.visible = false;
       lFist.axe.visible = w === 'axe';
       lFist.bow.visible = w === 'bow';
       arrow.visible = false;
       // Guard: the shield (or the haft) comes up in about 0.12 s.
       guard += ((g.blocking ? 1 : 0) - guard) * Math.min(1, dt * 16);
+      // 8b: in the saddle his left hand has the reins, down out of sight, until he blocks.
+      const reins = g.mounted && one && !lit;
+      shield.visible = one && !lit && (!reins || guard > 0.02);
+      lFist.shut.visible = shield.visible;
+      arms.l.visible = uppers.l.visible = elbows.l.visible = w !== 'lance' && (!reins || shield.visible);
 
-      if (w !== 'bow') {
-        const rest = w === 'sword' ? SWORD_REST : AXE_REST;
+      if (w === 'crossbow') poseCrossbow(g, dt, dip, bx, by);
+      else if (w === 'lance') poseLance(g, swingT, dt, dip, bx, by);
+      else if (w !== 'bow') {
+        const as = w === 'axe' ? 'axe' : 'sword';
+        const rest = one ? SWORD_REST : AXE_REST;
         let tuck = 0;
         let cut = 0;
         if (g.swing >= 0) {
-          const def = MELEE[w];
+          const def = MELEE[as];
           const wu = def.windup[g.combo]!;
           const tot = def.total[g.combo]!;
           const t = swingT;
-          swingPose(w, g.combo, t, p, b);
+          swingPose(as, g.combo, t, p, b);
           // Through the stroke the edge turns into the cut: the way the blade is sweeping.
           if (t > wu - 1 && t < wu + 3) {
-            swingPose(w, g.combo, t + 0.05, pNext, bNext);
+            swingPose(as, g.combo, t + 0.05, pNext, bNext);
             const sweep = bNext.sub(b);
             if (sweep.lengthSq() > 1e-10) {
               cut = Math.sin((Math.PI * (t - wu + 1)) / 4);
@@ -769,7 +950,13 @@ export function createViewModel(): ViewModel {
         }
         p.x += bx;
         p.y += by - dip;
-        if (w === 'sword') {
+        // Its thick head would come back past his eye: raised, it stays ahead of him, and a little farther right.
+        if (w === 'mace') {
+          p.x += 0.02;
+          b.z = Math.min(b.z, 0.06);
+          b.normalize();
+        }
+        if (one) {
           // The sword arm is posed from the shoulder out: elbow, then the forearm's turn, then the
           // wrist bends the blade toward the stroke's way within its limits.
           rHand.position.copy(p);
@@ -777,7 +964,9 @@ export function createViewModel(): ViewModel {
           elbowFor(shoulderAt.r, p, swordPole, elbowAt.r);
           swordFist(p, elbowAt.r, shoulderAt.r, tw, b, rHand.quaternion);
         } else holdAt('r', rHand, p, b, POLE.r, cut);
-        if (w === 'sword') {
+        const [px, py, pz] = [p.x, p.y, p.z];
+        if (lit) holdTorch(dt, dt > 0 ? Math.min(8, move / dt) : 0, dip, by);
+        else if (one) {
           // 7b C: the shield's place is blended (quaternions turn the short way), then the arm is
           // solved from it.
           const kr = shieldKey('rest');
@@ -787,15 +976,16 @@ export function createViewModel(): ViewModel {
           shQ.set(...kr.q).normalize().slerp(_kq.set(...kt.q).normalize(), tuck);
           shP.lerp(_kp.set(...kb.p), ease(guard));
           shQ.slerp(_kq.set(...kb.q).normalize(), ease(guard)).normalize();
-          shP.y += by * 0.6 - dip;
+          shP.y += by * 0.6 - dip - (reins ? 0.2 * (1 - ease(Math.min(1, guard))) : 0);
           strapArm();
         } else {
           // The left hand lower on the haft, its back toward its own elbow.
           holdAt('l', lHand, tmp.copy(p).addScaledVector(b, -AXE_SPLIT), b, POLE.l);
           elbowBehind('l', lHand, POLE.l);
         }
+        p.set(px, py, pz);
         placeArm('r', rHand, w, elbowAt.r);
-        if (w !== 'sword') placeArm('l', lHand, 'axe-left', elbowAt.l);
+        if (!one) placeArm('l', lHand, 'axe-left', elbowAt.l);
       } else {
         // Bow: left fist out front; the right hand draws the string back toward the face.
         const target = g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : 0;

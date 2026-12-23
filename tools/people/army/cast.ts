@@ -248,7 +248,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
         if (shaved) inHead(() => warpaint(h, m, plain('#2b2a2c')), HEAD, 'head');
       }
     }
-  } else if (role === 'general') general(fig, m, h, H, S, face, inHead, hands, glove, r, f.quiver);
+  } else if (role === 'general') general(fig, m, h, H, S, face, inHead, hands, glove, r, f.quiver, f.mounted);
   else {
     // ---- The town's men
     fig.under = role === 'archer' ? 0.0125 : role === 'spearman' || role === 'sergeant' ? 0.013 : 0.01;
@@ -419,10 +419,10 @@ function helm(_h: Head, m: RigMesh, inHead: (go: () => void) => void, steel: Col
 }
 
 /** The general: burnished plate and gold, crimson tabard and cloak, a crowned great helm. */
-function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown, inHead: (go: () => void, skin?: never, kind?: string) => void, hands: (l: (s: number) => HandLook) => void, glove: (c: Col, plate?: Col) => HandLook, _r: () => number, quiver: boolean): void {
+function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown, inHead: (go: () => void, skin?: never, kind?: string) => void, hands: (l: (s: number) => HandLook) => void, glove: (c: Col, plate?: Col) => HandLook, _r: () => number, quiver: boolean, mounted = false): void {
   const P = plain('#989eaa'), PD = plain('#6c717c'), CRIM = plain('#8a1a21'), CRIM_D = plain('#5c1016');
   const under = shade(MAIL, 0.7);
-  fig.dressLegs(under, { shoe: 'shoe', from: 0.35, leather: PD });
+  fig.dressLegs(under, { shoe: 'shoe', from: mounted ? 0.12 : 0.35, leather: PD });
   // Plate on the legs: cuisse, knee cop, greave.
   for (const s of [1, -1]) {
     const { hip, knee, foot } = fig.leg(s);
@@ -436,8 +436,13 @@ function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown,
   }
   fig.under = 0.024;
   fig.trunk((_y, a) => shade(P, 0.95 + 0.05 * Math.cos(a)), { top: 1.44, off: 0.008 });
+  // 8b: in the saddle, mail and a crimson coat split over the thighs, and no cloak.
+  if (mounted) {
+    fig.splitTail({ yoke: 0.87, hem: 0.535, off: 0, drop: 0.12, name: 'mail', col: (v, u) => ringmail(MAIL, Math.round(v * 12), Math.round(u * 9)), edge: MAIL_D, inner: shade(MAIL_D, 0.5) });
+    fig.splitTail({ yoke: 0.86, hem: 0.6, off: 0.013, drop: 0.17, name: 'surcoat', col: (v) => shade(CRIM, 1 - 0.12 * v), edge: GOLD, inner: CRIM_D });
+  }
   // Faulds: three lames of plate, each wider than the last.
-  for (const [i, [t, b, off]] of ([[1.045, 0.965, 0.014], [0.975, 0.885, 0.02], [0.895, 0.8, 0.026]] as const).entries()) {
+  else for (const [i, [t, b, off]] of ([[1.045, 0.965, 0.014], [0.975, 0.885, 0.02], [0.895, 0.8, 0.026]] as const).entries()) {
     fig.on('skirt', (p) => { const k = 0.55 * clamp((1.0 - p[1]) / 0.22) * clamp(Math.abs(p[0]) / 0.09); return [['pelvis', 1 - k], [`thigh_${p[0] > 0 ? 'l' : 'r'}`, k]]; });
     m.part('fauld', 35);
     const N = 20;
@@ -449,6 +454,7 @@ function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown,
     fig.on('body', TORSO);
     // Rows level with the breastplate's (`trunk`), so both bend the same way and the plate stays under it.
     fig.panel('tabard', a0, a1, [1.44, 1.385, 1.3, 1.2, 1.125, 1.092, fig.waist], n, (v) => 0.021 + 0.004 * v, (v, u) => shade(CRIM, 0.96 + 0.05 * Math.sin(u * 14 + v * 5)), { inner: CRIM_D });
+    if (mounted) return;
     fig.on('skirt', (p) => { const d = clamp((0.99 - p[1]) / 0.2), k = 0.95 * d * (0.35 + 0.65 * clamp(Math.abs(p[0]) / 0.08)); return [['pelvis', 1 - k], [`thigh_${p[0] > 0 ? 'l' : 'r'}`, k]]; });
     const ys = [1.045, 0.96, 0.86, 0.76, 0.66, 0.56, 0.545, 0.5];
     m.part('tabard', 40, true);
@@ -472,7 +478,7 @@ function general(fig: Fig, m: RigMesh, h: Head, _H: Col, S: Col, _face: unknown,
     fig.sleeve(s, 'vambrace', [1.26, 1.28, 1.6, 1.88, 1.9, 1.96], (_, i) => [0.002, 0.013, 0.012, 0.012, 0.016, 0.017][i]!, (i) => (i > 2 ? GOLD : shade(P, 0.94 + 0.03 * i)), { crease: 32, strip: true });
   }
   fig.girdle(plain('#4a2c1b'), 0.033);
-  fig.drape(CRIM, 0.2, { lining: shade(CRIM_D, 0.8), wide: 1.08, low: quiver });
+  if (!mounted) fig.drape(CRIM, 0.2, { lining: shade(CRIM_D, 0.8), wide: 1.08, low: quiver });
   fig.collar((v) => (v < 0.2 ? GOLD_D : shade(CRIM, 0.9 + 0.1 * v)), 1.53, 1.425, { off: 0.012, rows: 3 });
   for (const s of [1, -1]) { fig.on('mantle', RIDE('spine_03')); const p = fig.mantle((s * 38 * Math.PI) / 180, 1.425, 0.022); m.part('clasp', 40).ball(p, [0.024, 0.024, 0.012], GOLD, 3, 8); }
   hands(() => glove(P, shade(P, 1.06)));

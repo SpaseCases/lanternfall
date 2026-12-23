@@ -22,6 +22,7 @@ import { cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, heart
 import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 import type { Matrix4 } from 'three';
+import { FP_IDS, type FpId } from './fpPoses.ts';
 import { ENGINE_PARTS, enginePieces } from '../render/engineModels.ts';
 
 export type Group = 'building' | 'prop' | 'nature' | 'gear' | 'person' | 'animal' | 'general';
@@ -45,7 +46,7 @@ export interface Piece {
 export type Source =
   | { kind: 'parts'; pieces: Piece[]; lights?: [number, number, number][] }
   | { kind: 'crowd'; name: string }
-  | { kind: 'fp'; weapon: 'sword' | 'axe' | 'bow' }
+  | { kind: 'fp'; weapon: FpId }
   | { kind: 'gear'; gear: string; on: string };
 
 export interface Entry {
@@ -152,7 +153,7 @@ function entries(): Entry[] {
   for (const name of [...PEOPLE, ...VILLAGERS]) out.push({ id: `unit:${name}`, group: 'person', build: () => ({ kind: 'crowd', name }) });
   for (const name of ANIMALS) out.push({ id: `animal:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
   for (const name of RIDERS) out.push({ id: `rider:${name}`, group: 'animal', build: () => ({ kind: 'crowd', name }) });
-  for (const weapon of ['sword', 'axe', 'bow'] as const) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
+  for (const weapon of FP_IDS) out.push({ id: `fp:${weapon}`, group: 'general', build: () => ({ kind: 'fp', weapon }) });
   return out;
 }
 

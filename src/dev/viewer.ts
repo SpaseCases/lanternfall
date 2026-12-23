@@ -29,8 +29,8 @@ import { createGlow, createPixelPass, LOOK_NAMES, LOOKS, type LookName } from '.
 import { modelGeometry } from '../render/hidden.ts';
 import { createTownMaterials, tickTown } from '../render/city/townMaterial.ts';
 import { tickWind } from '../render/city/wind.ts';
-import { BOW, MELEE, type Season } from '../sim/config.ts';
-import type { General } from '../sim/types.ts';
+import type { Season } from '../sim/config.ts';
+import { type FpId, poseFp, posesOf } from './fpPoses.ts';
 import { ANIMALS, ANIMAL_CLIPS, CATALOG, closestIds, findEntry, GROUPS, RIDERS, tintOf, type Source } from './catalog.ts';
 
 /** The clips a body's file holds, in its order: the army's (src/data/armyClips.ts) or the villagers', whose first six everyone has. */
@@ -39,8 +39,6 @@ const clipsOf = (name: string): readonly string[] => (/^(raider|knight|general)/
 const slotOf = (c: string): string => { const [, m, low] = /^(.*?)(-low)?$/.exec(c)!; return ((ANIMAL_CLIPS as Record<string, string>)[m!] ?? m!) + (low ?? ''); };
 
 const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
-const POSES = ['rest', 'block', 'swing0', 'swing1', 'half', 'full'] as const;
-type Pose = (typeof POSES)[number];
 const EYE = 1.7; // the general's eye height: his first-person model stands this high over the grid
 
 // ---------- state from the address ----------
@@ -64,7 +62,7 @@ const S = {
   ang: q.get('ang') ?? '',
   tint: num('tint', 1),
   crest: q.get('crest') ?? '',
-  pose: (POSES.includes(q.get('pose') as Pose) ? q.get('pose') : 'rest') as Pose,
+  pose: q.get('pose') ?? 'rest',
   eye: flag('eye', false),
 };
 // The camera from the address applies to the first model only; later ones are framed to fit.
@@ -275,29 +273,12 @@ async function buildCrowd(name: string, note?: string): Promise<Built> {
   };
 }
 
-/** A general as the view model reads it (as tools/weapon-preview.ts fakeGeneral). */
-function fakeGeneral(over: Partial<General>): General {
-  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over } as unknown as General;
-}
+const fpPosesOf = (id: string): string[] => posesOf(id.slice(3) as FpId);
 
-function buildFp(weapon: 'sword' | 'axe' | 'bow'): Built {
+function buildFp(weapon: FpId): Built {
   const vm = createViewModel();
-  const settle = fakeGeneral({ weapon });
-  for (let i = 0; i < 60; i++) vm.update(settle, 0, 0.05, 0, false);
-  let pose = S.pose;
-  if (weapon === 'bow' && !['half', 'full'].includes(pose)) pose = 'rest';
-  if (weapon !== 'bow' && ['half', 'full'].includes(pose)) pose = 'rest';
-  if (weapon === 'axe' && pose === 'block') pose = 'rest';
-  if (pose === 'block') for (let i = 0; i < 60; i++) vm.update(fakeGeneral({ weapon, blocking: true }), 0, 0.05, 0, false);
-  if (pose === 'half' || pose === 'full') {
-    const g = fakeGeneral({ weapon, draw: pose === 'full' ? BOW.fullDraw : Math.round(BOW.fullDraw * 0.5) });
-    for (let i = 0; i < 60; i++) vm.update(g, 0, 0.05, 0, false);
-  }
-  if (pose === 'swing0' || pose === 'swing1') {
-    const combo = pose === 'swing0' ? 0 : 1;
-    const t = MELEE[weapon as 'sword' | 'axe'].windup[combo]! + 1;
-    vm.update(fakeGeneral({ weapon, swing: Math.floor(t), combo }), t, 0, 0, false);
-  }
+  const pose = posesOf(weapon).includes(S.pose) ? S.pose : 'rest';
+  poseFp(vm, weapon, pose);
   vm.group.position.y = EYE;
   vm.group.updateMatrixWorld(true);
   let tris = 0;
@@ -584,7 +565,7 @@ function drawBar(kind: Source['kind']): void {
     l.appendChild(n);
     bar.appendChild(l);
   }
-  if (kind === 'fp') bar.append(select('pose', POSES, S.pose, (v) => ((S.pose = v), rebuild())), check('his eyes', S.eye, (v) => ((S.eye = v), rebuild())));
+  if (kind === 'fp') bar.append(select('pose', fpPosesOf(S.m), S.pose, (v) => ((S.pose = v), rebuild())), check('his eyes', S.eye, (v) => ((S.eye = v), rebuild())));
 }
 
 // ---------- the loop ----------

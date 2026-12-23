@@ -5,7 +5,7 @@
 // public/units/general*.bin files skinned like the GPU does. It shows shapes, grips and overlaps;
 // it is not the game's look (no pixel pass, sky, shadows or tone mapping).
 //
-//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|grips|arrow|third|army]
+//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|mace|crossbow|lance|torch|grips|arrow|third|army]
 //   (army, M7: the spearman's, archer's and swordsman's crowd bodies)
 //
 // Writes one sheet per weapon (first person: rest, block or draw, then the swing's frames) and
@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
+import { fakeGeneral, type FpId, poseFp, posesOf } from '../src/dev/fpPoses.ts';
 
 // ---------- raster ----------
 
@@ -216,10 +217,7 @@ export function sheet(frames: { w: number; h: number; px: Uint8Array }[], cols: 
 
 // ---------- first person ----------
 
-/** A general as the view model reads it. */
-export function fakeGeneral(over: Partial<General>): General {
-  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over } as unknown as General;
-}
+export { fakeGeneral } from '../src/dev/fpPoses.ts';
 
 export const W = 480;
 export const H = 300;
@@ -261,6 +259,32 @@ export function firstPersonFrames(create: typeof createViewModel, weapon: 'sword
     }
   }
   return frames;
+}
+
+/** 8b: every pose of one weapon through his eyes, then its hands from outside in some of them. */
+export function poseFrames(create: typeof createViewModel, id: 'mace' | 'crossbow' | 'lance' | 'torch'): { w: number; h: number; px: Uint8Array }[] {
+  const shot = (pose: string, view: View | null, fist = '', from: [number, number, number] = [0, 0, 0], dist = 0.6): { w: number; h: number; px: Uint8Array } => {
+    const vm = create();
+    poseFp(vm, id, pose);
+    const cv = new Canvas(W * SS, H * SS);
+    if (!view) {
+      const at = new THREE.Vector3().setFromMatrixPosition(vm.group.getObjectByName(fist)!.matrixWorld);
+      const eye = new THREE.Vector3(...from).normalize().multiplyScalar(dist).add(at);
+      view = { view: new THREE.Matrix4().lookAt(eye, at, new THREE.Vector3(0, 1, 0)).setPosition(eye).invert(), fov: 45, near: 0.02 };
+    }
+    vm.group.updateMatrixWorld(true);
+    drawObject(cv, view, vm.group);
+    return toBytes(cv, SS);
+  };
+  const out = posesOf(id).map((p) => shot(p, FP_VIEW));
+  const close: Record<typeof id, [string, string, [number, number, number]][]> = {
+    mace: [['rest', 'fist-mace', [0.55, 0.25, -0.8]]],
+    crossbow: [['rest', 'fist-crossbow', [0.9, 0.3, -0.4]], ['rest', 'fist-crossbow-left', [-0.8, -0.2, -0.5]], ['string', 'fist-shield', [-0.7, 0.6, -0.5]], ['lay', 'fist-shield', [-0.5, 0.8, 0.2]]],
+    lance: [['rest', 'fist-lance', [0.55, 0.25, -0.8]], ['full', 'fist-lance', [0.8, 0.3, -0.6]]],
+    torch: [['rest', 'fist-torch', [-0.6, 0.3, -0.7]]],
+  };
+  for (const [pose, fist, from] of close[id]) out.push(shot(pose, null, fist, from, 0.75));
+  return out;
 }
 
 /** One view of the view model from outside, aimed at the mean of the named fists. */
@@ -443,6 +467,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   for (const w of ['sword', 'axe', 'bow'] as const) {
     if (only && only !== w) continue;
     const s = sheet(firstPersonFrames(createViewModel, w), w === 'bow' ? 2 : 4);
+    writePng(path.join(out, `fp-${w}.png`), s.w, s.h, s.px);
+    console.log(`fp-${w}.png`);
+  }
+  for (const w of ['mace', 'crossbow', 'lance', 'torch'] as const) {
+    if (only && only !== w) continue;
+    const s = sheet(poseFrames(createViewModel, w), 3);
     writePng(path.join(out, `fp-${w}.png`), s.w, s.h, s.px);
     console.log(`fp-${w}.png`);
   }

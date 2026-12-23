@@ -12,7 +12,7 @@ import { MAIL, MAIL_D, ringmail } from './figure.ts';
 import { buildHand, gripFrame } from './hand.ts';
 import { UPRIGHT } from './piece.ts';
 import { finishRig, joint, RigMesh, RIDE, type Rigged } from './skin.ts';
-import { ARROW_LEN, buildHeld, buildShield, DRAWN, type Held } from './weapons.ts';
+import { ARROW_LEN, buildHeld, buildShield, DRAWN, FAR, type Held } from './weapons.ts';
 
 export interface Piece { pos: Float32Array; nor: Float32Array; col: Float32Array }
 
@@ -30,6 +30,12 @@ export const FISTS = {
   shield: { s: 1, r: 0.0149, down: 0.008 },
   bow: { s: 1, r: 0.0242, down: 0.014 },
   draw: { s: -1, r: DRAWN, down: 0 },
+  // 8b
+  mace: { s: -1, r: 0.0185, down: 0.004 },
+  lance: { s: -1, r: 0.02, down: 0.004 },
+  crossbow: { s: -1, r: 0.019, down: 0.004 },
+  'crossbow-left': { s: 1, r: 0.012, down: 0 },
+  torch: { s: 1, r: 0.019, down: 0.004 },
 } as const;
 export type FistName = keyof typeof FISTS;
 
@@ -51,17 +57,20 @@ const seen = (f: Frame): { at: (p: V3) => V3; turn: (n: V3) => V3 } => {
   const turn = (d: V3): V3 => [dot(d, f.z), dot(d, f.y), -dot(d, f.x)];
   return { at: (p) => turn(sub(p, f.o)), turn };
 };
-const tints: V3[] = Array.from({ length: 7 }, () => [1, 1, 1]);
+/** His own colours where a lance shows its rider's crest: crimson and gold. */
+const tints: V3[] = Array.from({ length: 7 }, (_, i) => (i === 5 ? FIELD.c : i === 6 ? GOLD.c : [1, 1, 1]) as V3);
 
 /** A fist on its handle (built together, so each shades the other) and the handle, cut apart; and where the wrist is. */
 function held(name: FistName, gear: ((m: RigMesh, f: Frame) => void) | null): { fist: Piece; fingers: Piece[]; wrist: V3 } {
   const { s, r, down } = FISTS[name];
-  const g = gripFrame(s, r);
+  // The crossbow's left hand lies open under the fore-end, across it.
+  const cup = name === 'crossbow-left' ? { aslant: FAR['general-crossbow']!.aslant, half: 0.0195 } : null;
+  const g = cup ? gripFrame(s, r, cup.aslant) : gripFrame(s, r);
   const f: Frame = { ...g, o: add(g.o, mul(g.y, down)) };
   const m = new RigMesh();
   const draw = name === 'draw';
   // The string bends away between the fingers, so a drawing thumb lies folded across the palm.
-  buildHand(m, s, draw ? { ...GLOVE, tuck: true } : GLOVE, r);
+  buildHand(m, s, draw ? { ...GLOVE, tuck: true } : cup ? { ...GLOVE, cup } : GLOVE, r);
   m.parts.filter((p) => p.name === 'finger').forEach((p, i) => { p.name = `finger-${i}`; });
   gear?.(m, f);
   const rig = finishRig(m, tints, AO), v = seen(f), e = s > 0 ? 'l' : 'r';
@@ -198,6 +207,21 @@ export function ownEyes(hold: (shieldWrist: V3) => Hold): { pieces: Record<strin
   pieces['bow-grip'] = alone(bow, (p) => p === 'wrap' || p === 'band');
   pieces.arrow = alone((m) => gear('arrow')(m, UPRIGHT), undefined, { at: (p) => [p[0], p[2], -p[1]], turn: (p) => [p[0], p[2], -p[1]] });
   pieces.shield = shield(hold(wrists.shield!));
+  // 8b: the mace, the lance, the torch (its live flame is drawn by the view); the crossbow with its bow slack and spanned, its string and bolt apart.
+  fist('mace', 'fist-mace', 'general-mace');
+  fist('lance', 'fist-lance', 'lance');
+  fist('crossbow', 'fist-crossbow', 'general-crossbow');
+  fist('crossbow-left', 'fist-crossbow-left', null);
+  fist('torch', 'fist-torch', 'torch');
+  pieces.mace = alone((m) => gear('general-mace')(m, UPRIGHT));
+  pieces.lance = alone((m) => { m.skin = RIDE('pelvis'); buildHeld(m, 'lance', UPRIGHT, { fly: 0.5 }); });
+  pieces.torch = alone((m) => gear('torch')(m, UPRIGHT), (p) => p !== 'flame');
+  const cross = (span: boolean) => (m: RigMesh): void => { m.skin = RIDE('pelvis'); buildHeld(m, 'general-crossbow', UPRIGHT, span ? { nock: [0, 0, 0] } : {}); };
+  const BENT = /^(prod|nock)$/, LOOSE = /^(string|bolt|bolthead|vane)$/;
+  pieces.crossbow = alone(cross(false), (p) => !BENT.test(p) && !LOOSE.test(p));
+  pieces['prod-slack'] = alone(cross(false), (p) => BENT.test(p));
+  pieces['prod-spanned'] = alone(cross(true), (p) => BENT.test(p));
+  pieces.bolt = alone(cross(true), (p) => /^(bolt|bolthead|vane)$/.test(p));
   pieces.forearm = alone(forearm, undefined, asIs);
   pieces.elbow = alone(elbow, undefined, asIs);
   pieces.upper = alone(upper, undefined, asIs);

@@ -6,19 +6,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { BOW, MELEE } from '../src/sim/config.ts';
+import { BOW, CROSSBOW, LANCE, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
+import type { WeaponName } from '../src/sim/config.ts';
 import { createViewModel } from '../src/render/general/viewModel.ts';
 import { probe } from '../tools/bow-probe.ts';
 import { source } from '../tools/bake-general-gear.ts';
-import { byName, crosses, frameProblems, NEAR, shown, TAN_X, TAN_Y, type VM } from '../src/dev/holdChecks.ts';
-
-const general = (over: Partial<General>): General => ({ weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, ...over }) as unknown as General;
+import { fakeGeneral as general } from '../src/dev/fpPoses.ts';
+import { byName, crosses, frameProblems, type Hold, NEAR, shown, TAN_X, TAN_Y, type VM } from '../src/dev/holdChecks.ts';
 
 /** A view model settled at rest with this weapon (the weapon-change dip and eases done). */
-function settled(weapon: 'sword' | 'axe' | 'bow'): ReturnType<typeof createViewModel> {
+function settled(weapon: WeaponName, over: Partial<General> = {}): ReturnType<typeof createViewModel> {
   const vm = createViewModel();
-  for (let i = 0; i < 60; i++) vm.update(general({ weapon }), 0, 0.05, 0, false);
+  for (let i = 0; i < 60; i++) vm.update(general({ weapon, ...over }), 0, 0.05, 0, false);
   vm.group.updateMatrixWorld(true);
   return vm;
 }
@@ -67,8 +67,8 @@ test('view model: no sword stroke goes through the shield, either combo, any fra
 
 test('view model: every fist closes round its handle without passing into it', () => {
   const vm = createViewModel();
-  // Radii as built: sword grip 0.016, axe haft 0.019 at most, bow grip 0.022, shield bar 0.0125 (7b C: 25 mm across).
-  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-shield', 0.0125]];
+  // Radii as built (8b: mace 0.016, lance 0.018, crossbow grip 0.016, torch 0.016): sword grip 0.016, axe haft 0.019 at most, bow grip 0.022, shield bar 0.0125 (7b C: 25 mm across).
+  const grips: [string, number][] = [['fist-sword', 0.016], ['fist-axe', 0.019], ['fist-axe-left', 0.019], ['fist-bow', 0.022], ['fist-shield', 0.0125], ['fist-mace', 0.016], ['fist-lance', 0.018], ['fist-crossbow', 0.016], ['fist-torch', 0.016]];
   for (const [name, r] of grips) {
     const pos = byName(vm, name).geometry.getAttribute('position');
     const p = new THREE.Vector3();
@@ -99,7 +99,7 @@ test('view model: every fist closes round its handle without passing into it', (
 // ---- Round 2 (the owner's review): every frame of every clip, not just the key poses.
 
 /** Checks one frame (src/dev/holdChecks.ts frameProblems, the same code the socket viewer runs). */
-function checkFrame(vm: VM, w: 'sword' | 'axe' | 'bow', label: string): void {
+function checkFrame(vm: VM, w: Hold, label: string): void {
   const bad = frameProblems(vm, w);
   assert.ok(bad.length === 0, `${label}: ${bad[0]}`);
 }
@@ -183,6 +183,80 @@ test('view model (7b C): the strapped shield at rest, raising, holding and lower
   assert.ok(up.angleTo(new THREE.Vector3(0, 0, -1)) < (30 * Math.PI) / 180, `block faces ${Math.round((up.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI)}° off ahead`);
   const rest = face(false);
   assert.ok(rest.x < -0.6, `rest faces out to the left (x ${rest.x.toFixed(2)})`);
+});
+
+// ---- 8b: the mace, the torch, the lance and the crossbow.
+
+for (const [w, torch, hold] of [['mace', false, 'mace'], ['mace', true, 'mace+torch'], ['sword', true, 'sword+torch']] as const) {
+  test(`view model (8b): the ${hold}'s strokes, every 0.1 tick standing and walking: every hold check`, () => {
+    for (const combo of [0, 1]) {
+      const vm = settled(w, { torch });
+      assert.equal(shown(byName(vm, 'shield')), !torch, 'the torch takes the shield hand');
+      for (const move of [0, 0.07])
+        for (let t = 0; t <= MELEE[w].total[combo]!; t += 0.1) {
+          vm.update(general({ weapon: w, torch, swing: Math.floor(t), combo }), t, 1 / 60, move, false);
+          checkFrame(vm, hold, `${hold} combo ${combo} t ${t.toFixed(1)} move ${move}`);
+        }
+    }
+    const vm = settled(w, { torch });
+    if (!torch)
+      for (let i = 0; i < 30; i++) {
+        vm.update(general({ weapon: w, blocking: true }), 0, 1 / 60, 0, false);
+        checkFrame(vm, hold, `guard frame ${i}`);
+      }
+  });
+}
+
+test('view model (8b): the lance up, lowered, striking and raised again; in the saddle his left hand has the reins until he blocks', () => {
+  const vm = settled('lance', { mounted: true });
+  const step = (over: Partial<General>, n: number, label: string, tick = 0): void => {
+    for (let i = 0; i < n; i++) {
+      vm.update(general({ weapon: 'lance', mounted: true, ...over }), tick, 1 / 60, 0.05, false);
+      checkFrame(vm, 'lance', `${label} frame ${i}`);
+    }
+  };
+  assert.ok(!shown(byName(vm, 'arm-l')), 'the left arm holds the reins, out of sight');
+  for (let c = 1; c <= LANCE.ready; c++) step({ couch: c }, 2, `lowering ${c}`);
+  step({ couch: LANCE.ready }, 40, 'held');
+  // Lowered, it points at what he looks at: within 6 degrees of straight ahead (it runs in from his right hand).
+  const at = byName(vm, 'lance');
+  const along = new THREE.Vector3(0, 1, 0).transformDirection(at.matrixWorld);
+  assert.ok(along.angleTo(new THREE.Vector3(0, 0, -1)) < 0.105, `${((along.angleTo(new THREE.Vector3(0, 0, -1)) * 180) / Math.PI).toFixed(1)} degrees off ahead`);
+  for (let t = 0; t < LANCE.recover; t++) step({ swing: t }, 2, `after the blow ${t}`, t);
+  step({}, 40, 'up again');
+  for (const w of ['sword', 'mace'] as const) {
+    const m = settled(w, { mounted: true });
+    assert.ok(!shown(byName(m, 'shield')) && !shown(byName(m, 'arm-l')));
+    for (let i = 0; i < 40; i++) {
+      m.update(general({ weapon: w, mounted: true, blocking: true }), 0, 1 / 60, 0.05, false);
+      checkFrame(m, w, `${w} mounted guard frame ${i}`);
+    }
+    assert.ok(shown(byName(m, 'shield')), 'and raises the shield to block');
+  }
+});
+
+test('view model (8b): the crossbow shot, its whole reload and the wait: every hold check; the bolt points at the crosshair; the string is back only when it is loaded', () => {
+  const vm = settled('crossbow');
+  for (let i = 0; i < 30; i++) {
+    vm.update(general({ weapon: 'crossbow' }), 0, 1 / 60, 0.07, false);
+    checkFrame(vm, 'crossbow', `loaded frame ${i}`);
+  }
+  assert.ok(shown(byName(vm, 'bolt')) && shown(byName(vm, 'prod-spanned')));
+  vm.group.updateMatrixWorld(true);
+  const bolt = byName(vm, 'bolt');
+  const box = new THREE.Box3().setFromObject(bolt);
+  assert.ok(box.max.z < -0.3, 'the bolt is ahead of the eye');
+  for (let l = CROSSBOW.reload; l >= 0; l--)
+    for (let f = 0; f < 2; f++) {
+      vm.update(general({ weapon: 'crossbow', load: l, swingTick: 5 }), 0, 1 / 60, 0.04, false);
+      checkFrame(vm, 'crossbow', `reload, ${l} ticks left`);
+      if (l > CROSSBOW.reload * 0.9) assert.ok(!shown(byName(vm, 'bolt')) && shown(byName(vm, 'prod-slack')), 'shot: slack and empty');
+    }
+  for (let i = 0; i < 40; i++) {
+    vm.update(general({ weapon: 'crossbow', swingTick: 5 }), 0, 1 / 60, 0, false);
+    checkFrame(vm, 'crossbow', `loaded again frame ${i}`);
+  }
+  assert.ok(shown(byName(vm, 'bolt')) && shown(byName(vm, 'prod-spanned')));
 });
 
 test('view model: the bow over two full draws and looses, every frame: no clipping, wrists in their limits', () => {
