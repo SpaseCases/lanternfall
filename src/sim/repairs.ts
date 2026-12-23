@@ -103,6 +103,11 @@ function pay(s: SimState, p: Price): boolean {
   return true;
 }
 
+/** 9n: could the general mend this: finished, standing, not on fire and not whole? */
+export const mendable = (b: Building): boolean => wears(b) && b.hp > 0 && b.fire === 0 && b.hp < maxHp(b);
+/** 9n: the stores have nothing to mend it with. */
+export const mendShort = (s: SimState, b: Building): boolean => !canPay(s, fullPrice(s, b));
+
 /** A second of a builder's work on `b`. False when there's no more to do (whole again) or to pay with. */
 export function repairOnce(s: SimState, b: Building): boolean {
   const max = maxHp(b);

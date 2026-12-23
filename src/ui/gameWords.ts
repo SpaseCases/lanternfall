@@ -9,8 +9,10 @@ const herdWord = (n: number): string => (n === 1 ? 'one herd' : `${n} herds`);
 export function stockSays(s: SimState, b: Building): string {
   const k = stockOf(s, b);
   if (!k) return '';
-  if (b.kind === 'hunter') return `Deer in reach: ${k.now} of ${k.cap} (${herdWord(herdsNear(s, b.x, b.y).length)})`;
-  return `Fish in ${waterOf(s, b)?.pond ? 'the pond' : 'this stretch of river'}: ${k.now} of ${k.cap}`;
+  // 9n: what the general left for them.
+  const rack = b.rack > 0 ? `. Waiting on the ${b.kind === 'hunter' ? 'bench' : 'deck'}: ${b.rack}` : '';
+  if (b.kind === 'hunter') return `Deer in reach: ${k.now} of ${k.cap} (${herdWord(herdsNear(s, b.x, b.y).length)})${rack}`;
+  return `Fish in ${waterOf(s, b)?.pond ? 'the pond' : 'this stretch of river'}: ${k.now} of ${k.cap}${rack}`;
 }
 
 /** Under the ghost of a hut: what it would live off there. */

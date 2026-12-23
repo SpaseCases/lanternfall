@@ -84,6 +84,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     bushRev: 0,
     ...placeHerds(seed, valley, nodes),
     waters: placeFish(valley),
+    catches: [],
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     watch: [],
@@ -134,6 +135,7 @@ export function freshGeneral(): General {
     stamina: GENERAL.stamina, rest: 0, swing: -1, combo: 0, queued: false, blocking: false,
     stagger: 0, draw: 0, calm: 0, swingTick: -1, hitTick: -1, blockTick: -1, hurtTick: -1, kills: 0,
     owned: ['sword'], torch: false, load: 0, horse: null, mounted: false, couch: 0,
+    tool: null, deer: -1, fish: 0, fishAt: 0, blow: -1, line: null,
   };
 }
 
@@ -157,7 +159,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? emptyLarder() : null, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false, flock: flockFor(kind),
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false, flock: flockFor(kind), rack: 0,
   };
 
 

@@ -4,7 +4,7 @@
 // stretch of a river. Both grow back by themselves: half a stock is full again in half a year, an
 // emptied one takes about a year. Placed from the seed and moved by hashes, never by the sim's rng.
 
-import { BUILDINGS, DAYS_PER_SEASON, FISHING, GRID, HUNT, STOCK, TICK_HZ, TILE } from './config.ts';
+import { BUILDINGS, DAYS_PER_SEASON, FISHING, GRID, HANDWORK, HUNT, STOCK, TICK_HZ, TILE } from './config.ts';
 import { isDawn } from './economy.ts';
 import { landBlocked, nextAt, tileField } from './field.ts';
 import { isLaid } from './yards.ts';
@@ -217,11 +217,22 @@ export function stepWildlife(s: SimState): void {
   if (isDawn(s.tick)) growStocks(s);
   for (let i = 0; i < s.herds.length; i++) if (s.tick >= s.herds[i]!.next) moveHerd(s, i, null);
   let gone = false;
+  // 9n: what the general shot keeps a day.
+  const rotten = (d: Deer): boolean => d.down > 0 && s.tick - d.down > (d.his ? HANDWORK.keeps : HUNT.rot);
   for (const d of s.deer) {
-    if (d.down > 0) gone ||= s.tick - d.down > HUNT.rot;
+    if (d.down > 0) gone ||= rotten(d);
     else if (d.to >= 0) stepDeer(s, d);
   }
-  if (gone) s.deer = s.deer.filter((d) => d.down === 0 || s.tick - d.down <= HUNT.rot);
+  if (gone) s.deer = s.deer.filter((d) => !rotten(d));
+  if (s.catches.some((c) => s.tick - c.at > HANDWORK.keeps)) s.catches = s.catches.filter((c) => s.tick - c.at <= HANDWORK.keeps);
+}
+
+/** 9n: herds with a deer within r metres of (x, z) bolt from there, unless they're running already. */
+export function spook(s: SimState, x: number, z: number, r: number): void {
+  for (const d of s.deer) {
+    if (d.down > 0 || s.tick < s.herds[d.herd]!.fled || (d.x - x) ** 2 + (d.z - z) ** 2 > r * r) continue;
+    moveHerd(s, d.herd, { x, z });
+  }
 }
 
 // ---------- the hunting hut ----------
@@ -250,6 +261,14 @@ export function dressDeer(s: SimState, id: number): number {
 
 export const deerById = (s: SimState, id: number): Deer | null => s.deer.find((d) => d.id === id) ?? null;
 
+/** 9n: on the general's shoulders, or shot by him while he's out to bring it in: no hunter's business. */
+const notTheirs = (s: SimState, d: Deer): boolean => d.held === true || (d.his === true && s.general.driven);
+/** The deer a hunter is after, or null once it's gone or the general has it. */
+export function preyOf(s: SimState, id: number): Deer | null {
+  const d = deerById(s, id);
+  return d && !notTheirs(s, d) ? d : null;
+}
+
 /** What hunter `u` of hut `b` goes after: one already down, else the nearest of a herd he may take from. Or why nothing. */
 export function pickPrey(s: SimState, b: Building, u: Unit): number | string {
   const herds = herdsNear(s, b.x, b.y);
@@ -263,7 +282,7 @@ export function pickPrey(s: SimState, b: Building, u: Unit): number | string {
     if (n > (b.takeAll ? 0 : s.herds[i]!.cap * STOCK.keep)) may.add(i);
   }
   for (const d of s.deer) {
-    if (!herds.includes(d.herd) || (d.down === 0 && !may.has(d.herd))) continue;
+    if (!herds.includes(d.herd) || (d.down === 0 && !may.has(d.herd)) || notTheirs(s, d)) continue;
     if (s.units.some((v) => v !== u && v.prey === d.id)) continue;
     const dist = (d.x - u.x) ** 2 + (d.z - u.z) ** 2 - (d.down > 0 ? 1e9 : 0);
     if (dist < bestD) (bestD = dist), (best = d.id);

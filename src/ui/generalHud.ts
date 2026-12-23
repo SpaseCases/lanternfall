@@ -5,10 +5,11 @@
 import { BOW, CROSSBOW, ENGINE, GENERAL, HORSEBACK, LANCE, ONE_HANDED, WEAPON_ORDER } from '../sim/config.ts';
 import { ransomPrice, ransomProblem } from '../sim/capture.ts';
 import { engineInReach, handEngine } from '../sim/engines.ts';
-import { canHold } from '../sim/gear.ts';
+import { canHold, handsFull } from '../sim/gear.ts';
 import { canMount } from '../sim/ride.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
+import { handSays } from './handWords.ts';
 
 const LABEL = { sword: 'Sword', mace: 'Mace', axe: 'Axe', bow: 'Bow', crossbow: 'Crossbow', lance: 'Lance' } as const;
 /** 8b: what the mouse does with what he holds. */
@@ -105,7 +106,8 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const stK = g.stamina / GENERAL.stamina;
       set('st', stK.toFixed(3), () => (st.style.width = `${stK * 100}%`));
       set('stOut', String(g.stamina < 1), () => st.parentElement!.classList.toggle('out', g.stamina < 1));
-      set('w', g.weapon, () => slots.forEach((sl) => sl.classList.toggle('on', sl.dataset.w === g.weapon)));
+      const hands = handsFull(g);
+      set('w', `${g.weapon}|${hands}`, () => slots.forEach((sl) => sl.classList.toggle('on', !hands && sl.dataset.w === g.weapon)));
       // 8b: what isn't his, or not where he is, is greyed out; the torch goes with a one-handed weapon.
       set('owned', `${g.owned.join()}|${g.mounted}`, () =>
         slots.forEach((sl) => {
@@ -114,8 +116,8 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
           sl.title = '';
         }),
       );
-      set('torch', `${g.torch}|${g.weapon}`, () => {
-        torch.classList.toggle('on', g.torch && ONE_HANDED.has(g.weapon));
+      set('torch', `${g.torch}|${g.weapon}|${hands}`, () => {
+        torch.classList.toggle('on', !hands && g.torch && ONE_HANDED.has(g.weapon));
         torch.classList.toggle('off', !ONE_HANDED.has(g.weapon));
       });
       const hk = g.horse && (g.mounted || g.horse.hp < HORSEBACK.hp) ? g.horse.hp / HORSEBACK.hp : -1;
@@ -125,10 +127,11 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       });
       // 9: the ballista he has in hand, or could take.
       const engine = handEngine(s, g)?.engine;
-      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!));
-      set('help', `${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}`, () => (help.textContent = engine ? 'look to aim · left shoot · E let go of it · F overhead' : `${s.squads.length ? 'C squads follow · V charge · X hold · ' : ''}${g.mounted ? 'W S pace · Shift gallop · the horse turns where you look · E get off' : 'WASD move · Shift sprint'} · ${USE[g.weapon]} · 1-6 / Q weapons · F overhead`));
+      const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
+      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!));
+      set('help', `${hands}|${g.deer >= 0 || g.fish > 0}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}`, () => (help.textContent = engine ? 'look to aim · left shoot · E let go of it · F overhead' : `${s.squads.length ? 'C squads follow · V charge · X hold · ' : ''}${g.mounted ? 'W S pace · Shift gallop · the horse turns where you look · E get off' : 'WASD move · Shift sprint'} · ${hands ? `1-6 ${g.deer >= 0 || g.fish > 0 ? 'drop it and ' : ''}draw a weapon` : `${USE[g.weapon]} · 1-6 / Q weapons`} · F overhead`));
       // The bow's draw, the crossbow's loading and the lance coming down share the bar under the crosshair.
-      const dk = engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
+      const dk = hands ? 0 : engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
       set('draw', dk.toFixed(2), () => {
         draw.style.display = dk > 0 ? '' : 'none';
         drawBar.style.width = `${dk * 100}%`;

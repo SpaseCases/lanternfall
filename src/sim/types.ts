@@ -120,6 +120,8 @@ export interface Building {
   takeAll: boolean;
   /** 9p: a coop's hens or a pigpen's pigs; null for everything else. */
   flock: Flock | null;
+  /** 9n: what the general put down here for its worker: deer at a hunting hut, fish at a fishing hut. */
+  rack: number;
 }
 
 /** 9d: a herd of deer: the tile its woods are round, the tile it grazes at, its full size, the part of a fawn grown (0 to 1), and the ticks it moves on and stops running at. */
@@ -140,6 +142,17 @@ export interface Deer {
   z: number;
   to: number;
   down: number;
+  /** 9n: on the general's shoulders; shot (or lifted) by him, so it's his to bring home. */
+  held?: boolean;
+  his?: boolean;
+}
+/** 9n: fish the general set down at x, z (m): how many, and the tick the oldest was caught. */
+export interface Catch {
+  id: number;
+  x: number;
+  z: number;
+  n: number;
+  at: number;
 }
 /** 9d: the fish in a pond or a stretch of river, round tile t (watersOf in wildlife.ts says which tiles). */
 export interface Water {
@@ -363,7 +376,7 @@ export interface GeneralInput {
   sprint: boolean;
   /** Weapon wanted, or null to keep the one in hand. */
   weapon: WeaponName | null;
-  /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse, 9: to and from a ballista), and swap shield and torch (T). */
+  /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse, 9: to and from a ballista, 9n: handwork.ts), and swap shield and torch (T). */
   use: boolean;
   torch: boolean;
   /** 8b: in the saddle, metres this tick the horse is held off trunks and props as they're drawn (the sim only lets it shorten or bend the step). */
@@ -439,6 +452,16 @@ export interface General {
   mounted: boolean;
   /** 8b: ticks the lance has been lowered. */
   couch: number;
+  /** 9n: the tool he has out instead of his weapon. */
+  tool: 'hammer' | 'rod' | null;
+  /** 9n: the deer on his shoulders (its id) or -1; the fish on his line, and the tick the oldest was caught. */
+  deer: number;
+  fish: number;
+  fishAt: number;
+  /** 9n: ticks he has hammered on end, or -1. */
+  blow: number;
+  /** 9n: his float at x, z on water `w` (an index): ticks since the cast, and when it dips; null while it's in. */
+  line: { x: number; z: number; w: number; t: number; bite: number } | null;
 }
 
 /** An arrow loosed by the general: flies free under gravity and can miss. y is above flat ground. */
@@ -710,6 +733,8 @@ export interface SimState {
   herds: Herd[];
   deer: Deer[];
   waters: Water[];
+  /** 9n: fish lying where the general set them down. */
+  catches: Catch[];
   /** 9b: food lost at the last dawn, and the parts of one not yet taken off (0 to 1). */
   spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */

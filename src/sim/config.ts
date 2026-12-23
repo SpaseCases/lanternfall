@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 34;
+export const SIM_VERSION = 35;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -554,6 +554,23 @@ export const HUNT = {
  * `jetty`: how far (tiles) past the hut's side the fisher stands.
  */
 export const FISHING = { pond: { cap: 100, catch: 6, speed: 1 }, river: { cap: 40, catch: 4, speed: 3 }, stretch: 40, jetty: 1.7 };
+/** 9n: where a catch is put down at its hut, in the model's own metres (x, height over its base, z); render/city/huts.ts builds round them. */
+export const CATCH_SPOT = { hunter: [1.18, 0.5, 1.5], fisher: [-1.45, 0.42, 1.42] } as const satisfies Record<string, readonly [number, number, number]>;
+/**
+ * 9n: the general's own hands. `hands`: he works like this many villagers. `reach`: to a building's side (m),
+ * `cos`: how squarely he must face it; `blow`: ticks a hammer blow; `mendBelow`: the condition under which he
+ * is offered a repair. `lift`: to a carcass or fish on the ground, `spot`: to a hut's catch spot (m). `rack`:
+ * what the spot holds. `keeps`: ticks his catch lasts. deer: his pace with one, and what an arrow must hit
+ * (radius, height). fish: the most he carries, his pace, how far he casts, the wait for a bite and how long
+ * the float stays under. spook: deer bolt from him running (or riding) and walking this near, or an arrow landing.
+ */
+export const HANDWORK = {
+  hands: 3, reach: 1.7, cos: 0.4, blow: Math.round(0.8 * TICK_HZ), mendBelow: 0.95, lift: 2.2, spot: 2.4,
+  rack: { hunter: 2, fisher: 10 }, keeps: DAY_TICKS,
+  deer: { pace: 2.3, hit: 0.6, tall: 1.35 },
+  fish: { most: 5, pace: 3, cast: [3, 9] as const, wait: [4 * TICK_HZ, 11 * TICK_HZ] as const, bite: Math.round(0.9 * TICK_HZ) },
+  spook: { run: 14, walk: 4.5, land: 8 },
+};
 
 /**
  * 9b: food spoils (owner, 2026-12-21; the medium rates, 2026-12-23): the share lost each dawn, in the

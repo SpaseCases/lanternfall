@@ -2,6 +2,7 @@
 // fisher's plank hut on posts with its jetty out over the water (-z at turn 0, as `jettyDir` in
 // sim/wildlife.ts), and the squat stone smokehouse. Each has a clear spot to put a catch down (9n).
 
+import { CATCH_SPOT as SPOTS } from '../../sim/config.ts';
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, barrel, blob, box, C, cone, cyl, log, rng, roof, shade, thing } from './kit.ts';
@@ -21,7 +22,7 @@ const DARK = 0x2a2420;
 const MOSS = 0x6f7d45;
 
 /** Where a catch goes down, in the model's own metres (x, height over its base, z). */
-export const CATCH_SPOT = { hunter: [1.18, 0.5, 1.5], fisher: [-1.45, 0.42, 1.42], smokehouse: [1.3, 0.62, 1.32] } as const satisfies Record<string, readonly [number, number, number]>;
+export const CATCH_SPOT = { ...SPOTS, smokehouse: [1.3, 0.62, 1.32] } as const satisfies Record<string, readonly [number, number, number]>;
 
 /** The fishing hut's deck: its height over the base, how far out the jetty runs, and its floors as x0, x1, z0, z1. */
 export const DECK = { y: 0.42, end: -6.05, floors: [[-1.95, 1.95, -1.95, 1.85], [-0.7, 1.95, -3.1, -1.95], [-0.7, 0.7, -6.05, -3.1]] as const } as const;

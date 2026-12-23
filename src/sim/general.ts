@@ -4,12 +4,14 @@
 // No trig here: facing arrives as a direction and arcs are cosines.
 
 import { topOf } from './grand.ts';
-import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
-import { canHold, torchLit } from './gear.ts';
+import { canHold, handsFull, torchLit } from './gear.ts';
+import { carryLoad, dropLoad, handsAct, scareDeer, stowTool, useHands } from './handwork.ts';
+import { killDeer, spook } from './wildlife.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
 import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
@@ -38,7 +40,11 @@ export function commandGeneral(s: SimState, on: boolean): void {
     g.draw = 0;
     g.couch = 0;
     g.engine = -1;
-    if (u) u.ctrl = 'ai';
+    stowTool(g);
+    if (u) {
+      dropLoad(s, u); // 9n
+      u.ctrl = 'ai';
+    }
     return;
   }
   if (!u) {
@@ -84,6 +90,8 @@ export function generalGone(s: SimState, u: Unit): boolean {
   g.blocking = false;
   g.draw = 0;
   g.stagger = 0;
+  stowTool(g);
+  dropLoad(s, u); // 9n
   stableHorse(s); // 8b
   return fell;
 }
@@ -149,16 +157,20 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   if (g.engine >= 0 && (inp.use || !handEngine(s, g))) g.engine = -1;
   else if (inp.use && g.stagger === 0) {
     const e = engineInReach(s, u);
-    if (e) takeEngine(s, u, e);
-    else useHorse(s, u);
+    if (e) {
+      stowTool(g);
+      takeEngine(s, u, e);
+    } else if (!useHands(s, u)) useHorse(s, u); // 9n: a catch, a site, water; else the horse
   }
   if (g.engine >= 0) {
     aimByHand(s, u, g, inp.click || inp.hold);
     return;
   }
-  if (inp.torch && g.swing < 0 && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
+  if (inp.torch && g.swing < 0 && !handsFull(g) && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
   // Weapon swap (not mid-swing), to one he has and can use here.
-  if (inp.weapon && inp.weapon !== g.weapon && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
+  if (inp.weapon && (inp.weapon !== g.weapon || handsFull(g)) && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
+    stowTool(g);
+    dropLoad(s, u); // 9n
     g.weapon = inp.weapon;
     g.draw = 0;
     g.couch = 0;
@@ -170,6 +182,11 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.swing = -1;
     g.draw = 0;
     g.couch = 0;
+    g.blow = -1;
+    g.line = null;
+  } else if (handsFull(g)) {
+    g.blocking = false;
+    handsAct(s, u, inp); // 9n
   } else if (g.weapon === 'lance') {
     g.blocking = false;
     const cost = lanceAct(s, u, g, inp.hold || inp.click);
@@ -205,6 +222,7 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   }
 
   // Moving.
+  scareDeer(s, u, inp); // 9n
   if (g.mounted) {
     rideAct(s, u, inp); // 8b
     return;
@@ -219,14 +237,18 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   const busy = g.blocking || g.draw > 0 || g.swing >= 0 || g.stagger > 0;
   let speed = busy ? (g.blocking || g.draw > 0 ? GENERAL.blockSpeed : GENERAL.busySpeed) : GENERAL.walk;
   if (g.weapon === 'crossbow' && g.load > 0) speed = Math.min(speed, CROSSBOW.pace);
-  if (!busy && inp.sprint && len > 0.1 && g.stamina > 0) {
+  // 9n: a load slows him, and he can't run with it.
+  if (g.deer >= 0) speed = Math.min(speed, HANDWORK.deer.pace);
+  else if (g.fish > 0) speed = Math.min(speed, HANDWORK.fish.pace);
+  if (!busy && inp.sprint && g.deer < 0 && g.fish === 0 && len > 0.1 && g.stamina > 0) {
     speed = GENERAL.sprint;
     spend(g, GENERAL.sprintCost * DT);
   }
   // 7j: walking into a small tower's ladder from its foot climbs up; walking off its floor on the
   // keep's side climbs down. Every other edge up top is a parapet. 7m: a stair tower he just walks into.
-  if (u.climbTo < 0 && len > 0.3) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
+  if (u.climbTo < 0 && len > 0.3 && g.deer < 0) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
   moveBy(s, u, mx * speed * DT, mz * speed * DT);
+  carryLoad(s, u); // 9n
   // His body: step out of any raider standing in him.
   const r = GENERAL.radius + 0.3;
   if (offGround(u)) return;
@@ -408,8 +430,20 @@ export function stepBolts(s: SimState): void {
         alive = false;
         break;
       }
+      if (!alive) break;
+      // 9n: a deer.
+      for (const d of s.deer) {
+        if (d.down > 0 || (d.x - b.x) ** 2 + (d.z - b.z) ** 2 > HANDWORK.deer.hit ** 2 || b.y > HANDWORK.deer.tall) continue;
+        const u = generalUnit(s);
+        d.his = true;
+        killDeer(s, d, u?.x ?? b.x, u?.z ?? b.z);
+        s.general.hitTick = s.tick;
+        alive = false;
+        break;
+      }
     }
     if (alive) keep.push(b);
+    else spook(s, b.x, b.z, HANDWORK.spook.land); // 9n: one that lands near a herd sets it running
   }
   s.bolts = keep;
 }

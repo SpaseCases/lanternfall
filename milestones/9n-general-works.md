@@ -33,8 +33,23 @@ Owner, 2026-12-22: "Is there anyway for the general to fish or hunt or build? If
 ## Settled
 - **The catch goes home by hand, into its own hut, with an interact** (owner, 2026-12-22).
 
-## Questions (each has a recommended answer; silence keeps it)
-1. **Does "build" also mean placing buildings in first person?** Recommended: no. You place them from above; he helps put them up and repairs them.
-2. **How fast does he work?** Recommended: like three villagers on a site, and a deer or fish is worth the same as the hut's own. Worth doing, but it never replaces the huts.
-3. **What if there's no hut yet?** Recommended: he can still hunt and fish, but the catch has nowhere to go and spoils after a day. The prompt says which hut is missing.
-4. **How many can he carry?** Recommended: one deer, or up to five fish.
+## Owner's answers (2026-12-23, all as recommended)
+1. He doesn't place buildings in first person: from above only.
+2. He works like three villagers; a deer or fish is worth the same as the hut's own.
+3. With no hut he can still catch things, but the catch spoils after a day, and the prompt says which hut is missing.
+4. He carries one deer, or up to five fish.
+
+## Details picked while building
+- **E takes the tool out** (hammer at a site or damage, rod at water) and E puts it away; a weapon key (or Q) drops the load, stows the tool and draws. The mouse works the tool: hold to hammer, click to cast and to land.
+- The huts' spots are the ones 9d-b modelled: a bench at the hunting hut (2 deer), a clear place on the fishing hut's deck (10 fish).
+- Hunters leave a deer he shot alone while he's out; once he's gone in, they fetch it.
+- He's never seen from outside with a load or a tool: leaving first person drops the one and stows the other. So there are no outside models for them.
+- No load on horseback, nor a deer up a ladder.
+
+## Where things are
+- `src/sim/handwork.ts` (new): `reachOf` (what E would do here, for the sim and the prompt), `useHands`, `handsAct` (hammer, rod), `dropLoad`, `stowTool`, `carryLoad`, `scareDeer`. Numbers: `HANDWORK`, `CATCH_SPOT` in `config.ts`.
+- `src/sim/general.ts`: `generalAct` (E, the hands instead of a weapon, pace), `commandGeneral` and `generalGone` (drop), `stepBolts` (arrows hit deer).
+- `src/sim/wildlife.ts`: `Deer.held`/`his`, `preyOf` (what a hunter may still go for), `pickPrey`, `spook`, `stepWildlife` (spoiling).
+- `src/sim/economy.ts`: `planJob`/`doWork` for `hunter` and `fisher` (the hut's bench, `Building.rack`), `finish` (exported).
+- `src/ui/generalHud.ts`, `src/ui/handWords.ts` (new): the prompt. `src/game/firstPerson.ts`: `command` (the held weapon's own key).
+- `src/render/general/viewModel.ts`: `poseTool`. `src/render/`: the float and line, racks, fish on the ground; `deerLife.ts` (a held deer isn't drawn).

@@ -16,7 +16,7 @@ import {
   FIREWOOD_REACH, FORESTER, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
 } from './config.ts';
 import { planBurial, stepDead, undertaker } from './burials.ts';
-import { catchFish, deerById, dressDeer, killDeer, mayCatch, pickPrey, stepWildlife, waterOf } from './wildlife.ts';
+import { catchFish, dressDeer, killDeer, mayCatch, pickPrey, preyOf, stepWildlife, waterOf } from './wildlife.ts';
 import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
@@ -445,7 +445,8 @@ function storeLoad(s: SimState, u: Unit): void {
   u.dest = -1;
 }
 
-function finish(s: SimState, b: Building): void {
+/** A site's last tick of work is done (9n: the general's too). */
+export function finish(s: SimState, b: Building): void {
   b.work = 0;
   s.walkRev++;
   if (b.kind === 'keep') return onRaised(s, b); // 7f: a raise is done
@@ -552,6 +553,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     case 'hunter': {
       // 9d: out to a deer, a shot, and home with the meat.
       if (full(s, 'meat')) return setNote(s, b, 'The stores are full of meat.'), false;
+      if (b.rack > 0) return workRack(s, u, b);
       const prey = pickPrey(s, b, u);
       if (typeof prey === 'string') return setNote(s, b, prey), false;
       setNote(s, b, '');
@@ -561,6 +563,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     }
     case 'fisher': {
       if (full(s, 'fish')) return setNote(s, b, 'The stores are full of fish.'), false;
+      if (b.rack > 0) return workRack(s, u, b);
       const w = waterOf(s, b);
       if (!w || mayCatch(b, w) < 1) return setNote(s, b, w && w.fish > 0 ? 'The water is down to half its fish: he lets them grow.' : 'The water is fished out: they come back in about a year.'), false;
       setNote(s, b, '');
@@ -630,6 +633,14 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     }
   }
   return false;
+}
+
+/** 9n: what the general put down at the hut is seen to before anything else. */
+function workRack(s: SimState, u: Unit, b: Building): boolean {
+  setNote(s, b, '');
+  u.prey = -1;
+  u.task = 'toWork';
+  return true;
 }
 
 /**
@@ -790,7 +801,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
 
 /** 9d: a hunter on his way: to within a shot of his deer, or up to one that's down. */
 function stalk(s: SimState, u: Unit): UnitInput {
-  const d = deerById(s, u.prey);
+  const d = preyOf(s, u.prey);
   const hut = jobOf(s, u);
   if (!d || !hut) return idle(u);
   const dx = d.x - u.x;
@@ -831,7 +842,7 @@ function doWork(s: SimState, u: Unit): UnitInput {
   }
   if (u.prey >= 0) {
     // 9d: the shot, then (once he has walked up to it) the dressing.
-    const d = deerById(s, u.prey);
+    const d = preyOf(s, u.prey);
     if (!d) return idle(u);
     if (--u.timer > 0) return IDLE;
     if (d.down > 0) return made(s, u, 'meat', dressDeer(s, d.id));
@@ -851,8 +862,17 @@ function doWork(s: SimState, u: Unit): UnitInput {
     case 'coop':
     case 'pigpen':
       return keep(s, u, -1); // 9p
-    case 'fisher':
-      return made(s, u, 'fish', catchFish(s, job)); // 9d
+    case 'hunter':
+      // 9n: a deer the general left on the bench.
+      if (job.rack < 1) return idle(u);
+      job.rack -= 1;
+      return made(s, u, 'meat', HUNT.meat);
+    case 'fisher': {
+      if (job.rack < 1) return made(s, u, 'fish', catchFish(s, job)); // 9d
+      const n = Math.min(job.rack, JOBS.fisher.amount); // 9n: the general's catch first
+      job.rack -= n;
+      return made(s, u, 'fish', n);
+    }
     case 'windmill':
     case 'bakery':
     case 'brewery':

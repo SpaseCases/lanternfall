@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ENGINE, GENERAL, HORSEBACK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import type { Command, GeneralInput, SimState } from '../sim/types.ts';
-import { canHold } from '../sim/gear.ts';
+import { canHold, handsFull } from '../sim/gear.ts';
 import type { Keys } from './keys.ts';
 
 const SENSITIVITY = 0.0022;
@@ -38,6 +38,7 @@ export class FirstPerson {
   private last: WeaponName = 'sword';
   /** 8b: E and T, pressed since the last tick. */
   private use = false;
+  private quick = false;
   private torch = false;
   /** His eyes over his feet as drawn: they rise into the saddle and come down again (m); the hooves' beat (metres ridden). */
   private eye = GENERAL.eye;
@@ -152,6 +153,7 @@ export class FirstPerson {
     }
     if (code === 'KeyQ') {
       this.want = this.last;
+      this.quick = true;
       return true;
     }
     if (code === 'KeyE') return (this.use = true);
@@ -167,12 +169,15 @@ export class FirstPerson {
   /** This tick's command for the sim. */
   command(s: SimState): Command {
     const k = this.keys;
+    // 9n: out of a tool or a load, Q draws what he had before it.
+    if (this.quick && handsFull(s.general)) this.want = s.general.weapon;
+    this.quick = false;
     if (s.general.weapon !== this.seen) {
       this.last = this.seen;
       this.seen = s.general.weapon;
     }
     // What he can't take up now (not his, or not in the saddle) isn't asked for again later.
-    if (this.want === s.general.weapon || (this.want && !canHold(s.general, this.want))) this.want = null;
+    if ((this.want === s.general.weapon && !handsFull(s.general)) || (this.want && !canHold(s.general, this.want))) this.want = null;
     let f = 0;
     let r = 0;
     if (k.down('KeyW') || k.down('ArrowUp')) f += 1;

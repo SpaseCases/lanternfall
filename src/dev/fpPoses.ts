@@ -10,7 +10,7 @@ export const FP_IDS: FpId[] = [...WEAPON_ORDER, 'torch'];
 
 /** A general as the view model reads it. */
 export function fakeGeneral(over: Partial<General>): General {
-  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, torch: false, load: 0, couch: 0, mounted: false, ...over } as unknown as General;
+  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, torch: false, load: 0, couch: 0, mounted: false, tool: null, deer: -1, fish: 0, blow: -1, line: null, ...over } as unknown as General;
 }
 /** The general at rest with it. */
 export const holding = (id: FpId): Partial<General> => (id === 'torch' ? { weapon: 'sword', torch: true } : id === 'lance' ? { weapon: id, mounted: true } : { weapon: id });
