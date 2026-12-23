@@ -5,7 +5,7 @@
 Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b waits only for 9a.
 
 ## Status (2026-12-23, branch `m9b-fields`)
-**Built, both halves.** Owner playtest pending. Not pushed or merged.
+**Built, both halves.** Merged 2026-12-23. Owner playtest pending.
 
 ### Where things are
 - `src/sim/fields.ts`: `fieldPlan`, `dragField`, `fieldPrice` (9 tiles free, then dearer), `starterField`, `setCrop`, `removeField`, `tend`, `furrow`, `gapAt` (fence gaps), `fenceCuts`.
