@@ -70,6 +70,8 @@ export interface Extra {
   start?: number;
   /** 9f: the ground speed (m/s) its feet should keep up with; left out, the clip plays as it is. */
   pace?: number;
+  /** 9t: how big he is drawn, a child for one (default 1). */
+  size?: number;
 }
 
 export interface UnitView {
@@ -1003,7 +1005,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const id = i + 7919;
         let body = have(!ex.exact && ROLES.has(ex.kind) ? bodyFor(ex.kind as Role, id) : ex.kind);
         if (body.startsWith('villager')) {
-          const k = personOf(id, body).size;
+          const k = personOf(id, body).size * (ex.size ?? 1);
           body = lodOf(body, eye ? eye.distanceToSquared(pos) : 0, false);
           m.compose(pos, q, size.set(k, k, k));
         } else {

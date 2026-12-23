@@ -44,11 +44,12 @@ export function raidLine(s: SimState): RaidLine {
   }
   if (s.nextRaid >= NO_RAIDS) return { text: 'Raids off', more: LOOK, on: false };
   // 8: nothing is known until the horn goes, a day ahead.
-  if (!s.coming) return { text: 'No raid in sight', more: LOOK, on: false };
+  // 9t: or a deserter has told.
+  if (!s.coming && s.town.told !== s.nextRaid) return { text: 'No raid in sight', more: LOOK, on: false };
   const p = nextPlan(s);
   const from = comingFrom(s);
   // 8c: the scouts say whose band it is, what it brings and how to be ready.
-  const lord = p.siege ? null : comingLord(s);
+  const lord = p.siege ? null : s.coming ? comingLord(s) : p.lord || null;
   const what = lord ? cap(LORDS[lord].name) : !p.siege ? 'Raid' : siegeForce(p.year, s.level).great ? 'The Great Siege' : 'Siege';
   return { text: `${what} in ${clock(ticksToNextRaid(s))}${from ? `, from the ${from}` : ''}`, more: p.siege ? 'A siege army makes camp, builds its engines and attacks the next morning.' : lord ? `${cap(LORDS[lord].name)} brings ${LORDS[lord].brings}. ${LORDS[lord].against}` : LOOK, on: false };
 }

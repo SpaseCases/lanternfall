@@ -25,6 +25,7 @@ import { eat, enoughBread, foodOf, GOOD_WORD, isFood, makesOf, recipeOf, spoilFo
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
+import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
 import { roomFor } from './engines.ts';
@@ -78,6 +79,7 @@ export function stepEconomy(s: SimState): void {
     restFields(s);
     wearDown(s); // 7p
   }
+  stepTown(s); // 9t: after the dawn's upkeep
   if (isDusk(s.tick)) {
     for (const u of s.units) if (u.kind === 'villager' && u.home < 0) u.home = homeFor(s, u); // 9a: whoever lost theirs
     pickWatch(s);
@@ -296,7 +298,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
   if (raidOn) {
     if (u.task === 'asleep') u.task = 'sheltered'; // woken, and already safe
     else if (u.task !== 'shelter' && u.task !== 'sheltered') head(u, 'shelter', pickShelter(s, u));
-  } else if (onWatch(s, u)) {
+  } else if (onWatch(s, u) && !resting(s, u)) {
     if (u.task !== 'watch') head(u, 'watch', null);
   } else if (bedtime(s, u)) {
     const bed = bedOf(s, u) ?? keep;

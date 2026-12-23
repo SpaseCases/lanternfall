@@ -4,6 +4,7 @@
 import { BED, BUILDINGS, TILE, VILLAGERS_PER_HOUSE, type BuildingKind } from './config.ts';
 import { dayIndex, hourOf, isNight } from './clock.ts';
 import { distToBuilding, findBuilding, keepOf } from './grid.ts';
+import { resting } from './townEvents.ts';
 import type { Building, SimState, Unit } from './types.ts';
 
 /** 0..1, the same for the same two numbers. */
@@ -34,6 +35,7 @@ export function bedOf(s: SimState, u: Unit): Building | null {
 
 /** Whether they should be in bed or on the way there: each leaves in time to be home at their own moment. */
 export function bedtime(s: SimState, u: Unit): boolean {
+  if (resting(s, u)) return true; // 9t: sick, or everyone stays at home
   const h = hourOf(s.tick);
   if (s.watch.includes(u.id)) return h >= BED.up[0] && h < BED.watchUp;
   const day = dayIndex(s.tick);

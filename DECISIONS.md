@@ -544,3 +544,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A wide gap between buying and selling prices** keeps resale from paying, instead of a rule against it. A test searches 40 seeds over 5 years.
 - **Pedlars need a market now,** so copper wares no longer sell by themselves without one.
 - **Caravans always bring bread and vegetables,** so gold can always end a food shortage.
+
+## 2026-12-23 · 9t: town events
+- **Owner's answers:** a noticeable tag at the side, and a card in the middle once you click it, which pauses the game; sickness keeps people off work, and only a hungry or very unhappy town can lose someone, with a choice that prevents it; the merchant is a rare one-off offer; events are an opt-out when the town is made.
+- **A card waits a day and none starts within a day of a raid,** so a card is always settled before the raiders come.
+- **Which event comes is hashed from the seed and the count,** not drawn from the sim's random numbers, so opting out changes nothing else.
+- **Paying tribute skips the raid** (`nextRaid++`) instead of adding a truce. Sieges can't be bought off.

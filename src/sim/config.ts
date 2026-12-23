@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 37;
+export const SIM_VERSION = 38;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -703,6 +703,32 @@ export const TRADE = {
  * clothier's and the tinker's buy up to `lots` lots each of spare cloth and copper wares at the day's price.
  */
 export const MARKET = { homes: 2, rent: 1, lots: 1 };
+
+/**
+ * 9t: town events (src/sim/townEvents.ts). The first may come after `first` ticks, the next `gap` ticks
+ * (from, and up to so much more) after the one before; a card waits `waits`. `look`: ticks between
+ * looks for one, `hours` of the day one may come in, `apart`: others that come before the same one again.
+ */
+export const TOWN = {
+  first: Math.round(1.6 * DAY_TICKS), gap: [3 * DAY_TICKS, 1.5 * DAY_TICKS] as const, waits: DAY_TICKS, look: DAY_TICKS / 24, hours: [7, 17] as const, apart: 4,
+  /** Food a head for those let in and for those sent on their way. */
+  refugees: { most: 6, folk: 10, food: 4, road: 3, thanks: 4 },
+  festival: { folk: 8, feast: 2, supper: 1, joy: 12, some: 5 },
+  /** A share of the ordinary price, and the gold he hopes to get (from, to). */
+  merchant: { price: 0.6, gold: [12, 60] as const },
+  /** share of the villagers who fall sick; gold and food for each; days in bed by choice. */
+  sickness: { folk: 10, share: 0.2, gold: 3, healed: 0.5, home: 1, left: 3 },
+  wedding: { folk: 8, food: 10, gold: 10, joy: 8, gift: 5, wish: 2 },
+  thief: { least: 40, share: 0.15, most: 25, reward: 5, search: 0.3, cross: -4 },
+  deserter: { gold: 15, wary: -4 },
+  /** Gold a man of his next band, and how much bigger the band of an insulted warlord is. */
+  tribute: { each: 2, angry: 1.25, proud: 6 },
+  frost: { days: 2, short: -8 },
+  /** Metres from the main building, how near the general must come, and the gold for the woodsmen. */
+  child: { folk: 6, far: [40, 110] as const, near: 4, gold: 8, joy: 10, relief: 4, worry: -3 },
+  /** Days a lift to happiness lasts. */
+  days: 3,
+};
 
 /**
  * 9m: the dead (src/sim/burials.ts). A morgue holds `holds`; its worker puts up to `cart` on the

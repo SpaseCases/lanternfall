@@ -11,6 +11,7 @@ import { findBuilding, inGrid, keepOf, tileIndex } from './grid.ts';
 import { eaters } from './larder.ts';
 import { litMask } from './lights.ts';
 import { isRoad } from './roads.ts';
+import { townLift } from './townEvents.ts';
 import type { Building, SimState } from './types.ts';
 
 export interface Home {
@@ -131,7 +132,7 @@ export interface Mood {
   parts: Record<MoodPart, number>;
   /** The least the score can be in a town this small. */
   least: number;
-  /** 9m: what a burial in reach of a church adds for now. */
+  /** 9m: what a burial in reach of a church adds for now; 9t: and what events add or take. */
   lift: number;
 }
 
@@ -144,8 +145,8 @@ export function moodNow(s: SimState): Mood {
   for (const u of s.units) if (u.kind === 'villager') villagers++;
   // 9m: the unburied weigh on a small town too, and a burial in reach of a church lifts anyone.
   const least = Math.max(0, Math.round(smallTown(villagers) - (MOOD.parts.burials - parts.burials)));
-  const lift = blessed(s);
-  return { score: Math.min(100, Math.max(least, Math.round(sum)) + lift), parts, least, lift };
+  const lift = blessed(s) + townLift(s); // 9t: and events
+  return { score: Math.max(0, Math.min(100, Math.max(least, Math.round(sum)) + lift)), parts, least, lift };
 }
 
 /** How fast villagers work for the town's happiness. */

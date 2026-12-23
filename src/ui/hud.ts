@@ -89,7 +89,9 @@ export interface HudHandlers {
   pickTool(t: Tool | null): void;
   setSpeed(n: number): void;
   togglePause(): void;
-  restart(): void;
+  /** 9t: with town events in the new town, or without. */
+  restart(townEvents: boolean): void;
+  townEvents(): boolean;
   /** 8a: the Great Siege is won: carry on with this town. */
   playOn(): void;
   focusRaid(): void;
@@ -331,8 +333,15 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   over.appendChild(on);
   const again = document.createElement('button');
   again.textContent = 'Start a new town';
-  again.addEventListener('click', () => h.restart());
+  again.addEventListener('click', () => h.restart(events.checked));
   over.appendChild(again);
+  // 9t: the new town's own choice, for good (M10's new-town screen takes it over).
+  const eventsRow = document.createElement('label');
+  const events = document.createElement('input');
+  events.type = 'checkbox';
+  events.checked = h.townEvents();
+  eventsRow.append(events, 'Town events in the new town: a few choices a year');
+  over.appendChild(eventsRow);
 
   const cache = new Map<HTMLElement, string>();
   const set = (el: HTMLElement, text: string): void => {

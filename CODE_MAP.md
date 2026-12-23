@@ -124,6 +124,9 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/market.ts`, `test/ores.test.ts` | 9f: the market: `STALLS`, `openStalls`, rent and the dawn pedlars (`marketDay`); the tests for 9e's ores, forges, mint, steel and wares |
 | `src/sim/prices.ts`, `test/prices.test.ts` | 9f: what each good costs today (drift, season, what was traded); the test searches for buy-and-resell loops |
 | `src/sim/trade.ts`, `test/trade.test.ts` | 9f: the trading post: caravans on the road (`stepTrade`), buying and selling (`tradeLots`), standing orders, robbers |
+| `src/sim/townEvents.ts`, `test/townEvents.test.ts` | 9t: town events: the ten events and their choices (`EVENTS`, `choicesOf`, `chooseTown`), when one comes (`stepTown`, `drawEvent`), the sick, frost, lost child, lifts to happiness; numbers in `TOWN` |
+| `src/ui/townCard.ts` | 9t: the tag at the side and the card in the middle (pauses the game) |
+| `src/render/lostChild.ts` | 9t: the ring of woods to search and the child in it (through `UnitView.train`) |
 | `src/ui/tradePanel.ts`, `tradeWords.ts` | 9f: the trading post's card and orders; its words (pure) |
 | `src/render/city/trading.ts` | 9f: the weaver's, the market square, its eight stalls (`PITCHES`) and the trading post; `WEAVER_MAN` |
 | `src/render/wagon.ts`, `caravanView.ts` | 9f: the covered wagon as data; the caravan drawn on its road (horse and trader go through `UnitView.train`) |

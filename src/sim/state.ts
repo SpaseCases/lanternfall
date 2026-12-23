@@ -16,12 +16,15 @@ import { useValley } from './land.ts';
 import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import { freshWarlords } from './warlords.ts';
+import { freshTown } from './townEvents.ts';
 
 export interface FoundOptions {
   /** Regions, claims, camps and frontier raids (default on; off for the scripted test towns). */
   territory?: boolean;
   /** 8: how hard the town is (default normal), for good. */
   level?: Level;
+  /** 9t: town events (default: with territory). Opted out of when the town is made, for good. */
+  townEvents?: boolean;
 }
 
 export const EVENT_KEEP = 30;
@@ -121,10 +124,11 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     tax: 1,
     mood: { score: MOOD.small.score, low: 0, funeral: -1 },
     trade: { press: {}, orders: [], next: -1, visits: 0, caravan: null },
+    town: freshTown(opts.townEvents ?? territory),
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0, flax: 0, cloth: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0, forged: { coal: 0, copper: 0, goldore: 0, steel: 0, steelarms: 0, wares: 0, gold: 0 }, sold: 0, trade: { spent: 0, earned: 0, rent: 0, came: 0, robbed: 0 } },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0, flax: 0, cloth: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0, forged: { coal: 0, copper: 0, goldore: 0, steel: 0, steelarms: 0, wares: 0, gold: 0 }, sold: 0, trade: { spent: 0, earned: 0, rent: 0, came: 0, robbed: 0 }, town: {} },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);

@@ -6,7 +6,7 @@
 // raids.ts asks nextPlan and siegeHosts; territory.ts calls growCamps' men and holdFell; sim.ts asks
 // holdBrain for a stronghold's men.
 
-import { CAMP, DAY_TICKS, GRID, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { CAMP, DAY_TICKS, GRID, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, TOWN, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
 import { clearLine, raiderVsSoldier, soldiersOut } from './army.ts';
 import { tileIndex } from './grid.ts';
 import { campHold, holdIn, holdsOf, type Hold } from './holds.ts';
@@ -70,7 +70,7 @@ export function nextPlan(s: SimState): Plan {
   const L = LORDS[w.id];
   // The Grey Widow comes the night of the same day.
   const hour = L.night && p.hour > 5 && p.hour < 21 ? 23 : p.hour;
-  return { ...p, hour, size: Math.max(3, Math.round(p.size * L.men * lordStrength(s, w.id))), lord: w.id };
+  return { ...p, hour, size: Math.max(3, Math.round(p.size * L.men * lordStrength(s, w.id) * (s.town.angry === s.nextRaid ? TOWN.tribute.angry : 1))), lord: w.id };
 }
 
 /** The engines that roll with a warlord's ordinary band in a year; no ram for a town without a gate. */

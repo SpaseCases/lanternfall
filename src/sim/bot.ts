@@ -31,7 +31,8 @@ import { gravesLeft, isLaid, yardPlan } from './yards.ts';
 import { pasturePlan, pasturesOf } from './pastures.ts';
 import { fieldPlan, fieldGround, groundOfField, tilesOf } from './fields.ts';
 import { homesOf, inArea } from './happiness.ts';
-import { foodOf } from './larder.ts';
+import { eaters, foodOf } from './larder.ts';
+import { choicesOf } from './townEvents.ts';
 import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { depositsAt, digTiles } from './nodes.ts';
@@ -375,7 +376,17 @@ export function botCommands(s: SimState): Command[] {
   const builders: Command[] = s.buildings.filter((b) => b.kind === 'builder' && b.staff !== crew).map((b) => ({ t: 'staff', id: b.id, n: crew }));
   // 9b: one baker until the town is big.
   for (const b of s.buildings) if (b.kind === 'bakery' && b.staff !== crew) builders.push({ t: 'staff', id: b.id, n: crew });
-  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...muster(s), ...buildNext(s)];
+  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...buildNext(s)];
+}
+
+/** 9t: the first answer to a town event that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
+function choosing(s: SimState): Command[] {
+  const c = s.town.card;
+  if (!c) return [];
+  const spare = eaters(s) * FOOD_PER_DAY * 2;
+  const all = choicesOf(s, c);
+  const i = all.findIndex((o) => !o.problem && (!o.food || foodOf(s) - o.food >= spare) && (!o.gold || s.gold >= o.gold * 1.5) && (!o.wood || s.wood >= o.wood * 2) && !(o.general || o.risky));
+  return [{ t: 'town', no: c.no, choice: i < 0 ? all.length - 1 : i }];
 }
 
 /** 9f: what the caravans are told: sell all the cloth, spare wares, wood and stone; buy food when the stores won't see out the season. */

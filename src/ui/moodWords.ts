@@ -5,6 +5,7 @@ import { ALE, AREA, GRAND, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } f
 import { seasonOf } from '../sim/clock.ts';
 import { areaOf, type GrandKind } from '../sim/grand.ts';
 import { low } from './repairWords.ts';
+import { blessed } from '../sim/burials.ts';
 import { foodKinds, homesOf, inArea, moodNow, taverns } from '../sim/happiness.ts';
 import type { BuildingKind } from '../sim/config.ts';
 import type { Building, SimState } from '../sim/types.ts';
@@ -73,7 +74,9 @@ export function moodNext(s: SimState): string {
   const now = moodNow(s);
   const sum = Math.round(MOOD_PARTS.reduce((a, p) => a + now.parts[p], 0));
   const next = now.score === s.mood.score ? '' : `As things stand, ${now.score} tomorrow. `;
-  const lift = now.lift ? `The dead were laid to rest by the church: ${now.lift} more for now. ` : ''; // 9m
+  const grave = blessed(s);
+  const lift = (grave ? `The dead were laid to rest by the church: ${grave} more for now. ` : '') // 9m
+    + s.town.lifts.filter((l) => l.until > s.tick).map((l) => `${l.why}: ${l.n > 0 ? `${l.n} more` : `${-l.n} less`} for now. `).join(''); // 9t
   return next + lift + (now.least > sum ? `A small town is content with little: at least ${now.least} now, less as it grows to ${MOOD.small.to} people.` : '');
 }
 

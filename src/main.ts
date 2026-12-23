@@ -21,6 +21,8 @@ import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
 import { createCatchView } from './render/catchView.ts';
 import { createCaravanView } from './render/caravanView.ts';
+import { createLostChildView } from './render/lostChild.ts';
+import { drawEvent } from './sim/townEvents.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
@@ -43,7 +45,7 @@ import { scoutBound } from './sim/scouts.ts';
 import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeFort, siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, GeneralInput, SimState, SquadOrder, Unit } from './sim/types.ts';
+import type { Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
@@ -54,6 +56,7 @@ import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountTradePanel } from './ui/tradePanel.ts';
+import { mountTownCard } from './ui/townCard.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
@@ -72,7 +75,9 @@ const params = new URLSearchParams(window.location.search);
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff;
 /** 8: how hard a new town is (`?level=easy|normal|hard`; the choice on screen is M10's). */
 const LEVEL = (Object.keys(LEVELS) as Level[]).find((l) => l === params.get('level')) ?? 'normal';
-let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL });
+/** 9t: town events, opted out of when a town is made (`?events=off`; on screen, by M10). */
+let townEvents = params.get('events') !== 'off';
+let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents });
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
@@ -91,6 +96,7 @@ const units = createUnitView(world.scene);
 const fish = createFishView(world.scene); // 9d
 const catches = createCatchView(world.scene); // 9n
 const caravan = createCaravanView(world.scene); // 9f
+const lostChild = createLostChildView(world.scene); // 9t
 const rodTip = world.camera.position.clone();
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
@@ -132,6 +138,16 @@ const queue = (c: Command): void => {
 };
 
 const keys = new Keys((code) => {
+  // 9t: an open event card takes the keys: Escape puts it aside, the rest wait.
+  if (townCard.open) {
+    if (code === 'Escape') townCard.hide();
+    return;
+  }
+  if (code === 'KeyB' && fp.active && state.town.card) {
+    leaveFirstPerson(false); // he stays yours and stands there; F goes back into his eyes
+    townCard.show();
+    return;
+  }
   // First person (M4): weapons, F out; Space still pauses.
   if (code === 'KeyF') {
     if (fp.active) leaveFirstPerson(true);
@@ -272,8 +288,10 @@ const hud = mountHud(hudEl, {
   pickTool: (t) => tool.select(t),
   setSpeed,
   togglePause: () => (paused = !paused),
-  restart: () => {
-    state = createState(newSeed(), { level: LEVEL });
+  townEvents: () => townEvents,
+  restart: (on) => {
+    townEvents = on;
+    state = createState(newSeed(), { level: LEVEL, townEvents });
     pending.length = 0;
   },
   playOn: () => queue({ t: 'playOn' }),
@@ -318,6 +336,12 @@ const trade = mountTradePanel(sideEl, {
   order: (good, above, below) => queue({ t: 'tradeOrder', good, above, below }),
 }); // 9f
 const happiness = mountHappinessPanel(sideEl);
+const townCard = mountTownCard(hudEl, {
+  choose: (no, choice) => queue({ t: 'town', no, choice }),
+  paused: () => paused,
+  setPaused: (on) => (paused = on),
+  look: (x, z) => fp.active || camera.setPose({ tx: x, tz: z, dist: 60, pitch: 0.95 }),
+}); // 9t
 const engines = mountEnginePanel(
   sideEl,
   (id, n) => queue({ t: 'staff', id, n }),
@@ -453,6 +477,7 @@ startLoop(
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
     caravan.update(state, paused ? 0 : dt * speed, units);
+    lostChild.update(state, fp.active, units);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     fish.update(state, animTime, world.camera.position);
     fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
@@ -487,6 +512,7 @@ startLoop(
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
+    townCard.update(state, fp.active);
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
@@ -677,8 +703,10 @@ window.__lanternfall = {
     const k = state.buildings.find((b) => b.kind === 'keep');
     return raidBands(state.units, k ? (k.x + 1.5) * TILE : SPAN / 2, k ? (k.y + 1.5) * TILE : SPAN / 2, state.raids);
   },
+  /** 9t: puts a town event's card up now; false if it doesn't fit the town. */
+  townEvent: (id: TownEventId) => drawEvent(state, id),
   newTown: (seed?: number, level: Level = LEVEL) => {
-    state = createState(seed ?? newSeed(), { level });
+    state = createState(seed ?? newSeed(), { level, townEvents });
   },
   /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
   botTown(seed = 1, days = 8) {

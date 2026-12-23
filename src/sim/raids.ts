@@ -49,8 +49,8 @@ export function ticksToNextRaid(s: SimState): number {
   return Math.max(0, tickAt(p.day, p.hour) - s.tick);
 }
 
-/** 8: a finished scout post tells the town which side a raid comes from. */
-export const scoutsKnow = (s: SimState): boolean => s.buildings.some((b) => b.kind === 'scoutpost' && b.work <= 0);
+/** 8: a finished scout post tells the town which side a raid comes from; 9t: so does a deserter, for the one he told of. */
+export const scoutsKnow = (s: SimState): boolean => s.town.told === (s.coming?.raid ?? s.nextRaid) || s.buildings.some((b) => b.kind === 'scoutpost' && b.work <= 0);
 
 /** 8c: whose raid the horn warned of, or null when nobody knows (or it's nobody's). */
 export const comingLord = (s: SimState): LordId | null => (s.coming && scoutsKnow(s) ? s.coming.lord || null : null);

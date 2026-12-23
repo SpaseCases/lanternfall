@@ -651,7 +651,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -793,12 +793,53 @@ export interface SimState {
   mood: { score: number; low: number; /** 9m: the tick of the last burial in reach of a church, or -1. */ funeral: number };
   /** 9f: how far the town's own trade has moved each price, its standing orders, when the next caravan sets out (-1: no post), how many have set out, and the one on the road. */
   trade: { press: Partial<Record<Tradable, number>>; orders: TradeOrder[]; next: number; visits: number; caravan: Caravan | null };
+  /** 9t: town events. */
+  town: TownState;
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool' | 'flax' | 'cloth', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares and (9f) cloth the pedlars bought. */ forged: Record<Forged, number>; sold: number; /** 9f: gold paid to and earned from caravans, rent from the market, caravans that came and were robbed. */ trade: { spent: number; earned: number; rent: number; came: number; robbed: number } };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool' | 'flax' | 'cloth', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares and (9f) cloth the pedlars bought. */ forged: Record<Forged, number>; sold: number; /** 9f: gold paid to and earned from caravans, rent from the market, caravans that came and were robbed. */ trade: { spent: number; earned: number; rent: number; came: number; robbed: number }; /** 9t: how often each choice of each event was taken ('thief 2'). */ town: Record<string, number> };
+}
+
+/** 9t: the town events (src/sim/townEvents.ts). */
+export type TownEventId = 'refugees' | 'festival' | 'merchant' | 'sickness' | 'wedding' | 'thief' | 'deserter' | 'tribute' | 'frost' | 'child';
+
+/** 9t: an event waiting for an answer: until when, how many (people, goods), the gold it's about, a good, a warlord, and a tile. */
+export interface TownCard {
+  id: TownEventId;
+  /** Counts up from 1, so an answer can't land on the next card. */
+  no: number;
+  until: number;
+  n: number;
+  gold: number;
+  good: Resource | null;
+  lord: LordId | '';
+  t: number;
+}
+
+export interface TownState {
+  /** Chosen when the town is made, for good. */
+  on: boolean;
+  /** The tick from which the next event may come, how many have come, and the latest few. */
+  next: number;
+  count: number;
+  last: TownEventId[];
+  card: TownCard | null;
+  /** The sick: until when, and whether he dies of it. */
+  sick: { id: number; until: number; dies: boolean }[];
+  /** Nobody works until this tick. */
+  rest: number;
+  /** What events still add to (or take from) happiness, and why. */
+  lifts: { n: number; until: number; why: string }[];
+  /** Dawns of hard frost still to come. */
+  frost: number;
+  /** The raid (nextRaid) a deserter told of, and the one a warlord was insulted before; or -1. */
+  told: number;
+  angry: number;
+  /** The lost child the general is looking for: the tile, and when it finds its own way. */
+  child: { t: number; until: number } | null;
 }
 
 /** 9f: a standing order: every caravan is sold what's over `above`, and asked for enough to reach `below` (null: not asked). */
@@ -848,6 +889,8 @@ export type Command =
   | { t: 'trade'; good: Tradable; lots: number }
   /** 9f: a standing order for a good; both null takes it off. */
   | { t: 'tradeOrder'; good: Tradable; above: number | null; below: number | null }
+  /** 9t: an answer to the event card `no`. */
+  | { t: 'town'; no: number; choice: number }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

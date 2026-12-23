@@ -69,7 +69,7 @@ export function runYears(seed: number, nYears: number): YearRun {
   const worn = kept.filter((b) => condition(b) < 0.75).map((b) => b.kind);
   const tiles = (c: string): number => s.fields.filter((f) => f.crop === c).reduce((a, f) => a + f.w * f.h, 0);
   return {
-    moods, made: { ...s.stats.made }, spoiled: { ...s.stats.spoiled }, tiles: `${tiles('veg')} vegetables, ${tiles('wheat')} wheat, ${tiles('barley')} barley, ${tiles('flax')} flax; trade ${JSON.stringify(s.stats.trade)}; ${s.pastures.map((p) => `${p.flock.n} ${p.flock.kind}`).join(', ') || 'no'} on pasture, ${s.stats.slaughtered} slaughtered`,
+    moods, made: { ...s.stats.made }, spoiled: { ...s.stats.spoiled }, tiles: `${tiles('veg')} vegetables, ${tiles('wheat')} wheat, ${tiles('barley')} barley, ${tiles('flax')} flax; trade ${JSON.stringify(s.stats.trade)}; events (and the answer's place) ${JSON.stringify(s.stats.town)}; ${s.pastures.map((p) => `${p.flock.n} ${p.flock.kind}`).join(', ') || 'no'} on pasture, ${s.stats.slaughtered} slaughtered`,
     upkeep: { wood: s.stats.repairWood, stone: s.stats.repairStone, worst: Math.min(...kept.map(condition)), mean: kept.reduce((a, b) => a + condition(b), 0) / kept.length, worn: worn.join(' ') },
     seed, villagers: villagerCount(s), left: s.stats.villagersLeft, hungry: s.stats.hungryMornings, buildings,
     goods: Object.fromEntries(RESOURCES.map((r) => [r, s[r]])) as Record<Resource, number>, curve,
