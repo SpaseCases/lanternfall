@@ -523,3 +523,11 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **The sim counts animals and gives them no places.** Nothing hunts or steals them yet, so where each stands is only drawn.
 - **A new herd is free and a dead one starts again in spring,** so a bad winter costs a year, not the building.
 - **Foals need hay,** which ties horse breeding to having pastures; bought horses still need none.
+
+## 2026-12-23 · 9n: the general's own hands
+- **Owner's answers:** buildings are placed only from above; he works like three villagers; a catch with no hut spoils after a day; one deer or five fish.
+- **One key, E, takes a tool out and puts it away; the mouse works it.** A weapon key drops the load and draws, so a raid never catches him with full hands.
+- **The hut's own worker still turns his catch into food,** so a deer is counted once, and a hut without a worker makes nothing of it.
+- **The deer's head is not in his view** (owner: "Don't be able the see the deer head when holding it over your shoulder"): only the bound legs in his fists.
+- **A deer on the bench is always drawn as a doe,** because a stag's antlers would go through it.
+- **No outside view of a load or a tool:** he loses both on leaving first person.

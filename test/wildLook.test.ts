@@ -1,6 +1,7 @@
 // 9d: the hunt, the fisher, the deer and the pond fish as they're drawn (nothing here changes the sim).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { laidFish } from '../src/render/catchView.ts';
 import { createDeerLife } from '../src/render/deerLife.ts';
 import { fishGeometry } from '../src/render/fishView.ts';
 import { CATCH_SPOT, DECK, DECK_WAY, hutModels } from '../src/render/city/huts.ts';
@@ -8,7 +9,7 @@ import { deckAt, outOf } from '../src/render/jetty.ts';
 import { fishAt, MOST, POND_FISH, showing } from '../src/render/pondFish.ts';
 import { SLOT } from '../src/render/riderActs.ts';
 import { createLife } from '../src/render/villagerLife.ts';
-import { GRID, TICK_HZ, TILE } from '../src/sim/config.ts';
+import { GRID, HANDWORK, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { CORE, CREEK, STEEP, WATER } from '../src/sim/landgen.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
@@ -105,6 +106,30 @@ test('deer and fish show only in explored land', () => {
   s.regions.forEach((r) => (r.revealed = true));
   assert.equal(drawn(), s.deer.length);
   assert.ok(fishAt(s, 0).fish.length > 0);
+});
+
+test('9n: a deer on the general\'s shoulders is not drawn in the field, and lies there again once set down', () => {
+  const s = town(5, true), herd = createDeerLife(), none = { aims: () => false, needs: () => false };
+  s.regions.forEach((r) => (r.revealed = true));
+  const ids = (): number[] => herd.place(s, 1, 0.05, 1, () => [], () => 1, none).map((o) => o.id);
+  const d = s.deer[0]!;
+  d.down = 5;
+  assert.ok(ids().includes(d.id));
+  d.held = true;
+  assert.ok(!ids().includes(d.id));
+  delete d.held;
+  assert.ok(ids().includes(d.id));
+});
+
+test('9n: fish lie where they were set down and on a finished fishing hut\'s deck, never more than it holds', () => {
+  const s = town(5, true);
+  s.catches = [{ id: 900, x: 100, z: 100, n: 3, at: 0 }];
+  assert.equal(laidFish(s).length, 3);
+  const hut = { ...s.buildings[0]!, id: 901, kind: 'fisher' as const, x: 60, y: 60, turn: 1, work: 0, rack: 99 };
+  s.buildings.push(hut);
+  assert.equal(laidFish(s).length, 3 + HANDWORK.rack.fisher);
+  hut.work = 10;
+  assert.equal(laidFish(s).length, 3);
 });
 
 test('pond fish: more for a fuller pond, none in an empty one, always in the water, and one leaps now and then', () => {

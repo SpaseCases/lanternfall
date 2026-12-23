@@ -1021,7 +1021,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const h of state.buildings) {
         if (h.kind !== 'hunter' || h.rack < 1 || h.work > 0) continue;
         for (let k = 0; k < h.rack; k++) {
-          const at = benchDeer(h, k), body = (h.id + k) & 1 ? 'doe' : 'stag';
+          const at = benchDeer(h, k), body = 'doe'; // (a stag's antlers would go through the bench)
           if ((eye && Math.hypot(at.x - eye.x, at.z - eye.z) > DEER_FAR) || !ready(body)) continue;
           put(body, m.compose(pos.set(at.x, at.y, at.z), q.setFromEuler(e.set(0, at.yaw, 0)), one), SLOT.fall, animTime - 60, false, 1);
         }

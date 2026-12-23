@@ -29,11 +29,14 @@ export function floatLevel(s: SimState, l: { x: number; z: number; w: number }):
   return Number.isNaN(y) ? groundAt(l.x, l.z) : y;
 }
 
-/** Where a deer lies on a hunting hut's bench, the second one over the first: its feet's spot, height and turn. */
+/** A fallen doe's trunk lies this far (m, x and z) from her own origin. */
+const TRUNK = [0.68, -0.15] as const;
+/** Where a deer lies along a hunting hut's bench, legs outward, the second over the first: its origin, height and turn. */
 export function benchDeer(b: Building, k: number): { x: number; y: number; z: number; yaw: number } {
   const [cx, cy, cz] = CATCH_SPOT.hunter;
-  const [x, z] = outOf(b, cx, cz);
-  return { x, z, y: footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] + cy + k * 0.26, yaw: ((b.turn + 1 + k * 2) * Math.PI) / 2 };
+  // Lying along the model's x, its trunk over the middle of the bench.
+  const [x, z] = outOf(b, cx - TRUNK[1] - k * 0.14, cz + TRUNK[0] - k * 0.05);
+  return { x, z, y: footingSpan(b.x * TILE, b.y * TILE, 2 * TILE)[0] + cy + 0.02 + k * 0.33, yaw: ((b.turn + 1) * Math.PI) / 2 };
 }
 
 export interface LaidFish { x: number; y: number; z: number; yaw: number }

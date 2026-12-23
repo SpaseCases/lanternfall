@@ -19,7 +19,7 @@ test('catalog: every building, yard prop, gear kind, person and weapon set is li
   const armed = Object.values(ARMY_FILES).flat();
   assert.deepEqual([...PEOPLE].sort(), armed.flatMap((n) => (n.startsWith('general') ? [n] : [n, `${n}-far`])).sort(), 'PEOPLE must match the army files');
   for (const n of [...PEOPLE, ...VILLAGERS]) assert.ok(findEntry(`unit:${n}`), `person ${n}`);
-  for (const w of ['sword', 'axe', 'bow']) assert.ok(findEntry(`fp:${w}`), `general ${w}`);
+  for (const w of ['sword', 'axe', 'bow', 'hammer', 'rod', 'fish', 'deer']) assert.ok(findEntry(`fp:${w}`), `general ${w}`);
   // 7g: every baked animal file is listed.
   for (const n of ANIMALS) assert.ok(findEntry(`animal:${n}`), `animal ${n}`);
   for (const n of RIDERS) assert.ok(findEntry(`rider:${n}`), `rider ${n}`);

@@ -52,4 +52,15 @@ Owner, 2026-12-22: "Is there anyway for the general to fish or hunt or build? If
 - `src/sim/wildlife.ts`: `Deer.held`/`his`, `preyOf` (what a hunter may still go for), `pickPrey`, `spook`, `stepWildlife` (spoiling).
 - `src/sim/economy.ts`: `planJob`/`doWork` for `hunter` and `fisher` (the hut's bench, `Building.rack`), `finish` (exported).
 - `src/ui/generalHud.ts`, `src/ui/handWords.ts` (new): the prompt. `src/game/firstPerson.ts`: `command` (the held weapon's own key).
-- `src/render/general/viewModel.ts`: `poseTool`. `src/render/`: the float and line, racks, fish on the ground; `deerLife.ts` (a held deer isn't drawn).
+- `src/render/general/viewModel.ts`: `poseHands`, `rodTip`; the pieces in `tools/people/army/handTools.ts`. `src/render/catchView.ts` (new): float, line, fish on the ground and the deck, `benchDeer` (drawn by `unitView.ts`); `deerLife.ts` (a held deer isn't drawn).
+
+## Result (2026-12-23)
+Built as planned, on branch `m9n-general-works`. He shoots, lifts, carries, puts away, fishes, hammers and mends with E and the mouse. Save version 35; older saves are refused.
+
+**Checked:** `npm test`, typecheck, build; `headless-raid` (raiders damaged a wall on 20 of 20 seeds) and `siege-check` (all as expected); the hold checks for hammer, rod, fish, rod with fish, and deer. Played in the production build in a 20-day bot town: one arrow felled a deer, it went to the bench; two fish landed; fish put on the deck; a house hammered. 155 fps in first person at 1280x800 on the PC (1.5 to 2.6 ms of script a frame, not throttled). That was also the short look at 8c, 9a to 9d, 9m and 9p: it loads, and the only console error is a missing favicon. Pictures: `9n-shots/`.
+
+**Not checked:** how casting, the bite and the hammer feel by hand; mending a damaged wall in the browser (unit tests only); fishing in a river and through winter ice in the browser; the Neo's frame time (no throttled reading); `headless-raid` and `siege-check` were not diffed against main's output; the merged milestones' models up close. No `year-runner` (waits for 9k). No outside pictures of the holds: he is never seen from outside with one.
+
+**Owner playtest:** shoot a deer and carry it to the hut, land three fish, finish a wall by hand. Report: is the bite too quick or too slow to catch (0.9 s), is the walk with a deer too slow, does the hammer feel like it helps?
+
+**Later idea:** a deer over the saddle.
