@@ -40,3 +40,8 @@ Owner, 2026-12-21, picked "Rival warlords" from a list and added: "Maybe the map
 2. **Do small camps grow if you leave them?** Recommended: yes, slowly: one more man a season up to 10, so clearing early is easier.
 3. **Can you make peace or pay them off?** Recommended: not here. Paying tribute could be a town event (9t).
 4. **What does a beaten warlord leave you?** Recommended: gold, weapons, his banner to hang in your hall, and the region, which you can claim at once.
+
+## From 8a (added 2026-12-22)
+- The Great Siege is `raidPlan`'s year 5 (`siegeForce` for men and engines); `Raid.siege` and `Raid.great` mark it. A warlord's own men and engines would go on top of `siegeForce`.
+- Camp layouts, tents and banners for strongholds: `src/render/siegeCamp.ts` and the camp pieces in `siegeModels.ts`.
+- **Question: how do the warlords show in the Great Siege?** Recommended: each one left has his own banner in the camp and leads his own part of the army. Beating him takes that part away.

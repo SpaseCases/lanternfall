@@ -15,7 +15,23 @@ Branch `m8a-siege`. Row: `GAME_DESIGN.md`, 8a. Opus 5.6, high. Merge 8 first.
 - Every fire goes through `setAlight` (`fire.ts`): burning pitch too. Things in flight: `src/render/missiles.ts`.
 
 ## Status
-**Part A (rules, tests, set pieces, bot) is done, on `m8a-siege`. Part B is next: see the end of this file.** Until part B, all engines look like the ram and ladders can't be seen.
+**Built (2026-12-22), parts A and B, on `m8a-siege`. Owner playtest to come: one winter siege.**
+
+### Result (part B)
+- Engines, ladders, climbers, camp, wrecks, enemy stones, the siege line and the won screen are drawn. Pictures: `milestones/8a-shots/`.
+- Owner, on the first pictures: "Make them all look better except the trebuche", "The camp looks good", "Maybe have the camps be more varied actually". So the ram, siege tower and catapult were built again (spoked wheels, patched hides, shields, banners, a bronze ram's head, a horned skull); the trebuchet is as it was; the ladder's shape is as it was too. Camps come in four layouts that take turns by winter (`src/render/siegeCamp.ts`: arc, ring, rows, clans), with six kinds of tent, gear and five sets of cloth colours.
+- **A bug from part A, found while taking pictures:** 22 of the Great Siege's 50 men never made camp. Their own way in passed the camp too far off, so `bandBrain` sent them on to the town, and they brought the keep down while the rest were camping. Now whoever is on the way walks to the camp (`goTile`); `test/siege-camp.test.ts`. Small sieges didn't have it.
+
+### Checks (part B, after the fix)
+- `npm test`, typecheck, build, `siege-check` with all 8 set pieces, `squad-check` (16 of 16), `headless-raid` (20 seeds): pass.
+- Bot mayor to the Great Siege, run again: Easy 6 of 6, Normal 9 of 12 (lost 1, 4, 6), Hard 0 of 6. The same as part A: the bot has no walls, so the camp changes little for it.
+- `army-motion check --clips=climb`: raiders clean; the brute's and chief's gear overlaps a leg, skirt or helmet by 4 to 7 cm. Left.
+- Browser, production build, 1280x800 at pixel ratio 2, no CPU slowdown: 154 fps, 241 draws, 4.1M triangles, JS 3.5 ms, GPU 3.4 ms in the middle of the assault.
+
+### Not checked (part B)
+- The ram swinging at a gate wasn't seen in the game (in the sieges looked at, the axes opened a wall first and it went through). The set piece checks its rules, the model sheet its looks.
+- Wrecks, a ladder being pushed over, and the "ring", "arc" and "clans" camps weren't looked at in the game (the layouts were, in the model sheet). `clip-check` doesn't know the siege models.
+- No reading at 4x CPU slowdown (11a). Ordinary raid bands may have the same stray men while they gather (30 s at most): look in 9k.
 
 ### Checks (part A)
 - `npm test` (46 files), typecheck, build, `headless-raid` (20 seeds), `squad-check` (16 of 16), `raid-check` (seeds 1-3, years 2 and 4: cost 551 / 1010 / 2063 easy to hard): pass.
@@ -61,3 +77,15 @@ Part A: rules, tests, set pieces in `siege-check`, the bot mayor. Part B: models
 6. **Screen** (`src/ui/hud.ts`, the raid line and end screen; `src/main.ts`): the siege line (camped, building, assault), and a won screen with "Play on" that sends `playOn`.
 7. **Pictures into the chat:** each engine close up and at work, and a whole siege from above. Then the owner playtest: one winter siege.
 8. **Before finishing:** open questions for 8c in `milestones/8c-warlords.md`, the ✅ on row 8a, the checks in `CLAUDE.md`.
+
+## Where things are (part B)
+- `src/render/siegeModels.ts` (new): `SIEGE_PARTS` (every piece as parts), `throwLook` (a throwing arm from `attackCd`), `siegePieces` (where each piece is at a moment; `built` below 1 leaves pieces out and adds a timber pile).
+- `src/render/siegeClimb.ts` (new, pure): `wallAt` (the drawn wall by a ladder's tile), `climbOn` (where a raider on a ladder or in a siege tower is drawn), `dockAt`, `ladderTilt`.
+- `src/render/siegeView.ts` (new): draws engines, ladders, the camp and wrecks; `unitView.ts` calls it (`begin`, `engine`, `finish`).
+- `src/render/siegeCamp.ts` (new, pure): `campPlan`, the four camp layouts.
+- `src/render/wallWalk.ts` `wallFace`: the nearest drawn wall, palisades too, with the way out of it.
+- `src/render/motion.ts` `place` (climbers, engine sizes), `src/render/unitView.ts` `feetAt`, the raider branch (clip `climb`).
+- `src/render/engineView.ts` `lift`: flight times of enemy stones; big stones.
+- `tools/people/army/clips.ts` `specs`: the raiders' `climb` clip; `src/data/armyClips.ts`; baked by `tools/bake-army.ts`.
+- `src/ui/siegeWords.ts` (new): `raidLine`; `src/ui/hud.ts`: the raid panel and the end screen (`playOn`).
+- `tools/siege-shots.ts` (new): the pictures without a browser. `src/main.ts` `loadTown('fort')`, `spawnRaid({ siege })`: dev hook.

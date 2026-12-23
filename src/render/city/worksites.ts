@@ -212,7 +212,7 @@ export function farm(): Model {
 }
 
 /** A hide tent of poles, its mouth toward +z: dark inside, flaps drawn back, poles crossed over the top, a patch or two. */
-function hideTent(h: number, R: number, c: number, r: () => number): Part[] {
+export function hideTent(h: number, R: number, c: number, r: () => number): Part[] {
   const n = 8;
   const turn = Math.PI / n; // a flat side faces +z
   const p: Part[] = [cone(0, 0, 0, R, h, c, n, turn), cyl(0, 0, 0, R * 1.02, h * 0.09, shade(c, 0.72), n, 0.92)].map((q) => ({ ...q, ry: turn }));

@@ -233,7 +233,7 @@ export function climberBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: n
 }
 
 /** Toward a tile over open ground. */
-function goTile(s: SimState, u: Unit, want: number): UnitInput {
+export function goTile(s: SimState, u: Unit, want: number): UnitInput {
   const t = tileAt(u.x, u.z);
   const n = t === want ? -1 : nextAt(tileField(s, want, t), t);
   return n < 0 ? towards(u, midX(want), midZ(want)) : towards(u, midX(n) + (n === want ? 0 : u.ox), midZ(n) + (n === want ? 0 : u.oz));

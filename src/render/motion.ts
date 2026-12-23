@@ -8,6 +8,8 @@
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
 import { atEngine, ladderAt } from './engineView.ts';
+import { climbOn } from './siegeClimb.ts';
+import { ENGINE_ROOM } from './siegeModels.ts';
 import { BUILDINGS, GENERAL, GRID, RAIDER, TICK_HZ, TILE } from '../sim/config.ts';
 import type { Building, GeneralInput, SimState, Unit } from '../sim/types.ts';
 import { buildingById } from '../sim/field.ts';
@@ -479,7 +481,7 @@ export function createMotion(): Motion {
       const stamp = state.tick;
       // 8: raiders ride too.
       const mounted = new Set(state.squads.filter((q) => q.type === 'cavalry').map((q) => q.id));
-      const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : RADIUS[u.kind]);
+      const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : u.kind === 'ram' ? ENGINE_ROOM[u.engine || 'ram'] : RADIUS[u.kind]);
       const kSmooth = ease(dt, 0.07);
       const kOff = ease(dt, 0.12);
       const relax = Math.exp(-dt / 0.6);
@@ -487,7 +489,7 @@ export function createMotion(): Motion {
         const own = u.kind === 'villager' ? folk?.(u.id) : undefined;
         if (own ? own.hidden : u.task === 'sheltered') continue;
         // 7n: on an engine tower's ladder, on its rungs; just off it, where the sim has them (it moved them in one tick).
-        const rung = u.climbTo >= 0 ? ladderAt(state, u) : null;
+        const rung = u.climbTo >= 0 ? (ladderAt(state, u) ?? climbOn(state, u)) : null; // 8a: a raider on a ladder, too
         const [bx, bz] = own ? [own.x, own.z] : rung ? [rung.x, rung.z] : u.climb < 0 && u.task === 'crew' ? [u.x, u.z] : lerp(u);
         let b = bodies.get(u.id);
         if (!b) {

@@ -2,7 +2,7 @@
 // air, the dust where a stone comes down, and what the crew are seen doing. Reads the sim, never writes it.
 
 import * as THREE from 'three';
-import { BUILDINGS, DT, ENGINE, GRID, TICK_HZ, TILE } from '../sim/config.ts';
+import { BUILDINGS, DT, ENGINE, GRID, SIEGE_SHOT, TICK_HZ, TILE } from '../sim/config.ts';
 import { crewSpot, engineSpot } from '../sim/engines.ts';
 import { ROOF } from '../sim/stairTower.ts';
 import type { Building, Shot, SimState, Unit } from '../sim/types.ts';
@@ -12,6 +12,7 @@ import { LADDER } from './city/stairTower.ts';
 import { groundAt } from './city/terrain.ts';
 import { ENGINE_PARTS, engineLook, enginePieces, SCALE, walkClear, windSpot, type EnginePiece } from './engineModels.ts';
 import { smoothGeometry } from './props.ts';
+import { LEAVES, STONE } from './siegeModels.ts';
 
 /** How long a stone's dust hangs (s), and its puffs and chips. */
 const DUST = 1.1;
@@ -150,8 +151,18 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
     }
     return { yaw: a.from + wrap(a.yaw - a.from) * share, slope: a.slope0 + (a.slope - a.slope0) * share, stand: a.stand };
   };
+  /** 8a: the besiegers' stones: from the land under their engine to the land they come down on, and leaving from the arm's end, higher than the sim's. */
+  const foeLift = (b: Shot): number => {
+    let base = bases.get(b.id);
+    if (base === undefined) bases.set(b.id, (base = groundAt(b.x, b.z)));
+    const def = SIEGE_SHOT[b.foe || 'catapult'];
+    const left = (b.vy + Math.sqrt(b.vy * b.vy + 2 * ENGINE.catapult.gravity * Math.max(0, b.y))) / ENGINE.catapult.gravity;
+    const k = Math.min(1, Math.max(0, 1 - left / def.flight));
+    return base + (groundAt(b.x + b.vx * left, b.z + b.vz * left) - base) * k + (LEAVES[b.foe || 'catapult'] - def.height) * (1 - k) ** 3;
+  };
   /** The land under a shot: from its tower's footing to where it will come down, evenly by how far along it is. */
   const lift = (s: SimState, b: Shot): number => {
+    if (b.foe) return foeLift(b);
     let base = bases.get(b.id);
     if (base === undefined) {
       const t = s.buildings.find((o) => o.id === b.from);
@@ -211,7 +222,7 @@ export function createEngineView(scene: THREE.Scene, footing: (x: number, z: num
           dir.normalize();
           q.setFromUnitVectors(Z, dir);
           put('bolt', m.compose(pos.addScaledVector(dir, -ENGINE.ballista.muzzle), q, size));
-        } else put('stone', m.compose(pos, q.setFromAxisAngle(X, (s.tick + alpha) * 0.12 + b.id), size));
+        } else put('stone', m.compose(pos, q.setFromAxisAngle(X, (s.tick + alpha) * 0.12 + b.id), b.foe ? size.setScalar(STONE[b.foe]) : size.setScalar(SCALE)));
       }
       if (bases.size > s.shots.length + 32) for (const id of [...bases.keys()]) if (!s.shots.some((b) => b.id === id)) bases.delete(id);
       for (const o of s.bursts) {

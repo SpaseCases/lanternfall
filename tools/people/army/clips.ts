@@ -457,6 +457,19 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
       return { p, x: { sling: { phi: -Math.PI / 2, tilt: 0.6 } } };
     });
   }
+  if (kind === 'raiders' || kind === 'brute' || kind === 'chief') {
+    // 8a: hand over hand with the left, the weapon held up out of the way in the right, a foot to a rung.
+    const T = 0.8, stood = sample(IDLE, 0.3);
+    add1('climb', T, true, (t) => {
+      const p = copy(stood), c = Math.cos((t / T) * 2 * Math.PI), off = Math.max(0, -Math.sin((t / T) * 2 * Math.PI)) * 0.05;
+      lean(p, 7);
+      step(p, [0.03 * c, -0.03, 0], (q) => { const k = (1 + (q[0] > 0 ? -c : c)) / 2; return [q[0] > 0 ? 0.12 : -0.12, q[1] + 0.04 + 0.34 * k, 0.12]; });
+      const { C, d } = bent(p), k = (1 + c) / 2;
+      reach(p, 1, [0.17, 1.2 + 0.36 * k, Math.max(0.34, big.front + 0.16) - off], [0.8, -0.9, -0.3]);
+      hold(p, -1, C([-0.32 - wide, 1.2 + 0.16 * (1 - k), big.front + 0.18]), d([-0.12, 0.92, 0.3]), R, d([-1, -0.3, -0.3]), undefined, 14);
+      return { p };
+    });
+  }
   if (kind === 'raiders') { loops(true); chop(true); guards(true); stagger(true); }
   const order = (id: string): number => ARMY_CLIPS.indexOf(id as ArmyClip);
   return list.sort((a, b) => order(a.id) - order(b.id));

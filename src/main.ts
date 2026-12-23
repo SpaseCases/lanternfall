@@ -38,7 +38,7 @@ import { valleyFor } from './sim/valley.ts';
 import { scoutBound } from './sim/scouts.ts';
 import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
-import { siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
+import { siegeFort, siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
 import type { Command, GeneralInput, SimState, SquadOrder, Unit } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
@@ -259,6 +259,7 @@ const hud = mountHud(hudEl, {
     state = createState(newSeed(), { level: LEVEL });
     pending.length = 0;
   },
+  playOn: () => queue({ t: 'playOn' }),
   focusRaid: () => nextBand(true),
   setQuality,
   quality: () => quality,
@@ -508,8 +509,8 @@ window.__lanternfall = {
     return state.tick;
   },
   /** `mix`: 8: the first men's roles, one each (sling, bow, firebow, torch, rider, axe); the rest are axes; `tactics`: gather, split and hang back. */
-  spawnRaid(cfg: { size?: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean } = {}) {
-    queue({ t: 'raid', size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams, mix: cfg.mix, tactics: cfg.tactics });
+  spawnRaid(cfg: { size?: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; siege?: number } = {}) {
+    queue({ t: 'raid', siege: cfg.siege, size: cfg.size ?? 10, edge: cfg.edge, rams: cfg.rams, mix: cfg.mix, tactics: cfg.tactics });
   },
   cmd(c: Command) {
     queue(c);
@@ -660,8 +661,8 @@ window.__lanternfall = {
   camPose: (p: 'overhead' | 'street' | Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>) =>
     camera.setPose(p === 'overhead' ? { tx: SPAN / 2, tz: SPAN / 2 + 4, yaw: 0.55, pitch: 0.92, dist: 62 } : p === 'street' ? { tx: SPAN / 2 + 1, tz: SPAN / 2 + 14, yaw: 0.35, pitch: 0.12, dist: 15 } : p),
   /** Replaces the sim with a scripted town (test town or an M2 siege layout). */
-  loadTown(kind: 'test' | SiegeLayout = 'test', seed = 1) {
-    state = kind === 'test' ? testTown(seed) : siegeTown(kind, seed);
+  loadTown(kind: 'test' | 'fort' | SiegeLayout = 'test', seed = 1) {
+    state = kind === 'test' ? testTown(seed) : kind === 'fort' ? siegeFort(seed, 2) : siegeTown(kind, seed); // 8a: the fort of `siege-check`'s set pieces, two ballistas on it
     pending.length = 0;
   },
   /** Render-only crowd: n characters in a block around (x, z), mixed clips. */

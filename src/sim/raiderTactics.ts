@@ -14,7 +14,7 @@ import { buildingById, distAt, landBlocked, nextAt, raiderField } from './field.
 import { buildingCentre, distToBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { randRange } from './rng.ts';
-import { climberBrain, isDefence, planClimbs, startCamp } from './siege.ts';
+import { climberBrain, goTile, isDefence, planClimbs, startCamp } from './siege.ts';
 import { emit } from './state.ts';
 import type { Building, Raid, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, pushed, raiderBrain, towards } from './units.ts';
@@ -224,6 +224,11 @@ export function bandBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px
     // The last stretch straight to it: a man at the band's edge has his own way in, past the gathering place.
     const near = raid.gx >= 0 && (u.x - raid.gx) ** 2 + (u.z - raid.gz) ** 2 < BAND.muster ** 2 && openLine(s, u.x, u.z, raid.gx, raid.gz);
     if (near) return slower(pushed(towards(u, raid.gx, raid.gz), px, pz), rider ? RAIDERS.axe.speed / RAIDERS.rider.speed : 1);
+    // 8a: a siege army is hours in its camp: whoever's own way in goes past it walks to it, not on to the town.
+    if (raid.siege && raid.gx >= 0) {
+      const i = goTile(s, u, tileAt(raid.gx, raid.gz));
+      return slower(pushed(i, px, pz), rider ? RAIDERS.axe.speed / RAIDERS.rider.speed : 1);
+    }
     // Riders keep the band's pace.
     return rider ? slower(raiderBrain(s, u, px, pz), RAIDERS.axe.speed / RAIDERS.rider.speed) : null;
   }
