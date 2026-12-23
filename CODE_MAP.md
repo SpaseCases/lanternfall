@@ -121,6 +121,9 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/riderActs.ts` | 7h: a horseman's gait and pace from his speed (`rideGait`); drawn in `unitView.ts` |
 | `src/render/city/houses.ts`, `worksites.ts` | Buildings pass, round 2: the four houses; the woodcutter, smithy, smelter, mine, bandit camp and other work buildings |
 | `src/render/city/huts.ts`, `src/render/jetty.ts` | 9d-b: the hunting hut, fishing hut and smokehouse models, their catch spots (`CATCH_SPOT`, for 9n) and shake roofs; the jetty as a floor (`deckAt`) |
+| `src/render/city/pens.ts` | 9p-b: the coop, pigpen and byre models, and the pasture's crib, standing grass and hayricks (`penModels`, `PASTURE_MODELS`; laid by `townView.ts` `layPastures`) |
+| `src/render/flockLife.ts`, `test/flockLife.test.ts` | 9p-b: where each animal of a herd is drawn and what it does (grazing, the crib in winter, asleep at night, hens up the ramp, the young); render only, `unitView.ts` draws them |
+| `tools/bake/thin.ts` | 9p-b: the farm animals' light `-far` bodies, thinned from the baked ones (`bake-animals --only=thin`) |
 | `src/render/deerLife.ts`, `pondFish.ts`, `fishView.ts`, `test/wildLook.test.ts` | 9d-b: deer as drawn (clips, facing, round trunks, a shot one falls when the arrow lands; `unitView.ts` draws them); pond fish by the clock (`fishAt`) and their light bodies, swim and leaps |
 | `src/render/city/farmstead.ts`, `src/render/bushes.ts`, `test/farmstead.test.ts` | 9b: the farmhouse, windmill (sails: `spinning` in `moving.ts`), bakery, granary, gatherer's hut, scarecrow and berry bush models; where bushes are drawn, their season colours and walk-round circles |
 | `src/ui/foodWords.ts` | 9b: what the HUD says of food and spoilage, and a field's panel (pure) |

@@ -38,6 +38,7 @@ import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
 import { createDeerLife } from './deerLife.ts';
+import { createFlockLife } from './flockLife.ts';
 import { deckAt } from './jetty.ts';
 import { createDoors, doorOf } from './doors.ts';
 import { indoors } from '../sim/home.ts';
@@ -109,7 +110,7 @@ const CHARS = [
   'horse', 'stag', 'doe', 'cow', 'bull',
 ] as const;
 /** 7g: the horse in its other coats, the farm animals and the fish. */
-const COATS = [...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FISH_BODIES, ...RIDERS];
+const COATS = [...HORSE_COATS.slice(1).map(horseBody), ...FARM_BODIES, ...FARM_BODIES.map((b) => `${b}-far`), 'cow-far', 'bull-far', ...FISH_BODIES, ...RIDERS];
 const LAZY = new Set<string>(['horse', 'stag', 'doe', 'cow', 'bull', ...COATS]);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
@@ -410,6 +411,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** 9d: the deer, and the arrows hunters have in the air (render only: the sim's hunter just hits). */
   const herd = createDeerLife();
   let shots: { x: number; z: number; deer: number; at: number }[] = [];
+  /** 9p-b: the livestock, and where people walk among it. */
+  const flocks = createFlockLife();
+  const about: number[] = [];
+  const beastPace = (body: string, slot: number): number => crowds.get(`${body}-far`)?.data.clips[slot]?.speed || 1;
   const deerPace = (buck: boolean, slot: number): number => crowds.get(buck ? 'stag' : 'doe')?.data.clips[slot]?.speed || 1;
   /** The ground speeds a villager's clips were baked at. */
   const pacesOf = (body: string): { walk: number; run: number } => {
@@ -1011,6 +1016,23 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         m.compose(pos.set(d.x, groundAt(d.x, d.z), d.z), q.setFromEuler(e.set(0, d.yaw, 0)), one);
         drawBody(d, body, d.clip, animTime);
       }
+      // 9p-b: hens, pigs, sheep and cows: light bodies, the full ones only right by the camera.
+      about.length = 0;
+      if (state.pastures.length) for (const u of state.units) {
+        const b = motion.body(u.id);
+        if (b && (u.kind === 'villager' || u.kind === 'general' || u.kind === 'soldier')) about.push(b.x, b.z);
+      }
+      for (const a of flocks.place(state, dt, animTime, about, beastPace)) {
+        const far = eye ? Math.hypot(a.x - eye.x, a.z - eye.z) : 0;
+        if (far > BEAST_FAR[a.kind]) continue;
+        const floor = a.b ? footingSpan(a.b.x * TILE, a.b.y * TILE, BUILDINGS[a.b.kind].size * TILE)[0] + 0.04 : groundAt(a.x, a.z);
+        const close = eye !== undefined && Math.hypot(far, eye.y - floor) < BEAST_NEAR[a.kind] * (a.near ? 1.15 : 1);
+        a.near = close && ready(a.body);
+        const body = a.near ? a.body : `${a.body}-far`;
+        if (!ready(body)) continue;
+        m.compose(pos.set(a.x, floor + a.up, a.z), q.setFromEuler(e.set(0, a.yaw, 0)), size.set(a.size, a.size, a.size));
+        drawBody(a, body, a.clip, animTime);
+      }
       for (const a of life.shots) shots.push({ ...a, at: animTime });
       life.shots.length = 0;
       shots = shots.filter((a) => {
@@ -1050,6 +1072,9 @@ const NEAR_IN = 24;
 const NEAR_OUT = 28;
 /** 9d: past this (m) from the camera a deer is a pixel or two, and isn't drawn. */
 const DEER_FAR = 260;
+/** 9p-b: past this (m) livestock isn't drawn; nearer than the other it gets its full body. */
+const BEAST_FAR = { hen: 140, pig: 240, sheep: 260, cow: 300 } as const;
+const BEAST_NEAR = { hen: 6, pig: 9, sheep: 9, cow: 14 } as const;
 /** 7n: what an engine's crew are seen doing. */
 const CREW_CLIP = { wind: 'wind', watch: 'idle', duck: 'cower' } as const;
 const HAULS = ['', 'crate', 'cart'] as const satisfies readonly Haul[];

@@ -17,7 +17,23 @@ Notes written on the PC, 2026-12-23, after 9p's rules (`9p-livestock.md`: read i
 - 📷 a pasture, a coop and a pen, from above and at eye level, in the real game, saved in `milestones/9p-shots/`.
 - Owner playtest: raise a herd and bring it through a winter.
 
-## Open questions (recommended answer first)
-1. Do young animals show? Recommended: yes, the newest few drawn smaller (render only). Or all full size.
-2. Do the sheep and cows go into the byre at night? Recommended: no, they lie down on the pasture. Or they walk in at dusk.
-3. Look of the byre: a timber barn with a hay loft (recommended), or a low stone longhouse with a turf roof.
+## Owner's answers (2026-12-23)
+1. Young animals: **yes, the newest few smaller**. 2. Night: **they lie down on the pasture**. 3. Byre: **timber barn, hay loft**.
+
+## Where things are
+- `src/render/city/pens.ts` (new): `coop`, `pigpen`, `byre`, the pasture's trough, rick and grass; wired in `buildings.ts` `MODELS`.
+- `src/render/flockLife.ts` (new, pure): where each animal of a herd is and what it does; drawn in `unitView.ts` beside the deer (`drawBody`, `lodOf`).
+- `tools/bake/thin.ts` (new) and `tools/bake-animals.ts`: light `-far` bodies of the farm animals, thinned with `tools/people/farther.ts` from the baked files.
+- `src/render/townView.ts` `layCrops` (`fence`): pastures' fences. `villagerLife.ts` `spotFor`: the keepers' clips. `haulModels.ts`: `goodsOf`, `crateGoods`, `cartGoods`.
+
+## Result (2026-12-23)
+- Built: everything in "What it has to do". Pictures: `milestones/9p-shots/` (production build, 1280x800 at pixel ratio 2, including night, winter and first person).
+- Full models up close in first person (owner's question): already so; seen by the sheep and the coop.
+- Checks: `npm test`, typecheck, build and `clip-check` on the six models pass; no page errors. About 155 fps unthrottled on the PC with four herds, not a reading for the MacBook.
+- Changed after the first look: the pasture grass (it read as little fir trees) and the hayricks.
+
+## Not checked
+- The keepers' mowing and their loads of eggs, milk, hay and wool were not looked at in the game: the pictures' herds had no keepers.
+- Frame time at 4x CPU slowdown, and many herds at once (11a and 13).
+- Herds overlap a little at times (small overlaps are fine).
+- Owner playtest: raise a herd and bring it through a winter.

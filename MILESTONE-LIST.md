@@ -54,8 +54,8 @@
 | 9c | Wells, church, tavern, happiness | ☁🖥 Either | Opus 5.6 medium |
 | 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9d | Hunting, fishing ponds, smokehouse | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 9p | Livestock: coops, pastures, pens, horse breeding (after 9d) | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 9r | Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9p ✅ | (Built 2026-12-23, waiting for playtest) Livestock: coops, pastures, pens, horse breeding (after 9d) | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9r ⏸ | (Shelved by the owner, 2026-12-23: skip) Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9n | The general hunts, fishes and builds, and carries his catch to its hut | 🖥 PC | Opus 5.6 medium |
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
 | 9f | Market and trade | ☁🖥 Either | Opus 5.6 medium |

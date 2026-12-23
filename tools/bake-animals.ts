@@ -6,6 +6,7 @@
 //   node tools/bake-animals.ts --only=horse   (with its other eleven coats, tools/bake/coats.ts; the lance riders: tools/bake-riders.ts)
 //   node tools/bake-animals.ts --only=pig   (or sheep, chicken: built in code, tools/bake/farm.ts, moved by farmMoves.ts and fowlMoves.ts; every colour)
 //   node tools/bake-animals.ts --only=fish   (all four, or fish-pike: tools/bake/fish.ts, moved by fishMoves.ts)
+//   node tools/bake-animals.ts --only=thin   (the light -far bodies for herds, from the baked files: tools/bake/thin.ts; done after any farm animal too)
 //   node tools/bake-animals.ts --code      the code-built quadruped horse (owner picked the CC0 one,
 //                                          2026-12-21) into reference/baked-animals/horse-code.bin
 //
@@ -23,6 +24,7 @@ import { ANIMAL_BAKES, bakeCodeHorse, bakeGlbAnimal, slide, type AnimalBake } fr
 import { COATS, paint } from './bake/coats.ts';
 import { farmBake } from './bake/farmBake.ts';
 import { fishBake } from './bake/fishMoves.ts';
+import { THIN, thin } from './bake/thin.ts';
 
 const code = process.argv.includes('--code');
 const OUT = code ? 'reference/baked-animals' : 'public/units';
@@ -73,6 +75,11 @@ else {
     const m = fishBake(k);
     console.log(write(fishBody(k), m.baked) + `; swims ${m.baked.clips[1]!.speed!.toFixed(2)}, darts ${m.baked.clips[2]!.speed!.toFixed(2)} m/s`);
   }
+}
+
+if (!code) for (const [k, want] of Object.entries(THIN)) {
+  if (only && only !== 'thin' && only !== k) continue;
+  for (const name of k in FARM_COLOURS ? FARM_COLOURS[k as FarmKind].map((c) => farmBody(k as FarmKind, c)) : [k]) console.log(`${name}-far: ${thin(path.join(OUT, `${name}.bin`), path.join(OUT, `${name}-far.bin`), want)}`);
 }
 
 // Frames files no crowd file in the folder names any more (an animal's old frames) are removed;

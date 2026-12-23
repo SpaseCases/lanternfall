@@ -19,6 +19,7 @@ import { coachingInn } from './inn.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
+import { penModels } from './pens.ts';
 import { scoutPost, stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
@@ -621,8 +622,7 @@ export const MODELS = {
   storehouse: storehouse(),
   ...farmsteadModels,
   ...hutModels,
-  // 9p: stand-ins until 9p-b.
-  coop: farmsteadModels.gatherer, pigpen: stable(), byre: stable(),
+  ...penModels, // 9p-b
   ...cropModels,
   mine: mine(),
   smelter: smelter(),

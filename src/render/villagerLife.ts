@@ -18,7 +18,8 @@ import { hourOf, seasonOf } from '../sim/clock.ts';
 import { bushAt } from '../sim/berries.ts';
 import { gravesLeft, graveSpot, pitSpot } from '../sim/yards.ts';
 import { isField } from '../sim/fields.ts';
-import { isPasture } from '../sim/pastures.ts';
+import { choreAt, herdings } from '../sim/livestock.ts';
+import { isPasture, pastureAt } from '../sim/pastures.ts';
 import { landBlocked } from '../sim/field.ts';
 import { buildingCentre, keepOf } from '../sim/grid.ts';
 import { plantSpot, treePos } from '../sim/nodes.ts';
@@ -156,6 +157,11 @@ const loadOf = (carry: number): Load => (carry <= 0 ? 0 : carry < HAUL_LOAD ? 1 
 function loadNow(s: SimState, u: Unit, was: Goods): [Load, Goods] {
   if (SAD.has(u.task) || (s.dead.length && s.dead.some((d) => d.cart === u.id))) return [2, s.dead.some((d) => d.cart === u.id) ? 'dead' : 'bier'];
   return [loadOf(u.carry), u.carry > 0 ? goodsOf(u.carryRes) : was];
+}
+/** 9p-b: is a keeper at work on this pasture mowing it? As the sim picks its chores: once nobody's to be slaughtered or milked, there's hay to cut. */
+function mows(s: SimState, tile: number): boolean {
+  const p = pastureAt(s, tile), h = p && herdings(s).find((o) => o.p === p);
+  return !!h && choreAt(s, h) === 'mow';
 }
 const SAD: ReadonlySet<Unit['task']> = new Set(['toDead', 'lift', 'bier', 'toGrave', 'dig']);
 /** 9m: the body he bends to, or the grave he digs. */
@@ -477,8 +483,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       let a = Math.atan2(f.x - p.x, f.z - p.z);
       // Round the trunk to where nothing is in the way.
       for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;
-      const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach;
-      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isPasture(s, o.plant) ? () => 'interact' : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
+      const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach, mowing = !n && mows(s, o.plant);
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isPasture(s, o.plant) ? () => (mowing ? 'reap' : 'interact') : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
     }
     const b = byId.get(o.b);
     if (!b || (o.kind === 'build') !== b.work > 0) return null;

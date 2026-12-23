@@ -17,13 +17,15 @@ import { banksGeometry, type Plot } from './city/plots.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
 import { indoors } from '../sim/home.ts';
 import * as THREE from 'three';
-import { BUILDINGS, GRID, TILE, WEAR } from '../sim/config.ts';
+import { BUILDINGS, GRID, TILE, WEAR, type Season } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
 import { bushCircles, bushesOf } from './bushes.ts';
 import { hash2 } from '../sim/rng.ts';
+import { PASTURE_MODELS, RICKS, type PastureModel } from './city/pens.ts';
+import { cribAt } from './flockLife.ts';
 import { graveModels, YARD_MODELS, type YardModel } from './city/morgue.ts';
 import { gravesIn, graveSpot, pitSpot, porchTile } from '../sim/yards.ts';
 import { type CropModel, cropLook, cropModels, earthOf, growingTime, patchesOf, scarecrowAt, standsOf } from './city/crops.ts';
@@ -67,11 +69,14 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3', 4: 'site4', 5: 'site5' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
 const CHARRED = new THREE.Color(0x3a140c);
+/** 9p-b: hay in a full rick, and the meadow's colour by season. */
+const RICK = 30;
+const GRASS: Record<Season, readonly [number, number, number]> = { spring: [0.34, 0.5, 0.13], summer: [0.52, 0.55, 0.17], autumn: [0.6, 0.48, 0.2], winter: [0.62, 0.55, 0.36] };
 /** 9b: how fast a mill's sails turn at full work (radians a second). */
 const SAIL_SPEED = 0.9;
 const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
@@ -749,6 +754,55 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     }
   };
 
+  /** 9p-b: the pastures' cribs and standing grass, longer the more hay it holds, and the ricks in front of the byres as the town's hay comes in. */
+  let pastureKey = '';
+  const layPastures = (state: SimState, fresh: boolean): void => {
+    const season = seasonOf(state.tick), byres = state.buildings.filter((b) => b.kind === 'byre' && b.work === 0);
+    const each = byres.length ? Math.round(state.hay / byres.length) : 0;
+    const key = `${state.pastures.map((p) => `${p.id}:${(p.hay / (p.w * p.h)).toFixed(1)}`).join()}${byres.length},${each},${state.gridRev}${season}`;
+    if (!fresh && key === pastureKey) return;
+    pastureKey = key;
+    const count: Record<PastureModel, number> = { hayRick: 0, pastureCrib: 0, pastureGrass: 0 };
+    const need: Record<PastureModel, number> = { hayRick: byres.length * RICKS.length, pastureCrib: state.pastures.length, pastureGrass: state.pastures.reduce((a, p) => a + p.w * p.h, 0) };
+    for (const k of PASTURE_MODELS) if (need[k] > capacity.get(k)!) makeMesh(k, need[k] * 2);
+    const m = new THREE.Matrix4();
+    const set = (k: PastureModel, r = 1, g = 1, b = 1): void => {
+      const mesh = meshes.get(k)!;
+      mesh.setMatrixAt(count[k], m);
+      mesh.setColorAt(count[k]++, c.setRGB(r, g, b));
+    };
+    for (const p of state.pastures) {
+      const [x0, z0] = [p.x * TILE, p.y * TILE], [cx, cz] = cribAt(p.w);
+      m.makeTranslation(x0 + cx, groundAt(x0 + cx, z0 + cz) + 0.01, z0 + cz);
+      set('pastureCrib');
+      const tall = season === 'winter' ? 0.28 : 0.32 + Math.min(1, p.hay / (p.w * p.h * 2)) * 1.05;
+      const tint = GRASS[season];
+      for (let i = 0; i < p.w; i++) for (let j = 0; j < p.h; j++) {
+        const n = hash2(p.id * 64 + i, j), x = x0 + (i + 0.5) * TILE, z = z0 + (j + 0.5) * TILE;
+        // Trodden short round the crib.
+        const near = Math.hypot(x - x0 - cx, z - z0 - cz) < 2.4 ? 0.35 : 1;
+        m.makeRotationY(Math.floor(n * 4) * (Math.PI / 2)).scale(v.set(1, tall * near * (0.8 + hash2(j, p.id * 64 + i) * 0.4), 1)).setPosition(x, groundAt(x, z), z);
+        const k = 0.88 + n * 0.24;
+        set('pastureGrass', tint[0] * k, tint[1] * k, tint[2] * k);
+      }
+    }
+    for (const b of byres) {
+      const half = (BUILDINGS.byre.size * TILE) / 2, cx = b.x * TILE + half, cz = b.y * TILE + half, a = (b.turn * Math.PI) / 2, top = footingSpan(b.x * TILE, b.y * TILE, half * 2)[0] + 0.04;
+      for (const [i, [x, z]] of RICKS.entries()) {
+        const full = Math.min(1, each / RICK - i);
+        if (full < 0.06) break;
+        m.makeRotationY(a + i).scale(v.set(0.75 + 0.25 * full, 0.35 + 0.65 * full, 0.75 + 0.25 * full)).setPosition(cx + x * Math.cos(a) + z * Math.sin(a), top, cz - x * Math.sin(a) + z * Math.cos(a));
+        set('hayRick');
+      }
+    }
+    for (const k of PASTURE_MODELS) {
+      const mesh = meshes.get(k)!;
+      mesh.count = count[k];
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+    }
+  };
+
   /** 9m: the graveyards: their low walls, piers and porch, the yew, a stone and a mound for each grave dug, and the pit, higher the more lie in it. */
   let yardKey = '';
   const layYards = (state: SimState, fresh: boolean): void => {
@@ -929,6 +983,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         layLife(state, fresh ? 1 : 0.34);
         layCrops(state, fresh);
         layYards(state, fresh); // 9m
+        layPastures(state, fresh); // 9p-b
         if (fresh || refire) {
           sources.length = 0;
           for (const f of townFx) sources.push(f.s);

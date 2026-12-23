@@ -120,6 +120,10 @@ if (process.argv[1]?.endsWith('animal-shots.ts')) {
     });
     save(path.join(plain[1] ?? DIR, 'fish-look.png'), tile(close, 3));
     save(path.join(plain[1] ?? DIR, 'fish-game-look.png'), render(join([bed(8, 8, 0.25), ...shoal]), { w: 1280, h: 800, cam: { eye: [0, 4.6, 3.1], at: [0, 0, 0.1], fov: 40 }, hour: 10, pixel: true }, join(shoal)));
+  } else if (cmd === 'thin') {
+    // 9p-b: each farm animal beside its light body for herds.
+    const o = { w: 340, h: 280 };
+    save(path.join(name ?? DIR, 'farm-thin.png'), tile(['chicken', 'chicken-cock', 'chicken-speckled', 'pig', 'pig-spotted', 'sheep', 'sheep-ram', 'cow', 'bull'].flatMap((n) => [view(animal(n), 0.75, o), view(animal(`${n}-far`), 0.75, o)]), 6));
   } else if (cmd === 'farm') {
     // Two across, so they can be read on a phone.
     const kinds: Record<string, [string, () => Soup][]> = {

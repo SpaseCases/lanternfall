@@ -10,9 +10,9 @@ import type { Part } from './props.ts';
 /** What a load looks like. */
 /** 9m: bier: a morgue's empty handcart; dead: the covered dead on it (they only ever go by cart). */
 /** 9d: meat, fish and smoked food look like what they are. */
-export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked';
-export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked'];
-export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
+export type Goods = 'food' | 'wood' | 'stone' | 'metal' | 'bier' | 'dead' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk' | 'hay' | 'wool';
+export const GOODS: readonly Goods[] = ['food', 'wood', 'stone', 'metal', 'bier', 'dead', 'meat', 'fish', 'smoked', 'eggs', 'milk', 'hay', 'wool'];
+export const goodsOf = (r: Resource | null): Goods => (r === 'wood' || r === 'stone' || r === 'meat' || r === 'fish' || r === 'smoked' || r === 'eggs' || r === 'milk' || r === 'hay' || r === 'wool' ? r : r === 'ore' || r === 'iron' || r === 'weapons' ? 'metal' : 'food');
 
 const OAK = 0x8a6740, OAK_L = 0x9b7850, OAK_D = 0x6b4c2e, DARK = 0x33241a, IRON = 0x44454b, SACK = 0xc8b48a, SACK_D = 0xb29a6c, TIE = 0x7a5c38;
 
@@ -80,6 +80,13 @@ export function bowParts(): Part[] {
   return p;
 }
 
+// ---- 9p-b: what the keepers bring in
+const EGG = 0xe9d2b0, STRAW = 0xd8bd6a, FLEECE = 0xe4dcc8, MILK = 0xf4f0e4;
+/** A lidless wooden pail of milk standing at y. */
+const pail = (x: number, y: number, z: number, r: number, h: number): Part[] => [
+  { s: 'cyl', x, y, z, w: r * 1.7, h, d: r * 1.7, c: OAK_L, n: 9, t: 1.18 }, { s: 'cyl', x, y: y + h * 0.72, z, w: r * 2.06, h: h * 0.1, d: r * 2.06, c: IRON, n: 9 }, { s: 'cyl', x, y: y + h - 0.004, z, w: r * 1.7, h: 0.012, d: r * 1.7, c: MILK, n: 9 },
+];
+
 /** What shows over the crate's rim. */
 export function crateGoods(g: Goods): Part[] {
   const [x, y, z] = CRATE.at, top = y + CRATE.size[1] / 2;
@@ -92,6 +99,10 @@ export function crateGoods(g: Goods): Part[] {
   ];
   if (g === 'meat' || g === 'smoked') { const c = g === 'meat' ? RED : SMOKED; return [...joint(x - 0.1, top + 0.01, z, 0.95, c, 0.2), ...joint(x + 0.09, top + 0.01, z + 0.01, 0.95, c, -0.3)]; }
   if (g === 'fish') return [-0.13, -0.045, 0.04, 0.125].flatMap((o, i) => laid(x + o, top + 0.01 + (i % 2) * 0.02, z + 0.02, 0.92, i % 2 ? 0x7f8f86 : 0x8c8450, (i - 1.5) * 0.12));
+  if (g === 'eggs') return [lump(x, top - 0.085, z, 0.42, 0.13, 0.32, STRAW), ...[[-0.12, 0.05], [-0.05, -0.07], [0.03, 0.06], [0.11, -0.03], [-0.13, -0.05], [0.14, 0.08]].map(([a, b], i) => lump(x + a!, top - 0.01, z + b!, 0.068, 0.085, 0.068, i % 2 ? EGG : 0xf3e8d6, i))];
+  if (g === 'milk') return [-0.105, 0.105].flatMap((o) => pail(x + o, top - 0.12, z, 0.085, 0.2));
+  if (g === 'hay') return [lump(x, top - 0.07, z, 0.46, 0.3, 0.36, STRAW), lump(x - 0.08, top + 0.03, z + 0.03, 0.3, 0.2, 0.28, 0xc9ab57, 1), box(x + 0.02, top + 0.1, z, 0.03, 0.24, 0.34, TIE)];
+  if (g === 'wool') return [[-0.1, -0.03, 0.24], [0.09, 0.03, 0.25], [0, -0.02, 0.22]].map(([a, b, w], i) => lump(x + a!, top - 0.06 + (i === 2 ? 0.09 : 0), z + b!, w!, w! * 0.8, w!, i === 1 ? 0xd2c8b0 : FLEECE, i));
   // Bread and roots.
   return [
     lump(x - 0.1, top - 0.075, z - 0.04, 0.2, 0.12, 0.17, 0xb87f42, 0.4), lump(x + 0.09, top - 0.07, z - 0.06, 0.18, 0.12, 0.15, 0xc48e4e, 1.3), lump(x - 0.03, top - 0.075, z + 0.075, 0.2, 0.12, 0.13, 0xa87038, 0.1),
@@ -190,6 +201,13 @@ export function cartGoods(g: Goods): Part[] {
     return [box(0, y + 0.05, z, 0.74, 0.1, 0.94, 0xc9bd9c), ...([[-0.2, -1.52, 0.3], [0.17, -1.5, -0.4], [-0.18, -1.08, 0.2], [0.2, -1.06, -0.1]] as const).flatMap(([x, zz, ry]) => joint(x, y + 0.2, zz, 1.45, c, ry)), ...joint(0, y + 0.36, -1.28, 1.4, c, 1.2)];
   }
   if (g === 'fish') return [box(0, y + 0.06, z, 0.74, 0.12, 0.94, OAK_D), ...[0, 1].flatMap((r) => [-0.28, -0.14, 0, 0.14, 0.28].flatMap((x, i) => laid(x, y + 0.16, -1.52 + r * 0.46, 1.3, (i + r) % 2 ? 0x7f8f86 : 0x8c8450, (i - 2) * 0.06))), ...[-0.18, 0, 0.18].flatMap((x, i) => laid(x, y + 0.25, -1.28, 1.3, i % 2 ? 0x8c8450 : 0x7f8f86, 0.2 - i * 0.2))];
+  if (g === 'eggs') return [[-0.2, -1.52], [0.2, -1.5], [0, -1.08]].flatMap(([x, zz], i): Part[] => [
+    { s: 'cyl', x: x!, y, z: zz!, w: 0.32, h: 0.2, d: 0.32, c: 0x9b7a48, n: 9, t: 1.16 }, lump(x!, y + 0.12, zz!, 0.33, 0.14, 0.33, STRAW),
+    ...[[-0.07, 0.03], [0.05, 0.07], [0.02, -0.07], [0.09, -0.01]].map(([a, b], k) => lump(x! + a!, y + 0.21, zz! + b!, 0.07, 0.09, 0.07, (i + k) % 2 ? EGG : 0xf3e8d6, k)),
+  ]);
+  if (g === 'milk') return [[-0.2, -1.54], [0.2, -1.52], [-0.19, -1.1], [0.21, -1.08]].flatMap(([x, zz]) => pail(x!, y, zz!, 0.155, 0.36));
+  if (g === 'hay') return [lump(0, y - 0.04, z, 0.82, 0.62, 1.06, STRAW), lump(-0.1, y + 0.2, -1.42, 0.62, 0.5, 0.66, 0xc9ab57, 0.6), lump(0.1, y + 0.22, -1.08, 0.6, 0.46, 0.6, 0xe0c878, 1.4), box(0, y + 0.42, -1.27, 0.05, 0.5, 0.9, TIE)];
+  if (g === 'wool') return [[-0.2, -1.52, 0], [0.2, -1.5, 0], [-0.19, -1.08, 0], [0.2, -1.07, 0], [0, -1.3, 0.24]].map(([x, zz, up], i) => lump(x!, y - 0.02 + up!, zz!, 0.44, 0.36, 0.48, i % 2 ? 0xd2c8b0 : FLEECE, i * 1.3));
   return [
     ...sack(-0.2, y, -1.56, 0.19, SACK, 0.2), ...sack(0.2, y, -1.54, 0.19, SACK_D, -0.3), ...sack(-0.2, y, -1.15, 0.185, SACK_D, 0.5), ...sack(0.01, y + 0.36, -1.36, 0.16, SACK, 0.9),
     // A basket of roots and greens at the front.

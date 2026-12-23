@@ -1,5 +1,7 @@
 # Milestone 9r: Dogs (☁🖥 Duet or PC, 📷)
 
+**Shelved (owner, 2026-12-23: "dogs are shelved for now"). Don't start it until the owner asks.**
+
 Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 9r. After 9p (livestock), which brings the sheep and pastures a herding dog needs, and after 7g (how animals are made).
 
 Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding dogs, and fire". Read as both kinds of dog. Fire is its own milestone, 7r.

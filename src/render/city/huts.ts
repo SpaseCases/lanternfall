@@ -29,7 +29,7 @@ export const DECK = { y: 0.42, end: -6.05, floors: [[-1.95, 1.95, -1.95, 1.85], 
 export const DECK_WAY = [[0.8, 2.5], [0.8, 1.4], [0.8, -2.2], [0, -3.2], [0, -5.4]] as const;
 
 /** Rows of split shakes on a slope that falls toward +z, from (yTop, zTop) down to (yLow, zLow): each its own width and shade, the eave ragged. */
-function shakes(r: () => number, x0: number, x1: number, [yTop, zTop]: readonly [number, number], [yLow, zLow]: readonly [number, number], n: number, c: number, wide = 0.3): Part[] {
+export function shakes(r: () => number, x0: number, x1: number, [yTop, zTop]: readonly [number, number], [yLow, zLow]: readonly [number, number], n: number, c: number, wide = 0.3): Part[] {
   const p: Part[] = [];
   const [run, rise] = [zLow - zTop, yTop - yLow];
   const a = Math.atan2(rise, run), len = Math.hypot(run, rise) / n;
@@ -48,7 +48,7 @@ function shakes(r: () => number, x0: number, x1: number, [yTop, zTop]: readonly 
 }
 
 /** A rough roof, ridge along x, from the eaves at y: shakes over a dark core that stops short of them, a log for a ridge, poles crossed at the gables. */
-function shakeRoof(seed: number, y: number, w: number, h: number, d: number, n: number, c: number, over: number, horns = 0.24): Part[] {
+export function shakeRoof(seed: number, y: number, w: number, h: number, d: number, n: number, c: number, over: number, horns = 0.24): Part[] {
   const r = rng(seed), p: Part[] = [roof(0, y - 0.03, 0, w - over * 2, h, d - 0.06, shade(c, 0.5))];
   const side = (): Part[] => shakes(r, -w / 2, w / 2, [y + h, 0], [y, d / 2], n, c);
   p.push(...side(), ...at(side(), 0, 0, Math.PI));
@@ -62,7 +62,7 @@ function shakeRoof(seed: number, y: number, w: number, h: number, d: number, n: 
 }
 
 /** Upright boards closing both gables of a roof whose ridge runs along x: `w` apart, `d` wide at the foot. */
-function gableBoards(seed: number, y: number, w: number, h: number, d: number, c: number, step = 0.21): Part[] {
+export function gableBoards(seed: number, y: number, w: number, h: number, d: number, c: number, step = 0.21): Part[] {
   const r = rng(seed), p: Part[] = [], n = Math.round(d / step);
   for (const sx of [-1, 1]) for (let i = 0; i < n; i++) {
     const z = -d / 2 + ((i + 0.5) * d) / n, top = h * (1 - (Math.abs(z) + d / n / 2) / (d / 2));
@@ -82,10 +82,10 @@ function billets(seed: number, x: number, z: number, n: number, rows: number, ra
 }
 
 /** A lantern hanging from (x, y, z): a hook, an iron cap and foot, and the light between them. */
-const lantern = (x: number, y: number, z: number): Part[] => [box(x, y - 0.12, z, 0.02, 0.13, 0.02, C.IRON), cone(x, y - 0.2, z, 0.1, 0.09, C.IRON, 6), box(x, y - 0.36, z, 0.1, 0.17, 0.1, C.LAMP), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => box(x + a * 0.055, y - 0.37, z + b * 0.055, 0.018, 0.19, 0.018, C.IRON))), box(x, y - 0.4, z, 0.15, 0.04, 0.15, C.IRON)];
+export const lantern = (x: number, y: number, z: number): Part[] => [box(x, y - 0.12, z, 0.02, 0.13, 0.02, C.IRON), cone(x, y - 0.2, z, 0.1, 0.09, C.IRON, 6), box(x, y - 0.36, z, 0.1, 0.17, 0.1, C.LAMP), ...[-1, 1].flatMap((a) => [-1, 1].map((b) => box(x + a * 0.055, y - 0.37, z + b * 0.055, 0.018, 0.19, 0.018, C.IRON))), box(x, y - 0.4, z, 0.15, 0.04, 0.15, C.IRON)];
 
 /** A log wall along x at depth z, from height y0: `n` logs of radius r, each a little its own shade. */
-function logs(r: () => number, len: number, y0: number, z: number, n: number, rad: number, gap?: readonly [number, number, number]): Part[] {
+export function logs(r: () => number, len: number, y0: number, z: number, n: number, rad: number, gap?: readonly [number, number, number]): Part[] {
   const p: Part[] = [];
   for (let i = 0; i < n; i++) {
     const y = y0 + i * rad * 1.86;
