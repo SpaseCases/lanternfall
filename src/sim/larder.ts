@@ -8,7 +8,7 @@ import type { Larder, SimState } from './types.ts';
 
 /** The goods as messages name them. */
 export const GOOD_WORD: Record<Resource, string> = {
-  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', wheat: 'wheat', flour: 'flour', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
+  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
 };
 
 export const isFood = (r: Resource | null): r is keyof Larder => r === 'bread' || r === 'veg' || r === 'berries';
@@ -16,7 +16,7 @@ export const isFood = (r: Resource | null): r is keyof Larder => r === 'bread' |
 /** All the food in the stores or in a pantry. */
 export const foodOf = (l: Larder): number => l.bread + l.veg + l.berries;
 
-export const noSpoil = (): Record<Perishable, number> => ({ berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0 });
+export const noSpoil = (): Record<Perishable, number> => ({ berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
 
 /** Eats up to `n` food, a piece of each kind in turn (`turn` picks the first, so a town's plates differ). Returns how much there was. */
 export function eat(l: Larder, n: number, turn = 0): number {

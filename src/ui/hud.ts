@@ -3,7 +3,7 @@
 // only writes the DOM when a text actually changes.
 
 import { BUILDING_NAMES } from './repairWords.ts';
-import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Resource } from '../sim/config.ts';
+import { BUILDINGS, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import { isFood } from '../sim/larder.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
@@ -23,17 +23,22 @@ import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
   farm: '2 workers tend the fields you drag round it (up to 48 tiles, within 10 tiles) in spring and summer and bring the harvest in autumn. Comes with a 3×3 field of vegetables',
   field: 'Drag a field of vegetables near a farmhouse: food as soon as it is harvested, but it spoils. The first 9 tiles of a farm are free, then 1 wood each, past 24 tiles 2 wood',
   wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Click a field to change its crop',
+  barley: 'Drag a field of barley near a farmhouse: a brewery makes 2 ale of each, for the tavern',
+  well: 'Water for the homes within 10 tiles; bakeries and breweries there work faster, and a fire there is put out much sooner',
+  church: 'Its priest serves the homes within 20 tiles: people are happier',
+  brewery: '1 worker turns 8 barley into 16 ale',
+  tavern: 'Its keeper pours ale for the homes within 15 tiles, 1 a day for every 5: people are happier',
   gatherer: '1 worker picks the wild berry bushes within 12 tiles from mid-summer to the end of autumn',
   windmill: '1 worker grinds wheat into flour',
   bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
-  granary: 'Holds 300 more of each food and grain, and halves what spoils of 300 in all, the fastest first',
+  granary: 'Holds 300 more of each food, grain and ale, and halves what spoils of 300 in all, the fastest first',
   woodcutter: '2 workers fell nearby trees; stumps grow back in a year',
   forester: '2 workers plant saplings on your forest ground nearby; each is a tree after a season',
   builder: '2 builders repair worn and damaged buildings within 40 tiles, walls first, and put fallen walls and towers up again; free, they build twice as fast',
@@ -61,7 +66,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', wheat: 'Wheat', flour: 'Flour', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -83,6 +88,8 @@ export interface HudHandlers {
   setBlood(on: boolean): void;
   setAlwaysDay(on: boolean): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
+  /** 9c: open or shut the happiness panel. */
+  openMood(): void;
   setReserve(n: number): void;
   /** 7f: raise the main building a level. */
   raise(): void;
@@ -142,6 +149,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   }
   const people = div('good people', res);
   people.title = 'Villagers / room in houses (and the keep), and how many have no job';
+  const mood = div('good mood', res);
+  mood.title = 'How happy the town is, 0 to 100. Click to see why';
+  mood.addEventListener('click', () => h.openMood());
   const reserveBox = div('good reserve', res);
   reserveBox.title = 'Villagers kept free of jobs, to build and haul';
   const resMinus = document.createElement('button');
@@ -265,7 +275,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
-    if (t === 'field' || t === 'wheat') return { text: 'free, then 1–2 wood a tile', locked: false };
+    if (t === 'field' || t === 'wheat' || t === 'barley') return { text: 'free, then 1–2 wood a tile', locked: false };
     if (t === 'demolish') return { text: '\u00a0', locked: false };
     if (t === 'ballista' || t === 'catapult') {
       const c = ENGINE[t].cost;
@@ -336,6 +346,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         cell.classList.toggle('full', s[r] >= cap);
       }
       set(people, `Villagers ${villagers}/${housingCap(s)} · ${free} free`);
+      set(mood, `Happiness ${s.mood.score}`);
+      mood.classList.toggle('low', s.mood.score < MOOD.low);
+      mood.classList.toggle('high', s.mood.score > MOOD.high);
       reserveNow = s.reserve;
       set(reserveText, ` ${s.reserve} `);
       // 7f: the main building, and raising it.

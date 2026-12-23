@@ -352,6 +352,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'bakery':
         case 'granary':
         case 'gatherer':
+        case 'well':
+        case 'church':
+        case 'brewery':
+        case 'tavern':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'gate': {
@@ -661,7 +665,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const layCrops = (state: SimState, fresh: boolean): void => {
     const season = seasonOf(state.tick);
     const time = growingTime(state.tick);
-    const looks = state.fields.map((f) => cropLook(f.grown, f.peak, season, time, cropMax(f), f.w * f.h * 4, f.crop));
+    const looks = state.fields.map((f) => cropLook(f.grown, f.peak, season, time, cropMax(state, f), f.w * f.h * 4, f.crop));
     const key = looks.map((l) => `${l.model}${l.h.toFixed(2)}${l.ripe.toFixed(2)}${l.cut}`).join() + state.gridRev + season;
     if (!fresh && key === cropKey) return;
     cropKey = key;
@@ -700,7 +704,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         if (!gapAt(i, f.w)) for (const z of [0.08, f.h * TILE - 0.08]) lie(x0 + (i + 0.5) * TILE, z0 + z, false), set('fieldFence', [1, 1, 1]);
       }
       for (let j = 0; j < f.h; j++) if (!gapAt(j, f.h)) for (const x of [0.08, f.w * TILE - 0.08]) lie(x0 + x, z0 + (j + 0.5) * TILE, true), set('fieldFence', [1, 1, 1]);
-      for (const q of standsOf(looks[n]!, f.id, patchesOf(f.w, f.h))) {
+      for (const q of standsOf(looks[n]!, f.id, patchesOf(f.w, f.h), f.crop)) {
         m.makeScale(1.5, q.h, 1).setPosition(x0 + q.x, groundAt(x0 + q.x, z0 + q.z) + 0.02, z0 + q.z);
         set(q.k, q.c);
       }

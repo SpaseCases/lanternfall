@@ -579,6 +579,8 @@ export interface SimState {
   berries: number;
   wheat: number;
   flour: number;
+  barley: number;
+  ale: number;
   ore: number;
   iron: number;
   weapons: number;
@@ -641,6 +643,9 @@ export interface SimState {
   coming: Coming | null;
   level: Level;
   spawnTimer: number;
+  /** 9c: the tax level (TAXES), and happiness at the last dawn: the score and the dawns running it has been very low. */
+  tax: number;
+  mood: { score: number; low: number };
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
   eventSeq: number;
@@ -665,6 +670,8 @@ export type Command =
   | { t: 'field'; x0: number; y0: number; x1: number; y1: number; crop: Crop }
   /** 9b: what a field grows. */
   | { t: 'crop'; id: number; crop: Crop }
+  /** 9c: the tax level: 0 low, 1 normal, 2 high. */
+  | { t: 'tax'; level: number }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

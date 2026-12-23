@@ -45,7 +45,7 @@ export function takeRecipe(s: SimState, recipe: Partial<Record<Resource, number>
   return true;
 }
 
-/** Can `res` be dropped at or taken from b? (9b: a granary takes food and grain only.) */
+/** Can `res` be dropped at or taken from b? (9b: a granary takes food, grain and ale only.) */
 export function isStore(b: Building, res: Resource | null = null): boolean {
   return b.kind === 'keep' || (b.work === 0 && (b.kind === 'storehouse' || (b.kind === 'granary' && res !== null && isPerishable(res))));
 }

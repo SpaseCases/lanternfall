@@ -11,6 +11,7 @@ import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
 import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
+import { breweryModels } from './brewery.ts';
 import { civicModels } from './civic.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
@@ -604,6 +605,7 @@ export const MODELS = {
   tower: tower(),
   ...houseModels,
   ...civicModels,
+  ...breweryModels,
   woodcutter: woodcutter(),
   forester: forester(),
   builder: builderHut(),

@@ -3,14 +3,16 @@
 // each with gaps (`gapAt`); villagers' paths step over the fence only when no gap is near
 // (`fenceCuts`, read by field.ts, the path builder, which is another kind of field).
 
-import { BUILDINGS, CROP, FIELD, GRID, REFUND, type BuildableKind, type Crop } from './config.ts';
+import { BUILDINGS, CROP, FIELD, GRID, GROUND, REFUND, type BuildableKind, type BuildingKind, type Crop } from './config.ts';
 import { seasonOf } from './clock.ts';
+import { walledIn } from './enclosed.ts';
 import { inGrid, lampAt, tileIndex } from './grid.ts';
 import { clearTrees, depositUnder } from './nodes.ts';
 import { isRoad } from './roads.ts';
 import { emit, removeBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
 import { landProblem } from './territory.ts';
+import { valleyFor } from './valley.ts';
 import type { LandProblem } from './landWords.ts';
 import type { Building, Field, SimState } from './types.ts';
 
@@ -35,8 +37,53 @@ export const isField = (s: SimState, t: number): boolean => fieldMask(s)[t] !== 
 export const fieldAt = (s: SimState, t: number): Field | null => s.fields[fieldMask(s)[t]! - 1] ?? null;
 export const fieldsOf = (s: SimState, farm: number): Field[] => s.fields.filter((f) => f.farm === farm);
 export const tilesOf = (s: SimState, farm: number): number => fieldsOf(s, farm).reduce((a, f) => a + f.w * f.h, 0);
-/** The most a field can bear. */
-export const cropMax = (f: Pick<Field, 'w' | 'h' | 'crop'>): number => f.w * f.h * CROP.perTile[f.crop];
+/** 9c: what doesn't crowd a field: farm buildings, the main building, defences and what stands in the open. */
+const COUNTRY: ReadonlySet<BuildingKind> = new Set(['keep', 'farm', 'windmill', 'granary', 'gatherer', 'woodcutter', 'forester', 'quarry', 'mine', 'well', 'lamp', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost']);
+
+export interface Ground {
+  /** What a field there bears, as a share of a full crop. */
+  share: number;
+  /** Town buildings crowding it, and whether it's inside the walls. */
+  crowd: number;
+  walled: boolean;
+  meadow: boolean;
+}
+
+/** 9c: how good the ground of a rectangle is for a field (GROUND). */
+export function fieldGround(s: SimState, r: Pick<Field, 'x' | 'y' | 'w' | 'h'>): Ground {
+  let crowd = 0;
+  for (const b of s.buildings) {
+    if (COUNTRY.has(b.kind)) continue;
+    const n = BUILDINGS[b.kind].size;
+    const dx = Math.max(r.x - b.x - n, b.x - r.x - r.w, 0);
+    const dy = Math.max(r.y - b.y - n, b.y - r.y - r.h, 0);
+    if (dx * dx + dy * dy < GROUND.near * GROUND.near) crowd++;
+  }
+  const t = tileIndex(Math.min(GRID - 1, r.x + (r.w >> 1)), Math.min(GRID - 1, r.y + (r.h >> 1)));
+  const walled = walledIn(s)[t] === 1;
+  let meadow = false;
+  if (s.territory) {
+    const v = valleyFor(s.seed);
+    meadow = v.regions[v.regionOf[t]!]?.kind === 'meadow';
+  }
+  const share = (walled ? GROUND.least : Math.max(GROUND.least, 1 - crowd * GROUND.each)) * (meadow ? GROUND.meadow : 1);
+  return { share, crowd, walled, meadow };
+}
+
+const grounds = new WeakMap<SimState, { key: string; share: Map<number, number> }>();
+
+/** A field's share of a full crop (cached until a building comes, goes or is finished). */
+export function groundOfField(s: SimState, f: Field): number {
+  const key = `${s.gridRev}|${s.walkRev}|${s.buildings.length}`;
+  let c = grounds.get(s);
+  if (c?.key !== key) grounds.set(s, (c = { key, share: new Map() }));
+  let n = c.share.get(f.id);
+  if (n === undefined) c.share.set(f.id, (n = fieldGround(s, f).share));
+  return n;
+}
+
+/** The most a field can bear, on its ground (9c). */
+export const cropMax = (s: SimState, f: Field): number => Math.round(f.w * f.h * CROP.perTile[f.crop] * groundOfField(s, f));
 
 /** Is there a gap in the fence at tile i of a side n tiles long? The middle of a short side, every fourth tile of a long one. */
 export const gapAt = (i: number, n: number): boolean => (n < 2 ? i === 0 : i % 4 === 1);
@@ -208,14 +255,15 @@ export function pickFieldTile(s: SimState, b: Building, worker: number, full: (c
     return furrow(f, Math.floor((1 - f.grown / f.peak) * f.w * f.h) + slot);
   }
   let best: Field | null = null;
-  for (const f of own) if (f.grown < cropMax(f) && (!best || f.grown / cropMax(f) < best.grown / cropMax(best))) best = f;
+  for (const f of own) if (f.grown < cropMax(s, f) && (!best || f.grown / cropMax(s, f) < best.grown / cropMax(s, best))) best = f;
   if (!best) return 'The crop is growing.';
   return furrow(best, Math.floor(best.grown / CROP.tend) + slot * Math.ceil((best.w * best.h) / 2));
 }
 
 /** A tending cycle done on field f. */
-export function tend(f: Field): void {
-  f.grown = Math.min(cropMax(f), f.grown + CROP.tend);
+export function tend(s: SimState, f: Field): void {
+  // 9c: what grew before the town crowded in stays.
+  f.grown = Math.max(f.grown, Math.min(cropMax(s, f), f.grown + CROP.tend));
   f.peak = Math.max(f.peak, f.grown);
 }
 

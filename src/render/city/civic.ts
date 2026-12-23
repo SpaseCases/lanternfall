@@ -234,5 +234,4 @@ function tavern(): Model {
   return { parts: litPanes(p), lights: [[bx + bw / 2, 1.6, lz + 0.1], [1.0, 1.4, 0.9]], fx: [-0.14, 0.14].map((s) => ({ k: 'smoke', p: [chx - 0.03, top, z0 + s], size: 1.05, when: 'hearth' })) };
 }
 
-/** Drawn, not yet built by anyone: `BUILDABLE`, the menu and the sim don't know them (9c). */
 export const civicModels = { church: church(), tavern: tavern() } satisfies Record<string, Model>;

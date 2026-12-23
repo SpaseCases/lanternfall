@@ -47,8 +47,8 @@ export function workSpeed(b: Building): number {
   return Math.max(WEAR.slowest, 1 - ((WEAR.slowBelow - c) / (WEAR.slowBelow - WEAR.floor)) * (1 - WEAR.slowest));
 }
 
-/** Ticks of work at a building in the state it's in. */
-export const workTicksAt = (b: Building | null, ticks: number): number => (b ? Math.round(ticks / workSpeed(b)) : ticks);
+/** Ticks of work at a building in the state it's in. `pace`: how fast its people work (9c: happiness, water). */
+export const workTicksAt = (b: Building | null, ticks: number, pace = 1): number => Math.round(ticks / (b ? workSpeed(b) : 1) / pace);
 
 /** What a building is worth new: a full repair costs REPAIR.share of this. */
 export function fullPrice(s: SimState, b: Building): Price {

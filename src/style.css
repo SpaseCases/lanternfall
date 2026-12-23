@@ -118,3 +118,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .settings-row + .settings-row { margin-top: 4px; }
 .select-box { position: absolute; border: 1px solid #ffe6a8; background: rgba(255, 230, 168, 0.12); pointer-events: none; }
 .select-box[hidden] { display: none; }
+/* 9c: happiness */
+.mood-panel { width: 270px; max-height: min(62vh, calc(100vh - var(--bar-h, 0px) - 80px)); overflow-y: auto; }
+.mood-rows { display: flex; flex-direction: column; gap: 6px; }
+.mood-head { display: flex; justify-content: space-between; margin-bottom: 2px; }
+.good.mood { pointer-events: auto; cursor: pointer; }
+.good.mood.low { color: #ff9a70; }
+.good.mood.high { color: #b9d989; }

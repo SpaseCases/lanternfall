@@ -16,7 +16,7 @@ import { heightOf } from './walks.ts';
 export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
   wall: 'A wall segment', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
-  farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
+  farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', well: 'A well', church: 'The church', brewery: 'A brewery', tavern: 'A tavern', gatherer: "A gatherer's hut", storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
 };
 
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {

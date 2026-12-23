@@ -3,7 +3,7 @@
 import { placeBushes } from './berries.ts';
 import { dropFields } from './fields.ts';
 import { noSpoil } from './larder.ts';
-import { BUILDINGS, GENERAL, GRID, LEVELS, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, LEVELS, MOOD, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
@@ -52,6 +52,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     berries: 0,
     wheat: 0,
     flour: 0,
+    barley: 0,
+    ale: 0,
     ore: 0,
     iron: 0,
     weapons: 0,
@@ -91,6 +93,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     coming: null,
     level,
     spawnTimer: 0,
+    tax: 1,
+    mood: { score: MOOD.small.score, low: 0 },
     events: [],
     eventSeq: 0,
     outcome: 'playing',

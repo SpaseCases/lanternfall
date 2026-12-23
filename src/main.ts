@@ -46,6 +46,7 @@ import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
 import { fieldAt } from './sim/fields.ts';
+import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
@@ -281,6 +282,7 @@ const hud = mountHud(hudEl, {
     settings.blood = blood.on = on;
     saveSettings(settings);
   },
+  openMood: () => happiness.toggle(),
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
@@ -291,10 +293,12 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
   clear: (x, y) => queue({ t: 'demolish', x, y }),
+  setTax: (level) => queue({ t: 'tax', level }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),
 });
+const happiness = mountHappinessPanel(sideEl);
 const engines = mountEnginePanel(
   sideEl,
   (id, n) => queue({ t: 'staff', id, n }),
@@ -460,6 +464,7 @@ startLoop(
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
+    happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);

@@ -3,7 +3,8 @@
 // open or shut here too (owner, 2026-12-19). Click rubble to see what it takes to rebuild it, or
 // to clear it away.
 
-import { GEAR, WEAR, type Crop, type GearItem } from '../sim/config.ts';
+import { servesSays, taxLabel } from './moodWords.ts';
+import { CROPS, GEAR, TAXES, WEAR, type Crop, type GearItem } from '../sim/config.ts';
 import { gearProblem, GEAR_NAMES, owns } from '../sim/gear.ts';
 import { condition } from '../sim/repairs.ts';
 import type { Building, Field, Ruin, SimState } from '../sim/types.ts';
@@ -33,7 +34,7 @@ const GEAR_TIPS: Record<GearItem, string> = {
   horse: 'His own horse: E to get on and off. It waits at the keep’s door when he comes out',
 };
 
-export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; close: () => void }): BuildingPanel {
+export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTax: (level: number) => void; close: () => void }): BuildingPanel {
   const panel = document.createElement('div');
   panel.className = 'panel gate-panel';
   panel.hidden = true;
@@ -77,7 +78,9 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   const first = button('Repair this first', 'Two builders see to it before anything else; click again to let it wait its turn', () => b && h.setFirst(b.id, !b.first));
   const clear = button('Clear the rubble', 'Nobody rebuilds it then', () => ruin && h.clear(ruin.x, ruin.y));
   // 9b: a field's crop, and taking the field up.
-  const crops = (['veg', 'wheat'] as const).map((crop) => ({ crop, el: button(CROP_NAME[crop], '', () => field && h.setCrop(field.id, crop)) }));
+  const crops = CROPS.map((crop) => ({ crop, el: button(CROP_NAME[crop], '', () => field && h.setCrop(field.id, crop)) }));
+  // 9c: taxes, at the main building.
+  const taxes = TAXES.map((_, level) => button(taxLabel(level), ['No taxes: people are happiest', 'A gold from each fed villager every morning', 'Twice the gold; people grumble'][level]!, () => h.setTax(level)));
   const takeUp = button('Take up the field', 'Half the wood its fence cost comes back', () => field && h.clear(field.x, field.y));
   button('Close', '', h.close);
   let last = '';
@@ -87,14 +90,15 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       b = picked && 'id' in picked ? s.buildings.find((o) => o.id === picked.id) : undefined;
       ruin = picked && 'x' in picked ? s.ruins.find((o) => o.x === picked.x && o.y === picked.y) : undefined;
       field = picked && 'field' in picked ? s.fields.find((o) => o.id === picked.field) : undefined;
+      const seat = b?.kind === 'keep';
       let text = ['', '', ''];
       if (field) text = fieldSays(s, field);
       else if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
-        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', repairSays(s, b)].filter(Boolean).join(' ')];
+        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', b.note, repairSays(s, b)].filter(Boolean).join(' ')];
       } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field ? [...text, field?.id, field?.crop, field && cropFixed(s, field), pc, b?.id, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field ? [...text, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b?.id, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b && !ruin && !field;
@@ -120,6 +124,10 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
           el.textContent = `${name[0]!.toUpperCase()}${name.slice(1)} · ${has ? 'his' : `${gold} gold${iron ? `, ${iron} iron` : ''}`}`;
           el.title = has || !why ? GEAR_TIPS[item] : `${GEAR_TIPS[item]}. ${why}`;
         }
+      taxes.forEach((el, level) => {
+        el.hidden = !seat;
+        el.classList.toggle('on', s.tax === level);
+      });
       takeUp.hidden = !field;
       for (const { crop, el } of crops) {
         el.hidden = !field;

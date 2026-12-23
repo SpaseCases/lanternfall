@@ -5,7 +5,7 @@
 
 import { FOOD_KINDS } from './config.ts';
 import { GOOD_WORD } from './larder.ts';
-import { BUILDINGS, ENGINE, FIRE, GRID, STORE_ADD, TICK_HZ, TILE, TREE_REGROW, VILLAGER } from './config.ts';
+import { AREA, BUILDINGS, ENGINE, FIRE, GRID, STORE_ADD, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WELL } from './config.ts';
 import { dayIndex, seasonOf, tickAt, yearOf } from './clock.ts';
 import { NAMES } from './combat.ts';
 import { landBlocked, nextAt, tileField, villagerField } from './field.ts';
@@ -313,7 +313,7 @@ function bankTiles(s: SimState): readonly number[] {
   return list;
 }
 
-/** Where water may come from for a fire at (x, y) tiles: the nearest bank and the main building's barrels. 9c adds wells here. */
+/** Where water may come from for a fire at (x, y) tiles: the nearest bank, the main building's barrels, and (9c) the nearest well whose area holds the fire. */
 function waterNear(s: SimState, x: number, y: number): number[] {
   const nearest = (tiles: Iterable<number>): number => {
     let best = -1;
@@ -335,7 +335,23 @@ function waterNear(s: SimState, x: number, y: number): number[] {
       if (inGrid(tx, ty) && !shut[tileIndex(tx, ty)]) round.push(tileIndex(tx, ty));
     }
   }
-  return [nearest(bankTiles(s)), nearest(round)].filter((t) => t >= 0);
+  const byWell: number[] = [];
+  const shut = landBlocked(s);
+  for (const b of s.buildings) {
+    if (!wellFor(b, x, y)) continue;
+    for (const [tx, ty] of [[b.x, b.y - 1], [b.x + 1, b.y], [b.x, b.y + 1], [b.x - 1, b.y]] as const) if (inGrid(tx, ty) && !shut[tileIndex(tx, ty)]) byWell.push(tileIndex(tx, ty));
+  }
+  return [nearest(byWell), nearest(bankTiles(s)), nearest(round)].filter((t) => t >= 0);
+}
+
+/** 9c: a finished well whose area holds the point (x, y) in tiles. */
+const wellFor = (b: Building, x: number, y: number): boolean => b.kind === 'well' && b.work === 0 && (b.x + 0.5 - x) ** 2 + (b.y + 0.5 - y) ** 2 <= AREA.well ** 2;
+
+/** 9c: how much more a bucket filled at tile `from` puts out: a well's buckets come up full and fast. */
+function pailOf(s: SimState, from: number, x: number, y: number): number {
+  const fx = from % GRID;
+  const fy = (from - fx) / GRID;
+  return s.buildings.some((b) => wellFor(b, x, y) && Math.abs(b.x - fx) + Math.abs(b.y - fy) === 1) ? WELL.bucket : 1;
 }
 
 /** The shortest way from water to a fire, water first; empty when there's none in reach. */
@@ -343,6 +359,7 @@ function pathTo(s: SimState, b: Building | null, tile: number): number[] {
   const x = b ? b.x + BUILDINGS[b.kind].size / 2 : tile % GRID;
   const y = b ? b.y + BUILDINGS[b.kind].size / 2 : Math.floor(tile / GRID);
   let best: number[] = [];
+  let least = Infinity;
   for (const from of waterNear(s, x, y)) {
     const f = b ? villagerField(s, b, from) : tileField(s, tile, from);
     const way: number[] = [];
@@ -352,7 +369,8 @@ function pathTo(s: SimState, b: Building | null, tile: number): number[] {
       t = nextAt(f, t);
     }
     if (t < 0 || way.length > FIRE.water || !way.length) continue;
-    if (!best.length || way.length < best.length) best = way;
+    const worth = way.length / pailOf(s, from, x, y);
+    if (worth < least) (best = way), (least = worth);
   }
   return best;
 }
@@ -521,7 +539,9 @@ function throwBuckets(s: SimState): void {
         const b = findBuilding(s, l.b);
         if (!b || b.fire <= 0) break;
         const was = b.fire;
-        b.fire = b.fire <= FIRE.bucket + 0.02 ? 0 : b.fire - FIRE.bucket;
+        const half = BUILDINGS[b.kind].size / 2;
+        const out = FIRE.bucket * pailOf(s, l.path[0]!, b.x + half, b.y + half);
+        b.fire = b.fire <= out + 0.02 ? 0 : b.fire - out;
         if (quarter(was) !== quarter(b.fire)) s.fireRev++;
         continue;
       }

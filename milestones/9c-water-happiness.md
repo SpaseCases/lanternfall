@@ -34,3 +34,10 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 6. **What draws farms out of the town?** (Owner, 2026-12-23: "encourage building of farms outside the wall and city center, however it makes sense for you".) Recommended: a field bears by its ground. Open ground gives a full crop, river meadow a quarter more, and ground crowded by the town (houses and workshops within about 6 tiles, its own farmhouse not counted, or closed in by walls) down to 60%. The drag ghost and the field's panel say it ("Crowded by the town: 60% of a full crop"), so nothing is forbidden. The other side of the bargain is there already: raiders ride for farms outside. The free starting field lies beside the keep, so it counts as open. The numbers wait for 9l; the bot learns to look for open ground. Code: `cropMax` and `fieldPlan` in `src/sim/fields.ts`, `fieldSays` in `src/ui/foodWords.ts`, `tillage` in `src/sim/bot.ts`.
 
 **Later (2026-12-21):** 9m adds burials to the town score, with its points taken from safety and church. Keep the parts in one table so that's a small change.
+
+## Answers (owner, 2026-12-23)
+1. Score effect: "Gentle": above 60 work 15% faster and settlers sooner; below 30 work 15% slower; below 15 for 3 days one villager leaves each dawn.
+2. Weights: "Church and tavern": church 20, tavern 20, food variety 15, water 15, warmth 10, safety 10, lit streets 5, low taxes 5.
+3. Taxes: three levels on the main building's panel (0, 1, 2 gold a villager a day).
+4. Farms: "Crowding cuts crops": open ground full, river meadow a quarter more, crowded or walled in down to 60%, shown while dragging.
+Costs, areas and firefighting (questions 3 and 4 above): the recommended answers.

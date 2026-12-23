@@ -184,7 +184,7 @@ test('M5: farms grow in spring and summer, harvest in autumn, lie fallow in wint
   const f = starterField(s, farm)!;
   step(s, [{ t: 'reserve', n: 0 }]);
   while (seasonOf(s.tick) !== 'autumn') step(s);
-  assert.ok(f.grown > cropMax(f) / 2, `crop ${f.grown}`);
+  assert.ok(f.grown > cropMax(s, f) / 2, `crop ${f.grown}`);
   const food = s.veg;
   while (seasonOf(s.tick) === 'autumn') step(s);
   assert.ok(s.veg > food, `food ${food} -> ${s.veg}`);

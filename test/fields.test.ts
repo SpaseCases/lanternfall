@@ -114,14 +114,14 @@ test('two crops grow through summer, come in by kind in autumn, and the field re
   const wheat = s.fields[1]!;
   step(s, [{ t: 'crop', id: wheat.id, crop: 'wheat' }, { t: 'reserve', n: 0 }]);
   runTo(s, () => seasonOf(s.tick) === 'autumn');
-  for (const f of [veg, wheat]) assert.equal(f.grown, cropMax(f), f.crop);
-  assert.equal(cropMax(wheat), 9 * CROP.perTile.wheat);
+  for (const f of [veg, wheat]) assert.equal(f.grown, cropMax(s, f), f.crop);
+  assert.equal(cropMax(s, wheat), 9 * CROP.perTile.wheat);
   // The crop can't be changed with the harvest standing.
   step(s, [{ t: 'crop', id: wheat.id, crop: 'veg' }]);
   assert.equal(wheat.crop, 'wheat');
   runTo(s, () => seasonOf(s.tick) === 'winter');
-  assert.equal(s.stats.made.wheat, cropMax(wheat));
-  assert.equal(s.stats.made.veg, cropMax(veg));
+  assert.equal(s.stats.made.wheat, cropMax(s, wheat));
+  assert.equal(s.stats.made.veg, cropMax(s, veg));
   assert.ok(s.wheat > 0);
   runTo(s, () => false, 1);
   assert.deepEqual([veg.grown, wheat.peak], [0, 0]);
@@ -223,20 +223,20 @@ test('spoilage: each kind at its own rate, in stores and pantries, slower in win
   const { s } = town();
   const house = addBuilding(s, 'house', MID - 8, MID, true);
   const fill = (): void => {
-    s.berries = s.bread = s.veg = s.wheat = s.flour = 200;
+    s.berries = s.bread = s.veg = s.wheat = s.flour = s.barley = s.ale = 200;
     house.larder = { bread: 100, veg: 100, berries: 100 };
-    s.spoil.part = { berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0 };
+    s.spoil.part = { berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 };
   };
   fill();
   spoilFood(s);
-  assert.deepEqual(s.spoil.today, { berries: 45, bread: 36, veg: 18, wheat: 2, flour: 2 });
+  assert.deepEqual(s.spoil.today, { berries: 45, bread: 36, veg: 18, wheat: 2, flour: 2, barley: 2, ale: 2 });
   assert.equal(house.larder!.bread, 88);
   // The granary takes what spoils fastest first: all the berries, then bread.
   addBuilding(s, 'granary', MID - 12, MID, true);
-  assert.deepEqual(inGranary(s), { berries: s.berries, bread: SPOIL.holds - s.berries, veg: 0, wheat: 0, flour: 0 });
+  assert.deepEqual(inGranary(s), { berries: s.berries, bread: SPOIL.holds - s.berries, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
   fill();
   spoilFood(s);
-  assert.deepEqual(s.spoil.today, { berries: 30, bread: 30, veg: 18, wheat: 2, flour: 2 });
+  assert.deepEqual(s.spoil.today, { berries: 30, bread: 30, veg: 18, wheat: 2, flour: 2, barley: 2, ale: 2 });
   const summer = spoilRate(s, 'veg');
   s.tick = DAY_TICKS * DAYS_PER_SEASON * 3;
   assert.equal(spoilRate(s, 'veg'), summer / 2);

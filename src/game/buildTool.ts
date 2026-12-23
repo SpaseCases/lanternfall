@@ -8,10 +8,12 @@
 // kind); a stone wall tool (V) beside the palisade; the gate tool on a timber gate builds it up
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
-import { FIELD_SAY, fieldAt, fieldPlan } from '../sim/fields.ts';
+import { FIELD_SAY, fieldAt, fieldPlan, fieldGround } from '../sim/fields.ts';
+import { homesOf, inArea } from '../sim/happiness.ts';
+import { groundSays } from '../ui/foodWords.ts';
 import { LAND_SAY } from '../sim/landWords.ts';
 import * as THREE from 'three';
-import { BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
+import { AREA, BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { ruinAt } from '../sim/repairs.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
@@ -32,8 +34,8 @@ import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'gatherer', 'windmill', 'bakery', 'granary', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -45,6 +47,12 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   windmill: { code: 'none', label: '' },
   bakery: { code: 'none', label: '' },
   granary: { code: 'none', label: '' },
+  // 9c: likewise.
+  barley: { code: 'none', label: '' },
+  well: { code: 'none', label: '' },
+  church: { code: 'none', label: '' },
+  brewery: { code: 'none', label: '' },
+  tavern: { code: 'none', label: '' },
   woodcutter: { code: 'Digit3', label: '3' },
   forester: { code: 'KeyG', label: 'G' },
   builder: { code: 'KeyP', label: 'P' },
@@ -80,9 +88,9 @@ export function toolForKey(code: string): Tool | null {
   return null;
 }
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
 const isEngine = (t: Tool): t is EngineKind => t === 'ballista' || t === 'catapult';
 
 const OK = new THREE.Color(0x58e06a);
@@ -205,9 +213,9 @@ export class BuildTool {
       const end = this.hover ?? this.dragStart;
       const line = { x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] };
       if (this.tool === 'road') this.queue({ t: 'road', ...line });
-      else if (this.tool === 'field' || this.tool === 'wheat') {
+      else if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley') {
         // 9b: begun on a field, it changes that field's crop instead.
-        const crop = this.tool === 'wheat' ? 'wheat' : 'veg';
+        const crop = this.tool === 'field' ? 'veg' : this.tool;
         const on = fieldAt(this.getState(), tileIndex(line.x0, line.y0));
         this.queue(on ? { t: 'crop', id: on.id, crop } : { t: 'field', ...line, crop });
       } else if (this.tool === 'cobble') this.queue({ t: 'road', ...line, cobble: true });
@@ -355,7 +363,7 @@ export class BuildTool {
     const [x, y] = this.anchor(this.hover);
     const size = BUILDINGS[kind].size;
     const problem = buildProblem(s, kind, x, y);
-    this.problem = problem ? PROBLEM_SAY[problem] : null;
+    this.problem = problem ? PROBLEM_SAY[problem] : this.reaches(s, x, y);
     const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : this.turn;
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
@@ -399,6 +407,15 @@ export class BuildTool {
     this.modelGhost.position.copy(at);
     this.modelMat.color.copy(problem ? BAD : OK);
     this.modelGhost.visible = true;
+  }
+
+  /** 9c: how many homes a well, church or tavern put here would serve (null for the rest). */
+  private reaches(s: SimState, x: number, y: number): string | null {
+    const kind = this.tool;
+    if (kind !== 'well' && kind !== 'church' && kind !== 'tavern') return null;
+    const homes = homesOf(s);
+    const n = homes.filter((h) => inArea({ kind, x, y }, h.b, AREA[kind])).length;
+    return `Reaches ${n} of ${homes.length} homes`;
   }
 
   /** 7m: the stair tower as it will stand: its turn, door and doorways, by the plan the sim makes when it's built. */
@@ -449,14 +466,14 @@ export class BuildTool {
       mesh.setMatrixAt(mesh.count, m);
       mesh.setColorAt(mesh.count++, col);
     };
-    if (this.tool === 'field' || this.tool === 'wheat') {
+    if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley') {
       const on = fieldAt(s, tileIndex(from[0], from[1]));
       const plan = on ? { ...on, problem: null, wood: 0 } : fieldPlan(s, from[0], from[1], hover[0], hover[1]);
       const ok = plan.problem === null;
       for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, ok ? OK : BAD);
-      if (on) this.problem = `Change this field to ${this.tool === 'wheat' ? 'wheat' : 'vegetables'}`;
+      if (on) this.problem = `Change this field to ${this.tool === 'field' ? 'vegetables' : this.tool}`;
       else if (plan.problem) this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a field near a farmhouse' : { ...LAND_SAY, ...FIELD_SAY }[plan.problem];
-      else this.problem = `${plan.w} × ${plan.h} field: ${plan.wood ? `${plan.wood} wood` : 'free'}`;
+      else this.problem = `${plan.w} × ${plan.h} field: ${plan.wood ? `${plan.wood} wood` : 'free'}. ${groundSays(fieldGround(s, plan)) || 'Open ground: a full crop'}`;
       return;
     }
     if (this.tool === 'road' || this.tool === 'cobble') {

@@ -42,6 +42,8 @@ export interface YearRun {
   /** 7p: wood and stone spent on repairs, the worst and the mean condition at the end. */
   /** 9b: food and grain made and spoiled over the whole run, and the tiles of field. */
   made: Record<string, number>;
+  /** 9c: happiness each midnight-to-midnight day. */
+  moods: number[];
   spoiled: Record<string, number>;
   tiles: string;
   upkeep: { wood: number; stone: number; worst: number; mean: number; worn: string };
@@ -52,13 +54,14 @@ export function runYears(seed: number, nYears: number): YearRun {
   const s: SimState = createState(seed);
   s.nextRaid = NO_RAIDS;
   const curve: number[][] = [];
+  const moods: number[] = [];
   const end = nYears * YEAR;
   const levelDay = [0, -1, -1, -1];
   while (s.tick < end) {
     step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     const lv = seatLevel(s);
     if (levelDay[lv] === -1) levelDay[lv] = Math.floor(s.tick / DAY_TICKS);
-    if (s.tick % DAY_TICKS === 0) curve.push([s.tick / DAY_TICKS, villagerCount(s), ...RESOURCES.map((r) => s[r])]);
+    if (s.tick % DAY_TICKS === 0) moods.push(s.mood.score), curve.push([s.tick / DAY_TICKS, villagerCount(s), ...RESOURCES.map((r) => s[r])]);
   }
   const buildings: Record<string, number> = {};
   for (const b of s.buildings) if (b.kind !== 'keep') buildings[b.kind] = (buildings[b.kind] ?? 0) + 1;
@@ -66,7 +69,7 @@ export function runYears(seed: number, nYears: number): YearRun {
   const worn = kept.filter((b) => condition(b) < 0.75).map((b) => b.kind);
   const tiles = (c: string): number => s.fields.filter((f) => f.crop === c).reduce((a, f) => a + f.w * f.h, 0);
   return {
-    made: { ...s.stats.made }, spoiled: { ...s.stats.spoiled }, tiles: `${tiles('veg')} vegetables, ${tiles('wheat')} wheat`,
+    moods, made: { ...s.stats.made }, spoiled: { ...s.stats.spoiled }, tiles: `${tiles('veg')} vegetables, ${tiles('wheat')} wheat, ${tiles('barley')} barley`,
     upkeep: { wood: s.stats.repairWood, stone: s.stats.repairStone, worst: Math.min(...kept.map(condition)), mean: kept.reduce((a, b) => a + condition(b), 0) / kept.length, worn: worn.join(' ') },
     seed, villagers: villagerCount(s), left: s.stats.villagersLeft, hungry: s.stats.hungryMornings, buildings,
     goods: Object.fromEntries(RESOURCES.map((r) => [r, s[r]])) as Record<Resource, number>, curve,
@@ -131,6 +134,8 @@ if (import.meta.main) {
   // 9b: the fields and the food chain, a year.
   const each = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${k} ${Math.round(v / years)}`).join(', ');
   for (const r of runs) console.log(`seed ${r.seed} food a year: made ${each(r.made)}; spoiled ${each(r.spoiled)}; field tiles: ${r.tiles}`);
+  // 9c: happiness, a value a season.
+  for (const r of runs) console.log(`seed ${r.seed} happiness by season: ${r.moods.filter((_, i) => i % DAYS_PER_SEASON === DAYS_PER_SEASON - 1).join(' ')}`);
   const ok = runs.filter((r) => r.left === 0).length;
   const keep = runs.filter((r) => r.level === 3).length;
   const avg = (f: (r: YearRun) => number): string => (runs.reduce((a, r) => a + f(r), 0) / runs.length).toFixed(1);
