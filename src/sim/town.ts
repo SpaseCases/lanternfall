@@ -99,7 +99,7 @@ export function siegeFort(seed: number, ballistas = 0): SimState {
   const s = siegeTown('closed', seed);
   s.wood = s.stone = 5000;
   s.iron = 500;
-  s.food = 5000;
+  s.veg = 5000;
   const { min, max } = OUTER_RING.closed;
   for (const b of s.buildings.filter((o) => o.kind === 'wall' || o.kind === 'gate')) step(s, [{ t: 'upgrade', x: b.x, y: b.y }]);
   finishAll(s);

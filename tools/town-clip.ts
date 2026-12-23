@@ -9,7 +9,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { puffsOf } from '../src/render/city/buildingFx.ts';
-import { cropLook, cropModels, standsOf, type CropModel } from '../src/render/city/crops.ts';
+import { cropLook, patchesOf, cropModels, standsOf, type CropModel } from '../src/render/city/crops.ts';
 import { billow, FX_LIFE, puffAt, wave, WINTER_SMOKE } from '../src/render/city/moving.ts';
 import { paneShare } from '../src/render/city/townMaterial.ts';
 import { MODELS as PROPS } from '../src/render/city/townProps.ts';
@@ -60,10 +60,10 @@ const PUFFS = 10;
 function fieldYear(e: number): { season: string; look: ReturnType<typeof cropLook> } {
   if (e < 0.56) {
     const t = e / 0.56;
-    return { season: t < 0.5 ? 'spring' : 'summer', look: cropLook(Math.min(160, 168 * t), 0, t < 0.5 ? 'spring' : 'summer', t) };
+    return { season: t < 0.5 ? 'spring' : 'summer', look: cropLook(Math.min(160, 168 * t), 0, t < 0.5 ? 'spring' : 'summer', t, 160, 36) };
   }
-  if (e < 0.87) return { season: 'autumn', look: cropLook(Math.max(0, 160 * (1 - (e - 0.6) / 0.2)), 160, 'autumn', 1) };
-  return { season: 'winter', look: cropLook(0, 0, 'winter', 1) };
+  if (e < 0.87) return { season: 'autumn', look: cropLook(Math.max(0, 160 * (1 - (e - 0.6) / 0.2)), 160, 'autumn', 1, 160, 36) };
+  return { season: 'winter', look: cropLook(0, 0, 'winter', 1, 160, 36) };
 }
 /** Grass by season, linear (terrain.ts's colours, a little deeper under this flat light). */
 const GRASS: Record<string, [number, number, number]> = { spring: [0.115, 0.2, 0.06], summer: [0.16, 0.205, 0.062], autumn: [0.25, 0.2, 0.075], winter: [0.66, 0.7, 0.74] };
@@ -100,7 +100,7 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
     // The field as it stands in this frame of its year, laid over the farm.
     const year = s.year ? fieldYear(e) : null;
     meshes.length = still;
-    if (year) for (const q of standsOf(year.look, 1)) meshes.push({ ...crop!.get(q.k)!, m: meshes[0]!.m.clone().multiply(new THREE.Matrix4().makeScale(1, q.h, 1).setPosition(q.x, 0, q.z)), tint: q.c });
+    if (year) for (const q of standsOf(year.look, 1, patchesOf(3, 3).map((q) => ({ x: q.x - 3, z: q.z - 3 })))) meshes.push({ ...crop!.get(q.k)!, m: meshes[0]!.m.clone().multiply(new THREE.Matrix4().makeScale(1, q.h, 1).setPosition(q.x, 0, q.z)), tint: q.c });
     const snow = s.winter || year?.season === 'winter';
     const grass = GRASS[snow ? 'winter' : (year?.season ?? 'spring')]!;
     const at = new THREE.Vector3(...s.at);

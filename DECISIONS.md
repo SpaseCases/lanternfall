@@ -474,3 +474,16 @@ Owner: a cheap ransom, three keys for the squads, "climb up, press E" for the ba
 - **The siege camp spans two days** (owner, 2026-12-23: "I like how the camps stay for two days to build"): from 13:00 to 11:00 the next day, with slower engine building so they don't throw for longer than before.
 - **Work far from home (over 80 m) is slept at**, or those men walked all day and never worked (builder's choice).
 - Nights: home between 20:00 and 21:00, up between 5:00 and 6:00; soldiers, engine crews and a night watchman or two stay up; a house hides twice its own number in a raid (owner).
+
+## 2026-12-23 · Bot-town runs wait for the balance pass (9k)
+The owner asked during 9b whether the checks could be saved for the balance milestone, and said yes to this split: the bug tests (`npm test`, typecheck, build) still run once before each milestone's commit, because a break is cheap to find while it's fresh; the year runner doesn't run in ordinary milestones at all (it was `4 5` whenever the economy changed). This wins over "`year-runner 4 5` passes" in the rows of `GAME_DESIGN.md` and in older notes. 9k, 11a and 13 stay the milestones that check everything.
+
+## 2026-12-23 · 9k is split: 9k tests, 9l fixes
+Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone". 9k runs every check that was put off and writes one list, worst first, without changing the game; the owner picks from it; 9l fixes and balances, then runs the failing checks again. Older notes that leave something "for 9k" still hold: 9k collects it, 9l fixes it.
+
+## 2026-12-23 · 9b: fields, bread and berries
+- Owner's answers: a farmhouse with fields dragged round it, bigger farms cost more, bread feeds more, medium spoilage, a low woven fence.
+- A field is a rectangle in `s.fields`, not in `grid`, so people walk over it. Fence price per farmhouse: 9 tiles free, 1 wood each to 24, 2 wood each past that, 48 at most.
+- Villagers' paths step over a fence only where no gap is near (a cost on the step, not a wall), so nobody can be shut in by one.
+- "Food" is bread, vegetables and berries; wheat and flour can't be eaten. Camp spoils and the starting food come as vegetables.
+- Spoilage is whole pieces with the remainder carried over, and draws nothing from the sim's random numbers.

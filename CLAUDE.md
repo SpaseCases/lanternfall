@@ -27,7 +27,7 @@ This section wins over older milestone notes and over the skills where they ask 
 - **Once, before the milestone's commit:** `npm test`, typecheck, build; `npm run test:animals` only if the farm animals or their bake code changed; the check tools the milestone's row names.
 - **Clipping and motion checks:** once at the end, only on models that changed (`--only`, ids, `--kinds`, `--clips`). Fix what shows from overhead or in the general's own view; leave the rest and don't run again for it.
 - **Looks:** one picture sheet or browser look at the end, then one more after fixes. More only when the look itself is the job, or the owner asks. No videos unless asked.
-- **Balance:** `year-runner 4 5` when the economy changed: nobody starves and the bot uses the new buildings. Don't tune numbers beyond that; tuning and the 20-seed runs wait for 9k.
+- **Balance (owner, 2026-12-23):** no `year-runner` in ordinary milestones, even when the economy changed or a milestone's row or notes ask for it; all bot-town runs wait for 9k (tests everything, changes nothing) and all tuning for 9l (fixes what 9k found). Run one only if something looks broken. A new building still gets its unit tests, and the bot is taught to use it.
 - **Frame time:** one reading, only in milestones that draw a lot more (7h, 7r, 9h, 9m, 9r) or if it looks slow. Tuning waits for 11a and 13. If it is far over budget, stop and change the design now.
 - **Never skipped:** the same-seed (state hash), save and `src/sim/` purity tests. A failing check that isn't about clipping or balance is fixed before the commit.
 

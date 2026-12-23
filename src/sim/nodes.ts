@@ -272,6 +272,12 @@ export function clearTrees(s: SimState, x: number, y: number, w: number, h: numb
     }
   }
   if (hit) s.nodeRev++;
+  // 9b: berry bushes go too.
+  const kept = s.bushes.filter((b) => !(b.t % GRID >= x && b.t % GRID < x + w && b.t >= y * GRID && b.t < (y + h) * GRID));
+  if (kept.length < s.bushes.length) {
+    s.bushes = kept;
+    s.bushRev++;
+  }
   return wood;
 }
 

@@ -1,7 +1,25 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, EngineKind, GearItem, Level, LordId, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, GearItem, Level, LordId, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+
+/** 9b: food by kind. */
+export type Larder = Record<FoodKind, number>;
+
+/** 9b: a field of a farmhouse (src/sim/fields.ts): a rectangle of tiles people walk over and nothing is built on. */
+export interface Field {
+  id: number;
+  /** Its farmhouse. */
+  farm: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  crop: Crop;
+  /** The crop standing on it (the harvest takes it down), and the most that stood this year. */
+  grown: number;
+  peak: number;
+}
 
 export interface Building {
   id: number;
@@ -20,8 +38,10 @@ export interface Building {
   work: number;
   /** M5: workers wanted here (0 up to its slots), set by the player or the bot. */
   staff: number;
-  /** M5: a farm's growing crop; a house's pantry food; a workshop's batches of inputs waiting. */
+  /** M5: a workshop's batches of inputs waiting. */
   held: number;
+  /** 9b: a house's pantry (null for everything else). */
+  larder: Larder | null;
   /** M5: a house's firewood. */
   fuel: number;
   /** M5: why it's idle, if it is ('' when working): shown on hover, said once as an event. */
@@ -188,7 +208,7 @@ export interface Unit {
   carry: number;
   /** M5: the tree a woodcutter is felling (a node index), or -1. */
   node: number;
-  /** 6e: the tile a forester's worker is planting (a tile index), or -1. */
+  /** 6e: the tile a forester's worker is planting (a tile index), 9b: or a farmer works or a bush is picked on, or -1. */
   plant: number;
   /** M5: the site being built, or the house or workshop a load goes to, or -1. */
   dest: number;
@@ -553,8 +573,12 @@ export interface SimState {
   lightsOut: boolean;
   wood: number;
   stone: number;
-  /** M5: the other goods, in the stores (gold in the keep's treasury). */
-  food: number;
+  /** M5: the other goods, in the stores (gold in the keep's treasury). 9b: food by kind (larder.ts adds it up). */
+  bread: number;
+  veg: number;
+  berries: number;
+  wheat: number;
+  flour: number;
   ore: number;
   iron: number;
   weapons: number;
@@ -574,6 +598,13 @@ export interface SimState {
   /** 8c: the warlords (none with territory off). */
   warlords: Warlord[];
   buildings: Building[];
+  /** 9b: the fields (a change bumps gridRev). */
+  fields: Field[];
+  /** 9b: wild berry bushes: tile, and the berries on it now. bushRev: bumped when one changes. */
+  bushes: { t: number; left: number }[];
+  bushRev: number;
+  /** 9b: food lost at the last dawn, and the parts of one not yet taken off (0 to 1). */
+  spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
   ruins: Ruin[];
   /** 7p: parts of a wood and a stone used in repairs and not yet taken from the stores (0 to 1). */
@@ -615,7 +646,7 @@ export interface SimState {
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable, number>; spoiled: Record<Perishable, number> };
 }
 
 export type Command =
@@ -630,6 +661,10 @@ export type Command =
   | { t: 'repairFirst'; id: number; on: boolean }
   | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
+  /** 9b: drag a field; the farmhouse in reach with room takes it. */
+  | { t: 'field'; x0: number; y0: number; x1: number; y1: number; crop: Crop }
+  /** 9b: what a field grows. */
+  | { t: 'crop'; id: number; crop: Crop }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

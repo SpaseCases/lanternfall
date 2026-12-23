@@ -2,6 +2,8 @@
 // regions of yours (the owner: "only in forest bioms"); a sapling is a tree after one season.
 // The rules on ground live here; the walking and planting is the villager brain's (economy.ts).
 
+import { bushAt } from './berries.ts';
+import { isField } from './fields.ts';
 import { BUILDINGS, FORESTER, GRID } from './config.ts';
 import { inGrid, tileIndex } from './grid.ts';
 import { buildable } from './landgen.ts';
@@ -49,7 +51,7 @@ export type PlantProblem = 'notForest' | 'taken' | 'tree' | 'deposit' | 'targete
 /** Why a sapling can't go on tile t now, or null. `by`: the planter asking (its own target doesn't count). */
 export function plantProblem(s: SimState, t: number, by: Unit | null = null): PlantProblem {
   if (!forestGround(s, t)) return 'notForest';
-  if (s.grid[t] || isRoad(s, t)) return 'taken';
+  if (s.grid[t] || isRoad(s, t) || isField(s, t) || bushAt(s, t)) return 'taken';
   if (depositAt(s, t)) return 'deposit';
   const x = t % GRID;
   if (treeNear(s, x, (t - x) / GRID, FORESTER.spacing)) return 'tree';

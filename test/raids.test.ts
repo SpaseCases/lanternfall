@@ -50,7 +50,7 @@ test('a harder level brings more raiders and a poorer start; Normal is the basel
   assert.ok(total('easy') < total('normal') && total('normal') < total('hard'));
   assert.deepEqual(LEVELS.normal, { raid: 1, growth: 1, start: 1, spoil: 1 });
   const [e, n, h] = (['easy', 'normal', 'hard'] as const).map((level) => createState(3, { level }));
-  assert.ok(e!.food > n!.food && n!.food > h!.food);
+  assert.ok(e!.veg > n!.veg && n!.veg > h!.veg);
   assert.equal(n!.wood, START.wood);
   assert.equal(h!.level, 'hard');
 });

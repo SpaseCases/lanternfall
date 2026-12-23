@@ -36,7 +36,7 @@ test('7h cavalry: each rider takes a horse and his kit; armour costs iron, adds 
   const b = addBuilding(s, 'barracks', 60, 70, true);
   s.nextRaid = 1e6;
   for (let i = 0; i < 14; i++) addVillager(s);
-  s.food = 500;
+  s.veg = 500;
   s.weapons = 20;
   s.iron = 40;
   s.horses = 4;

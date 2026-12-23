@@ -1,5 +1,8 @@
 // A fresh town: the main building (7f: a camp) in the middle of an empty valley, a few villagers.
 
+import { placeBushes } from './berries.ts';
+import { dropFields } from './fields.ts';
+import { noSpoil } from './larder.ts';
 import { BUILDINGS, GENERAL, GRID, LEVELS, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
@@ -26,6 +29,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
   useValley(valley);
   const level = opts.level ?? 'normal';
   const start = LEVELS[level].start;
+  const nodes = placeNodes(seed, valley);
   const s: SimState = {
     version: SIM_VERSION,
     seed,
@@ -43,12 +47,16 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     lightsOut: false,
     wood: Math.round(START.wood * start),
     stone: Math.round(START.stone * start),
-    food: Math.round(START.food * start),
+    bread: 0,
+    veg: Math.round(START.food * start),
+    berries: 0,
+    wheat: 0,
+    flour: 0,
     ore: 0,
     iron: 0,
     weapons: 0,
     gold: 0,
-    nodes: placeNodes(seed, valley),
+    nodes,
     nodeRev: 0,
     reserve: RESERVE,
     territory,
@@ -56,6 +64,10 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     territoryRev: 0,
     warlords: territory ? freshWarlords(valley) : [],
     buildings: [],
+    fields: [],
+    bushes: placeBushes(seed, valley, nodes),
+    bushRev: 0,
+    spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     watch: [],
     owed: { wood: 0, stone: 0 },
@@ -82,7 +94,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: noSpoil(), spoiled: noSpoil() },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);
@@ -123,7 +135,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
   const id = s.nextId++;
   const b: Building = {
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
-    work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, fuel: 0, note: '',
+    work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? { bread: 0, veg: 0, berries: 0 } : null, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
     grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0,
   };
@@ -144,6 +156,7 @@ export function removeBuilding(s: SimState, b: Building): void {
   for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) s.grid[tileIndex(b.x + dx, b.y + dy)] = 0;
   s.buildings = s.buildings.filter((o) => o.id !== b.id);
   onRemoved(s, b);
+  if (b.kind === 'farm') dropFields(s, b.id); // 9b
   for (const u of s.units) {
     if (u.job === b.id) {
       u.job = -1;

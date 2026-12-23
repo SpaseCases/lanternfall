@@ -9,6 +9,7 @@ import { walkable } from './landgen.ts';
 import { valleyFor } from './valley.ts';
 import { GRID, ROAD } from './config.ts';
 import { inGrid, lampAt, lineTiles, tileIndex } from './grid.ts';
+import { isField } from './fields.ts';
 import { ruinAt } from './repairs.ts';
 import { emit, removeBuilding } from './state.ts';
 import { clearTrees } from './nodes.ts';
@@ -52,13 +53,13 @@ export function besideRoad(s: SimState, x: number, y: number, size: number): boo
 /** What a step onto a road of this kind costs a villager's path. */
 export const roadStep = (kind: number): number => (kind === COBBLE ? ROAD.cobbleStepCost : ROAD.stepCost);
 
-/** The tiles a road drag would lay: the line, minus buildings and roads already there (cobblestone also paves the gravel). */
+/** The tiles a road drag would lay: the line, minus buildings, fields (9b) and roads already there (cobblestone also paves the gravel). */
 export function roadPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): Array<[number, number]> {
   const mask = roadMask(s);
   // 6c: roads go wherever one can walk: over fords and up steep ground, never into the river or a mountain core.
   const land = s.territory ? valleyFor(s.seed) : null;
   // 7i: a lamp post gives way to a road.
-  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && (s.grid[tileIndex(x, y)] === 0 || lampAt(s, x, y) !== null) && (cobble ? mask[tileIndex(x, y)] !== COBBLE : !mask[tileIndex(x, y)]) && (!land || walkable(land, tileIndex(x, y))));
+  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && (s.grid[tileIndex(x, y)] === 0 || lampAt(s, x, y) !== null) && (cobble ? mask[tileIndex(x, y)] !== COBBLE : !mask[tileIndex(x, y)]) && !isField(s, tileIndex(x, y)) && (!land || walkable(land, tileIndex(x, y))));
 }
 
 /**

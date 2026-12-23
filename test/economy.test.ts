@@ -1,9 +1,10 @@
 // M5: the economy. Resource nodes, builders, jobs, storage, farms, workshops, upkeep, the
 // bot mayor.
 
+import { cropMax, starterField } from '../src/sim/fields.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, CROP, DAY_TICKS, DAYS_PER_SEASON, GRID, NODES, RECIPES, START, STORE_ADD, STORE_KEEP, TICK_HZ, TREE_REGROW } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, GRID, NODES, RECIPES, START, STORE_ADD, STORE_KEEP, TICK_HZ, TREE_REGROW } from '../src/sim/config.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { upkeep, villagerCount } from '../src/sim/economy.ts';
@@ -179,15 +180,16 @@ test('M5: quarries run out; their workers go to other work', () => {
 test('M5: farms grow in spring and summer, harvest in autumn, lie fallow in winter', () => {
   const s = town(5);
   s.nextRaid = 1e9;
-  const f = addBuilding(s, 'farm', MID + 5, MID + 5, true);
+  const farm = addBuilding(s, 'farm', MID + 5, MID + 5, true);
+  const f = starterField(s, farm)!;
   step(s, [{ t: 'reserve', n: 0 }]);
   while (seasonOf(s.tick) !== 'autumn') step(s);
-  assert.ok(f.held > CROP.max / 2, `crop ${f.held}`);
-  const food = s.food;
+  assert.ok(f.grown > cropMax(f) / 2, `crop ${f.grown}`);
+  const food = s.veg;
   while (seasonOf(s.tick) === 'autumn') step(s);
-  assert.ok(s.food > food, `food ${food} -> ${s.food}`);
+  assert.ok(s.veg > food, `food ${food} -> ${s.veg}`);
   run(s, DAY_TICKS / 2);
-  assert.equal(f.held, 0, 'crop left standing in winter');
+  assert.equal(f.grown, 0, 'crop left standing in winter');
 });
 
 test('M5: storage: goods past the cap are lost; a storehouse adds room once built', () => {
@@ -219,9 +221,9 @@ test('M5: the smelter turns ore and wood into iron, the smithy iron into weapons
 
 test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
   const s = town(1);
-  s.food = START.villagers * 2;
+  s.veg = START.villagers * 2;
   upkeep(s);
-  assert.equal(s.food, 0);
+  assert.equal(s.veg, 0);
   assert.equal(s.gold, START.villagers, 'keep folk pay their tax');
   upkeep(s);
   assert.equal(villagerCount(s), START.villagers, 'one hungry morning is not enough to leave');
@@ -231,7 +233,7 @@ test('M5: villagers eat at dawn; two hungry mornings and they leave', () => {
   // In the sim the upkeep comes at dawn of every day after the first.
   const t = town(1);
   t.nextRaid = 1e9;
-  t.food = 0;
+  t.veg = 0;
   run(t, tickAt(1, 6) + 1);
   assert.equal(t.stats.hungryMornings, START.villagers);
 });

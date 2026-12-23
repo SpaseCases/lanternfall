@@ -2,8 +2,11 @@
 // shared stock (a villager can drop goods at, or take them from, whichever store is nearest);
 // each store adds room for each good. Gold is the keep's treasury and has no cap.
 
-import { BUILDINGS, STORE_ADD, STORE_KEEP, TILE, type Resource } from './config.ts';
+import { BUILDINGS, PERISHABLE, SPOIL, STORE_ADD, STORE_KEEP, TILE, type Perishable, type Resource } from './config.ts';
 import type { Building, SimState } from './types.ts';
+
+/** 9b: food and grain: what a granary takes. */
+const isPerishable = (res: Resource): boolean => PERISHABLE.includes(res as Perishable);
 
 /** Room for one good across all stores. */
 export function capacity(s: SimState, res: Resource): number {
@@ -12,6 +15,7 @@ export function capacity(s: SimState, res: Resource): number {
   for (const b of s.buildings) {
     if (b.kind === 'keep') n += STORE_KEEP;
     else if (b.kind === 'storehouse' && b.work === 0) n += STORE_ADD;
+    else if (b.kind === 'granary' && b.work === 0 && isPerishable(res)) n += SPOIL.holds;
   }
   return n;
 }
@@ -41,16 +45,17 @@ export function takeRecipe(s: SimState, recipe: Partial<Record<Resource, number>
   return true;
 }
 
-export function isStore(b: Building): boolean {
-  return b.kind === 'keep' || (b.kind === 'storehouse' && b.work === 0);
+/** Can `res` be dropped at or taken from b? (9b: a granary takes food and grain only.) */
+export function isStore(b: Building, res: Resource | null = null): boolean {
+  return b.kind === 'keep' || (b.work === 0 && (b.kind === 'storehouse' || (b.kind === 'granary' && res !== null && isPerishable(res))));
 }
 
-/** The store nearest a point (by straight line to its middle). */
-export function nearestStore(s: SimState, x: number, z: number): Building | null {
+/** The store nearest a point for `res` (by straight line to its middle). */
+export function nearestStore(s: SimState, x: number, z: number, res: Resource | null = null): Building | null {
   let best: Building | null = null;
   let bestD = Infinity;
   for (const b of s.buildings) {
-    if (!isStore(b)) continue;
+    if (!isStore(b, res)) continue;
     const half = (BUILDINGS[b.kind].size * TILE) / 2;
     const dx = b.x * TILE + half - x;
     const dz = b.y * TILE + half - z;

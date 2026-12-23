@@ -2,6 +2,7 @@
 // them, and a ballista in his own hands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { foodOf } from '../src/sim/larder.ts';
 import { captorsOf, ransomPrice, ransomProblem } from '../src/sim/capture.ts';
 import { CAPTURE, DAY_TICKS, DAYS_PER_SEASON, ENGINE, GENERAL, GRID, SQUAD, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { finishAll } from '../src/sim/economy.ts';
@@ -127,7 +128,7 @@ test('kill either bearer and he is dropped till another comes; the last man take
 test('no ransom while a raid is on', () => {
   const { s, g } = out();
   fall(s, g);
-  [s.gold, s.food] = [100, 100];
+  [s.gold, s.veg] = [100, 100];
   step(s, [{ t: 'raid', size: 3 }]);
   step(s, [{ t: 'ransom' }]);
   assert.ok(s.general.captive && s.gold === 100);
@@ -163,15 +164,15 @@ test('the ransom: the same all the first year, a little more each season after; 
   assert.equal(ransomPrice(s).gold, CAPTURE.gold + CAPTURE.goldMore);
   s.tick = t;
   s.gold = CAPTURE.gold - 1;
-  s.food = 200;
+  s.veg = 200;
   step(s, [{ t: 'ransom' }]);
   assert.ok(s.general.captive && seen(s, 'denied'));
-  assert.equal(stock(s, 'food'), 200, 'nothing taken');
+  assert.equal(foodOf(s), 200, 'nothing taken');
   s.gold = 100;
   step(s, [{ t: 'ransom' }]);
   assert.equal(s.general.captive, null);
   assert.equal(stock(s, 'gold'), 100 - CAPTURE.gold);
-  assert.equal(stock(s, 'food'), 200 - CAPTURE.food);
+  assert.equal(foodOf(s), 200 - CAPTURE.food);
   step(s, [{ t: 'general', on: true }]);
   assert.equal(generalUnit(s)!.hp, GENERAL.hp);
 });
@@ -200,7 +201,7 @@ test('with no camp left he is held in the wild, and the ransom still frees him',
   step(s, camps(s).map((region) => ({ t: 'clearCamp', region })));
   fall(s, g);
   assert.equal(s.general.captive?.region, -1);
-  [s.gold, s.food] = [100, 100];
+  [s.gold, s.veg] = [100, 100];
   step(s, [{ t: 'ransom' }]);
   assert.equal(s.general.captive, null);
 });
@@ -271,7 +272,7 @@ function tower(): { s: SimState; g: Unit; b: Building } {
   const s = createState(1, { territory: false });
   clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
   s.wood = s.stone = s.iron = 5000;
-  s.food = 5000;
+  s.veg = 5000;
   s.nextRaid = 1e6;
   s.reserve = 0;
   const k = keepOf(s)!;

@@ -35,7 +35,7 @@ export function build(town: Town, seed: number, mended = false): SimState {
   const s = testTown(seed);
   s.nextRaid = 1e6;
   s.tick += 2 * 4 * DAYS_PER_SEASON * DAY_TICKS; // year 3: the Hammer has his catapult
-  s.wood = s.stone = s.food = 5000;
+  s.wood = s.stone = s.veg = 5000;
   s.iron = 500;
   clearDeposits(s, min - 20, min - 20, max + 20, max + 20);
   clearTrees(s, min - 20, min - 20, max + 20, max + 20);

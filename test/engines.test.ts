@@ -27,7 +27,7 @@ const plain = (seed = 1): SimState => {
   const s = createState(seed, { territory: false });
   clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
   s.wood = s.stone = s.iron = 100000;
-  s.food = 5000;
+  s.veg = 5000;
   s.nextRaid = 1e6;
   s.reserve = 0;
   return s;

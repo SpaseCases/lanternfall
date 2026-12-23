@@ -14,6 +14,7 @@ import { NO_RAIDS } from '../src/sim/raids.ts';
 import { createState } from '../src/sim/state.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { SimState } from '../src/sim/types.ts';
+import { foodOf } from '../src/sim/larder.ts';
 import { condition } from '../src/sim/repairs.ts';
 import { seatLevel, seatName } from '../src/sim/seat.ts';
 
@@ -39,6 +40,10 @@ export interface YearRun {
   levelDay: number[];
   regions: number;
   /** 7p: wood and stone spent on repairs, the worst and the mean condition at the end. */
+  /** 9b: food and grain made and spoiled over the whole run, and the tiles of field. */
+  made: Record<string, number>;
+  spoiled: Record<string, number>;
+  tiles: string;
   upkeep: { wood: number; stone: number; worst: number; mean: number; worn: string };
 }
 
@@ -59,7 +64,9 @@ export function runYears(seed: number, nYears: number): YearRun {
   for (const b of s.buildings) if (b.kind !== 'keep') buildings[b.kind] = (buildings[b.kind] ?? 0) + 1;
   const kept = s.buildings.filter((b) => b.work === 0 && b.kind !== 'lamp');
   const worn = kept.filter((b) => condition(b) < 0.75).map((b) => b.kind);
+  const tiles = (c: string): number => s.fields.filter((f) => f.crop === c).reduce((a, f) => a + f.w * f.h, 0);
   return {
+    made: { ...s.stats.made }, spoiled: { ...s.stats.spoiled }, tiles: `${tiles('veg')} vegetables, ${tiles('wheat')} wheat`,
     upkeep: { wood: s.stats.repairWood, stone: s.stats.repairStone, worst: Math.min(...kept.map(condition)), mean: kept.reduce((a, b) => a + condition(b), 0) / kept.length, worn: worn.join(' ') },
     seed, villagers: villagerCount(s), left: s.stats.villagersLeft, hungry: s.stats.hungryMornings, buildings,
     goods: Object.fromEntries(RESOURCES.map((r) => [r, s[r]])) as Record<Resource, number>, curve,
@@ -108,7 +115,7 @@ function chart(runs: YearRun[]): string {
 
 if (import.meta.main) {
   console.log(`Bot mayor, ${seeds} seeds, ${years} years each, raids off`);
-  console.log('seed vill left hungry  wood stone food  ore iron weap  gold  level (day hall/manor/keep) regions  buildings');
+  console.log('seed vill left hungry  wood stone food(bread/veg/berries) wheat flour  ore iron weap  gold  level (day hall/manor/keep) regions  buildings');
   const runs: YearRun[] = [];
   for (let seed = only || 1; seed <= (only || seeds); seed++) {
     const r = runYears(seed, years);
@@ -116,15 +123,18 @@ if (import.meta.main) {
     const g = r.goods;
     const b = Object.entries(r.buildings).map(([k, v]) => `${k} ${v}`).join(', ');
     console.log(
-      `${String(seed).padStart(4)} ${String(r.villagers).padStart(4)} ${String(r.left).padStart(4)} ${String(r.hungry).padStart(6)} ${String(g.wood).padStart(5)} ${String(g.stone).padStart(5)} ${String(g.food).padStart(4)} ${String(g.ore).padStart(4)} ${String(g.iron).padStart(4)} ${String(g.weapons).padStart(4)} ${String(g.gold).padStart(5)}  ${seatName(r.level)} (${r.levelDay.slice(1).join('/')}) ${r.regions}  ${b}  (${(r.ms / 1000).toFixed(1)} s)`,
+      `${String(seed).padStart(4)} ${String(r.villagers).padStart(4)} ${String(r.left).padStart(4)} ${String(r.hungry).padStart(6)} ${String(g.wood).padStart(5)} ${String(g.stone).padStart(5)} ${foodOf(g)} (${g.bread}/${g.veg}/${g.berries}) ${String(g.wheat).padStart(4)} ${String(g.flour).padStart(4)} ${String(g.ore).padStart(4)} ${String(g.iron).padStart(4)} ${String(g.weapons).padStart(4)} ${String(g.gold).padStart(5)}  ${seatName(r.level)} (${r.levelDay.slice(1).join('/')}) ${r.regions}  ${b}  (${(r.ms / 1000).toFixed(1)} s)`,
     );
   }
   // 7p: what upkeep cost.
   for (const r of runs) console.log(`seed ${r.seed} upkeep: ${r.upkeep.wood} wood, ${r.upkeep.stone} stone; condition: mean ${Math.round(r.upkeep.mean * 100)}%, worst ${Math.round(r.upkeep.worst * 100)}%${r.upkeep.worn ? `; under 75%: ${r.upkeep.worn}` : ''}`);
+  // 9b: the fields and the food chain, a year.
+  const each = (o: Record<string, number>): string => Object.entries(o).map(([k, v]) => `${k} ${Math.round(v / years)}`).join(', ');
+  for (const r of runs) console.log(`seed ${r.seed} food a year: made ${each(r.made)}; spoiled ${each(r.spoiled)}; field tiles: ${r.tiles}`);
   const ok = runs.filter((r) => r.left === 0).length;
   const keep = runs.filter((r) => r.level === 3).length;
   const avg = (f: (r: YearRun) => number): string => (runs.reduce((a, r) => a + f(r), 0) / runs.length).toFixed(1);
-  console.log(`avg: villagers ${avg((r) => r.villagers)}, hungry mornings ${avg((r) => r.hungry)}, food ${avg((r) => r.goods.food)}, weapons ${avg((r) => r.goods.weapons)}, gold ${avg((r) => r.goods.gold)}`);
+  console.log(`avg: villagers ${avg((r) => r.villagers)}, hungry mornings ${avg((r) => r.hungry)}, food ${avg((r) => foodOf(r.goods))}, weapons ${avg((r) => r.goods.weapons)}, gold ${avg((r) => r.goods.gold)}`);
   console.log(`${ok}/${runs.length} towns lost nobody to hunger over ${years} years; 7f: ${keep}/${runs.length} raised their camp to a keep: ${ok === runs.length && keep === runs.length ? 'PASS' : 'FAIL'}`);
   if (only) process.exit(ok === runs.length ? 0 : 1);
   const dir = new URL('../milestones/5-economy/', import.meta.url);

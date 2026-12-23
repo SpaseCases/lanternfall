@@ -3,6 +3,8 @@
 // torches and arrows (8), burning pitch (8a), lightning (9h). Numbers: FIRE in config.ts.
 // Reckoned once a second; nothing here costs anything while nothing burns.
 
+import { FOOD_KINDS } from './config.ts';
+import { GOOD_WORD } from './larder.ts';
 import { BUILDINGS, ENGINE, FIRE, GRID, STORE_ADD, TICK_HZ, TILE, TREE_REGROW, VILLAGER } from './config.ts';
 import { dayIndex, seasonOf, tickAt, yearOf } from './clock.ts';
 import { NAMES } from './combat.ts';
@@ -199,12 +201,12 @@ function burnDown(s: SimState, b: Building): void {
   s.fireRev++;
   let lost = '';
   if (b.kind === 'storehouse' && b.work === 0) {
-    const gone = (['wood', 'food'] as const).map((r) => {
+    const gone = (['wood', ...FOOD_KINDS] as const).map((r) => {
       const n = Math.floor(((s[r] * STORE_ADD) / capacity(s, r)) * FIRE.goods);
       s[r] -= n;
-      return n > 0 ? `${n} ${r}` : '';
+      return n > 0 ? `${n} ${GOOD_WORD[r]}` : '';
     }).filter(Boolean);
-    if (gone.length) lost = ` ${gone.join(' and ')} went with it.`;
+    if (gone.length) lost = ` ${gone.join(', ')} went with it.`;
   }
   removeBuilding(s, b);
   addRuin(s, b, true);

@@ -377,7 +377,7 @@ function scenarioH(seeds: number): Row[] {
   for (let seed = 1; seed <= seeds; seed++) {
     const s = field(seed);
     s.weapons = 30;
-    s.food = 400;
+    s.veg = 400;
     const b = addBuilding(s, 'barracks', 60, 70, true);
     // More villagers than the squad needs.
     while (s.units.filter((u) => u.kind === 'villager').length < 16) addVillager(s);

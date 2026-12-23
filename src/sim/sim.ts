@@ -1,6 +1,8 @@
 // One fixed tick of the whole town. Everything the player does arrives as a
 // Command; the UI never writes the state.
 
+import { layField } from './build.ts';
+import { setCrop } from './fields.ts';
 import { RAIDERS, SIEGE } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
@@ -59,6 +61,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'repairFirst': setFirst(s, c.id, c.on); break;
       case 'gate': setGateHold(s, c.id, c.hold); break;
 
+      case 'field': layField(s, c.x0, c.y0, c.x1, c.y1, c.crop); break;
+      case 'crop': setCrop(s, c.id, c.crop); break;
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;

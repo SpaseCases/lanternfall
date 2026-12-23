@@ -22,7 +22,7 @@ test('M7 recruit: a finished barracks raises a squad from villagers, pays the ki
   const s = field(1);
   s.weapons = 3;
   s.iron = 8;
-  s.food = 500;
+  s.veg = 500;
   // No barracks yet: refused.
   step(s, [{ t: 'recruit', barracks: -1, type: 'knight', size: 6 }]);
   assert.equal(s.squads.length, 0);
@@ -206,9 +206,9 @@ test('M7 disband: the men go back to being villagers and their kit back to the s
 test('M7 upkeep: soldiers eat after villagers; two hungry mornings and they desert', () => {
   const s = field(12);
   const q = squadOut(s, 'pike', 6, 120, 120, 0, -1);
-  s.food = villagers(s) * FOOD_PER_DAY + 6 * FOOD_PER_DAY;
+  s.veg = villagers(s) * FOOD_PER_DAY + 6 * FOOD_PER_DAY;
   upkeep(s);
-  assert.equal(s.food, 0);
+  assert.equal(s.veg, 0);
   assert.equal(menOf(s, q).every((u) => u.hunger === 0), true);
   upkeep(s);
   assert.equal(menOf(s, q).length, 6);

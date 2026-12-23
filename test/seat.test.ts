@@ -216,12 +216,12 @@ test('7f spoils: a camp pays gold and food (outer camps more); a beaten raid pay
   const camp = valleyOf(t).regions.find((g) => t.regions[g.id]!.camp === 'held' && !t.warlords.some((w) => w.region === g.id))!;
   const want = campSpoils(t, camp.id);
   const g0 = t.gold;
-  t.food = 0;
+  t.veg = 0;
   step(t, [{ t: 'clearCamp', region: camp.id }]);
   step(t, []);
   assert.equal(t.regions[camp.id]!.camp, 'cleared');
   assert.equal(t.gold, g0 + want.gold);
-  assert.ok(t.food > 0 && t.food <= want.food);
+  assert.ok(t.veg > 0 && t.veg <= want.food);
   assert.ok(t.events.some((e) => e.type === 'campCleared' && e.msg.includes(`${want.gold} gold`)));
 });
 

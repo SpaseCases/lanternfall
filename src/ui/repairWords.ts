@@ -8,7 +8,11 @@ import { maxHp } from '../sim/walls.ts';
 /** What the player calls each building (the build bar's names too). */
 export const BUILDING_NAMES: Record<Exclude<BuildingKind, 'keep'> | 'stonewall', string> = {
   house: 'House',
-  farm: 'Farm',
+  farm: 'Farmhouse',
+  gatherer: "Gatherer's hut",
+  windmill: 'Windmill',
+  bakery: 'Bakery',
+  granary: 'Granary',
   woodcutter: 'Woodcutter',
   forester: 'Forester',
   builder: "Builder's hut",

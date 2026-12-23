@@ -14,6 +14,8 @@ import { atEngine } from './engineView.ts';
 import type { VillagerClip } from '../data/villagerClips.ts';
 import { BUILDINGS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
+import { bushAt } from '../sim/berries.ts';
+import { isField } from '../sim/fields.ts';
 import { landBlocked } from '../sim/field.ts';
 import { buildingCentre, keepOf } from '../sim/grid.ts';
 import { plantSpot, treePos } from '../sim/nodes.ts';
@@ -32,7 +34,7 @@ const TOO_CLOSE = 28;
 /** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
 export const SMITH = [-0.02, 0.41] as const;
 /** Yards people work inside, and how thick their beaten floor is (m). */
-const YARDS: Partial<Record<Building['kind'], number>> = { farm: 0.05, smithy: 0.04, smelter: 0.04 };
+const YARDS: Partial<Record<Building['kind'], number>> = { smithy: 0.04, smelter: 0.04 };
 /**
  * Whether (x, z) is inside a finished yard: its corner and size (m), its floor's thickness, and how
  * far onto that floor (0 at the edge, 1 from 0.25 m in). A building stands level on its footing, so
@@ -419,7 +421,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // Round the trunk to where nothing is in the way.
       for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;
       const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach;
-      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
     }
     const b = byId.get(o.b);
     if (!b || (o.kind === 'build') !== b.work > 0) return null;
@@ -432,12 +434,6 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       return { x: at[0], z: at[1], face: face + th, way: [...route(s, from, out(...door)), ...p], clip };
     };
     if (o.kind === 'job') {
-      if (b.kind === 'farm') {
-        // Tall grain is cut from the strip before it, not from in it.
-        if (seasonOf(s.tick) === 'autumn') return inside([0, 3.4], [[0, LANE], [REAP[k % REAP.length]!, LANE]], Math.PI, () => 'reap');
-        const [x, z] = PLOTS[(k + b.id * 2) % PLOTS.length]!;
-        return inside([0, 3.4], [[0, LANE], [x, LANE], [x, z]], Math.PI, (t) => ((t / 11 + r * 2) % 2 < 1.4 ? 'hoe' : 'interact'));
-      }
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
     }
@@ -961,9 +957,3 @@ const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build:
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** How far apart two people stand to talk. */
 const CHAT = 0.95;
-/** The bare strip inside a farm's front fence, in the farm's own space (its gate at +z, the shed at the back right). */
-const LANE = 2.45;
-/** Where people work a field: between two rows of the crop (they run along z, 0.6 m apart, one at 0). */
-const PLOTS: readonly V2[] = [[-2.1, 0.2], [0.9, 1.1], [-1.5, 1.6], [0.3, -0.2], [-0.3, 1.5], [-0.9, 0.6]];
-/** Where they stand in the strip to reap. */
-const REAP: readonly number[] = [-1.9, 0.6, -0.65];

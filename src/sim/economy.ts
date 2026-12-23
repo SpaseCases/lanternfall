@@ -13,8 +13,11 @@
 
 import {
   BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, type BuildingKind, type Resource,
+  FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAX, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
 } from './config.ts';
+import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
+import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
+import { eat, enoughBread, foodOf, isFood, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
@@ -34,7 +37,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
-  farm: 'A farm', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
+  farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -53,9 +56,12 @@ export function villagerCount(s: SimState): number {
 /** The economy's once-a-tick work, before the units move. */
 export function stepEconomy(s: SimState): void {
   regrowTrees(s);
+  ripenBushes(s); // 9b
   settle(s);
   if (isDawn(s.tick)) {
     upkeep(s);
+    spoilFood(s); // 9b
+    restFields(s);
     wearDown(s); // 7p
   }
   if (isDusk(s.tick)) {
@@ -69,7 +75,7 @@ export function stepEconomy(s: SimState): void {
 
 function settle(s: SimState): void {
   const villagers = villagerCount(s);
-  if (villagers < housingCap(s) && s.food >= SETTLE_FOOD * villagers) {
+  if (villagers < housingCap(s) && foodOf(s) >= SETTLE_FOOD * villagers) {
     if (++s.spawnTimer >= VILLAGER_SPAWN_TICKS) {
       s.spawnTimer = 0;
       const u = addVillager(s);
@@ -115,6 +121,7 @@ export function upkeep(s: SimState): void {
   const winter = seasonOf(s.tick) === 'winter';
   const fuelNeed = winter ? FIREWOOD_PER_DAY : 0;
   let hungry = 0;
+  let turn = 0; // 9b: everyone's plate starts with another kind, so the kinds go down evenly
   const leaving: Unit[] = [];
   for (const u of s.units) {
     if (u.kind !== 'villager') continue;
@@ -122,17 +129,16 @@ export function upkeep(s: SimState): void {
     let food = FOOD_PER_DAY;
     let fuel = fuelNeed;
     if (home && home.work === 0) {
-      const f = Math.min(food, home.held);
-      home.held -= f;
-      food -= f;
+      if (home.larder) food -= eat(home.larder, food, turn);
       const w = Math.min(fuel, home.fuel);
       home.fuel -= w;
       fuel -= w;
     }
     const fromStores = food > 0 || fuel > 0;
-    const ok = s.food >= food && s.wood >= fuel;
+    turn++;
+    const ok = foodOf(s) >= food && s.wood >= fuel;
     if (ok) {
-      s.food -= food;
+      eat(s, food, turn);
       s.wood -= fuel;
       u.hunger = 0;
       if (!fromStores || !home) s.gold += TAX;
@@ -153,8 +159,8 @@ export function upkeep(s: SimState): void {
   const deserting: Unit[] = [];
   for (const u of s.units) {
     if (u.kind !== 'soldier' && u.kind !== 'scout') continue;
-    if (s.food >= FOOD_PER_DAY) {
-      s.food -= FOOD_PER_DAY;
+    if (foodOf(s) >= FOOD_PER_DAY) {
+      eat(s, FOOD_PER_DAY, ++turn);
       u.hunger = 0;
     } else if (++u.hunger >= LEAVE_AFTER) deserting.push(u);
   }
@@ -174,8 +180,8 @@ export function removeVillager(s: SimState, u: Unit): void {
 
 // ---- Jobs ----
 
-/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the builders (7p), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'builder', 'woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
+/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the other woodcutters, then the rest (each kind in the order built). */
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'woodcutter', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy'];
 
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
@@ -333,7 +339,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     case 'work':
       return doWork(s, u);
     case 'toKeep': {
-      const store = nearestStore(s, u.x, u.z) ?? keep;
+      const store = nearestStore(s, u.x, u.z, u.carryRes) ?? keep;
       if (onFootprint(u, store)) {
         storeLoad(s, u);
         u.task = 'idle';
@@ -455,7 +461,6 @@ function planFirewood(s: SimState, u: Unit): boolean {
 }
 
 function planJob(s: SimState, u: Unit, b: Building): boolean {
-  const season = seasonOf(s.tick);
   switch (b.kind) {
     case 'woodcutter': {
       if (full(s, 'wood')) return setNote(s, b, 'The stores are full of wood.'), false;
@@ -498,22 +503,30 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       return true;
     }
     case 'farm': {
-      if (season === 'winter') {
-        b.held = 0; // what wasn't brought in by winter rots in the field
-        return setNote(s, b, 'Fallow until spring.'), false;
-      }
-      if (season === 'autumn') {
-        if (b.held <= 0) return setNote(s, b, 'Harvest is in.'), false;
-        if (full(s, 'food')) return setNote(s, b, 'The stores are full of food.'), false;
-      } else if (b.held >= CROP.max) return setNote(s, b, 'The crop is growing.'), false;
+      const t = pickFieldTile(s, b, u.id, (c) => full(s, c));
+      if (typeof t === 'string') return setNote(s, b, t), false;
       setNote(s, b, '');
+      u.plant = t;
       u.task = 'toWork';
       return true;
     }
+    case 'gatherer': {
+      if (!berrySeason(s.tick)) return setNote(s, b, 'No berries are ripe until mid-summer.'), false;
+      if (full(s, 'berries')) return setNote(s, b, 'The stores are full of berries.'), false;
+      const t = pickBush(s, b, u);
+      if (t < 0) return setNote(s, b, 'The bushes in reach are picked bare.'), false;
+      setNote(s, b, '');
+      u.plant = t;
+      u.task = 'toWork';
+      return true;
+    }
+    case 'windmill':
+    case 'bakery':
     case 'smelter':
     case 'smithy': {
       const out = JOBS[b.kind].res;
       if (full(s, out)) return setNote(s, b, `The stores are full of ${out}.`), false;
+      if (b.kind === 'bakery' && b.held < 1 && enoughBread(s)) return setNote(s, b, 'Bread enough for now: the rest keeps better as flour.'), false;
       if (b.held >= 1 && headedTo(s, b.id, ['toWork', 'work']) === 0) {
         setNote(s, b, '');
         u.task = 'toWork';
@@ -582,8 +595,16 @@ function planBuild(s: SimState, u: Unit): boolean {
 function pantryWant(s: SimState, h: Building, res: 'food' | 'wood', folk: number): number {
   const per = res === 'food' ? FOOD_PER_DAY : FIREWOOD_PER_DAY;
   let incoming = 0;
-  for (const o of s.units) if (o.kind === 'villager' && o.dest === h.id && o.carryRes === res && (o.task === 'fetch' || o.task === 'deliver')) incoming += o.carry > 0 ? o.carry : HAUL_LOAD;
-  return per * PANTRY_DAYS * folk - (res === 'food' ? h.held : h.fuel) - incoming;
+  for (const o of s.units) if (o.kind === 'villager' && o.dest === h.id && (res === 'food' ? isFood(o.carryRes) : o.carryRes === res) && (o.task === 'fetch' || o.task === 'deliver')) incoming += o.carry > 0 ? o.carry : HAUL_LOAD;
+  return per * PANTRY_DAYS * folk - (res === 'food' ? foodOf(h.larder!) : h.fuel) - incoming;
+}
+
+/** 9b: the kind of food a pantry is shortest of, of those the stores have. */
+function pantryKind(s: SimState, h: Building): FoodKind {
+  let best: FoodKind = 'veg';
+  let least = Infinity;
+  for (const k of FOOD_KINDS) if (s[k] > 0 && h.larder![k] < least) (best = k), (least = h.larder![k]);
+  return best;
 }
 
 /** Carries a load of food (or, from autumn, firewood) to the house that needs it most. */
@@ -593,17 +614,17 @@ function planHaul(s: SimState, u: Unit): boolean {
   const folk = new Map<number, number>();
   for (const o of s.units) if (o.kind === 'villager' && o.home >= 0) folk.set(o.home, (folk.get(o.home) ?? 0) + 1);
   let best: Building | null = null;
-  let bestRes: 'food' | 'wood' = 'food';
+  let bestRes: Resource = 'veg';
   let bestWant = 0;
   for (const b of s.buildings) {
     if (b.kind !== 'house' || b.work > 0) continue;
     const n = folk.get(b.id) ?? 0;
     if (!n) continue;
-    const food = s.food > 0 ? pantryWant(s, b, 'food', n) : 0;
+    const food = foodOf(s) > 0 ? pantryWant(s, b, 'food', n) : 0;
     // Food first: a hungry house outranks a cold one.
     if (food > bestWant) {
       best = b;
-      bestRes = 'food';
+      bestRes = pantryKind(s, b);
       bestWant = food;
     }
     if (firewood && s.wood > 0) {
@@ -650,18 +671,21 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   // 6e: off to plant a sapling on tile u.plant (a forester's worker).
   if (u.plant >= 0) {
     const t = u.plant;
-    if (plantProblem(s, t, u)) return idle(u);
+    // 9b: or to a farmer's place in a field, or a berry bush.
+    const kind = jobOf(s, u)?.kind;
+    const field = kind === 'farm';
+    if (field ? !isField(s, t) : kind === 'gatherer' ? (bushAt(s, t)?.left ?? 0) <= 0 : plantProblem(s, t, u)) return idle(u);
     const p = plantSpot(t);
     const dx = p.x - u.x;
     const dz = p.z - u.z;
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d < 0.9) {
       u.task = 'work';
-      u.timer = workTicksAt(jobOf(s, u), FORESTER.plantTicks);
+      u.timer = workTicksAt(jobOf(s, u), field ? (seasonOf(s.tick) === 'autumn' ? JOBS.farm.workTicks : CROP.tendTicks) : kind === 'gatherer' ? JOBS.gatherer.workTicks : FORESTER.plantTicks);
       return IDLE;
     }
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
-    if (here === t || d < TILE * 1.2) return towards(u, p.x - (dx / d) * 0.7, p.z - (dz / d) * 0.7);
+    if (here === t || (!field && d < TILE * 1.2)) return towards(u, p.x - (dx / d) * 0.7, p.z - (dz / d) * 0.7);
     const next = nextAt(tileField(s, t, here), here);
     if (next < 0) return towards(u, p.x, p.z);
     const nx = next % GRID;
@@ -672,8 +696,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   if (!job) return idle(u);
   if (onFootprint(u, job)) {
     u.task = 'work';
-    const season = seasonOf(s.tick);
-    u.timer = workTicksAt(job, job.kind === 'farm' && season !== 'autumn' ? CROP.tendTicks : JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? TICK_HZ);
+    u.timer = workTicksAt(job, JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? TICK_HZ);
     return IDLE;
   }
   return walkTo(s, u, job);
@@ -688,6 +711,9 @@ function doWork(s: SimState, u: Unit): UnitInput {
   }
   if (u.plant >= 0) {
     if (--u.timer > 0) return IDLE;
+    const at = jobOf(s, u)?.kind;
+    if (at === 'farm') return workField(s, u);
+    if (at === 'gatherer') return made(s, u, 'berries', pickBerries(s, u.plant, JOBS.gatherer.amount));
     // The ground may have changed while they knelt (a building, a road, someone else's sapling).
     if (!plantProblem(s, u.plant, u)) plantTree(s, u.plant, FORESTER.growTicks);
     return idle(u);
@@ -701,15 +727,11 @@ function doWork(s: SimState, u: Unit): UnitInput {
       const res = job.kind === 'quarry' ? 'stone' : 'ore';
       return carry(u, res, dig(s, job, res, JOBS[job.kind].amount));
     }
-    case 'farm': {
-      if (seasonOf(s.tick) === 'autumn') {
-        const got = Math.min(JOBS.farm.amount, job.held);
-        job.held -= got;
-        return carry(u, 'food', got);
-      }
-      if (seasonOf(s.tick) !== 'winter') job.held = Math.min(CROP.max, job.held + CROP.tend);
-      return idle(u);
-    }
+    case 'windmill':
+    case 'bakery':
+      if (job.held < 1) return idle(u);
+      job.held -= 1;
+      return made(s, u, JOBS[job.kind].res, JOBS[job.kind].amount);
     case 'smelter':
     case 'smithy': {
       if (job.held < 1) return idle(u);
@@ -718,6 +740,27 @@ function doWork(s: SimState, u: Unit): UnitInput {
     }
   }
   return idle(u);
+}
+
+/** 9b: a farmer's cycle is up on tile u.plant: the crop grows, or in autumn a load of it is cut. */
+function workField(s: SimState, u: Unit): UnitInput {
+  const f = fieldAt(s, u.plant);
+  const season = seasonOf(s.tick);
+  if (!f || season === 'winter') return idle(u);
+  if (season !== 'autumn') {
+    tend(f);
+    return idle(u);
+  }
+  const got = Math.min(JOBS.farm.amount, f.grown);
+  f.grown -= got;
+  return made(s, u, f.crop, got);
+}
+
+/** 9b: food or grain just made, picked up to carry (counted for the year runner). */
+function made(s: SimState, u: Unit, res: Perishable, n: number): UnitInput {
+  s.stats.made[res] += n;
+  u.plant = -1;
+  return carry(u, res, n);
 }
 
 function carry(u: Unit, res: Resource, n: number): UnitInput {
@@ -729,15 +772,19 @@ function carry(u: Unit, res: Resource, n: number): UnitInput {
   return IDLE;
 }
 
+/** A workshop's main input: the first of its recipe. */
+const loadOf = (kind: BuildingKind): Resource | null => (Object.keys(RECIPES[kind] ?? {})[0] as Resource | undefined) ?? null;
+
 /** Walks to the nearest store and takes a workshop's batch or a pantry load. */
 function doFetch(s: SimState, u: Unit): UnitInput {
   const dest = u.dest >= 0 ? findBuilding(s, u.dest) : null;
   if (!dest) return idle(u);
-  const store = nearestStore(s, u.x, u.z);
+  const need = dest.kind === 'house' ? u.carryRes : loadOf(dest.kind);
+  const store = nearestStore(s, u.x, u.z, need);
   if (!store) return idle(u);
   if (!onFootprint(u, store)) return walkTo(s, u, store);
   if (dest.kind === 'house') {
-    const res = u.carryRes === 'wood' ? 'wood' : 'food';
+    const res = u.carryRes === 'wood' ? 'wood' : pantryKind(s, dest);
     const n = Math.min(HAUL_LOAD, s[res]);
     if (n <= 0) return idle(u);
     s[res] -= n;
@@ -746,8 +793,8 @@ function doFetch(s: SimState, u: Unit): UnitInput {
   } else {
     const recipe = RECIPES[dest.kind];
     if (!recipe || !takeRecipe(s, recipe)) return idle(u);
-    // The load shows as its main input (ore for the smelter, iron for the smithy).
-    u.carryRes = dest.kind === 'smelter' ? 'ore' : 'iron';
+    // The load shows as its main input (ore for the smelter, iron for the smithy, 9b: wheat, flour).
+    u.carryRes = loadOf(dest.kind)!;
     u.carry = recipe[u.carryRes] ?? 1;
   }
   u.task = 'deliver';
@@ -765,7 +812,7 @@ function doDeliver(s: SimState, u: Unit): UnitInput {
   if (!onFootprint(u, dest)) return walkTo(s, u, dest);
   if (dest.kind === 'house') {
     if (u.carryRes === 'wood') dest.fuel += u.carry;
-    else dest.held += u.carry;
+    else if (dest.larder && isFood(u.carryRes)) dest.larder[u.carryRes] += u.carry;
   } else dest.held += 1;
   u.carry = 0;
   u.carryRes = null;

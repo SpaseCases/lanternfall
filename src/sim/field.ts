@@ -13,7 +13,8 @@
 // and direction a full search would give: what a unit reads never depends on how far an
 // earlier build happened to go (or on a save and load clearing the cache).
 
-import { BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
+import { fenceCuts } from './fields.ts';
+import { FIELD, BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
 import { roadMask, roadStep } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
@@ -107,9 +108,9 @@ const NMUL = NEIGHBOURS.map((n) => n[2] / 10);
 
 /**
  * Builds a flow field on a w×w grid from a cost layer and goal tiles.
- * Pure arrays in, arrays out, so tools can time it at any grid size.
+ * Pure arrays in, arrays out, so tools can time it at any grid size. `cut` (9b): steps over a fence.
  */
-export function buildFlow(w: number, goals: readonly number[], cost: Float64Array, solid: Uint8Array, from = -1, atLeast = 0): FlowField {
+export function buildFlow(w: number, goals: readonly number[], cost: Float64Array, solid: Uint8Array, from = -1, atLeast = 0, cut: Uint8Array | null = null): FlowField {
   const n = w * w;
   // 6c: the search runs on a scratch grid; the field keeps only the window it reached.
   const dist = scratchFor(n);
@@ -153,7 +154,7 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
       if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
       if (k >= 4 && (solid[ny * w + tx] || solid[ty * w + nx])) continue;
       const nb = ny * w + nx;
-      const nd = d + c * NMUL[k]!;
+      const nd = d + c * NMUL[k]! + (cut !== null && (cut[t]! >> k) & 1 ? FIELD.fence : 0);
       if (nd < dist[nb]!) {
         dist[nb] = nd;
         heap.push(nb, nd);
@@ -178,14 +179,14 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
       const d = dist[t]!;
       keep[y * ww + x] = d;
       if (d === 0 || d > limit) continue;
-      next[y * ww + x] = bestNeighbour(w, t, cost, dist, solid);
+      next[y * ww + x] = bestNeighbour(w, t, cost, dist, solid, cut);
     }
   }
   return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit };
 }
 
 /** The cheapest neighbour to step to from tile t, or -1 (ties go to NEIGHBOURS order). */
-export function bestNeighbour(w: number, t: number, cost: Float64Array, dist: Float64Array, solid: Uint8Array): number {
+export function bestNeighbour(w: number, t: number, cost: Float64Array, dist: Float64Array, solid: Uint8Array, cut: Uint8Array | null = null): number {
   const tx = t % w;
   const ty = (t - tx) / w;
   let best = -1;
@@ -198,7 +199,7 @@ export function bestNeighbour(w: number, t: number, cost: Float64Array, dist: Fl
     const nb = ny * w + nx;
     const e = cost[nb]!;
     if (e < 0 || dist[nb]! >= UNREACHABLE) continue;
-    const c = (e * NMUL[k]!) + dist[nb]!;
+    const c = (e * NMUL[k]!) + dist[nb]! + (cut !== null && (cut[t]! >> k) & 1 ? FIELD.fence : 0);
     if (c < bestCost) {
       bestCost = c;
       best = nb;
@@ -509,7 +510,7 @@ function walkField(s: SimState, c: Cache, goals: readonly number[], open: readon
     cost[t] = road[t] ? roadStep(road[t]!) : STEP_COST;
     solid[t] = 0;
   }
-  const f = buildFlow(GRID, goals, cost, solid, from, atLeast);
+  const f = buildFlow(GRID, goals, cost, solid, from, atLeast, fenceCuts(s, NEIGHBOURS));
   open.forEach((t, i) => {
     cost[t] = saved[i]![0];
     solid[t] = saved[i]![1];

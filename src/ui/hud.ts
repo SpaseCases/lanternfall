@@ -21,11 +21,17 @@ import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
-  farm: '2 workers tend it in spring and summer and bring the harvest in autumn',
+  farm: '2 workers tend the fields you drag round it (up to 48 tiles, within 10 tiles) in spring and summer and bring the harvest in autumn. Comes with a 3×3 field of vegetables',
+  field: 'Drag a field of vegetables near a farmhouse: food as soon as it is harvested, but it spoils. The first 9 tiles of a farm are free, then 1 wood each, past 24 tiles 2 wood',
+  wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Drag over a field to change its crop',
+  gatherer: '1 worker picks the wild berry bushes within 12 tiles from mid-summer to the end of autumn',
+  windmill: '1 worker grinds wheat into flour',
+  bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
+  granary: 'Holds 300 more of each food and grain, and halves what spoils of 300 in all, the fastest first',
   woodcutter: '2 workers fell nearby trees; stumps grow back in a year',
   forester: '2 workers plant saplings on your forest ground nearby; each is a tree after a season',
   builder: '2 builders repair worn and damaged buildings within 40 tiles, walls first, and put fallen walls and towers up again; free, they build twice as fast',
@@ -53,7 +59,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', food: 'Food', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', wheat: 'Wheat', flour: 'Flour', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -248,6 +254,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
+    if (t === 'field' || t === 'wheat') return { text: 'free, then 1–2 wood a tile', locked: false };
     if (t === 'demolish') return { text: '\u00a0', locked: false };
     if (t === 'ballista' || t === 'catapult') {
       const c = ENGINE[t].cost;

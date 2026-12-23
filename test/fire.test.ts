@@ -25,7 +25,7 @@ function town(men = 0, seed = 3): SimState {
   const s = createState(seed, { territory: false });
   s.nextRaid = NO_RAIDS;
   s.wood = s.stone = 200;
-  s.food = 300;
+  s.veg = 300;
   for (const n of s.nodes) (n.left = 0), (n.grow = -1);
   s.nodeRev++;
   s.units = s.units.filter((u) => u.kind !== 'villager');
@@ -168,7 +168,7 @@ test('in a raid only those away from the raiders come', () => {
 test('a burnt storehouse takes part of the wood and food, not the stone', () => {
   const s = town();
   const b = put(s, 'storehouse', 8, 0);
-  s.wood = s.food = s.stone = 400;
+  s.wood = s.veg = s.stone = 400;
   b.hp = 1;
   light(s, b);
   run(s, 5);

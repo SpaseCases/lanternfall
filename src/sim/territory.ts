@@ -302,7 +302,7 @@ export function checkCamps(s: SimState): void {
     // 7f: the camp's spoils.
     const sp = campSpoils(s, r);
     const gold = addToStores(s, 'gold', sp.gold);
-    const food = addToStores(s, 'food', sp.food);
+    const food = addToStores(s, 'veg', sp.food);
     emit(s, 'campCleared', `The bandit camp in ${valleyOf(s).regions[r]!.name} is cleared: an outpost can claim it. Spoils: ${gold} gold, ${food} food.`);
   }
 }

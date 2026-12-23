@@ -6,11 +6,11 @@ import * as THREE from 'three';
 import { clipProblems, smokeProblems } from '../src/dev/clipChecks.ts';
 import { hearth } from '../src/render/city/buildingFx.ts';
 import { box } from '../src/render/city/kit.ts';
-import { cropLook, growingTime, PATCHES, standsOf } from '../src/render/city/crops.ts';
+import { cropLook, growingTime, patchesOf, standsOf } from '../src/render/city/crops.ts';
 import { billow, hung, puffAt, wave, WINTER_SMOKE } from '../src/render/city/moving.ts';
 import { paneShare } from '../src/render/city/townMaterial.ts';
 import { createTownView, townLife } from '../src/render/townView.ts';
-import { CROP, DAY_TICKS, DAYS_PER_SEASON } from '../src/sim/config.ts';
+import { DAY_TICKS, DAYS_PER_SEASON } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
 import { testTown } from '../src/sim/town.ts';
@@ -55,29 +55,32 @@ test('clip check: cloth that swings into a wall, and smoke through a roof', () =
   assert.ok(smokeProblems([box(0, 2, 0, 3, 0.2, 3, 0x888888)], [{ k: 'smoke', p: [0, 0.5, 0] }]).length > 0);
 });
 
+const FULL = 117;
+const N = patchesOf(3, 3).length;
+
 test('a field sprouts, stands green, ripens to gold by autumn, is cut row by row and lies bare in winter', () => {
-  const at = (held: number, time: number): string | null => cropLook(held, held, time < 0.5 ? 'spring' : 'summer', time).model;
+  const at = (held: number, time: number): string | null => cropLook(held, held, time < 0.5 ? 'spring' : 'summer', time, FULL, N).model;
   assert.equal(at(0, 0.1), null); // nothing sown yet
-  assert.equal(at(CROP.max * 0.1, 0.1), 'cropSprout');
-  assert.equal(at(CROP.max * 0.4, 0.4), 'cropGreen');
-  assert.equal(at(CROP.max * 0.8, 0.7), 'cropGrain');
+  assert.equal(at(FULL * 0.1, 0.1), 'cropSprout');
+  assert.equal(at(FULL * 0.4, 0.4), 'cropGreen');
+  assert.equal(at(FULL * 0.8, 0.7), 'cropGrain');
   // It never shrinks or goes greener as it grows.
   let last = 0;
   for (let t = 0.01; t <= 1; t += 0.01) {
-    const l = cropLook(CROP.max * t, 0, 'summer', t);
+    const l = cropLook(FULL * t, 0, 'summer', t, FULL, N);
     const size = ['cropSprout', 'cropGreen', 'cropGrain'].indexOf(l.model!) * 10 + l.h + l.ripe;
     assert.ok(size >= last - 1e-9, `shrank at ${t}`);
     last = size;
   }
   // A field sown late is ripe with the rest when autumn comes.
-  assert.ok(cropLook(CROP.max * 0.5, 0, 'summer', 1).ripe > 0.99);
-  const autumn = (held: number): number => cropLook(held, 100, 'autumn', 1).cut;
+  assert.ok(cropLook(FULL * 0.5, 0, 'summer', 1, FULL, N).ripe > 0.99);
+  const autumn = (held: number): number => cropLook(held, 100, 'autumn', 1, FULL, N).cut;
   assert.equal(autumn(100), 0);
-  assert.ok(autumn(50) > 10 && autumn(50) < PATCHES.length - 10);
-  assert.equal(autumn(1), PATCHES.length - 1);
-  assert.equal(autumn(0), PATCHES.length);
-  assert.deepEqual(standsOf(cropLook(80, 100, 'winter', 1), 1), []);
-  assert.ok(standsOf(cropLook(0, 100, 'autumn', 1), 1).every((s) => s.k === 'cropStubble'));
+  assert.ok(autumn(50) > 10 && autumn(50) < N - 10);
+  assert.equal(autumn(1), N - 1);
+  assert.equal(autumn(0), N);
+  assert.deepEqual(standsOf(cropLook(80, 100, 'winter', 1, FULL, N), 1, patchesOf(3, 3)), []);
+  assert.ok(standsOf(cropLook(0, 100, 'autumn', 1, FULL, N), 1, patchesOf(3, 3)).every((s) => s.k === 'cropStubble'));
   assert.ok(growingTime(0) < 0.1);
   assert.equal(growingTime(DAY_TICKS * DAYS_PER_SEASON * 2), 1);
 });

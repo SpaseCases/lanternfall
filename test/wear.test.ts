@@ -25,7 +25,7 @@ function town(hut = true): SimState {
   const s = createState(3, { territory: false });
   s.nextRaid = NO_RAIDS;
   s.reserve = 0;
-  s.food = 300;
+  s.veg = 300;
   for (let i = 0; i < 2; i++) addVillager(s);
   s.wood = s.stone = 200;
   if (hut) addBuilding(s, 'builder', K + 6, K, true);

@@ -2,33 +2,33 @@
 // green rows, tall grain that sways, ripe gold, then cut row by row in autumn with stooks standing
 // where the sickle has been, and bare earth in winter. A field is laid in short patches along its
 // furrows; each stage is one small model drawn once per patch. What a field shows is worked out
-// from the growth the sim already keeps (`Building.held`) and the time of year. Render-only.
+// from the growth the sim already keeps (`Field.grown`, 9b: a field is its own rectangle with a low woven fence, wheat or vegetables) and the time of year. Render-only.
 
-import { CROP, DAYS_PER_SEASON } from '../../sim/config.ts';
+import { DAYS_PER_SEASON, TILE, type Crop } from '../../sim/config.ts';
 import { dayIndex, hourOf, seasonOf } from '../../sim/clock.ts';
 import type { Motion, Part } from '../props.ts';
 import type { Model } from './buildings.ts';
-import { box, C, cone, cyl, rng, shade } from './kit.ts';
+import { blob, box, C, cone, cyl, rng, shade } from './kit.ts';
 import { centred } from './masonry.ts';
 
-export type CropModel = 'cropSprout' | 'cropGreen' | 'cropGrain' | 'cropStubble' | 'cropStook';
+export type CropModel = 'fieldSoil' | 'fieldFence' | 'cropVeg' | 'cropSprout' | 'cropGreen' | 'cropGrain' | 'cropStubble' | 'cropStook';
 
 /** Metres of furrow in one patch. */
 const PATCH = 0.98;
 /** Clumps in a patch. */
 const CLUMPS = 2;
 
-/** Where the patches of a farm stand (its own frame, front +z), in the order they are cut: up one furrow, down the next. */
-export const PATCHES: readonly { x: number; z: number }[] = (() => {
+/** Where the patches of a w×h field stand (metres from its north-west corner), in the order they are cut: up one furrow, down the next, two furrows and two patches a tile. */
+export function patchesOf(w: number, h: number): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [];
-  for (let i = 0; i < 9; i++) {
-    // The last three furrows stop short: the barn and its door behind, the hayrick in front.
-    const [n, from] = i > 6 ? [2, -0.02] : i === 6 ? [3, -0.28] : [4, -1.26];
-    const row = Array.from({ length: n! }, (_, k) => ({ x: -2.4 + i * 0.6, z: from! + k * PATCH }));
-    out.push(...(i % 2 ? row : row.reverse()));
+  // Pulled in a little from the edge, clear of the fence.
+  const within = (at: number, size: number): number => 0.7 + (at / (size * 2 - 1)) * (size * TILE - 1.4);
+  for (let i = 0; i < w * 2; i++) {
+    const row = Array.from({ length: h * 2 }, (_, k) => ({ x: within(i, w), z: within(k, h) }));
+    out.push(...(i % 2 ? row.reverse() : row));
   }
   return out;
-})();
+}
 
 const clumps = (seed: number, f: (z: number, r: () => number, i: number) => Part[]): Model => {
   const r = rng(seed);
@@ -49,7 +49,20 @@ const STALK = 0xc4c4c4;
 const EAR = 0xffffff;
 
 /** Every stage of the crop, one patch each, at full height (townView scales the height as it grows). */
-export const cropModels = {
+export const cropModels: Record<CropModel, Model> = {
+  /** 9b: a tile of ploughed earth: two furrows, laid along the ground's slope. */
+  fieldSoil: { parts: [box(0, -0.3, 0, TILE, 0.34, TILE, C.SOIL), ...[-0.75, -0.25, 0.25, 0.75].map((x) => box(x, 0.04, 0, 0.2, 0.05, TILE, shade(C.SOIL, 0.8)))] },
+  /** 9b: a tile's length of low wattle: withies woven round stakes (owner: "Low woven fence"). Runs along x. */
+  fieldFence: { parts: [
+    ...Array.from({ length: 6 }, (_, i) => cyl(-0.8 + i * 0.32, -0.25, 0, 0.055, 0.75 + (i % 2) * 0.06, C.TIMBER, 5)),
+    ...Array.from({ length: 4 }, (_, k) => box(0, 0.06 + k * 0.1, k % 2 ? 0.035 : -0.035, 1.72, 0.085, 0.05, shade(C.TIMBER_L, k % 2 ? 0.86 : 1.04))),
+  ] },
+  /** 9b: cabbages and roots: low heads in open leaves. */
+  cropVeg: clumps(9, (z, r) => [-0.12, 0.13].flatMap((dz, i) => {
+    const x = (r() - 0.5) * 0.1;
+    const w = 0.2 + r() * 0.06;
+    return [{ ...cone(x, 0.05, z + dz, w * 1.5, 0.1, 0xcfcfcf, 6, r() * 6), open: true }, blob(x, 0.07, z + dz, w, w * 0.85, w, i ? EAR : 0xe6e6e6)];
+  })),
   cropSprout: clumps(5, (z, r) => [-0.12, 0.12].map((dz) => ({ ...cone((r() - 0.5) * 0.08, 0.05, z + dz, 0.075, 0.2 + r() * 0.06, dz > 0 ? EAR : 0xe4e4e4, 3, r() * 6), open: true }))),
   cropGreen: clumps(6, (z, r) => [[-0.07, -0.17], [0.07, -0.05], [-0.06, 0.07], [0.06, 0.18]].map(([x, dz], i) => {
     const h = 0.5 + r() * 0.12;
@@ -84,7 +97,7 @@ export const cropModels = {
     p.push(box(0, 0.76, 0, 0.2, 0.05, 0.2, shade(C.HAY, 1.14), 0.5));
     return { parts: p };
   })(),
-} satisfies Record<CropModel, Model>;
+};
 
 /** How far through spring and summer a tick is, 0 to 1 (1 in autumn and winter). */
 export function growingTime(tick: number): number {
@@ -109,21 +122,22 @@ export interface CropLook {
 
 /**
  * What a field shows. `held`: its growth in the sim; `peak`: the most it held this year (the
- * harvest takes `held` down again); `time`: `growingTime`. A field sown late catches up and
+ * harvest takes `held` down again); `time`: `growingTime`; `max`: the most it can bear; `n`: its patches. A field sown late catches up and
  * ripens with the others in the last of the summer, because the harvest is autumn's for all.
  */
-export function cropLook(held: number, peak: number, season: string, time: number): CropLook {
+export function cropLook(held: number, peak: number, season: string, time: number, max: number, n: number, crop: Crop = 'wheat'): CropLook {
   if (season === 'winter' || Math.max(held, peak) <= 0) return { model: null, h: 0, ripe: 0, cut: 0 };
-  if (season === 'autumn') return { model: 'cropGrain', h: 1, ripe: 1, cut: held <= 0 ? PATCHES.length : Math.min(PATCHES.length - 1, Math.floor((1 - held / Math.max(held, peak)) * PATCHES.length)) };
-  const own = Math.min(1, held / CROP.max);
+  if (season === 'autumn') return { model: crop === 'veg' ? 'cropVeg' : 'cropGrain', h: 1, ripe: 1, cut: held <= 0 ? n : Math.min(n - 1, Math.floor((1 - held / Math.max(held, peak)) * n)) };
+  const own = Math.min(1, held / max);
   const g = own + (1 - own) * smooth(ramp(0.8, 0.99, time));
   if (g < 0.16) return { model: 'cropSprout', h: 0.45 + 0.75 * (g / 0.16), ripe: 0, cut: 0 };
+  if (crop === 'veg') return { model: 'cropVeg', h: 0.5 + 0.5 * ramp(0.16, 0.85, g), ripe: 0, cut: 0 };
   if (g < 0.55) return { model: 'cropGreen', h: 0.45 + 0.75 * ramp(0.16, 0.55, g), ripe: 0, cut: 0 };
   return { model: 'cropGrain', h: 0.72 + 0.28 * ramp(0.55, 0.85, g), ripe: smooth(ramp(0.7, 1, g)), cut: 0 };
 }
 
 /** Does a stook stand on cut patch `i`? On every other of the last patches cut; the older ones have been carted in. */
-export const stookAt = (i: number, cut: number): boolean => cut < PATCHES.length && i < cut && i >= cut - 9 && i % 3 === 1;
+export const stookAt = (i: number, cut: number, n: number): boolean => cut < n && i < cut && i >= cut - 9 && i % 3 === 1;
 
 /** One stand of crop as it is drawn: which model, where on the farm, its height and its colour (linear, multiplied in). */
 export interface Stand {
@@ -144,19 +158,20 @@ const GREEN = linear(0x6f9a3e);
 const GOLD = linear(0xd2ae4e);
 const WHITE = [1, 1, 1] as const;
 
-/** Everything standing on a field that looks like `l`; `id` (the farm's) sets each patch's own height and shade. */
-export function standsOf(l: CropLook, id: number): Stand[] {
+/** Everything standing on a field that looks like `l`; `id` (the field's) sets each patch's own height and shade. */
+export function standsOf(l: CropLook, id: number, patches: readonly { x: number; z: number }[]): Stand[] {
   if (!l.model) return [];
   const out: Stand[] = [];
-  for (const [i, { x, z }] of PATCHES.entries()) {
+  for (const [i, { x, z }] of patches.entries()) {
     if (i < l.cut) {
+      if (l.model === 'cropVeg') continue; // pulled up whole
       out.push({ k: 'cropStubble', x, z, h: 1, c: WHITE });
-      if (stookAt(i, l.cut)) out.push({ k: 'cropStook', x, z, h: 1, c: WHITE });
+      if (stookAt(i, l.cut, patches.length)) out.push({ k: 'cropStook', x, z, h: 1, c: WHITE });
       continue;
     }
     // No two patches quite the same height or shade, and they don't all turn gold on one day.
     const own = ((Math.imul(id * 32 + i, 2654435761) >>> 0) % 1000) / 1000;
-    const g = Math.min(1, l.ripe * (0.85 + 0.3 * own));
+    const g = l.model === 'cropVeg' ? 0 : Math.min(1, l.ripe * (0.85 + 0.3 * own));
     const from = l.model === 'cropSprout' ? SPROUT : GREEN;
     const k = 0.9 + 0.16 * own;
     out.push({ k: l.model, x, z, h: l.h * (0.92 + 0.1 * own), c: [0, 1, 2].map((j) => (from[j]! + (GOLD[j]! - from[j]!) * g) * k) as [number, number, number] });

@@ -35,7 +35,7 @@ function stoneTown(seed: number, engines: string): SimState {
   const s = testTown(seed);
   s.wood = s.stone = 5000;
   s.iron = 500;
-  s.food = 5000;
+  s.veg = 5000;
   const { min, max } = RING;
   const at = Math.floor((min + max) / 2);
   for (const b of s.buildings.filter((o) => o.kind === 'wall' || o.kind === 'gate')) step(s, [{ t: 'upgrade', x: b.x, y: b.y }]);

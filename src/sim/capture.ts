@@ -3,6 +3,7 @@
 // the wild. He comes back for a ransom (at the keep, at once) or when that camp falls (there, hurt, on foot).
 // While he's held, squads lose heart sooner (SQUAD.breakAlone). Pure: no DOM, no clock.
 
+import { eat, foodOf } from './larder.ts';
 import { CAPTURE, DAY_TICKS, DAYS_PER_SEASON, GENERAL, TILE } from './config.ts';
 import { clearLine } from './army.ts';
 import { spawnGeneral } from './general.ts';
@@ -162,7 +163,7 @@ export function ransomProblem(s: SimState): string | null {
   if (s.general.captive.way) return "They haven't got him to their camp yet.";
   if (s.raids.some((r) => !r.done)) return "They won't talk of a ransom until the raid is over.";
   const p = ransomPrice(s);
-  const short = [stock(s, 'gold') < p.gold ? `${p.gold} gold` : '', stock(s, 'food') < p.food ? `${p.food} food` : ''].filter(Boolean);
+  const short = [stock(s, 'gold') < p.gold ? `${p.gold} gold` : '', foodOf(s) < p.food ? `${p.food} food` : ''].filter(Boolean);
   return short.length ? `The ransom takes ${short.join(' and ')}.` : null;
 }
 
@@ -174,7 +175,8 @@ export function payRansom(s: SimState): void {
     return;
   }
   const p = ransomPrice(s);
-  if (!takeRecipe(s, p)) return;
+  if (!takeRecipe(s, { gold: p.gold })) return;
+  eat(s, p.food);
   s.general.captive = null;
   emit(s, 'generalBack', `The ransom is paid: ${p.gold} gold and ${p.food} food. The general is back at the keep.`);
 }

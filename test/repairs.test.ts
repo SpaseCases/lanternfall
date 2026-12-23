@@ -22,7 +22,7 @@ function town(hut = true, seed = 3): SimState {
   const s = createState(seed, { territory: false });
   s.nextRaid = NO_RAIDS;
   s.wood = s.stone = 200;
-  s.food = 300;
+  s.veg = 300;
   if (hut) addBuilding(s, 'builder', K + 6, K, true);
   for (let i = 0; i < 2; i++) addVillager(s);
   return s;

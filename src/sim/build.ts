@@ -4,8 +4,10 @@
 // Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
 import { refundEngine } from './engines.ts';
-import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind } from './config.ts';
+import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop } from './config.ts';
 import { addToStores } from './stores.ts';
+import { bushesNear } from './berries.ts';
+import { dragField, fieldAt, fieldPrice, FIELD_SAY, isField, removeField, starterField, tilesOf } from './fields.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
@@ -20,7 +22,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'field' | 'noBerries' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -29,6 +31,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
     for (let dx = 0; dx < def.size; dx++) {
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
+      if (isField(s, tileIndex(x + dx, y + dy))) return 'field'; // 9b
       // 7i: a lamp post gives way to anything but another lamp.
       if ((kind === 'stairtower' || kind === 'enginetower') && id) {
         // 7m, 7n: it takes the place of the stone wall's segments under it.
@@ -47,6 +50,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
   if (kind === 'mine' && digTiles(s, 'ore', x, y, def.size).length === 0) return 'noOre';
+  if (kind === 'gatherer' && !bushesNear(s, x, y).length) return 'noBerries';
   if (kind === 'forester' && !forestInReach(s, x, y)) return 'noForest';
   if (kind === 'stairtower' || kind === 'enginetower') {
     for (let k = 0; k < 4; k++) if (!s.grid[tileIndex(x + (k & 1), y + (k >> 1))] && depositUnder(s, x + (k & 1), y + (k >> 1), 1)) return 'deposit';
@@ -73,6 +77,8 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   deposit: 'A stone or ore deposit is there: only a quarry or a mine can go on it.',
   noStone: 'A quarry has to be on or beside a stone deposit.',
   noOre: 'A mine has to be on or beside an ore seam.',
+  field: 'A field is there: take it up first.',
+  noBerries: 'No berry bushes are in reach here: they grow at the edge of the woods.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
   onLog: 'That tower goes on a stone wall: turn these logs to stone first.',
@@ -128,8 +134,8 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
   b.brazier = brazier;
   addToStores(s, 'wood', clearUnder(s, b));
   onPlaced(s, b);
+  if (kind === 'farm') starterField(s, b); // 9b
   return true;
-
 }
 
 /**
@@ -138,7 +144,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
  * palisades it passes over. The ghost and buildWall both read it.
  */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, grade = 0): WallStep[] {
-  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !landProblem(s, kind, x, y));
+  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !isField(s, tileIndex(x, y)) && !landProblem(s, kind, x, y));
 }
 
 /** What one step of a wall drag costs. */
@@ -210,12 +216,18 @@ export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number,
 }
 
 
+/** 9b: the 'field' command. */
+export const layField = (s: SimState, x0: number, y0: number, x1: number, y1: number, crop: Crop): boolean =>
+  dragField(s, x0, y0, x1, y1, crop, (p) => ({ ...LAND_SAY, ...FIELD_SAY })[p]) !== null;
+
 /** Demolish: a finished building gives half its cost back; a site that isn't finished gives it all. */
 export function demolish(s: SimState, x: number, y: number): boolean {
   const b = buildingAt(s, x, y);
   // No building here: take up a road tile, if there is one.
   if (!b) {
     if (!inGrid(x, y)) return false;
+    const f = fieldAt(s, tileIndex(x, y));
+    if (f) return removeField(s, f), true;
     // 7p: rubble is cleared away for nothing.
     const r = ruinAt(s, x, y);
     if (!r) return removeRoad(s, tileIndex(x, y));
@@ -228,6 +240,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
   const back = b.work > 0 ? 1 : REFUND;
   s.wood += Math.floor(def.wood * back);
   s.stone += Math.floor(def.stone * back);
+  if (b.kind === 'farm') s.wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);
   // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).
   if (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate')) s.stone += Math.floor(STONE_GRADE[b.kind].stone * back);
 

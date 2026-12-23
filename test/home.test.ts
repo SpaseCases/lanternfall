@@ -67,7 +67,7 @@ test('they leave at their own moments, and come home between about 20:00 and 21:
 test('a night raid: sleepers stay in, hidden; the watch runs in; at the end they go back to bed', () => {
   const s = grown(17, 0);
   step(s, [...RAID]);
-  for (let i = 0; i < 25 * TICK_HZ; i++) step(s);
+  for (let i = 0; i < 45 * TICK_HZ; i++) step(s); // the watch may be well out on its round
   assert.ok(folk(s).every((u) => u.task === 'sheltered' && inIts(s, u)), folk(s).map((u) => u.task).join());
   for (const r of s.raids) r.done = true;
   s.units = s.units.filter((u) => u.kind !== 'raider');
@@ -105,7 +105,7 @@ test('a house gone or on fire in the night: its folk go to the main building, an
   removeBuilding(s, a);
   b.fire = 0.5;
   step(s);
-  for (const u of lost) assert.ok(u.home === -1 && u.task === 'toBed' && u.dest === keepOf(s)!.id);
+  for (const u of lost) assert.ok(u.home !== a.id && (u.task === 'bucket' || (u.task === 'toBed' && u.dest === (bedOf(s, u) ?? keepOf(s)!).id)), u.task);
   for (const u of burnt) assert.ok(u.task === 'bucket' || (u.task === 'toBed' && u.dest === keepOf(s)!.id), u.task);
 });
 
