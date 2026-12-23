@@ -35,7 +35,7 @@ export function tickTown(workTime: number, daylight: number, hour: number): void
 
 const plain = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
-/** The material of models with `mv`/`mw` (needs `life`, two numbers per instance: working, lived in). */
+/** The material of models with `mv`/`mw` (needs `life`, three numbers per instance: working, lived in, how far its sails have turned). */
 function moving(): THREE.MeshLambertMaterial {
   const mat = plain();
   mat.onBeforeCompile = (sh) => {
@@ -45,7 +45,7 @@ function moving(): THREE.MeshLambertMaterial {
         attribute vec4 mv;
         attribute vec2 mw;
         #ifdef USE_INSTANCING
-          attribute vec2 life;
+          attribute vec3 life;
         #endif
         uniform float uWind;
         uniform float uWindAmp;
@@ -57,14 +57,16 @@ function moving(): THREE.MeshLambertMaterial {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 at_ = instanceMatrix[3].xz;
-          vec2 life_ = life;
+          vec3 life_ = life;
         #else
           vec2 at_ = vec2(0.0);
-          vec2 life_ = vec2(1.0);
+          vec3 life_ = vec3(1.0, 1.0, 0.0);
         #endif
         bool work_ = mw.x < 0.0;
         float beat_ = (work_ ? uWorkTime : uWind) * abs(mw.x) + mv.w + at_.x * 0.23 + at_.y * 0.19;
-        transformed += mv.xyz * townWave(beat_, work_) * (work_ ? life_.x : uWindAmp);
+        // 9b: a mill's sails: mv.xy is the arm from the hub, life.z how far they've turned.
+        if (mw.y < 0.0) transformed.xy += mv.xy * (cos(life_.z) - 1.0) + vec2(-mv.y, mv.x) * sin(life_.z);
+        else transformed += mv.xyz * townWave(beat_, work_) * (work_ ? life_.x : uWindAmp);
         vPane = mw.y > 0.0 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < max(uPaneShare, life_.y - 1.0) ? uPaneLight * min(life_.y, 1.0) : 0.0; // life 2 (9a): everyone awake in there, every window lit`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPane;')
@@ -93,10 +95,10 @@ export function createTownMaterials(): TownMaterials {
   };
 }
 
-/** Gives a model's geometry room for `cap` buildings' `life` (working 0, lived in 1 to start). Null for a still model. */
+/** Gives a model's geometry room for `cap` buildings' `life` (working 0, lived in 1, sails at rest to start). Null for a still model. */
 export function addLife(g: THREE.BufferGeometry, cap: number): THREE.InstancedBufferAttribute | null {
   if (!g.getAttribute('mv')) return null;
-  const life = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+  const life = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
   for (let i = 0; i < cap; i++) life.setY(i, 1);
   life.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('life', life);

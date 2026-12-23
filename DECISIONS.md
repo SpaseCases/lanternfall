@@ -487,3 +487,5 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - Villagers' paths step over a fence only where no gap is near (a cost on the step, not a wall), so nobody can be shut in by one.
 - "Food" is bread, vegetables and berries; wheat and flour can't be eaten. Camp spoils and the starting food come as vegetables.
 - Spoilage is whole pieces with the remainder carried over, and draws nothing from the sim's random numbers.
+- Drawing half: food is one HUD cell split by kind; a mill's sails turn with the miller's work, so an idle mill shows; berry bushes stay out of unexplored land like stone and ore.
+- Farms should be drawn out of the town (owner, 2026-12-23), by what the ground bears rather than by a ban; planned as 9c's question 6.

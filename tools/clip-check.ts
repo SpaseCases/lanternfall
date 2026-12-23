@@ -132,7 +132,7 @@ export function engineProblems(e: { parts: Part[]; mats: (THREE.Matrix4 | undefi
 }
 
 /** Pieces that are only ever drawn joined to something else, so parts of them may hang free alone. */
-const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', ...Object.keys(cropModels)]);
+const HANGS = new Set(['gateDoorsOpen', 'gateDoorsShut', 'gateLeavesOpen', 'gateLeavesShut', 'brazierWall', 'brazierTop', 'wallTorch', 'berryFruit', 'berryFruitMore', ...Object.keys(cropModels)]);
 
 export function problemsOf(id: string, parts: Part[]): Problem[] {
   const fx = MODELS[id as ModelName]?.fx ?? [];
@@ -232,6 +232,8 @@ export function townProblems(s: SimState): string[] {
       const b = all[j]!;
       if (!a.box.intersectsBox(b.box)) continue;
       if (a.model === 'tree' && b.model === 'tree') continue;
+      if (a.model.startsWith('berry') && b.model.startsWith('berry')) continue; // 9b: neighbouring bushes grow into one thicket
+      if (a.model.startsWith('crop') && b.model.startsWith('crop')) continue; // and a field's plants into one crop
       const stacked = a.at.distanceTo(b.at) < 0.01 && (STACKED.test(a.model) || STACKED.test(b.model));
       if (stacked) continue;
       const joined = JOINED.test(a.model) && JOINED.test(b.model);

@@ -103,6 +103,9 @@ export function working(parts: Part[], by: [number, number, number], speed: numb
   });
 }
 
+/** 9b: parts that turn together about the point (x, y), facing +z (a mill's sails), `speed` radians a second while somebody works there. Not to be passed through `at` afterwards. */
+export const spinning = (parts: Part[], x: number, y: number, speed: number): Part[] => parts.map((p) => ({ ...p, mv: { ax: 'y', from: 0, len: 0, by: [0, 0, 0], speed, spin: [x, y] } satisfies Motion }));
+
 /** Cones of fire standing at their own bases: their tips lick about, `amp` of their width. */
 export function licking(parts: Part[], amp = 0.16): Part[] {
   return parts.map((p, i) => ({ ...p, mv: { ax: 'y', from: -p.h / 2, len: p.h, by: [amp * p.w * Math.cos(i * 2.1), amp * p.w * 0.9, amp * p.w * Math.sin(i * 2.1)], speed: 7.3 + i * 2.2, phase: i * 1.7 } satisfies Motion }));

@@ -5,21 +5,26 @@
 Notes written by Duet with 7i (2026-12-20), from `GAME_DESIGN.md` row 9b. Goal and done-when: the row. 7j is built; M8 waits for 7h (horses from 7g), so 9b waits only for 9a.
 
 ## Status (2026-12-23, branch `m9b-fields`)
-**Half built.** Done: all the rules, the bot, the tests, plain drawing (soil, woven fence, crops by stage) and dragging fields from the bar. **Next session: the drawing half** (list below).
+**Built, both halves.** Owner playtest pending. Not pushed or merged.
 
 ### Where things are
 - `src/sim/fields.ts`: `fieldPlan`, `dragField`, `fieldPrice` (9 tiles free, then dearer), `starterField`, `setCrop`, `removeField`, `tend`, `furrow`, `gapAt` (fence gaps), `fenceCuts`.
 - `src/sim/berries.ts`: `placeBushes`, `ripenBushes`, `bushesNear`, `pickBerries`. `src/sim/larder.ts`: `foodOf`, `eat`, `enoughBread`, `spoilFood`, `inGranary`.
 - `src/sim/economy.ts`: `workField`, `pantryKind`, `made`, `loadOf`, `JOB_ORDER`. `src/sim/build.ts`: `layField`. `src/sim/bot.ts`: `tillage`, `larderWorth`, `tilesWanted`. Numbers in `config.ts`: `CROP`, `FIELD`, `BERRY`, `SPOIL`, `PERISHABLE`, `RECIPES`.
-- `src/render/townView.ts`: `layCrops` (fields), `STAND_IN`/`standIn` (borrowed models). `src/render/city/crops.ts`: `fieldSoil`, `fieldFence`, `cropVeg`, `patchesOf`, `cropLook`, `standsOf`.
+- `src/render/city/farmstead.ts`: `farmhouse` (model `farm`), `windmill`, `bakery`, `granary`, `gatherer`, `scarecrow`, `berryBush`, `berryFruit` (two halves). `src/render/bushes.ts`: `bushesOf`, `bushCircles`, `bushTiles`.
+- `src/render/townView.ts`: `layCrops` (fields, scarecrows), `layBushes`, `turnSails`. `src/render/city/crops.ts`: `fieldSoil`, `fieldFence`, `cropVeg`, `patchesOf`, `cropLook`, `standsOf`, `earthOf` (snow), `scarecrowAt`.
+- Turning parts: `spinning` (`moving.ts`), `Motion.spin` and `spinAttributes` (`props.ts`), the shader in `townMaterial.ts` (`life.z`: the angle).
+- `src/ui/foodWords.ts`: `foodSays`, `spoiledSays`, `fieldSays`, `cropFixed`; the field panel is in `buildingPanel.ts`.
 - `src/game/buildTool.ts`: tools `field` and `wheat`. `src/ui/hud.ts`: `toolCost`, goods names. `src/render/villagerLife.ts`: work at fields and bushes.
 
-### Left for the drawing half
-1. Own models for the farmhouse, windmill (turning sails), bakery, granary and gatherer's hut; today they borrow houseC, smithy, houseD, storehouse and woodcutter.
-2. **Berry bushes are not drawn at all yet.**
-3. Resting fields: check that stubble and winter snow read at a glance.
-4. HUD: food split by kind and "spoiled today"; a panel for a field's crop (today: drag with the other crop's tool from inside the field).
-5. One browser look (nothing of 9b has been seen in the browser), pictures to the owner, then 9c's questions.
+### Result of the drawing half (2026-12-23)
+- Five models of their own (1,500 to 2,240 triangles each). The mill's sails turn only while the miller works and stop where they are; the oven smokes only while someone bakes.
+- Berry bushes in explored land: green, russet, then bare; full, half picked or picked clean. People walk round them, and the drawn woods leave their tiles clear.
+- Winter: snow over the furrows, a wheat field's stubble standing out of it all winter, a vegetable plot bare. A scarecrow on every field of 9 tiles or more.
+- HUD: one food cell ("Food 239 · 9 days: bread 71, vegetables 143, berries 25") and "Spoiled today 14". Click a field: its growth, its crop (vegetables or wheat), take it up.
+- Checked in the browser: the town in summer and winter, the sails, the panel by clicking. The mill, bakery, granary and a second gatherer's hut were put in with the dev hook for that look, and so were the bushes beside the hut.
+- Known and left: vegetables brush the fence and the scarecrow's pole by up to 15 cm in bot towns (`clip-check --town`); a mill's shadow keeps still while its sails turn.
+- Not checked: frame time, first person beside the new buildings.
 
 ### Checks so far
 - Bot towns, 3 years, seeds 1 to 4: nobody left, hungry mornings 1/0/0/0, 22/35/46/30 villagers at the end (9a had about 45 on average then, so growth is slower: for 9k and 9l). Every new building was built and used. The earlier 5-year run failed (seeds 2, 3 and 4 lost 32, 4 and 8 people) before retuning, and **wasn't repeated**: the owner moved bot-town runs to 9k.

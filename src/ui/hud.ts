@@ -5,6 +5,8 @@
 import { BUILDING_NAMES } from './repairWords.ts';
 import { BUILDINGS, LIGHT, ENGINE, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
+import { isFood } from '../sim/larder.ts';
+import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
@@ -27,7 +29,7 @@ const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
   farm: '2 workers tend the fields you drag round it (up to 48 tiles, within 10 tiles) in spring and summer and bring the harvest in autumn. Comes with a 3×3 field of vegetables',
   field: 'Drag a field of vegetables near a farmhouse: food as soon as it is harvested, but it spoils. The first 9 tiles of a farm are free, then 1 wood each, past 24 tiles 2 wood',
-  wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Drag over a field to change its crop',
+  wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Click a field to change its crop',
   gatherer: '1 worker picks the wild berry bushes within 12 tiles from mid-summer to the end of autumn',
   windmill: '1 worker grinds wheat into flour',
   bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
@@ -124,7 +126,16 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T Y O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
   // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
   const goodCells = new Map<Resource, HTMLDivElement>();
+  // 9b: food is one cell, split by kind, with what spoiled this morning beside it.
+  const food = document.createElement('div');
+  const spoiled = document.createElement('div');
+  food.className = 'good food';
+  spoiled.className = 'good spoiled';
   for (const r of RESOURCES) {
+    if (isFood(r)) {
+      if (!food.parentElement) res.append(food, spoiled);
+      continue;
+    }
     const c = div(`good ${r}`, res);
     c.title = r === 'gold' ? 'Gold: taxes from fed houses' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
     goodCells.set(r, c);
@@ -311,7 +322,14 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         villagers++;
         if (u.job < 0) free++;
       }
+      set(food, foodSays(s));
+      food.title = foodTip(s);
+      food.classList.toggle('full', foodFull(s));
+      const bad = spoiledSays(s);
+      spoiled.hidden = !bad;
+      if (bad) set(spoiled, bad), (spoiled.title = spoiledTip(s));
       for (const r of RESOURCES) {
+        if (isFood(r)) continue;
         const cap = capacity(s, r);
         const cell = goodCells.get(r)!;
         set(cell, cap === Infinity ? `${GOOD_NAME[r]} ${s[r]}` : `${GOOD_NAME[r]} ${s[r]}/${cap}`);

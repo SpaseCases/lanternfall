@@ -105,3 +105,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "should we make the days longer" · "Make the seasons longer and have three days per season" | A night lasted under a minute | 9a ✅ (4-minute days, three a season) |
 | 2026-12-23 | Owner | "Maybe make the big raid at 4 years to speed up the gameplay" | Longer seasons put the Great Siege about 4 hours in | 9a ✅ (winter of year 4) |
 | 2026-12-23 | Owner | "I like how the camps stay for two days to build and such" | Confirmed | 9a (kept with the longer days) |
+| 2026-12-23 | Owner | "encourage building of farms outside the wall and city center, however it makes sense for you" | A field grows the same anywhere, so the safest place, beside the keep, is always best | 9c (its question 6: open ground bears more, crowded ground less) |

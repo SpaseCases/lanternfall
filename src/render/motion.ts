@@ -30,7 +30,7 @@ const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25, soldier: 
 /** 7h: a horse is 2.4 m long and 0.6 wide: a circle between the two. */
 export const HORSE_R = 0.7;
 /** Building models sit inside their tiles by this much per side (walls, gates, towers fill theirs). */
-const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35 };
+const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35, farm: 0.3, windmill: 0.35, bakery: 0.3, granary: 0.4, gatherer: 0.35 };
 
 export interface Body {
   /** Smoothed sim position. */
@@ -81,7 +81,7 @@ export interface Obstacles {
   /** Building rectangles, rebuilt when the grid changes. */
   setBuildings(state: SimState): void;
   /** Pushes (x, z) out of everything static; returns through `out`. */
-  /** `yards`: the farms, smithies and smelters are open too (villagers work inside; villagerLife.ts takes them in by the gate). */
+  /** `yards`: the smithies and smelters are open too (villagers work inside; villagerLife.ts takes them in by the gate). */
   resolve(x: number, z: number, r: number, gatesOpen: boolean, out: [number, number], yards?: boolean): void;
   /** Whether a circle at (x, z) touches none of the trees and yard props. */
   clear(x: number, z: number, r: number): boolean;
@@ -167,7 +167,7 @@ export function createObstacles(): Obstacles {
         const x1 = (b.x + size) * TILE - inset;
         const z1 = (b.y + size) * TILE - inset;
         const i = rects.length / 5;
-        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'farm' || b.kind === 'smithy' || b.kind === 'smelter' ? 2 : 0);
+        rects.push(x0, z0, x1, z1, b.kind === 'gate' ? 1 : b.kind === 'smithy' || b.kind === 'smelter' ? 2 : 0);
         cellsOf(x0 - 1, z0 - 1, x1 + 1, z1 + 1, (c) => (rectGrid[c] ??= []).push(i));
       }
       if (lamps.length !== posts.length || lamps.some((n, i) => n !== posts[i])) {

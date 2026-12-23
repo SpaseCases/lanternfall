@@ -16,7 +16,8 @@ import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
 import { scoutPost, stable } from './horseYard.ts';
-import { barracks, camp, farm, smelter, smithy, woodcutter } from './worksites.ts';
+import { farmsteadModels } from './farmstead.ts';
+import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
 import { sorted } from './wearing.ts';
@@ -609,7 +610,7 @@ export const MODELS = {
   ...ruinModels,
   quarry: quarry(),
   storehouse: storehouse(),
-  farm: farm(),
+  ...farmsteadModels,
   ...cropModels,
   mine: mine(),
   smelter: smelter(),

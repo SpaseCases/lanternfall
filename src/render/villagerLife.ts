@@ -416,7 +416,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       const n = o.kind === 'fell' ? s.nodes[o.node] : undefined;
       if (o.kind === 'fell' && (!n || n.kind !== 'tree' || (n.left <= 0 && !o.open))) return null;
       const p = n ? treePos(n) : plantSpot(o.plant), size = personOf(f.id).size;
-      const reach = (n ? 1.15 : 0.66) * size;
+      const reach = n ? 1.15 * size : bushAt(s, o.plant) ? 0.95 : 0.66 * size;
       let a = Math.atan2(f.x - p.x, f.z - p.z);
       // Round the trunk to where nothing is in the way.
       for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;

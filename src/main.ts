@@ -45,6 +45,7 @@ import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
+import { fieldAt } from './sim/fields.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
@@ -188,7 +189,8 @@ const orders = new OrderInput({
     const ty = Math.floor(p[1] / TILE);
     const g = inGrid(tx, ty) ? buildingAt(state, tx, ty) : null;
     const fallen = !g && inGrid(tx, ty) ? ruinAt(state, tx, ty) : null;
-    selected = g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
+    const field = !g && !fallen && inGrid(tx, ty) ? fieldAt(state, ty * GRID + tx) : null; // 9b: or a field
+    selected = field ? { field: field.id } : g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
     // 7h: a click on hidden land sends a scout there, or calls him off (the sim says why it can't).
     const r = regionAt(state, tx, ty);
     if (!g && !fallen && state.territory && state.regions[r]?.revealed === false) queue({ t: 'scout', region: r, on: !scoutBound(state, r) });
@@ -289,6 +291,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
   clear: (x, y) => queue({ t: 'demolish', x, y }),
+  setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),
 });

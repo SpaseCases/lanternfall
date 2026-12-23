@@ -1,0 +1,277 @@
+// 9b: the buildings that feed the town, all on 2x2 tiles with the door toward +z: the farmhouse (a
+// thatched barn and dwelling under one roof), the tower mill (its sails turn while the miller works:
+// `spinning` in moving.ts), the bakery with its domed oven, the granary on staddle stones and the
+// gatherer's round hut. Also the scarecrow of a field and the wild berry bush with its fruit.
+
+import type { Part } from '../props.ts';
+import type { Model } from './buildings.ts';
+import { door, foot, frame, stack, storey, thatch, win } from './houses.ts';
+import { at, barrel, blob, box, C, cone, crate, cyl, fence, rng, roof, shade, thing } from './kit.ts';
+import { centred, courseRoof, disc, drumStones, onDrum } from './masonry.ts';
+import { flames, hung, litPanes, spinning, swinging } from './moving.ts';
+import { brace, gableFrame, gables, rod } from './timber.ts';
+import { wornHip } from './wearing.ts';
+import { gabled, planks } from './worksites.ts';
+
+const SHAKE = 0x6d5a45;
+const BRICK = 0x9c5a42;
+const SACK = 0xc7b48a;
+const DARK = 0x2a2420;
+const LOAF = 0xc98a45;
+const MOSS = 0x6f7d45;
+const BERRY = 0xd42a42;
+
+const sack = (x: number, z: number, k = 1): Part[] => thing([blob(x, -0.03, z, 0.32, 0.46, 0.32, shade(SACK, k), 1), box(x, 0.4, z, 0.1, 0.09, 0.1, shade(SACK, k * 0.85), 0.4)]);
+
+/** A round basket heaped with something. */
+function basket(x: number, z: number, c: number, r = 0.2, y = 0): Part[] {
+  const heap = [[0, 0], [0.09, 0.05], [-0.08, 0.06], [0.01, -0.1]].map(([dx, dz], i) => blob(x + dx!, y + 0.15, z + dz!, 0.17, 0.15, 0.17, shade(c, 0.88 + i * 0.09)));
+  return thing([cyl(x, y, z, r * 0.8, 0.2, 0x9b7440, 9, 1.22), cyl(x, y + 0.17, z, r * 1.02, 0.045, 0x7d5a30, 9), ...heap]);
+}
+
+/** The farmhouse: a boarded barn with a gabled wagon porch, and the farmer's rooms under the same thatch. */
+export function farmhouse(): Model {
+  const r = rng(31);
+  const T = C.TIMBER;
+  const L = shade(C.TIMBER_L, 1.05);
+  const PL = 0xe9dcb8;
+  const W = 3.3;
+  const D = 1.95;
+  const BASE = 0.36;
+  const H = 1.95;
+  const q: Part[] = [...foot(r, W, D, BASE, C.WARM), ...storey(BASE, H, W, D, PL, T)];
+  // The dwelling on the right.
+  q.push(...at(frame(BASE, H, 1.62, D / 2, [[1.12, 'd'], [0.66, 'w']], T), 0.82, 0), ...door(0.54, BASE, D / 2, T, C.WARM, 0x7a4a2c), ...win(1.31, 1.42, D / 2, { t: T, w: 0.34, h: 0.42, shut: undefined, flowers: true }));
+  q.push(...at(frame(BASE, H, D, W / 2, [[0.7, '/'], [1, 'w'], [0.7, '\\']], T, -0.004), 0, 0, Math.PI / 2), ...at(win(0, 1.5, W / 2, { t: T, shut: 0x6b7f4a }), 0, 0, Math.PI / 2));
+  // The barn: boards on its front, its end and its half of the back.
+  q.push(...planks(-1.6, -0.05, BASE, H, D / 2 + 0.03, L), ...at(planks(-D / 2 + 0.06, D / 2 - 0.06, BASE, H, W / 2 + 0.03, L), 0, 0, -Math.PI / 2));
+  q.push(...at([...planks(0.05, 1.6, BASE, H, D / 2 + 0.03, L), ...at(frame(BASE, H, 1.6, D / 2, [[1, 'w'], [0.8, '/']], T), -0.82, 0), ...win(-1.15, 1.42, D / 2, { t: T, w: 0.4, h: 0.42 })], 0, 0, Math.PI));
+  q.push(...at([box(0, 1.25, W / 2 + 0.08, 0.5, 0.42, 0.05, DARK), box(0, 1.19, W / 2 + 0.1, 0.62, 0.06, 0.1, T), box(0, 1.67, W / 2 + 0.09, 0.62, 0.07, 0.08, T)], 0, 0, -Math.PI / 2));
+  const RH = 1.55;
+  const RD = D + 0.86;
+  const RW = W + 0.34;
+  q.push(...thatch(H - 0.06, RW, RH, RD), ...gables(H - 0.04, 0, RW, RH, RD, L));
+  for (const s of [-1, 1]) q.push(...at(gableFrame(H, RW / 2 + 0.03, RH * 0.78, RD * 0.78, T), 0, 0, (s * Math.PI) / 2));
+  q.push(...stack(1.05, -0.32, 2.7, 4.0, 0.46, 0.5, BRICK, 2));
+  // The wagon porch: high enough for a load of hay, its two leaves standing open.
+  const px = -0.82;
+  const pz = D / 2 + 0.58;
+  const PH = 1.86;
+  q.push(box(px, 0.02, D / 2 + 0.1, 1.06, 1.72, 0.05, DARK), blob(px - 0.12, -0.05, D / 2 + 0.3, 0.72, 0.62, 0.42, C.HAY, 1), blob(px + 0.24, -0.05, D / 2 + 0.34, 0.42, 0.34, 0.36, shade(C.HAY, 0.88), 1));
+  for (const s of [-1, 1]) {
+    q.push(box(px + s * 0.6, 0, D / 2 + 0.33, 0.08, PH - 0.02, 0.44, L), box(px + s * 0.6, 0, pz, 0.15, PH, 0.15, T));
+    q.push(box(px + s * 0.6, 0.08, pz + 0.345, 0.07, 1.52, 0.56, C.DOOR), ...[0.3, 1.2].map((y) => box(px + s * 0.6, y, pz + 0.36, 0.1, 0.07, 0.5, T)));
+  }
+  q.push(box(px, PH - 0.14, pz, 1.36, 0.16, 0.16, T), brace(px - 0.54, 1.4, px - 0.22, PH - 0.13, pz, T, 0.08), brace(px + 0.54, 1.4, px + 0.22, PH - 0.13, pz, T, 0.08));
+  const PZ = 1.12;
+  const PW = 1.24;
+  q.push(...at([roof(0, PH - 0.07, 0, PW - 0.04, 0.24, 1.72, C.THATCH_D), ...courseRoof(PH, 0, PW, 0.92, 1.62, 3, C.THATCH, 0.03, 0.06), roof(0, PH + 0.7, 0, PW + 0.04, 0.34, 0.6, C.THATCH_D), ...gables(PH, 0, PW, 0.92, 1.62, L)], px, PZ, -Math.PI / 2));
+  q.push(...at(gableFrame(PH + 0.02, PZ + PW / 2 + 0.03, 0.92 * 0.78, 1.62 * 0.78, T), px, 0));
+  const p = at(q, 0, -0.62);
+  // The yard: a hayrick round its pole, a barrel, what the fields gave.
+  p.push(...thing([cyl(1.42, 0, 1.38, 0.38, 0.4, C.HAY, 10, 1.14), cone(1.42, 0.4, 1.38, 0.46, 0.78, shade(C.HAY, 0.92), 10), cyl(1.42, 0.9, 1.38, 0.03, 0.42, T, 4)]));
+  p.push(...basket(0.62, 1.62, 0x8fae52), ...basket(0.2, 1.72, 0xc77a35, 0.17), ...barrel(-1.76, 0.7, 0.6));
+  return { parts: litPanes(p), lights: [[0.95, 1.7, 0.66]], fx: [{ k: 'smoke', p: [1.05, 4.42, -0.94], when: 'hearth' }] };
+}
+
+/** Where the sails turn: the hub's height and how far out they stand. */
+const HUB = 4.92;
+const SAIL = 2.3;
+
+/** The tower mill: a stone foot, a limewashed tower that narrows to a shingled cap, four cloth sails on a windshaft. */
+export function windmill(): Model {
+  const T = C.TIMBER;
+  const N = 12;
+  const TURN = Math.PI / N; // a flat face toward the door
+  const Z = -0.2;
+  const R = 1.5;
+  const FACE = Math.cos(Math.PI / N);
+  const LIME = 0xe8e1cc;
+  const FOOT = 1.55;
+  const TOP = 4.45;
+  const rad = (y: number): number => 1.4 - 0.36 * ((y - FOOT) / (TOP - FOOT));
+  const b: Part[] = [cyl(0, 0, 0, R + 0.08, 0.22, C.STONE_D, N), cyl(0, 0.2, 0, R, FOOT - 0.2, C.WARM, N), ...drumStones(41, 0, 0, R, N, 0.26, FOOT - 0.02, 0.62, (f) => f === 11, C.WARM)];
+  b.push(cyl(0, FOOT - 0.02, 0, R + 0.07, 0.12, shade(C.WARM, 1.14), N), cyl(0, FOOT, 0, rad(FOOT), TOP - FOOT, LIME, N, rad(TOP) / rad(FOOT)));
+  // Two timber hoops, and windows that climb round the tower with the stair.
+  for (const y of [2.55, 3.6]) b.push(cyl(0, y, 0, rad(y) + 0.035, 0.1, T, N, 0.988));
+  b.push(cyl(0, TOP - 0.02, 0, rad(TOP) + 0.12, 0.14, T, N));
+  // The cap: shingles in courses drawn in to a point, a gilt ball on top.
+  b.push(cyl(0, TOP + 0.1, 0, 1.24, 0.3, shade(SHAKE, 0.9), N, 0.92), cyl(0, TOP + 0.38, 0, 1.18, 0.34, SHAKE, N, 0.8), cyl(0, TOP + 0.7, 0, 0.98, 0.32, shade(SHAKE, 1.1), N, 0.68), cone(0, TOP + 1.0, 0, 0.7, 0.52, shade(SHAKE, 0.94), N), blob(0, TOP + 1.45, 0, 0.2, 0.2, 0.2, C.GOLD, 1));
+  const p = at(b, 0, Z, TURN);
+  /** A small window on the face `f` steps round from the door, leaning on the tower where it's widest. */
+  const peep = (f: number, y: number): Part[] => at(win(0, y, rad(y - 0.35) * FACE - 0.03, { t: T, w: 0.34, h: 0.42 }), 0, Z, (f * Math.PI * 2) / N);
+  p.push(...peep(3, 2.1), ...peep(9, 3.15), ...peep(6, 2.1), ...peep(5, 3.95), ...peep(0, 3.1));
+  p.push(...at(door(0, 0.3, R * FACE, T, C.WARM, 0x6b4327), 0, Z));
+  // The windshaft and the sails: a stock each way, laths, and cloth on one side of every arm.
+  const sz = Z + 1.72;
+  p.push(centred({ s: 'cyl', x: 0, z: Z + 1.25, w: 0.3, h: 0.86, d: 0.3, c: T, n: 8, rx: Math.PI / 2 }, HUB));
+  const s: Part[] = [disc(0, HUB, sz + 0.02, 0.2, 0.26, T, 8), disc(0, HUB, sz + 0.17, 0.1, 0.1, C.IRON, 8)];
+  for (let k = 0; k < 4; k++) {
+    const [ux, uy] = [[0, 1], [1, 0], [0, -1], [-1, 0]][k]!;
+    /** A flat piece on the arm: `u` metres out from the hub, `v` to its side. */
+    const lay = (u0: number, u1: number, v0: number, v1: number, z: number, d: number, c: number): Part => {
+      const [u, v, lu, lv] = [(u0 + u1) / 2, (v0 + v1) / 2, u1 - u0, v1 - v0];
+      const [w, h] = k % 2 ? [lu, lv] : [lv, lu];
+      return box(ux! * u + uy! * v, HUB + uy! * u - ux! * v - h / 2, z, w, h, d, c);
+    };
+    s.push(lay(0.12, SAIL, -0.06, 0.06, sz + (k % 2 ? 0.012 : 0), 0.1, T));
+    s.push(lay(0.52, SAIL - 0.04, 0.06, 0.62, sz - 0.01, 0.025, k % 2 ? 0xe9dfc4 : 0xded2b2), lay(0.5, SAIL - 0.02, 0.6, 0.65, sz, 0.06, C.TIMBER_L));
+    for (let i = 0; i < 6; i++) s.push(lay(0.55 + i * 0.335, 0.59 + i * 0.335, -0.16, 0.66, sz + 0.024, 0.036, C.TIMBER_L));
+  }
+  p.push(...spinning(s, 0, HUB, 0.9));
+  // Grain waiting, a worn millstone against the wall.
+  p.push(...sack(1.3, 1.45), ...sack(1.66, 1.3, 0.92), ...sack(1.52, 1.72, 1.05), ...thing([centred({ s: 'cyl', x: -1.3, z: 1.4, w: 0.8, h: 0.15, d: 0.8, c: C.STONE_L, n: 14, rx: Math.PI / 2 - 0.22 }, 0.41), centred({ s: 'cyl', x: -1.3, z: 1.425, w: 0.2, h: 0.17, d: 0.2, c: DARK, n: 8, rx: Math.PI / 2 - 0.22 }, 0.41)]));
+  return { parts: litPanes(p), lights: [[0.62, 1.55, 1.5]] };
+}
+
+const loaf = (x: number, y: number, z: number, k = 1): Part => blob(x, y, z, 0.24, 0.13, 0.17, shade(LOAF, k), 1);
+
+/** The bakery: a shop with its hatch let down over the street, and a brick oven domed out of its side. */
+export function bakery(): Model {
+  const r = rng(43);
+  const T = C.TIMBER;
+  const PL = 0xf0dfb4;
+  const W = 2.35;
+  const D = 2.1;
+  const BASE = 0.34;
+  const H = 2.05;
+  const q: Part[] = [...foot(r, W, D, BASE, C.WARM), ...storey(BASE, H, W, D, PL, T)];
+  q.push(...frame(BASE, H, W, D / 2, [[1.05, 'd'], [1.2, 'd']], T), ...door(-0.62, BASE, D / 2, T, C.WARM, 0x8a5a2e));
+  q.push(...at(frame(BASE, H, W, D / 2, [[0.6, 'b'], [1, 'w'], [0.6, 'b']], T), 0, 0, Math.PI), ...at(win(0, 1.42, D / 2, { t: T, shut: 0x9a4a35 }), 0, 0, Math.PI));
+  q.push(...at(frame(BASE, H, D, W / 2, [[0.7, '/'], [1, 'w'], [0.7, '\\']], T, -0.004), 0, 0, -Math.PI / 2), ...at(win(0, 1.42, W / 2, { t: T, shut: 0x9a4a35 }), 0, 0, -Math.PI / 2));
+  // The hatch: a dark opening, its shelf of loaves, the flap propped up as an awning.
+  const hx = 0.56;
+  const hz = D / 2;
+  q.push(box(hx, 1.0, hz + 0.02, 0.84, 0.72, 0.07, DARK), box(hx, 0.9, hz + 0.24, 0.98, 0.07, 0.46, C.TIMBER_L), box(hx, 1.72, hz + 0.03, 0.98, 0.08, 0.09, T));
+  for (const s of [-1, 1]) q.push(box(hx + s * 0.45, 0.97, hz + 0.03, 0.07, 0.75, 0.08, T), rod([hx + s * 0.4, 0.4, hz + 0.06], [hx + s * 0.4, 0.89, hz + 0.4], 0.03, T, 4));
+  q.push(centred({ s: 'box', x: hx, z: hz + 0.3, w: 1.0, h: 0.05, d: 0.6, c: 0xa8452f, rx: 0.42 }, 1.7));
+  for (const [i, dx] of [-0.32, 0, 0.32].entries()) q.push(loaf(hx + dx, 0.97, hz + 0.32, 0.92 + i * 0.1), loaf(hx + dx + 0.03, 0.97, hz + 0.12, 1.08 - i * 0.08));
+  const RH = 1.4;
+  const RD = D + 0.62;
+  const RW = W + 0.36;
+  q.push(...gabled(H, 0, RW, RH, RD, 6, C.TILE, T), ...gables(H + 0.01, 0, RW, RH, RD, PL));
+  for (const s of [-1, 1]) q.push(...at(gableFrame(H + 0.03, RW / 2 + 0.03, RH * 0.78, RD * 0.78, T), 0, 0, (s * Math.PI) / 2));
+  const p = at(q, -0.68, -0.68);
+  // The oven against the right-hand wall: a brick bench, the dome, its mouth toward the street.
+  const ox = 1.22;
+  const oz = -0.62;
+  p.push(box(ox, 0, oz, 1.26, 0.74, 1.62, BRICK), box(ox, 0.7, oz, 1.32, 0.09, 1.68, shade(C.WARM, 1.08)));
+  for (let i = 0; i < 3; i++) p.push(box(ox, 0.1 + i * 0.2, oz, 1.285, 0.025, 1.645, shade(BRICK, 0.7)));
+  p.push(blob(ox, 0.2, oz, 1.22, 1.62, 1.44, 0xb9714f, 2));
+  p.push(box(ox, 0.78, oz + 0.5, 0.72, 0.6, 0.34, shade(BRICK, 0.94)), box(ox, 1.37, oz + 0.5, 0.8, 0.09, 0.4, shade(BRICK, 1.15)), box(ox, 0.82, oz + 0.66, 0.46, 0.4, 0.05, 0x1c1512), box(ox, 1.2, oz + 0.665, 0.56, 0.08, 0.07, C.STONE_L));
+  p.push(box(ox, 0.78, oz + 0.76, 0.32, 0.07, 0.14, 0x5a2a18), ...flames(ox, 0.83, oz + 0.765, 0.06, 0.24));
+  p.push(...stack(ox - 0.02, oz - 0.5, 0.75, 3.75, 0.46, 0.44, BRICK, 1));
+  // Its sign over the street: a gilt loaf on an iron arm.
+  p.push(box(-1.72, 1.84, 0.7, 0.05, 0.05, 0.62, C.IRON), ...swinging([box(-1.72, 1.7, 0.9, 0.02, 0.15, 0.02, C.IRON), blob(-1.72, 1.46, 0.9, 0.14, 0.26, 0.42, C.GOLD, 1)], 1.84, 0.4, 0.05, 'x'));
+  // Firewood by the oven, flour at the door, a peel leaning on the bench.
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) p.push(box(1.0 + i * 0.2 + row * 0.1, row * 0.17, 1.02, 0.18, 0.17, 0.5, shade(i % 2 ? C.LOG_END : C.LOG, 0.9 + r() * 0.2)));
+  p.push(...sack(-0.45, 1.35, 1.1), ...sack(-0.12, 1.5, 1.16), ...barrel(1.6, 1.66, 0.58));
+  return { parts: litPanes(p), lights: [[ox, 1.05, 0.4]], fx: [{ k: 'smoke', p: [ox - 0.02, 4.16, oz - 0.5], when: 'work' }] };
+}
+
+/** The granary: a boarded store under a steep hipped roof, up on staddle stones where no rat climbs. */
+export function granary(): Model {
+  const T = C.TIMBER;
+  const L = shade(C.TIMBER_L, 1.22);
+  const S = 2.7;
+  const Z = -0.3;
+  const Y = 0.68;
+  const H = 2.25;
+  const b: Part[] = [];
+  for (const x of [-1.12, 0, 1.12]) for (const z of [-1.12, 0, 1.12]) b.push(cyl(x, 0, z, 0.19, 0.42, C.STONE, 8, 0.68), cyl(x, 0.4, z, 0.31, 0.13, C.STONE_L, 9, 0.72));
+  for (const x of [-1.12, 0, 1.12]) b.push(box(x, 0.52, 0, 0.2, 0.18, S + 0.14, T));
+  b.push(box(0, Y, 0, S + 0.18, 0.1, S + 0.18, shade(T, 1.25)), box(0, Y + 0.08, 0, S, H - Y - 0.08, S, L));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.push(box(sx * (S / 2 - 0.04), Y + 0.09, sz * (S / 2 - 0.04), 0.2, H - Y - 0.09, 0.2, T));
+  // Four boarded faces: lying planks between the posts, slots for the air under the eaves.
+  for (let f = 0; f < 4; f++) {
+    const q: Part[] = [box(0, H - 0.13, S / 2 + 0.02, S - 0.02, 0.13, 0.06, T)];
+    for (let i = 1; i < 6; i++) q.push(box(0, Y + 0.08 + i * 0.21, S / 2, S - 0.24, 0.022, 0.03, shade(L, 0.58)));
+    for (const x of f ? [-0.62, 0, 0.62] : [-0.62, 0.62]) q.push(box(x, Y + 0.1, S / 2 + 0.015, 0.12, H - Y - 0.22, 0.05, T));
+    for (const x of f ? [-0.94, -0.31, 0.31, 0.94] : [-0.94, 0.94]) q.push(box(x, H - 0.36, S / 2 + 0.01, 0.34, 0.13, 0.04, DARK));
+    if (f) q.push(brace(-0.56, Y + 0.16, -0.06, H - 0.42, S / 2 + 0.018, T, 0.08), brace(0.56, Y + 0.16, 0.06, H - 0.42, S / 2 + 0.018, T, 0.08));
+    b.push(...at(q, 0, 0, (f * Math.PI) / 2));
+  }
+  // The roof in three courses of shakes, a louvred lantern and a weathercock on top.
+  const R = (S + 0.95) * Math.SQRT1_2;
+  const RH = 1.75;
+  const hip = (y: number, r: number, h: number, c: number, t: number): Part => ({ ...cyl(0, y, 0, r, h, c, 4, t), ry: Math.PI / 4 });
+  b.push(hip(H - 0.05, R - 0.03, 0.1, shade(SHAKE, 0.62), 1));
+  for (let k = 0; k < 4; k++) b.push(hip(H + 0.03 + k * 0.36, R * (1 - k * 0.206) + 0.04, 0.38, shade(SHAKE, [1, 1.12, 0.94, 1.08][k]!), 0.78 - k * 0.055));
+  b.push(...wornHip(H + 0.07, R + 0.05, RH + 0.12, 6, SHAKE));
+  b.push(box(0, H + 1.3, 0, 0.5, 0.52, 0.5, L), ...[0, 1, 2].map((i) => box(0, H + 1.5 + i * 0.1, 0, 0.53, 0.035, 0.53, T)), { ...cone(0, H + 1.82, 0, 0.5, 0.46, shade(SHAKE, 0.9), 4), ry: Math.PI / 4 });
+  b.push(cyl(0, H + 2.2, 0, 0.02, 0.42, C.IRON, 5), box(0, H + 2.44, 0, 0.36, 0.03, 0.03, C.IRON), box(-0.09, H + 2.47, 0, 0.16, 0.17, 0.025, C.GOLD), box(0.03, H + 2.55, 0, 0.09, 0.14, 0.024, C.GOLD));
+  // The door, and steps that stop short of the sill.
+  const fz = S / 2;
+  b.push({ ...box(0, Y + 0.1, fz + 0.03, 0.8, 1.28, 0.08, C.DOOR), door: true }, ...[0.32, 1.0].map((y) => box(0, Y + 0.1 + y, fz + 0.075, 0.74, 0.06, 0.02, C.IRON)), box(0, Y + 1.38, fz + 0.04, 1.0, 0.1, 0.1, T));
+  for (const s of [-1, 1]) b.push(box(s * 0.45, Y + 0.1, fz + 0.04, 0.1, 1.28, 0.1, T));
+  b.push(box(0, 0, fz + 0.36, 0.96, 0.44, 0.3, C.WARM), box(0, 0, fz + 0.66, 1.02, 0.22, 0.3, C.WARM_D));
+  const p = at(b, 0, Z);
+  p.push(...sack(1.02, 1.5), ...sack(1.36, 1.62, 0.92), ...sack(1.66, 1.42, 1.05), ...crate(-1.4, 1.6, 0.48, 0.1), ...basket(-0.88, 1.68, 0xd9b45a, 0.18));
+  return { parts: p };
+}
+
+/** The gatherer's hut: a round wattle hut under moss and bracken, herbs drying on a rack, baskets of berries. */
+export function gatherer(): Model {
+  const T = C.TIMBER;
+  const N = 12;
+  const R = 1.12;
+  const H = 1.5;
+  const CLAY = 0xb49a70;
+  const b: Part[] = [cyl(0, 0, 0, R + 0.1, 0.2, C.ROCK_D, N), cyl(0, 0.1, 0, R, H - 0.1, CLAY, N)];
+  for (let f = 0; f < N; f++) {
+    if (f === N - 1) continue; // the door's face
+    b.push(...onDrum([0.36, 0.62, 0.88, 1.14].map((y, i) => box(0, y, 0.01, 0.6, 0.11, 0.05, shade(C.TIMBER_L, (f + i) % 2 ? 1.12 : 0.9))), 0, 0, R, N, f));
+  }
+  for (let f = 0; f < N; f++) {
+    const a = (f / N) * Math.PI * 2;
+    b.push(cyl(Math.sin(a) * R, 0.1, Math.cos(a) * R, 0.055, H - 0.1, T, 5));
+  }
+  // Bracken in four courses, moss on the lower ones, the poles crossing at the smoke hole.
+  for (const [y, r, h, t, c] of [[H - 0.12, 1.62, 0.5, 0.76, 0x7d7440], [H + 0.3, 1.3, 0.48, 0.7, MOSS], [H + 0.7, 0.97, 0.46, 0.58, shade(MOSS, 1.14)], [H + 1.08, 0.62, 0.42, 0.36, 0x8a7a48]] as const) b.push(cyl(0, y, 0, r, h, c, N, t));
+  for (const [dx, dz] of [[0.2, 0.1], [-0.16, 0.16], [-0.05, -0.22]]) b.push(rod([-dx! * 0.5, H + 1.36, -dz! * 0.5], [dx!, H + 1.86, dz!], 0.03, T, 5));
+  const p = at(b, -0.62, -0.55, Math.PI / N);
+  const fz = -0.55 + R * Math.cos(Math.PI / N);
+  p.push({ ...box(-0.62, 0.1, fz + 0.04, 0.68, 1.22, 0.1, C.DOOR), door: true }, ...[-0.4, 0.4].map((s) => box(-0.62 + s, 0, fz + 0.05, 0.11, 1.36, 0.13, T)), box(-0.62, 1.3, fz + 0.06, 0.98, 0.1, 0.14, T), box(-0.36, 0.7, fz + 0.1, 0.06, 0.1, 0.03, C.IRON));
+  // The drying rack down the right side: bunches of herbs and mushrooms on a string.
+  for (const z of [-1.5, 0.7]) p.push(rod([1.22, 0, z], [1.5, 1.42, z], 0.04, T, 5), rod([1.78, 0, z], [1.5, 1.42, z], 0.04, T, 5));
+  p.push(rod([1.5, 1.4, -1.72], [1.5, 1.4, 0.92], 0.035, C.TIMBER_L, 5));
+  for (let i = 0; i < 6; i++) {
+    const c = [0x7f9a4c, 0x9a86b8, 0xb7a34e, 0x5f7f43, 0xc58a5a, 0x86a355][i]!;
+    const z = -1.22 + i * 0.33;
+    p.push(...swinging([{ ...cone(1.5, 0.86, z, 0.12, 0.44, c, 6) }, box(1.5, 1.24, z, 0.05, 0.13, 0.05, C.ROPE)], 1.38, 0.5, 0.05, 'x'));
+  }
+  p.push(...basket(0.22, 1.36, BERRY, 0.24), ...basket(0.7, 1.55, 0x4a4a86, 0.22), ...basket(0.62, 1.05, BERRY, 0.2), ...basket(1.5, 1.5, 0xb98a5a, 0.22));
+  p.push(...at(fence(-0.55, 0.55, 0, 0.5), -1.4, 1.7), ...thing([cyl(-1.62, 0, 1.12, 0.2, 0.32, C.LOG, 8), cyl(-1.62, 0.32, 1.12, 0.17, 0.02, C.LOG_END, 8)]));
+  return { parts: p };
+}
+
+/** A field's scarecrow: an old coat and a straw hat on a pole tall enough to look over ripe grain. */
+export function scarecrow(): Model {
+  const c = 0x7a4b38;
+  const coat = hung([box(0, 1.08, 0, 0.42, 0.58, 0.18, c), box(-0.34, 1.34, 0, 0.3, 0.3, 0.15, shade(c, 1.12)), box(0.34, 1.34, 0, 0.3, 0.3, 0.15, shade(c, 1.12))], 1.66, 0.58, 0.05);
+  return { parts: [cyl(0, -0.2, 0, 0.05, 1.95, C.TIMBER, 5), box(0, 1.55, 0, 0.94, 0.06, 0.06, C.TIMBER), ...coat, box(0, 1.65, 0, 0.3, 0.07, 0.2, 0xa8763c), blob(0, 1.7, 0, 0.27, 0.3, 0.27, C.HAY), cyl(0, 1.93, 0, 0.27, 0.035, 0x9c7f3e, 9), cone(0, 1.95, 0, 0.16, 0.26, 0x9c7f3e, 8)] };
+}
+
+/** A wild berry bush: loose clumps in greys, because the season's colour comes per bush; the fruit is drawn apart. */
+const CLUMPS: readonly (readonly [number, number, number, number])[] = [[0, 0, 0.98, 0.8], [0.4, 0.2, 0.68, 0.56], [-0.38, 0.24, 0.7, 0.6], [0.22, -0.4, 0.66, 0.6], [-0.3, -0.34, 0.6, 0.5]];
+export function berryBush(): Model {
+  return { parts: CLUMPS.map(([x, z, w, h], i) => ({ ...blob(x, -0.1, z, w, h, w * 0.95, [0xffffff, 0xdcdcdc, 0xececec, 0xd2d2d2, 0xf4f4f4][i]!), ry: i * 1.3 })) };
+}
+
+/** What hangs on it: red berries in twos and threes over the top and sides, big enough to see from above. In two halves: a bush half picked shows one. */
+export function berryFruit(half: 0 | 1): Model {
+  const r = rng(57);
+  const p: Part[] = [];
+  for (const [x, z, w, h] of CLUMPS) for (let i = 0; i < 4; i++) {
+    const a = i * 1.9 + r() * 1.2;
+    const up = 0.5 + r() * 0.42; // from the clump's waist (0) to its crown (1)
+    const out = Math.sqrt(1 - up * up) * 0.9;
+    p.push({ ...cone(x + Math.cos(a) * out * (w / 2), -0.1 + (h / 2) * (1 + up * 0.94) - 0.07, z + Math.sin(a) * out * (w / 2), 0.105, 0.2, shade(BERRY, 0.9 + r() * 0.4), 4, r() * 3), t: 0.5 });
+  }
+  return { parts: p.filter((_, i) => i % 2 === half) };
+}
+
+export const farmsteadModels = {
+  farm: farmhouse(), windmill: windmill(), bakery: bakery(), granary: granary(), gatherer: gatherer(),
+  scarecrow: scarecrow(), berryBush: berryBush(), berryFruit: berryFruit(0), berryFruitMore: berryFruit(1),
+} satisfies Record<string, Model>;

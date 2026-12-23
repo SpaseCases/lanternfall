@@ -1,12 +1,12 @@
 // Buildings pass, round 2 (owner: "Upgrade other buildings like the houses"): the work places that
 // still looked plain beside the new keep, drawn again: the woodcutter's yard, the smithy, the
-// smelter, the farm's barn, the barracks and the bandit camp. Same footprints and doors as before.
+// smelter, the barracks and the bandit camp. Same footprints and doors as before.
 // What moves in them (saw, bellows, glow, flags) is marked with the helpers in moving.ts.
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { foot, frame, stack, storey, win } from './houses.ts';
-import { at, barrel, blob, box, C, cone, crate, cyl, fence, lanternPost, log, rng, roof, shade, thing } from './kit.ts';
+import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, thing } from './kit.ts';
 import { ashlar, centred, courseRoof, drumStones, quoins, type Hole } from './masonry.ts';
 import { flag, flames, hung, litPanes, swinging, working } from './moving.ts';
 import { brace, crest, gableFrame, gables, rod, roundShield, vergeBoards } from './timber.ts';
@@ -179,36 +179,6 @@ export function smelter(): Model {
   p.push(...thing([box(1.52, 0.04, 0.88, 0.62, 0.3, 0.7, C.TIMBER_L), box(1.52, 0.2, 0.88, 0.5, 0.16, 0.58, 0x26221f), blob(1.52, 0.24, 0.88, 0.46, 0.3, 0.52, 0x2c2724, 0)]));
   for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) p.push(k % 2 ? box(-1.62, 0.04 + k * 0.08, 0.82 + i * 0.18, 0.5, 0.08, 0.13, shade(0x74777c, 0.9 + r() * 0.2)) : box(-1.79 + i * 0.17, 0.04 + k * 0.08, 1.0, 0.13, 0.08, 0.5, shade(0x74777c, 0.9 + r() * 0.2)));
   return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [{ k: 'smoke', p: [fx, 3.95, fz], dark: true, size: 1.6, when: 'work' }, { k: 'sparks', p: [fx, 3.9, fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.24], size: 0.5, when: 'work' }] };
-}
-
-/** A farm (3x3): fenced, furrowed soil, a thatched barn, a hayrick and a scarecrow. The crop on it is drawn apart (crops.ts). */
-export function farm(): Model {
-  const T = C.TIMBER;
-  const p: Part[] = [box(0, 0, 0, 5.6, 0.05, 5.6, C.SOIL)];
-  for (let i = 0; i < 9; i++) p.push(box(-2.4 + i * 0.6, 0.05, 0.2, 0.22, 0.06, 4.6, shade(C.SOIL, 0.82)));
-  p.push(...fence(-2.8, 2.8, -2.8), ...fence(-2.8, -0.75, 2.8), ...fence(0.75, 2.8, 2.8)); // the way in: 1.4 m clear in the middle of the front
-  p.push(...at(fence(-2.8, 2.8, 0), -2.8, 0, Math.PI / 2), ...at(fence(-2.8, 1.2, 0), 2.8, 0, Math.PI / 2));
-  // The barn in the back corner: gable to the field, boards between posts, a hay door above.
-  const w = 1.16;
-  const d = 1.1;
-  const H = 1.2;
-  const L = C.TIMBER_L;
-  const b: Part[] = [box(0, 0, 0, w + 0.1, 0.16, d + 0.1, C.WARM_D), box(0, 0.16, 0, w, H - 0.16, d, L)];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.push(box(sx * (w / 2 - 0.03), 0.16, sz * (d / 2 - 0.03), 0.13, H - 0.16, 0.13, T));
-  for (const [len, out, ry] of [[w, d / 2, Math.PI], [d, w / 2, Math.PI / 2], [d, w / 2, -Math.PI / 2]] as const) b.push(...at([...[-0.3, -0.1, 0.1, 0.3].map((x) => box(x, 0.17, out, 0.022, H - 0.2, 0.03, shade(L, 0.62))), box(0, 0.62, out + 0.005, len - 0.12, 0.08, 0.04, T)], 0, 0, ry));
-  const fz = d / 2;
-  b.push({ ...box(0, 0.1, fz + 0.01, 0.62, 0.96, 0.05, C.DOOR), door: true }, ...[0.14, 0.92].map((y) => box(0, y, fz + 0.04, 0.6, 0.06, 0.03, 0xd8c9a6)), brace(-0.26, 0.2, 0.26, 0.92, fz + 0.04, 0xd8c9a6, 0.055), brace(0.26, 0.2, -0.26, 0.92, fz + 0.035, shade(0xd8c9a6, 0.94), 0.055));
-  for (const s of [-1, 1]) b.push(box(s * 0.35, 0.1, fz + 0.035, 0.07, 1.0, 0.06, T));
-  b.push(...at([roof(0, H - 0.05, 0, 1.42, 0.2, 1.52, C.THATCH_D), ...courseRoof(H, 0, 1.46, 0.95, 1.44, 3, C.THATCH, 0.03, 0.06), roof(0, H + 0.71, 0, 1.5, 0.36, 0.56, C.THATCH_D), ...gables(H, 0, 1.46, 0.95, 1.44, L)], 0, 0, Math.PI / 2));
-  b.push(box(0, H + 0.12, 0.755, 0.36, 0.34, 0.05, T), box(0, H + 0.15, 0.765, 0.28, 0.28, 0.05, 0x2a2420), blob(0, H + 0.12, 0.74, 0.26, 0.2, 0.2, C.HAY));
-  p.push(...at(b, 2.02, -2.02));
-  // A hayrick built round its pole, a scarecrow in an old coat.
-  p.push(...thing([cyl(2.1, 0.03, 2.08, 0.42, 0.4, C.HAY, 9, 1.12), cone(2.1, 0.43, 2.08, 0.5, 0.75, shade(C.HAY, 0.92), 9), cyl(2.1, 0.9, 2.08, 0.03, 0.42, T, 4)]));
-  // It stands between two furrows, on a pole tall enough to look over full-grown grain.
-  const S: Part[] = [box(0, 0.25, 0, 0.92, 0.06, 0.06, T), ...hung([box(0, -0.22, 0, 0.4, 0.56, 0.18, 0x7a4b38), box(-0.32, 0.04, 0, 0.3, 0.29, 0.15, 0x7a4b38), box(0.32, 0.04, 0, 0.3, 0.29, 0.15, 0x7a4b38)], 0.34, 0.56, 0.05)];
-  S.push(box(0, 0.33, 0, 0.3, 0.07, 0.2, 0xa8763c), blob(0, 0.4, 0, 0.27, 0.3, 0.27, C.HAY), cyl(0, 0.64, 0, 0.25, 0.03, 0x5b4a2c, 8), cone(0, 0.66, 0, 0.15, 0.26, 0x5b4a2c, 7));
-  p.push(box(-1.5, 0, -1.6, 0.07, 2.0, 0.07, T), ...at(S.map((q) => ({ ...q, y: q.y + 1.3 })), -1.5, -1.6));
-  return { parts: p };
 }
 
 /** A hide tent of poles, its mouth toward +z: dark inside, flaps drawn back, poles crossed over the top, a patch or two. */

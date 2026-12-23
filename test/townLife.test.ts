@@ -58,7 +58,7 @@ test('clip check: cloth that swings into a wall, and smoke through a roof', () =
 const FULL = 117;
 const N = patchesOf(3, 3).length;
 
-test('a field sprouts, stands green, ripens to gold by autumn, is cut row by row and lies bare in winter', () => {
+test('a field sprouts, stands green, ripens to gold by autumn, is cut row by row and rests in winter', () => {
   const at = (held: number, time: number): string | null => cropLook(held, held, time < 0.5 ? 'spring' : 'summer', time, FULL, N).model;
   assert.equal(at(0, 0.1), null); // nothing sown yet
   assert.equal(at(FULL * 0.1, 0.1), 'cropSprout');
@@ -79,7 +79,10 @@ test('a field sprouts, stands green, ripens to gold by autumn, is cut row by row
   assert.ok(autumn(50) > 10 && autumn(50) < N - 10);
   assert.equal(autumn(1), N - 1);
   assert.equal(autumn(0), N);
-  assert.deepEqual(standsOf(cropLook(80, 100, 'winter', 1, FULL, N), 1, patchesOf(3, 3)), []);
+  // 9b: a wheat field rests as stubble all winter, a vegetable plot bare.
+  const rest = standsOf(cropLook(0, 0, 'winter', 1, FULL, N), 1, patchesOf(3, 3));
+  assert.ok(rest.length === N && rest.every((s) => s.k === 'cropStubble'));
+  assert.deepEqual(standsOf(cropLook(0, 0, 'winter', 1, FULL, N, 'veg'), 1, patchesOf(3, 3)), []);
   assert.ok(standsOf(cropLook(0, 100, 'autumn', 1, FULL, N), 1, patchesOf(3, 3)).every((s) => s.k === 'cropStubble'));
   assert.ok(growingTime(0) < 0.1);
   assert.equal(growingTime(DAY_TICKS * DAYS_PER_SEASON * 2), 1);

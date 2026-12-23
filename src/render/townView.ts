@@ -21,7 +21,8 @@ import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
 import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
-import { type CropModel, cropLook, cropModels, growingTime, patchesOf, standsOf } from './city/crops.ts';
+import { bushCircles, bushesOf } from './bushes.ts';
+import { type CropModel, cropLook, cropModels, earthOf, growingTime, patchesOf, scarecrowAt, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
 import { type Fx, WINTER_SMOKE } from './city/moving.ts';
 import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
@@ -62,14 +63,13 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-/** 9b: models lent to the new buildings until they have their own. */
-const STAND_IN = { windmill: 'smithy', bakery: 'houseD', granary: 'storehouse', gatherer: 'woodcutter' } as const satisfies Record<string, ModelName>;
-export const standIn = (kind: string): ModelName | null => (kind === 'farm' ? 'houseC' : STAND_IN[kind as keyof typeof STAND_IN] ?? null);
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
 const CHARRED = new THREE.Color(0x3a140c);
+/** 9b: how fast a mill's sails turn at full work (radians a second). */
+const SAIL_SPEED = 0.9;
 const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 /** What walls are drawn up to, tile by tile (a stair tower's walls meet its face: `stairEnd`). */
 const IN_RUN = new Set(['wall', 'gate', 'tower']);
@@ -255,6 +255,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   /** The camps' fires changed. */
   let refire = false;
   let cropKey = '';
+  let bushKey = '';
+  let lastTime = 0;
   let depositRev = -1;
   let lights: THREE.Vector3[] = [];
   /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
@@ -345,16 +347,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'stable':
         case 'scoutpost':
         case 'outpost':
-          put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
-          break;
         case 'farm':
-          put('houseC', b, cx, cz, (turn * Math.PI) / 2); // 9b: its own model comes with the drawing half
-          break;
         case 'windmill':
         case 'bakery':
         case 'granary':
         case 'gatherer':
-          put(STAND_IN[b.kind], b, cx, cz, (turn * Math.PI) / 2);
+          put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'gate': {
           // Turned to its wall run; 7c: a timber gate or a stone gatehouse, its doors open or shut.
@@ -542,12 +540,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     settle();
   };
   /** What people walk round here, told only when it's really changed. */
-  const solid = { piles: [] as number[], camps: [] as number[] };
+  const solid = { piles: [] as number[], camps: [] as number[], bushes: [] as number[] };
   let solids = new Float32Array(0);
   let solidRev = 0;
   let diggings = new Float32Array(0);
   const settle = (): void => {
-    const next = [...solid.piles, ...solid.camps];
+    const next = [...solid.piles, ...solid.camps, ...solid.bushes];
     if (next.length === solids.length && next.every((n, i) => Math.fround(n) === solids[i])) return;
     solids = new Float32Array(next);
     solidRev++;
@@ -614,15 +612,63 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     settle();
   };
 
+  /** 9b: the wild berry bushes in explored land, in the season's leaves, with the fruit still on them. */
+  const layBushes = (state: SimState, season: string): void => {
+    const list = bushesOf(state, season);
+    const kinds = ['berryBush', 'berryFruit', 'berryFruitMore'] as const;
+    for (const k of kinds) if (list.length > capacity.get(k)!) makeMesh(k, Math.max(list.length, capacity.get(k)! * 2));
+    const n = [0, 0, 0];
+    const m = new THREE.Matrix4();
+    const s = new THREE.Matrix4();
+    for (const b of list) {
+      m.makeRotationY(b.ry).multiply(s.makeScale(b.k, b.k, b.k)).setPosition(b.x, terrainHeight(b.x, b.z), b.z);
+      for (let i = 0; i <= b.fruit; i++) {
+        const mesh = meshes.get(kinds[i]!)!;
+        mesh.setMatrixAt(n[i]!, m);
+        mesh.setColorAt(n[i]!++, c.setHex(i ? 0xffffff : b.c));
+      }
+    }
+    for (const [i, k] of kinds.entries()) {
+      const mesh = meshes.get(k)!;
+      mesh.count = n[i]!;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor!.needsUpdate = true;
+    }
+    solid.bushes = bushCircles(list);
+    settle();
+  };
+
+  /** 9b: how far each mill's sails have turned (radians), by the building: they pick up and slow down with the miller's work. */
+  const turned = new Map<number, number>();
+  const turnSails = (seconds: number): void => {
+    const a = lives.get('windmill');
+    if (!a) return;
+    let i = 0;
+    let moved = false;
+    for (const p of placed) {
+      if (p.model !== 'windmill') continue;
+      const id = p.building.id;
+      const was = turned.get(id) ?? (id * 0.7) % (Math.PI / 2);
+      const now = (was + a.getX(i) * seconds * SAIL_SPEED) % (Math.PI * 2);
+      turned.set(id, now);
+      if (Math.abs(a.getZ(i) - now) > 1e-5) a.setZ(i, now), (moved = true);
+      i++;
+    }
+    if (moved) a.needsUpdate = true;
+  };
+
   /** The crops as they stand now: which stage, how high, how ripe, how much is cut (crops.ts). Written only when a field looks different. */
   const layCrops = (state: SimState, fresh: boolean): void => {
     const season = seasonOf(state.tick);
     const time = growingTime(state.tick);
     const looks = state.fields.map((f) => cropLook(f.grown, f.peak, season, time, cropMax(f), f.w * f.h * 4, f.crop));
-    const key = looks.map((l) => `${l.model}${l.h.toFixed(2)}${l.ripe.toFixed(2)}${l.cut}`).join() + state.gridRev;
+    const key = looks.map((l) => `${l.model}${l.h.toFixed(2)}${l.ripe.toFixed(2)}${l.cut}`).join() + state.gridRev + season;
     if (!fresh && key === cropKey) return;
     cropKey = key;
     const count: Record<CropModel, number> = { cropSprout: 0, cropGreen: 0, cropGrain: 0, cropStubble: 0, cropStook: 0, cropVeg: 0, fieldSoil: 0, fieldFence: 0 };
+    let crows = 0;
+    const crow = (): THREE.InstancedMesh => meshes.get('scarecrow')!;
+    if (state.fields.length > capacity.get('scarecrow')!) makeMesh('scarecrow', state.fields.length * 2);
     const m = new THREE.Matrix4();
     const tiles = state.fields.reduce((a, f) => a + f.w * f.h, 0);
     for (const k of Object.keys(count) as CropModel[]) if (tiles * 4 > capacity.get(k)!) makeMesh(k, Math.max(tiles * 4, capacity.get(k)! * 2));
@@ -641,7 +687,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     };
     for (const [n, f] of state.fields.entries()) {
       const [x0, z0] = [f.x * TILE, f.y * TILE];
-      const earth: [number, number, number] = season === 'winter' ? [1.5, 1.55, 1.65] : [1, 1, 1];
+      const earth = earthOf(season);
+      const sc = scarecrowAt(f.w, f.h);
+      if (sc) {
+        const [x, z] = [x0 + sc[0], z0 + sc[1]];
+        m.makeRotationY(((f.id * 2.4) % 1.2) - 0.6).setPosition(x, groundAt(x, z), z);
+        crow().setMatrixAt(crows, m);
+        crow().setColorAt(crows++, c.setRGB(1, 1, 1));
+      }
       for (let i = 0; i < f.w; i++) {
         for (let j = 0; j < f.h; j++) lie(x0 + (i + 0.5) * TILE, z0 + (j + 0.5) * TILE, false), set('fieldSoil', earth);
         if (!gapAt(i, f.w)) for (const z of [0.08, f.h * TILE - 0.08]) lie(x0 + (i + 0.5) * TILE, z0 + z, false), set('fieldFence', [1, 1, 1]);
@@ -652,6 +705,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         set(q.k, q.c);
       }
     }
+    crow().count = crows;
+    crow().instanceMatrix.needsUpdate = true;
     for (const k of Object.keys(count) as CropModel[]) {
       const mesh = meshes.get(k)!;
       mesh.count = count[k];
@@ -784,6 +839,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         }
       }
       refire = false;
+      const season = seasonOf(state.tick);
+      const bk = `${state.seed}|${state.bushRev}|${season}|${fog}`;
+      if (state !== lastState || bk !== bushKey) {
+        bushKey = bk;
+        layBushes(state, season);
+      }
+      turnSails(Math.min(0.25, Math.max(0, time - lastTime)));
+      lastTime = time;
       fx.update(dt, sky);
       tickTown(time, daylight, hour);
       lastState = state;

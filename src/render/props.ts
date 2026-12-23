@@ -65,6 +65,8 @@ export interface Motion {
   squash?: boolean;
   /** Cuts along `ax`, so cloth bends. */
   cuts?: number;
+  /** 9b: turns instead of sliding: round this point (x, y in the model's own frame), about z, while somebody works there. `speed`: radians a second. */
+  spin?: [number, number];
 }
 
 const tmpC = new THREE.Color();
@@ -184,8 +186,17 @@ function partGeometry(p: Part, extra = false, ages = false): THREE.BufferGeometr
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) tmpC.toArray(col, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (extra && p.mv?.spin) spinAttributes(g, p.mv.spin);
   if (ages) wearAttribute(g, p);
   return g;
+}
+
+/** 9b: a turning part: `mv` is each point's arm from the hub, and a pane number below 0 tells the shader so. */
+function spinAttributes(g: THREE.BufferGeometry, [x, y]: [number, number]): void {
+  const pos = g.getAttribute('position');
+  const mv = g.getAttribute('mv') as THREE.BufferAttribute;
+  const mw = g.getAttribute('mw') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) mv.setXYZW(i, pos.getX(i) - x, pos.getY(i) - y, 0, 0), mw.setXY(i, 0, -1);
 }
 
 /** `wr`: above 0 the wear a part shows from, below 0 the wear it's gone from, 0 always there. */

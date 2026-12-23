@@ -99,6 +99,12 @@ export const cropModels: Record<CropModel, Model> = {
   })(),
 };
 
+/** 9b: a field's earth by season (multiplied into its colour): under snow in winter, its furrows showing through. */
+export const earthOf = (season: string): [number, number, number] => (season === 'winter' ? [4.2, 7.3, 13] : [1, 1, 1]);
+
+/** 9b: where a field's scarecrow stands (metres from its corner): on a tile corner near the middle, off the furrows walked. Fields under 9 tiles have none. */
+export const scarecrowAt = (w: number, h: number): [number, number] | null => (w * h < 9 ? null : [Math.floor(w / 2) * TILE, Math.floor(h / 2) * TILE]);
+
 /** How far through spring and summer a tick is, 0 to 1 (1 in autumn and winter). */
 export function growingTime(tick: number): number {
   const s = seasonOf(tick);
@@ -126,6 +132,8 @@ export interface CropLook {
  * ripens with the others in the last of the summer, because the harvest is autumn's for all.
  */
 export function cropLook(held: number, peak: number, season: string, time: number, max: number, n: number, crop: Crop = 'wheat'): CropLook {
+  // Winter: the stubble of a wheat field stands out of the snow; a vegetable plot lies bare under it.
+  if (season === 'winter' && crop === 'wheat') return { model: 'cropGrain', h: 1, ripe: 1, cut: n };
   if (season === 'winter' || Math.max(held, peak) <= 0) return { model: null, h: 0, ripe: 0, cut: 0 };
   if (season === 'autumn') return { model: crop === 'veg' ? 'cropVeg' : 'cropGrain', h: 1, ripe: 1, cut: held <= 0 ? n : Math.min(n - 1, Math.floor((1 - held / Math.max(held, peak)) * n)) };
   const own = Math.min(1, held / max);

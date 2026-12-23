@@ -10,7 +10,6 @@
 
 import { FIELD_SAY, fieldAt, fieldPlan } from '../sim/fields.ts';
 import { LAND_SAY } from '../sim/landWords.ts';
-import { standIn } from '../render/townView.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
 import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
@@ -97,7 +96,7 @@ function ghostModel(kind: BuildableKind, nextId: number): ModelName {
   if (kind === 'house') return houseOf(nextId);
   if (kind === 'wall') return 'palisadeCore';
   if (kind === 'gate') return 'gateTimber';
-  return standIn(kind) ?? (kind as ModelName);
+  return kind as ModelName;
 }
 
 export class BuildTool {

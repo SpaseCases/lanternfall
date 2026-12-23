@@ -402,6 +402,25 @@ function moveProblems(all: Solid[]): Problem[] {
   for (const a of all) {
     const m = a.p.mv;
     if (!m || m.squash) continue;
+    if (m.spin) {
+      // 9b: a mill's sail, all the way round, against everything that stands still.
+      const [hx, hy] = m.spin;
+      const pts = surface(a.p);
+      for (const b of all) {
+        if (b.p.mv?.spin) continue;
+        let worst = 0;
+        for (const s of pts) {
+          const rest = Math.max(0, depthIn(s.at, b));
+          for (let k = 1; k < 32; k++) {
+            const [c, n] = [Math.cos((k / 32) * Math.PI * 2), Math.sin((k / 32) * Math.PI * 2)];
+            const [dx, dy] = [s.at.x - hx, s.at.y - hy];
+            worst = Math.max(worst, depthIn(q.set(hx + dx * c - dy * n, hy + dx * n + dy * c, s.at.z), b) - rest);
+          }
+        }
+        if (worst > BRUSH) out.push({ kind: 'moves', a, b, size: worst });
+      }
+      continue;
+    }
     const pts = surface(a.p);
     const reach = Math.hypot(...m.by);
     for (const b of all) {

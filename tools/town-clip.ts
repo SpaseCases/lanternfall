@@ -17,7 +17,7 @@ import { modelGeometry } from '../src/render/hidden.ts';
 import { writePng } from './weapon-preview.ts';
 
 type Spot = [model: ModelName | `prop:${keyof typeof PROPS}`, x: number, z: number, ry?: number];
-interface Shot { seconds: number; hour: number; day: number; from: [number, number, number]; to: [number, number, number]; at: [number, number, number]; fov: number; spots: Spot[]; /** Snow on the ground and roofs, and the thicker smoke of winter. */ winter?: boolean; /** The clip runs through a year of the farm at the first spot. */ year?: boolean }
+interface Shot { seconds: number; hour: number; day: number; from: [number, number, number]; to: [number, number, number]; at: [number, number, number]; fov: number; spots: Spot[]; /** Snow on the ground and roofs, and the thicker smoke of winter. */ winter?: boolean; /** The clip runs through a year of a field in the middle. */ year?: boolean }
 
 const SHOTS: Record<string, Shot> = {
   work: {
@@ -38,7 +38,7 @@ const SHOTS: Record<string, Shot> = {
   },
   field: {
     seconds: 14, hour: 11, day: 1, year: true, from: [-4.2, 4.6, 9.2], to: [-2.6, 4.4, 9.6], at: [0, 0.5, 0.2], fov: 36,
-    spots: [['farm', 0, 0, 0], ['houseA', -8, -7, 0.2], ['houseC', 5.5, -9, -0.1]],
+    spots: [['farm', -5.6, -1, 0.3], ['houseA', -8, -7, 0.2], ['houseC', 5.5, -9, -0.1]],
   },
   dusk: {
     seconds: 5, hour: 19.5, day: 0.06, from: [1.5, 5.5, 16.5], to: [-1.5, 5, 16], at: [0, 2.8, -0.5], fov: 39,
@@ -97,10 +97,11 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
     if (only !== '' && fr !== Number(only)) continue;
     const t = 20 + fr / FPS;
     const e = fr / Math.max(1, frames - 1);
-    // The field as it stands in this frame of its year, laid over the farm.
+    // The field as it stands in this frame of its year, beside its farmhouse.
     const year = s.year ? fieldYear(e) : null;
     meshes.length = still;
-    if (year) for (const q of standsOf(year.look, 1, patchesOf(3, 3).map((q) => ({ x: q.x - 3, z: q.z - 3 })))) meshes.push({ ...crop!.get(q.k)!, m: meshes[0]!.m.clone().multiply(new THREE.Matrix4().makeScale(1, q.h, 1).setPosition(q.x, 0, q.z)), tint: q.c });
+    if (year) for (const q of standsOf(year.look, 1, patchesOf(3, 3).map((q) => ({ x: q.x - 3, z: q.z - 3 })))) meshes.push({ ...crop!.get(q.k)!, m: new THREE.Matrix4().makeScale(1, q.h, 1).setPosition(q.x, 0, q.z), tint: q.c });
+    if (year) for (let i = 0; i < 9; i++) meshes.push({ ...crop!.get('fieldSoil')!, m: new THREE.Matrix4().setPosition((i % 3) * 2 - 2, 0, Math.floor(i / 3) * 2 - 2) });
     const snow = s.winter || year?.season === 'winter';
     const grass = GRASS[snow ? 'winter' : (year?.season ?? 'spring')]!;
     const at = new THREE.Vector3(...s.at);
@@ -149,7 +150,12 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
         for (let j = 0; j < 3; j++) {
           const a = k * 3 + j;
           let x = mesh.pos[a * 3]!, y = mesh.pos[a * 3 + 1]!, z = mesh.pos[a * 3 + 2]!;
-          if (mesh.mv && mesh.mw) {
+          if (mesh.mv && mesh.mw && mesh.mw[a * 2 + 1]! < 0) {
+            // 9b: a mill's sails, turning.
+            const [dx, dy] = [mesh.mv[a * 4]!, mesh.mv[a * 4 + 1]!];
+            x += dx * (Math.cos(t * 0.9) - 1) - dy * Math.sin(t * 0.9);
+            y += dy * (Math.cos(t * 0.9) - 1) + dx * Math.sin(t * 0.9);
+          } else if (mesh.mv && mesh.mw) {
             const sp = mesh.mw[a * 2]!;
             const w = wave(t * Math.abs(sp) + mesh.mv[a * 4 + 3]! + ix * 0.23 + iz * 0.19, sp < 0);
             x += mesh.mv[a * 4]! * w; y += mesh.mv[a * 4 + 1]! * w; z += mesh.mv[a * 4 + 2]! * w;

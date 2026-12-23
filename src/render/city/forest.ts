@@ -13,6 +13,7 @@ import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/c
 import { charredTrees } from '../../sim/fire.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { isField } from '../../sim/fields.ts';
+import { bushTiles } from '../bushes.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
 import { currentValley, landSurface } from '../../sim/land.ts';
@@ -891,9 +892,10 @@ export function createForest(scene: THREE.Scene): Forest {
         return;
       }
       const road = roadMask(state);
+      const berries = bushTiles(state);
       let changed = false;
       for (let t = 0; t < cleared.length; t++) {
-        if (!cleared[t] && (state.grid[t] !== 0 || road[t] || bare[t] || isField(state, t))) {
+        if (!cleared[t] && (state.grid[t] !== 0 || road[t] || bare[t] || berries[t] || isField(state, t))) {
           cleared[t] = 1;
           changed = true;
         }
