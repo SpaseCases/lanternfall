@@ -478,7 +478,7 @@ const gin = (p: Partial<GeneralInput> = {}): Command => ({ t: 'gen', input: { ..
 /** A town with the general out and driven, standing at (x, z) facing south (+z). */
 function withGeneral(seed: number, x = 40, z = 40): { s: SimState; g: Unit } {
   const s = createState(seed, { territory: false });
-  step(s, [{ t: 'general', on: true }]);
+  step(s, [{ t: 'general', on: true }, { t: 'giveGear', items: ['axe', 'bow'] }]);
   const g = generalUnit(s)!;
   g.x = x;
   g.z = z;

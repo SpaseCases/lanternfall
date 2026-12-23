@@ -6,6 +6,7 @@
 // in firewood at dusk; a night the town can't pay, they stay dark. Villagers
 // put up lamp posts by houses and roads by themselves (`planLamps`), inside your land only.
 
+import { torchLit } from './gear.ts';
 import { ruinTiles } from './repairs.ts';
 import { fireLights } from './fire.ts';
 import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, TILE } from './config.ts';
@@ -152,29 +153,31 @@ export function tileLit(s: SimState, t: number): boolean {
   return litMask(s)[t] === 1;
 }
 
-const torchCache = new WeakMap<SimState, { tick: number; xz: number[] }>();
+const torchCache = new WeakMap<SimState, { tick: number; xzr: number[] }>();
 
-/** Where the raiders' torches are this tick (x, z pairs), worked out once a tick. */
+/** Where the raiders' torches and (8b) the general's are this tick, with how far each lights (x, z, r²), worked out once a tick. */
 function torches(s: SimState): number[] {
   const c = torchCache.get(s);
-  if (c && c.tick === s.tick) return c.xz;
-  const xz: number[] = [];
-  if (isNight(s.tick)) for (const u of s.units) if (carriesTorch(s, u)) xz.push(u.x, u.z);
-  torchCache.set(s, { tick: s.tick, xz });
-  return xz;
+  if (c && c.tick === s.tick) return c.xzr;
+  const xzr: number[] = [];
+  if (isNight(s.tick)) for (const u of s.units) {
+    if (carriesTorch(s, u)) xzr.push(u.x, u.z, LIGHT.raiderTorch * LIGHT.raiderTorch);
+    else if (u.kind === 'general' && u.hp > 0 && torchLit(s.general)) xzr.push(u.x, u.z, LIGHT.generalTorch * LIGHT.generalTorch);
+  }
+  torchCache.set(s, { tick: s.tick, xzr });
+  return xzr;
 }
 
-/** A point (metres) stands in light: on lit ground or within a raider's torch. */
+/** A point (metres) stands in light: on lit ground or within a torch someone carries. */
 export function isLit(s: SimState, x: number, z: number): boolean {
   const tx = Math.floor(x / TILE);
   const ty = Math.floor(z / TILE);
   if (inGrid(tx, ty) && litMask(s)[tileIndex(tx, ty)] === 1) return true;
-  const r2 = LIGHT.raiderTorch * LIGHT.raiderTorch;
-  const xz = torches(s);
-  for (let i = 0; i < xz.length; i += 2) {
-    const dx = xz[i]! - x;
-    const dz = xz[i + 1]! - z;
-    if (dx * dx + dz * dz <= r2) return true;
+  const xzr = torches(s);
+  for (let i = 0; i < xzr.length; i += 3) {
+    const dx = xzr[i]! - x;
+    const dz = xzr[i + 1]! - z;
+    if (dx * dx + dz * dz <= xzr[i + 2]!) return true;
   }
   return false;
 }

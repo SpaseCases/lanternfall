@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, EngineKind, Level, RaiderRole, Resource, SquadType, WeaponName } from './config.ts';
+import type { BuildableKind, BuildingKind, EngineKind, Level, GearItem, RaiderRole, Resource, SquadType, WeaponName } from './config.ts';
 
 export interface Building {
   id: number;
@@ -246,6 +246,24 @@ export interface GeneralInput {
   sprint: boolean;
   /** Weapon wanted, or null to keep the one in hand. */
   weapon: WeaponName | null;
+  /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse), and swap shield and torch (T). */
+  use: boolean;
+  torch: boolean;
+  /** 8b: in the saddle, metres this tick the horse is held off trunks and props as they're drawn (the sim only lets it shorten or bend the step). */
+  nx: number;
+  nz: number;
+}
+
+/** 8b: the general's own war horse. It has a place while it's `out`; else it stands in the stable. */
+export interface WarHorse {
+  hp: number;
+  out: boolean;
+  x: number;
+  z: number;
+  /** Which way it faces (normalized) and how fast it goes that way (m/s; below 0 stepping back). */
+  hx: number;
+  hz: number;
+  pace: number;
 }
 
 /** The general (M4). One per town; his body is a unit of kind 'general' while he's out of the keep. */
@@ -283,6 +301,16 @@ export interface General {
   blockTick: number;
   hurtTick: number;
   kills: number;
+  /** 8b: the weapons he has (the sword and whatever he bought). */
+  owned: WeaponName[];
+  /** 8b: the torch is in his shield hand instead of the shield (shown and lit with one-handed weapons only). */
+  torch: boolean;
+  /** 8b: ticks until the crossbow is loaded (0: ready). */
+  load: number;
+  horse: WarHorse | null;
+  mounted: boolean;
+  /** 8b: ticks the lance has been lowered. */
+  couch: number;
 }
 
 /** An arrow loosed by the general: flies free under gravity and can miss. y is above flat ground. */
@@ -296,6 +324,8 @@ export interface Bolt {
   vz: number;
   damage: number;
   ttl: number;
+  /** 8b: a crossbow's bolt. */
+  heavy: boolean;
 }
 
 export interface Arrow {
@@ -426,7 +456,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'gear' | 'horseLost';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -570,5 +600,9 @@ export type Command =
   | { t: 'bard'; squad: number }
   /** 7h: buy horses for the stables. */
   | { t: 'horses'; n: number }
+  /** 8b: buy the general a weapon at the smithy, or his war horse at the stable. */
+  | { t: 'gear'; item: GearItem }
+  /** 8b dev and tests: give him these at once, for nothing. */
+  | { t: 'giveGear'; items: GearItem[] }
   /** 7h: send a scout to a hidden region (on), or call it off. */
   | { t: 'scout'; region: number; on: boolean };

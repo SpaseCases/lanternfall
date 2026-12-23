@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 22;
+export const SIM_VERSION = 23;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -123,6 +123,8 @@ export const LIGHT = {
   radius: { torch: 4, lamp: 5, house: 2, seat: 6, brazier: 10 },
   /** A raider's own torch lights this many metres round him. */
   raiderTorch: 4,
+  /** 8b: the general's own torch (m). */
+  generalTorch: 9,
   darkRange: 8,
   wallTorch: 1,
   brazier: { wood: 6, stone: 4 },
@@ -479,8 +481,26 @@ export const GENERAL = {
   eye: 1.62,
 };
 
-export type WeaponName = 'sword' | 'axe' | 'bow';
-export const WEAPON_ORDER: readonly WeaponName[] = ['sword', 'axe', 'bow'];
+export type WeaponName = 'sword' | 'mace' | 'axe' | 'bow' | 'crossbow' | 'lance';
+/** The weapons on their keys, 1 to 6. */
+export const WEAPON_ORDER: readonly WeaponName[] = ['sword', 'mace', 'axe', 'bow', 'crossbow', 'lance'];
+export type MeleeName = 'sword' | 'mace' | 'axe';
+
+/** 8b: what he buys, one at a time, for good: where, and its price. He starts with sword, shield and torch. */
+export type GearItem = Exclude<WeaponName, 'sword'> | 'horse';
+export const GEAR: Record<GearItem, { at: 'smithy' | 'stable'; gold: number; iron: number }> = {
+  mace: { at: 'smithy', gold: 40, iron: 4 },
+  axe: { at: 'smithy', gold: 40, iron: 4 },
+  bow: { at: 'smithy', gold: 50, iron: 2 },
+  crossbow: { at: 'smithy', gold: 90, iron: 6 },
+  lance: { at: 'smithy', gold: 60, iron: 4 },
+  horse: { at: 'stable', gold: 120, iron: 0 },
+};
+/** 8b: weapons he can use in the saddle (the axe and the crossbow need both hands), and on foot. */
+export const SADDLE: ReadonlySet<WeaponName> = new Set<WeaponName>(['sword', 'mace', 'bow', 'lance']);
+export const ON_FOOT: ReadonlySet<WeaponName> = new Set<WeaponName>(['sword', 'mace', 'axe', 'bow', 'crossbow']);
+/** 8b: the torch goes in the shield hand, so only with these. */
+export const ONE_HANDED: ReadonlySet<WeaponName> = new Set<WeaponName>(['sword', 'mace']);
 
 /**
  * Melee swings: [first, second] of the two-swing combo. A swing winds up for `windup` ticks,
@@ -489,6 +509,7 @@ export const WEAPON_ORDER: readonly WeaponName[] = ['sword', 'axe', 'bow'];
  */
 export const MELEE = {
   sword: { windup: [5, 4], total: [13, 11], damage: 16, reach: 2.1, cos: 0.643, stamina: 10, stagger: 8 },
+  mace: { windup: [7, 6], total: [17, 15], damage: 20, reach: 1.9, cos: 0.643, stamina: 12, stagger: 27 },
   axe: { windup: [9, 8], total: [22, 20], damage: 32, reach: 2.3, cos: 0.423, stamina: 18, stagger: 16 },
 } as const;
 /** Staggered raiders slide back from the hit at this speed (m/s): sword 0.8 m, axe 1.6 m. */
@@ -496,6 +517,33 @@ export const STAGGER_SPEED = 3;
 
 /** The bow: hold to draw, release to loose. Speed and damage grow with the draw. */
 export const BOW = { fullDraw: Math.round(0.8 * TICK_HZ), minDraw: 6, speed0: 18, speed1: 46, damage0: 8, damage1: 30, stamina: 6, gravity: 9.8, ttlTicks: 3 * TICK_HZ, stagger: 4 };
+
+/**
+ * 8b: the crossbow: a click looses one flat, heavy bolt, then `reload` ticks to load the next, only while it's
+ * in his hands and he isn't sprinting; he walks at `pace` meanwhile. It stays loaded when he swaps away.
+ */
+export const CROSSBOW = { speed: 70, damage: 48, reload: 3 * TICK_HZ, pace: 2.2, stamina: 4, stagger: 14 };
+
+/**
+ * 8b: his war horse. Paces in m/s: walk (reining in, or a light push), trot (W), gallop (Shift), back (S from a
+ * stand); gain and brake in m/s a second. It comes round toward where he looks, `turnSlow` ([cos, sin] a tick, 5
+ * degrees) at a walk down to `turnFast` (2.5) at the gallop. share: the part of a blow at him that the horse takes. trample: a raider
+ * the horse runs into at `trampleAt` or faster takes `damage`, reels, and costs it `slows` of its pace.
+ * blow: at the gallop his sword and mace hit this much harder. body: how much farther off raiders stand and
+ * hit than from a man on foot (m). call: how near he must be to get on (m). thrown: ticks he's dazed when it's killed.
+ * eye: his eyes over the ground in the saddle (m).
+ */
+export const HORSEBACK = {
+  hp: 140, walk: 1.8, trot: 4.6, gallop: 8.2, back: 1.1, gain: 4.5, brake: 9,
+  turnSlow: [0.9961947, 0.0871557] as const, turnFast: [0.9990482, 0.0436194] as const,
+  share: 0.6, regen: 2, trampleAt: 5.5, trample: { damage: 16, stagger: 24, slows: 0.14, reach: 1.25 },
+  blow: 0.5, body: 0.55, call: 2.4, thrown: Math.round(0.9 * TICK_HZ), eye: 2.5,
+};
+/**
+ * 8b: the lance: hold the button to lower it (`ready` ticks), and it strikes the first foe it meets: `jab` damage
+ * standing, up to `charge` at the gallop. Then `recover` ticks to raise it again. cos: how nearly straight ahead.
+ */
+export const LANCE = { ready: 7, recover: 20, jab: 12, charge: 75, reach: 3.3, cos: 0.95, stamina: 8, stagger: 30 };
 
 /** Raiders that go for the general instead of the wall. Their hit is telegraphed by a wind-up. */
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05 };

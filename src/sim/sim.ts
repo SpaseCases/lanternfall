@@ -16,6 +16,7 @@ import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
 import { bandBrain } from './raiderTactics.ts';
 import { emit } from './state.ts';
 import type { Command, GeneralInput, SimState, UnitInput } from './types.ts';
+import { buyGear, giveGear } from './gear.ts';
 import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, stepBolts, tickGeneral } from './general.ts';
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
@@ -76,6 +77,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'squad': spawnSquad(s, c.type, c.size, c.x, c.z, c.fx, c.fz, c.side); break;
       case 'bard': bard(s, c.squad); break;
       case 'horses': buyHorses(s, c.n); break;
+      case 'gear': buyGear(s, c.item); break;
+      case 'giveGear': for (const item of c.items) giveGear(s, item); break;
       case 'scout': sendScout(s, c.region, c.on); break;
       case 'staff': {
         const b = findBuilding(s, c.id);

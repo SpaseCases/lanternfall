@@ -180,7 +180,7 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
   // walk a diagonal walk through its corners), else slides along it.
   if (u.climbTo >= 0) return;
   const driven = u.kind === 'general' && s.general.driven;
-  if (u.tw < 0 && driven) u.tw = entersTower(walksOf(s).towers, u.x + dx, u.z + dz, u.up);
+  if (u.tw < 0 && driven && !s.general.mounted) u.tw = entersTower(walksOf(s).towers, u.x + dx, u.z + dz, u.up);
   if (u.tw >= 0) {
     // 7m: in a stair tower its walls and floors decide, not tiles.
     const b = towerOf(s, u.tw);

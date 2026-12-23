@@ -3,19 +3,22 @@
 // Taking and letting go of him are commands; the camera switch itself sends nothing.
 // No trig here: facing arrives as a direction and arcs are cosines.
 
-import { ARROW_STOP_HEIGHT, BOW, CROWD, DT, GENERAL, GRID, MELEE, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { ARROW_STOP_HEIGHT, BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone } from './stairs.ts';
 import { buildingById } from './field.ts';
 import { distToBuilding, keepOf, tileIndex } from './grid.ts';
+import { canHold, torchLit } from './gear.ts';
+import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
 import { emit } from './state.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
+import type { MeleeName } from './config.ts';
 import type { General, GeneralInput, SimState, Unit, UnitInput } from './types.ts';
 
 /** The general's unit id: 0, outside the counted ids, so taking him uses up no id and no random draw. */
 export const GENERAL_ID = 0;
 
-export const GEN_IDLE: GeneralInput = { mx: 0, mz: 0, fx: 0, fy: 0, fz: 0, click: false, hold: false, block: false, sprint: false, weapon: null };
+export const GEN_IDLE: GeneralInput = { mx: 0, mz: 0, fx: 0, fy: 0, fz: 0, click: false, hold: false, block: false, sprint: false, weapon: null, use: false, torch: false, nx: 0, nz: 0 };
 
 /** His unit while he's alive in the field. */
 export function generalUnit(s: SimState): Unit | null {
@@ -32,6 +35,7 @@ export function commandGeneral(s: SimState, on: boolean): void {
     g.driven = false;
     g.blocking = false;
     g.draw = 0;
+    g.couch = 0;
     if (u) u.ctrl = 'ai';
     return;
   }
@@ -53,6 +57,7 @@ export function commandGeneral(s: SimState, on: boolean): void {
     g.stagger = 0;
     g.draw = 0;
     g.stamina = GENERAL.stamina;
+    bringHorse(s, u); // 8b
   }
   u.ctrl = 'player';
   g.driven = true;
@@ -76,6 +81,7 @@ export function generalGone(s: SimState, u: Unit): void {
   g.blocking = false;
   g.draw = 0;
   g.stagger = 0;
+  stableHorse(s); // 8b
 }
 
 function spend(g: General, n: number): void {
@@ -87,6 +93,7 @@ function spend(g: General, n: number): void {
 export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): void {
   const g = s.general;
   if (++g.calm >= GENERAL.regenDelay && u.hp < GENERAL.hp) u.hp = Math.min(GENERAL.hp, u.hp + GENERAL.regen * DT);
+  mendHorse(s, g.calm >= GENERAL.regenDelay); // 8b
   if (g.stagger > 0) g.stagger--;
   if (++g.rest >= GENERAL.restTicks) g.stamina = Math.min(GENERAL.stamina, g.stamina + GENERAL.staminaRegen * DT);
 
@@ -115,6 +122,10 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
       g.fz = m.mz / len;
       g.fy = 0;
     }
+    if (g.mounted) {
+      rideAct(s, u, { ...GEN_IDLE, mx: m.mx, mz: m.mz }); // 8b: he rides home
+      return;
+    }
     moveBy(s, u, m.mx * GENERAL.walk * DT, m.mz * GENERAL.walk * DT);
     return;
   }
@@ -129,10 +140,14 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.fz = inp.fz / h;
     g.fy = inp.fy / l;
   }
-  // Weapon swap (not mid-swing).
-  if (inp.weapon && inp.weapon !== g.weapon && g.swing < 0 && g.stagger === 0) {
+  // 8b: on or off the horse; the torch for the shield.
+  if (inp.use && g.stagger === 0) useHorse(s, u);
+  if (inp.torch && g.swing < 0 && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
+  // Weapon swap (not mid-swing), to one he has and can use here.
+  if (inp.weapon && inp.weapon !== g.weapon && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
     g.weapon = inp.weapon;
     g.draw = 0;
+    g.couch = 0;
     g.blocking = false;
   }
 
@@ -140,6 +155,15 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.blocking = false;
     g.swing = -1;
     g.draw = 0;
+    g.couch = 0;
+  } else if (g.weapon === 'lance') {
+    g.blocking = false;
+    const cost = lanceAct(s, u, g, inp.hold || inp.click);
+    if (cost) spend(g, cost);
+  } else if (g.weapon === 'crossbow') {
+    g.blocking = false;
+    if (g.load > 0) g.load -= inp.sprint ? 0 : 1;
+    else if (inp.click && g.stamina >= CROSSBOW.stamina) looseHeavy(s, u, g);
   } else if (g.weapon === 'bow') {
     g.blocking = false;
     if (inp.hold && (g.draw > 0 || g.stamina >= BOW.stamina)) g.draw = Math.min(BOW.fullDraw, g.draw + 1);
@@ -161,12 +185,16 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
         }
       }
     } else {
-      g.blocking = inp.block && g.stamina > 0;
+      g.blocking = inp.block && g.stamina > 0 && !torchLit(g);
       if (!g.blocking && (inp.click || inp.hold) && g.stamina >= w.stamina) startSwing(s, g, 0);
     }
   }
 
   // Moving.
+  if (g.mounted) {
+    rideAct(s, u, inp); // 8b
+    return;
+  }
   let mx = inp.mx;
   let mz = inp.mz;
   const len = Math.sqrt(mx * mx + mz * mz);
@@ -176,6 +204,7 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   }
   const busy = g.blocking || g.draw > 0 || g.swing >= 0 || g.stagger > 0;
   let speed = busy ? (g.blocking || g.draw > 0 ? GENERAL.blockSpeed : GENERAL.busySpeed) : GENERAL.walk;
+  if (g.weapon === 'crossbow' && g.load > 0) speed = Math.min(speed, CROSSBOW.pace);
   if (!busy && inp.sprint && len > 0.1 && g.stamina > 0) {
     speed = GENERAL.sprint;
     spend(g, GENERAL.sprintCost * DT);
@@ -187,6 +216,14 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   // His body: step out of any raider standing in him.
   const r = GENERAL.radius + 0.3;
   if (offGround(u)) return;
+  // 8b: and out of his own horse.
+  const horse = g.horse?.out ? g.horse : null;
+  if (horse) {
+    const dx = u.x - horse.x;
+    const dz = u.z - horse.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.9 && d > 1e-6) moveBy(s, u, (dx / d) * (0.9 - d), (dz / d) * (0.9 - d));
+  }
   for (const o of s.units) {
     if (o.hp <= 0 || (o.kind !== 'raider' && o.kind !== 'ram')) continue;
     const rr = o.kind === 'ram' ? r + 0.6 : r;
@@ -230,7 +267,7 @@ function climbFor(s: SimState, u: Unit, dx: number, dz: number): void {
 }
 
 function startSwing(s: SimState, g: General, combo: number): void {
-  const w = MELEE[g.weapon as 'sword' | 'axe'];
+  const w = MELEE[g.weapon as MeleeName];
   g.swing = 0;
   g.combo = combo;
   g.queued = false;
@@ -241,7 +278,7 @@ function startSwing(s: SimState, g: General, combo: number): void {
 
 /** The strike tick: every attacker within reach and inside the arc in front of him takes the hit. */
 function strike(s: SimState, u: Unit, g: General): void {
-  const w = MELEE[g.weapon as 'sword' | 'axe'];
+  const w = MELEE[g.weapon as MeleeName];
   // 7j: up top his blade doesn't reach the ground.
   if (offGround(u)) return;
   for (const o of s.units) {
@@ -253,17 +290,29 @@ function strike(s: SimState, u: Unit, g: General): void {
     if (d2 > reach * reach) continue;
     const d = Math.sqrt(d2);
     if (d > 0.3 && dx * g.fx + dz * g.fz < w.cos * d) continue;
-    hurt(s, o, w.damage, w.stagger);
+    hurt(s, o, Math.round(w.damage * rideBlow(g)), w.stagger);
   }
 }
 
 /** Damage from the general to a raider or ram; a raider that lives staggers. */
-function hurt(s: SimState, o: Unit, dmg: number, stagger: number): void {
+export function hurt(s: SimState, o: Unit, dmg: number, stagger: number): void {
   const g = s.general;
   o.hp -= dmg;
   g.hitTick = s.tick;
   if (o.hp <= 0) g.kills++;
   else if (o.kind === 'raider') o.timer = -stagger;
+}
+
+/** His eyes, bow and crossbow over the ground he stands or rides on (m). */
+export const eyeOf = (g: General): number => (g.mounted ? HORSEBACK.eye : GENERAL.eye);
+
+/** 8b: the crossbow's bolt; then it has to be loaded again. */
+function looseHeavy(s: SimState, u: Unit, g: General): void {
+  const cp = Math.sqrt(Math.max(0, 1 - g.fy * g.fy)) * CROSSBOW.speed;
+  s.bolts.push({ id: s.nextId++, x: u.x + g.fx * 0.3, y: eyeOf(g) + heightOf(s, u), z: u.z + g.fz * 0.3, vx: g.fx * cp, vy: g.fy * CROSSBOW.speed, vz: g.fz * cp, damage: CROSSBOW.damage, ttl: BOW.ttlTicks, heavy: true });
+  spend(g, CROSSBOW.stamina);
+  g.load = CROSSBOW.reload;
+  g.swingTick = s.tick;
 }
 
 function loose(s: SimState, u: Unit, g: General): void {
@@ -273,13 +322,14 @@ function loose(s: SimState, u: Unit, g: General): void {
   s.bolts.push({
     id: s.nextId++,
     x: u.x + g.fx * 0.3,
-    y: GENERAL.eye + heightOf(s, u),
+    y: eyeOf(g) + heightOf(s, u),
     z: u.z + g.fz * 0.3,
     vx: g.fx * cp * speed,
     vy: g.fy * speed,
     vz: g.fz * cp * speed,
     damage: Math.round(BOW.damage0 + (BOW.damage1 - BOW.damage0) * k),
     ttl: BOW.ttlTicks,
+    heavy: false,
   });
   spend(g, BOW.stamina);
   g.swingTick = s.tick;
@@ -330,7 +380,7 @@ export function stepBolts(s: SimState): void {
         const dx = o.x - b.x;
         const dz = o.z - b.z;
         if (dx * dx + dz * dz > r * r || b.y > (o.kind === 'ram' ? 1.4 : 1.9)) continue;
-        hurt(s, o, b.damage, BOW.stagger);
+        hurt(s, o, b.damage, b.heavy ? CROSSBOW.stagger : BOW.stagger);
         alive = false;
         break;
       }
@@ -374,7 +424,8 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
   }
   const dx = gu.x - r.x;
   const dz = gu.z - r.z;
-  const d = Math.sqrt(dx * dx + dz * dz);
+  // 8b: measured from the horse's flank when he's mounted.
+  const d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - (s.general.mounted ? HORSEBACK.body : 0));
   if (r.timer > 0) {
     if (--r.timer === 0) {
       if (d <= RAIDER_MELEE.reach) hitGeneral(s, r, gu, d);
@@ -402,7 +453,7 @@ export function shotAtGeneral(s: SimState, gu: Unit, dmg: number, dx: number, dz
     g.blockTick = s.tick;
     return;
   }
-  gu.hp -= dmg;
+  gu.hp -= horseTakes(s, gu, dmg);
   g.hurtTick = s.tick;
   g.calm = 0;
 }
@@ -425,7 +476,7 @@ function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number): void {
     g.blocking = false;
     dmg = dmg / 2;
   }
-  gu.hp -= dmg;
+  gu.hp -= horseTakes(s, gu, dmg);
   g.hurtTick = s.tick;
   g.calm = 0;
 }

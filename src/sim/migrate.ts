@@ -107,6 +107,12 @@ const STEPS: Record<number, Step> = {
     s.level = 'normal';
     return s;
   },
+  /** 8b: the general buys his gear; what he had he keeps. */
+  22: (s) => {
+    Object.assign(s.general as Obj, { owned: ['sword', 'axe', 'bow'], torch: false, load: 0, horse: null, mounted: false, couch: 0 });
+    for (const b of s.bolts as Obj[]) b.heavy = false;
+    return s;
+  },
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */
