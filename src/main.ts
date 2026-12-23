@@ -19,6 +19,7 @@ import { createFireView } from './render/fireView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
 import { horseClip, RIDERS } from './data/riders.ts';
+import { createCatchView } from './render/catchView.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest, type Crest } from './render/crest.ts';
@@ -86,6 +87,8 @@ const territory = createTerritoryView(world.scene);
 let landSeed = state.seed;
 const units = createUnitView(world.scene);
 const fish = createFishView(world.scene); // 9d
+const catches = createCatchView(world.scene); // 9n
+const rodTip = world.camera.position.clone();
 const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
 const nightLights = createNightLights(world.scene, world.camera);
@@ -464,6 +467,7 @@ startLoop(
       viewModel.group.quaternion.copy(world.camera.quaternion);
       viewModel.update(g, g.swing >= 0 ? g.swing + (paused || hitStop > 0 ? 0 : alpha) : 0, dt, paused ? 0 : move, hitStop > 0);
     }
+    catches.update(state, paused ? 0 : dt * speed, animTime, viewModel.group.visible ? viewModel.rodTip(rodTip) : null);
     // Under always daylight the lit fires still glow a little at night, so you can see what's lit.
     const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
     glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.lanternPoints], night);

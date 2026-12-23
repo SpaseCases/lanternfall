@@ -10,6 +10,7 @@
 import { add, dot, lerp, mul, norm, plain, shade, sub, type Col, type Frame, type V3 } from '../mesh.ts';
 import { MAIL, MAIL_D, ringmail } from './figure.ts';
 import { buildHand, gripFrame } from './hand.ts';
+import { hammer, legs, rod, trout, withy } from './handTools.ts';
 import { UPRIGHT } from './piece.ts';
 import { finishRig, joint, RigMesh, RIDE, type Rigged } from './skin.ts';
 import { ARROW_LEN, buildHeld, buildShield, DRAWN, FAR, type Held } from './weapons.ts';
@@ -222,6 +223,14 @@ export function ownEyes(hold: (shieldWrist: V3) => Hold): { pieces: Record<strin
   pieces['prod-slack'] = alone(cross(false), (p) => BENT.test(p));
   pieces['prod-spanned'] = alone(cross(true), (p) => BENT.test(p));
   pieces.bolt = alone(cross(true), (p) => /^(bolt|bolthead|vane)$/.test(p));
+  // 9n: his tools, fish and a deer over his shoulders, held in the mace's fist (right) and the torch's (left).
+  const thing = (go: (m: RigMesh) => void): Piece => alone((m) => { m.kind = 'gear'; go(m); });
+  pieces.hammer = thing(hammer);
+  pieces.rod = thing(rod);
+  pieces.withy = thing(withy);
+  pieces.trout = thing(trout);
+  pieces['deer-fore'] = thing((m) => legs(m, false));
+  pieces['deer-hind'] = thing((m) => legs(m, true));
   pieces.forearm = alone(forearm, undefined, asIs);
   pieces.elbow = alone(elbow, undefined, asIs);
   pieces.upper = alone(upper, undefined, asIs);

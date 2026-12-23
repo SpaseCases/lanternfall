@@ -294,6 +294,26 @@ test('view model: the arrow points at the crosshair, at rest and aimed, with the
   }
 });
 
+// ---- 9n: his tools, fish on their withy, a deer over his shoulders.
+
+test('view model (9n): hammering, casting, landing and carrying, standing and walking: every hold check', () => {
+  const holds: [Hold, Partial<General>][] = [['hammer', { tool: 'hammer' }], ['rod', { tool: 'rod' }], ['fish', { fish: 5 }], ['rod+fish', { tool: 'rod', fish: 4 }], ['deer', { deer: 3 }]];
+  const bad = new Map<string, number>();
+  for (const [hold, over] of holds)
+    for (const move of [0, 0.05]) {
+      const vm = settled('sword', over);
+      for (let t = 0; t < 70; t += 0.5) {
+        const g: Partial<General> = { ...over };
+        if (hold === 'hammer') g.blow = Math.floor(t);
+        if (over.tool === 'rod' && t < 60) g.line = { x: 0, z: 0, w: 0, t: Math.floor(t), bite: 40 };
+        if (hold === 'rod+fish' && t >= 60) g.fish = 5;
+        vm.update(general(g), 0, 0.5 / 30, move, false);
+        for (const p of frameProblems(vm, hold)) bad.set(`${hold}: ${p}`, (bad.get(`${hold}: ${p}`) ?? 0) + 1);
+      }
+    }
+  assert.deepEqual([...bad], []);
+});
+
 test('view model: src/data/generalGear.ts is what its builder makes (else run node tools/bake-general-gear.ts)', () => {
   const file = fs.readFileSync(new URL('../src/data/generalGear.ts', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.ok(file === source(), 'the first-person pieces are out of date');

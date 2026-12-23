@@ -33,12 +33,12 @@ const inFrame = (m: RigMesh, f: Frame, go: () => void): void => {
 };
 
 /** A round or oval stick along Y through (x, z) points. */
-function stick(m: RigMesh, pts: [number, number, number][], r: (number | P2)[], sides: number, col: (i: number) => Col, o: { cap0?: Col; cap1?: Col; bump?: (i: number, a: number) => number } = {}): void {
+export function stick(m: RigMesh, pts: [number, number, number][], r: (number | P2)[], sides: number, col: (i: number) => Col, o: { cap0?: Col; cap1?: Col; bump?: (i: number, a: number) => number } = {}): void {
   // `face` X: the first radius is along Z, the second along X.
   m.tube(pts, r, sides, (i) => col(i), { face: [1, 0, 0], ...o });
 }
 /** Leather wound round a handle: soft ridges. */
-function wrap(m: RigMesh, y0: number, y1: number, r: number, col: Col, turns: number, sides = 8, x = 0): void {
+export function wrap(m: RigMesh, y0: number, y1: number, r: number, col: Col, turns: number, sides = 8, x = 0): void {
   m.part('wrap', 55);
   const pts: V3[] = [], rr: number[] = [];
   const n = turns * 2;
@@ -46,7 +46,7 @@ function wrap(m: RigMesh, y0: number, y1: number, r: number, col: Col, turns: nu
   m.tube(pts, rr, sides, (i) => (i % 2 ? col : shade(col, 0.7)), { face: [1, 0, 0], cap0: shade(col, 0.6), cap1: shade(col, 0.6) });
 }
 /** A band round a stick. */
-function band(m: RigMesh, y: number, h: number, r: number, col: Col, sides = 8, x = 0): void {
+export function band(m: RigMesh, y: number, h: number, r: number, col: Col, sides = 8, x = 0): void {
   m.part('band', 35);
   m.tube([[x, y - h / 2, 0], [x, y + h / 2, 0]], [r, r], sides, () => col, { face: [1, 0, 0], cap0: col, cap1: col });
 }

@@ -37,6 +37,7 @@ import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LA
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
+import { benchDeer } from './catchView.ts';
 import { createDeerLife } from './deerLife.ts';
 import { createFlockLife } from './flockLife.ts';
 import { deckAt } from './jetty.ts';
@@ -1015,6 +1016,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (!ready(body)) continue;
         m.compose(pos.set(d.x, groundAt(d.x, d.z), d.z), q.setFromEuler(e.set(0, d.yaw, 0)), one);
         drawBody(d, body, d.clip, animTime);
+      }
+      // 9n: what the general laid on a hunting hut's bench.
+      for (const h of state.buildings) {
+        if (h.kind !== 'hunter' || h.rack < 1 || h.work > 0) continue;
+        for (let k = 0; k < h.rack; k++) {
+          const at = benchDeer(h, k), body = (h.id + k) & 1 ? 'doe' : 'stag';
+          if ((eye && Math.hypot(at.x - eye.x, at.z - eye.z) > DEER_FAR) || !ready(body)) continue;
+          put(body, m.compose(pos.set(at.x, at.y, at.z), q.setFromEuler(e.set(0, at.yaw, 0)), one), SLOT.fall, animTime - 60, false, 1);
+        }
       }
       // 9p-b: hens, pigs, sheep and cows: light bodies, the full ones only right by the camera.
       about.length = 0;

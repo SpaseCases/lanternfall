@@ -5,8 +5,9 @@
 // Poses are keyframes timed from the sim's swing ticks; all of it is render-only.
 
 import * as THREE from 'three';
-import { BOW, CROSSBOW, LANCE, MELEE } from '../../sim/config.ts';
-import { torchLit } from '../../sim/gear.ts';
+import { BOW, CROSSBOW, HANDWORK, LANCE, MELEE, TICK_HZ } from '../../sim/config.ts';
+import { handsFull, torchLit } from '../../sim/gear.ts';
+import { biting } from '../../sim/handwork.ts';
 import type { General } from '../../sim/types.ts';
 import { fpPlace, type Place } from '../../data/sockets.ts';
 import { BOW_NOCK, FINGERS, WRISTS } from '../../data/generalGear.ts';
@@ -506,6 +507,8 @@ export function keyReach(pl: Place): { turn: number; reached: boolean } {
 
 export interface ViewModel {
   group: THREE.Group;
+  /** 9n: the rod's tip in the world as last posed, or null with no rod out. */
+  rodTip(out: THREE.Vector3): THREE.Vector3 | null;
   /**
    * Poses the arms for this frame. `swingT`: ticks into the current swing plus the frame's
    * alpha; `move`: metres walked this frame (the bob); `freeze`: hit-stop holds the pose.
@@ -514,6 +517,27 @@ export interface ViewModel {
   /** 7b C: the last frame's strapped-arm solve: how far the shield turned about its bar (radians) to let the elbow reach, and whether it could. */
   shield: { turn: number; reached: boolean };
 }
+
+// 9n: the hammer at rest, raised and landing; the rod held, drawn back and thrown; fish held up on
+// their withy; a deer's bound feet, one pair a hand, the legs running back over his shoulders.
+const HAMMER: Record<'rest' | 'up' | 'hit', Key> = { rest: { p: [0.25, -0.34, -0.6], b: [-0.05, 1, -0.12] }, up: { p: [0.27, -0.2, -0.54], b: [0.02, 1, 0.22] }, hit: { p: [0.15, -0.28, -0.74], b: [-0.14, 0.62, -0.78] } };
+const ROD: Record<'rest' | 'back' | 'out' | 'dip', Key> = { rest: { p: [0.28, -0.39, -0.69], b: [-0.1, 0.62, -0.78] }, back: { p: [0.28, -0.31, -0.58], b: [0.03, 1, 0.1] }, out: { p: [0.26, -0.37, -0.73], b: [-0.12, 0.4, -0.91] }, dip: { p: [0.27, -0.425, -0.72], b: [-0.13, 0.5, -0.86] } };
+/** The rod's tip in the hand's space (as handTools.ts builds it). */
+const ROD_TIP = new THREE.Vector3(0, 2.3, -0.1);
+const FISH_AT: Key = { p: [-0.33, -0.07, -0.64], b: [-0.08, 1, -0.05] };
+/** The tool arm's elbow: down, a little out and back, so the knuckles (and the hammer's face) lead ahead. */
+const TOOL_POLE = new THREE.Vector3(0.3, -1, 0.25).normalize();
+const DEER_AT: Record<'r' | 'l', Key> = { r: { p: [0.245, -0.32, -0.56], b: [0.56, 0.42, 0.7] }, l: { p: [-0.245, -0.32, -0.56], b: [-0.56, 0.42, 0.7] } };
+const DEER_POLE = { r: new THREE.Vector3(0.5, -1, 0.1).normalize(), l: new THREE.Vector3(-0.5, -1, 0.1).normalize() };
+/** The rod arm: the elbow out, the thumb on top, and the wrist's last bit of lean. */
+const ROD_POLE = new THREE.Vector3(0.966, -0.26, 0.3).normalize();
+const ROD_TWIST = -0.9;
+const ROD_LEAN = -0.27;
+const X = new THREE.Vector3(1, 0, 0);
+/** How far that forearm turns from a handshake grip (radians, + palm down). */
+const TOOL_TWIST = -0.1;
+/** How each fish hangs from the knot: aside, ahead, down, its turn and its lean. */
+const HANG = [[0, 0.02, 0, 2.1, 0.05], [0.034, 0.012, -0.012, 2.5, -0.13], [-0.034, 0.008, -0.02, -1.9, 0.16], [0.016, -0.026, -0.03, 1.7, -0.06], [-0.02, -0.03, -0.006, -2.4, 0.1]] as const;
 
 export function createViewModel(): ViewModel {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -570,6 +594,20 @@ export function createViewModel(): ViewModel {
   bow.add(arrow);
   const cord = { r: half('cord-r'), l: half('cord-l') };
   crossbow.add(piece('crossbow'), prod.slack, prod.spanned, quarrel, cord.r, cord.l);
+  // 9n
+  const hammer = piece('hammer');
+  const rod = piece('rod');
+  const fore = piece('deer-fore');
+  const hind = piece('deer-hind');
+  const withy = piece('withy');
+  const caught = HANG.map(([x, z, y, turn, lean], k) => {
+    const f = piece(`fish-${k}`, 'trout');
+    f.position.set(x, -0.15 + y, z);
+    f.rotation.set(lean, turn, lean * 0.7, 'YXZ');
+    return f;
+  });
+  withy.add(...caught);
+  rHand.add(hammer, rod, fore);
   rHand.add(...Object.values(rFist), sword, axe, mace, lance, crossbow);
 
   // Left hand: the shield (sword only), the axe's lower hand, or the bow.
@@ -585,7 +623,7 @@ export function createViewModel(): ViewModel {
   const shield = piece('shield');
   shield.quaternion.copy(GRIP_Q).invert();
   shield.position.copy(SHIELD_GRIP.bar).applyQuaternion(shield.quaternion).negate();
-  lHand.add(...Object.values(lFist), shield, bow, torch);
+  lHand.add(...Object.values(lFist), shield, bow, torch, hind, withy);
   // Forearms run along +Z from the wrist; the upper arms are unit length, stretched from the elbow to
   // the shoulder; the elbow cops cover the joint between.
   const arms = { r: piece('arm-r', 'forearm'), l: piece('arm-l', 'forearm') };
@@ -780,6 +818,96 @@ export function createViewModel(): ViewModel {
   };
   let lastWeapon = '';
   let swap = 1;
+  // 9n: the blow in ticks as shown (the sim's, run on between ticks), the line's, and the pull on the rod.
+  let blowT = -1;
+  let lineT = -1;
+  let pull = 0;
+  let dipped = 0;
+  let hadFish = 0;
+  let sway = 0;
+  /** `t`, run on by dt from the sim's own count of ticks. */
+  const runOn = (t: number, sim: number, dt: number): number => (sim < 0 ? -1 : Math.abs(t + dt * TICK_HZ - sim) > 1.6 || t < 0 ? sim : t + dt * TICK_HZ);
+  /** 9n: a tool, fish or a deer. */
+  const poseHands = (g: General, dt: number, move: number, dip: number, bx: number, by: number): void => {
+    const right = !!g.tool || g.deer >= 0;
+    const left = g.deer >= 0 || g.fish > 0;
+    hammer.visible = g.tool === 'hammer';
+    rod.visible = g.tool === 'rod';
+    fore.visible = hind.visible = g.deer >= 0; // (owner: its head stays out of his view)
+    withy.visible = g.fish > 0 && g.deer < 0;
+    caught.forEach((f, k) => (f.visible = k < g.fish));
+    rFist.lance.visible = g.tool === 'rod' && g.deer < 0;
+    rFist.mace.visible = right && !rFist.lance.visible;
+    lFist.torch.visible = left;
+    arms.r.visible = uppers.r.visible = elbows.r.visible = right;
+    arms.l.visible = uppers.l.visible = elbows.l.visible = left;
+    blowT = runOn(blowT, g.tool === 'hammer' ? g.blow : -1, dt);
+    lineT = runOn(lineT, g.line ? g.line.t : -1, dt);
+    if (g.deer >= 0) {
+      // The whole beast rides his shoulders: it rocks as he walks.
+      for (const side of ['r', 'l'] as const) {
+        const hand = side === 'r' ? rHand : lHand;
+        p.set(...DEER_AT[side].p);
+        p.x += bx;
+        p.y += by - dip;
+        holdAt(side, hand, p, b.set(...DEER_AT[side].b).normalize(), DEER_POLE[side]);
+        elbowBehind(side, hand, DEER_POLE[side]);
+        placeArm(side, hand, side === 'r' ? 'mace' : 'torch', elbowAt[side]);
+      }
+      return;
+    }
+    if (g.tool === 'hammer') {
+      if (blowT < 0) blend(HAMMER.rest, HAMMER.rest, 0, p, b);
+      else {
+        const k = (blowT % HANDWORK.blow) / HANDWORK.blow;
+        if (k < 0.42) blend(blowT < HANDWORK.blow ? HAMMER.rest : HAMMER.hit, HAMMER.up, ease(k / 0.42), p, b);
+        else if (k < 0.58) blend(HAMMER.up, HAMMER.hit, ((k - 0.42) / 0.16) ** 2, p, b);
+        // It bounces a hair, and rests on the work before it goes up again.
+        else blend(HAMMER.hit, HAMMER.up, 0.09 * Math.sin(Math.min(1, (k - 0.58) / 0.2) * Math.PI), p, b);
+      }
+    } else if (g.tool === 'rod') {
+      if (g.fish > hadFish) pull = 1;
+      pull = Math.max(0, pull - dt * 2.2);
+      const t = lineT / TICK_HZ;
+      if (lineT >= 0 && t < 0.25) blend(ROD.rest, ROD.back, ease(t / 0.25), p, b);
+      else if (lineT >= 0 && t < 0.42) blend(ROD.back, ROD.out, ease((t - 0.25) / 0.17), p, b);
+      else if (lineT >= 0 && t < 0.95) blend(ROD.out, ROD.rest, ease((t - 0.42) / 0.53), p, b);
+      else blend(ROD.rest, ROD.back, ease(pull), p, b);
+      // A fish on: the tip nods.
+      dipped += ((g.line && biting(g) ? 1 : 0) - dipped) * Math.min(1, dt === 0 ? 1 : dt * 18);
+      if (dipped > 0.01) {
+        blend(ROD.dip, ROD.dip, 0, pNext, bNext);
+        const n = dipped * (0.75 + 0.25 * Math.sin(lineT * 1.3));
+        p.lerp(pNext, n);
+        b.lerp(bNext, n).normalize();
+      }
+    }
+    if (right) {
+      p.x += bx;
+      p.y += by - dip;
+      // From the shoulder out, as the sword arm: a handshake grip, then the wrist bends the tool its way.
+      rHand.position.copy(p);
+      const angling = g.tool === 'rod';
+      const pole = angling ? ROD_POLE : TOOL_POLE;
+      elbowFor(shoulderAt.r, p, pole, elbowAt.r);
+      swordFist(p, elbowAt.r, shoulderAt.r, angling ? ROD_TWIST : TOOL_TWIST, b, rHand.quaternion);
+      // The rod leans farther ahead than a sword's wrist goes, as far as any wrist does.
+      if (angling) rHand.quaternion.multiply(_rq.setFromAxisAngle(X, ROD_LEAN));
+      placeArm('r', rHand, g.tool === 'rod' ? 'lance' : 'mace', elbowAt.r);
+    }
+    if (left) {
+      p.set(...FISH_AT.p);
+      p.x += bx;
+      p.y += by - dip;
+      holdAt('l', lHand, p, b.set(...FISH_AT.b).normalize(), POLE.l);
+      elbowBehind('l', lHand, POLE.l);
+      placeArm('l', lHand, 'torch', elbowAt.l);
+      // They swing as he walks.
+      sway += move * 3.1;
+      for (const [k, f] of caught.entries()) f.rotation.z = HANG[k]![4] * 0.7 + Math.sin(sway + k) * 0.05 * Math.min(1, move * 30);
+    }
+    hadFish = g.fish;
+  };
 
   /**
    * The forearm from the hand's wrist toward its elbow target, but never bent past the wrist's
@@ -856,19 +984,26 @@ export function createViewModel(): ViewModel {
 
   return {
     group,
+    rodTip(out) {
+      if (!rod.visible || !group.visible) return null;
+      rod.updateWorldMatrix(true, false);
+      return out.copy(ROD_TIP).applyMatrix4(rod.matrixWorld);
+    },
     shield: solve,
     update(g, swingT, dt, move, freeze) {
       if (!freeze) bob += move * 2.4;
       const by = Math.sin(bob * 2) * 0.012;
       const bx = Math.sin(bob) * 0.01;
       // A quick dip when the weapon changes.
-      if (g.weapon !== lastWeapon) {
-        lastWeapon = g.weapon;
+      const hands = handsFull(g);
+      const now = hands ? `${g.tool ?? ''}${g.deer >= 0 ? 'deer' : ''}` : g.weapon;
+      if (now !== lastWeapon) {
+        lastWeapon = now;
         swap = 0;
       }
       swap = Math.min(1, swap + dt * 4);
       const dip = (1 - ease(swap)) * 0.3;
-      const w = g.weapon;
+      const w = hands ? 'hands' : g.weapon;
       /** 8b: sword or mace: one hand, the other free for shield, torch or reins. */
       const one = w === 'sword' || w === 'mace';
       const lit = torchLit(g);
@@ -902,6 +1037,10 @@ export function createViewModel(): ViewModel {
       lFist.shut.visible = shield.visible;
       arms.l.visible = uppers.l.visible = elbows.l.visible = w !== 'lance' && (!reins || shield.visible);
 
+      if (w === 'hands') return poseHands(g, dt, move, dip, bx, by);
+      hammer.visible = rod.visible = fore.visible = hind.visible = withy.visible = false;
+      arms.r.visible = uppers.r.visible = elbows.r.visible = true;
+      hadFish = 0;
       if (w === 'crossbow') poseCrossbow(g, dt, dip, bx, by);
       else if (w === 'lance') poseLance(g, swingT, dt, dip, bx, by);
       else if (w !== 'bow') {

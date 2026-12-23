@@ -97,6 +97,11 @@ export function createDeerLife(): DeerLife {
       const seen = new Set<number>();
       for (const d of state.deer) {
         seen.add(d.id);
+        // 9n: on the general's shoulders.
+        if (d.held) {
+          all.delete(d.id);
+          continue;
+        }
         // In the fog they aren't drawn, nor kept up with.
         if (hidden(d.x, d.z)) {
           all.delete(d.id);

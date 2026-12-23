@@ -567,7 +567,7 @@ export const CATCH_SPOT = { hunter: [1.18, 0.5, 1.5], fisher: [-1.45, 0.42, 1.42
 export const HANDWORK = {
   hands: 3, reach: 1.7, cos: 0.4, blow: Math.round(0.8 * TICK_HZ), mendBelow: 0.95, lift: 2.2, spot: 2.4,
   rack: { hunter: 2, fisher: 10 }, keeps: DAY_TICKS,
-  deer: { pace: 2.3, hit: 0.6, tall: 1.35 },
+  deer: { pace: 2.3, hit: 0.75, tall: 1.35 },
   fish: { most: 5, pace: 3, cast: [3, 9] as const, wait: [4 * TICK_HZ, 11 * TICK_HZ] as const, bite: Math.round(0.9 * TICK_HZ) },
   spook: { run: 14, walk: 4.5, land: 8 },
 };
