@@ -10,6 +10,7 @@ import { groundAt } from './city/terrain.ts';
 import { hearthFlame, hearthParts } from './haulModels.ts';
 import { smoothGeometry } from './props.ts';
 import { dockAt, ladderFoot, ladderTilt } from './siegeClimb.ts';
+import type { BannerSpot } from './holdModels.ts';
 import { campPlan, type CampPlan } from './siegeCamp.ts';
 import { COCKED, ENGINE_ROOM, ramSwing, SIEGE_PARTS, siegePieces, throwLook, WHEEL, type SiegePiece } from './siegeModels.ts';
 
@@ -22,6 +23,8 @@ export interface SiegeView {
   setShadows(on: boolean): void;
   /** The camp fires' lights. */
   lights: THREE.Vector3[];
+  /** 8c: the warlords' banners in the camp. */
+  banners: BannerSpot[];
 }
 
 type Name = SiegePiece | 'fire' | 'flame' | 'dust';
@@ -78,6 +81,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
   const down: Down[] = [];
   const camps: Camp[] = [];
   const lights: THREE.Vector3[] = [];
+  const banners: BannerSpot[] = [];
   const raids = new Map<number, Raid>();
   const m = new THREE.Matrix4();
   const w = new THREE.Matrix4();
@@ -113,7 +117,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
     const works = st.units.filter((u) => u.kind === 'ram' && u.raid === raid.id);
     const free = (x: number, z: number, R: number): boolean => openAt(st, land, x, z, R) && clear(x, z, R) && !works.some((u) => Math.hypot(u.x - x, u.z - z) < ENGINE_ROOM[u.engine || 'ram'] + R + 2.2);
     const toTown = goal ? Math.atan2((goal.x + 1.5) * TILE - raid.gx, (goal.y + 1.5) * TILE - raid.gz) : 0;
-    return { raid: raid.id, plan: campPlan({ pick: raid.siege + (st.seed % 97), x: raid.gx, z: raid.gz, toTown, men: raid.men, free }), gone: 0 };
+    return { raid: raid.id, plan: campPlan({ pick: raid.siege + (st.seed % 97), x: raid.gx, z: raid.gz, toTown, men: raid.men, hosts: raid.hosts.map((h) => h.lord), free }), gone: 0 };
   };
   const puffs = (x: number, z: number, t: number, big: number): void => {
     if (t > 1.6) return;
@@ -129,6 +133,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
 
   return {
     lights,
+    banners,
     begin(state, al, d) {
       if (state !== s) {
         s = state;
@@ -142,7 +147,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
       raids.clear();
       for (const r of state.raids) if (!r.done) raids.set(r.id, r);
       for (const o of meshes.values()) o.count = 0;
-      lights.length = 0;
+      lights.length = banners.length = 0;
     },
     engine(u, x, z, vx, vz, out) {
       if (!ready) build();
@@ -265,6 +270,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
           continue;
         }
         for (const o of c.plan.items) put(o.piece, w.compose(pos.set(o.x, groundAt(o.x, o.z) - 0.05 - sunk * 2.9, o.z), q.setFromEuler(e.set(0, o.yaw, 0)), size.setScalar(o.size)), o.tint);
+        for (const b of c.plan.banners) banners.push({ ...b, y: groundAt(b.x, b.z) - 0.05 - sunk * 6, k: 0.8 });
         for (const [k, o] of c.plan.fires.entries()) {
           const y = groundAt(o.x, o.z);
           put('fire', w.compose(pos.set(o.x, y - sunk, o.z), q.identity(), size.setScalar(o.size)));

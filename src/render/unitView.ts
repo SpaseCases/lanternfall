@@ -29,6 +29,7 @@ import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
 import { climbOn } from './siegeClimb.ts';
 import { createSiegeView } from './siegeView.ts';
+import { createBannerView } from './bannerView.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
 import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
@@ -214,6 +215,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const phase = (id: number): number => ((Math.imul(id, 2654435761) >>> 0) / 4294967296) * 4;
   const tip = new THREE.Vector3();
   const siege = createSiegeView(scene); // 8a
+  const banners = createBannerView(scene, groundAt); // 8c
   const engineAt: [number, number, number] = [0, 0, 0];
   const arrows = arrowMesh(scene, CAP);
   const missiles = createMissiles(scene);
@@ -362,6 +364,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       hearth.setShadows(on);
       engines.setShadows(on);
       siege.setShadows(on);
+      banners.setShadows(on);
     },
     crowdTriangles() {
       let n = 0;
@@ -438,6 +441,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
       engines.update(state, alpha, dt);
       siege.begin(state, alpha, dt);
+      banners.begin(state, (x, z, r) => motion.obstacles.clear(x, z, r), motion.obstacles.rev);
       const turn = ease(dt, 0.09);
       /** A raider or soldier in his outfit, his size and his colours; returns the size. */
       const armed = (b: Body, u: Unit, clip: number): number => {
@@ -671,6 +675,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         q.setFromEuler(e.set(0, yaw, 0));
         pos.set(x, bob, z);
         m.compose(pos, q, one);
+        if (u.kind === 'raider') banners.carried(u, pos, yaw); // 8c
         if (gen) {
           // Another weapon is another body: nothing to fade from.
           const as = gen.mounted ? `${gen.weapon === 'lance' ? GENERAL_RIDER.lance : GENERAL_RIDER.sword}${this.hideGeneral}` : gen.weapon;
@@ -861,6 +866,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       arrows.count = na;
       siege.finish((x, z, r) => motion.obstacles.clear(x, z, r), animTime);
       for (const l of siege.lights) torchPoints.push(l);
+      banners.finish(siege.banners, animTime);
       arrows.instanceMatrix.needsUpdate = true;
     },
   };

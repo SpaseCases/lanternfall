@@ -450,6 +450,8 @@ Chosen while building:
 - **The Great Siege** gets 10 men a warlord left on top of its own, so leaving them all makes it harder than 8a's.
 - **A stronghold takes an army:** its men have 2.4 times a raider's health and hit twice as hard. As plain bandits a full army lost nobody.
 - **`lord-check` compares a town with its fault and with it put right,** not harm alone, which mostly counted how many houses stood near the wall.
+- **The flags (owner, 2026-12-22, over four rounds):** "more inspired by time period stuff", then "ditch the torch and the hotshot and the spider, make the axe look better" (read as: torch, horseshoe and spider go), "The moon and star is fine", and the banners outside the camps were "comedically large". So: heraldic flags flown from the side of a lance, a two-colour field and one big charge: the Torchman a gold sun on orange and red, the Grey Widow a moon and three stars on slate, the Hammer a poleaxe (axe blade and hammer in one) on blue, the Red Rider a horse's head on crimson. The gate flags are about half their first size.
+- **Captured flags stand by the main building,** at the first place round it clear of stalls and wells, not inside it.
 
 ## 2026-12-22 · 9d and 13 are each split in two
 Owner: "9d into hunting and fishing, then livestock" and "13 into the optimization pass, then ship".

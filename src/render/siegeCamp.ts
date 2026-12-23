@@ -2,13 +2,14 @@
 // rows of war tents, clans round fires of their own), each with its own kinds of tent, gear and colours, so
 // no two winters look the same. Pure: `free` says where there's open ground.
 
+import type { LordId } from '../sim/config.ts';
 import { rng } from './city/kit.ts';
 import type { SiegePiece } from './siegeModels.ts';
 
 export type CampPiece = Extract<SiegePiece, `tent${string}` | 'rack' | 'stores' | 'spit' | 'totem' | 'stakes' | 'seats' | 'cart' | 'standard'>;
 /** `tint` multiplies the piece's colours. */
 export interface CampItem { piece: CampPiece; x: number; z: number; yaw: number; size: number; tint: number }
-export interface CampPlan { layout: CampLayout; items: CampItem[]; fires: { x: number; z: number; size: number }[] }
+export interface CampPlan { layout: CampLayout; items: CampItem[]; fires: { x: number; z: number; size: number }[]; /** 8c: each warlord's banner, among his part of the tents. */ banners: { lord: LordId; x: number; z: number; yaw: number }[] }
 export const CAMP_LAYOUTS = ['arc', 'ring', 'rows', 'clans'] as const;
 export type CampLayout = (typeof CAMP_LAYOUTS)[number];
 
@@ -22,7 +23,7 @@ const TENTS: Record<CampLayout, readonly CampPiece[]> = {
 const TINTS = [[0xffffff, 0xe6d6c4, 0xcdbfb0], [0xd6dae2, 0xb9bec8, 0xf0f0f0], [0xf2c4a6, 0xffe6d2, 0xd8a68c], [0xd2dcb8, 0xf0f2da, 0xb4bf9c], [0xffffff, 0xf6ecd8, 0xc8b8a4]] as const;
 
 /** `pick`: which winter it is and whose town, so the layouts take turns; `toTown`: the way to the town; `free(x, z, r)`: open ground. */
-export function campPlan(o: { pick: number; x: number; z: number; toTown: number; men: number; free: (x: number, z: number, r: number) => boolean }): CampPlan {
+export function campPlan(o: { pick: number; x: number; z: number; toTown: number; men: number; /** 8c: the warlords who came. */ hosts?: readonly LordId[]; free: (x: number, z: number, r: number) => boolean }): CampPlan {
   const layout = CAMP_LAYOUTS[o.pick % CAMP_LAYOUTS.length]!;
   const r = rng(9000 + o.pick * 37);
   const tints = TINTS[Math.floor(r() * TINTS.length)]!;
@@ -102,5 +103,22 @@ export function campPlan(o: { pick: number; x: number; z: number; toTown: number
     const [x, z] = spot(a, first + 4.5);
     put('stakes', x, z, o.toTown + Math.PI + a);
   }
-  return { layout, items, fires };
+  // 8c: the tents go to the warlords in slices, left to right; each one's banner stands by a tent of his, as near the middle of them as there's room.
+  const banners: CampPlan['banners'] = [];
+  const hosts = o.hosts ?? [];
+  const from = (i: { x: number; z: number }): number => { const a = Math.atan2(i.x - o.x, i.z - o.z) - o.toTown - Math.PI; return Math.atan2(Math.sin(a), Math.cos(a)); };
+  const beds = items.filter((i) => i.piece.startsWith('tent')).sort((a, b) => from(a) - from(b));
+  const R = 0.35;
+  hosts.forEach((lord, k) => {
+    const mine = beds.slice(Math.floor((k * beds.length) / hosts.length), Math.floor(((k + 1) * beds.length) / hosts.length));
+    const [mx, mz] = mine.length ? [mine.reduce((n, i) => n + i.x, 0) / mine.length, mine.reduce((n, i) => n + i.z, 0) / mine.length] : spot((k - (hosts.length - 1) / 2) * 0.9, first + 3);
+    for (let i = 0; i < 160; i++) {
+      const [a, d] = [i * 2.4, 0.12 * i];
+      const [x, z] = [mx + Math.sin(a) * d, mz + Math.cos(a) * d];
+      if (!o.free(x, z, R) || items.some((q) => Math.hypot(q.x - x, q.z - z) < R + ROOM[q.piece] * q.size) || fires.some((f) => Math.hypot(f.x - x, f.z - z) < R + 1.1) || banners.some((b) => Math.hypot(b.x - x, b.z - z) < 3)) continue;
+      banners.push({ lord, x, z, yaw: o.toTown });
+      break;
+    }
+  });
+  return { layout, items, fires, banners };
 }

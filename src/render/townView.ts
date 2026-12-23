@@ -27,7 +27,8 @@ import { addWear, WORN_MOST, wearing, wearOf } from './city/wearing.ts';
 import { addCut, cutShadow, isSpan, pieceMatrix } from './city/wallCut.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
-import { terrainHeight } from './city/terrain.ts';
+import { groundAt, terrainHeight } from './city/terrain.ts';
+import { createHoldView } from './holdView.ts';
 import { campCircles, campsOf, pileCircles, pilesOf } from './landSolids.ts';
 import { maxHp } from '../sim/walls.ts';
 import { laddersAt, planAt, planSlot, type StairPlan } from '../sim/stairs.ts';
@@ -241,6 +242,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const sources: Source[] = [];
   let townFx: { s: Source; when: 'work' | 'hearth' | undefined; b: Building }[] = [];
   let campFx: Source[] = [];
+  const holds = createHoldView(scene, groundAt);
   let lifeWait = 0;
   /** The camps' fires changed. */
   let refire = false;
@@ -593,7 +595,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     ruin.instanceMatrix.needsUpdate = true;
     if (camp.instanceColor) camp.instanceColor.needsUpdate = true;
     if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
-    solid.camps = campCircles(camps);
+    // 8c: the strongholds.
+    const big = holds.layout(state);
+    for (const fire of big.fires) {
+      campFires.push(new THREE.Vector3(0, 0.6, 0).applyMatrix4(fire));
+      for (const f of MODELS.camp.fx ?? []) campFx.push(sourceOf(f, fire));
+    }
+    solid.camps = [...campCircles(camps), ...big.circles];
     settle();
   };
 

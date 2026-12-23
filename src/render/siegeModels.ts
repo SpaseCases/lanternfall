@@ -41,7 +41,7 @@ function shield(x: number, y: number, z: number, r: number, out: number, c: numb
   return [disc(0, 0.05, r, C.IRON), disc(0.02, 0.07, r * 0.9, c), bar(r * 1.6, r * 0.3), bar(r * 0.3, r * 1.6), disc(0.05, 0.13, r * 0.24, C.IRON, 8)];
 }
 /** A beast's skull looking along +z, `k` metres wide. */
-const skull = (x: number, y: number, z: number, k: number): Part[] => [
+export const skull = (x: number, y: number, z: number, k: number): Part[] => [
   box(x, y, z, k, k * 0.72, 0.06, BONE), box(x, y - k * 0.5, z + 0.005, k * 0.52, k * 0.55, 0.06, shade(BONE, 0.9)),
   ...[-1, 1].map((s) => box(x + s * k * 0.24, y + k * 0.18, z + 0.03, k * 0.24, k * 0.24, 0.03, 0x1c1713)),
 ];

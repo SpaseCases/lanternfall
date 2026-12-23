@@ -76,15 +76,19 @@ Choices made while building (all in `DECISIONS.md`, "8c"): the first raid stays 
 Known, left for 9k: thatch passes narrowly (the Widow is spared 2.7, the Torchman 2.9). Engine towers alone are a trap against the Widow by night (1.2 to 7.5 harm in the gate town; the cause wasn't traced, probably the engine crews).
 `migrate.ts` refuses every save before 25, and the old migration steps are gone.
 
-## Part 2, the drawing: to do
-**Look (owner's answers above):** strongholds are a ring of stakes with open entrances, tents, a hall, a watchtower and his banner. Four banners, each its own colour and emblem. Suggested: the Torchman orange with a torch, the Grey Widow grey with a black spider, the Hammer blue with a pale hammer, the Red Rider crimson with a white horseshoe. Readable from overhead.
+## Part 2, the drawing: done 2026-12-22 (branch `m8c-warlords`, merge and push wait for the owner)
+- **Strongholds:** `src/render/holdModels.ts` (`hallParts`, `towerParts`, `stakeParts`, `hallRuin`, `towerRuin`, `holdPlan`) and `holdView.ts` (`holdGeometry`, `holdCircles`, `createHoldView`), one merged mesh each (about 25,000 triangles, built in 30 to 60 ms), called from `townView.ts` `layoutCamps`. Each yard has something of its lord's: fire baskets, moon hangings, a ram being built, horse rails. A taken one is a burnt ruin until the region is claimed. `landSolids.ts` `campsOf` skips them.
+- **Flags:** `lordBanners.ts` (`LORD_LOOK`, `EMBLEMS`, `bannerParts`) and `bannerView.ts` (`standingBanners`, `bearers`, `trophySpots`): strongholds, small camps, one man in each band (another takes it up when he falls), each lord's part of the Great Siege's camp (`siegeCamp.ts` `campPlan` `hosts`), and beside the main building once he's beaten.
+- **The emblems changed with the owner** (`DECISIONS.md`, 8c): sun, moon and stars, poleaxe, horse's head. `src/sim/` is untouched.
+- Pictures: `milestones/8c-shots/`; models without a browser: `tools/hold-shots.ts`.
 
-1. **Strongholds**, new `src/render/holdModels.ts` (parts) and `holdView.ts`: one merged mesh each, from `holdsOf(valley)` (`stakes`, `hall`, `tower`, `gates`, `spots`, `front`). Called from `townView.ts` `layoutCamps`, which redraws when `campKey` changes. Skip strongholds in `landSolids.ts` `campsOf` (small model and circles). Reuse `SIEGE_PARTS` (`tentA` to `tentF`, `rack`, `stores`, `spit`, `totem`, `seats`, `cart`) and its helpers; `smoothGeometry` in `props.ts`. Tents near the stakes, off `spots` and the openings, with circles for `solid.camps`. The fire: `campFires` and `campFx` (as `MODELS.camp.fx`). Only once the region is revealed. Taken: a ruin, gone when the region is claimed.
-2. **Banners**, new `src/render/bannerView.ts`, one instanced mesh a lord, called from `unitView.ts` beside `siege.begin`, `engine` and `finish`: at each standing stronghold (hall or tower, main opening), at each small camp with a `campLord`, on the back of one living man of each band (`Raid.lord`; in the Great Siege `Raid.hosts` `{lord, from, to}` unit ids), and one a lord left in the Great Siege's camp among his part of the tents (`siegeView.ts` `pitch`, `siegeCamp.ts` `campPlan`).
-3. **Captured banners** at the main building for each `warlords[].beaten`, clear of all four of its models.
-4. Dev hook: `spawnRaid({ size: 16, lord: 'widow' })`; `cmd({ t: 'clearCamp', region })` takes a stronghold.
-5. **Tests:** pieces stay off the openings and off men's spots; the same plan each time.
-6. **Checks, once at the end:** full `npm test`, typecheck, build, `collision-check`, `map-render`, one look in the production build, one round of fixes. The rules' checks above only again if `src/sim/` changes.
-7. **Pictures** into `milestones/8c-shots/`, sent to the owner: each stronghold from above and at eye level, the four banners, a band of each on the march.
-8. `main` has moved on since this branch was cut (planning commits): merge it in first. Then finish the docs, set row 8c built, commit, and ask the owner about merging and pushing.
-9. Owner playtest: find out who is coming, prepare for him, then take his stronghold.
+| Check | Result |
+|---|---|
+| `npm test` (with the new `test/hold-view.test.ts`), typecheck, build | pass |
+| `map-render` 1 to 3 | runs clean |
+| `collision-check` | FAIL on seed 1: one villager jump in the home town. The same with the code before part 2, so not from this; seeds 2 and 3 clean |
+| Production build in Chrome | no script errors |
+
+Not checked: frame time at 4x CPU slowdown (this milestone isn't one that takes a reading; unthrottled the game ran at about 155 fps looking at a stronghold, 120 to 135 draw calls).
+
+**Owner playtest (pending):** find out who is coming, prepare for him, then take his stronghold.

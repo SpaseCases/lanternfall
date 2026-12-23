@@ -47,7 +47,7 @@
 | 8 | Raids: slingers, archers, horsemen, tactics, torches and fire arrows, difficulty rules | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8a | The siege: ram, ladders, siege tower, catapult and trebuchet with burning pitch, the Great Siege | ☁🖥 Either 📷 | Opus 5.6 high |
 | 8b | General's gear, war horse | 🖥 PC | Opus 5.6 high |
-| 8c | Rival warlords, strongholds, camps that belong to them | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 8c ✅ | (Built 2026-12-22, waiting for playtest) Rival warlords, strongholds, camps that belong to them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9 | Fighting sieges as the general | 🖥 PC | Opus 5.6 medium |
 | 9a | Villagers go home at night and hide in houses in raids | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9b | Crops, windmill, bread, berries, food that spoils | ☁🖥 Either | Opus 5.6 medium |

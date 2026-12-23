@@ -4,6 +4,7 @@
 
 import { BUILDINGS, GRID, NODES, TILE } from '../sim/config.ts';
 import { digTiles, treePos, treesOn, treeStands } from '../sim/nodes.ts';
+import { holdIn } from '../sim/holds.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor, type Valley } from '../sim/valley.ts';
 
@@ -59,17 +60,17 @@ export function pilesOf(state: SimState): Pile[] {
 /** In steps of 10 cm, so a pile being dug doesn't change them with every stroke. */
 export const pileCircles = (piles: readonly Pile[], dug: boolean): number[] => piles.filter((p) => p.dug === dug).flatMap((p) => [p.x, p.z, Math.ceil(p.k * 7) / 10]);
 
-export interface Camp { x: number; z: number; turn: number; held: boolean }
+export interface Camp { region: number; x: number; z: number; turn: number; held: boolean }
 
-/** Every camp drawn now, or its ruin (not in unexplored land). */
+/** Every small camp drawn now, or its ruin (not in unexplored land; 8c: the strongholds are holdView.ts's). */
 export function campsOf(state: SimState): Camp[] {
   if (!state.territory) return [];
   const v = valleyFor(state.seed);
   const out: Camp[] = [];
   state.regions.forEach((r, i) => {
     const vr = v.regions[i];
-    if (!vr || r.camp === 'none' || !r.revealed) return;
-    out.push({ x: (vr.hx + 0.5) * TILE, z: (vr.hy + 0.5) * TILE, turn: ((((i + 1) * 2654435761) >>> 0) / 4294967296) * Math.PI * 2, held: r.camp === 'held' });
+    if (!vr || r.camp === 'none' || !r.revealed || (state.warlords.length && holdIn(v, i))) return;
+    out.push({ region: i, x: (vr.hx + 0.5) * TILE, z: (vr.hy + 0.5) * TILE, turn: ((((i + 1) * 2654435761) >>> 0) / 4294967296) * Math.PI * 2, held: r.camp === 'held' });
   });
   return out;
 }
