@@ -369,6 +369,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'hunter':
         case 'fisher':
         case 'smokehouse':
+        case 'coop':
+        case 'pigpen':
+        case 'byre':
         case 'well':
         case 'brewery':
         case 'morgue':
@@ -696,7 +699,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     const crow = (): THREE.InstancedMesh => meshes.get('scarecrow')!;
     if (state.fields.length > capacity.get('scarecrow')!) makeMesh('scarecrow', state.fields.length * 2);
     const m = new THREE.Matrix4();
-    const tiles = state.fields.reduce((a, f) => a + f.w * f.h, 0);
+    const tiles = [...state.fields, ...state.pastures].reduce((a, f) => a + f.w * f.h, 0);
     for (const k of Object.keys(count) as CropModel[]) if (tiles * 4 > capacity.get(k)!) makeMesh(k, Math.max(tiles * 4, capacity.get(k)! * 2));
     const set = (k: CropModel, rgb: readonly [number, number, number]): void => {
       const mesh = meshes.get(k)!;
@@ -711,6 +714,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       if (turned) m.set(0, 0, 1, x, -gz, sy, gx, y, -1, 0, 0, z, 0, 0, 0, 1);
       else m.set(1, 0, 0, x, gx, sy, gz, y, 0, 0, 1, z, 0, 0, 0, 1);
     };
+    const fence = (f: { x: number; y: number; w: number; h: number }): void => {
+      const [x0, z0] = [f.x * TILE, f.y * TILE];
+      for (let i = 0; i < f.w; i++) if (!gapAt(i, f.w)) for (const z of [0.08, f.h * TILE - 0.08]) lie(x0 + (i + 0.5) * TILE, z0 + z, false), set('fieldFence', [1, 1, 1]);
+      for (let j = 0; j < f.h; j++) if (!gapAt(j, f.h)) for (const x of [0.08, f.w * TILE - 0.08]) lie(x0 + x, z0 + (j + 0.5) * TILE, true), set('fieldFence', [1, 1, 1]);
+    };
+    for (const p of state.pastures) fence(p); // 9p
     for (const [n, f] of state.fields.entries()) {
       const [x0, z0] = [f.x * TILE, f.y * TILE];
       const earth = earthOf(season);
@@ -723,9 +732,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       }
       for (let i = 0; i < f.w; i++) {
         for (let j = 0; j < f.h; j++) lie(x0 + (i + 0.5) * TILE, z0 + (j + 0.5) * TILE, false), set('fieldSoil', earth);
-        if (!gapAt(i, f.w)) for (const z of [0.08, f.h * TILE - 0.08]) lie(x0 + (i + 0.5) * TILE, z0 + z, false), set('fieldFence', [1, 1, 1]);
       }
-      for (let j = 0; j < f.h; j++) if (!gapAt(j, f.h)) for (const x of [0.08, f.w * TILE - 0.08]) lie(x0 + x, z0 + (j + 0.5) * TILE, true), set('fieldFence', [1, 1, 1]);
+      fence(f);
       for (const q of standsOf(looks[n]!, f.id, patchesOf(f.w, f.h), f.crop)) {
         m.makeScale(1.5, q.h, 1).setPosition(x0 + q.x, groundAt(x0 + q.x, z0 + q.z) + 0.02, z0 + q.z);
         set(q.k, q.c);

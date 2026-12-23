@@ -8,6 +8,8 @@
 // kind); a stone wall tool (V) beside the palisade; the gate tool on a timber gate builds it up
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
 
+import { PASTURE_SAY, pasturePlan } from '../sim/pastures.ts';
+import { pastureGhostSays } from '../ui/herdWords.ts';
 import { yardPlan, YARD_SAY } from '../sim/yards.ts';
 import { yardGhostSays } from '../ui/burialWords.ts';
 import { FIELD_SAY, fieldAt, fieldPlan, fieldGround } from '../sim/fields.ts';
@@ -38,8 +40,8 @@ import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'yard' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'sheep' | 'cow' | 'yard' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -51,6 +53,11 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   hunter: { code: 'none', label: '' },
   fisher: { code: 'none', label: '' },
   smokehouse: { code: 'none', label: '' },
+  coop: { code: 'none', label: '' },
+  pigpen: { code: 'none', label: '' },
+  byre: { code: 'none', label: '' },
+  sheep: { code: 'none', label: '' },
+  cow: { code: 'none', label: '' },
   windmill: { code: 'none', label: '' },
   bakery: { code: 'none', label: '' },
   granary: { code: 'none', label: '' },
@@ -97,9 +104,9 @@ export function toolForKey(code: string): Tool | null {
   return null;
 }
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'yard']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'sheep', 'cow', 'yard']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'sheep', 'cow', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
 const isEngine = (t: Tool): t is EngineKind => t === 'ballista' || t === 'catapult';
 
 const OK = new THREE.Color(0x58e06a);
@@ -227,7 +234,8 @@ export class BuildTool {
         const crop = this.tool === 'field' ? 'veg' : this.tool;
         const on = fieldAt(this.getState(), tileIndex(line.x0, line.y0));
         this.queue(on ? { t: 'crop', id: on.id, crop } : { t: 'field', ...line, crop });
-      } else if (this.tool === 'yard') this.queue({ t: 'yard', ...line });
+      } else if (this.tool === 'sheep' || this.tool === 'cow') this.queue({ t: 'pasture', ...line, animal: this.tool }); // 9p
+      else if (this.tool === 'yard') this.queue({ t: 'yard', ...line });
       else if (this.tool === 'cobble') this.queue({ t: 'road', ...line, cobble: true });
       else this.queue({ t: 'wall', ...line, grade: this.tool === 'stonewall' ? 1 : 0 });
       this.dragStart = null;
@@ -485,6 +493,14 @@ export class BuildTool {
       if (on) this.problem = `Change this field to ${this.tool === 'field' ? 'vegetables' : this.tool}`;
       else if (plan.problem) this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a field near a farmhouse' : { ...LAND_SAY, ...FIELD_SAY }[plan.problem];
       else this.problem = `${plan.w} × ${plan.h} field: ${plan.wood ? `${plan.wood} wood` : 'free'}. ${groundSays(fieldGround(s, plan)) || 'Open ground: a full crop'}`;
+      this.flushLines();
+      return;
+    }
+    if (this.tool === 'sheep' || this.tool === 'cow') {
+      const plan = pasturePlan(s, from[0], from[1], hover[0], hover[1]);
+      for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, plan.problem ? BAD : OK);
+      if (!plan.problem) this.problem = pastureGhostSays(plan, this.tool);
+      else this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a pasture near a byre' : { ...LAND_SAY, ...PASTURE_SAY }[plan.problem];
       this.flushLines();
       return;
     }

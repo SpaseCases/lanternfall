@@ -3,6 +3,8 @@
 import { placeBushes } from './berries.ts';
 import { placeFish, placeHerds } from './wildlife.ts';
 import { dropFields } from './fields.ts';
+import { flockFor } from './livestock.ts';
+import { dropPastures } from './pastures.ts';
 import { emptyLarder, noSpoil } from './larder.ts';
 import { BUILDINGS, GENERAL, GRID, LEVELS, MOOD, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tileIndex } from './grid.ts';
@@ -54,6 +56,10 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     meat: 0,
     fish: 0,
     smoked: 0,
+    eggs: 0,
+    milk: 0,
+    hay: 0,
+    wool: 0,
     wheat: 0,
     flour: 0,
     barley: 0,
@@ -73,6 +79,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     fields: [],
     dead: [],
     yards: [],
+    pastures: [],
     bushes: placeBushes(seed, valley, nodes),
     bushRev: 0,
     ...placeHerds(seed, valley, nodes),
@@ -96,6 +103,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     ladders: [],
     squads: [],
     horses: 0,
+    foal: 0,
     scouting: [],
     nextRaid: 0,
     coming: null,
@@ -106,7 +114,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: noSpoil(), spoiled: noSpoil(), buried: 0, pitted: 0 },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);
@@ -149,7 +157,7 @@ export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: numbe
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? emptyLarder() : null, fuel: 0, note: '',
     turn: turn === undefined ? defaultTurn(id) : ((Math.round(turn) % 4) + 4) % 4,
-    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false,
+    grade: 0, open: false, hold: 0, torch: false, brazier: false, engine: null, first: false, fire: 0, takeAll: false, flock: flockFor(kind),
   };
 
 
@@ -169,6 +177,7 @@ export function removeBuilding(s: SimState, b: Building): void {
   s.buildings = s.buildings.filter((o) => o.id !== b.id);
   onRemoved(s, b);
   if (b.kind === 'farm') dropFields(s, b.id); // 9b
+  if (b.kind === 'byre') dropPastures(s, b.id); // 9p
   for (const u of s.units) {
     if (u.job === b.id) {
       u.job = -1;

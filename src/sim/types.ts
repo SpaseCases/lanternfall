@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, GearItem, Level, LordId, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, GearItem, Grazer, Level, LordId, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
 
 /** 9b: food by kind. */
 export type Larder = Record<FoodKind, number>;
@@ -19,6 +19,27 @@ export interface Field {
   /** The crop standing on it (the harvest takes it down), and the most that stood this year. */
   grown: number;
   peak: number;
+}
+
+/** 9p: a herd (src/sim/livestock.ts): how many, the part of a birth and of a death not yet come (0 to 1), and the eggs, milk or wool waiting to be fetched. */
+export interface Flock {
+  kind: Animal;
+  n: number;
+  grow: number;
+  starve: number;
+  ready: number;
+}
+
+/** 9p: a pasture of a byre (src/sim/pastures.ts): a fenced rectangle people walk over, its herd, and the hay standing on it. */
+export interface Pasture {
+  id: number;
+  byre: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hay: number;
+  flock: Flock;
 }
 
 /** 9m: a graveyard (src/sim/yards.ts): a rectangle of tiles people walk over, with a grave each for the town's dead and one pit for the raiders'. */
@@ -97,6 +118,8 @@ export interface Building {
   fire: number;
   /** 9d: a hunting or fishing hut told to take the whole stock, not leave half. */
   takeAll: boolean;
+  /** 9p: a coop's hens or a pigpen's pigs; null for everything else. */
+  flock: Flock | null;
 }
 
 /** 9d: a herd of deer: the tile its woods are round, the tile it grazes at, its full size, the part of a fawn grown (0 to 1), and the ticks it moves on and stops running at. */
@@ -601,7 +624,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -645,6 +668,11 @@ export interface SimState {
   meat: number;
   fish: number;
   smoked: number;
+  /** 9p: from the hens and the cows; hay is winter fodder, wool is for the weaver (9f). */
+  eggs: number;
+  milk: number;
+  hay: number;
+  wool: number;
   wheat: number;
   flour: number;
   barley: number;
@@ -673,6 +701,8 @@ export interface SimState {
   /** 9m: the dead not yet buried, oldest first, and the graveyards (a change of these bumps gridRev). */
   dead: Dead[];
   yards: Graveyard[];
+  /** 9p: the byres' pastures (a change bumps gridRev). */
+  pastures: Pasture[];
   /** 9b: wild berry bushes: tile, and the berries on it now. bushRev: bumped when one changes. */
   bushes: { t: number; left: number }[];
   bushRev: number;
@@ -710,6 +740,8 @@ export interface SimState {
   squads: Squad[];
   /** 7h: horses in the stables, without a rider. */
   horses: number;
+  /** 9p: the part of the next foal grown (0 to 1). */
+  foal: number;
   /** 7h: hidden regions waiting for a scout, first asked first. */
   scouting: number[];
   /** Index of the next scheduled raid (config raidPlan). */
@@ -726,7 +758,7 @@ export interface SimState {
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable, number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number };
 }
 
 export type Command =
@@ -743,6 +775,8 @@ export type Command =
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
   /** 9b: drag a field; the farmhouse in reach with room takes it. */
   | { t: 'field'; x0: number; y0: number; x1: number; y1: number; crop: Crop }
+  /** 9p: drag a pasture; the byre in reach with room takes it, with its first few animals. */
+  | { t: 'pasture'; x0: number; y0: number; x1: number; y1: number; animal: Grazer }
   /** 9m: drag out a graveyard. */
   | { t: 'yard'; x0: number; y0: number; x1: number; y1: number }
   /** 9b: what a field grows. */

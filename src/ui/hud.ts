@@ -23,7 +23,7 @@ import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', yard: 'Graveyard', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -41,6 +41,11 @@ const TIPS: Record<Tool, string> = {
   hunter: '1 hunter shoots deer of the herds within 26 tiles, 12 meat each. He leaves half of a herd to grow back; click the hut to have him take all',
   fisher: 'Stands on the bank of a river or a pond; 1 fisher. A pond holds more fish, a river fills up again sooner. Leaves half unless told to take all',
   smokehouse: '1 worker smokes 10 meat or fish with 1 wood: fresh they spoil in days, smoked they keep through the winter',
+  coop: '1 keeper and up to 12 hens: eggs all year, a little meat. In winter they eat some grain or vegetables',
+  pigpen: '1 keeper and up to 8 pigs, for meat: fresh it spoils in days, a smokehouse makes it keep. In winter they eat grain or vegetables',
+  byre: '2 keepers tend the sheep and cow pastures you drag round it (up to 96 tiles, within 12 tiles), cut hay in summer and slaughter what the hay will not feed',
+  sheep: 'Drag a pasture near a byre: wool each summer, and meat. 3 tiles a sheep. In winter they eat hay from the stores',
+  cow: 'Drag a pasture near a byre: milk every day, and meat. 6 tiles a cow. In winter they eat hay from the stores',
   windmill: '1 worker grinds wheat into flour',
   bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
   granary: 'Holds 300 more of each food, grain and ale, and halves what spoils of 300 in all, the fastest first',
@@ -71,7 +76,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Ore', iron: 'Iron', weapons: 'Weapons', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -281,6 +286,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
     if (t === 'field' || t === 'wheat' || t === 'barley') return { text: 'free, then 1–2 wood a tile', locked: false };
+    if (t === 'sheep' || t === 'cow') { // 9p
+      const need = lockedBy(s, 'byre');
+      return need === null ? { text: 'a wood each 2 tiles of fence', locked: false } : { text: `needs a ${seatName(need)}`, locked: true };
+    }
     if (t === 'yard') { // 9m
       const need = lockedBy(s, 'morgue');
       return need === null ? { text: 'free', locked: false } : { text: `needs a ${seatName(need)}`, locked: true };

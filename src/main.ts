@@ -47,6 +47,7 @@ import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
 import { mountArmyPanel } from './ui/armyPanel.ts';
 import { fieldAt } from './sim/fields.ts';
+import { pastureAt } from './sim/pastures.ts';
 import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
@@ -195,7 +196,8 @@ const orders = new OrderInput({
     const fallen = !g && inGrid(tx, ty) ? ruinAt(state, tx, ty) : null;
     const field = !g && !fallen && inGrid(tx, ty) ? fieldAt(state, ty * GRID + tx) : null; // 9b: or a field
     const yard = !g && !fallen && inGrid(tx, ty) ? yardAt(state, ty * GRID + tx) : null; // 9m: or a graveyard
-    selected = field ? { field: field.id } : yard ? { yard: yard.id } : g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
+    const pasture = !g && !fallen && inGrid(tx, ty) ? pastureAt(state, ty * GRID + tx) : null; // 9p: or a pasture
+    selected = pasture ? { pasture: pasture.id } : field ? { field: field.id } : yard ? { yard: yard.id } : g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
     if (selected) happiness.hide();
     // 7h: a click on hidden land sends a scout there, or calls him off (the sim says why it can't).
     const r = regionAt(state, tx, ty);

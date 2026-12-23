@@ -3,6 +3,7 @@
 // open or shut here too (owner, 2026-12-19). Click rubble to see what it takes to rebuild it, or
 // to clear it away.
 
+import { herdingOf, herdSays, keeperSays, pastureSays } from './herdWords.ts';
 import { morgueSays, yardSays } from './burialWords.ts';
 import { servesSays, taxLabel } from './moodWords.ts';
 import { canGrow, grandProblem, GRAND_SAY } from '../sim/grand.ts';
@@ -11,12 +12,12 @@ import { gearProblem, GEAR_NAMES, owns } from '../sim/gear.ts';
 import { condition } from '../sim/repairs.ts';
 import { stockOf } from '../sim/wildlife.ts';
 import { stockSays } from './gameWords.ts';
-import type { Building, Field, Graveyard, Ruin, SimState } from '../sim/types.ts';
+import type { Building, Field, Graveyard, Pasture, Ruin, SimState } from '../sim/types.ts';
 import { CROP_NAME, cropFixed, fieldSays } from './foodWords.ts';
 import { canFirst, conditionSays, hutSays, low, nameOf, repairSays, ruinSays } from './repairWords.ts';
 
-/** What the panel is about: a building by its id, the rubble at a place, (9b) a field or (9m) a graveyard. */
-export type Picked = { id: number } | { field: number } | { yard: number } | { x: number; y: number } | null;
+/** What the panel is about: a building by its id, the rubble at a place, (9b) a field, (9m) a graveyard or (9p) a pasture. */
+export type Picked = { id: number } | { field: number } | { yard: number } | { pasture: number } | { x: number; y: number } | null;
 
 export interface BuildingPanel {
   update(s: SimState, picked: Picked): void;
@@ -77,6 +78,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   let ruin: Ruin | undefined;
   let field: Field | undefined;
   let yard: Graveyard | undefined;
+  let pasture: Pasture | undefined;
   const button = (label: string, tip: string, act: () => void): HTMLButtonElement => {
     const el = document.createElement('button');
     el.textContent = label;
@@ -98,6 +100,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   const grow = button('', '', () => b && h.enlarge(b.x, b.y));
   const takeUp = button('Take up the field', 'Half the wood its fence cost comes back', () => field && h.clear(field.x, field.y));
   const unYard = button('Take up the graveyard', 'Only while nobody lies in it', () => yard && h.clear(yard.x, yard.y)); // 9m
+  const unPasture = button('Take up the pasture', 'Half the wood its fence cost comes back; the herd is lost', () => pasture && h.clear(pasture.x, pasture.y)); // 9p
   button('Close', '', h.close);
   let last = '';
   const sells = (): boolean => !!b && b.work === 0 && (b.kind === 'smithy' || b.kind === 'stable');
@@ -107,20 +110,24 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       ruin = picked && 'x' in picked ? s.ruins.find((o) => o.x === picked.x && o.y === picked.y) : undefined;
       field = picked && 'field' in picked ? s.fields.find((o) => o.id === picked.field) : undefined;
       yard = picked && 'yard' in picked ? s.yards.find((o) => o.id === picked.yard) : undefined;
+      pasture = picked && 'pasture' in picked ? s.pastures.find((o) => o.id === picked.pasture) : undefined;
       const seat = b?.kind === 'keep';
       let text = ['', '', ''];
       if (field) text = fieldSays(s, field);
+      else if (pasture) text = pastureSays(s, pasture);
       else if (yard) text = yardSays(s, yard);
       else if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
-        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
+        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
       } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
-      const stock = b && b.work === 0 ? stockOf(s, b) : null;
+      const game = b && b.work === 0 ? stockOf(s, b) : null;
+      const herd = pasture ? herdingOf(s, pasture) : b?.flock ? herdingOf(s, b) : null; // 9p
+      const stock = game ?? (herd && { now: herd.f.n, cap: herd.room });
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field || yard ? [...text, yard?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field || yard || pasture ? [...text, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
-      panel.hidden = !b && !ruin && !field && !yard;
+      panel.hidden = !b && !ruin && !field && !yard && !pasture;
       if (panel.hidden) return;
       [title.textContent, line.textContent, who.textContent] = text as [string, string, string];
       who.hidden = !text[2];
@@ -128,14 +135,14 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       fill.style.width = `${pc}%`;
       fill.className = pc < WEAR.floor * 100 ? 'bad' : pc < WEAR.slowBelow * 100 ? 'worn' : '';
       stockLine.hidden = stockBar.hidden = !stock;
-      if (b && stock) {
-        stockLine.textContent = stockSays(s, b);
+      if (stock) {
+        stockLine.textContent = herd ? herdSays(herd) : stockSays(s, b!);
         const share = stock.cap ? Math.round((stock.now / stock.cap) * 100) : 0;
         stockFill.style.width = `${share}%`;
         stockFill.className = share < 25 ? 'bad' : share < 50 ? 'worn' : '';
       }
       for (const { on, el } of takes) {
-        el.hidden = !stock;
+        el.hidden = !game;
         el.classList.toggle('on', b?.takeAll === on);
       }
       holds.forEach((el, i) => {
@@ -168,6 +175,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       }
       unYard.hidden = !yard || yard.graves + yard.pit > 0;
       takeUp.hidden = !field;
+      unPasture.hidden = !pasture;
       for (const { crop, el } of crops) {
         el.hidden = !field;
         if (!field) continue;

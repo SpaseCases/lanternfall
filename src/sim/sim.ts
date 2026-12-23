@@ -3,7 +3,7 @@
 
 import { setTakeAll } from './wildlife.ts';
 import { layDead } from './burials.ts';
-import { layField, layYard } from './build.ts';
+import { layField, layPasture, layYard } from './build.ts';
 import { setCrop } from './fields.ts';
 import { RAIDERS, SIEGE } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
@@ -64,6 +64,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'gate': setGateHold(s, c.id, c.hold); break;
 
       case 'yard': layYard(s, c.x0, c.y0, c.x1, c.y1); break; // 9m
+      case 'pasture': layPasture(s, c.x0, c.y0, c.x1, c.y1, c.animal); break; // 9p
       case 'field': layField(s, c.x0, c.y0, c.x1, c.y1, c.crop); break;
       case 'crop': setCrop(s, c.id, c.crop); break;
       case 'takeAll': setTakeAll(s, c.id, c.on); break; // 9d

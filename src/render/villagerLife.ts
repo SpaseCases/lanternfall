@@ -18,6 +18,7 @@ import { hourOf, seasonOf } from '../sim/clock.ts';
 import { bushAt } from '../sim/berries.ts';
 import { gravesLeft, graveSpot, pitSpot } from '../sim/yards.ts';
 import { isField } from '../sim/fields.ts';
+import { isPasture } from '../sim/pastures.ts';
 import { landBlocked } from '../sim/field.ts';
 import { buildingCentre, keepOf } from '../sim/grid.ts';
 import { plantSpot, treePos } from '../sim/nodes.ts';
@@ -477,7 +478,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // Round the trunk to where nothing is in the way.
       for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;
       const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach;
-      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isPasture(s, o.plant) ? () => 'interact' : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
     }
     const b = byId.get(o.b);
     if (!b || (o.kind === 'build') !== b.work > 0) return null;
@@ -512,7 +513,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // The footing is dug along its edge, by the one at the end of the row: the spade clear of the footing, the heap on the outside, nobody ahead.
       const digs = o.kind === 'build' && g % 3 === 0 && free(s, x - nz * 0.95, z + nx * 0.95);
       const digging = (): boolean => digs && b.work > total * 0.75;
-      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => (b.kind === 'smokehouse' ? 'dress' : 'pick') : () => (digging() ? 'dig' : 'hammer') };
+      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => (b.flock ? 'interact' : b.kind === 'smokehouse' ? 'dress' : 'pick') : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
   };

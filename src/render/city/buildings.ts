@@ -621,6 +621,8 @@ export const MODELS = {
   storehouse: storehouse(),
   ...farmsteadModels,
   ...hutModels,
+  // 9p: stand-ins until 9p-b.
+  coop: farmsteadModels.gatherer, pigpen: stable(), byre: stable(),
   ...cropModels,
   mine: mine(),
   smelter: smelter(),

@@ -8,7 +8,7 @@ import type { Larder, SimState } from './types.ts';
 
 /** The goods as messages name them. */
 export const GOOD_WORD: Record<Resource, string> = {
-  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', meat: 'meat', fish: 'fish', smoked: 'smoked food', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
+  wood: 'wood', stone: 'stone', bread: 'bread', veg: 'vegetables', berries: 'berries', meat: 'meat', fish: 'fish', smoked: 'smoked food', eggs: 'eggs', milk: 'milk', hay: 'hay', wool: 'wool', wheat: 'wheat', flour: 'flour', barley: 'barley', ale: 'ale', ore: 'ore', iron: 'iron', weapons: 'weapons', gold: 'gold',
 };
 
 export const isFood = (r: Resource | null): r is keyof Larder => FOOD_KINDS.includes(r as keyof Larder);
@@ -16,13 +16,13 @@ export const isFood = (r: Resource | null): r is keyof Larder => FOOD_KINDS.incl
 /** All the food in the stores or in a pantry. */
 export const foodOf = (l: Larder): number => FOOD_KINDS.reduce((n, k) => n + l[k], 0);
 
-export const emptyLarder = (): Larder => ({ bread: 0, veg: 0, berries: 0, meat: 0, fish: 0, smoked: 0 });
+export const emptyLarder = (): Larder => ({ bread: 0, veg: 0, berries: 0, meat: 0, fish: 0, smoked: 0, eggs: 0, milk: 0 });
 
 /** What a workshop's next batch takes. 9d: a smokehouse takes meat or fish, whichever there's more of. */
 export const recipeOf = (s: SimState, kind: BuildingKind): Partial<Record<Resource, number>> | undefined =>
   kind === 'smokehouse' && s.fish > s.meat ? { fish: RECIPES.smokehouse!.meat, wood: RECIPES.smokehouse!.wood } : RECIPES[kind];
 
-export const noSpoil = (): Record<Perishable, number> => ({ fish: 0, meat: 0, smoked: 0, berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
+export const noSpoil = (): Record<Perishable, number> => ({ fish: 0, meat: 0, smoked: 0, eggs: 0, milk: 0, berries: 0, bread: 0, veg: 0, wheat: 0, flour: 0, barley: 0, ale: 0 });
 
 /** Eats up to `n` food, a piece of each kind in turn (`turn` picks the first, so a town's plates differ). Returns how much there was. */
 export function eat(l: Larder, n: number, turn = 0): number {

@@ -13,12 +13,14 @@
 
 import {
   BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
-  FIREWOOD_REACH, FORESTER, HUNT, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
+  FIREWOOD_REACH, FORESTER, HUNT, KEEPER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
 } from './config.ts';
 import { planBurial, stepDead, undertaker } from './burials.ts';
 import { catchFish, deerById, dressDeer, killDeer, mayCatch, pickPrey, stepWildlife, waterOf } from './wildlife.ts';
 import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
+import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
+import { isPasture, pastureAt, pastureTile } from './pastures.ts';
 import { eat, enoughBread, recipeOf, foodOf, isFood, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
@@ -40,7 +42,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
-  farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", hunter: 'A hunting hut', fisher: 'A fishing hut', smokehouse: 'A smokehouse', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
+  farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", hunter: 'A hunting hut', fisher: 'A fishing hut', smokehouse: 'A smokehouse', coop: 'A chicken coop', pigpen: 'A pigpen', byre: 'A byre', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
   well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue',
 };
 
@@ -67,6 +69,7 @@ export function stepEconomy(s: SimState): void {
   if (isDawn(s.tick)) {
     upkeep(s);
     if (stepMood(s)) fedUp(s); // 9c
+    stepHerds(s); // 9p
     spoilFood(s); // 9b
     restFields(s);
     wearDown(s); // 7p
@@ -197,7 +200,7 @@ export function removeVillager(s: SimState, u: Unit): void {
 // ---- Jobs ----
 
 /** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'brewery', 'tavern', 'church'];
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'brewery', 'tavern', 'church'];
 
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
@@ -564,6 +567,17 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       u.task = 'toWork';
       return true;
     }
+    case 'coop':
+    case 'pigpen':
+    case 'byre': {
+      // 9p: to the herd that needs him; at a byre, out on its pasture.
+      const h = pickHerd(s, b, u.id);
+      if (!h) return setNote(s, b, restNote(s, b)), false;
+      setNote(s, b, '');
+      if (h.p) u.plant = pastureTile(s, h.p, u.id);
+      u.task = 'toWork';
+      return true;
+    }
     case 'morgue': {
       const note = planBurial(s, u, b); // 9m
       setNote(s, b, note ?? '');
@@ -744,15 +758,15 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     const t = u.plant;
     // 9b: or to a farmer's place in a field, or a berry bush.
     const kind = jobOf(s, u)?.kind;
-    const field = kind === 'farm';
-    if (field ? !isField(s, t) : kind === 'gatherer' ? (bushAt(s, t)?.left ?? 0) <= 0 : plantProblem(s, t, u)) return idle(u);
+    const field = kind === 'farm' || kind === 'byre'; // 9p: or a keeper's place on a pasture
+    if (field ? !(kind === 'farm' ? isField(s, t) : isPasture(s, t)) : kind === 'gatherer' ? (bushAt(s, t)?.left ?? 0) <= 0 : plantProblem(s, t, u)) return idle(u);
     const p = plantSpot(t);
     const dx = p.x - u.x;
     const dz = p.z - u.z;
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d < 0.9) {
       u.task = 'work';
-      u.timer = workTicksAt(jobOf(s, u), field ? (seasonOf(s.tick) === 'autumn' ? JOBS.farm.workTicks : CROP.tendTicks) : kind === 'gatherer' ? JOBS.gatherer.workTicks : FORESTER.plantTicks, moodSpeed(s));
+      u.timer = workTicksAt(jobOf(s, u), kind === 'byre' ? KEEPER.workTicks : field ? (seasonOf(s.tick) === 'autumn' ? JOBS.farm.workTicks : CROP.tendTicks) : kind === 'gatherer' ? JOBS.gatherer.workTicks : FORESTER.plantTicks, moodSpeed(s));
       return IDLE;
     }
     const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
@@ -768,7 +782,7 @@ function goToWork(s: SimState, u: Unit): UnitInput {
   if (!job) return idle(u);
   if (onFootprint(u, job)) {
     u.task = 'work';
-    u.timer = workTicksAt(job, JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? 8 * TICK_HZ, workPace(s, job));
+    u.timer = workTicksAt(job, JOBS[job.kind as keyof typeof JOBS]?.workTicks ?? (job.flock ? KEEPER.workTicks : 8 * TICK_HZ), workPace(s, job));
     return IDLE;
   }
   return walkTo(s, u, job);
@@ -809,6 +823,7 @@ function doWork(s: SimState, u: Unit): UnitInput {
     if (--u.timer > 0) return IDLE;
     const at = jobOf(s, u)?.kind;
     if (at === 'farm') return workField(s, u);
+    if (at === 'byre') return keep(s, u, pastureAt(s, u.plant)?.id ?? -1);
     if (at === 'gatherer') return made(s, u, 'berries', pickBerries(s, u.plant, JOBS.gatherer.amount));
     // The ground may have changed while they knelt (a building, a road, someone else's sapling).
     if (!plantProblem(s, u.plant, u)) plantTree(s, u.plant, FORESTER.growTicks);
@@ -833,6 +848,9 @@ function doWork(s: SimState, u: Unit): UnitInput {
       const res = job.kind === 'quarry' ? 'stone' : 'ore';
       return carry(u, res, dig(s, job, res, JOBS[job.kind].amount));
     }
+    case 'coop':
+    case 'pigpen':
+      return keep(s, u, -1); // 9p
     case 'fisher':
       return made(s, u, 'fish', catchFish(s, job)); // 9d
     case 'windmill':
@@ -866,8 +884,17 @@ function workField(s: SimState, u: Unit): UnitInput {
   return made(s, u, f.crop, got);
 }
 
+/** 9p: a keeper's chore is done, on pasture `id` or (-1) in his coop or pigpen: he carries off what it brought. */
+function keep(s: SimState, u: Unit, id: number): UnitInput {
+  const h = herdings(s).find((o) => (id < 0 ? !o.p && o.b.id === u.job : o.p?.id === id));
+  const got = h ? doChore(s, h) : null;
+  if (!got) return idle(u);
+  if (got.res === 'meat') s.stats.slaughtered++;
+  return made(s, u, got.res, got.n);
+}
+
 /** 9b: food or grain just made, picked up to carry (counted for the year runner). */
-function made(s: SimState, u: Unit, res: Perishable, n: number): UnitInput {
+function made(s: SimState, u: Unit, res: Perishable | 'hay' | 'wool', n: number): UnitInput {
   s.stats.made[res] += n;
   u.plant = -1;
   u.prey = -1;

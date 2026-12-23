@@ -12,6 +12,7 @@ import { isRoad } from './roads.ts';
 import { emit, removeBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
 import { isYard } from './yards.ts';
+import { isPasture } from './pastures.ts';
 import { landProblem } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import type { LandProblem } from './landWords.ts';
@@ -39,7 +40,7 @@ export const fieldAt = (s: SimState, t: number): Field | null => s.fields[fieldM
 export const fieldsOf = (s: SimState, farm: number): Field[] => s.fields.filter((f) => f.farm === farm);
 export const tilesOf = (s: SimState, farm: number): number => fieldsOf(s, farm).reduce((a, f) => a + f.w * f.h, 0);
 /** 9c: what doesn't crowd a field: farm buildings, the main building, defences and what stands in the open. */
-const COUNTRY: ReadonlySet<BuildingKind> = new Set(['keep', 'farm', 'windmill', 'granary', 'gatherer', 'woodcutter', 'forester', 'quarry', 'mine', 'well', 'lamp', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost']);
+const COUNTRY: ReadonlySet<BuildingKind> = new Set(['keep', 'farm', 'windmill', 'granary', 'gatherer', 'coop', 'pigpen', 'byre', 'woodcutter', 'forester', 'quarry', 'mine', 'well', 'lamp', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost']);
 
 export interface Ground {
   /** What a field there bears, as a share of a full crop. */
@@ -92,14 +93,15 @@ export const gapAt = (i: number, n: number): boolean => (n < 2 ? i === 0 : i % 4
 /** What a farmhouse with `n` tiles of field has paid for them, in wood. */
 export const fieldPrice = (n: number): number => Math.max(0, Math.min(n, FIELD.cheap) - FIELD.free) + Math.max(0, n - FIELD.cheap) * FIELD.dear;
 
-export type FieldProblem = 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood' | Exclude<LandProblem, null> | null;
+export type FieldProblem = 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood' | Exclude<LandProblem, null> | null;
 
-export const FIELD_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood', string> = {
+export const FIELD_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood', string> = {
   outside: 'That is outside the valley.',
   blocked: 'Something is standing there.',
   road: 'A road runs there: fields go beside roads.',
   field: 'There is a field there already.',
   yard: 'There is a graveyard there.',
+  pasture: 'There is a pasture there: take it up first.',
   deposit: 'Stone or ore lies there: nothing will grow.',
   small: `A field is at least ${FIELD.least} by ${FIELD.least}.`,
   noFarm: `A field has to lie within ${FIELD.reach} tiles of a farmhouse.`,
@@ -126,14 +128,15 @@ function inReach(b: Building, x: number, y: number, w: number, h: number): boole
   return x >= b.x - FIELD.reach && y >= b.y - FIELD.reach && x + w - 1 <= b.x + e + FIELD.reach && y + h - 1 <= b.y + e + FIELD.reach;
 }
 
-/** What keeps tile (x, y) from being field, or null. */
-function groundOf(s: SimState, x: number, y: number): FieldProblem {
+/** What keeps tile (x, y) from being field (9p: or pasture), or null. */
+export function tileTaken(s: SimState, x: number, y: number): FieldProblem {
   if (!inGrid(x, y)) return 'outside';
   const t = tileIndex(x, y);
   if (s.grid[t] && !lampAt(s, x, y)) return 'blocked'; // 7i: a lamp post gives way
   if (isRoad(s, t)) return 'road';
   if (isField(s, t)) return 'field';
   if (isYard(s, t)) return 'yard';
+  if (isPasture(s, t)) return 'pasture';
   if (depositUnder(s, x, y, 1)) return 'deposit';
   return landProblem(s, 'lamp', x, y);
 }
@@ -162,7 +165,7 @@ export function fieldPlan(s: SimState, x0: number, y0: number, x1: number, y1: n
   if (p.farm < 0) return { ...p, problem: near || w * h > FIELD.most ? 'full' : 'noFarm' };
   for (let ty = y; ty < y + h; ty++) {
     for (let tx = x; tx < x + w; tx++) {
-      const why = groundOf(s, tx, ty);
+      const why = tileTaken(s, tx, ty);
       if (why) return { ...p, problem: why };
     }
   }
@@ -277,9 +280,9 @@ export function restFields(s: SimState): void {
 
 const cuts = new WeakMap<SimState, { rev: number; cut: Uint8Array }>();
 
-/** Steps that would climb a fence (a field's, or 9m a graveyard's): a bit per NEIGHBOURS direction for each tile (`dirs`), or null with none. */
+/** Steps that would climb a fence (a field's, 9m a graveyard's, or 9p a pasture's): a bit per NEIGHBOURS direction for each tile (`dirs`), or null with none. */
 export function fenceCuts(s: SimState, dirs: ReadonlyArray<readonly [number, number, number]>): Uint8Array | null {
-  if (!s.fields.length && !s.yards.length) return null;
+  if (!s.fields.length && !s.yards.length && !s.pastures.length) return null;
   const hit = cuts.get(s);
   if (hit && hit.rev === s.gridRev) return hit.cut;
   const cut = new Uint8Array(GRID * GRID);
@@ -289,7 +292,7 @@ export function fenceCuts(s: SimState, dirs: ReadonlyArray<readonly [number, num
     if (inGrid(x, y)) cut[tileIndex(x, y)]! |= 1 << k;
     if (inGrid(x + dx, y + dy)) cut[tileIndex(x + dx, y + dy)]! |= 1 << back;
   };
-  for (const f of [...s.fields, ...s.yards]) {
+  for (const f of [...s.fields, ...s.yards, ...s.pastures]) {
     for (let i = 0; i < f.w; i++) {
       for (const [y, dy] of [[f.y, -1], [f.y + f.h - 1, 1]] as const) {
         if (!gapAt(i, f.w)) mark(f.x + i, y, 0, dy);

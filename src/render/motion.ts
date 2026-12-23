@@ -30,7 +30,7 @@ const RADIUS = { villager: 0.3, raider: 0.34, general: 0.4, ram: 1.25, soldier: 
 /** 7h: a horse is 2.4 m long and 0.6 wide: a circle between the two. */
 export const HORSE_R = 0.7;
 /** Building models sit inside their tiles by this much per side (walls, gates, towers fill theirs). */
-const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35, farm: 0.3, windmill: 0.35, bakery: 0.3, granary: 0.4, gatherer: 0.35, hunter: 0.35, fisher: 0.35, smokehouse: 0.35, church: 0.3, morgue: 0.5, brewery: 0.3, tavern: 0.3 };
+const INSET: Partial<Record<Building['kind'], number>> = { house: 0.3, keep: 0.25, woodcutter: 0.35, forester: 0.35, builder: 0.35, quarry: 0.35, farm: 0.3, windmill: 0.35, bakery: 0.3, granary: 0.4, gatherer: 0.35, hunter: 0.35, fisher: 0.35, smokehouse: 0.35, coop: 0.35, pigpen: 0.35, byre: 0.35, church: 0.3, morgue: 0.5, brewery: 0.3, tavern: 0.3 };
 
 export interface Body {
   /** Smoothed sim position. */

@@ -510,3 +510,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Each deer is in the sim, fish are a count per water** (a pond, or about 40 tiles of river): 9n's general shoots a deer, but only casts a line.
 - **Deer and fish move by hashes of the seed and tick, never the sim's random numbers,** so raids and the rest play out as they would without them. Like the villagers, sim deer cut through trees; the drawing walks them round.
 - **A pond is a river that doesn't flow** to the drawing (`Stream.still`), so banks, reeds and winter ice came with it.
+
+## 2026-12-23 · 9p: livestock
+- **Owner's answers:** all four animals; winter feed is hay cut from the pastures; pastures are dragged like fields; **the keeper decides alone what to slaughter**, with no controls.
+- **Pastures are their own list, not fields with an animal for a crop:** they share the ground rules and fences, but a herd, hay and a byre have nothing to do with tilling.
+- **The sim counts animals and gives them no places.** Nothing hunts or steals them yet, so where each stands is only drawn.
+- **A new herd is free and a dead one starts again in spring,** so a bad winter costs a year, not the building.
+- **Foals need hay,** which ties horse breeding to having pastures; bought horses still need none.

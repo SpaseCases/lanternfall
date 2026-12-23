@@ -14,18 +14,20 @@
 // 7p: a builder's hut at fourteen villagers (one builder in each until there are 30), another for every 30 buildings or where eight have none in reach.
 // 9c: a well where homes have none, and from fourteen villagers a brewery (a field in six is barley), a tavern and a
 // church; new farmhouses and fields go to open ground.
+// 9p: a coop at ten villagers, a pigpen at fourteen, and from the hall on a byre with a pasture of cows and one of sheep.
 // 8a: with raids on, archer towers round the main building before anything else, enough for the band that's due;
 // a barracks and squads once there are weapons.
 // M6: when something it wants has no room on claimed land, or the town needs ore or stone it
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
 import { herdsNear, jettyTurn, waterAt } from './wildlife.ts';
 import { gravesLeft, isLaid, yardPlan } from './yards.ts';
+import { pasturePlan, pasturesOf } from './pastures.ts';
 import { fieldPlan, fieldGround, groundOfField, tilesOf } from './fields.ts';
 import { homesOf, inArea } from './happiness.ts';
 import { foodOf } from './larder.ts';
@@ -233,6 +235,28 @@ function graveyard(s: SimState): Command[] {
   return best ? [best] : [];
 }
 
+/** 9p: a finished byre's pastures: cows on 8×5, then sheep on 6×5, on the nearest free ground. */
+function herding(s: SimState): Command[] {
+  if (s.tick % DAY_TICKS > DAY_TICKS / 12) return [];
+  const b = s.buildings.find((o) => o.kind === 'byre' && o.work === 0 && pasturesOf(s, o.id).length < 2);
+  if (!b || s.wood < firewoodNeed(s, villagerCount(s)) + 40) return [];
+  const animal = pasturesOf(s, b.id).some((p) => p.flock.kind === 'cow') ? 'sheep' : 'cow';
+  const [long, wide] = animal === 'cow' ? [8, 5] : [6, 5];
+  let best: Command | null = null;
+  let bestD = Infinity;
+  for (let y = b.y - PASTURE.reach; y <= b.y + PASTURE.reach; y++) {
+    for (let x = b.x - PASTURE.reach; x <= b.x + PASTURE.reach; x++) {
+      for (const [w, h] of [[long, wide], [wide, long]] as const) {
+        const d = (x + w / 2 - b.x - 1.5) ** 2 + (y + h / 2 - b.y - 1.5) ** 2;
+        if (d >= bestD || pasturePlan(s, x, y, x + w - 1, y + h - 1).problem) continue;
+        bestD = d;
+        best = { t: 'pasture', x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, animal };
+      }
+    }
+  }
+  return best ? [best] : [];
+}
+
 /** 9b: the fields: another 3×4 by a farmhouse with room while the town wants more, and half of them wheat once there's a bakery. */
 function tillage(s: SimState): Command[] {
   const farms = s.buildings.filter((b) => b.kind === 'farm' && b.work === 0);
@@ -343,7 +367,7 @@ export function botCommands(s: SimState): Command[] {
   const builders: Command[] = s.buildings.filter((b) => b.kind === 'builder' && b.staff !== crew).map((b) => ({ t: 'staff', id: b.id, n: crew }));
   // 9b: one baker until the town is big.
   for (const b of s.buildings) if (b.kind === 'bakery' && b.staff !== crew) builders.push({ t: 'staff', id: b.id, n: crew });
-  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...muster(s), ...buildNext(s)];
+  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...muster(s), ...buildNext(s)];
 }
 
 /** 8a: a small town under raids can't spare anyone: one hand free, and farmers go cutting wood while the fields lie fallow or the stores are full. */
@@ -480,6 +504,10 @@ function buildNext(s: SimState): Command[] {
     [villagers >= 7 && warm && count(s, 'hunter') < Math.ceil(villagers / 40), () => buildAt(s, 'hunter', (x, y, _cx, _cy, d) => { const free = herdsNear(s, x, y).filter((i) => !s.buildings.some((b) => b.kind === 'hunter' && herdsNear(s, b.x, b.y).includes(i))).length; return free ? free * 20 - d : -Infinity; })],
     [villagers >= 9 && warm && count(s, 'fisher') < Math.ceil(villagers / 40), () => buildAt(s, 'fisher', (x, y, _cx, _cy, d) => { const w = waterAt(s, x, y, jettyTurn(s, x, y)); return w && !s.buildings.some((b) => b.kind === 'fisher' && waterAt(s, b.x, b.y, b.turn) === w) ? -d : -Infinity; })],
     [villagers >= 12 && warm && spare && s.buildings.some((b) => (b.kind === 'hunter' || b.kind === 'fisher') && b.work === 0) && count(s, 'smokehouse') < Math.ceil(villagers / 60), () => buildAt(s, 'smokehouse', inTown(s))],
+    // 9p: hens first, then pigs, and a byre on open ground once there's a hall.
+    [villagers >= 10 && warm && spare && count(s, 'coop') < Math.ceil(villagers / 40), () => buildAt(s, 'coop', near)],
+    [villagers >= 14 && warm && spare && count(s, 'pigpen') < Math.ceil(villagers / 60), () => buildAt(s, 'pigpen', near)],
+    [open('byre') && villagers >= 14 && warm && spare && count(s, 'byre') < Math.ceil(villagers / 60), () => buildAt(s, 'byre', openGround(s))],
     // 9c: a well for homes without water, then the church, the brewery and the tavern.
     [warm && s.stone >= BUILDINGS.well.stone && dry.length >= (count(s, 'well') ? 3 : 1), () => buildAt(s, 'well', reach(dry, AREA.well))],
     [open('brewery') && villagers >= 14 && warm && spare && count(s, 'brewery') === 0, () => buildAt(s, 'brewery', inTown(s))],

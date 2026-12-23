@@ -10,6 +10,7 @@ import type { LandProblem } from './landWords.ts';
 import { clearTrees, depositUnder } from './nodes.ts';
 import { isRoad } from './roads.ts';
 import { seatLevel } from './seat.ts';
+import { isPasture } from './pastures.ts';
 import { emit, removeBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
 import { landProblem } from './territory.ts';
@@ -23,8 +24,8 @@ export function yardAt(s: SimState, t: number): Graveyard | null {
   return s.yards.find((g) => x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h) ?? null;
 }
 export const isYard = (s: SimState, t: number): boolean => yardAt(s, t) !== null;
-/** Is tile t field or graveyard: open ground, but taken? */
-export const isLaid = (s: SimState, t: number): boolean => isField(s, t) || isYard(s, t);
+/** Is tile t field, graveyard or (9p) pasture: open ground, but taken? */
+export const isLaid = (s: SimState, t: number): boolean => isField(s, t) || isYard(s, t) || isPasture(s, t);
 
 type Size = Pick<Graveyard, 'w' | 'h'>;
 export const gravesIn = (g: Size): number => Math.max(0, g.w * g.h - YARD.pit - YARD.kept) * YARD.graves;
@@ -48,15 +49,16 @@ export function graveSpot(g: Graveyard, i: number): { x: number; z: number } {
 /** The middle of the raiders' pit, in metres. */
 export const pitSpot = (g: Graveyard): { x: number; z: number } => ({ x: (g.x + YARD.pit / 2) * TILE, z: (g.y + 0.5) * TILE });
 
-export type YardProblem = 'locked' | 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'full' | Exclude<LandProblem, null> | null;
+export type YardProblem = 'locked' | 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'full' | Exclude<LandProblem, null> | null;
 
-export const YARD_SAY: Record<'locked' | 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'full', string> = {
+export const YARD_SAY: Record<'locked' | 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'full', string> = {
   locked: `A graveyard needs a ${SEAT.names[SEAT.unlock.morgue]}: raise your main building first.`,
   outside: 'That is outside the valley.',
   blocked: 'Something is standing there.',
   road: 'A road runs there: graveyards go beside roads.',
   field: 'A field is there: take it up first.',
   yard: 'There is a graveyard there already.',
+  pasture: 'A pasture is there: take it up first.',
   deposit: 'Stone or ore lies there: no grave can be dug.',
   small: `A graveyard is at least ${YARD.least} by ${YARD.least}.`,
   full: `A graveyard is at most ${YARD.most} tiles.`,
@@ -77,6 +79,7 @@ function groundOf(s: SimState, x: number, y: number): YardProblem {
   if (isRoad(s, t)) return 'road';
   if (isField(s, t)) return 'field';
   if (isYard(s, t)) return 'yard';
+  if (isPasture(s, t)) return 'pasture';
   if (depositUnder(s, x, y, 1)) return 'deposit';
   return landProblem(s, 'lamp', x, y);
 }

@@ -5,12 +5,13 @@
 
 import { grandOf } from './grand.ts';
 import { refundEngine } from './engines.ts';
-import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop } from './config.ts';
+import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop, type Grazer } from './config.ts';
 import { addToStores } from './stores.ts';
 import { bushesNear } from './berries.ts';
 import { herdsNear, jettyTurn } from './wildlife.ts';
 import { dragYard, isLaid, isYard, removeYard, yardAt, YARD_SAY } from './yards.ts';
 import { dragField, fieldAt, fieldPrice, FIELD_SAY, isField, removeField, starterField, tilesOf } from './fields.ts';
+import { dragPasture, isPasture, PASTURE_SAY, pastureAt, pasturePrice, pasturesOf, removePasture } from './pastures.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
@@ -25,7 +26,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'pasture' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -36,6 +37,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
       if (isField(s, tileIndex(x + dx, y + dy))) return 'field'; // 9b
       if (isYard(s, tileIndex(x + dx, y + dy))) return 'yard'; // 9m
+      if (isPasture(s, tileIndex(x + dx, y + dy))) return 'pasture'; // 9p
       // 7i: a lamp post gives way to anything but another lamp.
       if ((kind === 'stairtower' || kind === 'enginetower') && id) {
         // 7m, 7n: it takes the place of the stone wall's segments under it.
@@ -85,6 +87,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noOre: 'A mine has to be on or beside an ore seam.',
   field: 'A field is there: take it up first.',
   yard: 'A graveyard is there.',
+  pasture: 'A pasture is there: take it up first.',
   noBerries: 'No berry bushes are in reach here: they grow at the edge of the woods.',
   noDeer: 'No herd of deer is in reach here: they live in the woods.',
   noWater: 'A fishing hut has to stand right on the bank of a river or a pond, with deep water before it.',
@@ -228,6 +231,8 @@ export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number,
 
 /** 9m: the 'yard' command. */
 export const layYard = (s: SimState, x0: number, y0: number, x1: number, y1: number): boolean => dragYard(s, x0, y0, x1, y1, (p) => ({ ...LAND_SAY, ...YARD_SAY })[p]) !== null;
+/** 9p: the 'pasture' command. */
+export const layPasture = (s: SimState, x0: number, y0: number, x1: number, y1: number, animal: Grazer): boolean => dragPasture(s, x0, y0, x1, y1, animal, (p) => ({ ...LAND_SAY, ...PASTURE_SAY })[p]) !== null;
 /** 9b: the 'field' command. */
 export const layField = (s: SimState, x0: number, y0: number, x1: number, y1: number, crop: Crop): boolean =>
   dragField(s, x0, y0, x1, y1, crop, (p) => ({ ...LAND_SAY, ...FIELD_SAY })[p]) !== null;
@@ -240,6 +245,8 @@ export function demolish(s: SimState, x: number, y: number): boolean {
     if (!inGrid(x, y)) return false;
     const f = fieldAt(s, tileIndex(x, y));
     if (f) return removeField(s, f), true;
+    const p = pastureAt(s, tileIndex(x, y)); // 9p
+    if (p) return removePasture(s, p), true;
     const g = yardAt(s, tileIndex(x, y)); // 9m
     if (g) return removeYard(s, g);
     // 7p: rubble is cleared away for nothing.
@@ -258,6 +265,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
   s.wood += Math.floor(def.wood * back);
   s.stone += Math.floor(def.stone * back);
   if (b.kind === 'farm') s.wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);
+  if (b.kind === 'byre') for (const p of pasturesOf(s, b.id)) s.wood += Math.floor(pasturePrice(p) * REFUND); // 9p
   // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).
   if (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate')) s.stone += Math.floor(STONE_GRADE[b.kind].stone * back);
 
