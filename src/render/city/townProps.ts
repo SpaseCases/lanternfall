@@ -15,7 +15,7 @@ import { BUILDINGS, GRID, TILE } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
 import { lampAt } from '../../sim/grid.ts';
 import { ruinTiles } from '../../sim/repairs.ts';
-import { isField } from '../../sim/fields.ts';
+import { isLaid } from '../../sim/yards.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { depositAt, treePos, treesOn, treeStands } from '../../sim/nodes.ts';
 import type { Building, SimState } from '../../sim/types.ts';
@@ -292,7 +292,7 @@ export function createTownProps(scene: THREE.Scene): TownProps {
     const free = (tx: number, ty: number, onWorn = false): boolean => {
       if (tx < 1 || ty < 1 || tx >= GRID - 1 || ty >= GRID - 1) return false;
       const t = ty * GRID + tx;
-      return state.grid[t] === 0 && !road[t] && !isField(state, t) && (onWorn || !bare[t]) && !used[t] && !depositAt(state, t) && !tree(tx, ty);
+      return state.grid[t] === 0 && !road[t] && !isLaid(state, t) && (onWorn || !bare[t]) && !used[t] && !depositAt(state, t) && !tree(tx, ty);
     };
     /**
      * Where people walk through and a prop would plug the way: the open tiles round this one fall

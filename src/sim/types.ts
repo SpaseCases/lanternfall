@@ -21,6 +21,35 @@ export interface Field {
   peak: number;
 }
 
+/** 9m: a graveyard (src/sim/yards.ts): a rectangle of tiles people walk over, with a grave each for the town's dead and one pit for the raiders'. */
+export interface Graveyard {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Graves dug so far, and raiders in the pit. */
+  graves: number;
+  pit: number;
+}
+
+/** 9m: one of the dead not yet buried (src/sim/burials.ts). */
+export interface Dead {
+  /** The unit he was, and what it takes to draw him again after a load: his kind, and a raider's role or a soldier's squad type. */
+  id: number;
+  kind: 'villager' | 'soldier' | 'scout' | 'raider';
+  role: string;
+  /** A raider (or a soldier of an enemy squad). */
+  foe: boolean;
+  x: number;
+  z: number;
+  /** The tick he died. */
+  at: number;
+  /** The villager whose cart he's on, or -1; the morgue he lies in, or -1. Both -1: on the ground. */
+  cart: number;
+  morgue: number;
+}
+
 export interface Building {
   id: number;
   kind: BuildingKind;
@@ -182,9 +211,10 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier' | '
  * the nearest store (the keep or a storehouse); fetch: walking to a store for a workshop's inputs
  * or a pantry load; deliver: carrying that load to `dest`; toSite/build: building `dest`; toRepair/repair (7p): a hut's builder mending `dest`; crew (7n):
  * up to their engine and working it, at night and while raiders are about; shelter/sheltered: running to hide in
- * `dest`, and in it; toBed/asleep (9a): on the way home to `dest`, and in bed; watch (9a): a night watchman on his round; bucket (7r): in a bucket line (`s.lines`).
+ * `dest`, and in it; toBed/asleep (9a): on the way home to `dest`, and in bed; watch (9a): a night watchman on his round; bucket (7r): in a bucket line (`s.lines`);
+ * 9m, a morgue's worker: toDead/lift: to the body `dest` and putting it on the cart; bier: with the cart to the morgue; toGrave/dig: to tile `plant` of a graveyard and burying.
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch' | 'toDead' | 'lift' | 'bier' | 'toGrave' | 'dig';
 
 export interface Unit {
   id: number;
@@ -537,7 +567,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -602,6 +632,9 @@ export interface SimState {
   buildings: Building[];
   /** 9b: the fields (a change bumps gridRev). */
   fields: Field[];
+  /** 9m: the dead not yet buried, oldest first, and the graveyards (a change of these bumps gridRev). */
+  dead: Dead[];
+  yards: Graveyard[];
   /** 9b: wild berry bushes: tile, and the berries on it now. bushRev: bumped when one changes. */
   bushes: { t: number; left: number }[];
   bushRev: number;
@@ -645,13 +678,13 @@ export interface SimState {
   spawnTimer: number;
   /** 9c: the tax level (TAXES), and happiness at the last dawn: the score and the dawns running it has been very low. */
   tax: number;
-  mood: { score: number; low: number };
+  mood: { score: number; low: number; /** 9m: the tick of the last burial in reach of a church, or -1. */ funeral: number };
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable, number>; spoiled: Record<Perishable, number> };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable, number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number };
 }
 
 export type Command =
@@ -668,6 +701,8 @@ export type Command =
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
   /** 9b: drag a field; the farmhouse in reach with room takes it. */
   | { t: 'field'; x0: number; y0: number; x1: number; y1: number; crop: Crop }
+  /** 9m: drag out a graveyard. */
+  | { t: 'yard'; x0: number; y0: number; x1: number; y1: number }
   /** 9b: what a field grows. */
   | { t: 'crop'; id: number; crop: Crop }
   /** 9c: the tax level: 0 low, 1 normal, 2 high. */

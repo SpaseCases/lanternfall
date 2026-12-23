@@ -48,7 +48,7 @@ export function bedtime(s: SimState, u: Unit): boolean {
 export function mayFinish(s: SimState, u: Unit): boolean {
   const h = hourOf(s.tick);
   if (h < 12 || h >= BED.finishBy) return false;
-  return u.task === 'work' || ((u.task === 'toKeep' || u.task === 'deliver') && bedOf(s, u)?.id !== u.job);
+  return u.task === 'work' || u.task === 'bier' || u.task === 'dig' || ((u.task === 'toKeep' || u.task === 'deliver') && bedOf(s, u)?.id !== u.job);
 }
 
 /** At dusk: people without a house move into one with room, and the night's watchmen are picked (those without a job first). */

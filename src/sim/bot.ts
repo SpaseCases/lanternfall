@@ -24,7 +24,8 @@ import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, F
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
-import { fieldPlan, fieldGround, groundOfField, isField, tilesOf } from './fields.ts';
+import { gravesLeft, isLaid, yardPlan } from './yards.ts';
+import { fieldPlan, fieldGround, groundOfField, tilesOf } from './fields.ts';
 import { homesOf, inArea } from './happiness.ts';
 import { foodOf } from './larder.ts';
 import { housingCap, villagerCount } from './economy.ts';
@@ -112,7 +113,7 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       if (problem) {
         // It lays the road itself, if the road can end there.
         const [ex, ey] = roadEnd(keep, x, y, size);
-        if (landBlocked(s)[tileIndex(ex, ey)] || isField(s, tileIndex(ex, ey))) continue;
+        if (landBlocked(s)[tileIndex(ex, ey)] || isLaid(s, tileIndex(ex, ey))) continue;
       }
       const v = score(x, y, cx, cy, d);
       if (v > bestScore) {
@@ -213,6 +214,23 @@ const inTown = (s: SimState) => (x: number, y: number, _cx: number, _cy: number,
 
 /** 9c: ground for a farmhouse: near, but clear of the town's houses and workshops. */
 const openGround = (s: SimState) => (x: number, y: number, _cx: number, _cy: number, d: number): number => -d - (1.25 - fieldGround(s, { x: x - 2, y: y - 2, w: 6, h: 6 }).share) * 30;
+
+/** 9m: once there's a morgue, a graveyard near it with room in it, off to the side of the town. */
+function graveyard(s: SimState): Command[] {
+  const m = s.buildings.find((b) => b.kind === 'morgue' && b.work === 0);
+  if (!m || s.yards.some((g) => gravesLeft(g) > 0) || s.tick % DAY_TICKS > DAY_TICKS / 12) return [];
+  let best: Command | null = null;
+  let bestD = Infinity;
+  for (let y = m.y - 16; y <= m.y + 16; y++) {
+    for (let x = m.x - 16; x <= m.x + 16; x++) {
+      const d = (x + 2 - m.x) ** 2 + (y + 1.5 - m.y) ** 2;
+      if (d >= bestD || yardPlan(s, x, y, x + 5, y + 4).problem) continue;
+      bestD = d;
+      best = { t: 'yard', x0: x, y0: y, x1: x + 5, y1: y + 4 };
+    }
+  }
+  return best ? [best] : [];
+}
 
 /** 9b: the fields: another 3×4 by a farmhouse with room while the town wants more, and half of them wheat once there's a bakery. */
 function tillage(s: SimState): Command[] {
@@ -324,7 +342,7 @@ export function botCommands(s: SimState): Command[] {
   const builders: Command[] = s.buildings.filter((b) => b.kind === 'builder' && b.staff !== crew).map((b) => ({ t: 'staff', id: b.id, n: crew }));
   // 9b: one baker until the town is big.
   for (const b of s.buildings) if (b.kind === 'bakery' && b.staff !== crew) builders.push({ t: 'staff', id: b.id, n: crew });
-  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...muster(s), ...buildNext(s)];
+  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...muster(s), ...buildNext(s)];
 }
 
 /** 8a: a small town under raids can't spare anyone: one hand free, and farmers go cutting wood while the fields lie fallow or the stores are full. */
@@ -462,6 +480,7 @@ function buildNext(s: SimState): Command[] {
     [open('brewery') && villagers >= 14 && warm && spare && count(s, 'brewery') === 0, () => buildAt(s, 'brewery', inTown(s))],
     [open('tavern') && villagers >= 14 && warm && spare && s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && without('tavern', AREA.tavern).length >= (count(s, 'tavern') ? 6 : 1), () => buildAt(s, 'tavern', reach(without('tavern', AREA.tavern), AREA.tavern))],
     [open('church') && villagers >= 16 && warm && spare && without('church', AREA.church).length >= (count(s, 'church') ? 8 : 1), () => buildAt(s, 'church', reach(without('church', AREA.church), AREA.church))],
+    [open('morgue') && villagers >= 14 && warm && s.dead.length > 0 && count(s, 'morgue') === 0, () => buildAt(s, 'morgue', near)], // 9m
     // 9c: from the manor on, a church or tavern that leaves homes out grows into the grand one.
     ...(['church', 'tavern'] as const).map((kind): [boolean, () => Command[]] => {
       const small = s.buildings.find((b) => b.kind === kind && grandProblem(s, b) === null);

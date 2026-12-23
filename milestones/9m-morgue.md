@@ -28,3 +28,18 @@ Owner, 2026-12-21: "add a morgue that you need build to bury bodies".
 3. **Winter?** Recommended: the ground is frozen, so the dead wait in the morgue until spring. A big siege can fill it (it holds 30).
 4. **Cost and unlock?** Recommended: morgue 40 wood + 30 stone, 1 worker, from the manor on; a graveyard is free ground you drag out. A church nearby makes a burial lift spirits a little.
 5. **The churchyard?** (Added with 9c, 2026-12-23: the wooden church has a fenced yard with a few drawn graves, and becomes a Gothic church with a few behind it.) Recommended: those stay decoration; real graves go in the graveyard you drag out, and a church of either size within its reach (`areaOf`) gives the lift from question 4.
+
+## Answers (owner, 2026-12-23)
+1. "Yours + raiders' pit": your soldiers and villagers get a grave each, raiders one mass grave at the graveyard's edge.
+2. "Happiness drops": from the second day, for each body near homes; after a season the bodies are gone and the drop fades.
+3. "No, they wait inside": frozen ground in winter, the morgue holds 30.
+4. Look: "Stone dead-house": low rough stone, half sunk, steep shingles, double doors, a bell on the gable, the handcart beside it. Cost and unlock as recommended.
+5. Churchyard (not asked, the recommended answer): the church's own graves stay decoration.
+
+## Where things are
+- `sim/types.ts`: `Dead`, `Graveyard`, `SimState.dead`, `.yards`, `mood.funeral`; villager tasks `toDead`, `lift`, `bier`, `toGrave`, `dig`; commands `yard`.
+- `sim/yards.ts`: the graveyard: `isYard`, `yardAt`, `yardPlan`, `dragYard`, `graveSpot`, `room`. `isLaid` (field or yard) replaces `isField` where ground is taken (`build.ts`, `roads.ts`, `forester.ts`, `fields.ts` `groundOf`, `forest.ts`, `townProps.ts`, `bot.ts`); `fields.ts` `fenceCuts` takes yards too.
+- `sim/burials.ts`: `layDead` (called by `sim.ts`, "The fallen leave"), `stepDead` (carts whose man is gone, dawn), `planBurial` (from `economy.ts` `planJob`), `undertaker` (from `villagerBrain`), `unburied`, `blessed`.
+- `sim/happiness.ts`: part `burials`, the lift. Numbers: `config.ts` `MORGUE`, `YARD`, `MOOD`.
+- Drawing: `render/fallen.ts` (follows `s.dead`), `villagerLife.ts` (`loadNow`, stops `lift` and `grave`), `haulModels.ts` (goods `bier`, `dead`), `unitView.ts` (parked cart), `townView.ts` `layYards`, `city/morgue.ts` (models).
+- UI: `game/buildTool.ts` (tool `yard`), `ui/buildingPanel.ts`, `ui/moodWords.ts`, `ui/burialWords.ts`, `ui/hud.ts`.

@@ -11,6 +11,7 @@ import { clearTrees, depositUnder } from './nodes.ts';
 import { isRoad } from './roads.ts';
 import { emit, removeBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
+import { isYard } from './yards.ts';
 import { landProblem } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import type { LandProblem } from './landWords.ts';
@@ -91,13 +92,14 @@ export const gapAt = (i: number, n: number): boolean => (n < 2 ? i === 0 : i % 4
 /** What a farmhouse with `n` tiles of field has paid for them, in wood. */
 export const fieldPrice = (n: number): number => Math.max(0, Math.min(n, FIELD.cheap) - FIELD.free) + Math.max(0, n - FIELD.cheap) * FIELD.dear;
 
-export type FieldProblem = 'outside' | 'blocked' | 'road' | 'field' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood' | Exclude<LandProblem, null> | null;
+export type FieldProblem = 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood' | Exclude<LandProblem, null> | null;
 
-export const FIELD_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood', string> = {
+export const FIELD_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood', string> = {
   outside: 'That is outside the valley.',
   blocked: 'Something is standing there.',
   road: 'A road runs there: fields go beside roads.',
   field: 'There is a field there already.',
+  yard: 'There is a graveyard there.',
   deposit: 'Stone or ore lies there: nothing will grow.',
   small: `A field is at least ${FIELD.least} by ${FIELD.least}.`,
   noFarm: `A field has to lie within ${FIELD.reach} tiles of a farmhouse.`,
@@ -131,6 +133,7 @@ function groundOf(s: SimState, x: number, y: number): FieldProblem {
   if (s.grid[t] && !lampAt(s, x, y)) return 'blocked'; // 7i: a lamp post gives way
   if (isRoad(s, t)) return 'road';
   if (isField(s, t)) return 'field';
+  if (isYard(s, t)) return 'yard';
   if (depositUnder(s, x, y, 1)) return 'deposit';
   return landProblem(s, 'lamp', x, y);
 }
@@ -274,9 +277,9 @@ export function restFields(s: SimState): void {
 
 const cuts = new WeakMap<SimState, { rev: number; cut: Uint8Array }>();
 
-/** Steps that would climb a fence: a bit per NEIGHBOURS direction for each tile (`dirs`), or null with no fields. */
+/** Steps that would climb a fence (a field's, or 9m a graveyard's): a bit per NEIGHBOURS direction for each tile (`dirs`), or null with none. */
 export function fenceCuts(s: SimState, dirs: ReadonlyArray<readonly [number, number, number]>): Uint8Array | null {
-  if (!s.fields.length) return null;
+  if (!s.fields.length && !s.yards.length) return null;
   const hit = cuts.get(s);
   if (hit && hit.rev === s.gridRev) return hit.cut;
   const cut = new Uint8Array(GRID * GRID);
@@ -286,7 +289,7 @@ export function fenceCuts(s: SimState, dirs: ReadonlyArray<readonly [number, num
     if (inGrid(x, y)) cut[tileIndex(x, y)]! |= 1 << k;
     if (inGrid(x + dx, y + dy)) cut[tileIndex(x + dx, y + dy)]! |= 1 << back;
   };
-  for (const f of s.fields) {
+  for (const f of [...s.fields, ...s.yards]) {
     for (let i = 0; i < f.w; i++) {
       for (const [y, dy] of [[f.y, -1], [f.y + f.h - 1, 1]] as const) {
         if (!gapAt(i, f.w)) mark(f.x + i, y, 0, dy);

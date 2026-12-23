@@ -23,7 +23,7 @@ import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', yard: 'Graveyard', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -32,9 +32,11 @@ const TIPS: Record<Tool, string> = {
   wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Click a field to change its crop',
   barley: 'Drag a field of barley near a farmhouse: a brewery makes 2 ale of each, for the tavern',
   well: 'Water for the homes within 10 tiles; bakeries and breweries there work faster, and a fire there is put out much sooner',
-  church: 'Its priest serves the homes within 20 tiles: people are happier',
+  church: 'Its priest serves the homes within 16 tiles: people are happier',
   brewery: '1 worker turns 8 barley into 16 ale',
-  tavern: 'Its keeper pours ale for the homes within 15 tiles, 1 a day for every 5: people are happier',
+  tavern: 'Its keeper pours ale for the homes within 13 tiles, 1 a day for every 5: people are happier',
+  morgue: 'Its worker brings in the dead after a fight, 4 to a handcart, and buries them in a graveyard; it holds 30 until then. Bodies left near homes make people unhappy. In winter the ground is frozen',
+  yard: 'Drag a graveyard on free ground: a grave each for your own, one pit for raiders. Each tile takes 2 graves. Graves stay for good',
   gatherer: '1 worker picks the wild berry bushes within 12 tiles from mid-summer to the end of autumn',
   windmill: '1 worker grinds wheat into flour',
   bakery: '2 workers bake 8 flour and 1 wood into 16 bread, only as much as is soon eaten: bread spoils fast, flour keeps',
@@ -276,6 +278,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
     if (t === 'field' || t === 'wheat' || t === 'barley') return { text: 'free, then 1–2 wood a tile', locked: false };
+    if (t === 'yard') { // 9m
+      const need = lockedBy(s, 'morgue');
+      return need === null ? { text: 'free', locked: false } : { text: `needs a ${seatName(need)}`, locked: true };
+    }
     if (t === 'demolish') return { text: '\u00a0', locked: false };
     if (t === 'ballista' || t === 'catapult') {
       const c = ENGINE[t].cost;

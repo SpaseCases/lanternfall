@@ -8,6 +8,7 @@ import { refundEngine } from './engines.ts';
 import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop } from './config.ts';
 import { addToStores } from './stores.ts';
 import { bushesNear } from './berries.ts';
+import { dragYard, isLaid, isYard, removeYard, yardAt, YARD_SAY } from './yards.ts';
 import { dragField, fieldAt, fieldPrice, FIELD_SAY, isField, removeField, starterField, tilesOf } from './fields.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { forestInReach } from './forester.ts';
@@ -23,7 +24,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'field' | 'noBerries' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'noBerries' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -33,6 +34,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (!inGrid(x + dx, y + dy)) return 'outside';
       const id = s.grid[tileIndex(x + dx, y + dy)]!;
       if (isField(s, tileIndex(x + dx, y + dy))) return 'field'; // 9b
+      if (isYard(s, tileIndex(x + dx, y + dy))) return 'yard'; // 9m
       // 7i: a lamp post gives way to anything but another lamp.
       if ((kind === 'stairtower' || kind === 'enginetower') && id) {
         // 7m, 7n: it takes the place of the stone wall's segments under it.
@@ -79,6 +81,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noStone: 'A quarry has to be on or beside a stone deposit.',
   noOre: 'A mine has to be on or beside an ore seam.',
   field: 'A field is there: take it up first.',
+  yard: 'A graveyard is there.',
   noBerries: 'No berry bushes are in reach here: they grow at the edge of the woods.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
@@ -145,7 +148,7 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
  * palisades it passes over. The ghost and buildWall both read it.
  */
 export function wallPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, grade = 0): WallStep[] {
-  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !isField(s, tileIndex(x, y)) && !landProblem(s, kind, x, y));
+  return wallSteps(s, x0, y0, x1, y1, grade, (x, y, kind) => !isLaid(s, tileIndex(x, y)) && !landProblem(s, kind, x, y));
 }
 
 /** What one step of a wall drag costs. */
@@ -217,6 +220,8 @@ export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number,
 }
 
 
+/** 9m: the 'yard' command. */
+export const layYard = (s: SimState, x0: number, y0: number, x1: number, y1: number): boolean => dragYard(s, x0, y0, x1, y1, (p) => ({ ...LAND_SAY, ...YARD_SAY })[p]) !== null;
 /** 9b: the 'field' command. */
 export const layField = (s: SimState, x0: number, y0: number, x1: number, y1: number, crop: Crop): boolean =>
   dragField(s, x0, y0, x1, y1, crop, (p) => ({ ...LAND_SAY, ...FIELD_SAY })[p]) !== null;
@@ -229,6 +234,8 @@ export function demolish(s: SimState, x: number, y: number): boolean {
     if (!inGrid(x, y)) return false;
     const f = fieldAt(s, tileIndex(x, y));
     if (f) return removeField(s, f), true;
+    const g = yardAt(s, tileIndex(x, y)); // 9m
+    if (g) return removeYard(s, g);
     // 7p: rubble is cleared away for nothing.
     const r = ruinAt(s, x, y);
     if (!r) return removeRoad(s, tileIndex(x, y));

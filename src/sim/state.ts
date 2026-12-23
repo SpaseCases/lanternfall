@@ -67,6 +67,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     warlords: territory ? freshWarlords(valley) : [],
     buildings: [],
     fields: [],
+    dead: [],
+    yards: [],
     bushes: placeBushes(seed, valley, nodes),
     bushRev: 0,
     spoil: { today: noSpoil(), part: noSpoil() },
@@ -94,11 +96,11 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     level,
     spawnTimer: 0,
     tax: 1,
-    mood: { score: MOOD.small.score, low: 0 },
+    mood: { score: MOOD.small.score, low: 0, funeral: -1 },
     events: [],
     eventSeq: 0,
     outcome: 'playing',
-    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: noSpoil(), spoiled: noSpoil() },
+    stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: noSpoil(), spoiled: noSpoil(), buried: 0, pitted: 0 },
   };
   const k = Math.floor(GRID / 2) - 1;
   const keep = addBuilding(s, 'keep', k, k, true);

@@ -55,7 +55,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   const s = town();
   const part = (p: (typeof MOOD_PARTS)[number]): number => moodNow(s).parts[p];
   assert.equal(homesOf(s).reduce((a, h) => a + h.folk, 0), 24);
-  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, warmth: 10, safety: 0, streets: 0, taxes: 2.5 });
+  assert.deepEqual(moodNow(s).parts, { food: 5, water: 0, church: 0, tavern: 0, burials: 10, warmth: 10, safety: 0, streets: 0, taxes: 2.5 });
   s.bread = s.berries = 240;
   assert.equal(part('food'), 15);
   addBuilding(s, 'well', MID, MID - 5, true);
@@ -66,7 +66,7 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   const church = addBuilding(s, 'church', MID + 1, MID - 14, true);
   assert.equal(part('church'), 0, 'no priest');
   church.workers.push(s.units.find((u) => u.kind === 'villager')!.id);
-  assert.ok(part('church') > 15);
+  assert.ok(part('church') > 11);
   const inn = staffed(s, 'tavern', MID - 5, MID - 14);
   assert.equal(part('tavern'), 0, 'no ale');
   inn.held = 2;
@@ -98,7 +98,7 @@ test('a ring of walls makes the homes inside feel safe; a gap in it does not', (
   }
   assert.equal(walledIn(s)[k.y * GRID + k.x], 1);
   assert.equal(walledIn(s)[(k.y - 6) * GRID + k.x], 0);
-  assert.equal(moodNow(s).parts.safety, 5);
+  assert.equal(moodNow(s).parts.safety, 2.5);
   const gap = s.buildings.find((b) => b.kind === 'wall')!;
   step(s, [{ t: 'demolish', x: gap.x, y: gap.y }]);
   // A corner is no way in; the middle of a side is.
@@ -112,7 +112,7 @@ test('a small town is content with little, a bigger one is not', () => {
   assert.ok(smallTown(14) < 30 && smallTown(14) > 0);
   assert.equal(smallTown(24), 0);
   assert.equal(moodNow(town(0)).score, 45);
-  assert.equal(moodNow(town(10)).score, 18);
+  assert.equal(moodNow(town(10)).score, 28);
 });
 
 test('above 60 work is faster and settlers come sooner, below 30 it is slower', () => {
@@ -283,7 +283,7 @@ test('a manor turns a church or tavern into the grand one: further, sturdier, cl
   finishAll(s);
   assert.deepEqual([church.grade, church.hp, maxHp(church)], [1, GRAND.church.hp - 50, GRAND.church.hp]);
   assert.ok(areaOf(church as { kind: 'church'; grade: number }) === GRAND.church.area && GRAND.church.area > AREA.church && GRAND.tavern.area > AREA.tavern);
-  assert.equal(moodNow(s).parts.church, 20);
+  assert.equal(moodNow(s).parts.church, 15);
   assert.equal(grandProblem(s, church), 'grand');
   assert.equal(GRAND.church.from, BUILDINGS.church.hp);
   assert.equal(GRAND.tavern.from, BUILDINGS.tavern.hp);
@@ -297,7 +297,7 @@ test('a manor turns a church or tavern into the grand one: further, sturdier, cl
 test('the words: every part says how to raise it, and what the score does', () => {
   const s = town();
   const tip = (part: string): string => moodRows(s).find((r) => r.part === part)!.tip;
-  assert.equal(moodRows(s).length, 8);
+  assert.equal(moodRows(s).length, MOOD_PARTS.length);
   assert.equal(tip('water'), 'Build a well near the homes');
   assert.equal(tip('church'), 'Build a church');
   assert.match(tip('tavern'), /tavern, and a brewery/);
@@ -309,7 +309,7 @@ test('the words: every part says how to raise it, and what the score does', () =
   s.tax = 0;
   assert.equal(tip('taxes'), 'All it can be');
   assert.deepEqual([80, 45, 20, 5].map(moodWord), ['happy', 'content', 'unhappy', 'miserable']);
-  s.mood = { score: 10, low: 1 };
+  s.mood = { score: 10, low: 1, funeral: -1 };
   assert.match(moodDoes(s), /leaving in 2 days/);
   s.mood.low = 3;
   assert.match(moodDoes(s), /every morning/);

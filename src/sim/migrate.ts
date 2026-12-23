@@ -11,8 +11,8 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale). */
-export const OLDEST = 31;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale; 9m: the dead and graveyards). */
+export const OLDEST = 32;
 
 /** STEPS[v] turns a version-v state into version v + 1 (none since OLDEST: see the git history of this file for the old ones). */
 const STEPS: Record<number, Step> = {};

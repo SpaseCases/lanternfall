@@ -15,6 +15,7 @@ import {
   BED, BUILDERS_PER_SITE, BUILDINGS, CROP, DAWN_UPKEEP_HOUR, DAY_TICKS, FIREWOOD_PER_DAY, FOOD_PER_DAY, HAUL_LOAD, JOBS, LEAVE_AFTER, PANTRY_DAYS,
   FIREWOOD_REACH, FORESTER, GRID, RECIPES, SETTLE_FOOD, START, TAXES, ALE, MOOD, TICK_HZ, TILE, VILLAGERS_PER_HOUSE, VILLAGER_SPAWN_TICKS, WOOD_REACH, REPAIR, FOOD_KINDS, type BuildingKind, type FoodKind, type Perishable, type Resource,
 } from './config.ts';
+import { planBurial, stepDead, undertaker } from './burials.ts';
 import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { eat, enoughBread, foodOf, isFood, spoilFood } from './larder.ts';
@@ -39,7 +40,7 @@ import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
-  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern',
+  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -60,6 +61,7 @@ export function stepEconomy(s: SimState): void {
   regrowTrees(s);
   ripenBushes(s); // 9b
   settle(s);
+  stepDead(s); // 9m
   if (isDawn(s.tick)) {
     upkeep(s);
     if (stepMood(s)) fedUp(s); // 9c
@@ -192,8 +194,8 @@ export function removeVillager(s: SimState, u: Unit): void {
 
 // ---- Jobs ----
 
-/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'woodcutter', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'brewery', 'tavern', 'church'];
+/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'brewery', 'tavern', 'church'];
 
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
@@ -380,6 +382,12 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
       if (site.work === 0) finish(s, site);
       return IDLE;
     }
+    case 'toDead':
+    case 'lift':
+    case 'bier':
+    case 'toGrave':
+    case 'dig':
+      return undertaker(s, u); // 9m
     case 'toRepair': {
       const b = u.dest >= 0 ? findBuilding(s, u.dest) : null;
       if (!b || b.work > 0) return idle(u);
@@ -531,6 +539,11 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       u.plant = t;
       u.task = 'toWork';
       return true;
+    }
+    case 'morgue': {
+      const note = planBurial(s, u, b); // 9m
+      setNote(s, b, note ?? '');
+      return note === null;
     }
     case 'church':
       setNote(s, b, '');

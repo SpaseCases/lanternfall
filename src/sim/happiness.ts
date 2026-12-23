@@ -3,6 +3,7 @@
 // Homes are what counts: a part's share is the share of the villagers whose home it reaches.
 
 import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WELL, type MoodPart } from './config.ts';
+import { blessed, unburied } from './burials.ts';
 import { seasonOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
 import { areaOf, type GrandKind } from './grand.ts';
@@ -103,6 +104,7 @@ export function moodShares(s: SimState): Record<MoodPart, number> {
     water: share((h) => (hasWater(s, h.b) ? 1 : 0)),
     church: share((h) => (served(s, 'church', h.b) ? 1 : 0)),
     tavern: share((h) => (poured.has(h.b.id) ? 1 : 0)),
+    burials: 1 - unburied(s, homes), // 9m
     // Firewood at home is warm; fetching it from the stores every morning is a quarter less so.
     warmth: !winter ? 1 : share((h) => (h.b.kind === 'house' && h.b.fuel >= h.folk ? 1 : s.wood < all ? 0 : h.b.kind === 'house' ? 0.75 : 1)),
     safety: share((h) => (ring[(h.b.y + 1) * GRID + h.b.x + 1] ? 0.5 : 0) + (guards.some((g) => inArea(g, h.b, AREA.guard)) ? 0.5 : 0)),
@@ -123,6 +125,8 @@ export interface Mood {
   parts: Record<MoodPart, number>;
   /** The least the score can be in a town this small. */
   least: number;
+  /** 9m: what a burial in reach of a church adds for now. */
+  lift: number;
 }
 
 export function moodNow(s: SimState): Mood {
@@ -132,8 +136,10 @@ export function moodNow(s: SimState): Mood {
   for (const p of MOOD_PARTS) sum += parts[p] = Math.round(shares[p] * MOOD.parts[p] * 10) / 10;
   let villagers = 0;
   for (const u of s.units) if (u.kind === 'villager') villagers++;
-  const least = smallTown(villagers);
-  return { score: Math.max(least, Math.round(sum)), parts, least };
+  // 9m: the unburied weigh on a small town too, and a burial in reach of a church lifts anyone.
+  const least = Math.max(0, Math.round(smallTown(villagers) - (MOOD.parts.burials - parts.burials)));
+  const lift = blessed(s);
+  return { score: Math.min(100, Math.max(least, Math.round(sum)) + lift), parts, least, lift };
 }
 
 /** How fast villagers work for the town's happiness. */
