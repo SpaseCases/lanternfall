@@ -289,6 +289,8 @@ function roofPoke(a: Solid, b: Solid, all: Solid[]): number {
   // A whole round tower standing in a roof is a join.
   if (a.p.s === 'cyl' && a.p.w > 1) return 0;
   const slopes = b.faces.filter((f) => f.n.y > 0.2);
+  // 9c: a church spire is too steep to be a roof.
+  if (!slopes.length) return 0;
   let out = 0;
   let below = 0;
   for (const v of a.verts) {

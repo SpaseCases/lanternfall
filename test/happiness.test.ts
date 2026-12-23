@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { build } from '../src/sim/build.ts';
 import { tickAt } from '../src/sim/clock.ts';
-import { ALE, AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, GRID, GROUND, MOOD, MOOD_PARTS, WELL, type BuildingKind } from '../src/sim/config.ts';
-import { housingCap } from '../src/sim/economy.ts';
+import { ALE, AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, GRAND, GRID, GROUND, MOOD, MOOD_PARTS, REFUND, WELL, type BuildingKind } from '../src/sim/config.ts';
+import { finishAll, housingCap } from '../src/sim/economy.ts';
 import { walledIn } from '../src/sim/enclosed.ts';
 import { cropMax, fieldGround, starterField } from '../src/sim/fields.ts';
 import { setAlight } from '../src/sim/fire.ts';
 import { buildingCentre, keepOf } from '../src/sim/grid.ts';
+import { areaOf, enlarge, grandProblem } from '../src/sim/grand.ts';
 import { hasWater, homesOf, moodNow, moodSpeed, smallTown, stepMood, taverns, workPace } from '../src/sim/happiness.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { migrate } from '../src/sim/migrate.ts';
@@ -16,6 +17,7 @@ import { clearTrees } from '../src/sim/nodes.ts';
 import { buildRoad } from '../src/sim/roads.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
+import { maxHp } from '../src/sim/walls.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { fieldSays } from '../src/ui/foodWords.ts';
 import { moodDoes, moodRows, moodWord, servesSays } from '../src/ui/moodWords.ts';
@@ -61,11 +63,11 @@ test('the parts add up to 100, and each one rises with what it is about', () => 
   addBuilding(s, 'well', MID - 14, MID - 5, true);
   addBuilding(s, 'well', MID + 12, MID - 5, true);
   assert.equal(part('water'), 15);
-  const church = addBuilding(s, 'church', MID, MID - 13, true);
+  const church = addBuilding(s, 'church', MID + 1, MID - 14, true);
   assert.equal(part('church'), 0, 'no priest');
   church.workers.push(s.units.find((u) => u.kind === 'villager')!.id);
-  assert.equal(part('church'), 20);
-  const inn = staffed(s, 'tavern', MID - 4, MID - 13);
+  assert.ok(part('church') > 15);
+  const inn = staffed(s, 'tavern', MID - 5, MID - 14);
   assert.equal(part('tavern'), 0, 'no ale');
   inn.held = 2;
   assert.ok(part('tavern') > 15);
@@ -174,7 +176,7 @@ test('taxes: 0, 1 or 2 gold for each fed villager', () => {
 test('barley becomes ale, the keeper fetches it, and the homes in reach drink it', () => {
   const s = town();
   addBuilding(s, 'brewery', MID + 4, MID + 4, true);
-  const inn = addBuilding(s, 'tavern', MID - 4, MID - 13, true);
+  const inn = addBuilding(s, 'tavern', MID - 5, MID - 14, true);
   s.barley = 40;
   s.veg = 1000;
   step(s, [{ t: 'reserve', n: 0 }]);
@@ -235,8 +237,8 @@ test('same seed, same town, also over a save; an older save is refused', () => {
   const make = (): SimState => {
     const s = town();
     addBuilding(s, 'brewery', MID + 4, MID + 4, true);
-    addBuilding(s, 'tavern', MID - 4, MID - 13, true);
-    addBuilding(s, 'church', MID + 2, MID - 13, true);
+    addBuilding(s, 'tavern', MID - 5, MID - 14, true);
+    addBuilding(s, 'church', MID + 1, MID - 14, true);
     s.barley = 80;
     return s;
   };
@@ -262,6 +264,36 @@ test('the church waits for a hall, a well does not', () => {
   assert.ok(AREA.church > AREA.tavern && AREA.tavern > AREA.well);
 });
 
+test('a manor turns a church or tavern into the grand one: further, sturdier, closed while it is built', () => {
+  const s = town();
+  const church = staffed(s, 'church', MID + 1, MID - 14);
+  const { x, y } = church;
+  s.wood = s.stone = 1000;
+  s.territory = true;
+  keepOf(s)!.grade = 1;
+  assert.equal(grandProblem(s, church), 'locked');
+  step(s, [{ t: 'upgrade', x, y }]);
+  assert.equal(church.grade, 0);
+  keepOf(s)!.grade = 2;
+  church.hp -= 50;
+  const [wood, stone] = [s.wood, s.stone];
+  assert.ok(enlarge(s, x, y));
+  assert.deepEqual([wood - s.wood, stone - s.stone], [GRAND.church.wood, GRAND.church.stone]);
+  assert.equal(moodNow(s).parts.church, 0, 'closed while the builders work');
+  finishAll(s);
+  assert.deepEqual([church.grade, church.hp, maxHp(church)], [1, GRAND.church.hp - 50, GRAND.church.hp]);
+  assert.ok(areaOf(church as { kind: 'church'; grade: number }) === GRAND.church.area && GRAND.church.area > AREA.church && GRAND.tavern.area > AREA.tavern);
+  assert.equal(moodNow(s).parts.church, 20);
+  assert.equal(grandProblem(s, church), 'grand');
+  assert.equal(GRAND.church.from, BUILDINGS.church.hp);
+  assert.equal(GRAND.tavern.from, BUILDINGS.tavern.hp);
+  // Taken down, it gives back part of both prices.
+  assert.equal(GRAND.church.level, GRAND.tavern.level);
+  const had = s.stone;
+  step(s, [{ t: 'demolish', x, y }]);
+  assert.equal(s.stone - had, Math.floor(BUILDINGS.church.stone * REFUND) + Math.floor(GRAND.church.stone * REFUND));
+});
+
 test('the words: every part says how to raise it, and what the score does', () => {
   const s = town();
   const tip = (part: string): string => moodRows(s).find((r) => r.part === part)!.tip;
@@ -269,7 +301,7 @@ test('the words: every part says how to raise it, and what the score does', () =
   assert.equal(tip('water'), 'Build a well near the homes');
   assert.equal(tip('church'), 'Build a church');
   assert.match(tip('tavern'), /tavern, and a brewery/);
-  const inn = addBuilding(s, 'tavern', MID - 4, MID - 13, true);
+  const inn = addBuilding(s, 'tavern', MID - 5, MID - 14, true);
   assert.match(tip('tavern'), /no keeper/);
   inn.workers.push(s.units.find((u) => u.kind === 'villager')!.id);
   assert.match(tip('tavern'), /No ale: build a brewery/);

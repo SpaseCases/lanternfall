@@ -656,7 +656,7 @@ export interface SimState {
 
 export type Command =
   | { t: 'build'; kind: BuildableKind; x: number; y: number; turn?: number }
-  /** 7c: a wall or gate to stone (a palisade to a stone wall, a gate to a gatehouse). */
+  /** 7c: a wall or gate to stone (a palisade to a stone wall, a gate to a gatehouse); 9c: a church or tavern to the grand one (sim/grand.ts). */
   | { t: 'upgrade'; x: number; y: number }
   /** 7f: raise the main building a level (camp → hall → manor → keep). */
   | { t: 'raise' }

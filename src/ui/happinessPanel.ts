@@ -6,6 +6,7 @@ import { moodDoes, moodNext, moodRows, moodWord } from './moodWords.ts';
 
 export interface HappinessPanel {
   toggle(): void;
+  hide(): void;
   update(s: SimState): void;
 }
 
@@ -30,6 +31,7 @@ export function mountHappinessPanel(root: HTMLElement): HappinessPanel {
   let at = -1;
   return {
     toggle: () => void ((panel.hidden = !panel.hidden), (at = -1)),
+    hide: () => void (panel.hidden = true),
     update(s) {
       // Twice a second is plenty: it looks at every home.
       if (panel.hidden || (at >= 0 && s.tick >= at && s.tick - at < 10)) return;

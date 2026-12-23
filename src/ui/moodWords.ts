@@ -1,8 +1,10 @@
 // 9c: what the happiness panel says: every part of the score with its points and how to raise it.
 // Pure, so the tests read it.
 
-import { ALE, AREA, FOOD_KINDS, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } from '../sim/config.ts';
+import { ALE, AREA, FOOD_KINDS, GRAND, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
+import { areaOf, type GrandKind } from '../sim/grand.ts';
+import { low } from './repairWords.ts';
 import { foodKinds, homesOf, inArea, moodNow, taverns } from '../sim/happiness.ts';
 import type { BuildingKind } from '../sim/config.ts';
 import type { Building, SimState } from '../sim/types.ts';
@@ -32,18 +34,23 @@ export interface MoodRow {
   tip: string;
 }
 
+/** How to reach more homes: a grand one serves further. */
+const more = (s: SimState, kind: GrandKind): string => (s.buildings.some((b) => b.kind === kind && b.grade === 0) ? `make it a ${low(GRAND[kind].name)}, or build another` : 'build another');
+
 function tipFor(s: SimState, part: MoodPart, points: number, most: number): string {
   const up = (k: BuildingKind): boolean => s.buildings.some((b) => b.kind === k && b.work === 0);
   const idle = (k: BuildingKind): boolean => s.buildings.some((b) => b.kind === k && b.work === 0 && b.workers.length === 0);
+  const coming = (k: BuildingKind): boolean => !up(k) && s.buildings.some((b) => b.kind === k);
   if (points >= most) return part === 'warmth' && seasonOf(s.tick) !== 'winter' ? 'Nobody is cold. In winter homes need firewood' : 'All it can be';
   switch (part) {
     case 'food': return `${foodKinds(s)} of ${FOOD_KINDS.length} kinds in store: vegetables, bread, berries`;
     case 'water': return up('well') ? `Some homes are over ${AREA.well} tiles from a well` : 'Build a well near the homes';
-    case 'church': return !up('church') ? 'Build a church' : idle('church') ? 'The church has no priest: free a villager' : `Some homes are over ${AREA.church} tiles from a church`;
+    case 'church': return coming('church') ? 'The church is being built' : !up('church') ? 'Build a church' : idle('church') ? 'The church has no priest: free a villager' : `Some homes are out of the church's reach: ${more(s, 'church')}`;
     case 'tavern': {
+      if (coming('tavern')) return 'The tavern is being built';
       if (!up('tavern')) return 'Build a tavern, and a brewery to make its ale';
       const rooms = taverns(s);
-      if (rooms.every((t) => t.pours)) return `Some homes are over ${AREA.tavern} tiles from a tavern`;
+      if (rooms.every((t) => t.pours)) return `Some homes are out of a tavern's reach: ${more(s, 'tavern')}`;
       if (rooms.some((t) => !t.pours && !t.b.workers.length)) return 'A tavern has no keeper: free a villager';
       return s.ale > 0 ? 'A tavern is waiting for its keeper to fetch ale' : up('brewery') ? 'No ale: the brewery needs barley from a field' : 'No ale: build a brewery and grow barley';
     }
@@ -73,7 +80,7 @@ export const taxLabel = (level: number): string => `${TAX_NAMES[level]![0]!.toUp
 export function servesSays(s: SimState, b: Building): string {
   if (b.kind !== 'well' && b.kind !== 'church' && b.kind !== 'tavern') return '';
   const homes = homesOf(s);
-  const n = homes.filter((h) => inArea(b, h.b, AREA[b.kind as 'well'])).length;
+  const n = homes.filter((h) => inArea(b, h.b, areaOf(b as { kind: GrandKind; grade: number }))).length;
   const room = b.kind === 'tavern' ? taverns(s).find((t) => t.b === b) : null;
   return `Reaches ${n} of ${homes.length} homes.${room ? ` Pours ${room.need} ale a day; ${Math.floor(b.held * ALE.cask)} in the cellar.` : ''}`;
 }

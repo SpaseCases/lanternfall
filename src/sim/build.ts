@@ -3,6 +3,7 @@
 // paid when it's placed; the trees under it are cleared and their wood goes to the stores.
 // Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
+import { grandOf } from './grand.ts';
 import { refundEngine } from './engines.ts';
 import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop } from './config.ts';
 import { addToStores } from './stores.ts';
@@ -237,7 +238,10 @@ export function demolish(s: SimState, x: number, y: number): boolean {
   }
   if (b.kind === 'keep') return false;
   const def = BUILDINGS[b.kind];
-  const back = b.work > 0 ? 1 : REFUND;
+  // 9c: a grand church or inn gives back both its prices (one still building: all of the second).
+  const grand = grandOf(b);
+  const back = b.work > 0 && !grand ? 1 : REFUND;
+  if (grand) (s.wood += Math.floor(grand.wood * (b.work > 0 ? 1 : REFUND))), (s.stone += Math.floor(grand.stone * (b.work > 0 ? 1 : REFUND)));
   s.wood += Math.floor(def.wood * back);
   s.stone += Math.floor(def.stone * back);
   if (b.kind === 'farm') s.wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);

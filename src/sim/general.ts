@@ -3,7 +3,8 @@
 // Taking and letting go of him are commands; the camera switch itself sends nothing.
 // No trig here: facing arrives as a direction and arcs are cosines.
 
-import { ARROW_STOP_HEIGHT, BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { topOf } from './grand.ts';
+import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
@@ -390,7 +391,7 @@ export function stepBolts(s: SimState): void {
         } else {
         // 7j: over a floor up top only its parapet stops an arrow (he shoots from up there).
         const deck = bd ? deckAt(s, bd.x, bd.y) : -1;
-        if (bd && b.y < (deck >= 0 ? deck + WALK.parapet : ARROW_STOP_HEIGHT[bd.kind])) {
+        if (bd && b.y < (deck >= 0 ? deck + WALK.parapet : topOf(bd))) {
           alive = false;
           break;
         }

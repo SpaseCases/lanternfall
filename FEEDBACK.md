@@ -106,3 +106,6 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "Maybe make the big raid at 4 years to speed up the gameplay" | Longer seasons put the Great Siege about 4 hours in | 9a ✅ (winter of year 4) |
 | 2026-12-23 | Owner | "I like how the camps stay for two days to build and such" | Confirmed | 9a (kept with the longer days) |
 | 2026-12-23 | Owner | "encourage building of farms outside the wall and city center, however it makes sense for you" | A field grows the same anywhere, so the safest place, beside the keep, is always best | 9c (its question 6: open ground bears more, crowded ground less) |
+| 2026-12-23 | Owner | "Make the well model better" | A plain ring and roof | 9c ✅ (rough stones round a real shaft, windlass, shingled roof) |
+| 2026-12-23 | Owner | "Make both the tavern and church building grand ... gothic for the church and tavern inn for the tavern" · "a smaller wooden church that you upgrade to a gothic church" · "Same with the tavern" · "behind a larger town hall level" | Both were 3x3 models of house size | 9c ✅ (small at the hall, grand at the manor with more reach) |
+| 2026-12-23 | Owner | "What are the brown plots the buildings sit on? Make them merge with the ground" | A stone slab under every building filled the gap on slopes | 9c ✅ (the ground rises to the building, `plots.ts`) |

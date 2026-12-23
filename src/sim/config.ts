@@ -81,12 +81,12 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   gatherer: { size: 2, hp: 110, wood: 10, stone: 0, workers: 1, build: 10 },
   /** 9c: water for the homes, bakeries and breweries round it, and for putting out fires (WELL). */
   well: { size: 1, hp: 150, wood: 0, stone: 10, workers: 0, build: 10 },
-  /** 9c: its priest serves the homes round it (AREA). */
-  church: { size: 3, hp: 500, wood: 60, stone: 60, workers: 1, build: 60 },
+  /** 9c: its priest serves the homes round it (AREA). A wooden church on a plot that a Gothic one fits (GRAND). */
+  church: { size: 5, hp: 300, wood: 60, stone: 10, workers: 1, build: 40 },
   /** 9c: turns barley into ale (RECIPES). */
   brewery: { size: 2, hp: 170, wood: 30, stone: 10, workers: 1, build: 24 },
   /** 9c: its keeper fetches ale and pours it for the homes round it (AREA, ALE). */
-  tavern: { size: 3, hp: 220, wood: 40, stone: 0, workers: 1, build: 30 },
+  tavern: { size: 4, hp: 220, wood: 40, stone: 0, workers: 1, build: 30 },
   storehouse: { size: 2, hp: 200, wood: 30, stone: 10, workers: 0, build: 24 },
   mine: { size: 2, hp: 200, wood: 30, stone: 15, workers: 2, build: 30 },
   smelter: { size: 2, hp: 200, wood: 25, stone: 30, workers: 1, build: 30 },
@@ -102,6 +102,16 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   /** 7i: a lamp post: lights the ground round it at night (LIGHT). Villagers put them up too. */
   lamp: { size: 1, hp: 60, wood: 4, stone: 0, workers: 0, build: 3 },
 };
+
+/**
+ * 9c: what a church or tavern grows into on its own plot (sim/grand.ts), from main building `level`
+ * on: the price on top of the small one's, its hp (`from`: the small one's), builder-seconds, how
+ * far it serves (the small ones: AREA) and how high it stops arrows.
+ */
+export const GRAND = {
+  church: { name: 'Gothic church', level: 2, wood: 60, stone: 160, build: 150, hp: 900, from: 300, area: 28, tall: 13 },
+  tavern: { name: 'Coaching inn', level: 2, wood: 90, stone: 40, build: 80, hp: 380, from: 220, area: 22, tall: 7.5 },
+} as const;
 
 /**
  * 7f: the main building (the `keep` kind) has a level in its `grade`: 0 camp, 1 hall, 2 manor,
@@ -513,7 +523,7 @@ export const PERISHABLE: readonly Perishable[] = ['berries', 'bread', 'veg', 'al
 export const GROUND = { near: 6, each: 0.1, least: 0.6, meadow: 1.25 };
 
 /** 9c: how far (tiles, middle to middle) a well, a church and a tavern serve; `guard`: how far a tower or barracks makes homes feel safe; `street`: roads this near a home are its streets. */
-export const AREA = { well: 10, church: 20, tavern: 15, guard: 16, street: 4 };
+export const AREA = { well: 10, church: 16, tavern: 13, guard: 16, street: 4 };
 /** 9c: bakeries and breweries with a well in reach work this much faster; a bucket filled at a well whose area holds the fire puts out this many times as much. */
 export const WELL = { work: 1.25, bucket: 2 };
 /** 9c: a tavern pours an ale a day for every `homes` homes; its keeper keeps a cask (`cask` ale) more than tomorrow's in hand. */
@@ -669,7 +679,7 @@ export const LANCE = { ready: 7, recover: 20, jab: 12, charge: 75, reach: 3.3, c
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05, /** 9: this close to landing (ticks) a blow can't be stopped by a hit that staggers less than `heavy`: block it. */ committed: 9, heavy: 14, /** 9: how much harder a blade hits him than a soldier (duel-check: he's worth 4 or 5 of them). */ hard: 1.5, /** 9: they rush him at this (m/s): faster than he backs off fighting, slower than he walks away. */ rush: 2.8 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { well: 2.5, church: 9, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { well: 2.5, church: 6.5, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

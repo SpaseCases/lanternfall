@@ -13,6 +13,7 @@
 // shader (city/townMaterial.ts) and chimneys smoke (city/buildingFx.ts). Which ones is read from
 // the villagers (who is at work where, who lives where) four times a second.
 
+import { banksGeometry, type Plot } from './city/plots.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
 import { indoors } from '../sim/home.ts';
 import * as THREE from 'three';
@@ -62,8 +63,8 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
-const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3' };
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs']);
+const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3', 4: 'site4', 5: 'site5' };
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
@@ -137,10 +138,10 @@ interface Placed {
 /** 7m: where the drawn wall passes each wall tile (by tile index), as last laid out: who stands up there, and torches and braziers, go by it. */
 export const drawnWalls = new Map<number, WallSpot>();
 
-const RUIN_MODELS: ModelName[] = ['ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shellLogs'];
+const RUIN_MODELS: ModelName[] = ['ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs'];
 /** 7p: which rubble a fallen wall, gate or tower leaves: a small tower's is stone where stone walls stood beside it. */
 export function ruinOf(state: SimState, r: Ruin): ModelName {
-  if (r.burnt) return BUILDINGS[r.kind].size === 1 ? 'shellLogs' : BUILDINGS[r.kind].size === 2 ? 'shell2' : 'shell3'; // 7r
+  if (r.burnt) return (['shellLogs', 'shellLogs', 'shell2', 'shell3', 'shell4', 'shell5'] as const)[BUILDINGS[r.kind].size] ?? 'shell3'; // 7r
   if (r.kind === 'stairtower' || r.kind === 'enginetower') return 'ruinBig';
   if (r.kind !== 'tower') return r.grade === 1 ? 'ruinStone' : 'ruinTimber';
   const beside = (o: { kind: string; grade: number; x: number; y: number }): boolean => o.grade === 1 && (o.kind === 'wall' || o.kind === 'gate') && Math.max(Math.abs(o.x - r.x), Math.abs(o.y - r.y)) === 1;
@@ -180,7 +181,7 @@ function sourceOf(f: Fx, m: THREE.Matrix4): Source {
   return { k: f.k, x: p.x, y: p.y, z: p.z, size: f.size ?? 1, dark: !!f.dark, want: 1 };
 }
 
-export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): TownView {
+export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', groundMat: THREE.Material | THREE.Material[] = new THREE.MeshLambertMaterial({ color: 0x7a8647 })): TownView {
   let kit = startKit;
   const geos = new Map<ModelName, THREE.BufferGeometry>();
   const geoFor = (k: ModelName): THREE.BufferGeometry => {
@@ -230,7 +231,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
   const START_CAP: Partial<Record<ModelName, number>> = { wallArm: 1024, palisadeArm: 1024, wallCore: 512, palisadeCore: 512, wallPier: 128, wallPierPost: 256, wallPierSide: 256, palisadePier: 128, wallArmDiag: 256, palisadeArmDiag: 256, stoneRocks: 320, oreRocks: 320 };
   for (const k of NAMES) makeMesh(k, START_CAP[k] ?? 64);
 
-  // Stone footings: one unit box, scaled per building.
+  // 9c: the ground rises to meet a building (city/plots.ts), drawn with the valley floor's own material.
+  const banks = new THREE.Mesh(new THREE.BufferGeometry(), groundMat);
+  banks.receiveShadow = true;
+  banks.frustumCulled = false;
+  scene.add(banks);
+  // Stone footings under walls and towers: one unit box, scaled per building.
   const footings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x6c675d, flatShading: true }), FOOTINGS);
   footings.castShadow = true;
   footings.receiveShadow = true;
@@ -289,6 +295,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
     const faces: { b: Building; plan: StairPlan }[] = [];
     let y = 0;
     let nf = 0;
+    const plots: Plot[] = [];
     const fm = new THREE.Matrix4();
     const put = (model: ModelName, b: Building, cx: number, cz: number, ry: number): void => {
       const m = new THREE.Matrix4().makeRotationY(ry).setPosition(cx, y, cz);
@@ -306,7 +313,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       const turn = b.turn;
       const [hi, lo] = footingSpan(b.x * TILE, b.y * TILE, size);
       y = hi;
-      // A footing under every building that stands on a slope (and always under the big ones);
+      // A footing under every tower and gate that stands on a slope; other buildings stand on a bank of earth (9c).
       // 7c round 2: walls get theirs per span, along the run (below).
       if (b.kind === 'stairtower' || b.kind === 'enginetower') {
         // Its own foot reaches 0.6 m down; below that, stone as wide as the tower (never up through its floor).
@@ -314,8 +321,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
           fm.makeScale(4.1, hi - lo - 0.1, 4.1).setPosition(cx, lo - 0.35, cz);
           footings.setMatrixAt(nf++, fm);
         }
+      } else if (!DEFENCE.has(b.kind)) {
+        if (hi - lo > 0.06 || size > TILE) plots.push({ x: cx, z: cz, size, y: hi });
       } else if (b.kind !== 'wall' && nf < FOOTINGS && (hi - lo > 0.06 || size > TILE)) {
-        const w = DEFENCE.has(b.kind) ? size * 0.82 : size * 0.94;
+        const w = size * 0.82;
         fm.makeScale(w, hi - lo + 0.4, w).setPosition(cx, lo - 0.35, cz);
         footings.setMatrixAt(nf++, fm);
       }
@@ -353,10 +362,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
         case 'granary':
         case 'gatherer':
         case 'well':
-        case 'church':
         case 'brewery':
-        case 'tavern':
           put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          break;
+        case 'church': // 9c: the small one, or the grand one it grew into
+        case 'tavern':
+          put(b.grade === 1 ? `${b.kind}Grand` : b.kind, b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'gate': {
           // Turned to its wall run; 7c: a timber gate or a stone gatehouse, its doors open or shut.
@@ -477,6 +488,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth'): To
       mesh.instanceMatrix.needsUpdate = true;
     }
     footings.count = nf;
+    banks.geometry.dispose();
+    banks.geometry = banksGeometry(plots);
     footings.instanceMatrix.needsUpdate = true;
     const lm = new THREE.Matrix4();
     lanterns.count = Math.min(lights.length, 1024);

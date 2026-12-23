@@ -38,6 +38,7 @@ import type { Building, Command, SimState } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
 import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
+import { areaOf, canGrow, grandProblem, type GrandKind } from './grand.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind } from './config.ts';
 
@@ -437,7 +438,7 @@ function buildNext(s: SimState): Command[] {
   const cared = lasting.filter((b) => b.kind !== 'wall').length;
   // 9c: homes no building of a kind reaches yet, and a place that reaches the most of them.
   const homes = homesOf(s).map((h) => h.b);
-  const without = (kind: BuildableKind, r: number): Building[] => homes.filter((h) => !s.buildings.some((b) => b.kind === kind && inArea(b, h, r)));
+  const without = (kind: BuildableKind, r: number): Building[] => homes.filter((h) => !s.buildings.some((b) => b.kind === kind && inArea(b, h, b.kind === 'well' || canGrow(b.kind) ? areaOf(b as { kind: GrandKind; grade: number }) : r)));
   const reach = (them: Building[], r: number) => (_x: number, _y: number, cx: number, cy: number, d: number): number => {
     const n = them.filter((h) => (h.x + 1 - cx) ** 2 + (h.y + 1 - cy) ** 2 <= (r - 1.5) ** 2).length;
     return n ? n * 6 - d : -Infinity;
@@ -461,6 +462,11 @@ function buildNext(s: SimState): Command[] {
     [open('brewery') && villagers >= 14 && warm && spare && count(s, 'brewery') === 0, () => buildAt(s, 'brewery', inTown(s))],
     [open('tavern') && villagers >= 14 && warm && spare && s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && without('tavern', AREA.tavern).length >= (count(s, 'tavern') ? 6 : 1), () => buildAt(s, 'tavern', reach(without('tavern', AREA.tavern), AREA.tavern))],
     [open('church') && villagers >= 16 && warm && spare && without('church', AREA.church).length >= (count(s, 'church') ? 8 : 1), () => buildAt(s, 'church', reach(without('church', AREA.church), AREA.church))],
+    // 9c: from the manor on, a church or tavern that leaves homes out grows into the grand one.
+    ...(['church', 'tavern'] as const).map((kind): [boolean, () => Command[]] => {
+      const small = s.buildings.find((b) => b.kind === kind && grandProblem(s, b) === null);
+      return [!!small && warm && spare && without(kind, AREA[kind]).length > 0, () => [{ t: 'upgrade', x: small!.x, y: small!.y }]];
+    }),
     // 8a: a town under raids lives on wood (towers, and what's burnt or broken), and needs its walls mended early.
     [raidsOn(s) && woodcutters.length < Math.min(6, Math.floor(villagers / 3)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
     [raidsOn(s) && villagers >= 9 && s.raids.length > 0 && count(s, 'builder') === 0, () => buildAt(s, 'builder', inTown(s))],

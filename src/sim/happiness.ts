@@ -2,9 +2,10 @@
 // (`stepMood`) and kept in `s.mood`; `moodNow` says what it would be this minute, for the panel.
 // Homes are what counts: a part's share is the share of the villagers whose home it reaches.
 
-import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WELL, type BuildingKind, type MoodPart } from './config.ts';
+import { ALE, AREA, BUILDINGS, FOOD_KINDS, FOOD_PER_DAY, GRID, MOOD, MOOD_PARTS, WELL, type MoodPart } from './config.ts';
 import { seasonOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
+import { areaOf, type GrandKind } from './grand.ts';
 import { findBuilding, inGrid, keepOf, tileIndex } from './grid.ts';
 import { eaters } from './larder.ts';
 import { litMask } from './lights.ts';
@@ -40,10 +41,10 @@ export function inArea(from: Spot, b: Spot, r: number): boolean {
 }
 
 const open = (b: Building): boolean => b.work === 0 && b.fire === 0;
-const served = (s: SimState, kind: BuildingKind, b: Building, r: number): boolean => s.buildings.some((o) => o.kind === kind && open(o) && (BUILDINGS[kind].workers === 0 || o.workers.length > 0) && inArea(o, b, r));
+const served = (s: SimState, kind: 'well' | 'church', b: Building): boolean => s.buildings.some((o) => o.kind === kind && open(o) && (BUILDINGS[kind].workers === 0 || o.workers.length > 0) && inArea(o, b, areaOf(o as { kind: GrandKind; grade: number })));
 
 /** Does a well reach this building? */
-export const hasWater = (s: SimState, b: Building): boolean => served(s, 'well', b, AREA.well);
+export const hasWater = (s: SimState, b: Building): boolean => served(s, 'well', b);
 
 export interface Taproom {
   b: Building;
@@ -57,7 +58,7 @@ export interface Taproom {
 export function taverns(s: SimState, homes = homesOf(s)): Taproom[] {
   const taken = new Set<Home>();
   return s.buildings.filter((b) => b.kind === 'tavern' && b.work === 0).map((b) => {
-    const own = homes.filter((h) => !taken.has(h) && inArea(b, h.b, AREA.tavern));
+    const own = homes.filter((h) => !taken.has(h) && inArea(b, h.b, areaOf(b as { kind: 'tavern'; grade: number })));
     for (const h of own) taken.add(h);
     const need = Math.ceil(own.length / ALE.homes);
     return { b, homes: own, need, pours: b.fire === 0 && b.workers.length > 0 && b.held * ALE.cask >= Math.max(1, need) };
@@ -100,7 +101,7 @@ export function moodShares(s: SimState): Record<MoodPart, number> {
   return {
     food: Math.min(1, foodKinds(s) / MOOD.kinds),
     water: share((h) => (hasWater(s, h.b) ? 1 : 0)),
-    church: share((h) => (served(s, 'church', h.b, AREA.church) ? 1 : 0)),
+    church: share((h) => (served(s, 'church', h.b) ? 1 : 0)),
     tavern: share((h) => (poured.has(h.b.id) ? 1 : 0)),
     // Firewood at home is warm; fetching it from the stores every morning is a quarter less so.
     warmth: !winter ? 1 : share((h) => (h.b.kind === 'house' && h.b.fuel >= h.folk ? 1 : s.wood < all ? 0 : h.b.kind === 'house' ? 0.75 : 1)),

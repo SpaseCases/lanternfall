@@ -4,7 +4,8 @@
 // nothing is loaded, turned or loosed without both. Each shot is paid for out of the stores as it's loaded. A bolt flies straight and goes through a line of men; a stone goes high and hits everyone
 // where it comes down. The engine is part of its tower and lost with it. Pure: no DOM, no clock, no trig.
 
-import { ARROW_STOP_HEIGHT, BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type EngineKind, type Resource } from './config.ts';
+import { topOf } from './grand.ts';
+import { BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type EngineKind, type Resource } from './config.ts';
 import { isNight } from './clock.ts';
 import { setAlight } from './fire.ts';
 import { seatLevel } from './seat.ts';
@@ -174,7 +175,7 @@ function stopHeight(s: SimState, x: number, z: number, from: number): number {
   const b = id && id !== from ? buildingById(s, id) : null;
   if (!b) return 0;
   const deck = deckAt(s, b.x, b.y);
-  return deck >= 0 ? deck + WALK.parapet : ARROW_STOP_HEIGHT[b.kind];
+  return deck >= 0 ? deck + WALK.parapet : topOf(b);
 }
 
 /** Nothing built between a ballista and its mark (every metre, past its own tower). */

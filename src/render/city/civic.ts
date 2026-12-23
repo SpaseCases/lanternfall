@@ -1,131 +1,114 @@
-// The church and the tavern (owner, round 3: "Draw them now"). Models only: nothing in the build
-// menu or the sim knows them yet; that is milestone 9c. Both stand on 3 × 3 tiles (±3 m), door
-// toward +z:
-//   church  a parish church of warm limestone: a nave under stone slates with buttresses and
-//           round-headed coloured windows, a bell tower with a shingled spire at its shoulder,
-//           a few graves and a yew behind the churchyard wall
-//   tavern  the biggest house in the street: stone below, timber above, a room built out over the
-//           porch, a great chimney, a painted tankard swinging on its post, a table in the yard
+// 9c: the church and the tavern a town starts with (owner, 2026-12-23: "a smaller wooden church that you upgrade to a
+// gothic church", "Same with the tavern"). Each stands on the plot its grand one needs (church.ts, inn.ts), front to +z.
+//   church: 5 × 5 tiles: boarded walls, a belfry with a shingled spire, a porch, graves and a yew in a picket fence
+//   tavern: 4 × 4 tiles: a stone taproom under a jettied timber floor, a room over the porch, a great chimney, a
+//           painted tankard swinging on its post, tables, a cart shed and a rail for horses in the yard
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, barrel, blob, box, C, cone, cyl, lanternPost, rng, roof, shade, stones, thing } from './kit.ts';
-import { archHole, archWindow, ashlar, centred, courseRoof, disc, loop, quoins, type Hole } from './masonry.ts';
+import { ashlar, centred, courseRoof, disc, quoins, type Hole } from './masonry.ts';
 import { door, foot, frame, stack, storey, win } from './houses.ts';
 import { litPanes, swinging } from './moving.ts';
 import { brace, gableFrame, gables, rod, vergeBoards } from './timber.ts';
 
-/** A square spire in courses of shingles, its foot `w` wide at y. */
-function spire(y: number, w: number, h: number, n: number, c: number): Part[] {
-  const p: Part[] = [];
-  for (let k = 0; k < n; k++) {
-    const f = k / n;
-    p.push(cone(0, y + f * h + k * 0.012, 0, ((w * (1 - f)) / 2 + 0.035) * Math.SQRT2, h * (1 - f) + 0.05, shade(c, [1, 0.9, 1.08, 0.95][k % 4]!), 4, Math.PI / 4));
-  }
-  return p;
+/** Boarded walls round a w × d block: each course of boards stands a little in or out from the next. */
+function boards(w: number, d: number, y0: number, y1: number, c: number, n = Math.round((y1 - y0) / 0.24)): Part[] {
+  const h = (y1 - y0) / n;
+  return Array.from({ length: n }, (_, i) => box(0, y0 + i * h, 0, w + (i % 2) * 0.03, h, d + (i % 2) * 0.03, shade(c, [1, 0.93, 1.05, 0.96][i % 4]!)));
 }
 
-/** A buttress in two steps with weathered caps, standing out from a wall at depth z (faces +z). */
-const buttress = (x: number, z: number, h: number, c: number, cap: number): Part[] => [
-  box(x, 0, z + 0.16, 0.36, h * 0.56, 0.36, c),
-  box(x, h * 0.56, z + 0.17, 0.42, 0.08, 0.4, cap),
-  box(x, h * 0.56 + 0.08, z + 0.07, 0.32, h * 0.38, 0.2, shade(c, 1.05)),
-  box(x, h * 0.94 + 0.08, z + 0.08, 0.37, 0.08, 0.24, cap),
-];
+/** A run of picket fence along x from x0 to x1. */
+function pickets(x0: number, x1: number, z: number, ry = 0): Part[] {
+  const n = Math.max(2, Math.round((x1 - x0) / 0.36));
+  const c = 0xb9a888;
+  const p: Part[] = [0.2, 0.46].map((y) => box((x0 + x1) / 2, y, 0, x1 - x0, 0.05, 0.04, shade(c, 0.86)));
+  for (let i = 0; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n;
+    const post = i === 0 || i === n;
+    p.push(box(x, 0, post ? 0 : 0.035, post ? 0.12 : 0.1, post ? 0.76 : 0.6 + (i % 2) * 0.05, post ? 0.12 : 0.035, shade(c, post ? 0.8 : 0.96 + (i % 3) * 0.04)));
+  }
+  return at(p, ...((ry ? [z, 0] : [0, z]) as [number, number]), ry);
+}
 
 function church(): Model {
   const r = rng(91);
-  const WALL = 0xb1a58b;
-  const TRIM = 0xd2c7aa;
-  const SLATE = 0x5d6460;
+  const T = C.TIMBER;
+  const WOOD = 0xa98a63;
+  const TRIM = 0xe0d3b4;
   const SHINGLE = 0x5f5348;
   const GLASS = 0x2b3f66;
   const RUBY = 0x7a2430;
-  const T = C.TIMBER;
-  const W = 3.2;
-  const D = 4.8;
-  const H = 2.85;
-  const cx = 0.98;
-  const cz = -0.18;
-  // The nave: a plinth, courses of stone, buttresses between round-headed windows.
-  const q: Part[] = [box(0, 0, 0, W + 0.24, 0.32, D + 0.24, shade(C.WARM_D, 0.98)), box(0, 0.32, 0, W + 0.12, 0.07, D + 0.12, TRIM), box(0, 0.39, 0, W, H - 0.39, D, WALL), ...quoins(W, D, 0.42, H - 0.1, TRIM, 0.42)];
-  const wy = 1.18;
-  const face = (seed: number, out: number, ry: number, wins: number[], butts: number[], from: number, to: number): void => {
-    q.push(...at([...ashlar(seed, from, to, 0.42, H - 0.12, out, [...wins.map((x) => archHole(x, wy, 0.5, 0.8)), ...butts.map((x): Hole => [x - 0.24, x + 0.24, 0, 2.6])], 0.66, 0.3, WALL), ...wins.flatMap((x) => [...archWindow(x, wy, out, 0.5, 0.8, TRIM, GLASS), box(x, wy + 0.2, out + 0.05, 0.2, 0.2, 0.05, RUBY)]), ...butts.flatMap((x) => buttress(x, out, 2.45, shade(WALL, 0.95), TRIM))], 0, 0, ry));
-  };
-  const e = D / 2 - 0.5;
-  face(911, W / 2, Math.PI / 2, [-1.52, 0, 1.52], [-0.76, 0.76], -e, e);
-  // On the left the tower covers the front half: seen from that side, x runs from the back of the church to its front.
-  face(912, W / 2, -Math.PI / 2, [-1.55, -0.35], [-0.95], -e, 0.2);
-  const back = [-0.52, 0.52];
-  q.push(...at([...ashlar(913, -1.1, 1.1, 0.42, H - 0.12, D / 2, back.map((x) => archHole(x, 1.0, 0.56, 1.05)), 0.66, 0.3, WALL), ...back.flatMap((x) => [...archWindow(x, 1.0, D / 2, 0.56, 1.05, TRIM, GLASS), box(x, 1.24, D / 2 + 0.05, 0.22, 0.22, 0.05, RUBY)])], 0, 0, Math.PI));
-  // The west door: two orders of stone round double oak doors, three steps up to it.
-  const fz = D / 2;
-  const fl = 0.36;
-  q.push(...ashlar(914, -1.1, 1.1, 0.42, H - 0.12, fz, [[-0.86, 0.86, 0, 2.62]], 0.66, 0.3, WALL));
-  for (const [w, h, o, c] of [[1.56, 1.36, 0.03, shade(TRIM, 0.94)], [1.28, 1.36, 0.07, TRIM]] as const) q.push(box(0, fl, fz + o, w, h, 0.12, c), disc(0, fl + h, fz + o, w / 2, 0.12, c, 16));
-  q.push({ ...box(0, fl, fz + 0.1, 1.0, 1.36, 0.1, 0x5b3b22), door: true }, disc(0, fl + 1.36, fz + 0.1, 0.5, 0.1, 0x5b3b22, 16), box(0, fl + 0.01, fz + 0.115, 0.035, 1.82, 0.09, shade(C.DOOR, 0.55)));
-  for (const s of [-1, 1]) q.push(...[0.3, 1.05].map((y) => box(s * 0.25, fl + y, fz + 0.112, 0.42, 0.06, 0.09, C.IRON)), disc(s * 0.12, fl + 0.72, fz + 0.12, 0.055, 0.09, C.GOLD, 6));
-  q.push(box(0, 0, fz + 0.3, 1.7, 0.36, 0.44, shade(C.WARM, 1.06)), box(0, 0, fz + 0.42, 1.9, 0.24, 0.46, shade(C.WARM, 0.98)), box(0, 0, fz + 0.5, 2.1, 0.12, 0.52, shade(C.WARM, 1.04)));
-  // The roof, ridge front to back: stone slates, a stone coping on the gables, a wheel window over the door.
-  const RH = 2.5;
-  const RL = D + 0.34;
-  const RD = W + 0.6;
-  const g: Part[] = [box(0, H - 0.1, 0, D + 0.06, 0.12, W + 0.1, TRIM), roof(0, H - 0.05, 0, RL - 0.04, 0.24, RD + 0.05, shade(SLATE, 0.72)), ...courseRoof(H, 0, RL, RH, RD, 8, SLATE, 0.014, 0.04), roof(0, H + RH - 0.1, 0, RL + 0.03, 0.26, 0.34, shade(SLATE, 0.72)), ...gables(H + 0.01, 0, RL, RH, RD, WALL), ...vergeBoards(H + 0.01, 0, RL + 0.05, RH + 0.12, RD + 0.06, TRIM, 0.17)];
-  for (const s of [-1, 1]) {
-    const z = RL / 2 + 0.03;
-    const wheel: Part[] = [disc(0, H + 0.72, z, 0.52, 0.07, TRIM, 14), disc(0, H + 0.72, z + 0.02, 0.4, 0.07, GLASS, 14), ...[0, 1, 2].map((k) => centred({ s: 'box', x: 0, z: z + 0.028 + k * 0.004, w: 0.05, h: 0.8, d: 0.07, c: TRIM, rz: (k * Math.PI) / 3 }, H + 0.72)), disc(0, H + 0.72, z + 0.045, 0.13, 0.07, RUBY, 8), box(0, H - 0.03, z + 0.012, 2.6, 0.1, 0.06, TRIM)];
-    g.push(...at(wheel, 0, 0, (s * Math.PI) / 2));
-  }
-  g.push(...at([cyl(0, H + RH - 0.02, 0, 0.05, 0.62, C.GOLD, 5), box(0, H + RH + 0.34, 0, 0.36, 0.07, 0.07, C.GOLD)], -RL / 2 + 0.1, 0, Math.PI / 2));
+  const W = 3.5;
+  const D = 5.2;
+  const H = 2.75;
+  const BASE = 0.34;
+  const cz = -1.1;
+  const p: Part[] = [];
+  // A small pointed window in a painted wooden frame, facing +z.
+  const pane = (y: number, z: number, w: number, h: number): Part[] => [
+    box(0, y - 0.06, z + 0.03, w + 0.16, h + 0.06, 0.1, TRIM), box(0, y, z + 0.045, w, h, 0.1, GLASS), box(0, y + h * 0.42, z + 0.05, w * 0.94, h * 0.22, 0.1, RUBY), box(0, y - 0.1, z + 0.07, w + 0.28, 0.07, 0.16, TRIM),
+    roof(0, y + h, z + 0.03, w + 0.16, 0.36, 0.1, TRIM), box(0, y + 0.005, z + 0.06, 0.04, h - 0.01, 0.1, TRIM),
+  ].map((q) => (q.s === 'roof' ? { ...q, s: 'roof' as const, w: 0.1, d: w + 0.16, ry: Math.PI / 2 } : q));
+  // The nave: a stone foot, boards, corner posts, three windows a side.
+  const q: Part[] = [...foot(r, W, D, BASE, C.WARM_D), ...boards(W, D, BASE, H, WOOD), box(0, H - 0.1, 0, W + 0.12, 0.12, D + 0.12, T)];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) q.push(box(sx * (W / 2 - 0.04), BASE, sz * (D / 2 - 0.04), 0.2, H - BASE - 0.05, 0.2, T));
+  for (const s of [-1, 1]) for (const x of [-1.6, 0, 1.6]) q.push(...at(at(pane(1.12, W / 2, 0.42, 0.78), x, 0), 0, 0, (s * Math.PI) / 2));
+  q.push(...at(pane(1.0, D / 2, 0.62, 1.0), 0, 0, Math.PI));
+  const RH = 2.35;
+  const RL = D + 0.4;
+  const RD = W + 0.64;
+  const g: Part[] = [roof(0, H - 0.05, 0, RL - 0.04, 0.24, RD + 0.05, shade(SHINGLE, 0.7)), ...courseRoof(H, 0, RL, RH, RD, 9, SHINGLE, 0.014, 0.042), roof(0, H + RH - 0.12, 0, RL + 0.03, 0.27, 0.34, shade(SHINGLE, 0.75)), ...gables(H + 0.01, 0, RL, RH, RD, WOOD), ...vergeBoards(H + 0.02, 0, RL + 0.02, RH, RD, T)];
+  g.push(...at([box(0, H + 0.5, RL / 2 + 0.035, 0.07, 0.85, 0.05, TRIM), box(0, H + 1.05, RL / 2 + 0.036, 0.42, 0.07, 0.054, TRIM)], 0, 0, -Math.PI / 2));
   q.push(...at(g, 0, 0, -Math.PI / 2));
-  const p = at(q, cx, cz);
+  p.push(...at(q, 0, cz));
 
-  // The tower at the nave's shoulder: two stages, the upper one open on all sides round the bell.
-  const w = 1.78;
-  const A = 3.55; // the string course under the belfry
-  const B = 5.3; // the belfry's top
-  const t: Part[] = [box(0, 0, 0, w + 0.24, 0.36, w + 0.24, shade(C.WARM_D, 0.98)), box(0, 0.36, 0, w + 0.12, 0.07, w + 0.12, TRIM), box(0, 0.43, 0, w, A - 0.43, w, WALL), ...quoins(w, w, 0.46, A - 0.1, TRIM, 0.42).filter((k) => k.x < 0 || k.y < 2.2 || k.y > 3.1)];
-  for (const [i, ry] of [0, Math.PI, -Math.PI / 2].entries()) {
-    const slits = i === 0 ? [0.95, 2.35] : [1.7];
-    t.push(...at([...ashlar(920 + i, -w / 2 + 0.46, w / 2 - 0.46, 0.46, A - 0.1, w / 2, slits.map((y): Hole => [-0.2, 0.2, y - 0.12, y + 0.72]), 0.7, 0.3, WALL), ...slits.flatMap((y) => loop(0, y, w / 2, 0.6, TRIM))], 0, 0, ry));
-  }
-  t.push(box(0, A, 0, w + 0.16, 0.14, w + 0.16, TRIM));
-  const bw = w - 0.1;
-  const pier = 0.34;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) t.push(box(sx * (bw / 2 - pier / 2), A + 0.14, sz * (bw / 2 - pier / 2), pier, B - A - 0.14, pier, shade(WALL, 1.03)));
+  // The belfry stands before the nave, its foot the porch: boards, an open bell stage, a shingled spire.
+  const w = 1.9;
+  const tz = cz + D / 2 + w / 2 - 0.25;
+  const A = 5.2;
+  const B = 6.4;
+  const t: Part[] = [...foot(r, w, w, BASE, C.WARM_D), ...boards(w, w, BASE, A, shade(WOOD, 1.05))];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) t.push(box(sx * (w / 2 - 0.05), BASE, sz * (w / 2 - 0.05), 0.2, B - BASE, 0.2, T));
+  t.push(box(0, A, 0, w + 0.18, 0.13, w + 0.18, T), box(0, B, 0, w + 0.2, 0.13, w + 0.2, T));
   for (let k = 0; k < 4; k++) {
-    // A sill, a round head cut in steps, and the wall over it.
-    const o = bw / 2 - 0.13;
-    const gap = bw - pier * 2;
-    t.push(...at([box(0, A + 0.14, o, gap, 0.24, 0.22, shade(WALL, 0.96)), box(0, A + 0.38, o + 0.02, gap, 0.06, 0.28, TRIM), box(0, B - 0.34, o, gap, 0.34, 0.24, WALL), ...[-1, 1].flatMap((s) => [box(s * (gap / 2 - 0.08), B - 0.56, o, 0.16, 0.22, 0.236, WALL), box(s * (gap / 2 - 0.19), B - 0.42, o, 0.1, 0.08, 0.232, WALL)])], 0, 0, (k * Math.PI) / 2));
+    const o = w / 2 - 0.06;
+    t.push(...at([box(0, A + 0.5, o, w - 0.2, 0.08, 0.09, T), ...[-0.5, -0.25, 0, 0.25, 0.5].map((x) => box(x, A + 0.13, o, 0.06, 0.38, 0.05, shade(T, 1.35))), brace(-w / 2 + 0.16, B - 0.42, -w / 2 + 0.5, B + 0.02, o, T, 0.09), brace(w / 2 - 0.16, B - 0.42, w / 2 - 0.5, B + 0.02, o, T, 0.09)], 0, 0, (k * Math.PI) / 2));
   }
-  t.push(box(0, B, 0, bw + 0.2, 0.14, bw + 0.2, TRIM));
   const BRONZE = 0xa67c36;
-  const hang = B - 0.26; // the beam lies in the walls over the openings
-  t.push(box(0, hang, 0, bw - 0.16, 0.14, 0.16, T));
-  t.push(...swinging([box(0, hang - 0.1, 0, 0.12, 0.12, 0.13, C.IRON), cyl(0, hang - 0.3, 0, 0.22, 0.2, BRONZE, 10, 0.7), cyl(0, hang - 0.76, 0, 0.33, 0.46, BRONZE, 10, 0.66), cyl(0, hang - 0.85, 0, 0.39, 0.09, shade(BRONZE, 1.2), 10, 0.86), cyl(0, hang - 0.96, 0, 0.055, 0.13, C.IRON, 5)], hang, 0.9, 0.08));
-  const sy = B + 0.14;
-  t.push(cone(0, sy, 0, (bw / 2 + 0.26) * Math.SQRT2, 0.62, shade(SHINGLE, 0.78), 4, Math.PI / 4), ...spire(sy + 0.12, bw + 0.02, 2.9, 9, SHINGLE));
-  t.push(cyl(0, sy + 2.86, 0, 0.045, 0.95, C.GOLD, 5), blob(0, sy + 3.0, 0, 0.2, 0.2, 0.2, C.GOLD), box(0, sy + 3.48, 0, 0.42, 0.07, 0.07, C.GOLD));
-  p.push(...at(t, -1.42, 1.0));
+  const hang = B - 0.16;
+  t.push(box(0, hang, 0, w - 0.2, 0.15, 0.16, T), ...swinging([box(0, hang - 0.1, 0, 0.1, 0.12, 0.11, C.IRON), cyl(0, hang - 0.26, 0, 0.17, 0.17, BRONZE, 10, 0.7), cyl(0, hang - 0.6, 0, 0.25, 0.35, BRONZE, 10, 0.68), cyl(0, hang - 0.68, 0, 0.3, 0.09, shade(BRONZE, 1.2), 10, 0.86)], hang, 1.4, 0.08));
+  const n = 10;
+  const SHh = 3.0;
+  t.push(cone(0, B + 0.12, 0, (w / 2 + 0.26) * Math.SQRT2, 0.6, shade(SHINGLE, 0.78), 4, Math.PI / 4));
+  for (let k = 0; k < n; k++) t.push(cone(0, B + 0.26 + (k / n) * SHh, 0, (((w + 0.04) * (1 - k / n)) / 2 + 0.035) * Math.SQRT2, SHh * (1 - k / n) + 0.05, shade(SHINGLE, [1, 0.9, 1.08, 0.95][k % 4]!), 4, Math.PI / 4));
+  t.push(cyl(0, B + SHh + 0.15, 0, 0.04, 0.8, C.GOLD, 5), blob(0, B + SHh + 0.24, 0, 0.17, 0.17, 0.17, C.GOLD), box(0, B + SHh + 0.66, 0, 0.36, 0.06, 0.06, C.GOLD));
+  t.push(...door(0, BASE, w / 2 + 0.015, T, C.WARM, 0x6b3a26), ...at(pane(2.95, w / 2 + 0.015, 0.4, 0.7), 0, 0));
+  for (const s of [-1, 1]) t.push(...at(pane(2.95, w / 2 + 0.015, 0.4, 0.7), 0, 0, (s * Math.PI) / 2));
+  // A little gabled hood over the door on two posts.
+  t.push(...at([roof(0, 2.16, 0, 0.94, 0.12, 1.66, shade(SHINGLE, 0.72)), ...courseRoof(2.2, 0, 0.98, 0.72, 1.62, 3, SHINGLE, 0.014, 0.04), ...gables(2.21, 0, 0.98, 0.72, 1.62, WOOD).slice(0, 2)], 0, w / 2 + 0.42, -Math.PI / 2));
+  for (const s of [-1, 1]) t.push(box(s * 0.64, 0, w / 2 + 0.76, 0.24, 0.16, 0.24, C.WARM), box(s * 0.64, 0.16, w / 2 + 0.76, 0.13, 1.99, 0.13, T), box(s * 0.64, 2.08, w / 2 + 0.42, 0.1, 0.11, 0.8, T));
+  p.push(...at(t, 0, tz));
 
-  // The churchyard: a low wall, a yew, four graves in the grass.
-  const cope = shade(C.WARM, 1.1);
-  p.push(box(-2.82, 0, -1.5, 0.24, 0.42, 2.7, C.WARM_D), box(-2.82, 0.42, -1.5, 0.32, 0.08, 2.76, cope), box(-1.86, 0, -2.78, 1.66, 0.42, 0.22, C.WARM_D), box(-1.86, 0.42, -2.78, 1.66, 0.08, 0.3, cope));
-  p.push(...at(stones(r, -1.2, 1.2, 0.04, 0.38, 0.12, C.WARM_D, 5), -2.82, -1.5, -Math.PI / 2));
+  // The churchyard: a fence with a gate to the street, a yew, graves in the grass, a bench.
+  const E = 4.55;
+  p.push(...pickets(-E, -0.8, E), ...pickets(0.8, E, E), ...pickets(-E + 0.02, E - 0.02, -E), ...pickets(-E + 0.16, E - 0.16, -E, Math.PI / 2), ...pickets(-E + 0.16, E - 0.16, E, Math.PI / 2));
+  for (const s of [-1, 1]) p.push(box(s * 0.8, 0, E, 0.17, 1.95, 0.17, T), brace(s * 0.78, 1.5, s * 0.36, 1.93, E, T, 0.08));
+  p.push(box(0, 1.93, E, 1.86, 0.11, 0.2, T), ...courseRoof(2.03, E, 2.0, 0.46, 0.92, 2, SHINGLE, 0.014, 0.04));
+  for (const [i, z] of [3.05, 3.6, 4.15].entries()) p.push(box((i % 2) * 0.08 - 0.04, 0, z + 0.12, 0.84, 0.13, 0.46, shade(C.WARM, 1 + (i % 2) * 0.06)));
   const YEW = 0x3d5633;
-  p.push(...thing([cyl(-2.26, 0, -2.2, 0.09, 0.4, T, 6), blob(-2.26, 0.26, -2.2, 0.82, 1.0, 0.82, YEW, 1), blob(-2.24, 0.96, -2.2, 0.56, 0.72, 0.56, shade(YEW, 1.14), 1)]));
-  for (const [x, z, h, k] of [[-1.42, -2.1, 0.5, 1], [-1.42, -1.2, 0.56, 0.92], [-2.24, -1.2, 0.46, 1.06], [-2.24, -0.42, 0.52, 0.96]] as const) {
+  p.push(...thing([cyl(-3.3, 0, -3.3, 0.13, 0.5, T, 6), blob(-3.3, 0.3, -3.3, 1.4, 1.7, 1.4, YEW, 1), blob(-3.26, 1.5, -3.3, 0.95, 1.25, 0.95, shade(YEW, 1.14), 1)]));
+  for (const [x, z, h, k] of [[2.65, -3.6, 0.52, 1], [3.6, -3.5, 0.6, 0.92], [2.7, -2.1, 0.56, 1.06], [3.62, -2.0, 0.46, 0.96], [2.66, -0.6, 0.6, 0.9], [3.6, -0.5, 0.5, 1.04], [-3.5, 0.5, 0.56, 0.94], [-2.6, 0.6, 0.5, 1.02]] as const) {
     const c = shade(C.STONE_L, k);
-    p.push(...thing([box(x, 0, z, 0.38, h, 0.1, c), disc(x, h, z, 0.19, 0.094, c, 10), box(x, 0, z + 0.32, 0.4, 0.07, 0.5, shade(C.SOIL, 0.95 + r() * 0.1))]));
+    p.push(...thing([box(x, 0, z, 0.4, h, 0.11, c), disc(x, h, z, 0.2, 0.104, c, 10), box(x, 0, z + 0.38, 0.44, 0.13, 0.6, shade(C.SOIL, 0.95 + r() * 0.1))]));
   }
-  p.push(...lanternPost(-0.62, 2.62, 1.9));
-  return { parts: litPanes(litPanes(p, GLASS), RUBY), lights: [[-0.62, 1.65, 2.62]] };
+  p.push(...thing([box(-2.9, 0.36, 2.9, 1.2, 0.07, 0.34, C.TIMBER_L), ...[-0.42, 0.42].map((x) => box(-2.9 + x, 0, 2.9, 0.1, 0.36, 0.28, T))]));
+  p.push(...lanternPost(1.35, 3.75, 1.9));
+  return { parts: litPanes(litPanes(p, GLASS), RUBY), lights: [[1.35, 1.65, 3.75]] };
 }
 
 /** A tankard with a head of foam, facing +z: s metres tall, standing at y. */
-const tankard = (x: number, y: number, z: number, s: number, t: number, c: number): Part[] => [
+export const tankard = (x: number, y: number, z: number, s: number, t: number, c: number): Part[] => [
   box(x, y, z, s * 0.62, s * 0.8, t, c),
   box(x, y + s * 0.1, z, s * 0.66, s * 0.08, t + 0.012, shade(c, 0.7)),
   box(x, y + s * 0.56, z, s * 0.66, s * 0.08, t + 0.012, shade(c, 0.7)),
@@ -135,7 +118,7 @@ const tankard = (x: number, y: number, z: number, s: number, t: number, c: numbe
   box(x + s * 0.5, y + s * 0.26, z, s * 0.09, s * 0.36, t * 0.8, c),
 ];
 
-function tavern(): Model {
+function oldTavern(): Model {
   const r = rng(95);
   const T = 0x3f2a1c;
   const PL = 0xecd3a0;
@@ -232,6 +215,33 @@ function tavern(): Model {
   for (const s of [-1, 1]) p.push(box(bx + s * (bw / 2 - 0.12), 1.86, lz - 0.02, 0.05, 0.05, 0.14, C.IRON), box(bx + s * (bw / 2 - 0.12), 1.56, lz, 0.17, 0.24, 0.17, C.LAMP), box(bx + s * (bw / 2 - 0.12), 1.8, lz, 0.21, 0.06, 0.21, C.IRON), box(bx + s * (bw / 2 - 0.12), 1.51, lz, 0.2, 0.05, 0.2, C.IRON));
   const top = F2 + RH + 1.0;
   return { parts: litPanes(p), lights: [[bx + bw / 2, 1.6, lz + 0.1], [1.0, 1.4, 0.9]], fx: [-0.14, 0.14].map((s) => ({ k: 'smoke', p: [chx - 0.03, top, z0 + s], size: 1.05, when: 'hearth' })) };
+}
+
+/** The tavern on its plot: the house to the left, a cart shed beside it, a second table and a rail for horses. */
+function tavern(): Model {
+  const T = C.TIMBER;
+  const DX = -0.85;
+  const DZ = -0.75;
+  const m = oldTavern();
+  const p: Part[] = at(m.parts, DX, DZ);
+  // The shed: posts, a pent roof of tiles, hay and firewood under it.
+  const sx = 3.0;
+  const sz = -1.9;
+  for (const x of [-0.72, 0.72]) for (const [z, h] of [[-1.4, 2.25], [1.4, 2.25]] as const) p.push(box(sx + x, 0, sz + z, 0.14, h - (x > 0 ? 0.35 : 0), 0.14, T));
+  for (const x of [-0.72, 0.72]) p.push(box(sx + x, 2.15 - (x > 0 ? 0.35 : 0), sz, 0.12, 0.13, 3.1, T));
+  for (const [k, c] of [1, 0.9, 1.06, 0.94].entries()) p.push(centred({ s: 'box', x: sx + 0.72 - k * 0.47, z: sz, w: 0.56, h: 0.06, d: 3.3 - k * 0.014, c: shade(C.TILE, 0.92 * c), rz: -0.19 }, 1.965 + k * 0.1143));
+  for (let k = 0; k < 6; k++) p.push(box(sx, 0.05 + k * 0.29, sz - 1.4, 1.36, 0.25, 0.05, shade(C.TIMBER_L, k % 2 ? 0.92 : 1.04)));
+  const HAY = 0xc9a64e;
+  for (const [x, y, z] of [[0.1, 0, -0.85], [0.12, 0.4, -0.85], [0.1, 0, -0.05]] as const) p.push(...thing([box(sx + x, y, sz + z, 0.9, 0.4, 0.66, shade(HAY, y ? 1.06 : 0.97)), ...[-0.25, 0.25].map((d) => box(sx + x + d, y + 0.004, sz + z, 0.05, 0.4, 0.68, 0x8f7434))]));
+  p.push(...thing([0, 1, 2].flatMap((row) => Array.from({ length: 4 - row }, (_, i) => centred({ s: 'cyl', x: sx + 0.1, z: sz + 0.62 + row * 0.1 + i * 0.2, w: 0.2, h: 0.8, d: 0.2, c: shade(C.TIMBER_L, 0.9 + ((i + row) % 3) * 0.08), n: 6, rz: Math.PI / 2 }, 0.086 + row * 0.165)))));
+  // The rail and the trough by the street, a second table in the yard.
+  p.push(...thing([...[-0.9, 0.9].map((x) => box(-2.4 + x, 0, 3.5, 0.13, 0.98, 0.13, T)), box(-2.4, 0.78, 3.5, 2.1, 0.09, 0.09, C.TIMBER_L)]));
+  p.push(...thing([box(-2.4, 0, 3.05, 1.3, 0.36, 0.44, C.TIMBER_L), box(-2.4, 0.3, 3.05, 1.16, 0.075, 0.3, 0x4d6f7c)]));
+  const tx = 2.95;
+  const tz = 1.35;
+  p.push(...thing([box(tx, 0.62, tz, 0.52, 0.07, 1.4, C.TIMBER_L), ...[-0.5, 0.5].map((z) => box(tx, 0, tz + z, 0.4, 0.62, 0.09, T)), cyl(tx + 0.1, 0.69, tz - 0.35, 0.055, 0.14, C.TIMBER_L, 7), cyl(tx - 0.12, 0.69, tz + 0.3, 0.055, 0.14, C.TIMBER_L, 7)]));
+  for (const s of [-1, 1]) p.push(...thing([box(tx + s * 0.5, 0.34, tz, 0.22, 0.06, 1.3, C.TIMBER_L), ...[-0.48, 0.48].map((z) => box(tx + s * 0.5, 0, tz + z, 0.18, 0.34, 0.08, T))]));
+  return { parts: p, lights: m.lights!.map(([x, y, z]) => [x + DX, y, z + DZ]), fx: m.fx!.map((f) => ({ ...f, p: [f.p[0] + DX, f.p[1], f.p[2] + DZ] })) };
 }
 
 export const civicModels = { church: church(), tavern: tavern() } satisfies Record<string, Model>;

@@ -1,6 +1,7 @@
 // 7p: what the panel says about a building's condition, its repairs and rubble. No DOM here, so tests can read it.
 
 import { REPAIR, type BuildingKind } from '../sim/config.ts';
+import { grandOf } from '../sim/grand.ts';
 import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { maxHp } from '../sim/walls.ts';
@@ -43,7 +44,7 @@ export function nameOf(s: SimState, b: Pick<Building, 'kind' | 'grade'>): string
   if (b.kind === 'keep') return s.territory ? SEATS[Math.max(0, Math.min(3, b.grade))]! : 'Keep';
   if (b.grade === 1 && b.kind === 'wall') return BUILDING_NAMES.stonewall;
   if (b.grade === 1 && b.kind === 'gate') return 'Gatehouse';
-  return BUILDING_NAMES[b.kind];
+  return grandOf(b)?.name ?? BUILDING_NAMES[b.kind];
 }
 
 const raided = (s: SimState): boolean => s.raids.some((r) => !r.done);

@@ -76,7 +76,7 @@ let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (para
 // ?clan=merchant picks one until 9j's picker.
 const clan = params.get('clan');
 wearClan(isClan(clan) ? clan : DEFAULT_CLAN);
-const town = createTownView(world.scene, LOOKS[look].kit);
+const town = createTownView(world.scene, LOOKS[look].kit, world.ground.material);
 /** M6: region borders on the land (hidden in first person). */
 const territory = createTerritoryView(world.scene);
 /** M6: the land is built for this seed's valley; a town with another seed rebuilds it. */
@@ -192,6 +192,7 @@ const orders = new OrderInput({
     const fallen = !g && inGrid(tx, ty) ? ruinAt(state, tx, ty) : null;
     const field = !g && !fallen && inGrid(tx, ty) ? fieldAt(state, ty * GRID + tx) : null; // 9b: or a field
     selected = field ? { field: field.id } : g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
+    if (selected) happiness.hide();
     // 7h: a click on hidden land sends a scout there, or calls him off (the sim says why it can't).
     const r = regionAt(state, tx, ty);
     if (!g && !fallen && state.territory && state.regions[r]?.revealed === false) queue({ t: 'scout', region: r, on: !scoutBound(state, r) });
@@ -282,7 +283,7 @@ const hud = mountHud(hudEl, {
     settings.blood = blood.on = on;
     saveSettings(settings);
   },
-  openMood: () => happiness.toggle(),
+  openMood: () => ((selected = null), happiness.toggle()), // one panel at a time in the side column
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
@@ -294,6 +295,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
   clear: (x, y) => queue({ t: 'demolish', x, y }),
   setTax: (level) => queue({ t: 'tax', level }),
+  enlarge: (x, y) => queue({ t: 'upgrade', x, y }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),

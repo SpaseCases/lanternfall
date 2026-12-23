@@ -27,3 +27,4 @@ Owner, 2026-12-21: "add a morgue that you need build to bury bodies".
 2. **What happens if nobody buries them?** Recommended: happiness drops from the second day; after a season the bodies are gone and the drop fades. The other choice is sickness that slows workers near them.
 3. **Winter?** Recommended: the ground is frozen, so the dead wait in the morgue until spring. A big siege can fill it (it holds 30).
 4. **Cost and unlock?** Recommended: morgue 40 wood + 30 stone, 1 worker, from the manor on; a graveyard is free ground you drag out. A church nearby makes a burial lift spirits a little.
+5. **The churchyard?** (Added with 9c, 2026-12-23: the wooden church has a fenced yard with a few drawn graves, and becomes a Gothic church with a few behind it.) Recommended: those stay decoration; real graves go in the graveyard you drag out, and a church of either size within its reach (`areaOf`) gives the lift from question 4.

@@ -41,3 +41,23 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 3. Taxes: three levels on the main building's panel (0, 1, 2 gold a villager a day).
 4. Farms: "Crowding cuts crops": open ground full, river meadow a quarter more, crowded or walled in down to 60%, shown while dragging.
 Costs, areas and firefighting (questions 3 and 4 above): the recommended answers.
+
+**Added while building (owner, 2026-12-23):** a better well; a small wooden church and a small tavern that grow into a Gothic church and a coaching inn with more reach, from the manor on; no more brown plots under buildings.
+
+## Where things are
+- `sim/happiness.ts`: `moodNow`, `moodShares`, `stepMood`, `workPace`, `taverns`. `sim/grand.ts`: `enlarge`, `grandProblem`, `areaOf`, `topOf`. `sim/enclosed.ts`: `walledIn`. `sim/fields.ts`: `fieldGround`, `cropMax`. `sim/fire.ts`: `wellFor`. Numbers in `config.ts`: `MOOD`, `AREA`, `GRAND`, `ALE`, `WELL`, `TAXES`, `GROUND`.
+- `ui/happinessPanel.ts`, `ui/moodWords.ts` (tips), `ui/buildingPanel.ts` (taxes, the upgrade button).
+- `render/city/`: `brewery.ts` (well, brewery), `civic.ts` (small church, tavern), `church.ts`, `inn.ts` (grand), `plots.ts` (banks of earth).
+
+## Result (2026-12-23)
+- Built as answered. Small: church 60 wood + 10 stone, reach 16; tavern 40 wood, reach 13. Grand, on top of that: church 60 wood + 160 stone, reach 28; inn 90 wood + 40 stone, reach 22. An ale serves 5 homes a day.
+- Bot towns without raids (seeds 1-3, 55-60 days): score 70, 77, 75; all made ale (1,376-1,824) and had a church and a tavern; two of the three had both grand ones. At day 30-34 they still score in the 30s.
+- `headless-raid 8 12` and `siege-check 3 40 --quick`: same outcomes as before 9c.
+- Fixed on the way: building sites shimmered against the footing under them; the building and happiness panels ran off the top of the screen together (one opens at a time now); the clip check crashed on steep spires.
+- `test/villagers.test.ts` watches the bot town on day 6 instead of 7: on day 7 nobody happened to rest while it looked.
+
+## Not checked
+- `year-runner` (waits for 9k), so no run with raids on or with church and tavern switched off over years. Frame time (not asked for 9c): the grand models are about 10,700 and 10,400 triangles.
+- Close to a wall on a steep plot, people's feet can sink into the new bank of earth, as they did into the stone slab.
+- Rebuilding a burnt-down grand church has no test of its own.
+- **Owner playtest:** can you tell from the panel why people are unhappy? Are the grand ones worth their price?

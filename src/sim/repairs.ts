@@ -19,6 +19,7 @@ import { addBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
 import type { Building, Ruin, SimState, Unit } from './types.ts';
 import { onFootprint } from './units.ts';
+import { grandOf, toGrand } from './grand.ts';
 import { maxHp, toStone } from './walls.ts';
 
 type Price = { wood: number; stone: number };
@@ -66,12 +67,14 @@ function defencePrice(s: SimState, b: { kind: BuildingKind; x: number; y: number
   if (b.kind === 'keep') return { wood: 0, stone: 0 };
   if (b.kind === 'wall' && b.grade === 1) return { wood: 0, stone: STONE_GRADE.wall.stone };
   const p = costOf(s, b.kind, b.x, b.y);
+  const grand = grandOf(b);
+  if (grand) return { wood: p.wood + grand.wood, stone: p.stone + grand.stone };
   return b.kind === 'gate' && b.grade === 1 ? { wood: p.wood, stone: p.stone + STONE_GRADE.gate.stone } : { ...p };
 }
 
 /** One builder's ticks for a repair from nothing to whole. */
 function fullRepairTicks(b: Building): number {
-  const secs = b.kind === 'keep' ? REPAIR.maxSeconds : (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate') ? STONE_GRADE[b.kind].build : BUILDINGS[b.kind].build) * REPAIR.time;
+  const secs = b.kind === 'keep' ? REPAIR.maxSeconds : (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate') ? STONE_GRADE[b.kind].build : (grandOf(b)?.build ?? BUILDINGS[b.kind].build)) * REPAIR.time;
   return Math.max(REPAIR.minSeconds, Math.min(REPAIR.maxSeconds, secs)) * TICK_HZ;
 }
 
@@ -180,6 +183,12 @@ function rebuild(s: SimState, r: Ruin): Building | null {
   if (r.grade === 1) {
     if (r.kind === 'gate') s.stone -= STONE_GRADE.gate.stone;
     toStone(b, true);
+    const grand = grandOf(r);
+    if (grand) {
+      s.wood -= grand.wood;
+      s.stone -= grand.stone;
+      toGrand(b);
+    }
   }
   b.hold = r.hold;
   if (r.torch) {

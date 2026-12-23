@@ -9,6 +9,7 @@
 // or ore pile, in front of a door, beside a wall, or beside a main building being raised (its
 // scaffold and materials stick out there). tools/clip-check.ts checks whole towns for it.
 
+import { grandOf } from '../../sim/grand.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
@@ -197,7 +198,7 @@ const TREE_ROOM = 0.35;
 
 /** The tiles in front of a building's doors, as it's drawn once it's finished. */
 function doorTiles(b: Building, out: Uint8Array): void {
-  const name = b.kind === 'keep' ? SEAT_MODELS[b.grade] : b.kind === 'house' ? houseOf(b.id) : b.kind;
+  const name = b.kind === 'keep' ? SEAT_MODELS[b.grade] : b.kind === 'house' ? houseOf(b.id) : grandOf(b) ? `${b.kind}Grand` : b.kind;
   const model = BUILT[name as ModelName] as { parts: Part[] } | undefined;
   if (!model) return;
   const half = (BUILDINGS[b.kind].size * TILE) / 2;

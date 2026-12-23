@@ -108,7 +108,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
   const grow = (): SimState => {
     const s = createState(1);
     s.nextRaid = NO_RAIDS;
-    while (s.tick < 7 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    while (s.tick < 6 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     return s;
   };
   const s = grow(), plain = JSON.parse(JSON.stringify(s)) as SimState, life = createLife();

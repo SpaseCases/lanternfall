@@ -489,3 +489,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - Spoilage is whole pieces with the remainder carried over, and draws nothing from the sim's random numbers.
 - Drawing half: food is one HUD cell split by kind; a mill's sails turn with the miller's work, so an idle mill shows; berry bushes stay out of unexplored land like stone and ore.
 - Farms should be drawn out of the town (owner, 2026-12-23), by what the ground bears rather than by a ban; planned as 9c's question 6.
+
+## 2026-12-23 · 9c: water and happiness
+- Owner's answers: a gentle effect (work 15% faster above 60, slower below 30; under 15 for 3 days one leaves each dawn), church and tavern worth 20 each, three tax levels, crowded or walled-in fields bear down to 60%.
+- **Two sizes of church and tavern** (owner: "a smaller wooden church that you upgrade to a gothic church. The gothic church has more range", "Same with the tavern", "Put the bigger ones behind a larger town hall level"). Small ones need a hall, grand ones a manor. Both stand on the plot the grand one needs (5 x 5, 4 x 4), so an upgrade never lacks room. Reach: church 16 then 28 tiles, tavern 13 then 22. It is `grade` 1 of the same kind, like a stone wall, and serves nobody while it's built.
+- **Buildings stand on banks of earth, not stone slabs** (owner: "the brown plots ... make them merge with the ground"). The bank uses the valley floor's material and position-based UVs, so grass, paths and snow run over it. Towers and gates keep stone footings. Render only: people still walk at the land's height.
+- A town of up to a few dozen people is content with little (a floor under the score that fades as it grows), so a new town isn't punished for having no church.

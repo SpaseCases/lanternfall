@@ -12,7 +12,9 @@ import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { breweryModels } from './brewery.ts';
+import { gothicChurch } from './church.ts';
 import { civicModels } from './civic.ts';
+import { coachingInn } from './inn.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
@@ -448,7 +450,7 @@ function site(n: number): Model {
   const r = rng(60 + n);
   const s = n * 2 - 0.3;
   const h = s / 2;
-  const p: Part[] = [box(0, 0, 0, s + 0.06, 0.05, s + 0.06, shade(C.SOIL, 1.1))];
+  const p: Part[] = [box(0, 0, 0, s + 0.06, 0.09, s + 0.06, shade(C.SOIL, 1.1))];
   // Footing stones round the edge.
   for (const [x, z, w, d] of [[0, -h + 0.15, s, 0.3], [0, h - 0.15, s, 0.3], [-h + 0.15, 0, 0.3, s - 0.6], [h - 0.15, 0, 0.3, s - 0.6]] as const) {
     p.push(box(x, 0, z, w, 0.32, d, shade(C.STONE_L, 0.95 + r() * 0.1)));
@@ -605,6 +607,8 @@ export const MODELS = {
   tower: tower(),
   ...houseModels,
   ...civicModels,
+  churchGrand: gothicChurch(),
+  tavernGrand: coachingInn(),
   ...breweryModels,
   woodcutter: woodcutter(),
   forester: forester(),
@@ -623,6 +627,8 @@ export const MODELS = {
   site1: site(1),
   site2: site(2),
   site3: site(3),
+  site4: site(4),
+  site5: site(5),
   stoneRocks: depositRocks(false),
   oreRocks: depositRocks(true),
   outpost: outpost(),

@@ -2,6 +2,7 @@
 // ground, black ground and charred trunks where a wildfire went, a while of smoke after, and the
 // buckets in people's hands. Reads the sim (src/sim/fire.ts), never writes it.
 
+import { topOf } from '../sim/grand.ts';
 import * as THREE from 'three';
 import { ARROW_STOP_HEIGHT, BUILDINGS, GRID, TILE } from '../sim/config.ts';
 import { charredTrees } from '../sim/fire.ts';
@@ -252,7 +253,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       for (const b of s.buildings) {
         if (b.fire <= 0.05) continue;
         const half = (BUILDINGS[b.kind].size * TILE) / 2;
-        lights.push(new THREE.Vector3(b.x * TILE + half, groundAt(b.x * TILE + half, b.y * TILE + half) + ARROW_STOP_HEIGHT[b.kind] * 0.8 + 0.8, b.y * TILE + half));
+        lights.push(new THREE.Vector3(b.x * TILE + half, groundAt(b.x * TILE + half, b.y * TILE + half) + topOf(b) * 0.8 + 0.8, b.y * TILE + half));
       }
       // One for each four tiles square of burning woods, as the sim lights them.
       const cells = new Set<number>();

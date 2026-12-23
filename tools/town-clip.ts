@@ -34,7 +34,7 @@ const SHOTS: Record<string, Shot> = {
   },
   winter: {
     seconds: 5, hour: 11, day: 0.92, winter: true, from: [-2.5, 6, 18], to: [2.5, 5.6, 18], at: [0, 3.6, -1], fov: 41,
-    spots: [['houseA', -8.6, 0.6, 0.25], ['houseB', -3.9, -0.6, 0.05], ['tavern', 2.4, -0.6, 0], ['houseC', 8.6, 0.4, -0.25], ['houseD', -7, -9, 0.1], ['church', -0.7, -8.6, 0], ['houseC', 6, -9, -0.1]],
+    spots: [['houseA', -8.6, 0.6, 0.25], ['houseB', -3.9, -0.6, 0.05], ['tavern', 2.4, -0.6, 0], ['houseC', 8.6, 0.4, -0.25], ['houseD', -8.2, -10, 0.1], ['church', -0.4, -10.2, 0], ['houseC', 7.6, -9.6, -0.1]],
   },
   field: {
     seconds: 14, hour: 11, day: 1, year: true, from: [-4.2, 4.6, 9.2], to: [-2.6, 4.4, 9.6], at: [0, 0.5, 0.2], fov: 36,

@@ -3,7 +3,7 @@
 // The main building is the `keep` kind with its level in `grade` (like 7c's wall grades), so
 // pathing, raids, the stores and the loss rule work at every level.
 
-import { BUILDINGS, SEAT, SPOILS, TICK_HZ, WALK, type BuildableKind } from './config.ts';
+import { BUILDINGS, GRAND, SEAT, SPOILS, TICK_HZ, WALK, type BuildableKind } from './config.ts';
 import { keepOf } from './grid.ts';
 import { towerKind } from './walks.ts';
 import { emit } from './state.ts';
@@ -118,6 +118,7 @@ export function onRaised(s: SimState, k: Building): void {
 function unlockedAt(level: number): string {
   const names = (Object.keys(SEAT.unlock) as BuildableKind[]).filter((kind) => SEAT.unlock[kind] === level);
   if (level === SEAT.stoneWall) names.push('stone wall' as BuildableKind);
+  if (level === GRAND.church.level) names.push('a Gothic church' as BuildableKind, 'a coaching inn' as BuildableKind);
   return names.length ? `, and build ${names.join(', ')}` : '';
 }
 

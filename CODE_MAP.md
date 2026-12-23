@@ -118,7 +118,13 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/city/farmstead.ts`, `src/render/bushes.ts`, `test/farmstead.test.ts` | 9b: the farmhouse, windmill (sails: `spinning` in `moving.ts`), bakery, granary, gatherer's hut, scarecrow and berry bush models; where bushes are drawn, their season colours and walk-round circles |
 | `src/ui/foodWords.ts` | 9b: what the HUD says of food and spoilage, and a field's panel (pure) |
 | `src/render/city/crops.ts` | Fields, drawing only: soil, woven fence and crops; `cropLook` picks a stage (sprout, green, grain or vegetables, stubble with stooks, bare) from the field's growth, its peak, the season and the time; `patchesOf` gives the patches in cutting order; `standsOf` places them for `townView` and `town-clip` |
-| `src/render/city/civic.ts` | Buildings pass, round 3: `church` and `tavern`, 3x3 tiles, models only until 9c (not in the build menu or the sim) |
+| `src/render/city/civic.ts` | 9c: the wooden `church` (5x5 tiles) and the `tavern` (4x4) a town starts with, on the plots their grand ones need |
+| `src/render/city/church.ts`, `src/render/city/inn.ts` | 9c: what they grow into: `gothicChurch` (`churchGrand`) and `coachingInn` (`tavernGrand`) |
+| `src/render/city/brewery.ts` | 9c: the `well` and the `brewery` models |
+| `src/render/city/plots.ts`, `test/plots.test.ts` | 9c: `banksGeometry`: the earth that rises to a building on a slope, drawn with the valley floor's material |
+| `src/sim/happiness.ts`, `src/sim/enclosed.ts`, `test/happiness.test.ts` | 9c: the town score and its parts (`moodNow`, `stepMood`), who a well, church or tavern serves, work pace; which tiles a finished ring of walls closes in |
+| `src/sim/grand.ts` | 9c: a church or tavern into the grand one (`enlarge`, `areaOf`, `topOf`); numbers in `GRAND` |
+| `src/ui/happinessPanel.ts`, `src/ui/moodWords.ts` | 9c: the happiness panel; its words and tips (no DOM) |
 | `src/render/city/moving.ts`, `townMaterial.ts`, `buildingFx.ts`, `test/townLife.test.ts` | Buildings pass, round 2: parts that move (`flag`, `hung`, `swinging`, `working`, `licking`, `litPanes`), the wave and puff paths in TS with their GLSL copies (change both); the town material (vertex motion, lit windows, `life` per building); all smoke, fire and sparks as one instanced draw (`hearth`; puffs by quality). `townLife` in `townView.ts` says who works and lives where |
 | `src/render/hidden.ts` | Buildings pass, round 2: `modelGeometry`, a model without the faces buried in its other parts |
 | `src/dev/clipChecks.ts`, `tools/clip-check.ts`, `test/clip.test.ts` | Buildings pass: the clip check's maths (parts as convex solids: `poke`, `flicker`, `gap`, `doorRoom`, `clipProblems`), its runner over models, sets and towns, and the test that keeps every model and the test town clean |

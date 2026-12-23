@@ -133,7 +133,7 @@ function shell(seed: number, n: number): Part[] {
     const at = (r() - 0.5) * 2 * (half - 0.4);
     const s = r() < 0.5 ? -1 : 1;
     const h = 0.3 + r() * 0.5;
-    const out = half + 0.065 + i * 0.006; // boards that overlap don't flicker
+    const out = half + 0.065 + (i % 15) * 0.006; // boards that overlap don't flicker
     p.push(i % 2 ? box(at, 0.22, s * out, 0.3 + r() * 0.3, h, 0.05, shade(CHAR, 0.8 + r() * 0.4)) : box(s * out, 0.22, at, 0.05, h, 0.3 + r() * 0.3, shade(CHAR, 0.8 + r() * 0.4)));
   }
   // The roof came down inside: rafters every way, some still leaning on the walls.
@@ -170,6 +170,8 @@ export const ruinModels = {
   ruinLookout: { parts: [...heap(704, 1.0, 24, 0.6, 'timber'), spar(-0.45, -0.35, -0.1, 0.25, 1.15), spar(0.5, -0.2, 0.2, 0.3, 0.9)] } as Model,
   shell2: { parts: shell(751, 2) } as Model,
   shell3: { parts: shell(753, 3) } as Model,
+  shell4: { parts: shell(755, 4) } as Model,
+  shell5: { parts: shell(771, 5) } as Model,
   shellLogs: { parts: burntLogs() } as Model,
   ruinBig: { parts: [...heap(705, 1.95, 62, 1.15, 'stone'), spar(0.9, 0.5, 0.3, 0.3, 1.3), spar(-0.8, 0.7, -0.4, 0.1, 1.1), spar(-0.2, -1.1, 0.5, -0.2, 0.95)] } as Model,
 };
