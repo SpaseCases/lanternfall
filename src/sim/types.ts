@@ -1,7 +1,7 @@
 // The simulation state: plain JSON only (no Map, Set, typed arrays or
 // classes), so a save is just JSON.stringify(state).
 
-import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, Forged, GearItem, Grazer, Level, LordId, Ore, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, WeaponName } from './config.ts';
+import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, Forged, GearItem, Grazer, Level, LordId, Ore, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, Tradable, WeaponName } from './config.ts';
 
 /** 9b: food by kind. */
 export type Larder = Record<FoodKind, number>;
@@ -651,7 +651,7 @@ export interface Squad {
   placed: boolean;
 }
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -695,11 +695,13 @@ export interface SimState {
   meat: number;
   fish: number;
   smoked: number;
-  /** 9p: from the hens and the cows; hay is winter fodder, wool is for the weaver (9f). */
+  /** 9p: from the hens and the cows; hay is winter fodder, wool and (9f) flax are for the weaver, who makes cloth to sell. */
   eggs: number;
   milk: number;
   hay: number;
   wool: number;
+  flax: number;
+  cloth: number;
   wheat: number;
   flour: number;
   barley: number;
@@ -789,12 +791,33 @@ export interface SimState {
   /** 9c: the tax level (TAXES), and happiness at the last dawn: the score and the dawns running it has been very low. */
   tax: number;
   mood: { score: number; low: number; /** 9m: the tick of the last burial in reach of a church, or -1. */ funeral: number };
+  /** 9f: how far the town's own trade has moved each price, its standing orders, when the next caravan sets out (-1: no post), how many have set out, and the one on the road. */
+  trade: { press: Partial<Record<Tradable, number>>; orders: TradeOrder[]; next: number; visits: number; caravan: Caravan | null };
   /** The newest events (up to EVENT_KEEP). */
   events: SimEvent[];
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
-  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares the pedlars bought. */ forged: Record<Forged, number>; sold: number };
+  stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool' | 'flax' | 'cloth', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares and (9f) cloth the pedlars bought. */ forged: Record<Forged, number>; sold: number; /** 9f: gold paid to and earned from caravans, rent from the market, caravans that came and were robbed. */ trade: { spent: number; earned: number; rent: number; came: number; robbed: number } };
+}
+
+/** 9f: a standing order: every caravan is sold what's over `above`, and asked for enough to reach `below` (null: not asked). */
+export interface TradeOrder { good: Tradable; above: number | null; below: number | null }
+
+/** 9f: a caravan (src/sim/trade.ts): the tiles of its road, how many of them it has passed, where it is and faces. */
+export interface Caravan {
+  path: number[];
+  at: number;
+  x: number;
+  z: number;
+  fx: number;
+  fz: number;
+  state: 'coming' | 'here' | 'leaving';
+  /** The tick it leaves, once it's here. */
+  until: number;
+  /** What it still has to sell, and the gold it can still pay out. */
+  stock: Partial<Record<Tradable, number>>;
+  purse: number;
 }
 
 export type Command =
@@ -821,6 +844,10 @@ export type Command =
   | { t: 'takeAll'; id: number; on: boolean }
   /** 9c: the tax level: 0 low, 1 normal, 2 high. */
   | { t: 'tax'; level: number }
+  /** 9f: buy (lots > 0) from the caravan at the post, or sell to it (lots < 0). */
+  | { t: 'trade'; good: Tradable; lots: number }
+  /** 9f: a standing order for a good; both null takes it off. */
+  | { t: 'tradeOrder'; good: Tradable; above: number | null; below: number | null }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

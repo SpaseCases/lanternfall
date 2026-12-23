@@ -27,7 +27,7 @@ export function spoiledSays(s: SimState): string {
 
 export const spoiledTip = (s: SimState): string => `${PERISHABLE.filter((k) => s.spoil.today[k] > 0).map((k) => `${s.spoil.today[k]} ${GOOD_WORD[k]}`).join(', ')} went bad this morning, in the stores and at home. A granary halves it, and so does winter`;
 
-export const CROP_NAME: Record<Crop, string> = { veg: 'Vegetables', wheat: 'Wheat', barley: 'Barley' };
+export const CROP_NAME: Record<Crop, string> = { veg: 'Vegetables', wheat: 'Wheat', barley: 'Barley', flax: 'Flax' };
 
 /** 9c: what the ground makes of a crop ('' on open ground). */
 export function groundSays(g: Ground): string {
@@ -44,7 +44,7 @@ export function fieldSays(s: SimState, f: Field): [string, string, string] {
   const state = season === 'winter' ? 'Resting until spring'
     : season === 'autumn' ? (f.grown > 0 ? `Harvest: ${f.grown} still to bring in` : 'Harvested: only stubble until spring')
     : f.grown > 0 ? `Growing: ${share}% grown` : 'Waiting for the farmers';
-  const note = f.crop === 'barley' ? 'Keeps for years. A brewery makes 2 ale of each, for the tavern.' : f.crop === 'wheat' ? 'Keeps for years. A windmill and a bakery make 2 bread of each.' : 'Food as soon as it is harvested, but it spoils.';
+  const note = f.crop === 'flax' ? 'Keeps for years. A weaver makes 2 cloth of 6, to sell.' : f.crop === 'barley' ? 'Keeps for years. A brewery makes 2 ale of each, for the tavern.' : f.crop === 'wheat' ? 'Keeps for years. A windmill and a bakery make 2 bread of each.' : 'Food as soon as it is harvested, but it spoils.';
   const ground = groundSays(fieldGround(s, f));
   return [`Field of ${GOOD_WORD[f.crop]}`, `${f.w} × ${f.h} · ${state}`, `${ground ? `${ground}. ` : ''}${note} Its farmhouse works ${tilesOf(s, f.farm)} of ${FIELD.most} tiles.`];
 }

@@ -23,7 +23,7 @@ import { raidLine, wonText } from './siegeWords.ts';
 
 const NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', flax: 'Flax field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', demolish: 'Demolish',
 };
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
@@ -31,6 +31,10 @@ const TIPS: Record<Tool, string> = {
   field: 'Drag a field of vegetables near a farmhouse: food as soon as it is harvested, but it spoils. The first 9 tiles of a farm are free, then 1 wood each, past 24 tiles 2 wood',
   wheat: 'Drag a field of wheat near a farmhouse: it keeps for years; a windmill and a bakery make 2 bread of each. Click a field to change its crop',
   barley: 'Drag a field of barley near a farmhouse: a brewery makes 2 ale of each, for the tavern',
+  flax: 'Drag a field of flax near a farmhouse: a weaver makes 2 cloth of 6, which sells well',
+  weaver: '1 worker turns 2 wool, or 6 flax, into 2 cloth. Cloth is for selling: to the market\'s pedlars and the caravans',
+  market: 'Stalls open by themselves as the town has goods for them (one for every 2 homes) and pay a gold each morning. Pedlars there buy some spare cloth and copper wares. Safest inside the walls: raiders burn it, and it shuts in a raid',
+  tradepost: 'A caravan comes every 2 days or so. Click the post to buy and sell, or to give standing orders. Raiders rob a caravan on the road if no soldier is near it',
   well: 'Water for the homes within 10 tiles; bakeries and breweries there work faster, and a fire there is put out much sooner',
   church: 'Its priest serves the homes within 16 tiles: people are happier',
   brewery: '1 worker turns 8 barley into 16 ale',
@@ -58,7 +62,7 @@ const TIPS: Record<Tool, string> = {
   smelter: '1 worker turns 4 iron ore and 2 wood into 2 iron; it burns 1 coal in place of the wood when there is some to spare',
   smithy: '1 worker turns 2 iron and 1 wood into weapons, or 1 steel and 1 wood into steel weapons. Click it to buy the general a mace, axe, bow, crossbow or lance',
   forge: '1 worker turns 2 iron and 2 coal into steel, which the smithy makes into steel weapons. Then pick a squad and arm it',
-  coppersmith: '1 worker turns 3 copper ore and 1 wood into 2 copper wares. Homes use a few each day and are happier; pedlars buy up to 6 a day of the rest, 2 gold each',
+  coppersmith: '1 worker turns 3 copper ore and 1 wood into 2 copper wares. Homes use a few each day and are happier; the rest you can sell at a market or to a caravan',
   mint: '1 worker strikes 4 gold ore, with 1 wood, into 6 gold. Gold ore lies only far from home',
   wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
@@ -79,7 +83,7 @@ const TIPS: Record<Tool, string> = {
   cobble: 'Drag a line, or drag over a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
-const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Iron ore', coal: 'Coal', copper: 'Copper ore', goldore: 'Gold ore', iron: 'Iron', steel: 'Steel', weapons: 'Weapons', steelarms: 'Steel weapons', wares: 'Copper wares', gold: 'Gold' };
+const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', flax: 'Flax', cloth: 'Cloth', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Iron ore', coal: 'Coal', copper: 'Copper ore', goldore: 'Gold ore', iron: 'Iron', steel: 'Steel', weapons: 'Weapons', steelarms: 'Steel weapons', wares: 'Copper wares', gold: 'Gold' };
 
 export interface HudHandlers {
   pickTool(t: Tool | null): void;
@@ -152,14 +156,14 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   food.className = 'good food';
   spoiled.className = 'good spoiled';
   /** 9e: goods that get a cell once the town has had some, so a camp's bar stays short. */
-  const LATER = new Set<Resource>(['coal', 'copper', 'goldore', 'steel', 'steelarms', 'wares']);
+  const LATER = new Set<Resource>(['coal', 'copper', 'goldore', 'steel', 'steelarms', 'wares', 'wool', 'flax', 'cloth']);
   for (const r of RESOURCES) {
     if (isFood(r)) {
       if (!food.parentElement) res.append(food, spoiled);
       continue;
     }
     const c = div(`good ${r}`, res);
-    c.title = r === 'gold' ? 'Gold: taxes from fed houses, pedlars who buy copper wares, and the mint' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
+    c.title = r === 'gold' ? 'Gold: taxes from fed houses, the market and caravans, and the mint' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
     goodCells.set(r, c);
   }
   const people = div('good people', res);
@@ -290,7 +294,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
     if (t === 'cobble') return { text: `${ROAD.cobbleStone} stone a tile`, locked: false };
-    if (t === 'field' || t === 'wheat' || t === 'barley') return { text: 'free, then 1–2 wood a tile', locked: false };
+    if (t === 'field' || t === 'wheat' || t === 'barley' || t === 'flax') return { text: 'free, then 1–2 wood a tile', locked: false };
     if (t === 'sheep' || t === 'cow') { // 9p
       const need = lockedBy(s, 'byre');
       return need === null ? { text: 'a wood each 2 tiles of fence', locked: false } : { text: `needs a ${seatName(need)}`, locked: true };

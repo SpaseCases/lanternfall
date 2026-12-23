@@ -15,13 +15,14 @@
 // 9c: a well where homes have none, and from fourteen villagers a brewery (a field in six is barley), a tavern and a
 // church; new farmhouses and fields go to open ground.
 // 9p: a coop at ten villagers, a pigpen at fourteen, and from the hall on a byre with a pasture of cows and one of sheep.
+// 9f: a market at fourteen villagers, a trading post and a weaver at sixteen (a field in eight is flax), and standing orders.
 // 8a: with raids on, archer towers round the main building before anything else, enough for the band that's due;
 // a barracks and squads once there are weapons.
 // M6: when something it wants has no room on claimed land, or the town needs ore or stone it
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -266,8 +267,13 @@ function tillage(s: SimState): Command[] {
   if (season === 'winter' || season === 'spring') {
     // 9c: a field in six for the brewery.
     if (s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && s.fields.length >= 3 && s.fields.filter((f) => f.crop === 'barley').length < Math.ceil(s.fields.length / 6)) {
-      const f = s.fields.find((o) => o.grown === 0 && o.crop !== 'barley');
+      const f = s.fields.find((o) => o.grown === 0 && o.crop !== 'barley' && o.crop !== 'flax');
       if (f) return [{ t: 'crop', id: f.id, crop: 'barley' }];
+    }
+    // 9f: and one in eight for the weaver.
+    if (s.buildings.some((b) => b.kind === 'weaver' && b.work === 0) && s.fields.length >= 4 && s.fields.filter((f) => f.crop === 'flax').length < Math.ceil(s.fields.length / 8)) {
+      const f = s.fields.find((o) => o.grown === 0 && o.crop === 'veg');
+      if (f) return [{ t: 'crop', id: f.id, crop: 'flax' }];
     }
     const wheat = s.fields.filter((f) => f.crop === 'wheat').length;
     if (bakes && wheat < Math.floor(s.fields.length / 2)) {
@@ -276,7 +282,7 @@ function tillage(s: SimState): Command[] {
     }
   }
   const villagers = villagerCount(s);
-  const laid = s.fields.reduce((a, f) => a + (f.crop === 'barley' ? 0 : f.w * f.h * groundOfField(s, f)), 0); // 9c: by what the ground bears
+  const laid = s.fields.reduce((a, f) => a + (f.crop === 'barley' || f.crop === 'flax' ? 0 : f.w * f.h * groundOfField(s, f)), 0); // 9c: by what the ground bears
   if (laid >= tilesWanted(villagers) || s.wood < BUILDINGS.house.wood + firewoodNeed(s, villagers)) return [];
   for (const b of farms) {
     if (tilesOf(s, b.id) + 12 > FARM_TILES) continue;
@@ -369,7 +375,22 @@ export function botCommands(s: SimState): Command[] {
   const builders: Command[] = s.buildings.filter((b) => b.kind === 'builder' && b.staff !== crew).map((b) => ({ t: 'staff', id: b.id, n: crew }));
   // 9b: one baker until the town is big.
   for (const b of s.buildings) if (b.kind === 'bakery' && b.staff !== crew) builders.push({ t: 'staff', id: b.id, n: crew });
-  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...muster(s), ...buildNext(s)];
+  return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...muster(s), ...buildNext(s)];
+}
+
+/** 9f: what the caravans are told: sell all the cloth, spare wares, wood and stone; buy food when the stores won't see out the season. */
+function trading(s: SimState): Command[] {
+  if (!s.buildings.some((b) => b.kind === 'tradepost' && b.work === 0)) return [];
+  const villagers = villagerCount(s);
+  const need = Math.ceil((villagers * FOOD_PER_DAY * 3) / 20) * 20;
+  const hungry = larderWorth(s) < need * 2;
+  const spare = Math.floor((capacity(s, 'wood') * 0.8) / 20) * 20;
+  const want: [Tradable, number | null, number | null][] = [['cloth', 0, null], ['wares', 10, null], ['wood', spare, null], ['stone', spare, null], ['veg', null, hungry ? need : null], ['bread', null, hungry ? need : null]];
+  for (const [good, above, below] of want) {
+    const o = s.trade.orders.find((q) => q.good === good);
+    if ((o?.above ?? null) !== above || (o?.below ?? null) !== below) return [{ t: 'tradeOrder', good, above, below }];
+  }
+  return [];
 }
 
 /** 8a: a small town under raids can't spare anyone: one hand free, and farmers go cutting wood while the fields lie fallow or the stores are full. */
@@ -517,6 +538,10 @@ function buildNext(s: SimState): Command[] {
     [open('tavern') && villagers >= 14 && warm && spare && s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && without('tavern', AREA.tavern).length >= (count(s, 'tavern') ? 6 : 1), () => buildAt(s, 'tavern', reach(without('tavern', AREA.tavern), AREA.tavern))],
     [open('church') && villagers >= 16 && warm && spare && without('church', AREA.church).length >= (count(s, 'church') ? 8 : 1), () => buildAt(s, 'church', reach(without('church', AREA.church), AREA.church))],
     [open('morgue') && villagers >= 14 && warm && s.dead.length > 0 && count(s, 'morgue') === 0, () => buildAt(s, 'morgue', near)], // 9m
+    // 9f: the market in town, the post on open ground by a road, the weaver once there are fields for it.
+    [open('market') && villagers >= 14 && warm && spare && count(s, 'market') === 0, () => buildAt(s, 'market', inTown(s))],
+    [open('tradepost') && villagers >= 16 && warm && spare && count(s, 'tradepost') === 0, () => buildAt(s, 'tradepost', inTown(s))],
+    [open('weaver') && villagers >= 16 && warm && spare && (s.fields.length >= 4 || s.wool > 0) && count(s, 'weaver') === 0, () => buildAt(s, 'weaver', inTown(s))],
     // 9c: from the manor on, a church or tavern that leaves homes out grows into the grand one.
     ...(['church', 'tavern'] as const).map((kind): [boolean, () => Command[]] => {
       const small = s.buildings.find((b) => b.kind === kind && grandProblem(s, b) === null);

@@ -40,8 +40,8 @@ import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'sheep' | 'cow' | 'yard' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'flax' | 'sheep' | 'cow' | 'yard' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'flax', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'market', 'tradepost', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
 /** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
 export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   house: { code: 'Digit1', label: '1' },
@@ -81,6 +81,10 @@ export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
   forge: { code: 'none', label: '' },
   coppersmith: { code: 'none', label: '' },
   mint: { code: 'none', label: '' },
+  flax: { code: 'none', label: '' },
+  weaver: { code: 'none', label: '' },
+  market: { code: 'none', label: '' },
+  tradepost: { code: 'none', label: '' },
   wall: { code: 'Digit9', label: '9' },
   stonewall: { code: 'KeyV', label: 'V' },
   gate: { code: 'Digit0', label: '0' },
@@ -108,9 +112,9 @@ export function toolForKey(code: string): Tool | null {
   return null;
 }
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'sheep', 'cow', 'yard']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
-const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'sheep', 'cow', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
+const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
 const isEngine = (t: Tool): t is EngineKind => t === 'ballista' || t === 'catapult';
 
 const OK = new THREE.Color(0x58e06a);
@@ -233,7 +237,7 @@ export class BuildTool {
       const end = this.hover ?? this.dragStart;
       const line = { x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] };
       if (this.tool === 'road') this.queue({ t: 'road', ...line });
-      else if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley') {
+      else if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley' || this.tool === 'flax') {
         // 9b: begun on a field, it changes that field's crop instead.
         const crop = this.tool === 'field' ? 'veg' : this.tool;
         const on = fieldAt(this.getState(), tileIndex(line.x0, line.y0));
@@ -489,7 +493,7 @@ export class BuildTool {
       mesh.setMatrixAt(mesh.count, m);
       mesh.setColorAt(mesh.count++, col);
     };
-    if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley') {
+    if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley' || this.tool === 'flax') {
       const on = fieldAt(s, tileIndex(from[0], from[1]));
       const plan = on ? { ...on, problem: null, wood: 0 } : fieldPlan(s, from[0], from[1], hover[0], hover[1]);
       const ok = plan.problem === null;

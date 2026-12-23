@@ -33,6 +33,7 @@ import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWal
 import { armSteel, armyOut, bard, callSquads, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
 import { buyHorses } from './stable.ts';
+import { setOrder, tradeLots } from './trade.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
 
 export { housingCap } from './economy.ts';
@@ -69,6 +70,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'crop': setCrop(s, c.id, c.crop); break;
       case 'takeAll': setTakeAll(s, c.id, c.on); break; // 9d
       case 'tax': s.tax = Math.max(0, Math.min(2, Math.floor(c.level) || 0)); break;
+      case 'trade': tradeLots(s, c.good, Math.trunc(c.lots) || 0); break; // 9f
+      case 'tradeOrder': setOrder(s, c.good, c.above, c.below); break;
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 36;
+export const SIM_VERSION = 37;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -29,7 +29,7 @@ export const DUSK_HOUR = 20;
 export const DAWN_HOUR = 5;
 
 // ---- Buildings ----
-export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks' | 'stable' | 'scoutpost' | 'windmill' | 'bakery' | 'granary' | 'gatherer' | 'hunter' | 'fisher' | 'smokehouse' | 'coop' | 'pigpen' | 'byre' | 'well' | 'church' | 'brewery' | 'tavern' | 'morgue' | 'forge' | 'coppersmith' | 'mint';
+export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'builder' | 'quarry' | 'wall' | 'gate' | 'tower' | 'stairtower' | 'enginetower' | 'farm' | 'storehouse' | 'mine' | 'smelter' | 'smithy' | 'outpost' | 'lamp' | 'barracks' | 'stable' | 'scoutpost' | 'windmill' | 'bakery' | 'granary' | 'gatherer' | 'hunter' | 'fisher' | 'smokehouse' | 'coop' | 'pigpen' | 'byre' | 'well' | 'church' | 'brewery' | 'tavern' | 'morgue' | 'forge' | 'coppersmith' | 'mint' | 'weaver' | 'market' | 'tradepost';
 /**
  * The goods (M5): wood, stone, food, iron, weapons and gold, plus ore, the mine's raw stone that
  * the smelter turns into iron. Gold is the keep's treasury (house taxes). 9b: food is counted by
@@ -38,14 +38,14 @@ export type BuildingKind = 'keep' | 'house' | 'woodcutter' | 'forester' | 'build
  */
 export type FoodKind = 'bread' | 'veg' | 'berries' | 'meat' | 'fish' | 'smoked' | 'eggs' | 'milk';
 export const FOOD_KINDS: readonly FoodKind[] = ['bread', 'veg', 'berries', 'meat', 'fish', 'smoked', 'eggs', 'milk'];
-export type Resource = 'wood' | 'stone' | FoodKind | 'wheat' | 'flour' | 'barley' | 'ale' | 'hay' | 'wool' | Ore | 'iron' | 'steel' | 'weapons' | 'steelarms' | 'wares' | 'gold';
+export type Resource = 'wood' | 'stone' | FoodKind | 'wheat' | 'flour' | 'barley' | 'ale' | 'hay' | 'wool' | 'flax' | 'cloth' | Ore | 'iron' | 'steel' | 'weapons' | 'steelarms' | 'wares' | 'gold';
 /** 9e: what a mine digs: iron ore, coal, copper ore and gold ore. A seam's node kind is the good it gives. */
 export type Ore = 'ore' | 'coal' | 'copper' | 'goldore';
 export const ORES: readonly Ore[] = ['ore', 'coal', 'copper', 'goldore'];
 export type Deposit = 'stone' | Ore;
 /** 9e: what the year's figures count (stats.forged): the new ores dug and goods made; gold is the mint's. */
 export type Forged = Exclude<Ore, 'ore'> | 'steel' | 'steelarms' | 'wares' | 'gold';
-export const RESOURCES: readonly Resource[] = ['wood', 'stone', ...FOOD_KINDS, 'wheat', 'flour', 'barley', 'ale', 'hay', 'wool', 'ore', 'coal', 'copper', 'goldore', 'iron', 'steel', 'weapons', 'steelarms', 'wares', 'gold'];
+export const RESOURCES: readonly Resource[] = ['wood', 'stone', ...FOOD_KINDS, 'wheat', 'flour', 'barley', 'ale', 'hay', 'wool', 'flax', 'cloth', 'ore', 'coal', 'copper', 'goldore', 'iron', 'steel', 'weapons', 'steelarms', 'wares', 'gold'];
 
 export interface BuildingDef {
   /** Footprint in tiles (square). */
@@ -114,6 +114,10 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   forge: { size: 2, hp: 240, wood: 40, stone: 50, workers: 1, build: 40 },
   coppersmith: { size: 2, hp: 180, wood: 35, stone: 20, workers: 1, build: 30 },
   mint: { size: 2, hp: 320, wood: 40, stone: 80, workers: 1, build: 50 },
+  /** 9f: wool or flax into cloth (WEAVER); the square whose stalls fill themselves (MARKET); where the caravans stop (TRADE). */
+  weaver: { size: 2, hp: 150, wood: 35, stone: 5, workers: 1, build: 26 },
+  market: { size: 4, hp: 220, wood: 40, stone: 20, workers: 0, build: 30 },
+  tradepost: { size: 3, hp: 240, wood: 50, stone: 15, workers: 0, build: 34 },
   /** M6: claims its region when finished. */
   outpost: { size: 2, hp: 300, wood: 40, stone: 20, workers: 0, build: 30 },
   /** M7: trains squads from villagers and houses them. */
@@ -158,7 +162,7 @@ export const SEAT = {
     { wood: 400, stone: 400, gold: 50, build: 900 },
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2, weaver: 1, market: 1, tradepost: 1 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -227,7 +231,7 @@ export const GATE = { shut: 64, open: 80, every: 15 };
 
 /** What the player can place (the keep is there from the start). */
 
-export const BUILDABLE = ['house', 'farm', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost', 'barracks', 'stable', 'lamp'] as const;
+export const BUILDABLE = ['house', 'farm', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'market', 'tradepost', 'wall', 'gate', 'tower', 'stairtower', 'enginetower', 'outpost', 'scoutpost', 'barracks', 'stable', 'lamp'] as const;
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
@@ -395,7 +399,7 @@ export const REPAIR = { reach: 40, defenceBelow: 0.9, below: 0.8, share: 0.25, t
 export const FIRE = {
   burns: {
     keep: 0, wall: 0, gate: 0, tower: 0, stairtower: 0, enginetower: 0, lamp: 0,
-    house: 1, woodcutter: 1, forester: 1, builder: 1, farm: 0.9, storehouse: 0.9, barracks: 0.75, outpost: 0.7, quarry: 0.7, mine: 0.6, smithy: 0.55, smelter: 0.4, windmill: 0.9, bakery: 0.6, granary: 0.9, gatherer: 1, hunter: 1, fisher: 0.9, smokehouse: 0.5, coop: 1, pigpen: 0.9, byre: 1, well: 0, church: 0.4, brewery: 0.6, tavern: 0.9, morgue: 0.3, forge: 0.4, coppersmith: 0.55, mint: 0.3,
+    house: 1, woodcutter: 1, forester: 1, builder: 1, farm: 0.9, storehouse: 0.9, barracks: 0.75, outpost: 0.7, quarry: 0.7, mine: 0.6, smithy: 0.55, smelter: 0.4, windmill: 0.9, bakery: 0.6, granary: 0.9, gatherer: 1, hunter: 1, fisher: 0.9, smokehouse: 0.5, coop: 1, pigpen: 0.9, byre: 1, well: 0, church: 0.4, brewery: 0.6, tavern: 0.9, morgue: 0.3, forge: 0.4, coppersmith: 0.55, mint: 0.3, weaver: 0.9, market: 0.8, tradepost: 0.8,
   } as Record<BuildingKind, number>,
   logWall: 0.45, logTower: 0.6, seat: [0.8, 0.7, 0.4, 0.15] as const,
   damp: 0.25, grow: 1 / 30, ember: 0.35, eats: 1 / 40, start: 0.12, leaps: 0.4, reach: 4, spread: 0.03, wallCatch: 0.2, seatFloor: 0.25, goods: 0.5, shell: 0.5,
@@ -505,6 +509,7 @@ export const JOBS = {
   forge: { res: 'steel', amount: 1, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
   coppersmith: { res: 'wares', amount: 2, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
   mint: { res: 'gold', amount: 6, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
+  weaver: { res: 'cloth', amount: 2, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
 } as const satisfies Partial<Record<BuildingKind, { res: Resource; amount: number; workTicks: number }>>;
 export type JobKind = keyof typeof JOBS;
 
@@ -519,6 +524,8 @@ export const RECIPES: Partial<Record<BuildingKind, Partial<Record<Resource, numb
   forge: { iron: 2, coal: 2 },
   coppersmith: { copper: 3, wood: 1 },
   mint: { goldore: 4, wood: 1 },
+  // 9f: wool, or flax when there's more cloth in it (recipeOf in larder.ts).
+  weaver: { wool: 2 },
   // 9b: 1 wheat is 1 flour is 2 bread, and the oven burns a wood a batch.
   windmill: { wheat: 10 },
   bakery: { flour: 8, wood: 1 },
@@ -533,9 +540,9 @@ export const RECIPES: Partial<Record<BuildingKind, Partial<Record<Resource, numb
  * 9b: what a field grows: each tending cycle adds `tend`, up to `perTile` a tile; harvest in autumn,
  * none in winter. Vegetables are food at once; wheat is less a tile, but each makes two bread.
  */
-export type Crop = 'veg' | 'wheat' | 'barley';
-export const CROPS: readonly Crop[] = ['veg', 'wheat', 'barley'];
-export const CROP = { tend: 3, tendTicks: Math.round(4.8 * TICK_HZ), perTile: { veg: 18, wheat: 13, barley: 13 } as Record<Crop, number> };
+export type Crop = 'veg' | 'wheat' | 'barley' | 'flax';
+export const CROPS: readonly Crop[] = ['veg', 'wheat', 'barley', 'flax'];
+export const CROP = { tend: 3, tendTicks: Math.round(4.8 * TICK_HZ), perTile: { veg: 18, wheat: 13, barley: 13, flax: 13 } as Record<Crop, number> };
 
 /**
  * 9b: fields, dragged as rectangles round a farmhouse (owner, 2026-12-23: "Farmhouse plus drag, make
@@ -649,8 +656,53 @@ export const WELL = { work: 1.25, bucket: 2, /** 9p: herds breed this much faste
 /** 9c: a tavern pours an ale a day for every `homes` homes; its keeper keeps a cask (`cask` ale) more than tomorrow's in hand. */
 export const ALE = { homes: 5, cask: 4 };
 
-/** 9e: copper wares: the homes use one a day for every `homes` homes; at dawn, with no raid on, pedlars buy up to `most` of what's over a day's worth at `gold` each. */
-export const WARES = { homes: 4, most: 6, gold: 2 };
+/** 9e: copper wares: the homes use one a day for every `homes` homes. 9f: the rest is for the market's pedlars and the caravans. */
+export const WARES = { homes: 4 };
+
+/** 9f: what a batch of flax takes at the weaver, in place of its wool. */
+export const WEAVER = { flax: 6 };
+
+/** 9f: goods that can be traded. Milk goes off on the road, and gold is the money. */
+export type Tradable = Exclude<Resource, 'gold' | 'milk'>;
+
+/**
+ * 9f: prices (src/sim/prices.ts). `goods`: gold for one of each on an ordinary day, and how many go in a
+ * lot (goods change hands by the lot). A price drifts by up to `drift` either way over about `days` days, food also
+ * by the season (`season`), but never leaves `span`; each lot bought puts it up by `step`, each lot
+ * sold down, within `press`, and `calm` of that wears off each dawn. The town pays `buy` times the
+ * price and gets `sell` times it. span[1] × sell must stay under span[0] × buy, or buying one day and selling another makes gold.
+ */
+export const PRICES = {
+  goods: {
+    wood: [0.4, 20], stone: [0.6, 20], bread: [0.7, 10], veg: [0.5, 20], berries: [0.5, 10], meat: [0.9, 10], fish: [0.8, 10], smoked: [1, 10], eggs: [0.8, 10],
+    wheat: [0.9, 20], flour: [1, 20], barley: [0.8, 20], ale: [0.6, 10], hay: [0.2, 20], wool: [1.5, 10], flax: [0.6, 20], cloth: [4, 5],
+    ore: [0.6, 10], coal: [0.8, 10], copper: [0.8, 10], goldore: [2, 10], iron: [2, 5], steel: [6, 5], weapons: [7, 2], steelarms: [14, 2], wares: [3, 5],
+  } as Record<Tradable, readonly [price: number, lot: number]>,
+  drift: 0.18, days: 5, span: [0.76, 1.24] as const, season: { spring: 1.05, summer: 1, autumn: 0.92, winter: 1.1 } as Record<Season, number>,
+  step: 0.04, press: [-0.5, 0.6] as const, calm: 0.12, buy: 1.3, sell: 0.75,
+};
+export const TRADABLES = Object.keys(PRICES.goods) as Tradable[];
+
+/**
+ * 9f: caravans (src/sim/trade.ts). One sets out every `every` ticks (the first `first` after the
+ * post stands), comes out of the wild `out` tiles down the road, rolls at `speed` m/s and stays
+ * `stays` ticks. It brings the `always` goods, whatever the town has an order to buy, and `others`
+ * more; each about `worth` gold's worth, times the town's size (a villager in `folk` more, up to `big`
+ * times), and a purse of `purse` and `each` a villager. Raiders within `reach` m rob it unless a soldier or
+ * the general is within `guard` m; then the next one takes `scared` times as long.
+ */
+export const TRADE = {
+  every: 2 * DAY_TICKS, first: Math.round(0.3 * DAY_TICKS), out: 80, speed: 2.4, stays: Math.round(0.4 * DAY_TICKS),
+  always: ['bread', 'veg'] as readonly Tradable[], others: 5, worth: 50, folk: 20, big: 4, purse: 100, each: 5,
+  reach: 10, guard: 16, scared: 2, look: 15,
+};
+
+/**
+ * 9f: the market square (src/sim/market.ts). A stall opens for each kind of goods the town has enough
+ * of, one for every `homes` homes, and pays `rent` gold each dawn; no market in a raid. Pedlars at the
+ * clothier's and the tinker's buy up to `lots` lots each of spare cloth and copper wares at the day's price.
+ */
+export const MARKET = { homes: 2, rent: 1, lots: 1 };
 
 /**
  * 9m: the dead (src/sim/burials.ts). A morgue holds `holds`; its worker puts up to `cart` on the
@@ -814,7 +866,7 @@ export const LANCE = { ready: 7, recover: 20, jab: 12, charge: 75, reach: 3.3, c
 export const RAIDER_MELEE = { aggro: 7, windup: Math.round(0.45 * TICK_HZ), cooldown: Math.round(0.85 * TICK_HZ), reach: 1.45, damage: 9, standOff: 1.05, /** 9: this close to landing (ticks) a blow can't be stopped by a hit that staggers less than `heavy`: block it. */ committed: 9, heavy: 14, /** 9: how much harder a blade hits him than a soldier (duel-check: he's worth 4 or 5 of them). */ hard: 1.5, /** 9: they rush him at this (m/s): faster than he backs off fighting, slower than he walks away. */ rush: 2.8 };
 
 /** Building heights the general's arrows stop at (m). */
-export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigpen: 2.5, byre: 4, morgue: 3.5, well: 2.5, church: 6.5, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, hunter: 3, fisher: 3, smokehouse: 3.5, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, forge: 4, coppersmith: 3.8, mint: 4.5, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
+export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigpen: 2.5, byre: 4, morgue: 3.5, well: 2.5, church: 6.5, brewery: 4, tavern: 5, keep: 9, house: 3.5, woodcutter: 3, forester: 3, builder: 3, quarry: 2.5, wall: 3.4, gate: 3.6, tower: 7.5, stairtower: 6.8, enginetower: 6.8, farm: 3.5, windmill: 6, bakery: 3.5, granary: 4, gatherer: 3, hunter: 3, fisher: 3, smokehouse: 3.5, storehouse: 4, mine: 3, smelter: 4, smithy: 3.5, forge: 4, coppersmith: 3.8, mint: 4.5, weaver: 3.5, market: 3, tradepost: 4, outpost: 7, barracks: 5, stable: 4, scoutpost: 5, lamp: 2.4 };
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };

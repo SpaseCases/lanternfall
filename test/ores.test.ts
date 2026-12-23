@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, FORGE, GRID, MOOD, NODES, ORES, RECIPES, SOLDIER, STEEL, TICK_HZ, WARES } from '../src/sim/config.ts';
+import { BUILDINGS, FORGE, GRID, MOOD, NODES, ORES, RECIPES, SOLDIER, STEEL, TICK_HZ } from '../src/sim/config.ts';
 import { fullHp, kitOf, steelProblem } from '../src/sim/army.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { buildProblem } from '../src/sim/build.ts';
@@ -15,7 +15,7 @@ import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
 import { townChecks } from '../src/sim/territory.ts';
 import type { SimState, Squad, Unit } from '../src/sim/types.ts';
-import { tradeWares } from '../src/sim/wares.ts';
+import { marketDay } from '../src/sim/market.ts';
 
 const MID = GRID / 2;
 /** A town with no land rules and nothing in the ground near it. */
@@ -132,24 +132,21 @@ test('9e: arming a squad with steel', () => {
   assert.equal(s.weapons, 8);
 });
 
-test('9e: homes take the wares they use, pedlars buy some of the rest, but not in a raid', () => {
+test('9e: homes take the wares they use; without a market nobody buys the rest', () => {
   const s = town();
   const need = waresNeed(homesOf(s).length);
   assert.ok(need >= 1);
   s.gold = 0;
-  tradeWares(s);
+  marketDay(s);
   assert.equal(s.gold, 0);
   s.wares = need;
   assert.equal(moodShares(s).wares, 1);
-  tradeWares(s);
+  marketDay(s);
   assert.deepEqual([s.wares, s.gold], [0, 0], 'the homes come first');
   assert.equal(moodShares(s).wares, 0);
-  s.wares = need * 2 + 2;
-  tradeWares(s);
-  assert.deepEqual([s.wares, s.gold], [need, 2 * WARES.gold], "a day's worth is kept");
   s.wares = 100;
-  tradeWares(s);
-  assert.equal(s.stats.sold, 2 + WARES.most);
+  marketDay(s);
+  assert.deepEqual([s.wares, s.gold, s.stats.sold], [100 - need, 0, 0]);
   assert.equal(Object.values(MOOD.parts).reduce((a, b) => a + b, 0), 100);
 });
 

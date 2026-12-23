@@ -52,6 +52,7 @@ import { pastureAt } from './sim/pastures.ts';
 import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
+import { mountTradePanel } from './ui/tradePanel.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
@@ -310,6 +311,10 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   buyGear: (item) => queue({ t: 'gear', item }),
   close: () => (selected = null),
 });
+const trade = mountTradePanel(sideEl, {
+  trade: (good, lots) => queue({ t: 'trade', good, lots }),
+  order: (good, above, below) => queue({ t: 'tradeOrder', good, above, below }),
+}); // 9f
 const happiness = mountHappinessPanel(sideEl);
 const engines = mountEnginePanel(
   sideEl,
@@ -479,6 +484,7 @@ startLoop(
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
+    trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });

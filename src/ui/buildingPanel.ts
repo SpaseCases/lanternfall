@@ -13,6 +13,7 @@ import { condition } from '../sim/repairs.ts';
 import { stockOf } from '../sim/wildlife.ts';
 import { stockSays } from './gameWords.ts';
 import type { Building, Field, Graveyard, Pasture, Ruin, SimState } from '../sim/types.ts';
+import { tradeSays } from './tradeWords.ts';
 import { CROP_NAME, cropFixed, fieldSays } from './foodWords.ts';
 import { canFirst, conditionSays, hutSays, low, nameOf, repairSays, ruinSays } from './repairWords.ts';
 
@@ -118,7 +119,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       else if (yard) text = yardSays(s, yard);
       else if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
-        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
+        text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), tradeSays(s, b), b.note, repairSays(s, b)].filter(Boolean).join(' ')];
       } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
       const game = b && b.work === 0 ? stockOf(s, b) : null;
       const herd = pasture ? herdingOf(s, pasture) : b?.flock ? herdingOf(s, b) : null; // 9p

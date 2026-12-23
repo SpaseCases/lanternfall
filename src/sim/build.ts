@@ -26,7 +26,7 @@ import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'pasture' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'hasOne' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noForest' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'pasture' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -52,6 +52,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   }
   // 7f: the main building's level unlocks buildings.
   if (lockedBy(s, kind) !== null) return 'locked';
+  if ((kind === 'market' || kind === 'tradepost') && s.buildings.some((b) => b.kind === kind)) return 'hasOne'; // 9f
   const land = landProblem(s, kind, x, y);
   if (land) return land;
   if (kind === 'quarry' && digTiles(s, 'stone', x, y, def.size).length === 0) return 'noStone';
@@ -92,6 +93,7 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noDeer: 'No herd of deer is in reach here: they live in the woods.',
   noWater: 'A fishing hut has to stand right on the bank of a river or a pond, with deep water before it.',
   noForest: 'A forester plants only in forest regions of yours: no forest ground of yours is in its reach.',
+  hasOne: 'The town has one already, and needs no more.',
   noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
   onLog: 'That tower goes on a stone wall: turn these logs to stone first.',
   crowded: 'Too many walls meet there: the stairs need one corner clear of them.',

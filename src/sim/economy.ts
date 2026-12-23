@@ -38,13 +38,14 @@ import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 import { onFinished } from './territory.ts';
-import { tradeWares } from './wares.ts';
+import { marketDay } from './market.ts';
+import { stepTrade } from './trade.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
   farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', gatherer: "A gatherer's hut", hunter: 'A hunting hut', fisher: 'A fishing hut', smokehouse: 'A smokehouse', coop: 'A chicken coop', pigpen: 'A pigpen', byre: 'A byre', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
-  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue', forge: 'A forge', coppersmith: 'A coppersmith', mint: 'The mint',
+  well: 'A well', church: 'A church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'A morgue', forge: 'A forge', coppersmith: 'A coppersmith', mint: 'The mint', weaver: "A weaver's", market: 'The market square', tradepost: 'The trading post',
 };
 
 /** Villagers the town can house: the keep's folk plus two per finished house. */
@@ -65,12 +66,13 @@ export function stepEconomy(s: SimState): void {
   regrowTrees(s);
   ripenBushes(s); // 9b
   stepWildlife(s); // 9d
+  stepTrade(s); // 9f
   settle(s);
   stepDead(s); // 9m
   if (isDawn(s.tick)) {
     upkeep(s);
     if (stepMood(s)) fedUp(s); // 9c
-    tradeWares(s); // 9e
+    marketDay(s); // 9e, 9f
     stepHerds(s); // 9p
     spoilFood(s); // 9b
     restFields(s);
@@ -202,7 +204,7 @@ export function removeVillager(s: SimState, u: Unit): void {
 // ---- Jobs ----
 
 /** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'brewery', 'tavern', 'church'];
+export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'brewery', 'tavern', 'church'];
 
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
@@ -614,7 +616,8 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     case 'smithy':
     case 'forge':
     case 'coppersmith':
-    case 'mint': {
+    case 'mint':
+    case 'weaver': {
       const recipe = recipeOf(s, b.kind)!;
       const out = makesOf(b.kind, b.held >= 1 ? b.batch : (Object.keys(recipe)[0] as Resource));
       if (full(s, out)) return setNote(s, b, `The stores are full of ${GOOD_WORD[out]}.`), false;
@@ -632,7 +635,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       }
       if (b.held >= 1) return false;
       for (const [r, n] of Object.entries(recipe) as [Resource, number][]) {
-        if (s[r] < n) return setNote(s, b, b.kind === 'smokehouse' && r !== 'wood' ? 'Waiting for meat or fish.' : `Waiting for ${GOOD_WORD[r]}.`), false;
+        if (s[r] < n) return setNote(s, b, b.kind === 'smokehouse' && r !== 'wood' ? 'Waiting for meat or fish.' : b.kind === 'weaver' ? 'Waiting for wool or flax.' : `Waiting for ${GOOD_WORD[r]}.`), false;
       }
       setNote(s, b, '');
       u.task = 'fetch';
@@ -889,6 +892,7 @@ function doWork(s: SimState, u: Unit): UnitInput {
     case 'bakery':
     case 'brewery':
     case 'smokehouse':
+    case 'weaver':
       if (job.held < 1) return idle(u);
       job.held -= 1;
       return made(s, u, JOBS[job.kind].res, JOBS[job.kind].amount);
@@ -932,7 +936,7 @@ function keep(s: SimState, u: Unit, id: number): UnitInput {
 }
 
 /** 9b: food or grain just made, picked up to carry (counted for the year runner). */
-function made(s: SimState, u: Unit, res: Perishable | 'hay' | 'wool', n: number): UnitInput {
+function made(s: SimState, u: Unit, res: Perishable | 'hay' | 'wool' | 'flax' | 'cloth', n: number): UnitInput {
   s.stats.made[res] += n;
   u.plant = -1;
   u.prey = -1;
