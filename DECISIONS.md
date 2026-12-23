@@ -537,4 +537,4 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **One mine for every ore:** it digs the seam it stands on, so a new ore needs no new building.
 - **Wares took 5 points from the tavern** in the happiness score, which stays at 100.
 - **Seams are far out,** a day's walk from the keep, so a mine needs a storehouse beside it. The mine's tooltip says so and the bot builds one.
-- **The forge's fires never go out,** even with no smith: the owner asked for fire and smoke, and a cold forge read as broken.
+- **The forge is the first design, refined:** a brick bottle kiln beside a trip-hammer shed. An open hearth with moving flames was built and dropped (owner: "I liked the original design just refine it. Don't worry about the animated fire but keep the smoke"). It smokes even with no smith; its coals glow but don't move.

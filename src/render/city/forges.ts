@@ -24,90 +24,92 @@ export const FORGE_MAN = [0.95, 0.95] as const;
 const ANVIL = [0.17, -0.53] as const;
 
 /**
- * The forge (owner: "Redo the forge and make sure it's animated with the fire and smoke"): a great
- * open hearth under a stepped stone hood and a tall stack, a crucible furnace burning in the yard,
- * twin bellows under a slate roof. The fires never go out; the bellows, the sparks and the thick
- * smoke come with the smith.
+ * The forge: a brick bottle kiln with a deep stone mouth, and a slate-roofed shed over a trip hammer
+ * (owner: "I liked the original design just refine it. Don't worry about the animated fire but keep
+ * the smoke"). It smokes all the time, thicker and darker while the smith works.
  */
 export function forge(): Model {
   const r = rng(91);
   const T = C.TIMBER;
-  const ST = C.STONE;
   const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.STONE_D, 0.72))];
-  // Worn flagstones.
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if (r() < 0.7) p.push(box(-1.5 + i * 0.75, 0.04, 0.12 + j * 0.46, 0.66, 0.014 + r() * 0.012, 0.38, shade(C.STONE_D, 0.86 + r() * 0.3)));
-  // The hearth: a coursed block, piers either side of the fire, a sooty brick back.
-  const hx = -0.45;
-  const W = 2.1;
-  const zb = -1.75;
-  const zf = -0.42;
-  const zm = (zb + zf) / 2;
-  const D = zf - zb;
-  const bed = 0.82;
-  p.push(box(hx, 0.04, zm, W, bed - 0.04, D, ST), box(hx, bed, zb + 0.08, W - 0.5, 1.06, 0.15, ST), box(hx, bed, zb + 0.24, W - 0.5, 1.06, 0.18, shade(BRICK, 0.5)));
-  for (const s of [-1, 1]) p.push(box(hx + s * (W / 2 - 0.16), bed, zm, 0.32, 1.06, D, ST), ...at(ashlar(301 + s, -D / 2 + 0.04, D / 2 - 0.04, 0.1, bed + 1.0, W / 2, [], 0.85, 0.3, C.STONE_L), hx, zm, (s * Math.PI) / 2));
-  p.push(...ashlar(304, hx - W / 2 + 0.05, hx + W / 2 - 0.05, 0.1, bed - 0.08, zf, [[hx - 0.36, hx + 0.36, 0, 0.66]], 0.9, 0.3, C.STONE_L), ...at(ashlar(305, -W / 2 + 0.05, W / 2 - 0.05, 0.1, bed + 1.0, D / 2, [], 0.85, 0.3, C.STONE_L), hx, zm, Math.PI));
-  // The ash hole under the bed, glowing.
-  p.push(box(hx, 0.06, zf + 0.005, 0.56, 0.44, 0.03, 0x1d1613), box(hx, 0.06, zf + 0.012, 0.44, 0.14, 0.03, 0xd9521a), box(hx, 0.5, zf + 0.02, 0.76, 0.14, 0.1, C.STONE_L));
-  // The bed of fire: embers from pier to pier, black coal at the edges, a stone lip, and flames all along it.
-  const fz = zf - 0.42;
-  p.push(box(hx, bed, fz, W - 0.66, 0.07, 0.72, 0xff6a1c), box(hx, bed + 0.02, fz, W - 1.05, 0.08, 0.42, 0xffb347), box(hx, bed - 0.02, zf + 0.0, W + 0.08, 0.1, 0.18, C.STONE_L));
-  for (let i = 0; i < 9; i++) p.push(blob(hx - 0.62 + i * 0.155, bed + 0.01, fz + (i % 2 ? 0.27 : -0.27) + (r() - 0.5) * 0.06, 0.2, 0.13, 0.17, i % 3 ? COAL : 0xc2410f));
-  for (const [dx, rad, h] of [[-0.44, 0.15, 0.5], [0, 0.2, 0.72], [0.44, 0.15, 0.54]] as const) p.push(...flames(hx + dx, bed + 0.09, fz, rad, h));
-  // The hood, drawn in by steps to the stack.
-  const top = bed + 1.06;
-  p.push(box(hx, top, zm, W + 0.16, 0.2, D + 0.16, C.STONE_L));
-  for (let i = 0; i < 5; i++) {
-    const f = i / 5;
-    p.push(box(hx, top + 0.2 + i * 0.21, zm - 0.06 * i, W - f * 1.35, 0.21, D - f * 0.62, shade(ST, i % 2 ? 0.92 : 1.05)));
+  // Worn flagstones across the yard.
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) if (r() < 0.75) p.push(box(-1.5 + i * 0.75, 0.04, 0.62 + j * 0.46, 0.66, 0.014 + r() * 0.012, 0.38, shade(C.STONE_D, 0.86 + r() * 0.3)));
+  // The kiln: a stone drum, then brick drawn in to a neck, hooped with iron.
+  const kx = -0.8;
+  const kz = -0.72;
+  const R = 1.02;
+  p.push(cyl(kx, 0, kz, R, 0.62, C.STONE_D, 14), cyl(kx, 0.62, kz, R + 0.05, 0.1, C.STONE_L, 14));
+  // Dressed blocks round the drum, one to a face, save behind the mouth.
+  for (let i = 1; i < 13; i++) for (let k = 0; k < 2; k++) p.push(...at([box(0, 0.05 + k * 0.285, R * Math.cos(Math.PI / 14), 0.41, 0.265, 0.05, shade(C.STONE_L, 0.8 + r() * 0.24))], kx, kz, ((i + 0.5) * Math.PI) / 7));
+  const rings: [number, number, number, number][] = [[0.72, 1.0, 0.94, 0.9], [1.72, 0.7, 0.9, 0.7], [2.42, 0.7, 0.7, 0.46], [3.12, 0.85, 0.46, 0.38]];
+  for (const [i, [y, h, r0, r1]] of rings.entries()) {
+    const n = Math.round(h / 0.17);
+    // Courses of brick, each a hair in from the one below, alternating in tone.
+    for (let k = 0; k < n; k++) {
+      const a = r0 + ((r1 - r0) * k) / n;
+      const b = r0 + ((r1 - r0) * (k + 1)) / n;
+      p.push(cyl(kx, y + (k * h) / n, kz, a + (k % 2 ? 0 : 0.012), h / n, shade(BRICK, (k + i) % 2 ? 0.86 : 1.06), 14, b / a));
+    }
   }
-  const sy = top + 1.25;
-  const sz = zm - 0.28;
-  p.push(box(hx, sy, sz, 0.74, 1.62, 0.7, BRICK));
-  for (let k = 0; k < 8; k++) p.push(box(hx, sy + 0.02 + k * 0.19, sz, 0.765, 0.085, 0.725, shade(BRICK, k % 2 ? 0.92 : 1.1)));
-  p.push(box(hx, sy + 1.62, sz, 0.94, 0.12, 0.9, C.STONE_L), box(hx, sy + 1.74, sz, 0.8, 0.1, 0.76, ST), box(hx, sy + 1.84, sz, 0.54, 0.015, 0.5, 0x15110f));
-  // A sword and crossed hammers of iron on the hood's breast.
-  p.push(box(hx, top + 0.03, zf + 0.09, 0.9, 0.13, 0.03, C.IRON), box(hx, top + 0.055, zf + 0.1, 0.7, 0.07, 0.03, STEEL));
-  // The bellows house against the hearth: posts, a slate roof, two great bellows breathing in turn.
-  const bx = 1.31;
-  const bzm = -1.02;
-  for (const x of [0.82, 1.72]) for (const z of [-1.7, -0.34]) p.push(box(x, 0.04, z, 0.22, 0.14, 0.22, ST), box(x, 0.18, z, 0.14, 1.62, 0.14, T));
-  for (const x of [0.82, 1.72]) p.push(box(x, 1.765, bzm, 0.13, 0.13, 1.56, T));
-  p.push(...at(planks(-0.4, 0.4, 0.04, 1.8, 1.7, C.TIMBER_L), bx, 0, Math.PI));
-  p.push(...at([...gabled(1.94, 0, 1.72, 0.6, 1.16, 4, C.SLATE, T), ...gables(1.95, 0, 1.6, 0.57, 1.1, C.TIMBER_L)], bx, bzm, Math.PI / 2));
-  p.push(box(bx, 0.04, bzm, 0.16, 0.4, 1.0, T), box(bx, 0.44, bzm, 0.72, 0.06, 1.2, T));
-  for (const [i, z] of [-1.33, -0.71].entries()) {
-    p.push(box(bx, 0.5, z, 0.62, 0.14, 0.5, 0x6b3d28), rod([bx - 0.3, 0.58, z], [hx + W / 2 - 0.02, 0.62, z], 0.05, C.IRON, 6));
-    p.push(...working([box(bx + 0.01, 0.64, z, 0.56, 0.2, 0.44, 0x5a3322), box(bx + 0.02, 0.84, z, 0.68, 0.05, 0.54, C.TIMBER_L)], [0, -0.07, 0], 2.4, i * Math.PI, true));
+  for (const [y, rad] of [[1.16, 0.935], [1.98, 0.84], [2.66, 0.64]] as const) p.push(cyl(kx, y, kz, rad, 0.07, C.IRON, 14));
+  // Clasps on the hoops, and two spy holes with the glow behind them.
+  for (const [y, rad] of [[1.16, 0.935], [1.98, 0.84], [2.66, 0.64]] as const) for (const a of [-0.67, 0.67]) p.push(...at([box(0, y - 0.025, rad - 0.01, 0.1, 0.12, 0.07, shade(C.IRON, 1.35))], kx, kz, a));
+  for (const a of [-0.67, 0.67]) p.push(...at([box(0, 1.4, 0.87, 0.26, 0.26, 0.1, C.STONE_L), box(0, 1.46, 0.885, 0.13, 0.14, 0.1, 0xff8a2c)], kx, kz, a));
+  // The top: courses stepped out to a stone rim.
+  p.push(cyl(kx, 3.79, kz, 0.43, 0.09, shade(BRICK, 1.12), 14), cyl(kx, 3.88, kz, 0.47, 0.09, shade(BRICK, 0.84), 14), cyl(kx, 3.97, kz, 0.52, 0.12, C.STONE_L, 14), cyl(kx, 4.09, kz, 0.36, 0.015, 0x15110f, 12));
+  // The mouth: a deep arch of dressed stone, dark inside, a banked bed of coals behind an iron grate.
+  const mz = kz + R;
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) p.push(box(kx + s * 0.39, 0.04 + k * 0.3, mz + 0.1, k % 2 ? 0.2 : 0.24, 0.3, 0.52, shade(C.STONE_L, k % 2 ? 0.9 : 1.04)));
+  p.push(box(kx, 0.04, mz - 0.02, 0.6, 1.2, 0.08, 0x1d1613), box(kx, 0.04, mz + 0.12, 0.58, 0.2, 0.4, C.STONE_D));
+  p.push(box(kx, 0.24, mz + 0.15, 0.54, 0.06, 0.3, 0xff6a1c), box(kx, 0.24, mz + 0.06, 0.5, 0.24, 0.16, 0xf2551a), box(kx, 0.24, mz + 0.09, 0.3, 0.17, 0.2, 0xffb347));
+  for (let i = 0; i < 7; i++) p.push(blob(kx - 0.21 + i * 0.07, i % 2 ? 0.26 : 0.4, mz + (i % 2 ? 0.25 : 0.12), 0.13, 0.1, 0.12, i % 3 ? COAL : 0xffc558));
+  for (let i = 0; i < 5; i++) p.push(box(kx - 0.2 + i * 0.1, 0.24, mz + 0.335, 0.022, 0.17, 0.022, C.IRON));
+  p.push(box(kx, 0.41, mz + 0.335, 0.54, 0.03, 0.035, C.IRON));
+  for (let i = 0; i < 9; i++) {
+    const a = ((i - 4) / 4) * 1.42;
+    const key = i === 4;
+    p.push(centred({ s: 'box', x: kx + Math.sin(a) * 0.39, z: mz + (key ? 0.12 : 0.1), w: 0.16, h: key ? 0.27 : 0.2, d: i % 2 ? 0.49 : 0.52, c: shade(C.STONE_L, key ? 1.12 : i % 2 ? 0.9 : 1.04), rz: -a }, 0.94 + Math.cos(a) * 0.39));
   }
-  // The crucible furnace: a ring of brick with the fire standing out of it, a pot of steel hung over it on an iron crane.
-  const cx = -1.12;
-  const cz = 1.02;
-  for (let k = 0; k < 4; k++) p.push(cyl(cx, 0.04 + k * 0.13, cz, 0.56 - k * 0.018, 0.13, shade(BRICK, k % 2 ? 0.82 : 1.1), 12));
-  p.push(cyl(cx, 0.56, cz, 0.56, 0.08, C.STONE_L, 12), cyl(cx, 0.64, cz, 0.42, 0.015, 0xff6a1c, 12), cyl(cx, 0.655, cz, 0.26, 0.012, 0xffc558, 10));
-  p.push(...flames(cx - 0.02, 0.66, cz, 0.22, 0.46), ...flames(cx + 0.24, 0.65, cz + 0.12, 0.09, 0.26));
-  for (const [i, y] of [0.2, 0.46].entries()) p.push(cyl(cx, y, cz, 0.575 - i * 0.02, 0.045, C.IRON, 12));
-  p.push(box(-1.78, 0.04, cz - 0.42, 0.12, 2.0, 0.12, C.IRON), rod([-1.78, 1.96, cz - 0.42], [cx, 1.96, cz], 0.035, C.IRON, 6), rod([-1.78, 1.5, cz - 0.42], [-1.42, 1.94, cz - 0.19], 0.025, C.IRON, 5));
-  p.push(...swinging([cyl(cx, 1.55, cz, 0.018, 0.41, C.IRON, 5), cyl(cx, 1.3, cz, 0.13, 0.26, 0x4b4038, 10, 1.25), cyl(cx, 1.56, cz, 0.135, 0.012, 0xffc558, 10)], 1.96, 0.66, 0.025, 'x'));
-  // His anvil, a white-hot bar on it, and the quench trough.
+  p.push(box(kx, 0.04, mz + 0.55, 1.06, 0.1, 0.38, C.STONE));
+  // The shed over the hammer: posts on pads, a slate roof, boards to the back and the right.
+  const hx = 1.12;
+  const zb = -1.62;
+  const zf = -0.12;
+  for (const x of [0.5, 1.74]) for (const z of [zb, zf]) p.push(box(x, 0.04, z, 0.24, 0.16, 0.24, C.STONE), box(x, 0.2, z, 0.15, 1.75, 0.15, T));
+  for (const z of [zb, zf]) p.push(box(hx, 1.95, z, 1.4, 0.14, 0.15, T));
+  p.push(...at(planks(-0.55, 0.55, 0.04, 1.95, 1.62, C.TIMBER_L), hx, 0, Math.PI));
+  p.push(...at(planks(-0.68, 0.68, 0.04, 1.95, 0.61, C.TIMBER_L), hx, (zb + zf) / 2, Math.PI / 2));
+  p.push(...at([...gabled(2.07, 0, 1.96, 0.78, 1.62, 5, C.SLATE, T), ...gables(2.08, 0, 1.96, 0.78, 1.62, C.TIMBER_L)], hx, (zb + zf) / 2, 0).filter((q) => q.x + q.w / 2 > 0.1));
+  // Tongs and hammers on a rail along the back.
+  p.push(box(hx, 1.5, zb + 0.09, 1.1, 0.07, 0.1, T));
+  for (let i = 0; i < 4; i++) {
+    const x = hx - 0.4 + i * 0.26;
+    p.push(box(x, 1.02, zb + 0.155, 0.035, 0.56, 0.035, i % 2 ? C.TIMBER_L : C.IRON), i % 2 ? box(x, 0.94, zb + 0.155, 0.17, 0.1, 0.08, C.IRON) : box(x, 0.97, zb + 0.155, 0.09, 0.07, 0.04, shade(C.IRON, 1.3)));
+  }
+  // The trip hammer: a beam between two cheeks, an iron head that beats while he works, a block under it.
+  const bz = -1.05;
+  for (const s of [-1, 1]) p.push(box(1.42, 0.04, bz + s * 0.17, 0.16, 1.02, 0.1, T));
+  p.push(rod([1.42, 0.92, bz - 0.2], [1.42, 0.92, bz + 0.2], 0.035, C.IRON, 6));
+  p.push(...working([box(1.08, 0.86, bz, 1.0, 0.13, 0.15, C.TIMBER_L), box(0.68, 0.6, bz, 0.24, 0.5, 0.21, C.IRON)], [0, 0.06, 0], 5.2));
+  p.push(cyl(0.7, 0.04, bz, 0.21, 0.24, C.LOG, 9), box(0.7, 0.28, bz, 0.3, 0.16, 0.26, shade(C.IRON, 1.2)));
+  // His anvil out front, a white-hot bar on it, and the quench trough.
   const ax = FORGE_MAN[0] + ANVIL[0];
   const az = FORGE_MAN[1] + ANVIL[1];
   p.push(cyl(ax, 0.04, az, 0.23, 0.34, C.LOG, 9), box(ax, 0.38, az, 0.3, 0.09, 0.2, C.IRON), box(ax, 0.47, az, 0.17, 0.09, 0.14, C.IRON), box(ax - 0.02, 0.56, az, 0.54, 0.11, 0.19, shade(C.IRON, 1.25)), box(ax - 0.12, 0.67, az, 0.26, 0.035, 0.05, 0xffb45a));
-  p.push(...thing([box(1.66, 0.04, 1.35, 0.36, 0.34, 0.8, C.TIMBER_L), box(1.66, 0.3, 1.35, 0.26, 0.09, 0.68, 0x4d6a78)]));
-  // Coal heaped by the hearth, and steel stacked crosswise, blue beside the smelter's iron.
-  for (let i = 0; i < 9; i++) p.push(blob(-1.6 + (i % 3) * 0.2 + r() * 0.05, i > 5 ? 0.17 : 0.02, -0.06 + Math.floor((i % 6) / 3) * 0.2, 0.3, 0.25, 0.28, shade(COAL, 0.8 + r() * 0.9)));
+  p.push(...thing([box(1.66, 0.04, 1.2, 0.36, 0.34, 0.9, C.TIMBER_L), box(1.66, 0.3, 1.2, 0.26, 0.09, 0.78, 0x4d6a78)]));
+  // Coal in a boarded bay, and steel stacked crosswise, blue beside the smelter's iron.
+  const cz = 1.32;
+  p.push(box(-1.34, 0.04, cz + 0.42, 0.98, 0.32, 0.07, C.TIMBER_L), box(-1.8, 0.04, cz + 0.02, 0.07, 0.38, 0.8, C.TIMBER_L), box(-0.84, 0.04, cz + 0.12, 0.07, 0.26, 0.6, C.TIMBER_L));
+  for (let i = 0; i < 9; i++) p.push(blob(-1.58 + (i % 3) * 0.23 + r() * 0.05, i > 5 ? 0.18 : 0.0, cz - 0.16 + Math.floor((i % 6) / 3) * 0.27, 0.34, 0.28, 0.32, shade(COAL, 0.8 + r() * 0.9)));
   for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) {
     const c = shade(STEEL, 0.86 + r() * 0.2);
-    p.push(k % 2 ? box(0.02, 0.04 + k * 0.08, 1.36 + i * 0.18, 0.52, 0.08, 0.13, c) : box(-0.16 + i * 0.18, 0.04 + k * 0.08, 1.54, 0.13, 0.08, 0.52, c));
+    p.push(k % 2 ? box(-0.28, 0.04 + k * 0.08, 1.26 + i * 0.18, 0.52, 0.08, 0.13, c) : box(-0.46 + i * 0.18, 0.04 + k * 0.08, 1.44, 0.13, 0.08, 0.52, c));
   }
-  const smoke: [number, number, number] = [hx, sy + 1.95, sz];
+  const smoke: [number, number, number] = [kx, 4.2, kz];
   return {
     parts: p,
-    lights: [[hx, bed + 0.32, fz], [cx, 0.86, cz]],
-    fx: [
-      { k: 'smoke', p: smoke, size: 1.7 }, { k: 'smoke', p: smoke, dark: true, size: 2.5, when: 'work' }, { k: 'sparks', p: smoke, size: 1.2, when: 'work' },
-      { k: 'fire', p: [hx, bed + 0.17, fz], size: 0.8 }, { k: 'fire', p: [cx, 0.73, cz], size: 0.6 }, { k: 'sparks', p: [ax - 0.1, 0.76, az], when: 'work' },
-    ],
+    lights: [[kx, 0.55, mz + 0.2]],
+    fx: [{ k: 'smoke', p: smoke, size: 1.7 }, { k: 'smoke', p: smoke, dark: true, size: 2.4, when: 'work' }, { k: 'sparks', p: [ax - 0.1, 0.76, az], when: 'work' }],
   };
 }
 

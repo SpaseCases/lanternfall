@@ -120,7 +120,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/city/masonry.ts`, `timber.ts` | Buildings pass: shared stone parts (ashlar blocks, corner stones, arched windows, string courses) and timber parts used by those models |
 | `src/render/city/horseYard.ts` | 7h: the stable (`STALLS`: where unitView.ts stands its horses) and the scout post |
 | `src/render/riderActs.ts` | 7h: a horseman's gait and pace from his speed (`rideGait`); drawn in `unitView.ts` |
-| `src/render/city/forges.ts` | 9e: the forge (open hearth, crucible, bellows; its fires always burn, `flames` and `fx`), the coppersmith and the mint; `FORGE_MAN`, where the smith stands |
+| `src/render/city/forges.ts` | 9e: the forge (brick bottle kiln, stone mouth, trip-hammer shed; always smoking, `fx`), the coppersmith and the mint; `FORGE_MAN`, where the smith stands |
 | `src/sim/wares.ts`, `test/ores.test.ts` | 9e: copper wares, homes first and then the dawn pedlars (`tradeWares`); the tests for the ores, forges, mint and steel |
 | `src/render/city/houses.ts`, `worksites.ts` | Buildings pass, round 2: the four houses; the woodcutter, smithy, smelter, mine, bandit camp and other work buildings |
 | `src/render/city/huts.ts`, `src/render/jetty.ts` | 9d-b: the hunting hut, fishing hut and smokehouse models, their catch spots (`CATCH_SPOT`, for 9n) and shake roofs; the jetty as a floor (`deckAt`) |
