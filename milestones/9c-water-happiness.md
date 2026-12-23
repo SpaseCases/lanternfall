@@ -11,7 +11,7 @@ Notes written by Duet with 7j (2026-12-21), from `GAME_DESIGN.md` row 9c (goal a
 ## Rules (proposed)
 - **One town score, 0 to 100,** worked out once a day at dawn from parts, each with a fixed weight: food variety, water, church, tavern, warmth, safety, lit streets, taxes. Each part is 0 to its weight; the panel lists every part with its points and one line on how to raise it.
 - **What the score does:** above 60, villagers work a little faster and new ones settle sooner; below 30, they work slower; below 15 for several days in a row, one leaves each dawn (on top of today's hunger rule). Nobody leaves over a score that is merely middling, so a town without a church or tavern scores lower but doesn't collapse.
-- **Wells** serve houses, the bakery, the brewery and (9d) animals within an area. No buckets: a house in reach counts as watered.
+- **Wells** serve houses, the bakery, the brewery and (9p) animals within an area. No buckets: a house in reach counts as watered.
 - **Church** and **tavern** each count for the houses in their area; the tavern pours ale from the **brewery** (barley from 9b's fields).
 - **Fires** (built in 7r): a well in reach makes firefighting faster, see question 4.
 - **Save version bump** (old saves start a new town for now, as the owner said on 2026-12-14).

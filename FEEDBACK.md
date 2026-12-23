@@ -20,7 +20,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Make building animations" · "Make working animations" | Three static site stages; every job shares the chop clip | 9i |
 | 2026-12-16 | Owner | "Make the starting area smaller" | Three regions claimed on day 1 (from the 2026-12-14 comment above) | 7f |
 | 2026-12-16 | Owner | "Add fishing huts and hunting huts" · "an animated deer and fish ... a hut that you can deplete and have some UI" | New | 7g (animals), 9d (huts) |
-| 2026-12-16 | Owner | "Make livestock a thing" | New | 7g (animals), 9d |
+| 2026-12-16 | Owner | "Make livestock a thing" | New | 7g (animals), 9p |
 | 2026-12-16 | Owner | "Make berry picking a thing" | New | 9b |
 | 2026-12-16 | Owner | "Make different kind of ores" · "Add blacksmiths and forgeries" | One ore; a smelter and a smithy exist | 9e |
 | 2026-12-16 | Owner | "Give upgrades to the general like a war horse ... ax in both separate ... torch, the sword and the shield to start" | He has every weapon from the start | 8b |

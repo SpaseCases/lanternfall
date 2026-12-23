@@ -1,6 +1,6 @@
 # Builds main and puts the game on GitHub Pages (https://spasecases.github.io/lanternfall/).
 # Needs Settings > Pages > Source: "GitHub Actions". Vite's base is './', so the build works
-# under the /lanternfall/ path as is. M13's Firebase hosting is still the real home.
+# under the /lanternfall/ path as is. M14's Firebase hosting is still the real home.
 name: Pages
 
 on:

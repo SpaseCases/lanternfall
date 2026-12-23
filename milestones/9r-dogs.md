@@ -1,6 +1,6 @@
 # Milestone 9r: Dogs (☁🖥 Duet or PC, 📷)
 
-Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 9r. After 9d, which brings the sheep and pastures a herding dog needs, and after 7g (how animals are made).
+Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 9r. After 9p (livestock), which brings the sheep and pastures a herding dog needs, and after 7g (how animals are made).
 
 Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding dogs, and fire". Read as both kinds of dog. Fire is its own milestone, 7r.
 
@@ -10,7 +10,7 @@ Owner, 2026-12-21: "Add a milestone for dogs, either be companions or herding do
 
 ## Rules
 - **Companion dogs** live with some houses. They trot after their owner, lie by the hearth, sleep at home at night (9a) and run for the house in a raid. Drawing only, so they cost the sim nothing.
-- **Herding dogs** belong to a pasture (9d). A dog circles the flock, brings strays back and moves the herd in at night. In the sim it makes the pasture work with fewer people.
+- **Herding dogs** belong to a pasture (9p). A dog circles the flock, brings strays back and moves the herd in at night. In the sim it makes the pasture work with fewer people.
 - Dogs can't be hurt.
 
 ## Checks

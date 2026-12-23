@@ -19,7 +19,7 @@ Owner, 2026-12-21: "Add a milestone for GitHub pruning and cleaning, along with 
 - Measure the first load: what is fetched before you can play, in MB and seconds on slow school wifi.
 - Character movement files: drop frames that can be worked out from their neighbours, share repeated movements, store smaller numbers.
 - Load later what isn't needed at the start: raiders until the first raid, soldiers until a barracks, animals until they're near.
-- Check that Firebase (13) also zips `.bin` files. If it doesn't, ship them zipped and unzip in the browser.
+- Check that Firebase (14) also zips `.bin` files. If it doesn't, ship them zipped and unzip in the browser.
 
 ## Checks
 - Every test, typecheck, build and look check gives the same result before and after. Every bake tool still runs.
