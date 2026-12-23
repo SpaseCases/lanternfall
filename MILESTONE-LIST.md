@@ -53,7 +53,8 @@
 | 9b | Crops, windmill, bread, berries, food that spoils | ☁🖥 Either | Opus 5.6 medium |
 | 9c | Wells, church, tavern, happiness | ☁🖥 Either | Opus 5.6 medium |
 | 9m | Morgue and burials (after 7k) | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 9d | Hunting, fishing ponds, livestock, smokehouse | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9d | Hunting, fishing ponds, smokehouse | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 9p | Livestock: coops, pastures, pens, horse breeding (after 9d) | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9r | Dogs: companions and herding dogs | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9n | The general hunts, fishes and builds, and carries his catch to its hut | 🖥 PC | Opus 5.6 medium |
 | 9e | New ores and forges | ☁🖥 Either | Sonnet 5.6 medium |
@@ -69,10 +70,11 @@
 | 11a | Better lighting and shaders | 🖥 PC | Opus 5.6 medium |
 | 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
 | 12a | GitHub clean-up and smaller files | 🖥 PC | Sonnet 5.6 medium |
-| 13 | Optimization (first the stutter while raiders hit a wall) and release | 🖥 PC | Opus 5.6 medium |
+| 13 | Optimization (first the stutter while raiders hit a wall) | 🖥 PC | Opus 5.6 medium |
+| 14 | Release: credits screen, Firebase | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**Totals:** 22 on either, 10 only on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
+**Totals:** 23 on either, 12 only on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.
 
 ## Already covered by the art redo (2026-12-21)
 
@@ -143,7 +145,7 @@ Continue Milestone 7p from milestones/7p-builders-hut.md
 
 To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
 
-For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9n, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
+For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9n, 9p, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
 ```text
 Make the visuals look better than a first pass: polished and detailed, in the game's look.
 ```

@@ -55,7 +55,7 @@ One raid from above and one as the general, letting him be killed. Report: falls
 | Soldiers (knight, spearman, archer, sergeant, captain) | The same 2.4 s fall | Gone at once; the squad counts one lost |
 | The general, with sword, axe or bow | The same 2.4 s fall, seen from outside; nothing for his own eyes | The view leaves first person, a message says when he can ride out again |
 | Villagers | The same 2.4 s fall | Never needed: nothing in the sim can hurt a villager yet, they only leave town |
-| Horse, stag, doe, cow, bull | Their own 1 s fall | Not used: no animals in the sim yet (7h, 9d) |
+| Horse, stag, doe, cow, bull | Their own 1 s fall | Not used: no animals in the sim yet (7h, 9d, 9p) |
 | Rider on a horse | The horse's fall with the man still in the saddle | Not used: no cavalry in the sim yet (7h) |
 
 - **The fall passes the clipping check** for every armed body (`node tools/army-motion.ts check --clips=death`): weapons, shields and arms stay out of the body and the ground. The check covers one man on flat ground, not a slope, a wall walk or a pile of men.

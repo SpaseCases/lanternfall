@@ -450,3 +450,10 @@ Chosen while building:
 - **The Great Siege** gets 10 men a warlord left on top of its own, so leaving them all makes it harder than 8a's.
 - **A stronghold takes an army:** its men have 2.4 times a raider's health and hit twice as hard. As plain bandits a full army lost nobody.
 - **`lord-check` compares a town with its fault and with it put right,** not harm alone, which mostly counted how many houses stood near the wall.
+
+## 2026-12-22 · 9d and 13 are each split in two
+Owner: "9d into hunting and fishing, then livestock" and "13 into the optimization pass, then ship".
+- **9d is hunting and fishing** (deer, fish, ponds, huts, smokehouse); **9p is livestock** (coops, pastures, pens, horse breeding, winter feed). Dogs (9r) need only 9p, and the general's hunting (9n) only 9d.
+- **13 is the optimization pass,** with the raid stutter first; **14 is the release** (credits screen, Firebase).
+- **Older entries keep their wording:** where they say 9d for sheep or pastures read 9p, and where they say 13 for the release or the public site read 14.
+- **The builder's own choices, open to change:** the numbers 9p and 14, the smokehouse staying in 9d (its meat and fish come first), and the new checks in 9p, 13 and 14.

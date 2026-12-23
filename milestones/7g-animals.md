@@ -30,7 +30,7 @@ At what Duet merged since 7d: **7e** (hills, creeks, bigger trees, ore, the ring
 - Owner OK'd the Quaternius "Ultimate Animated Animal Pack" (CC0). The pack itself sits in a Google Drive folder, so only its **Horse** was taken, from poly.pizza (same author, CC0 1.0, 1.1 MB GLB): `reference/packs/quaternius-animals/Horse.glb` (gitignored). 50 joints, clips Idle, Idle_2, Idle_Headlow, Walk, Gallop, Gallop_Jump, Eating, Death, attacks, hit reacts. `gltf-transform` isn't installed, so it wasn't validated with it; our own parser reads it cleanly.
 
 ## Plan for this session (after the advisor)
-- Round one = the code horse beside the CC0 horse, idle, walk, gallop, in the viewer and `asset-shot`; owner picks. **The rider and the 100 + 100 budget run come after the pick** (the rider's pose depends on the back it sits on). No sim change, no save bump: animals enter the sim in 7h, 8b and 9d.
+- Round one = the code horse beside the CC0 horse, idle, walk, gallop, in the viewer and `asset-shot`; owner picks. **The rider and the 100 + 100 budget run come after the pick** (the rider's pose depends on the back it sits on). No sim change, no save bump: animals enter the sim in 7h, 8b, 9d and 9p.
 - Six clip slots per animal (`CLIP` in `crowd.ts`): idle, walk, run = gallop, chop = graze, death = fall, interact = rear; unmade ones are idle for now.
 - Each animal clip stores its native ground speed (`clips[].speed`); a foot-slide check measures hoof drift in stance.
 

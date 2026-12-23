@@ -11,7 +11,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Stack
 - TypeScript, Vite, Three.js. Node tests (set up in M1).
-- Hosting: Firebase Hosting (set up in M13). Every asset is bundled locally; the school network blocks GitHub and many CDNs.
+- Hosting: Firebase Hosting (set up in M14). Every asset is bundled locally; the school network blocks GitHub and many CDNs.
 
 ## Hard limits
 - **60 fps on a MacBook Neo** (A18 Pro, 5-core GPU, 8 GB, 2408×1506). Until real ones arrive, measure on the **production build** (`npm run preview`) in Chrome at 4× CPU slowdown, 1280×800, pixel ratio 2.
