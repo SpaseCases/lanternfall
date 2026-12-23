@@ -14,6 +14,7 @@ import { canSee } from './lights.ts';
 import { emit } from './state.ts';
 import { ROOF } from './stairTower.ts';
 import { behindSlot, laddersAt } from './stairs.ts';
+import { stoneLands } from './siege.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Engine, Shot, SimState, Unit, UnitInput } from './types.ts';
 import { towards } from './units.ts';
@@ -301,7 +302,7 @@ export function stepEngines(s: SimState): void {
 /** The shot leaves the engine for the place it was aimed at. */
 function loose(s: SimState, from: number, e: Engine, x: number, y: number, z: number): void {
   const at = (px: number, py: number, pz: number, vx: number, vy: number, vz: number, ttl: number): void => {
-    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [], lit: e.lit });
+    s.shots.push({ id: s.nextId++, kind: e.kind, from, x: px, y: py, z: pz, vx, vy, vz, ttl, hit: [], lit: e.lit, foe: '' });
   };
   if (e.kind === 'ballista') {
     const { speed, muzzle } = ENGINE.ballista;
@@ -371,13 +372,17 @@ function flyStone(s: SimState, b: Shot): boolean {
   b.vy -= def.gravity * DT;
   if (--b.ttl <= 0 || b.x <= 0 || b.z <= 0 || b.x >= GRID * TILE || b.z >= GRID * TILE) return false;
   if (b.vy > 0 || b.y > Math.max(0, stopHeight(s, b.x, b.z, b.from))) return true;
+  if (b.foe) {
+    stoneLands(s, b); // 8a
+    return false;
+  }
   for (const u of s.units) {
     if (!foe(u) || (u.x - b.x) ** 2 + (u.z - b.z) ** 2 > def.radius ** 2) continue;
     u.hp -= u.kind === 'ram' ? def.ramDamage : def.damage;
   }
   // 7r: pitch burns on where it lands, and sets what's there alight.
   if (b.lit) {
-    s.pools.push({ x: b.x, z: b.z, until: s.tick + ENGINE.fire.pool * TICK_HZ });
+    s.pools.push({ x: b.x, z: b.z, until: s.tick + ENGINE.fire.pool * TICK_HZ, foe: false });
     s.fireRev++;
     setAlight(s, b.x, b.z, ENGINE.fire.heat);
   }

@@ -5,7 +5,8 @@
 // with a clear message and the game starts a new town. Once people play, every change to the
 // state's shape adds a step here and a test again.
 
-import { SIM_VERSION } from './config.ts';
+import { SIM_VERSION, raidPlan } from './config.ts';
+import { tickAt } from './clock.ts';
 import type { SimState } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -105,6 +106,21 @@ const STEPS: Record<number, Step> = {
     for (const r of s.raids as Obj[]) Object.assign(r, { tactics: false, phase: 'march', gx: -1, gz: -1, since: r.tick, men: r.size, melee: r.size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: true });
     s.coming = null;
     s.level = 'normal';
+    return s;
+  },
+  /** 8a: the winter siege. The raids' numbering changed: the next one is found again from the date. */
+  22: (s) => {
+    for (const u of s.units as Obj[]) u.engine = u.kind === 'ram' ? 'ram' : '';
+    for (const r of s.raids as Obj[]) Object.assign(r, { siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [] });
+    for (const b of s.shots as Obj[]) b.foe = '';
+    for (const p of s.pools as Obj[]) p.foe = false;
+    s.ladders = [];
+    s.coming = null;
+    if ((s.nextRaid as number) < 1e5) {
+      let i = 0;
+      for (let p = raidPlan(0); tickAt(p.day, p.hour) <= (s.tick as number); p = raidPlan(i)) i++;
+      s.nextRaid = i;
+    }
     return s;
   },
 };

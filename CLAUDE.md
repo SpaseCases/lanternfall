@@ -7,7 +7,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - `GAME_DESIGN.md`: the design, hard limits, risks, and the **milestone list with ☁/🖥 flags and status**. Use `grep -n` to find a section, then read that range.
 - The current milestone's notes: `milestones/<n>-<name>.md`.
 - `DECISIONS.md` headings (why things are the way they are), and the newest entries in `FEEDBACK.md`.
-- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`. They live on the owner's PC, not in this repo; a session without them (Duet) follows this file, "Who builds" in `GAME_DESIGN.md` and the milestone's notes.
+- Skills: `game-design` (building and checking), `game-planning` (the question round at a milestone's start), `working-efficiently`. They live on the owner's PC and in the private repo `SpaseCases/claude-skills` (which Duet's setup script clones), not in this repo; a session without them follows this file, "Who builds" in `GAME_DESIGN.md` and the milestone's notes.
 
 ## Stack
 - TypeScript, Vite, Three.js. Node tests (set up in M1).
@@ -18,7 +18,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - **The simulation is pure and seeded:** a fixed tick, plain-JSON state, no `Math.random`, `Date.now`, `performance.now` or DOM under `src/sim/`. A test enforces this. Rendering reads the sim state and never writes it.
 - **The general is a normal sim unit** driven by player input commands. Switching between overhead and first person changes only the camera and the input routing, never the sim.
 - **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. **For now (owner, 2026-12-14: "no one has played yet"):** a bump may drop older saves instead; `migrate` refuses them cleanly and the game starts a new town (test that). Back to migrations once people play.
-- **No players (owner, 2026-12-22):** no one has played the game and no one will until the owner says so. Don't worry about save formats, or about an update interrupting or changing the live game.
+- **No players (owner, 2026-12-22):** no one has played the game and no one will until the owner says so. Don't worry about save formats, or about an update interrupting or changing the live game: a save change still bumps the version so old saves are refused cleanly, with no migration.
 - Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized. No accounts and no online play in v1.
 
 ## Which checks, when (owner, 2026-12-22: too many checks were slowing development)
@@ -32,7 +32,7 @@ This section wins over older milestone notes and over the skills where they ask 
 - **Never skipped:** the same-seed (state hash), save and `src/sim/` purity tests. A failing check that isn't about clipping or balance is fixed before the commit.
 
 ## Reading code and keeping the context small
-In 7m and 7n over 80% of the code read was files already read earlier in the session: whole files filled the context, it compacted (8 times in each), and they were read again.
+Whole files fill the context, it compacts, and the same files get read again. So:
 - **Read functions, not files.** `node tools/outline.ts src/sim/walks.ts` lists what's in a file (about a sixth of its size); `node tools/outline.ts src/sim/walks.ts wayUp,stepWalks` prints just those. Never `cat` several source files in one go, and read only what the next edit needs.
 - **Write down what you found.** Before the first edit, put a "Where things are" list in the milestone's notes (`file.ts`: function names, one line on what changes there) and keep it current. After a compaction, work from that list with `outline`, not by reading the files again.
 - **Big milestones take two or three sessions:** the sim with its tests first, then drawing and UI, each ending in a commit and up-to-date notes. Past about 200K tokens, or at the first compaction, finish the step, update the notes and tell the owner the one line that starts the next session.
@@ -46,7 +46,7 @@ In 7m and 7n over 80% of the code read was files already read earlier in the ses
 
 ## Git, pushing and deploys
 - Commit at the end of each milestone. **Ask the owner before any push or deploy.** A push to `main` deploys to the public GitHub Pages site (https://spasecases.github.io/lanternfall/).
-- Milestones marked "☁🖥 Either" in `GAME_DESIGN.md` can be built by Duet or on the PC (owner, 2026-12-21), on branch `m<N>-<name>`; Duet opens a PR (`game-design` `workflow.md` section 3). Build one of them at a time, because two builds in the sim collide: before starting, `git fetch` and check that its branch doesn't exist yet. **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next Either milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only the row marked "🖥 look check" (7h: looks and frame time, short, no code review) or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
+- Milestones marked "☁🖥 Either" in `GAME_DESIGN.md` can be built by Duet or on the PC (owner, 2026-12-21), on branch `m<N>-<name>`; Duet opens a PR (`game-design` `workflow.md` section 3). Build one of them at a time, because two builds in the sim collide: before starting, `git fetch` and check that its branch doesn't exist yet. **No separate PC review (owner, 2026-12-16; overrides `workflow.md` 3d):** Duet checks its own work, writes the next Either milestone's notes in the same PR, sends the screenshots its row lists (📷), and the owner merges on GitHub. Before merging, the PC checks only a row marked "🖥 look check" or a PR that asks for it; the rest it looks at when its own next milestone starts (`GAME_DESIGN.md`, "Who builds").
 
 ## Code map
 **`CODE_MAP.md` has a row per file: `grep -n` it for the topic or file before searching the code; don't read it whole.** Add or change the row when you add a file or change what one does.

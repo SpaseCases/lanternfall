@@ -5,7 +5,7 @@
 // come in at an edge of the old 64-tile valley, now in the middle of the bigger one, and march
 // on the keep as before, so the M2 checks stay comparable.
 
-import { BAND, GRID, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, TILE, bandMix, raidPlan, type RaiderRole } from './config.ts';
+import { BAND, GRID, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TILE, bandMix, raidPlan, siegeForce, type RaiderRole } from './config.ts';
 import { isNight, tickAt, yearOf } from './clock.ts';
 import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
 import { distToBuilding, keepOf } from './grid.ts';
@@ -34,7 +34,7 @@ export function stepSchedule(s: SimState): void {
   if (!s.coming && s.tick >= at - RAID_WARNING && s.tick < at) warn(s, p);
   if (s.tick >= at) {
     s.nextRaid++;
-    spawnRaid(s, p.size, { year: p.year, coming: s.coming });
+    spawnRaid(s, p.size, { year: p.year, coming: s.coming, siege: p.siege ? p.year : 0 });
     s.coming = null;
   }
   stepRaids(s);
@@ -52,9 +52,14 @@ export const scoutsKnow = (s: SimState): boolean => s.buildings.some((b) => b.ki
 /** 8: the side of the raid the horn warned of, for the HUD, or null when nobody knows (or nothing is coming). */
 export const comingFrom = (s: SimState): string | null => (s.coming && scoutsKnow(s) ? EDGES[s.coming.edge]! : null);
 
-function warn(s: SimState, p: { hour: number; size: number }): void {
+function warn(s: SimState, p: { hour: number; size: number; year: number; siege: boolean }): void {
   const c = pickSide(s);
   s.coming = { raid: s.nextRaid, ...c };
+  if (p.siege) {
+    const great = siegeForce(p.year, s.level).great;
+    emit(s, 'raidWarning', `The horn! ${great ? 'The Great Siege is coming: every raider in the wild' : 'A siege army'}${scoutsKnow(s) ? `, about ${p.size} men,` : ''} will be here within a day${scoutsKnow(s) ? `, from the ${EDGES[c.edge]!}` : ''}.${great ? ' Hold, and the valley is yours.' : ''}`);
+    return;
+  }
   const when = p.hour >= 20 || p.hour < 5 ? 'tomorrow night' : 'this time tomorrow';
   const where = c.region >= 0 ? `, making for ${valleyOf(s).regions[c.region]!.name}` : '';
   emit(s, 'raidWarning', scoutsKnow(s)
@@ -97,10 +102,17 @@ export interface RaidOptions {
   tactics?: boolean;
   /** 8: where the horn said it comes from. */
   coming?: Coming | null;
+  /** 8a: the winter siege of this year (its size, men and engines are siegeForce's). */
+  siege?: number;
 }
 
 /** A band of `size` raiders (plus test rams behind it): at an edge with territory off, or at a frontier region. */
 export function spawnRaid(s: SimState, size: number, o: RaidOptions = {}): void {
+  if (o.siege) {
+    const f = siegeForce(o.siege, s.level);
+    size = f.men;
+    o = { ...o, rams: 0, tactics: true, mix: o.mix ?? bandMix(size, o.siege) };
+  }
   const rams = o.rams ?? 0;
   const roles = o.mix ?? (s.territory ? bandMix(size, o.year ?? yearOf(s.tick)) : []);
   const role = (k: number): RaiderRole => roles[k] ?? 'axe';
@@ -108,11 +120,18 @@ export function spawnRaid(s: SimState, size: number, o: RaidOptions = {}): void 
   else spawnEdgeRaid(s, size, rams, role, o);
 }
 
+/** 8a: makes a band the winter siege of a year. */
+function layRaid(s: SimState, raid: Raid, year: number): void {
+  const f = siegeForce(year, s.level);
+  Object.assign(raid, { siege: year, great: f.great, until: s.tick + SIEGE.camp, engines: f.engines, ladders: f.ladders });
+}
+
 /** A band's record, before its men (the checks make their own bands with it). */
 export function newRaid(s: SimState, size: number, rams = 0, edge = 0, region = -1, target = -1, tactics = false): Raid {
   const raid: Raid = {
     id: s.nextId++, size: size + rams, night: isNight(s.tick), edge, tick: s.tick, alive: size + rams, done: false, region, target, leaving: false,
     tactics, phase: 'march', gx: -1, gz: -1, since: s.tick, men: size, melee: size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: false,
+    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [],
   };
   s.raids.push(raid);
   return raid;
@@ -122,12 +141,14 @@ function spawnEdgeRaid(s: SimState, size: number, rams: number, role: (k: number
   const e = o.edge ?? o.coming?.edge ?? randInt(s, 4);
   const tactics = o.tactics ?? false;
   const raid = newRaid(s, size, rams, e, -1, tactics ? (keepOf(s)?.id ?? -1) : -1, tactics);
+  if (o.siege) layRaid(s, raid, o.siege);
+  const back = o.siege ? 50 : 0; // 8a: a siege army starts further out than the old valley's edge
   const span = OLD_GRID * TILE;
   const base = OLD_OFFSET * TILE;
   const centre = (6 + randInt(s, OLD_GRID - 12)) * TILE;
   for (let k = 0; k < size; k++) {
     const along = Math.min(span - 1, Math.max(1, centre + (k - size / 2) * 1.6 + randRange(s, -0.6, 0.6)));
-    const depth = randRange(s, 0.5, 3.5);
+    const depth = randRange(s, 0.5, 3.5) - back;
     const x = e === 0 || e === 2 ? along : e === 1 ? span - depth : depth;
     const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
     addRaider(s, base + x, base + z, RAIDERS[role(k)].hp, raid.id, 'raider', role(k));
@@ -155,6 +176,10 @@ function planFrom(s: SimState, raid: Raid): void {
 function spotted(s: SimState, raid: Raid): void {
   const rams = s.units.filter((u) => u.raid === raid.id && u.kind === 'ram').length;
   const ramsSay = rams > 0 ? ` with ${rams === 1 ? 'a battering ram' : `${rams} battering rams`}` : '';
+  if (raid.siege) {
+    emit(s, 'raidSpotted', `${raid.great ? 'The Great Siege is here' : 'A siege army is here'}: ${raid.seen ? `${raid.men} men from the ${EDGES[raid.edge]!}` : 'nobody has seen from where'}.`);
+    return;
+  }
   const at = raid.region >= 0 ? `, making for ${valleyOf(s).regions[raid.region]!.name}` : '';
   emit(s, 'raidSpotted', raid.seen
     ? `${raid.men} raiders${ramsSay} spotted to the ${EDGES[raid.edge]!}${at}${raid.night ? ', carrying torches in the dark' : ' in broad daylight'}!`
@@ -169,9 +194,10 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number, role: (k: nu
   const { region: r, from, edge: e } = c;
   const fx = from % GRID;
   const fy = (from - fx) / GRID;
-  const out = s.regions[r]!.outpost;
+  const out = o.siege ? -1 : s.regions[r]!.outpost; // 8a: a siege is for the keep
   const target = out >= 0 && buildingById(s, out) ? out : (keepOf(s)?.id ?? -1);
   const raid = newRaid(s, size, rams, e, r, target, o.tactics ?? true);
+  if (o.siege) layRaid(s, raid, o.siege);
   const span = GRID * TILE;
   const centre = (e === 0 || e === 2 ? fx + 0.5 : fy + 0.5) * TILE;
   // 6c: spread along the edge, but only on wild tiles (not into the mountains or the river);
@@ -189,7 +215,7 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number, role: (k: nu
   };
   // 7f: a band making for the main building itself (no outpost on the way) would walk half the
   // valley to reach it; it comes out of the wild nearer, along its own path in, RAID_APPROACH out.
-  const near = out < 0 && target >= 0 ? approach(s, from, target) : -1;
+  const near = out < 0 && target >= 0 ? approach(s, from, target, o.siege ? SIEGE.approach : RAID_APPROACH) : -1;
   for (let k = 0; k < size; k++) {
     const [x, z] = near >= 0 ? scatter(s, near, 2.5) : place(k, size, 1.6, randRange(s, 0.5, 3.5));
     addRaider(s, x, z, RAIDERS[role(k)].hp, raid.id, 'raider', role(k));
@@ -203,8 +229,8 @@ function spawnFrontierRaid(s: SimState, size: number, rams: number, role: (k: nu
   spotted(s, raid);
 }
 
-/** 7f: the tile on the band's path from edge tile `from` to building `target` that is RAID_APPROACH tiles from its end (or `from` if the path is shorter, -1 if there's none). */
-function approach(s: SimState, from: number, target: number): number {
+/** 7f: the tile on the band's path from edge tile `from` to building `target` that is `out` tiles from its end (or `from` if the path is shorter, -1 if there's none). */
+function approach(s: SimState, from: number, target: number, out: number): number {
   const f = raiderField(s, target, from);
   if (!f) return -1;
   const path = [from];
@@ -213,7 +239,7 @@ function approach(s: SimState, from: number, target: number): number {
     if (n < 0) break;
     path.push(n);
   }
-  return path[Math.max(0, path.length - 1 - RAID_APPROACH)]!;
+  return path[Math.max(0, path.length - 1 - out)]!;
 }
 
 /** A raider's spot round tile t: within `r` m, on open ground. */
@@ -288,6 +314,11 @@ export function endRaid(s: SimState, raid: Raid): void {
   if (raid.done) return;
   raid.done = true;
   s.stats.raidsSurvived++;
+  s.ladders = s.ladders.filter((l) => l.raid !== raid.id);
+  if (raid.great && s.outcome === 'playing') {
+    s.outcome = 'won';
+    emit(s, 'won', 'The Great Siege is over and the keep still stands. You have won!');
+  }
   const killed = raid.size - raid.fled;
   if (killed <= 0 || (raid.fled > 0 && raid.leaving && !raid.broke)) {
     emit(s, 'raidSurvived', 'The raiders are gone back into the wild.');
@@ -296,6 +327,6 @@ export function endRaid(s: SimState, raid: Raid): void {
   const sp = raidSpoils(killed);
   const gold = addToStores(s, 'gold', sp.gold);
   const weapons = addToStores(s, 'weapons', sp.weapons);
-  const how = raid.fled ? `Raid beaten off: ${killed} down, ${raid.fled} ran.` : `Raid survived: all ${raid.size} raiders are down.`;
+  const how = raid.siege ? `The siege is beaten: ${killed} down${raid.fled ? `, ${raid.fled} ran` : ''}.` : raid.fled ? `Raid beaten off: ${killed} down, ${raid.fled} ran.` : `Raid survived: all ${raid.size} raiders are down.`;
   emit(s, 'raidSurvived', `${how} Spoils: ${gold} gold${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
 }

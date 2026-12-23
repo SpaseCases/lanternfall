@@ -10,13 +10,14 @@
 // is each soldier's input, raiderVsSoldier a raider's. Hits land at once (no wind-up); archers
 // loose homing arrows like the towers'. No trig: facings are directions.
 
-import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
+import { BUILDINGS, CAMP, CAVALRY, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SQUAD, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
-import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
+import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, sameFloor, toward, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
+import { ladderNear } from './siege.ts';
 import { roofPosts } from './stairs.ts';
 import { addSoldier, emit } from './state.ts';
 import { addToStores, takeRecipe } from './stores.ts';
@@ -36,13 +37,16 @@ interface Ctx {
   squads: Map<number, Squad>;
   men: Map<number, Unit[]>;
   foes: Unit[];
+  /** 8a: the foes on the ground, and those up on the walls. */
+  low: Unit[];
+  high: Unit[];
   soldiers: Unit[];
   keepX: number;
   keepZ: number;
   /** 7d: march speed share per squad id, for squads marching in a group. */
   pace: Map<number, number>;
 }
-const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], soldiers: [], keepX: 0, keepZ: 0, pace: new Map() };
+const EMPTY: Ctx = { squads: new Map(), men: new Map(), foes: [], low: [], high: [], soldiers: [], keepX: 0, keepZ: 0, pace: new Map() };
 let ctx: Ctx = EMPTY;
 
 /** Any soldiers on the field this tick? (sim.ts skips the army's work for raiders when not.) */
@@ -539,6 +543,8 @@ export function stepArmy(s: SimState): void {
     squads: new Map(s.squads.map((q) => [q.id, q])),
     men: new Map(s.squads.map((q) => [q.id, [] as Unit[]])),
     foes: [],
+    low: [],
+    high: [],
     soldiers: [],
     keepX: keep ? (keep.x + 1.5) * TILE : (GRID * TILE) / 2,
     keepZ: keep ? (keep.y + 1.5) * TILE : (GRID * TILE) / 2,
@@ -553,6 +559,8 @@ export function stepArmy(s: SimState): void {
       else c.soldiers.push(u);
     } else if (isFoe(u)) c.foes.push(u);
   }
+  for (const e of c.foes) if (!offGround(e)) c.low.push(e);
+  else if (e.up && e.climbTo < 0) c.high.push(e);
   c.pace = groupPace(s.squads);
   ctx = c;
   train(s, c);
@@ -1058,6 +1066,8 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
   const horse = q.type === 'cavalry';
   if (u.timer > 0 && !horse) u.timer--; // an archer's reload
   const foes = foesOf(q, ctx);
+  // 8a: a blade reaches only the foes on the ground; up top he fights whoever has come up (below).
+  const low = q.side ? foes : ctx.low;
   const pw = CROWD.push * 0.6;
   // 7h: riders trot in formation and gallop only at a foe.
   const pace = horse && q.state !== 'broken' ? def.speed / CAVALRY.gallop : 1;
@@ -1068,10 +1078,25 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
   const [sx, sz] = slotPos(q, n, u.slot);
   const free = (q.order === 'charge' && !q.flanking) || (q.order === 'camp' && (q.ax - q.gx) ** 2 + (q.az - q.gz) ** 2 < (SQUAD.campR + 4) ** 2 && s.regions[q.target]?.camp === 'held' && foes.some((e) => e.camp === q.target && (e.x - q.ax) ** 2 + (e.z - q.az) ** 2 < (SQUAD.campR + 6) ** 2));
 
+  // 8a: raiders on the wall walk, or a ladder against it.
+  if (u.up && u.climbTo < 0 && !q.side) {
+    const e = nearestFoe(u.x, u.z, SIEGE.top, ctx.high);
+    if (e) {
+      const d = Math.sqrt((e.x - u.x) ** 2 + (e.z - u.z) ** 2);
+      if (d <= def.reach) {
+        if (u.attackCd === 0) strike(u, e, blow(u, q, e), def.cooldown);
+        return out(IDLE);
+      }
+      if (q.type !== 'archer') return out(toward(u, e.x, e.z));
+    }
+    const l = e ? null : ladderNear(s, u);
+    if (l) return out(toward(u, l[0], l[1]));
+  }
+
   if (q.type === 'archer') {
     // Keep out of melee: step away from a foe that comes too close (a dagger if cornered).
     // 7j: up top no raider can come at him, so he stands and shoots.
-    const threat = offGround(u) ? null : nearestFoe(u.x, u.z, SQUAD.shy, foes);
+    const threat = offGround(u) ? null : nearestFoe(u.x, u.z, SQUAD.shy, low);
     if (threat) {
       const dx = u.x - threat.x;
       const dz = u.z - threat.z;
@@ -1099,17 +1124,17 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
   let foe: Unit | null = null;
   let chase = false;
   if (free) {
-    foe = nearestFoe(u.x, u.z, SQUAD.chargeR, foes);
+    foe = nearestFoe(u.x, u.z, SQUAD.chargeR, low);
     chase = true;
   } else if (q.order === 'gate' && q.state !== 'rally') {
-    const g = nearestFoe(q.gx, q.gz, SQUAD.gateR, foes);
+    const g = nearestFoe(q.gx, q.gz, SQUAD.gateR, low);
     if (g) {
-      foe = nearestFoe(u.x, u.z, SQUAD.gateR * 2, foes.filter((e) => (e.x - q.gx) ** 2 + (e.z - q.gz) ** 2 <= SQUAD.gateR ** 2));
+      foe = nearestFoe(u.x, u.z, SQUAD.gateR * 2, low.filter((e) => (e.x - q.gx) ** 2 + (e.z - q.gz) ** 2 <= SQUAD.gateR ** 2));
       chase = true;
     }
   } else {
     const front = rankOf(q, n, u.slot) === 0;
-    const e = nearestFoe(u.x, u.z, front ? Math.max(SQUAD.engage, reach) : reach + 0.2, foes);
+    const e = nearestFoe(u.x, u.z, front ? Math.max(SQUAD.engage, reach) : reach + 0.2, low);
     // Front-rankers meet a foe near their slot; they don't chase it off.
     if (e && (!front || (e.x - sx) ** 2 + (e.z - sz) ** 2 <= (SQUAD.leash + def.reach) ** 2)) foe = e;
   }
@@ -1151,11 +1176,12 @@ function clearLine(s: SimState, ax: number, az: number, bx: number, bz: number):
 export function raiderFoe(s: SimState, r: Unit, aggro: number = RAIDER_VS_SOLDIER.aggro): Unit | null {
   let best: Unit | null = null;
   let bd = aggro ** 2;
+  if (r.climbTo >= 0 || r.tw >= 0) return null;
   for (const m of ctx.soldiers) {
-    // 7j: up top (or on the ladder) a raider's sword can't reach him.
-    if (m.hp <= 0 || offGround(m)) continue;
+    // 7j: up top (or on the ladder) a raider's sword can't reach him; 8a: unless he's up there too.
+    if (m.hp <= 0 || !sameFloor(r, m)) continue;
     const d = (m.x - r.x) ** 2 + (m.z - r.z) ** 2;
-    if (d < bd && clearLine(s, r.x, r.z, m.x, m.z)) {
+    if (d < bd && (r.up || clearLine(s, r.x, r.z, m.x, m.z))) {
       bd = d;
       best = m;
     }

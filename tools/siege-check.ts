@@ -2,8 +2,10 @@
 // Each run says where the band broke in and whether that's where it should
 // have, and the field rebuild time is measured at the real grid (128×128 since M6) and a scaled 64×64.
 // Usage: node tools/siege-check.ts [seeds=8] [attackers=40] [--quick]
-//   --quick skips the timing section (used by nothing; handy while tuning)
+//   --quick skips the timing section
+//   8a: ends with the siege's set pieces, one per engine (tools/siege-pieces.ts; run that alone with their names)
 
+import { PIECES } from './siege-pieces.ts';
 import { BUILDINGS, GRID, RAIDER, STEP_COST, TICK_HZ } from '../src/sim/config.ts';
 import { breakCost, buildFlow, fieldBuilds, raiderField } from '../src/sim/field.ts';
 import { hashState } from '../src/sim/hash.ts';
@@ -132,15 +134,18 @@ function bandRuns(): SiegeRun[] {
 function ramRuns(): Array<{ layout: SiegeLayout; edge: number; lost: Loss[]; damagedOther: number; atKeep: boolean; ok: boolean }> {
   const out = [];
   for (const layout of SIEGE_LAYOUTS) {
+    const calm = siegeTown(layout, 1);
     for (let edge = 0; edge < 4; edge++) {
       const s = siegeTown(layout, 1);
-      const hp0 = new Map(s.buildings.map((b) => [b.id, b.hp]));
       const r = runSiege(s, 0, edge, 1, 600);
+      while (calm.tick < s.tick) step(calm);
+      const quiet = new Map(calm.buildings.map((b) => [b.id, b.hp]));
       const ram = s.units.find((u) => u.kind === 'ram');
       const keep = keepOf(s)!;
       const atKeep = !!ram && Math.abs(ram.x - (keep.x + 1.5) * 2) <= 5 && Math.abs(ram.z - (keep.y + 1.5) * 2) <= 5;
       let damagedOther = 0;
-      for (const b of s.buildings) if (b.kind !== 'gate' && b.hp < hp0.get(b.id)!) damagedOther++;
+      // 7p: everything wears with time, so against the same town left alone as long.
+      for (const b of s.buildings) if (b.kind !== 'gate' && b.hp < quiet.get(b.id)! - 1) damagedOther++;
       const gatesLost = r.lost.filter((l) => l.kind === 'gate').length;
       const othersLost = r.lost.length - gatesLost;
       // The gap layout's ram may take the gap or the gate, whichever is cheaper from its edge.
@@ -248,6 +253,10 @@ if (import.meta.main) {
   for (const r of rams) console.log(`  ${r.layout.padEnd(7)} ${EDGE[r.edge]} lost: ${r.lost.map((l) => `${l.kind}@${l.x},${l.y}@${l.sec}s`).join(' ') || '-'}; other damage ${r.damagedOther}; at keep ${r.atKeep ? 'yes' : 'no'}  ${r.ok ? 'ok' : 'NOT AS EXPECTED'}`);
   console.log(`  ${rams.filter((r) => r.ok).length}/${rams.length} as expected`);
 
+  console.log('\nSet pieces (8a):');
+  const pieces = Object.values(PIECES).flatMap((f) => f());
+  for (const p of pieces) console.log(`  ${p.name}: ${p.say}  ${p.ok ? 'ok' : 'NOT AS EXPECTED'}`);
+
   if (!args.includes('--quick')) {
     console.log('\nField rebuild time (ms; raider field incl. directions):');
     for (const layout of SIEGE_LAYOUTS) {
@@ -263,6 +272,6 @@ if (import.meta.main) {
       console.log(`  sim tick with ${size} raiders + 1 ram at a closed ring: avg ${ms(t.avg)} ms, worst ${ms(t.worst)} ms`);
     }
   }
-  const bad = rows.filter((r) => !r.ok).length + rams.filter((r) => !r.ok).length;
+  const bad = rows.filter((r) => !r.ok).length + rams.filter((r) => !r.ok).length + pieces.filter((p) => !p.ok).length;
   console.log(bad === 0 ? '\nAll runs as expected.' : `\n${bad} run(s) not as expected.`);
 }

@@ -24,21 +24,26 @@ const noTowers = (s: SimState): void => {
 };
 const mixOf = (role: RaiderRole, n: number): RaiderRole[] => new Array<RaiderRole>(n).fill(role);
 
-test('the year: two raids in the first autumn, none in winter, bigger every year, spring raids from year 4', () => {
+test('the year: two raids in the first autumn, a siege every winter, bigger every year, spring raids from year 4', () => {
   let last = -1;
   const biggest: number[] = [];
+  const sieges: number[] = [];
   for (let i = 0; i < 20; i++) {
     const p = raidPlan(i);
     const t = tickAt(p.day, p.hour);
     assert.ok(t > last, `raid ${i} comes after the one before`);
     last = t;
     const season = seasonOf(t);
-    assert.notEqual(season, 'winter');
+    assert.equal(season === 'winter', p.siege);
+    if (p.siege) {
+      sieges[p.year] = p.size;
+      continue;
+    }
     if (p.year === 1) assert.equal(season, 'autumn');
     if (season === 'spring') assert.ok(p.year >= 4);
     biggest[p.year] = Math.max(biggest[p.year] ?? 0, p.size);
   }
-  for (let y = 2; y < 6; y++) assert.ok(biggest[y]! > biggest[y - 1]!);
+  for (let y = 2; y < 5; y++) assert.ok(biggest[y]! > biggest[y - 1]! && sieges[y]! > sieges[y - 1]!);
 });
 
 test('a harder level brings more raiders and a poorer start; Normal is the baseline', () => {

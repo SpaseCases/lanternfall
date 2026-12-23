@@ -2,7 +2,8 @@
 //   Without --live: the same walled test town, with 8 pikemen by the gate and 8 archers inside, takes each
 //   year's biggest raid at each level (with tactics). Prints per level what it cost, and PASS if a harder
 //   level costs more. Split the seeds over several processes and add the lines up with --sum=<file,file>.
-//   --live=20: the bot mayor plays a real town for that many days with the raids on, at each level.
+//   --level=normal: only that level.
+//   --live=42: the bot mayor plays a real town for that many days with the raids on, at each level.
 import { readFileSync } from 'node:fs';
 import { BUILDINGS, LEVELS, TICK_HZ, bandMix, raidPlan, type Level } from '../src/sim/config.ts';
 import { spawnSquad } from '../src/sim/army.ts';
@@ -13,9 +14,9 @@ import { createState } from '../src/sim/state.ts';
 import { RING, testTown } from '../src/sim/town.ts';
 
 const opt = (n: string, d: string): string => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const [from, to] = opt('seeds', '1-20').split('-').map(Number) as [number, number];
+const [from, to = from] = opt('seeds', '1-20').split('-').map(Number) as [number, number?];
 const years = opt('years', '1,2,4').split(',').map(Number);
-const levels = Object.keys(LEVELS) as Level[];
+const levels = (Object.keys(LEVELS) as Level[]).filter((l) => opt('level', l) === l);
 
 interface Row { level: Level; year: number; seed: number; size: number; lost: number; damage: number; men: number; fell: boolean; burnt: number; secs: number; fled: number; done: boolean }
 
@@ -43,7 +44,7 @@ if (process.argv.some((a) => a.startsWith('--live='))) {
     const s = createState(seed, { level });
     while (dayIndex(s.tick) < days && s.outcome === 'playing') step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     const open = s.raids.filter((r) => !r.done).length;
-    console.log(`seed ${seed} ${level}: ${s.outcome} on day ${dayIndex(s.tick) + 1}, ${s.raids.length} raids (${open} still out, ${s.raids.map((r) => `${r.men}${r.gx >= 0 ? 'g' : ''}${r.broke ? 'b' : r.leaving ? 'p' : ''}`).join(' ')}), ${s.stats.raidersKilled} killed, ${s.stats.buildingsLost} buildings lost, ${s.units.filter((u) => u.kind === 'villager').length} villagers, ${s.squads.length} squads, ${s.buildings.filter((b) => b.kind === 'tower').length} towers of ${Object.keys(BUILDINGS).length} kinds`);
+    console.log(`seed ${seed} ${level}: ${s.outcome} on day ${dayIndex(s.tick) + 1}, ${s.raids.length} raids (${open} still out, ${s.raids.map((r) => `${r.siege ? `S${r.siege}:` : ''}${r.men}${r.gx >= 0 ? 'g' : ''}${r.broke ? 'b' : r.leaving ? 'p' : ''}`).join(' ')}), ${s.stats.raidersKilled} killed, ${s.stats.buildingsLost} buildings lost, ${s.units.filter((u) => u.kind === 'villager').length} villagers, ${s.squads.length} squads, ${s.buildings.filter((b) => b.kind === 'tower').length} towers of ${Object.keys(BUILDINGS).length} kinds`);
   }
 } else {
   let rows: Row[] = [];

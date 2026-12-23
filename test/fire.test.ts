@@ -331,7 +331,7 @@ test('burning shots: need a keep, are paid once, and hurt a ram most', () => {
   s.territory = false;
   const ram = addRaider(s, 100, 100, 400, 5, 'ram');
   ram.ctrl = 'player';
-  s.pools.push({ x: 100, z: 100, until: s.tick + 3 * TICK_HZ });
+  s.pools.push({ x: 100, z: 100, until: s.tick + 3 * TICK_HZ, foe: false });
   run(s, 6);
   assert.ok(ram.hp <= 400 - 3 * ENGINE.fire.rams && ram.hp >= 400 - 4 * ENGINE.fire.rams);
   assert.equal(s.pools.length, 0);

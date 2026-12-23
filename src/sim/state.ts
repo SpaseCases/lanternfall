@@ -1,6 +1,6 @@
 // A fresh town: the main building (7f: a camp) in the middle of an empty valley, a few villagers.
 
-import { BUILDINGS, GENERAL, GRID, LEVELS, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole } from './config.ts';
+import { BUILDINGS, GENERAL, GRID, LEVELS, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tileIndex } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
@@ -68,6 +68,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     fireRev: 0,
     general: freshGeneral(),
     raids: [],
+    ladders: [],
     squads: [],
     horses: 0,
     scouting: [],
@@ -160,7 +161,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
   };
 }
 
@@ -174,9 +175,10 @@ export function addVillager(s: SimState): Unit {
   return u;
 }
 
-export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider', role: RaiderRole = 'axe'): Unit {
+export function addRaider(s: SimState, x: number, z: number, hp: number, raid: number, kind: 'raider' | 'ram' = 'raider', role: RaiderRole = 'axe', engine: SiegeEngine = 'ram'): Unit {
   const u = blankUnit(s, kind, x, z, hp);
   if (kind === 'raider') u.role = role;
+  else u.engine = engine;
   u.raid = raid;
   s.units.push(u);
   return u;

@@ -26,8 +26,8 @@ test('every armed body is baked, near and far, with the clips the game counts on
     assert.deepEqual(b.clips.map((c) => c.name), torch ? [...ARMY_CLIPS] : PLAIN, `${n}${far}: ${again}`);
     assert.ok(fs.existsSync(new URL(b.framesFile, UNITS)), `${n}${far}: its frames file`);
     assert.ok(b.triangles <= (far ? 960 : n.startsWith('general') ? 6600 : 4200), `${n}${far}: ${b.triangles} triangles`);
-    const last = b.clips.at(-1)!;
-    assert.equal(b.frames.length, (last.start + last.count) * b.bones * 12, `${n}${far}: frames`);
+    // (8a: a clip this kind hasn't got points at its idle, so the last in the list needn't be the last in the file.)
+    assert.equal(b.frames.length, Math.max(...b.clips.map((c) => c.start + c.count)) * b.bones * 12, `${n}${far}: frames`);
     const pace = (c: ArmyClip): number | undefined => b.clips.find((q) => q.name === c)!.speed;
     assert.equal(pace('walk'), 0.97);
     assert.equal(pace('run'), n.startsWith('general') ? 3.55 : 2.2, `${n}${far} runs at the pace the sim moves him`);
