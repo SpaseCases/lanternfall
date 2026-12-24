@@ -62,8 +62,8 @@ function left([x0, x1, y0, y1]: Bite, bites: readonly Bite[]): Bite[] {
 }
 const touches = (r: Bite, b: Bite): boolean => b[0] < r[1] - 1e-3 && b[1] > r[0] + 1e-3 && b[2] < r[3] - 1e-3 && b[3] > r[2] + 1e-3;
 
-/** A part bitten into on one face: itself until then, and what's left of it after. */
-function bitten(p: Part, f: Face, from: readonly number[], heart: number): Part[] {
+/** A part bitten into on one face: itself until then, and what's left of it after. A thick wall's heart goes in `hearts`. */
+function bitten(p: Part, f: Face, from: readonly number[], hearts: Set<Part>): Part[] {
   const [c, s] = [Math.cos(f.ry), Math.sin(f.ry)];
   const [lx, lz] = [p.x * c - p.z * s, p.x * s + p.z * c];
   const way = lies(p, f.ry);
@@ -100,19 +100,23 @@ function bitten(p: Part, f: Face, from: readonly number[], heart: number): Part[
     return [p];
   }
   const out: Part[] = [];
-  const put = (r: Bite, z0: number, z1: number, col: number, l: Pick<Part, 'worn' | 'gone'>): void => {
+  const put = (r: Bite, z0: number, z1: number, l: Pick<Part, 'worn' | 'gone'>): void => {
     const [x, z] = [(r[0] + r[1]) / 2, (z0 + z1) / 2];
-    out.push({ s: 'box', x: x * c + z * s, y: r[2], z: -x * s + z * c, w: r[1] - r[0], h: r[3] - r[2], d: z1 - z0, c: col, ry: f.ry, ...l });
+    out.push({ s: 'box', x: x * c + z * s, y: r[2], z: -x * s + z * c, w: r[1] - r[0], h: r[3] - r[2], d: z1 - z0, c: p.c, ry: f.ry, ...l });
   };
   const [z0, z1] = [thick ? back : lz - d / 2, lz + d / 2];
-  if (thick) put(me, lz - d / 2, back, heart, life(0, MANY)!);
+  if (thick) {
+    put(me, lz - d / 2, back, life(0, MANY)!);
+    hearts.add(out[0]!);
+  }
   // A step that takes nothing more of it leaves the pieces of the one before.
   let since = 0;
   for (let i = 0; i <= 3; i++) {
     const was = i ? by[i - 1]! : [];
     if (i < 3 && by[i]!.length === was.length) continue;
     const l = life(since, i < 3 ? from[i]! : MANY);
-    if (l) for (const r of was.length ? left(me, was) : [me]) put(r, z0, z1, p.c, l);
+    // (A solid tower's, whole, reaches into the heart behind it: what's built into the wall still ends inside it, not through a thin slab.)
+    if (l) for (const r of was.length ? left(me, was) : [me]) put(r, thick && d > 1.6 && !was.length ? z0 - 0.14 : z0, z1, l);
     if (i < 3) since = from[i]!;
   }
   return out;
@@ -122,7 +126,10 @@ function bitten(p: Part, f: Face, from: readonly number[], heart: number): Part[
 export function broken(parts: Part[], faces: readonly Face[], in_: Innards, late = 0): Part[] {
   const from = BREAK.map((b) => b + late);
   let p = parts;
-  for (const f of faces) p = p.flatMap((q) => bitten(q, f, from, in_.heart));
+  // Coloured last: a heart's other sides are still skin until their own face is cut.
+  const hearts = new Set<Part>();
+  for (const f of faces) p = p.flatMap((q) => bitten(q, f, from, hearts));
+  p = p.map((q) => (hearts.has(q) ? { ...q, c: in_.heart } : q));
   for (const [i, f] of faces.entries()) p = [...p, ...at(torn(f, i * 31 + Math.round(late * 500), in_, from), 0, 0, f.ry)];
   return p;
 }

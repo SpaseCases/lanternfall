@@ -77,6 +77,8 @@ const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
+/** 11c: the models that break down by parts: their colour needn't say it. */
+const STONEWORK = /^(wallSpan|wallPier|towerWall|stair|engineCore)/;
 const CHARRED = new THREE.Color(0x3a140c);
 /** 9p-b: hay in a full rick, and the meadow's colour by season. */
 const RICK = 30;
@@ -1041,7 +1043,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         c.lerp(WEATHERED, Math.min(1, wear / WORN_MOST) * 0.8);
         const w = wears.get(p.model);
         if (w && Math.abs(w.getX(i) - wear) > 1e-4) w.setX(i, wear).needsUpdate = true;
-        c.lerp(CHARRED, Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * 1.8, p.building.fire * 0.9)));
+        // 11c: stone shows what raiders did in its shape (city/breaking.ts), so it only darkens a little.
+        const scorch = Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * (STONEWORK.test(p.model) ? 0.35 : 1.8), p.building.fire * 0.9));
+        c.lerp(CHARRED, scorch);
         meshes.get(p.model)!.setColorAt(i, c);
       }
       for (const k of NAMES) {
