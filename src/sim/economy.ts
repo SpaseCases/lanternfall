@@ -685,7 +685,7 @@ function workRack(s: SimState, u: Unit, b: Building): boolean {
  * The live tree nearest (cx, cy) (tiles) within `reach` tiles of it that nobody else is felling,
  * or -1. A woodcutter looks round its hut; a firewood cutter round the nearest store.
  */
-function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): number {
+export function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number): number {
   const taken = new Set<number>();
   for (const o of s.units) if (o.kind === 'villager' && o !== u && o.node >= 0) taken.add(o.node);
   const hot = s.wild.length ? wildTiles(s) : null;

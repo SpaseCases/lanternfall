@@ -592,3 +592,14 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 ## 2026-12-23 · 9k: soldiers over empty towers
 - **Archer towers will need people in them** (owner: "Have manner towers be the main option", meaning manned; built in 9l). Why: a tower shot like 2.3 archers for 30 wood with nobody in it, and the bot won all 40 Easy and Normal games almost without soldiers.
 - **Villagers shoot slower than archers** (Claude's starting point, to be tuned): with a crew at full speed the bot still won 8 of 8 Normal games, at half speed 2 of 8. So an early squad from the hall goes in with it.
+
+## 2026-12-23 · 9u: ranges and stock counters
+- **Owner's answers:** a soft fill with a clear edge, one colour per kind; shown while placing and when picked, no show-all key; a paper tag with a picture and a number; tags when zoomed in, and at any zoom for the spots a food hut lives off.
+- **One list of ranges, `src/sim/reach.ts`, read from `config.ts`.** The rules keep their own checks; the test runs those rules on both sides of every edge, so the drawing can't drift from them.
+- **A building's main range is filled, its others are dashed rings** (a tower: shots, then homes that feel safe, then light), with a line at the foot of the screen saying which is which.
+- **A placed tower's ring is its fair-weather range; a standing one's shrinks in a storm,** as its shooting does.
+- **Overlapping ranges of one kind are one shape with one outline** (owner: "There are way too many overlapping lines on the field image"). The one being placed keeps its own ring over them.
+- **Dragging a field, pasture or graveyard shows every farm's, byre's or morgue's range,** because that is what decides where it may lie.
+- **A hunting hut's range goes by a herd's home woods,** which is the rule, so its deer may graze just outside the ring; the line says so.
+- **Bushes standing together share one tag,** and out of season they have none unless a gatherer's hut is placed or picked.
+- **No tag on land nobody has scouted.**

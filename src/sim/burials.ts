@@ -87,7 +87,7 @@ function stepTo(s: SimState, u: Unit, t: number, x: number, z: number): UnitInpu
 }
 
 /** Near enough to a morgue to be its business. */
-function inReach(b: Building, x: number, z: number): boolean {
+export function inReach(b: Building, x: number, z: number): boolean {
   const c = buildingCentre(b);
   return (c.x - x) ** 2 + (c.z - z) ** 2 <= (MORGUE.reach * TILE) ** 2;
 }

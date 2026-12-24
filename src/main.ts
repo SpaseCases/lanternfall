@@ -65,6 +65,12 @@ import { mountTradePanel } from './ui/tradePanel.ts';
 import { mountParleyCard } from './ui/parleyCard.ts';
 import { mountTownCard } from './ui/townCard.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
+import { createReachView } from './render/reachView.ts';
+import { mountReachKey } from './ui/reachKey.ts';
+import { mountStockTags } from './ui/stockTags.ts';
+import { reachesOf, type Reach, type Reacher } from './sim/reach.ts';
+import { isFoodHut, spotsOf } from './ui/foodSpots.ts';
+import { rangeIn } from './sim/weather.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
@@ -186,7 +192,7 @@ const keys = new Keys((code) => {
   } else if (code === 'Escape') {
     if (orders.laying) orders.cancel();
     else if (orders.pending) orders.pending = null;
-    else if (selected !== null || selectedEngine !== null) selected = selectedEngine = null;
+    else if (selected !== null || selectedEngine !== null || reachOf !== null) unpick();
     else if (tool.tool) tool.select(null);
     else orders.chosen = [];
   }
@@ -218,6 +224,13 @@ function blockedAt(x: number, z: number): boolean {
 /** 7c, 7p: the building or rubble whose panel is open (a click on it), or null. */
 let selected: Picked = null;
 let selectedEngine: number | null = null;
+/** 9u: the building whose reach is drawn: the picked one, or a lamp or torch, which have no panel. */
+let reachOf: number | null = null;
+const reaches = createReachView(world.scene);
+/** Closes whatever is picked: its panel and the ring on the ground. */
+function unpick(): void {
+  selected = selectedEngine = reachOf = null;
+}
 const marks = createSquadMarks(world.scene);
 const orders = new OrderInput({
   canvas,
@@ -239,6 +252,7 @@ const orders = new OrderInput({
     const yard = !g && !fallen && inGrid(tx, ty) ? yardAt(state, ty * GRID + tx) : null; // 9m: or a graveyard
     const pasture = !g && !fallen && inGrid(tx, ty) ? pastureAt(state, ty * GRID + tx) : null; // 9p: or a pasture
     selected = pasture ? { pasture: pasture.id } : field ? { field: field.id } : yard ? { yard: yard.id } : g && g.kind !== 'lamp' ? { id: g.id } : fallen ? { x: fallen.x, y: fallen.y } : null;
+    reachOf = g?.id ?? null;
     if (selected) happiness.hide();
     // 7h: a click on hidden land sends a scout there, or calls him off (the sim says why it can't).
     const r = regionAt(state, tx, ty);
@@ -247,6 +261,21 @@ const orders = new OrderInput({
   },
 });
 camera.rightOrbits = orders.rightOrbits;
+
+/** 9u: draws the reach of what is being placed or was picked, and the tags over the food on the land. */
+function updateReaches(): void {
+  const placing = fp.active ? null : tool.placing;
+  const picked = fp.active || tool.tool || reachOf === null ? null : state.buildings.find((b) => b.id === reachOf) ?? null;
+  const on: Reacher | null = placing?.ghost ?? picked;
+  const main: Reach[] = on ? reachesOf(on, picked ? rangeIn(state) : 1) : [];
+  const others = placing ? state.buildings.filter((b) => placing.others(b) && !(on && b.x === on.x && b.y === on.y)).flatMap((b) => reachesOf(b).slice(0, 1)) : [];
+  // Fields, pastures and graveyards have no ghost of their own: the farms, byres or morgues they need show in full.
+  const land = !!placing && !placing.ghost && others.length > 0;
+  reaches.update(land ? others : main, land ? [] : others, state.seed);
+  reachKey.update(land ? others.slice(0, 1) : main);
+  const v = camera.view();
+  stockTags.update(state, { camera: world.camera, dist: v.dist, x: v.tx, z: v.tz, hidden: fp.active, food: on && isFoodHut(on.kind) ? spotsOf(state, on) : null });
+}
 
 function setSpeed(n: number): void {
   speed = fp.active ? 1 : n; // first person runs at 1×
@@ -303,6 +332,8 @@ function nextBand(first = false): void {
   camera.focus(bands[bandAt]!.x, bands[bandAt]!.z);
 }
 
+const stockTags = mountStockTags(hudEl); // first, so every panel lies over the tags
+const reachKey = mountReachKey(hudEl);
 const hud = mountHud(hudEl, {
   pickTool: (t) => tool.select(t),
   setSpeed,
@@ -340,7 +371,7 @@ const hud = mountHud(hudEl, {
     settings.blood = blood.on = on;
     saveSettings(settings);
   },
-  openMood: () => ((selected = null), happiness.toggle()), // one panel at a time in the side column
+  openMood: () => (unpick(), happiness.toggle()), // one panel at a time in the side column
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
 });
@@ -356,7 +387,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setTakeAll: (id, on) => queue({ t: 'takeAll', id, on }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
-  close: () => (selected = null),
+  close: () => unpick(),
 });
 const trade = mountTradePanel(sideEl, {
   trade: (good, lots) => queue({ t: 'trade', good, lots }),
@@ -502,6 +533,7 @@ startLoop(
     syncObstacles();
     tool.update();
     world.setGridFocus(tool.gridFocus);
+    updateReaches();
 
     // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
     const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;

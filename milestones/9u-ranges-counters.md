@@ -2,11 +2,11 @@
 
 Row: `GAME_DESIGN.md`, 9u. Branch `m9u-ranges-counters`. Opus 5.6, medium effort. Starts after 9s is merged.
 
-## Questions for the owner (recommended answer first)
-1. **How should a range look on the ground?** A soft filled circle with a clear edge, one colour per kind of building / only an edge line / the tiles it reaches tinted.
-2. **When do ranges show?** While placing and when the building is picked / also a key that shows every range at once.
-3. **How do the counters look?** A small number with a picture over the spot, on 9s's paper / a bar that empties / only when the mouse is near.
-4. **When do the counters show?** Always when zoomed in, hidden from far away / only with a hut picked or being placed / always.
+## Owner's answers (2026-12-23)
+1. **Range look:** a soft fill with a clear edge, one colour per kind.
+2. **When ranges show:** while placing and when picked; while placing, others of the same kind show faintly. No show-all key.
+3. **Counters:** a paper tag, a picture and a number.
+4. **When counters show:** zoomed in, hidden from far away; placing or picking a food hut shows the ones it reaches at any zoom.
 
 ## What it must do
 - Every building that affects an area draws the same reach the rules use, read from `config.ts`, never a second number.
@@ -14,4 +14,24 @@ Row: `GAME_DESIGN.md`, 9u. Branch `m9u-ranges-counters`. Opus 5.6, medium effort
 - A test that the drawn reach equals the rules' reach for each building, and that the counts match the sim. 📷 a range and each counter.
 
 ## Where things are
-Not looked up yet: start with `grep -n "reach\|range" CODE_MAP.md` and `src/game/buildTool.ts`. The paper look is `src/ui/paper.ts` (9s).
+- `src/sim/reach.ts` (new): `reachesOf` (every circle or square a building has, from `config.ts`), `covers`, `NO_REACH`. `test/reach.test.ts` probes the rules themselves just inside and outside each edge.
+- `src/render/reachView.ts` (new): the draped fill and edge. `src/ui/reachKey.ts` (new): the line that says what each colour is.
+- `src/ui/foodSpots.ts` (new, pure): patches, herds and waters with what's left. `src/ui/stockTags.ts` (new): the paper tags.
+- `src/game/buildTool.ts`: `placing` (what is being placed, and which kinds show faintly). `src/main.ts`: `clickGround` (picking), the frame loop.
+- Rules read: `happiness.ts` `inArea`, `grand.ts` `areaOf`, `upgrades.ts` `towerRange`, `lights.ts` `litMask`, `economy.ts` `pickTree`, `engines.ts` `pickTarget`, `burials.ts` `inReach`, `repairs.ts` `hutInReach`, `fields.ts` `fieldPlan`, `pastures.ts` `pasturePlan`, `forester.ts` `plantCircle`, `berries.ts` `bushesNear`, `wildlife.ts` `herdsNear`.
+
+## Result (2026-12-23)
+Everything in the row is in. No change to the saved state.
+
+**During the build the owner said:** "There are way too many overlapping lines on the field image". Ranges of one kind that overlap are now one shape with one outline, for every kind of building.
+
+**Checked:** `npm test` (648 pass), typecheck and build. After the full run only `src/render/reachView.ts` changed (the merged outline); typecheck, build, the pictures and the frame time were done again. Headless Chrome, production build: placing a well, tower and field, picking a gatherer's and a hunting hut, a pond, and Close taking the ring away. Pictures in `milestones/9u-shots/`.
+
+**Frame time** (this PC, 4x CPU slowdown, 1280x800 at pixel ratio 2, an 18-day town): moving a builder's hut ghost (the widest range at hall level) 19.5 ms median, 32.5 ms at the 95th percentile; a house ghost 19.5 and 19.6. Standing still 13 ms, the same as with no tool.
+
+**Known and left:**
+- One shape is made of 128 ranges at most: past that many lamps and lit walls, the newest don't show faintly.
+- Food tags near the top left can sit under the help text; 10 redoes the HUD.
+- Not looked at in the browser: engines' rings with their inner edge, pastures, lamps, night, storms (the tests cover their sizes). Not measured on a MacBook Neo.
+
+**Owner playtest:** can you place a building and know what it reaches? Do the tags help, or are there too many in summer?

@@ -1,0 +1,13 @@
+/* 9u: the key to the rings on the ground, and the paper tags over the food out on the land. */
+.reach-key { position: absolute; bottom: calc(max(64px, calc(var(--bar-h, 0px) + 14px)) + 32px); left: 50%; transform: translateX(-50%); display: flex; gap: 16px; padding: 5px 13px; border-radius: 5px; background: rgb(24 18 12 / 0.82); font-size: 12px; white-space: nowrap; }
+.reach-key[hidden] { display: none; }
+.reach-key span { display: flex; align-items: center; gap: 6px; }
+.reach-key i { width: 13px; height: 13px; border-radius: 50%; box-sizing: border-box; }
+
+.stock-tags { position: absolute; inset: 0; overflow: hidden; }
+.stock-tag { position: absolute; left: 0; top: 0; height: 30px; padding: 0 10px 0 5px; display: flex; align-items: center; gap: 3px; background: var(--tag) center / 100% 100% no-repeat; color: #21160c; font: 700 16px/1 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; white-space: nowrap; will-change: transform; }
+.stock-tag img { width: 24px; height: 24px; }
+.stock-tag.none { opacity: 0.6; }
+.stock-tag.apart { opacity: 0.45; }
+.stock-tag.mine { filter: drop-shadow(0 0 4px #ffe27a) drop-shadow(0 0 2px #ffe27a); z-index: 1; }
+.stock-tag[hidden] { display: none; }

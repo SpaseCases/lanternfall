@@ -35,7 +35,8 @@ import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts'
 import { terrainHeight } from '../render/city/terrain.ts';
 import { jettyTurn } from '../sim/wildlife.ts';
 import { gameSays } from '../ui/gameWords.ts';
-import type { Command, SimState } from '../sim/types.ts';
+import type { Building, Command, SimState } from '../sim/types.ts';
+import type { Reacher } from '../sim/reach.ts';
 import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
@@ -115,6 +116,10 @@ export function toolForKey(code: string): Tool | null {
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
 const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
+/** 9u: land that has to lie near a building: what shows its reach while the land is dragged out. */
+const LAND_NEEDS: Partial<Record<Tool, Building['kind']>> = { field: 'farm', wheat: 'farm', barley: 'farm', flax: 'farm', sheep: 'byre', cow: 'byre', yard: 'morgue' };
+/** 9u: what lights the streets and walls: shown while another light is placed. */
+const LIGHTS = (b: Building): boolean => b.kind === 'lamp' || b.torch || b.brazier;
 const isEngine = (t: Tool): t is EngineKind => t === 'ballista' || t === 'catapult';
 
 const OK = new THREE.Color(0x58e06a);
@@ -158,6 +163,29 @@ export class BuildTool {
     this.mouseIn = true;
     this.pick();
     return this.point;
+  }
+  /** 9u: the building being placed where it would stand (null off the map, or for a tool that isn't one), and which standing ones show their reach with it: faintly beside a ghost, in full while land is dragged near them. */
+  get placing(): { ghost: Reacher | null; others: (b: Building) => boolean } | null {
+    const t = this.tool;
+    if (!t) return null;
+    const near = LAND_NEEDS[t];
+    if (near) return { ghost: null, others: (b) => b.kind === near };
+    const at = this.hover;
+    if (t === 'torch' || t === 'brazier') {
+      const on = at && buildingAt(this.getState(), at[0], at[1]);
+      const ok = on && (on.kind === 'wall' || (t === 'brazier' && on.kind === 'tower'));
+      return { ghost: ok ? { kind: 'wall', x: on.x, y: on.y, [t]: true } : null, others: LIGHTS };
+    }
+    if (isEngine(t)) {
+      const on = at && buildingAt(this.getState(), at[0], at[1]);
+      return { ghost: on?.kind === 'enginetower' && !on.engine ? { kind: on.kind, x: on.x, y: on.y, engine: { kind: t } } : null, others: (b) => !!b.engine };
+    }
+    if (LINE_TOOLS.has(t) || t === 'demolish') return null;
+    const kind = t as BuildableKind;
+    if (!at) return { ghost: null, others: (b) => b.kind === kind };
+    const [x, y] = this.anchor(at);
+    const turn = kind === 'fisher' ? Math.max(0, jettyTurn(this.getState(), x, y, this.turn)) : 0; // its jetty picks its water
+    return { ghost: { kind, x, y, turn }, others: kind === 'lamp' ? LIGHTS : (b) => b.kind === kind };
   }
   /** 7c: where the grid lines gather (the mouse, while a tool is picked), or null. */
   get gridFocus(): [number, number] | null {

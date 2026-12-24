@@ -195,7 +195,7 @@ function openLine(s: SimState, b: Building, x: number, y: number, z: number, tx:
  * The mark: for a ballista whoever has the most men in line with him (a ram counts as many), for a
  * catapult whoever has the most round him; the nearest of equals, then the lowest id.
  */
-function pickTarget(s: SimState, b: Building, e: Engine, x: number, y: number, z: number): Unit | null {
+export function pickTarget(s: SimState, b: Building, e: Engine, x: number, y: number, z: number): Unit | null {
   const def = ENGINE[e.kind];
   const night = isNight(s.tick);
   const near: { u: Unit; d: number; score: number }[] = [];

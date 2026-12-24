@@ -66,7 +66,7 @@
 | 9j | Noble houses and crests | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9k ✅ | Testing the whole game, changing nothing | ☁🖥 Either | Opus 5.6 medium |
 | 9s ✅ | Warlord and ruler faces, parleys (tribute, threats, truces) | ☁🖥 Either | Opus 5.6 medium |
-| 9u | Ranges when placing buildings, counters on food spots | ☁🖥 Either | Opus 5.6 medium |
+| 9u ✅ | Ranges when placing buildings, counters on food spots | ☁🖥 Either | Opus 5.6 medium |
 | 9v | Squad tactics: shield wall, volley, charge, brace, hold | ☁🖥 Either | Opus 5.6 high |
 | 9l | Making soldiers worth having, fixing what 9k found, balancing Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |
 | 10 | Saves, menus, settings, the difficulty choice | ☁🖥 Either | Sonnet 5.6 medium |
