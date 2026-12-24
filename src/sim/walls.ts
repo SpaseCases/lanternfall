@@ -6,7 +6,7 @@
 // - A road dragged across a wall leaves a gate there, and a wall dragged across a road leaves a
 //   gate where they cross, each paying the gate's cost (with too little wood it stays wall).
 
-import { BUILDINGS, GATE, GRID, STONE_GRADE, TICK_HZ, UPGRADES } from './config.ts';
+import { BUILDINGS, GATE, STONE_GRADE, TICK_HZ, UPGRADES } from './config.ts';
 import { buildingAt, buildingCentre, inGrid, lineTiles, tileIndex, tileOfMetres } from './grid.ts';
 import { roadMask } from './roads.ts';
 import { emit } from './state.ts';
@@ -204,7 +204,3 @@ export function roadGateTiles(s: SimState, x0: number, y0: number, x1: number, y
   return out;
 }
 
-/** Every gate's tile, for tests and tools. */
-export function gateTiles(s: SimState): number[] {
-  return s.buildings.filter((b) => b.kind === 'gate').map((b) => b.y * GRID + b.x);
-}

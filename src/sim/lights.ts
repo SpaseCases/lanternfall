@@ -149,11 +149,6 @@ export function litMask(s: SimState): Uint8Array {
   return mask;
 }
 
-/** A tile (by its index) is lit tonight. */
-export function tileLit(s: SimState, t: number): boolean {
-  return litMask(s)[t] === 1;
-}
-
 const torchCache = new WeakMap<SimState, { tick: number; xzr: number[] }>();
 
 /** Where the raiders' torches and (8b) the general's are this tick, with how far each lights (x, z, r²), worked out once a tick. */

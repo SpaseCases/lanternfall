@@ -7,10 +7,9 @@
 // and cached by `landFor`.
 
 import { GRID } from './config.ts';
-import { landFor, NO_REGION, WILD, type Land, type LandRegion } from './landgen.ts';
+import { landFor, NO_REGION, WILD, type Land } from './landgen.ts';
 
 export type Valley = Land;
-export type ValleyRegion = LandRegion;
 export { NO_REGION };
 
 /** The valley for a town seed, built once and kept (a few at most). */

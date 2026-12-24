@@ -528,5 +528,3 @@ export function onWall(s: SimState, u: Unit): boolean {
   return t >= 0 && buildingAt(s, t % GRID, Math.floor(t / GRID))?.kind === 'wall';
 }
 
-/** Building helper for tests and tools: a finished building's floor (or -1). */
-export const deckOfBuilding = (s: SimState, b: Building): number => deckAt(s, b.x, b.y);
