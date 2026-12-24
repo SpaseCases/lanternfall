@@ -73,7 +73,7 @@ function bitten(p: Part, f: Face, from: readonly number[], hearts: Set<Part>): P
   const lying = Math.abs(p.rz ?? 0) > 0.1 || Math.abs(p.rx ?? 0) > 0.1;
   const [y0, y1] = lying ? [p.y + p.w / 2 - 0.06, p.y + p.w / 2 + 0.06] : [p.y, p.y + p.h];
   const back = f.z - f.deep;
-  if (p.mv || lz + d / 2 < back + 0.02) return [p]; // behind it all
+  if (p.mv || p.skin || lz + d / 2 < back + 0.02) return [p]; // behind it all
   if (way && w > 0.7 && d > 0.7 && p.h < 0.3) return [p]; // a floor
   const block = way && w > 0.25 && w <= 0.7 && d > 0.2 && d <= 0.7 && p.h <= 0.95; // a merlon, a post's foot
   const small = !way || (!block && w <= 0.7 && p.h <= 0.95);

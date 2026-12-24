@@ -82,7 +82,16 @@ function halfOf(parts: readonly Part[], y0: number, y1: number): number {
 
 /** An archer tower built up: a stone skirt round its foot, slate over it, and a banner down each side of its parapet (not over a `ladder`). */
 export function greatTower(m: Model, rail: [number, number], ladder: boolean): Model {
-  const parts: Part[] = m.parts.map((p) => (p.y > rail[0] && p.w > 1 && !p.mv && (p.s === 'cone' || p.s === 'roof' || (p.s === 'cyl' && (p.t ?? 1) < 0.9)) ? { ...p, c: shade(SLATES, p.y > rail[1] + 1.4 ? 1.08 : 0.94) } : p));
+  const tiles = m.parts.find((p) => p.skin)?.c;
+  const slate = shade(SLATES, 0.94);
+  const toSlate = (p: Part): Part => {
+    // A roof laid in pieces (roofing.ts): its core, its pieces, and the ones that slipped (not the bare boards over holes).
+    if (p.laid) return { ...p, c: shade(slate, 0.5) };
+    if (p.skin) return { ...p, c: slate, vc: p.vc!.map((v) => shade(slate, bright(v) / bright(p.c))) };
+    if (tiles !== undefined && p.s === 'box' && p.rx && p.y > rail[1] && shadeOf(p.c, tiles)) return { ...p, c: shade(slate, 1.12) };
+    return p.y > rail[0] && p.w > 1 && !p.mv && (p.s === 'cone' || p.s === 'roof' || (p.s === 'cyl' && (p.t ?? 1) < 0.9)) ? { ...p, c: shade(SLATES, p.y > rail[1] + 1.4 ? 1.08 : 0.94) } : p;
+  };
+  const parts = m.parts.map(toSlate);
   // The skirt: three courses stepping in, dressed blocks on each.
   const r = rng(301);
   for (let k = 0; k < 3; k++) {
@@ -96,7 +105,7 @@ export function greatTower(m: Model, rail: [number, number], ladder: boolean): M
     for (const s of [-1, 1]) q.push(cone(s * 0.2, rail[1] - 1.42, z, 0.06, 0.14, C.GOLD, 4));
     parts.push(...at(q, 0, 0, (f * Math.PI) / 2));
   }
-  return { ...m, parts };
+  return { ...m, parts, ...(m.worn ? { worn: m.worn.map(toSlate) } : {}) };
 }
 
 /** The warehouse (2 x 2): two floors of stone, a cart arch, a hoist gable over the street. */

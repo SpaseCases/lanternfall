@@ -19,6 +19,9 @@ Owner's choice: cracks and chips first; then the top stones fall and bites open 
 - **Log walls** in the same steps: points rot, then logs snap and laid logs break short, splinters at the foot.
 - **Engines:** the ballista and catapult got iron straps and shoes, wound ropes, lashings, the town's colours and (catapult) spare stones. The trebuchet got lashings, hides, shields, a skull and pennants. The ram, siege tower, raiders' catapult and ladder were already as good as the best models: left alone.
 
+- **Archer towers' roofs, laid in shakes** (added 2026-12-24, asked for by the Milestone 11 session, owner approved): `shakes` in `wallLooks.ts` calls `pointCover` (`roofing.ts`) for fieldstone's `towerWall` and every `towerTimber` and `towerLookout`. Dressed and limewashed stone towers have battlements and no roof, so nothing changes there. Peaks stand where they did. The painted look keeps to the three shades `dyed` knows, so all its pieces take the crest's colour. `greatTower` (`bettered.ts`) turns pieces, core and slipped shakes to slate, also in the model's `worn` list. At step 3 fieldstone's roof still falls in to its rafters.
+- **Left plain:** the small roofs on fieldstone and laid-log piers.
+
 ## Triangles (before → now; new wall → broken at 0.9 is what shows)
 The whole model is sent to the graphics card; parts that aren't there fold to nothing.
 
@@ -44,7 +47,9 @@ About 540 more a span, drawn twice with shadows: 300 spans add about 0.3 million
 - `test/breaking.test.ts`: each step takes more and leaves more rubble, floors stay, no hole goes through, spans differ. `test/wear.test.ts`: wall models may show wear past half.
 - In the production build, during a real siege with trebuchets hitting the fort's corner (dressed stone), and once more after the scorch fix with one side set by hand to the three steps (`11-shots/walls-in-game.png`).
 - The clip test caught two things late, both fixed: pieces of the wall going right through the tower's outer slab into its core, and three sides of new towers and piers showing the dark inner colour in their joints.
+- Final run, with the roofs: 664 pass, 3 fail.
 - `npm test`: everything passes but three that fail the same way on the commit this started from (`6e0c6f7`), so not from here: the catalogue lacks the squad banner (`catalog.test.ts`), `knight-bearer-b-far.bin` has no crest corners (`crest.test.ts`), and `src/data/generalGear.ts` is out of date (`viewModel.test.ts`; its message says to run `tools/bake-general-gear.ts`). Run in three groups, and the wall tests again after the last fix.
+- The roofs: clip check on all six towers and their braziers in three clans that cover every stone and log look: PASS. A test in `breaking.test.ts` for dye and slate. Production build, merchant house: `11-shots/walls-roofs-in-game.png`; sheets `walls-roofs-B-peeled.png`, `walls-roofs-C-painted.png`. New towers now draw: towerWall B 4,400 triangles, towerTimber 3,012 / 2,604 / 2,764 and towerLookout 2,172 / 2,140 / 2,460 (peeled / painted / laid).
 
 ## Not checked
 - Frame time on the target: 154 fps on the PC's own graphics card, not the slowed-down reading. 11a or 13 should look at a big walled town, and the triangle table is where to cut first.

@@ -12,12 +12,26 @@ import { BREAK, broken, crack, LATE, round, rubbleAt, type Bite, type Face, type
 import { at, box, C, cone, cyl, log, rng, roof, shade } from './kit.ts';
 import { ashlar, loop, loopHole, quoins, type Hole } from './masonry.ts';
 import { flag } from './moving.ts';
-import { sorted, wearAt, wornHip } from './wearing.ts';
+import { pointCover } from './roofing.ts';
+import { sorted, wearAt } from './wearing.ts';
 import { STAIR_MODELS, stairModels, type StairLook } from './stairTower.ts';
 import { brace, crest, ladder, roundShield } from './timber.ts';
 
 type Look = Record<string, Model>;
 const T = 1.3; // a stone wall's thickness
+const SHINGLE = 0x6f5038;
+
+/** An archer tower's pointed roof, laid in shakes (roofing.ts). Painted ones keep to the three shades that take the crest's dye (heraldry.ts `dyed`). */
+function shakes(y: number, r: number, h: number, seed: number, c: number): Part[] {
+  const parts = pointCover(y, r, h, 4, c, seed, { cover: 'shake' });
+  if (c !== C.BANNER) return parts;
+  const near = (v: number): number => {
+    const k = (v >> 16) / (c >> 16);
+    // (Fresh boards nailed over a hole stay bare wood.)
+    return Math.abs(((v >> 8) & 255) - ((c >> 8) & 255) * k) > 3 ? v : k > 0.96 ? c : k > 0.78 ? shade(c, 0.9) : shade(shade(c, 0.9), 0.7);
+  };
+  return parts.map((p) => ({ ...p, c: near(p.c), ...(p.vc ? { vc: p.vc.map(near) } : {}) }));
+}
 const WALK = 2.2;
 const DECK = 5.6; // the stone tower's fighting floor
 const S = 2.31; // the stone tower's body
@@ -185,8 +199,7 @@ function fieldTower(): Model {
     return q;
   }));
   p.push(box(0, DECK - 0.06, 0, W - 0.1, 0.12, W - 0.1, C.TIMBER_L), box(0, DECK + 1.92, 0, W + 0.12, 0.12, W + 0.12, C.TIMBER));
-  for (const [k, c] of [[0, 0x6b4d35], [1, 0x7a593d], [2, 0x64472f]] as const) p.push(cone(0, DECK + 2.04 + k * 0.62, 0, 2.36 - k * 0.72, 1.9 - k * 0.58, c, 4, Math.PI / 4));
-  p.push(...wornHip(DECK + 2.04, 2.36, 1.9, 21, 0x6b4d35));
+  p.push(...shakes(DECK + 2.04, 2.36, 1.98, 21, SHINGLE));
   p.push(cyl(0, DECK + 3.8, 0, 0.045, 1.1, C.IRON, 5), ...flag(0.04, DECK + 4.35, 0, 0.85, 0.5));
   return { parts: p, lights: [[0, DECK + 0.9, 0]] };
 }
@@ -336,7 +349,7 @@ const watchTop = (pitch: number): number => 6.02 + pitch * 1.04;
 const lookoutTop = (pitch: number): number => 7.5 + pitch * 1.02;
 
 /** What the three log watchtowers share: four posts, a floor at 4.1, a ladder up the back, a roof and flag. */
-function watch(o: { post: number; floor: number; rail: number; body: (f: number) => Part[]; breast: (f: number, y: number) => Part[]; roof: [number, number]; pitch: number }): Model {
+function watch(o: { post: number; floor: number; rail: number; body: (f: number) => Part[]; breast: (f: number, y: number) => Part[]; roof: number; pitch: number }): Model {
   const H = 4.1;
   const K = 0.86;
   const p: Part[] = [box(0, -0.35, 0, 2.2, 0.5, 2.2, C.SOIL)];
@@ -346,14 +359,13 @@ function watch(o: { post: number; floor: number; rail: number; body: (f: number)
   p.push(...around((f) => o.breast(f, H + 0.12)));
   p.push(...at(ladder(0, 0.36, H + 0.3, 0.16, 0.42, o.rail), 0, -K - 0.46, Math.PI));
   p.push(box(0, H + 1.7, 0, 2.1, 0.12, 2.1, o.rail));
-  p.push(cone(0, H + 1.8, 0, 2.0, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, H + 1.86 + o.pitch * 0.34, 0, 1.36, o.pitch * 0.68, o.roof[1], 4, Math.PI / 4), cone(0, H + 1.92 + o.pitch * 0.66, 0, 0.72, o.pitch * 0.38, o.roof[0], 4, Math.PI / 4));
-  p.push(...wornHip(H + 1.8, 2.0, o.pitch, 22, o.roof[0]));
+  p.push(...shakes(H + 1.8, 2.0, watchTop(o.pitch) - H - 1.8, 22, o.roof));
   p.push(cyl(0.75, H + 1.72 + o.pitch * 0.49, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, H + 1.86 + o.pitch * 1.04 + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, H + 0.9, 0]] };
 }
 
 /** What the three fire lookouts share: splayed legs on stones, braces in bays, ladders, a railed walk at 5.4, a cab and a roof. */
-function lookout(o: { leg: number; tie: number; plank: number; roof: [number, number]; pitch: number; cab: (f: number, y: number) => Part[]; rail: (f: number, y: number) => Part[] }): Model {
+function lookout(o: { leg: number; tie: number; plank: number; roof: number; pitch: number; cab: (f: number, y: number) => Part[]; rail: (f: number, y: number) => Part[] }): Model {
   const TOP = 5.4;
   const off = (y: number): number => 0.98 - 0.34 * (y / TOP);
   const lean = Math.atan2(0.34, TOP);
@@ -377,8 +389,7 @@ function lookout(o: { leg: number; tie: number; plank: number; roof: [number, nu
   p.push(...at(ladder(0, 0.62, TOP + 0.1, 0.42, 0.42, o.plank), 0, -0.95, Math.PI));
   p.push(box(0, TOP, 0, 2.6, 0.12, 2.6, o.plank), ...around((f) => o.rail(f, TOP + 0.12)), ...around((f) => o.cab(f, TOP + 0.12)));
   p.push(box(0, TOP + 1.95, 0, 1.8, 0.12, 1.8, o.tie));
-  p.push(cone(0, TOP + 2.05, 0, 1.95, o.pitch, o.roof[0], 4, Math.PI / 4), cone(0, TOP + 2.1 + o.pitch * 0.36, 0, 1.28, o.pitch * 0.66, o.roof[1], 4, Math.PI / 4));
-  p.push(...wornHip(TOP + 2.05, 1.95, o.pitch, 23, o.roof[0]));
+  p.push(...shakes(TOP + 2.05, 1.95, lookoutTop(o.pitch) - TOP - 2.05, 23, o.roof));
   p.push(cyl(0.75, TOP + 1.97 + o.pitch * 0.473, 0, 0.04, 0.2 + o.pitch * 0.55 + 0.95, C.IRON, 5), ...flag(0.78, TOP + 2.1 + o.pitch + 0.45, 0, 0.75, 0.44));
   return { parts: p, lights: [[0, TOP + 1.2, 0]] };
 }
@@ -386,7 +397,6 @@ function lookout(o: { leg: number; tie: number; plank: number; roof: [number, nu
 const openCab = (y: number, board: number, post: number): Part[] => [box(0, y, 0.72, 1.4, 0.78, 0.08, board), box(0, y + 0.78, 0.73, 1.56, 0.08, 0.14, post), box(-0.72, y, 0.72, 0.13, 1.85, 0.13, post)];
 const poleRail = (y: number, c: number): Part[] => [log(0, y + 0.76, 1.22, 0.05, 2.5, c, 0, 6), log(0, y + 0.36, 1.22, 0.04, 2.5, c, 0, 6), ...[-1.22, -0.4, 0.4].map((x) => cyl(x, y, 1.22, 0.05, 0.88, c, 6))];
 
-const SHINGLE: [number, number] = [0x6b4d35, 0x7a593d];
 const stoutTower = (): Model => watch({
   post: PEELED[1]!, floor: 0xa98a60, rail: shade(PEELED[1]!, 0.8), roof: SHINGLE, pitch: WATCH_PITCH.A,
   body: (f) => [
@@ -421,9 +431,8 @@ function paintedPier(): Model {
   p.push(box(0, 2.9, 0, 0.64, 0.12, 0.64, 0x5c3f28), cone(0, 3.02, 0, 0.42, 0.5, PAINT, 4, Math.PI / 4), cyl(0, 3.44, 0, 0.09, 0.14, C.GOLD, 6));
   return { parts: p };
 }
-const DYEDROOF: [number, number] = [shade(PAINT, 0.9), PAINT];
 const paintedTower = (): Model => watch({
-  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: DYEDROOF, pitch: WATCH_PITCH.B,
+  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: PAINT, pitch: WATCH_PITCH.B,
   body: (f) => [
     box(0, -0.2, 0.84, 1.5, 3.1, 0.16, 0x7a5535), box(0, 0.05, 0.86, 1.4, 0.5, 0.16, TAR),
     ...Array.from({ length: 5 }, (_, i) => box(-0.6 + i * 0.3, 2.16, 0.86, 0.285, 0.56, 0.15, i % 2 ? PALE : PAINT)),
@@ -433,7 +442,7 @@ const paintedTower = (): Model => watch({
   ],
   breast: (_, y) => [box(0, y, 1.2, 2.5, 0.78, 0.09, 0x7a5535), ...Array.from({ length: 5 }, (_, i) => box(-0.96 + i * 0.48, y + 0.12, 1.24, 0.24, 0.5, 0.06, i % 2 ? PALE : PAINT)), box(0, y + 0.78, 1.2, 2.6, 0.1, 0.18, 0x5c3f28)],
 });
-const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: DYEDROOF, pitch: LOOKOUT_PITCH.B, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, PALE)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, PALE), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
+const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: PAINT, pitch: LOOKOUT_PITCH.B, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, PALE)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, PALE), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
 
 // ---------- log C: laid logs between posts, stakes in front ----------
 
@@ -458,7 +467,7 @@ const cabin = (w: number, y0: number, rows: number, R = 0.17): Part[] => Array.f
   return [a, b];
 })).flat();
 function laidPier(): Model {
-  return { parts: [box(0, -0.4, 0, 1.3, 0.62, 1.3, C.ROCK_D), ...cabin(0.42, 0.18, 8, 0.165), box(0, 2.72, 0, 1.3, 0.12, 1.3, C.TIMBER), cone(0, 2.84, 0, 1.0, 0.62, SHINGLE[0], 4, Math.PI / 4), cone(0, 3.1, 0, 0.6, 0.42, SHINGLE[1], 4, Math.PI / 4)] };
+  return { parts: [box(0, -0.4, 0, 1.3, 0.62, 1.3, C.ROCK_D), ...cabin(0.42, 0.18, 8, 0.165), box(0, 2.72, 0, 1.3, 0.12, 1.3, C.TIMBER), cone(0, 2.84, 0, 1.0, 0.62, 0x6b4d35, 4, Math.PI / 4), cone(0, 3.1, 0, 0.6, 0.42, 0x7a593d, 4, Math.PI / 4)] };
 }
 function laidTower(): Model {
   const m = watch({
@@ -604,7 +613,7 @@ function brokenTower(m: Model, look: StoneLook): Model {
   const t3 = BREAK[2] + 0.03;
   const y = DECK + 2.04;
   const king: Part = { ...box(0, y, 0, 0.13, 1.9, 0.13, C.TIMBER), worn: t3 };
-  const parts = out.parts.map((p) => ((p.y > y - 0.01 && p.s === 'cone') || (p.y > DECK + 1.2 && p.worn !== undefined && p.rx) ? { ...p, gone: t3 } : p));
+  const parts = out.parts.map((p) => (p.skin || p.laid || (p.y > DECK + 1.2 && p.worn !== undefined && p.rx) ? { ...p, gone: t3 } : p));
   return { ...out, parts: [...parts, ...hips(y, 1.45, 1.85, 0.12, t3), king, ...heap] };
 }
 

@@ -4,10 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Model } from '../src/render/city/buildings.ts';
+import { greatTowers, type Model } from '../src/render/city/buildings.ts';
 import { BREAK, LATE } from '../src/render/city/breaking.ts';
 import { wallModels, type StoneLook } from '../src/render/city/wallLooks.ts';
 import { partsAtWear, WORN_MOST } from '../src/render/city/wearing.ts';
+import { dyed } from '../src/render/heraldry.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import type { Part } from '../src/render/props.ts';
 import { ROOF } from '../src/sim/stairTower.ts';
@@ -60,7 +61,7 @@ test('each step takes more of the wall and leaves more at its foot', () => {
 
 test('cracks show from the first step', () => {
   for (const look of LOOKS) for (const k of [...SPANS, 'wallPier', 'towerWall', 'stairSideA', 'stairSideB']) {
-    const cracks = (w: number): number => partsAtWear(wallModels(look, 'A')[k]!, w).filter((p) => p.s === 'mesh').length;
+    const cracks = (w: number): number => partsAtWear(wallModels(look, 'A')[k]!, w).filter((p) => p.s === 'mesh' && !p.skin).length;
     assert.equal(cracks(0), 0, `${look} ${k}`);
     assert.ok(cracks(0.45) >= 3, `${look} ${k}`);
   }
@@ -107,4 +108,20 @@ test('what is covered at every wear is left out, and only that', () => {
   assert.equal(count([inner, { ...big, gone: 0.5 }, { ...big, worn: 0.5 }]), 24, 'one cover after another');
   assert.equal(count([inner, { ...big, gone: 0.5 }, { ...big, worn: 0.6 }]), 36, 'bare in between');
   assert.equal(count([{ ...inner, gone: 0.4 }, { ...big, gone: 0.5 }]), 12, 'gone before its cover');
+});
+
+test('11: archer towers wear roofs laid in pieces: painted ones take the crest’s dye, built-up ones are slate all over', () => {
+  const near = (c: number, base: number): boolean => { const k = (c & 255) / (base & 255); return [16, 8].every((s) => Math.abs(((c >> s) & 255) - ((base >> s) & 255) * k) < 6); };
+  for (const [stone, log] of [['A', 'C'], ['B', 'A'], ['C', 'B']] as const) {
+    const m = wallModels(stone, log);
+    const great = greatTowers(m as Parameters<typeof greatTowers>[0]);
+    for (const k of ['towerTimber', 'towerLookout', ...(stone === 'B' ? ['towerWall' as const] : [])] as const) {
+      const pieces = m[k]!.parts.filter((p) => p.skin);
+      assert.ok(pieces.length >= 4, `${k} ${stone}${log}: no laid roof`);
+      if (log === 'B') for (const c of pieces.flatMap((p) => p.vc!)) assert.notEqual(dyed(c), c, `${k}: ${c.toString(16)} takes no dye`);
+      const g = great[`${k}Great`];
+      const tile = pieces[0]!.c;
+      for (const p of [...g.parts, ...(g.worn ?? [])]) if (p.skin || (p.rx && p.s === 'box' && p.y > 5.5)) assert.ok(!near(p.c, tile), `${k}Great: a piece is still ${p.c.toString(16)}`);
+    }
+  }
 });
