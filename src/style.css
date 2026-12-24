@@ -212,3 +212,15 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 @media (min-width: 900px) { .menu-back.title .menu:not(.wide) { justify-self: start; margin-left: 8vw; } }
 @media (max-width: 700px) { .keys, .set { grid-template-columns: 1fr; } .set .why { grid-column: 1; } }
 @media (max-width: 1100px) { .res { gap: 10px; } .hud-top { flex-wrap: wrap; } }
+
+/* M10a: the tooltip, a slip of paper over everything. */
+.tip { position: fixed; z-index: 20; max-width: 300px; padding: 8px 13px; font-size: 14px; line-height: 1.35; pointer-events: none; border: 1px solid transparent; border-image: var(--paper-panel) 34 fill / 34px / 14px stretch; }
+.tip[hidden] { display: none; }
+.tip .name { font-weight: 700; font-size: 15px; }
+#hud [title], #hud [data-tip] { pointer-events: auto; }
+/* M10a: the help. */
+.menu .topics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.menu .topics button { padding: 9px 14px; font-size: 17px; font-weight: 700; }
+.menu .help p { margin: 6px 0; font-size: 15px; line-height: 1.4; }
+.help .ways { margin-top: 4px; }
+@media (max-width: 700px) { .menu .topics { grid-template-columns: 1fr; } }

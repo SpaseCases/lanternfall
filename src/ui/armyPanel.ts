@@ -5,7 +5,7 @@
 // them, men and disband only to one.
 // 9v: tactics in a row of their own: only those some chosen squad's men can do, and only to those squads.
 
-import { CAVALRY, HORSE, MERCS, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, TACTICS, type SquadType, type Tactic } from '../sim/config.ts';
+import { CAVALRY, HORSE, MERCS, SQUAD, SQUAD_TYPES, TACTICS, type SquadType, type Tactic } from '../sim/config.ts';
 import { bardProblem, mostMen, steelProblem } from '../sim/army.ts';
 import { COMPANIES, companyOf, hireProblem, payOf } from '../sim/mercs.ts';
 import { seatLevel } from '../sim/seat.ts';
@@ -15,6 +15,9 @@ import { key } from '../game/binds.ts';
 import type { SimState, Squad, SquadCall, SquadOrder } from '../sim/types.ts';
 import { squadsFree } from '../sim/upgrades.ts';
 import { shieldPicture } from './crestPicture.ts';
+import { ORDERS, TACTIC_BTNS, TYPE_NAME, TYPE_TIP, kitText, orderTip, tacticTip } from './orderWords.ts';
+import { PANEL_SAYS } from './tipWords.ts';
+export { TACTIC_KEYS } from './orderWords.ts';
 
 export interface ArmyHandlers {
   recruit(type: SquadType, size: number): void;
@@ -37,36 +40,10 @@ export interface ArmyPanel {
   update(s: SimState, ui: { selected: readonly number[]; pending: SquadCall | null }): void;
 }
 
-const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
-const TYPE_TIP: Record<SquadType, string> = {
-  pike: 'Cheap. Long reach, a deep line that holds the gap and stops horses; reach over a wall',
-  knight: 'Heavy and costly: tough, hits hard, beats pikemen; best sent round the side of a fight',
-  archer: 'Shoot from behind your line; run from foes up close, and horsemen ride them down',
-  cavalry: 'Fast, with a hard first blow after a gallop; rides down archers, weak against pikes. Each needs a horse from the stable',
-};
-const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
-  { order: 'hold', label: 'Hold', tip: 'Stay here, whatever happens in town, and fight only what comes near. Without it a squad goes to help where raiders attack, then walks back. Ends a tactic. Key Shift + H' },
-  { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once' },
-  { order: 'attack', label: 'Attack', tip: 'Click near raiders: march there and fight them, round the side if another squad holds them' },
-  { order: 'walls', label: 'Walls', tip: 'Click a wall or a tower: man it. Archers in an archer tower shoot faster and further than villagers' },
-  { order: 'gate', label: 'Gate', tip: 'Click a gate: stand inside it' },
-  { order: 'camp', label: 'Camp', tip: 'Click a region with a bandit camp: clear it' },
-];
-/** 9v: each tactic's button and Shift + key. */
-export const TACTIC_KEYS: Record<string, Tactic | 'hold' | undefined> = { KeyH: 'hold', KeyL: 'shields', KeyB: 'brace', KeyC: 'charge', KeyV: 'volley' };
-const TACTIC_BTNS: { tactic: Tactic; label: string; tip: string }[] = [
-  { tactic: 'shields', label: 'Shield wall', tip: 'Knights lock shields: arrows from the front hardly hurt them, but they walk at half pace and hit softer. A move keeps the wall up; any other order ends it. Key Shift + L' },
-  { tactic: 'brace', label: 'Brace', tip: 'Pikemen plant their pikes: much stronger against horses, weaker against men on foot, and they keep to their places until the next order. Standing still, they do it by themselves when horsemen ride at them. Key Shift + B' },
-  { tactic: 'charge', label: 'Charge', tip: 'Click near raiders: knights and cavalry run straight in, and the first blow hits hard and throws men back. They need room for a run-up. Key Shift + C' },
-  { tactic: 'volley', label: 'Volley', tip: 'Click a spot: archers shoot together, further than they can aim, at whoever stands in the ring. Best at a crowd. Until the next order they shoot at nothing else. Key Shift + V' },
-];
 /** 9v: is the squad at this tactic now? */
 const doing = (q: Squad, t: Tactic): boolean => (t === 'charge' ? q.order === 'charge' : q.stance === t);
 const STANCE_NAME = { shields: 'shield wall', brace: 'braced', volley: 'volley' } as const;
 const STATE_NAME = { ready: '', fighting: 'fighting', broken: 'running!', rally: 'rallying' } as const;
-
-const kitText = (t: SquadType): string =>
-  [...(t === 'cavalry' ? ['1 horse'] : []), ...Object.entries(SOLDIER[t].kit).map(([r, n]) => `${n} ${r}`)].join(', ');
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -79,7 +56,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: 
 export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   const panel = el('div', 'panel army', root);
   panel.hidden = true;
-  el('div', 'army-title', panel, 'Army');
+  el('div', 'army-title', panel, 'Army').title = PANEL_SAYS.army;
   const raise = el('div', 'army-raise', panel);
   let size: number = SQUAD.defaultSize;
   const sizeRow = el('div', 'army-row', raise);
@@ -92,7 +69,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   const typeRow = el('div', 'army-row', raise);
   for (const t of SQUAD_TYPES) {
     const b = el('button', '', typeRow, `Raise ${TYPE_NAME[t]}`);
-    b.title = `${TYPE_TIP[t]}. Each man is a villager and takes ${kitText(t)}.`;
+    b.title = `Raise ${TYPE_NAME[t]}\n${TYPE_TIP[t]}\nCosts: ${kitText(t)} a man\nNeeds: the hall or a barracks, and free villagers`;
     b.addEventListener('click', () => h.recruit(t, size));
   }
   // 9l: the companies for hire, once there's a hall: each with its own crest, its price and its pay.
@@ -125,7 +102,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   let chosen: number[] = [];
   for (const o of ORDERS) {
     const b = el('button', '', orders, o.label);
-    b.title = o.tip;
+    b.title = orderTip(o);
     b.addEventListener('click', () => chosen.length > 0 && h.order(o.order));
     orderBtns.set(o.order, b);
   }
@@ -133,7 +110,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   const tacticBtns = new Map<Tactic, HTMLButtonElement>();
   for (const o of TACTIC_BTNS) {
     const b = el('button', '', tactics, o.label);
-    b.title = o.tip;
+    b.title = tacticTip(o);
     b.addEventListener('click', () => chosen.length > 0 && h.order(o.tactic));
     tacticBtns.set(o.tactic, b);
   }
@@ -203,6 +180,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         let c = cards.get(q.id);
         if (!c) {
           c = el('button', 'army-card', list);
+          c.title = 'Click to choose this squad; Shift + click chooses several';
           const id = q.id;
           c.addEventListener('click', (e) => h.select(id, e.shiftKey));
           cards.set(q.id, c);
@@ -249,12 +227,12 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
           const why = bardProblem(s, q);
           armour.disabled = why !== null;
           set(armour, q.barded ? 'Horses armoured' : `Armour horses: ${CAVALRY.bardIron * (men.get(q.id) ?? 0)} iron`);
-          armour.title = why ?? `${CAVALRY.bardHp} more health for each rider; men who join later pay ${CAVALRY.bardIron} iron too`;
+          armour.title = why ?? `More health for each rider. Costs ${CAVALRY.bardIron} iron a rider, and men who join later pay it too`;
         }
         const no = steelProblem(s, q);
         steel.disabled = no !== null;
         set(steel, q.steel ? 'Armed with steel' : `Arm with steel: ${men.get(q.id) ?? 0} steel weapons`);
-        steel.title = no ?? `Hit ${Math.round((STEEL.damage - 1) * 100)}% harder and last ${Math.round((STEEL.hp - 1) * 100)}% longer. Their old weapons go back to the stores; men who join later need steel weapons too`;
+        steel.title = no ?? 'They hit harder and last longer. Costs a steel weapon a man; the old weapons go back to the stores, and men who join later need steel weapons too';
         fewer.disabled = q.want <= SQUAD.size[0];
         more.disabled = q.want >= mostMen(s, q);
       }

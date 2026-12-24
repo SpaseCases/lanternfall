@@ -19,3 +19,16 @@ Goal and done-when: `GAME_DESIGN.md` row 10a. Sonnet 5.6 medium. Starts from `ma
 - `src/ui/hintWords.ts`: the hints' words; keep the help's wording in step with them.
 - `src/ui/paper.ts` `dressPage` and `style.css`: the paper classes (`slip` suits a tooltip).
 - `src/ui/armyPanel.ts`: the squad orders. `foodWords.ts`: the food tips.
+
+## Result (2026-12-24)
+Owner's answers: tooltips "Hover, short wait"; help "Short pages from a list"; numbers "Costs and needs".
+
+- `tooltip.ts` shows every `title` as a paper slip after 0.45 s (pointer or keyboard focus), so new panels only need a `title`.
+- Build tools: name and key, what it is, `Costs:`, `Needs:`. Goods, panels, squad orders and tactics have theirs.
+- Help on the title and pause menus: 12 pages (two of controls).
+- Damage, range and worker figures were taken out of the old tool tips. Recipes and costs come from `config.ts`.
+- Pictures: `10a-shots/`.
+
+Checked: typecheck, `npm test`, build; the title-screen help and two tooltips in the browser pane. Not looked at: the pause menu's Help button, panel tooltips inside a late town, keyboard focus, a trackpad.
+
+Playtest (owner): learn one new system (say the army) from the tooltips and help alone, and report what they didn't answer.

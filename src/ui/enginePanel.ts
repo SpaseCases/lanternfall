@@ -2,6 +2,7 @@
 // catapult; one that has its engine says how it's doing, and lets you give its crew other work or take
 // it down for half its cost (then the other can go up).
 
+import { TOOL_SAYS } from './tipWords.ts';
 import { ENGINE, type EngineKind } from '../sim/config.ts';
 import { crewUp, ENGINE_SAY, engineFireProblem, engineProblem } from '../sim/engines.ts';
 import type { Building, SimState } from '../sim/types.ts';
@@ -81,6 +82,7 @@ export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: nu
       crew.hidden = down.hidden = fire.hidden = !b.engine;
       if (!b.engine) {
         title.textContent = 'Engine tower';
+        title.title = TOOL_SAYS.enginetower;
         line.textContent = 'Empty. Put an engine on it:';
         facts.textContent = 'A ballista shoots through a line of men and hurts rams most. A catapult throws at crowds.';
         return;
@@ -92,6 +94,7 @@ export function mountEnginePanel(root: HTMLElement, setStaff: (id: number, n: nu
       fire.title = why === 'locked' ? 'Needs a keep' : why === 'goods' ? "The stores don't have that" : b.engine.lit ? 'Nothing back; they cost the same again' : kind === 'ballista' ? 'Twice the harm to rams' : 'Burns on where it lands, rams most; it can set woods and houses alight';
       const def = ENGINE[kind];
       title.textContent = NAME[kind];
+      title.title = TOOL_SAYS[kind];
       line.textContent = says;
       facts.textContent = `Reaches ${def.range} m, nothing closer than ${def.min} m. ${kind === 'ballista' ? (b.engine.lit ? '2 wood a burning bolt' : '1 wood a bolt') : b.engine.lit ? '1 stone and 1 wood a burning shot' : '1 stone a shot'}.`;
       crew.textContent = b.staff ? 'Send its crew off' : 'Give it a crew';

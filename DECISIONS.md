@@ -662,6 +662,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Turning pixelation off is the player's choice, and off isn't recommended to anyone.** It cost almost nothing on the PC but draws four times the pixels, and the Neo's chip hasn't been measured.
 - **The frame-rate readout is off by default,** because it's a tool and not part of the game.
 
+## 2026-12-24 · 10a: tooltips and help
+- Owner: tooltips on hover after a short wait, help as short pages from a list, costs and needs but no damage or day figures.
+- One widget shows any element's `title`, so panels keep setting `title` and no panel needs its own tooltip code.
+
 ## 2026-12-24 · 9q: work clothes
 - **Unshelved and built.** Seven trades (hunter, fisher, forge workers, miner and quarryman, baker and miller, priest, herder), one man's and one woman's body each (owner: "One man one women, you can gender code certain jobs like hunter"). The full set on all 12 bodies would have been 84 models. So a trade's face shape and beard come with its clothes; skin, hair colour, sex and size stay the villager's own.
 - **Who gets a job didn't change:** the two cuts differ by sex, but the sim still doesn't know or choose by it.

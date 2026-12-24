@@ -3,6 +3,8 @@
 // open or shut here too (owner, 2026-12-19). Click rubble to see what it takes to rebuild it, or
 // to clear it away.
 
+import type { Grazer } from '../sim/config.ts';
+import { BUILDING_SAYS, TOOL_SAYS } from './tipWords.ts';
 import { herdingOf, herdSays, keeperSays, pastureSays } from './herdWords.ts';
 import { morgueSays, yardSays } from './burialWords.ts';
 import { servesSays, taxLabel } from './moodWords.ts';
@@ -134,6 +136,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       panel.hidden = !b && !ruin && !field && !yard && !pasture;
       if (panel.hidden) return;
       [title.textContent, line.textContent, who.textContent] = text as [string, string, string];
+      title.title = b ? BUILDING_SAYS[b.kind] : field ? TOOL_SAYS[field.crop === 'veg' ? 'field' : field.crop] : pasture ? TOOL_SAYS[pasture.flock.kind as Grazer] : yard ? TOOL_SAYS.yard : '';
       who.hidden = !text[2];
       bar.hidden = pc < 0;
       fill.style.width = `${pc}%`;

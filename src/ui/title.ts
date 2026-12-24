@@ -3,6 +3,7 @@
 import { loadSettings, saveSettings } from '../core/settings.ts';
 import { useBinds } from '../game/binds.ts';
 import { refusal, type TownCard } from '../game/saves.ts';
+import { showHelp } from './helpPage.ts';
 import { mountSheet, type Entry } from './pauseMenu.ts';
 import { controlsPage, settingsPage, type SettingsHooks } from './settingsPages.ts';
 
@@ -22,6 +23,7 @@ export function showTitle(root: HTMLElement, towns: TownCard[]): Promise<TitlePi
         towns.length ? { label: 'Your towns', go: pick({ go: 'towns' }), main: !newest } : { label: 'Found a town', go: pick({ go: 'new' }), main: true },
         { label: 'Settings', go: () => sheet.page('Settings', settingsPage(h), first) },
         { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
+        { label: 'Help', go: () => showHelp(sheet, h, first) },
       ];
       sheet.list('Lanternfall', 'Hold the valley until the snow melts', entries);
     };

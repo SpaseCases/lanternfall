@@ -1,6 +1,7 @@
 // M10: a sheet of paper over everything, with one page at a time: `mountSheet` for any set of pages (the
 // title screen's too), and the pause menu made of it. The game waits while the pause menu is up.
 
+import { showHelp } from './helpPage.ts';
 import { controlsPage, settingsPage, type SettingsHooks } from './settingsPages.ts';
 import { el } from './housePicker.ts';
 
@@ -88,6 +89,7 @@ export function mountPauseMenu(root: HTMLElement, h: SettingsHooks & {
     ...(h.save ? [{ label: 'Save now', go: () => void h.save!().then((ok) => sheet.say(ok ? 'Saved.' : 'This town could not be saved.')) }] : []),
     { label: 'Settings', go: () => sheet.page('Settings', settingsPage(h), first) },
     { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
+    { label: 'Help', go: () => showHelp(sheet, h, first) },
     { label: h.save ? 'Save and leave' : 'Leave', go: h.leave },
   ], hide);
   return {
