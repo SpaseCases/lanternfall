@@ -3,7 +3,6 @@
 A medieval frontier city builder with siege defence: build and claim regions in spring and summer, hold off raids (day or night) and a winter siege, and drop into your general in first person. Browser game.
 
 ## Read first
-- **Unit tests to run (since 2026-12-24):** 9l was merged without running `npm test` after its last change. The next session that builds anything runs it first and fixes what fails; look first at `test/siege-camp.test.ts`, `test/siege.test.ts` and `test/raids.test.ts` (why: `milestones/9l-fix-and-balance.md`, session 4). Remove this line once they pass.
 - **The owner is away from the PC, on their phone (since 2026-12-22):** before starting, read "Owner away from the PC" in `GAME_DESIGN.md`, "Who builds". Remove this line when they're back.
 - `GAME_DESIGN.md`: the design, hard limits, risks, and the **milestone list with ☁/🖥 flags and status**. Use `grep -n` to find a section, then read that range.
 - The current milestone's notes: `milestones/<n>-<name>.md`.

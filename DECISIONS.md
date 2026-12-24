@@ -649,3 +649,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 ## 2026-12-24 · 11: the art pass
 - **Doors open on every building that has one, except the animals'.** A building whose yard blocks its door gets its props moved, not its door left shut; `test/doors.test.ts` holds new buildings to it.
 - **A hired squad's flag is its company's,** like its shields (9l). The town's own flags use the finer drawings.
+
+## 2026-12-24 · 10: saves
+- **Five slots, one autosave each** (owner). Each town has one save, always the newest, so there is no loading an earlier moment after a lost raid.
+- **IndexedDB, not localStorage:** a new town is already 1 MB of JSON, and five grown ones would not fit.
+- **Saved when the page is hidden as well as each season:** closing the tab would otherwise lose up to a season.
+- **The difficulty is only its name** (owner), with no explanation beside it.

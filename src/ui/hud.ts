@@ -93,9 +93,8 @@ export interface HudHandlers {
   pickTool(t: Tool | null): void;
   setSpeed(n: number): void;
   togglePause(): void;
-  /** 9t: with town events in the new town, or without. */
-  restart(townEvents: boolean): void;
-  townEvents(): boolean;
+  /** M10: saves this town and goes to the list of towns. */
+  leave(): void;
   /** 9j: the town's noble house and crest, fixed for the whole game. */
   house(): NewTown;
   /** 8a: the Great Siege is won: carry on with this town. */
@@ -125,6 +124,8 @@ export interface HudHandlers {
 
 export interface Hud {
   update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null; hover?: [number, number] | null }): void;
+  /** M10: a note of the page's own among the town's, for `seconds`. */
+  say(msg: string, type?: string, seconds?: number): void;
   root: HTMLElement;
 }
 
@@ -346,6 +347,12 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   const why = div('build-why', root);
   const toasts = div('toasts', root);
+  const say = (msg: string, type = '', seconds = 5): void => {
+    const t = div(`toast ${type}`, toasts, msg);
+    setTimeout(() => t.classList.add('fade'), seconds * 1000);
+    setTimeout(() => t.remove(), seconds * 1000 + 1000);
+    while (toasts.children.length > 4) toasts.firstChild!.remove();
+  };
 
   const over = div('over', root);
   over.hidden = true;
@@ -356,16 +363,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   on.addEventListener('click', () => h.playOn());
   over.appendChild(on);
   const again = document.createElement('button');
-  again.textContent = 'Start a new town';
-  again.addEventListener('click', () => h.restart(events.checked));
+  again.textContent = 'Your towns';
+  again.addEventListener('click', () => h.leave());
   over.appendChild(again);
-  // 9t: the new town's own choice, for good (M10's new-town screen takes it over).
-  const eventsRow = document.createElement('label');
-  const events = document.createElement('input');
-  events.type = 'checkbox';
-  events.checked = h.townEvents();
-  eventsRow.append(events, 'Town events in the new town: a few choices a year');
-  over.appendChild(eventsRow);
 
   const cache = new Map<HTMLElement, string>();
   const set = (el: HTMLElement, text: string): void => {
@@ -379,11 +379,12 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   return {
     root,
+    say,
     update(s, ui) {
       if (s !== lastState) {
+        if (lastState) toasts.replaceChildren();
         lastState = s;
         seenSeq = s.eventSeq;
-        toasts.replaceChildren();
       }
       let villagers = 0;
       let free = 0;
@@ -461,10 +462,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         if (e.seq <= seenSeq) continue;
         seenSeq = e.seq;
         if (e.type === 'villagerBorn') continue;
-        const t = div(`toast ${e.type}`, toasts, e.msg);
-        setTimeout(() => t.classList.add('fade'), 5000);
-        setTimeout(() => t.remove(), 6000);
-        while (toasts.children.length > 4) toasts.firstChild!.remove();
+        say(e.msg, e.type);
       }
 
       if (s.outcome === 'won' && over.hidden) {

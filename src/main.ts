@@ -6,7 +6,7 @@ import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
-import { treadPaths } from './render/paths.ts';
+import { treadPaths, unpackPaths } from './render/paths.ts';
 import { BuildTool, toolForKey, TURN_KEY } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
@@ -31,8 +31,10 @@ import { drawEvent } from './sim/townEvents.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest } from './render/crest.ts';
-import { newTown } from './game/newTown.ts';
-import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
+import { createAutosave } from './game/autosave.ts';
+import { newTown, play } from './game/newTown.ts';
+import { writeTown } from './core/saveStore.ts';
+import { DAY_TICKS, GRID, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
@@ -87,11 +89,13 @@ import { lightSources, litMask, paidLights } from './sim/lights.ts';
 const settings = loadSettings();
 const params = new URLSearchParams(window.location.search);
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff;
-/** 8: how hard a new town is (`?level=easy|normal|hard`; the choice on screen is M10's). */
-const LEVEL = (Object.keys(LEVELS) as Level[]).find((l) => l === params.get('level')) ?? 'normal';
-/** 9t: town events, opted out of when a town is made (`?events=off`; on screen, by M10). */
-const townEvents = params.get('events') !== 'off';
-let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
+/** M10: a saved town to go on with, or a new one by the choices on the new-town screen. */
+const { slot, open: opened } = play();
+const { level: LEVEL, townEvents } = newTown();
+let state: SimState = opened?.state ?? createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
+if (opened) unpackPaths(state, opened.paths);
+/** The player's own town: the dev hook can swap `state` for another, which is never saved. */
+const home = state;
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
@@ -151,7 +155,7 @@ const lookAt = world.camera.position.clone();
 let animTime = 0;
 let lastPixels = 0;
 
-let paused = false;
+let paused = opened !== null; // M10: a saved town waits for its player
 let speed = 1;
 const pending: Command[] = [];
 const queue = (c: Command): void => {
@@ -356,17 +360,18 @@ function nextBand(first = false): void {
 
 const stockTags = mountStockTags(hudEl); // first, so every panel lies over the tags
 const reachKey = mountReachKey(hudEl);
+let leaving = false;
 const hud = mountHud(hudEl, {
   pickTool: (t) => tool.select(t),
   setSpeed,
   togglePause: () => (paused = !paused),
-  townEvents: () => townEvents,
   house: newTown,
-  restart: (on) => {
-    // 9j: another town may have another house, whose walls and crest are baked into every model: start afresh.
+  // 9j: another town may have another house, whose walls and crest are baked into every model: load the page afresh, at the list of towns.
+  leave: async () => {
+    // Not kept: said once (`failed`), and a second press goes all the same.
+    if (autosave && !(await autosave.save()) && !leaving) return void (leaving = true);
     const q = new URLSearchParams(window.location.search);
-    for (const k of ['house', 'clan', 'crest', 'seed', 'events']) q.delete(k);
-    if (!on) q.set('events', 'off');
+    for (const k of ['house', 'clan', 'crest', 'seed', 'level', 'events']) q.delete(k);
     window.location.assign(`${window.location.pathname}${q.size ? `?${q}` : ''}`);
   },
   playOn: () => queue({ t: 'playOn' }),
@@ -510,6 +515,17 @@ function syncObstacles(): void {
   }
 }
 
+/** M10: null when this town has no slot (the address chose it, or the browser keeps nothing). */
+const autosave = slot === null ? null : createAutosave({
+  slot, name: newTown().name, opened: opened !== null, town: () => (state === home ? state : null), write: writeTown,
+  failed: () => hud.say('This town could not be saved: the browser’s storage is full or blocked.'),
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void autosave?.save(); });
+if (opened) {
+  if (state.general.driven) queue({ t: 'general', on: false }); // saved in his eyes: he walks home, the view is overhead
+  if (state.outcome === 'playing') hud.say(`Welcome back to ${newTown().name}. The town is paused: press Space to go on.`, '', 15);
+}
+
 let lastFrame = performance.now();
 startLoop(
   { stepHz: TICK_HZ, maxFrameTime: 0.25, paused: () => paused || state.outcome !== 'playing', speed: () => speed },
@@ -517,6 +533,7 @@ startLoop(
   (alpha, frameTime) => {
     // Building while paused: commands still apply, without moving time.
     if ((paused || state.outcome !== 'playing') && pending.length) applyCommands(state, pending.splice(0));
+    autosave?.frame();
     const now = performance.now();
     const dt = Math.min(0.1, frameTime);
     // The general fell (or the town did) while we were in his eyes: back overhead.

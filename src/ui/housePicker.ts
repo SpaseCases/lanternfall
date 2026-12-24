@@ -1,14 +1,17 @@
-// 9j: the screen before a new town: first the noble house (its walls and its bonus are for good), then
-// its crest. M10 builds the rest of the new-town screen round it.
+// 9j, M10: the screen before a new town: its name, difficulty and town events over the noble house (its
+// walls and its bonus are for good), then its crest.
 
 import './housePicker.css';
+import './townList.css';
 import { HOUSES } from '../data/houses.ts';
 import { lastChoice, type NewTown } from '../game/newTown.ts';
+import { NAME_MAX, cleanName } from '../game/saves.ts';
+import { LEVELS, type Level } from '../sim/config.ts';
 import { DYES, FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS, type Crest, type Dye, type NobleId } from '../sim/noble.ts';
 import { flagPicture, shieldPicture } from './crestPicture.ts';
 import { faceUrl } from './paperFaces.ts';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text) e.textContent = text;
@@ -18,12 +21,22 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', 
 const CUT_NAME: Record<Crest['cut'], string> = { square: 'Square', swallowtail: 'Swallowtail', pointed: 'Pointed', tongues: 'Three tongues' };
 const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
 
-/** Shows the screen and answers with the player's choice; the screen stays up (saying so) until the caller takes it down. */
-export function pickHouse(root: HTMLElement): Promise<NewTown> {
+/** Offered as a new town's name, one at random. */
+const NAMES = ['Ashford', 'Bramblewick', 'Coldwater', 'Dunmere', 'Eastmarch', 'Fernhollow', 'Greywatch', 'Harrowgate', 'Kestrel Hill', 'Larkmoor', 'Millbrook', 'Northwold', 'Oakhaven', 'Ravensford', 'Stonebridge', 'Thornbury', 'Wolfden'];
+
+/**
+ * Shows the screen and answers with the player's choice, or null if they went back to their towns (`back`
+ * offers that). After a choice the screen stays up (saying so) until the caller takes it down. `saves`: the
+ * browser will keep this town.
+ */
+export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; saves: boolean }): Promise<NewTown | null> {
   const before = lastChoice();
   let house: NobleId = before?.house ?? 'frontier';
   /** Each house keeps the crest being made for it while the player looks at the others. */
   const crests: Record<NobleId, Crest> = { ...HOUSE_CREST, ...(before ? { [before.house]: before.crest } : {}) };
+  let name = NAMES[Math.floor(Math.random() * NAMES.length)]!;
+  let level: Level = 'normal';
+  let townEvents = true;
   const page = el('main', 'newtown');
   root.append(page);
 
@@ -45,6 +58,33 @@ export function pickHouse(root: HTMLElement): Promise<NewTown> {
     /** 9s: the ruler's face, cut from paper. */
     const ruler = (id: NobleId): HTMLImageElement => { const i = el('img'); i.src = faceUrl(id); i.alt = ''; i.draggable = false; return i; };
 
+    /** M10: the town's name, how hard it is, and whether town events come. */
+    function rules(): HTMLElement {
+      const called = el('input');
+      called.type = 'text';
+      called.maxLength = NAME_MAX;
+      called.value = name;
+      called.addEventListener('input', () => { name = called.value; });
+      const hard = el('div', 'levels');
+      hard.setAttribute('role', 'group');
+      hard.setAttribute('aria-label', 'Difficulty');
+      const bs = (Object.keys(LEVELS) as Level[]).map((l) => {
+        const b = button(cap(l), () => { level = l; mark(); });
+        hard.append(b);
+        return [l, b] as const;
+      });
+      const mark = (): void => bs.forEach(([l, b]) => b.setAttribute('aria-pressed', String(l === level)));
+      mark();
+      const events = el('input');
+      events.type = 'checkbox';
+      events.checked = townEvents;
+      events.addEventListener('change', () => { townEvents = events.checked; });
+      return el('div', 'rules', '',
+        el('label', '', '', el('span', '', 'Name'), called),
+        el('div', 'level', '', el('span', '', 'Difficulty'), hard),
+        el('label', 'events', '', events, el('span', '', 'Town events: a few choices a year')));
+    }
+
     function houses(): void {
       const grid = el('div', 'houses');
       const next = button('', crest, 'main');
@@ -63,7 +103,8 @@ export function pickHouse(root: HTMLElement): Promise<NewTown> {
         next.textContent = `Choose ${HOUSES[house].name}`;
       };
       mark();
-      show('Choose your house', 'Its bonus and its walls stay with this town for good.', grid, next);
+      const leave = back ? [button('Your towns', () => { page.remove(); done(null); })] : [];
+      show('Found a new town', `${saves ? '' : 'This browser won’t keep saves, so this town is lost when you close the page. '}Your house’s bonus and walls stay with the town for good.`, el('div', 'found', '', rules(), grid), ...leave, next);
     }
 
     function crest(): void {
@@ -106,7 +147,7 @@ export function pickHouse(root: HTMLElement): Promise<NewTown> {
         button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', () => {
           show('Founding your town…', HOUSES[house].bonus, el('div', 'wait', '', shieldPicture(mine(), 210)));
           // The words reach the screen before the game's own building holds it up.
-          requestAnimationFrame(() => setTimeout(() => done({ house, crest: mine() }), 0));
+          requestAnimationFrame(() => setTimeout(() => done({ house, crest: mine(), name: cleanName(name), level, townEvents }), 0));
         }, 'main'));
     }
     houses();
