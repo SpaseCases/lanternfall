@@ -642,3 +642,6 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Normal's raids grow faster from year 2 on** (sieges of 23, 38 and 60 men; 20, 32 and 50 before). With the kinder first year the test mayor won 79% of 72 games; the target is 65%. The last step was the owner's: "Make normal slightly harder", set by hand and not measured.
 - **Easy and Hard keep the raids they were measured with;** only their multipliers changed, because Normal's numbers under them did. Easy at 96% is left above its 90%.
 - **Tune on some seeds, measure on others.** Normal looked right at 67% on the 24 seeds it was tuned on and won 85% on 48 fresh ones.
+
+## 2026-12-24 · 9q and 9w: two new milestones, both shelved
+- **Work clothes for certain jobs (9q) and cats (9w, first written as 9s) are planned and shelved** (owner: "shelve them like the dogs milestones"). Nobody starts them until the owner asks.
