@@ -133,3 +133,5 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "Also add a milestone that adds cats" | No cats in the game, and no cat model | 9w ⏸ (shelved) |
 | 2026-12-24 | Owner | "move the backgrounds that make sense down to the base of the ruler, like the mountains behind the chief" | The things behind the rulers floated at shoulder height | 10 ✅ (tower, mountains, river) |
 | 2026-12-24 | Owner | Picked "A: Inked paper" of three looks | Samples first | 10 ✅ |
+| 2026-12-24 | Owner | "I want to avoid the high pitched synthy audio that opus 5.5 produced" · "Have heraldry music on the main menu and music elsewhere" | Bare oscillators and clean high rings | 12 (built, not heard yet) |
+| 2026-12-24 | Owner | "If we can't get the natural sounds right we should use outside sound generators, but try here first" | | 12: decided after the listening pass |

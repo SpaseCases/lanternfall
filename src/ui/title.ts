@@ -1,5 +1,6 @@
 // M10: the title screen: go on with the newest town, the list of towns, a new town, settings and controls.
 
+import { sound } from '../audio/index.ts';
 import { loadSettings, saveSettings } from '../core/settings.ts';
 import { useBinds } from '../game/binds.ts';
 import { refusal, type TownCard } from '../game/saves.ts';
@@ -12,7 +13,7 @@ export type TitlePick = { go: 'on'; town: TownCard } | { go: 'towns' } | { go: '
 export function showTitle(root: HTMLElement, towns: TownCard[]): Promise<TitlePick> {
   const settings = loadSettings();
   useBinds(settings.keys);
-  const h: SettingsHooks = { settings, changed: () => saveSettings(settings) };
+  const h: SettingsHooks = { settings, changed: () => { saveSettings(settings); sound.volumes(settings); } };
   const sheet = mountSheet(root, 'title');
   const newest = towns.filter((t) => t.outcome !== 'lost' && refusal(t.version) === null).sort((a, b) => b.saved - a.saved)[0];
   return new Promise((done) => {

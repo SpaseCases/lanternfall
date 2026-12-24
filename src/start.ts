@@ -2,6 +2,7 @@
 // The town's walls and flags are baked into its models, so all of it is settled before main.ts builds anything.
 
 import './style.css';
+import { sound } from './audio/index.ts';
 import { listTowns } from './core/saveStore.ts';
 import { choose, chosenInAddress, keepChoice, rulesInAddress, type Play } from './game/newTown.ts';
 import type { TownCard } from './game/saves.ts';
@@ -18,6 +19,7 @@ dressPage();
 mountTooltips();
 
 async function ask(): Promise<Play> {
+  sound.title(); // M12: heard from the first click or key on
   document.documentElement.style.setProperty('--scene', sceneUrl());
   const behind = document.createElement('div');
   behind.className = 'scene';

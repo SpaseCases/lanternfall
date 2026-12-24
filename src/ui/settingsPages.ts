@@ -52,19 +52,24 @@ const QUALITY_SAYS: Record<Quality, string> = {
   high: 'Everything: full grass, flowers, ferns and the forest floor.',
 };
 
-export function settingsPage(h: SettingsHooks): HTMLElement {
-  const speed = el('input');
-  speed.type = 'range';
-  Object.assign(speed, { min: '0.25', max: '3', step: '0.05', value: String(h.settings.cameraSpeed) });
-  speed.setAttribute('aria-label', 'Camera speed');
+/** A slider with its value beside it, in percent. */
+function slider(h: SettingsHooks, what: 'cameraSpeed' | 'music' | 'effects' | 'nature', name: string, min: number, max: number, why = ''): HTMLElement {
+  const bar = el('input');
+  bar.type = 'range';
+  Object.assign(bar, { min: String(min), max: String(max), step: '0.05', value: String(h.settings[what]) });
+  bar.setAttribute('aria-label', name);
   const now = el('span', '', '');
-  const says = (): void => { now.textContent = `${Math.round(h.settings.cameraSpeed * 100)}%`; };
-  speed.addEventListener('input', () => {
-    h.settings.cameraSpeed = Number(speed.value);
+  const says = (): void => { now.textContent = `${Math.round(h.settings[what] * 100)}%`; };
+  bar.addEventListener('input', () => {
+    h.settings[what] = Number(bar.value);
     says();
-    h.changed('cameraSpeed');
+    h.changed(what);
   });
   says();
+  return el('div', 'set', '', el('div', 'name', name), el('div', 'picks', '', bar, now), ...(why ? [el('div', 'why', why)] : []));
+}
+
+export function settingsPage(h: SettingsHooks): HTMLElement {
   return el('div', 'scroll', '',
     el('h2', '', 'Graphics'),
     choice(h, 'quality', 'Detail', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (q) => QUALITY_SAYS[q]),
@@ -72,8 +77,12 @@ export function settingsPage(h: SettingsHooks): HTMLElement {
     choice(h, 'weather', 'Weather', ON_OFF, (on) => (on ? '' : 'Clear skies. Rain and snow still count; the sign by the clock tells you.')),
     choice(h, 'alwaysDay', 'Always daylight', ON_OFF, (on) => (on ? 'Night still counts: towers and archers need light.' : '')),
     choice(h, 'blood', 'Blood', ON_OFF),
+    el('h2', '', 'Sound'),
+    slider(h, 'music', 'Music', 0, 1),
+    slider(h, 'effects', 'Battle and town', 0, 1, 'Horns, fighting, building and people.'),
+    slider(h, 'nature', 'Nature', 0, 1, 'Wind, water, weather and birds.'),
     el('h2', '', 'View and help'),
-    el('div', 'set', '', el('div', 'name', 'Camera speed'), el('div', 'picks', '', speed, now)),
+    slider(h, 'cameraSpeed', 'Camera speed', 0.25, 3),
     choice(h, 'invertOrbit', 'Turning the view', [[false, 'Usual'], [true, 'Reversed']]),
     choice(h, 'hints', 'Hints', ON_OFF, 'Turning them on again starts them from the first.'),
     choice(h, 'showFps', 'Frame rate', ON_OFF, 'A small readout in the corner.'));

@@ -2,6 +2,8 @@
 // HUD, and exposes the dev hook window.__lanternfall for browser checks.
 
 import './style.css';
+import { sound } from './audio/index.ts';
+import { above, inHisEyes } from './audio/ears.ts';
 import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
@@ -534,7 +536,8 @@ const menu = mountPauseMenu(document.body, {
   settings,
   changed: (what) => {
     saveSettings(settings);
-    if (what === 'quality') setQuality(settings.quality);
+    if (what === 'music' || what === 'effects' || what === 'nature') sound.volumes(settings);
+    else if (what === 'quality') setQuality(settings.quality);
     else if (what === 'pixels') look = settings.pixels ? 'pixel-fine' : 'lowpoly';
     else if (what === 'blood') blood.on = settings.blood;
     else if (what === 'showFps') fps.setVisible(settings.showFps);
@@ -640,6 +643,12 @@ startLoop(
     const night = Math.min(1, Math.max(0, (0.6 - fireLight) / 0.35)) * (dayOnly ? DAY_GLOW : 1);
     glow.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.lanternPoints], night);
     nightLights.update([town.lanternPoints, world.propLights, units.torchPoints, town.campFires, town.brazierPoints, fires.lights, units.handTorch, units.lanternPoints], ['lantern', 'lantern', 'torch', 'torch', 'brazier', 'fire', 'hand', 'lantern'], night, animTime);
+    {
+      // M12: heard from the spot looked at, or from his own ears.
+      const v = camera.view(), m = world.camera.matrixWorld.elements;
+      const l = fp.active ? inHisEyes(world.camera.position.x, world.camera.position.z, m[0]!, m[2]!) : above(v.tx, v.tz, v.dist, m[0]!, m[2]!);
+      sound.frame(state, l, { time: animTime, body: (id) => units.motion.body(id), fallen: units.fallen }, sky, paused, dt);
+    }
     gpu.begin();
     lastPixels = world.draw(look);
     gpu.end();
@@ -726,6 +735,8 @@ window.__lanternfall = {
     queue(c);
   },
   hash: () => hashState(state),
+  /** M12: what the sound is doing: the browser's leave to play, loops and their levels, the piece playing. */
+  sound: () => sound.stats(),
   stats: () => ({
     ...fps.stats(),
     raiders: state.units.filter((u) => u.kind === 'raider').length,

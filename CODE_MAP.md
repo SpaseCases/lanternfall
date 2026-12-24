@@ -244,3 +244,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/capture.ts` | 9: the fallen general as a captive: which camp takes him, the ransom, freed when the camp falls |
 | `tools/duel-check.ts`, `test/capture.test.ts` | 9: how many raiders the general is worth on foot; capture, calls to squads, a ballista by hand |
 | `tools/whole-game.ts`, `test/bot.test.ts` | 9k: the bot mayor plays whole games with raids to the Great Siege, adds them up and draws the curves; tests that it digs stone, keeps its farmers and defends itself |
+| `src/audio/dsp.ts`, `shots.ts`, `loops.ts`, `music.ts`, `bank.ts` | 12: the sounds, as pure number code: strings, struck things, horns, voices and noise (`dsp`); one-shots, ambience, the pieces; each one's loudness and takes, and `make` (`bank`) |
+| `src/audio/ears.ts` | 12: what there is to hear: `Ears.hear` (state changes into cues), `beds` (wind, water, crowd, fight), `place` (loudness, side and dullness by distance), `pieceFor`, `BLOWS` (when each tool lands). Pure, reads the sim only |
+| `src/audio/mixer.ts`, `worker.ts`, `index.ts` | 12: plays them (the only WebAudio); draws them in the background; `sound`, called by `start.ts`, `main.ts` and the settings |
+| `tools/sound-check.ts`, `sound-clips.ts`, `test/audio.test.ts` | 12: WAVs, measurements, pictures and listening clips; the sound tests |

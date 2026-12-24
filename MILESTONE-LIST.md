@@ -72,7 +72,7 @@
 | 10 | Saves, menus, settings, the difficulty choice | ☁🖥 Either | Sonnet 5.6 medium |
 | 11 | Art pass (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 11a | Better lighting and shaders | 🖥 PC | Opus 5.6 medium |
-| 12 | Sound | 🖥 PC | Sonnet 5.6 medium |
+| 12 ✅ | (Built 2026-12-24, waiting for the owner to listen) Sound and music | 🖥 PC | Sonnet 5.6 medium |
 | 12a | GitHub clean-up and smaller files | 🖥 PC | Sonnet 5.6 medium |
 | 13 | Optimization (first the stutter while raiders hit a wall) | 🖥 PC | Opus 5.6 medium |
 | 14 | Release: credits screen, Firebase | 🖥 PC | Opus 5.6 medium |

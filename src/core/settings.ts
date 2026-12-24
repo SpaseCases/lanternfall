@@ -32,6 +32,10 @@ export interface Settings {
   pointer: 'mouse' | 'trackpad';
   /** M10: the first-time hints. */
   hints: boolean;
+  /** M12: how loud, 0..1: the music; battle, building and the town; wind, water, weather and birds. */
+  music: number;
+  effects: number;
+  nature: number;
   /** M10: the keys the player changed (src/game/binds.ts). */
   keys: Binds;
 }
@@ -39,7 +43,7 @@ export interface Settings {
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, keys: {} };
+  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
 }
 
 export function loadSettings(): Settings {
@@ -63,6 +67,10 @@ export function loadSettings(): Settings {
   if (typeof saved.pixels === 'boolean') out.pixels = saved.pixels;
   if (saved.pointer === 'trackpad') out.pointer = 'trackpad';
   if (typeof saved.hints === 'boolean') out.hints = saved.hints;
+  for (const k of ['music', 'effects', 'nature'] as const) {
+    const v = saved[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.min(1, Math.max(0, v));
+  }
   out.keys = readBinds(saved.keys);
   return out;
 }

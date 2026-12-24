@@ -675,3 +675,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Owner's picks:** same pixels with richer light; nights a little darker with warm streets; all four effect groups matter; costly effects on High only.
 - **The effects work on the finished 640×400 picture,** not in each material: they cost under 1 ms and reach every model. The smooth look draws at full resolution, so it only has them on High.
 - **Low has none of them,** so it stays as fast as before; it still gets the new colours by the hour.
+
+## 2026-12-24 · 12: sound
+- **Music after all** (owner: "Quiet lute and drums", "heraldry music on the main menu"): horns and drums on the title, one lute piece a season, war drums while raiders come. A season's piece plays once, then leaves about a minute or two of quiet.
+- **Nothing high or synthy** (owner). Sounds are worked out from what vibrates (strings, struck timber and steel, a horn's air), not from bare oscillators, and `test/audio.test.ts` fails on a whistle or too much above 3 kHz. For the same reason the birds are pigeons, cuckoos, rooks and owls: no songbirds, no crickets. Nobody cries out alone, only in crowds: one made-up voice sounds false.
+- **If they don't sound right, outside generators are next** (owner: "but try here first").
+- **Drawn as plain numbers in a background worker,** not with WebAudio's own parts: the game never waits, and tools and tests get the very samples it plays.
+- **Loudness is set by measurement** in `bank.ts`: combat over building over the land, music under all of it.
