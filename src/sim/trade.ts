@@ -5,6 +5,7 @@
 import { DAY_TICKS, GRID, TICK_HZ, TILE, TRADABLES, TRADE, PRICES, type Tradable } from './config.ts';
 import { distAt, footprint, nextAt, tileField, UNREACHABLE, villagerField, walkableNear, type FlowField } from './field.ts';
 import { GOOD_WORD } from './larder.ts';
+import { withBonus } from './noble.ts';
 import { buyPrice, lotOf, pushPrice, sellPrice } from './prices.ts';
 import { hash2 } from './rng.ts';
 import { emit } from './state.ts';
@@ -44,10 +45,12 @@ function tradeOne(s: SimState, g: Tradable, way: 1 | -1): boolean {
   const gold = way > 0 ? buyPrice(s, g) : sellPrice(s, g);
   s[g] += way * lot;
   c.stock[g] = (c.stock[g] ?? 0) - way * lot;
-  s.gold -= way * gold;
+  // 9j: a merchant house gets more than the caravan pays.
+  const got = way > 0 ? -gold : withBonus(s, 'gold', gold);
+  s.gold += got;
   c.purse += way * gold;
   if (way > 0) s.stats.trade.spent += gold;
-  else s.stats.trade.earned += gold;
+  else s.stats.trade.earned += got;
   pushPrice(s, g, way);
   return true;
 }

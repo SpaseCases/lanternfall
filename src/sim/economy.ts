@@ -25,6 +25,7 @@ import { eat, enoughBread, foodOf, GOOD_WORD, isFood, makesOf, recipeOf, spoilFo
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
+import { buildPace, withBonus } from './noble.ts';
 import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
@@ -139,6 +140,7 @@ export function upkeep(s: SimState): void {
   const winter = seasonOf(s.tick) === 'winter';
   const fuelNeed = winter ? FIREWOOD_PER_DAY : 0;
   let hungry = 0;
+  let tax = 0;
   let turn = 0; // 9b: everyone's plate starts with another kind, so the kinds go down evenly
   const leaving: Unit[] = [];
   const paid = new Set<Building>(); // 9g: better homes that have paid their own share
@@ -160,10 +162,10 @@ export function upkeep(s: SimState): void {
       eat(s, food, turn);
       s.wood -= fuel;
       u.hunger = 0;
-      if (!fromStores || !home) s.gold += TAXES[s.tax]!;
+      if (!fromStores || !home) tax += TAXES[s.tax]!;
       if (!fromStores && home && !paid.has(home)) {
         paid.add(home);
-        s.gold += HOUSE.tax[home.grade]! * TAXES[s.tax]!;
+        tax += HOUSE.tax[home.grade]! * TAXES[s.tax]!;
       }
     } else {
       u.hunger++;
@@ -171,6 +173,7 @@ export function upkeep(s: SimState): void {
       if (u.hunger >= LEAVE_AFTER) leaving.push(u);
     }
   }
+  s.gold += withBonus(s, 'gold', tax);
   s.stats.hungryMornings += hungry;
   if (hungry > leaving.length) emit(s, 'hunger', `${hungry} villager${hungry === 1 ? '' : 's'} went without ${winter ? 'food or firewood' : 'food'} this morning.`);
   for (const u of leaving) {
@@ -459,6 +462,7 @@ function storeLoad(s: SimState, u: Unit): void {
 
 /** `n` ticks of building at a site, or (9g) at an upgrade (9n: the general's too). */
 export function labour(s: SimState, b: Building, n: number): void {
+  n *= buildPace(s);
   if (b.work > 0) {
     b.work = Math.max(0, b.work - n);
     if (b.work === 0) finish(s, b);
@@ -893,7 +897,7 @@ function doWork(s: SimState, u: Unit): UnitInput {
       // 9e: a mine between two seams digs what the stores have less of.
       const res = depositsAt(s, job).filter((r) => !full(s, r)).reduce<Deposit | null>((a, r) => (a !== null && s[a] <= s[r] ? a : r), null);
       if (!res) return idle(u);
-      const n = dig(s, job, res, JOBS[job.kind].amount);
+      const n = withBonus(s, 'dug', dig(s, job, res, JOBS[job.kind].amount));
       if (res !== 'stone' && res !== 'ore') s.stats.forged[res] += n;
       return carry(u, res, n);
     }
@@ -906,10 +910,10 @@ function doWork(s: SimState, u: Unit): UnitInput {
       job.rack -= 1;
       return made(s, u, 'meat', HUNT.meat);
     case 'fisher': {
-      if (job.rack < 1) return made(s, u, 'fish', catchFish(s, job)); // 9d
+      if (job.rack < 1) return made(s, u, 'fish', withBonus(s, 'grown', catchFish(s, job))); // 9d
       const n = Math.min(job.rack, JOBS.fisher.amount); // 9n: the general's catch first
       job.rack -= n;
-      return made(s, u, 'fish', n);
+      return made(s, u, 'fish', withBonus(s, 'grown', n));
     }
     case 'windmill':
     case 'bakery':
@@ -946,7 +950,7 @@ function workField(s: SimState, u: Unit): UnitInput {
   }
   const got = Math.min(JOBS.farm.amount, f.grown);
   f.grown -= got;
-  return made(s, u, f.crop, got);
+  return made(s, u, f.crop, withBonus(s, 'grown', got));
 }
 
 /** 9p: a keeper's chore is done, on pasture `id` or (-1) in his coop or pigpen: he carries off what it brought. */

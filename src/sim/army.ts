@@ -27,6 +27,7 @@ import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } 
 import { valleyFor } from './valley.ts';
 import { standing } from './warlords.ts';
 import { squadsAt } from './upgrades.ts';
+import { menHp } from './noble.ts';
 
 const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
 const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
@@ -203,7 +204,7 @@ export function spawnSquad(s: SimState, type: SquadType, size: number, x: number
   }
   for (let k = 0; k < q.want; k++) {
     const [px, pz] = slotPos(q, q.want, k, 0, 0);
-    const u = addSoldier(s, clampMetres(px), clampMetres(pz), SOLDIER[type].hp, q.id);
+    const u = addSoldier(s, clampMetres(px), clampMetres(pz), fullHp(s, q), q.id);
     u.slot = k;
   }
   return q;
@@ -247,7 +248,7 @@ export function kitOf(q: Squad): Partial<Record<Resource, number>> {
 }
 
 /** A fresh man's hp in this squad. */
-export const fullHp = (q: Squad): number => Math.round(SOLDIER[q.type].hp * (q.steel ? STEEL.hp : 1)) + (q.barded ? CAVALRY.bardHp : 0);
+export const fullHp = (s: SimState, q: Squad): number => Math.round(SOLDIER[q.type].hp * (q.steel ? STEEL.hp : 1) * menHp(s)) + (q.barded ? CAVALRY.bardHp : 0);
 
 const menOf = (s: SimState, q: Squad): Unit[] => s.units.filter((u) => u.kind === 'soldier' && u.squad === q.id && u.hp > 0);
 
@@ -269,10 +270,10 @@ export function armSteel(s: SimState, id: number): void {
     emit(s, 'denied', why);
     return;
   }
-  const before = fullHp(q);
+  const before = fullHp(s, q);
   q.steel = true;
   const men = menOf(s, q);
-  for (const u of men) u.hp += fullHp(q) - before;
+  for (const u of men) u.hp += fullHp(s, q) - before;
   s.steelarms -= men.length;
   addToStores(s, 'weapons', men.length);
   emit(s, 'recruited', `${q.name} carry steel now.`);
@@ -645,7 +646,7 @@ function train(s: SimState, c: Ctx): void {
     if (q.type === 'cavalry') s.horses--;
     removeVillager(s, pick);
     const men = c.men.get(q.id)!;
-    const u = addSoldier(s, clampMetres(mx), clampMetres(mz - 1.5), fullHp(q), q.id);
+    const u = addSoldier(s, clampMetres(mx), clampMetres(mz - 1.5), fullHp(s, q), q.id);
     men.push(u);
     c.soldiers.push(u);
     if (men.length === q.want) emit(s, 'recruited', `${q.name} is ready: ${q.want} men.`);

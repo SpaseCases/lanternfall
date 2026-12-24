@@ -1,6 +1,8 @@
 // 9c: what the happiness panel says: every part of the score with its points and how to raise it.
 // Pure, so the tests read it.
 
+import { HOUSES } from '../data/houses.ts';
+import { nobleLift } from '../sim/noble.ts';
 import { ALE, AREA, GRAND, MOOD, MOOD_PARTS, TAXES, TAX_NAMES, type MoodPart } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import { areaOf, type GrandKind } from '../sim/grand.ts';
@@ -77,7 +79,8 @@ export function moodNext(s: SimState): string {
   const next = now.score === s.mood.score ? '' : `As things stand, ${now.score} tomorrow. `;
   const grave = blessed(s);
   const lift = (grave ? `The dead were laid to rest by the church: ${grave} more for now. ` : '') // 9m
-    + s.town.lifts.filter((l) => l.until > s.tick).map((l) => `${l.why}: ${l.n > 0 ? `${l.n} more` : `${-l.n} less`} for now. `).join(''); // 9t
+    + s.town.lifts.filter((l) => l.until > s.tick).map((l) => `${l.why}: ${l.n > 0 ? `${l.n} more` : `${-l.n} less`} for now. `).join('') // 9t
+    + (nobleLift(s) ? `${HOUSES[s.noble.id!].name}: ${nobleLift(s)} more. ` : ''); // 9j
   return next + lift + (now.least > sum ? `A small town is content with little: at least ${now.least} now, less as it grows to ${MOOD.small.to} people.` : '');
 }
 

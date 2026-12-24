@@ -2,6 +2,7 @@
 // classes), so a save is just JSON.stringify(state).
 
 import type { Animal, BuildableKind, BuildingKind, Crop, EngineKind, FoodKind, Forged, GearItem, Grazer, Level, LordId, Ore, Perishable, RaiderRole, Resource, SiegeEngine, SquadType, Tradable, WeaponName } from './config.ts';
+import type { Noble } from './noble.ts';
 
 /** 9b: food by kind. */
 export type Larder = Record<FoodKind, number>;
@@ -800,6 +801,8 @@ export interface SimState {
   trade: { press: Partial<Record<Tradable, number>>; orders: TradeOrder[]; next: number; visits: number; caravan: Caravan | null };
   /** 9t: town events. */
   town: TownState;
+  /** 9j: the noble house, its crest, and what its bonus still owes (noble.ts). */
+  noble: Noble;
   /** 9h: weather held as it is by a test, a tool or the dev hook; null: worked out from the seed and the day (weather.ts). */
   weather: Weather | null;
   /** 9h: where lightning struck in the last moments (m), for the drawing. */

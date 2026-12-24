@@ -4,6 +4,7 @@
 
 import { MARKET, type Resource, type Tradable } from './config.ts';
 import { homesOf, waresNeed } from './happiness.ts';
+import { withBonus } from './noble.ts';
 import { calmPrices, lotOf, pushPrice, sellPrice } from './prices.ts';
 import type { Building, SimState } from './types.ts';
 
@@ -40,14 +41,15 @@ export function marketDay(s: SimState): void {
   const stalls = openStalls(s);
   const need = waresNeed(homesOf(s).length);
   s.wares -= Math.min(s.wares, need);
-  s.gold += stalls.length * MARKET.rent;
-  s.stats.trade.rent += stalls.length * MARKET.rent;
+  const rent = withBonus(s, 'gold', stalls.length * MARKET.rent);
+  s.gold += rent;
+  s.stats.trade.rent += rent;
   for (const [good, keep] of [['cloth', 0], ['wares', need]] as const satisfies readonly (readonly [Tradable, number])[]) {
     if (!stalls.some((i) => (STALLS[i]!.goods as readonly Resource[]).includes(good))) continue;
     for (let k = 0; k < MARKET.lots && s[good] >= keep + lotOf(good); k++) {
       const gold = sellPrice(s, good);
       s[good] -= lotOf(good);
-      s.gold += gold;
+      s.gold += withBonus(s, 'gold', gold);
       s.stats.sold += lotOf(good);
       pushPrice(s, good, -1);
     }

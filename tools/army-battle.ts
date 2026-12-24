@@ -14,7 +14,8 @@ import { ARMY_CLIPS } from '../src/data/armyClips.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { DAY_TICKS, TICK_HZ } from '../src/sim/config.ts';
 import { step } from '../src/sim/sim.ts';
-import { getCrest } from '../src/render/crest.ts';
+import { wornCrest } from '../src/render/heraldry.ts';
+import { DYES } from '../src/sim/noble.ts';
 import { groundAt } from '../src/render/city/terrain.ts';
 import { hex, toLin, type Soup, type V3 } from './people/mesh.ts';
 import { ground, join, render } from './people/soft.ts';
@@ -86,7 +87,7 @@ const eyeV = new THREE.Vector3(...eye);
 /** The frame's crowds as triangles: what the shader does (crowd.ts), on the CPU. */
 const half = (h: number): number => { const e = (h >> 10) & 31, m = h & 1023, g = h & 0x8000 ? -1 : 1; return e ? g * (1 + m / 1024) * 2 ** (e - 15) : g * m * 2 ** -24; };
 const HALF = Float32Array.from({ length: 65536 }, (_, i) => half(i));
-const crest = getCrest(), CREST = [hex(crest.field), hex(crest.charge)];
+const crest = wornCrest(), CREST = [hex(DYES[crest.field]), hex(DYES[crest.charge])];
 const unpack = (v: number): V3 => [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => toLin(c / 255)) as V3;
 const FADE = 0.22, smooth = (x: number): number => x * x * (3 - 2 * x);
 function people(t: number): Soup[] {

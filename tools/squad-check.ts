@@ -540,7 +540,7 @@ export function duel(seed: number, a: SquadType, b: SquadType, barded = false): 
   const qb = s.squads[s.squads.length - 1]!;
   if (barded) {
     qa.barded = true;
-    for (const u of menOf(s, qa)) u.hp = fullHp(qa);
+    for (const u of menOf(s, qa)) u.hp = fullHp(s, qa);
   }
   const go = (q: Squad, x: number): Command[] => (q.type === 'archer' ? [] : [{ t: 'order', squad: q.id, order: 'charge', x, z }]);
   step(s, [...go(qa, kx + 18), ...go(qb, kx - 18)]);

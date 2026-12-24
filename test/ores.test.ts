@@ -122,7 +122,7 @@ test('9e: arming a squad with steel', () => {
   assert.equal(s.steelarms, 2);
   assert.equal(s.weapons, 8, 'their old weapons go back');
   const hp = Math.round(SOLDIER.pike.hp * STEEL.hp);
-  assert.equal(fullHp(q), hp);
+  assert.equal(fullHp(s, q), hp);
   assert.ok(men(s, q).every((u) => u.hp === hp));
   assert.deepEqual(kitOf(q), { steelarms: 1 }, 'the next man needs steel too');
   step(s, [{ t: 'steel', squad: q.id }]);

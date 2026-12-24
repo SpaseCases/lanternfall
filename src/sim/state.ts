@@ -17,6 +17,7 @@ import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import { freshWarlords } from './warlords.ts';
 import { freshTown } from './townEvents.ts';
+import { freshNoble, type Crest, type NobleId } from './noble.ts';
 
 export interface FoundOptions {
   /** Regions, claims, camps and frontier raids (default on; off for the scripted test towns). */
@@ -25,6 +26,9 @@ export interface FoundOptions {
   level?: Level;
   /** 9t: town events (default: with territory). Opted out of when the town is made, for good. */
   townEvents?: boolean;
+  /** 9j: the noble house (default none: no bonus) and the crest made for it, for good. */
+  noble?: NobleId | null;
+  crest?: Crest;
 }
 
 export const EVENT_KEEP = 30;
@@ -125,6 +129,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     mood: { score: MOOD.small.score, low: 0, funeral: -1 },
     trade: { press: {}, orders: [], next: -1, visits: 0, caravan: null },
     town: freshTown(opts.townEvents ?? territory),
+    noble: freshNoble(opts.noble ?? null, opts.crest),
     weather: null,
     strikes: [],
     events: [],
