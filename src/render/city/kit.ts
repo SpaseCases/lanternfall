@@ -35,7 +35,9 @@ export const C = {
   ROCK: 0x8d8b86,
   ROCK_D: 0x6c6a66,
   CUT: 0xb3ada0,
+  /** The town's cloth and what's drawn on it: 9j dyes both in the crest's colours (props.ts). */
   BANNER: 0x8c1e1e,
+  CHARGE: 0xdec461,
   GOLD: 0xd2ab48,
   LAMP: 0xffd685,
   ROPE: 0xb39a6c,

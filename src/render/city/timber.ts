@@ -56,13 +56,9 @@ export function gableFrame(y: number, z: number, h: number, d: number, c: number
   return p;
 }
 
-/** The town's arms, facing +z: a red shield with a gilt band, `s` metres wide, its top at y. */
+/** The town's arms, facing +z: a shield with the player's crest (9j), `s` metres wide, its top at y. */
 export function crest(x: number, y: number, z: number, s: number): Part[] {
-  return [
-    box(x, y - s * 0.62, z, s, s * 0.62, 0.05, C.BANNER),
-    centred({ s: 'roof', x, z, w: 0.05, h: s * 0.52, d: s, c: C.BANNER, rx: Math.PI, ry: Math.PI / 2 }, y - s * 0.62 - s * 0.26),
-    box(x, y - s * 0.52, z, s - Math.max(0.01 * s, 0.006), s * 0.24, 0.07, C.GOLD),
-  ];
+  return [{ ...box(x, y - s * 1.14, z, s, s * 1.14, 0.07, C.BANNER), arms: 'shield' }];
 }
 
 /** A round painted shield hung on a wall facing +z: a rim, a face in two colours, an iron boss. */

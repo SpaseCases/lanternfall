@@ -3,6 +3,7 @@
 // filled into voxels (only exposed cube faces emitted).
 
 import * as THREE from 'three';
+import { armsAttribute, armsGeometry, dyed } from './heraldry.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type Kit = 'smooth' | 'voxel';
@@ -43,6 +44,8 @@ export interface Part {
   /** 7p: there only from this much wear on, or only until it (city/wearing.ts). */
   worn?: number;
   gone?: number;
+  /** 9j: a box that shows the town's crest on its +z and -z faces: a flag (cut to the crest's own shape, from its `mv`'s fixed edge), a shield, or hung cloth. */
+  arms?: 'flag' | 'shield' | 'cloth';
 }
 
 /**
@@ -79,7 +82,7 @@ function meshGeometry(p: Part): THREE.BufferGeometry {
     pos[i]! += p.x;
     pos[i + 1]! += p.y;
     pos[i + 2]! += p.z;
-    if (i % 9 === 0) tmpC.setHex(p.vc?.[i / 9] ?? p.c);
+    if (i % 9 === 0) tmpC.setHex(dyed(p.vc?.[i / 9] ?? p.c));
     tmpC.toArray(col, i);
   }
   const g = new THREE.BufferGeometry();
@@ -135,16 +138,18 @@ function spindle(r: number, h: number, n: number, at: number): THREE.BufferGeome
   return g;
 }
 
-function partGeometry(p: Part, extra = false, ages = false): THREE.BufferGeometry {
+function partGeometry(p: Part, extra = false, ages = false, crested = false): THREE.BufferGeometry {
   if (p.s === 'mesh') {
     const m = meshGeometry(p);
     if (extra) motionAttributes(m, p);
     if (ages) wearAttribute(m, p);
+    if (crested) armsAttribute(m, p);
     return m;
   }
   let g: THREE.BufferGeometry;
   const cuts = p.mv?.cuts ?? 1;
-  if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d, p.mv?.ax === 'x' ? cuts : 1, p.mv?.ax === 'y' ? cuts : 1);
+  if (p.arms === 'flag' || p.arms === 'shield') g = armsGeometry(p);
+  else if (p.s === 'box') g = new THREE.BoxGeometry(p.w, p.h, p.d, p.mv?.ax === 'x' ? cuts : 1, p.mv?.ax === 'y' ? cuts : 1);
   else if (p.s === 'cyl') g = new THREE.CylinderGeometry((p.w / 2) * (p.t ?? 1), p.w / 2, p.h, p.n ?? 8, 1, p.open);
   else if (p.s === 'cone' && p.t !== undefined) g = spindle(p.w / 2, p.h, p.n ?? 8, p.t);
   else if (p.s === 'cone') g = new THREE.ConeGeometry(p.w / 2, p.h, p.n ?? 8, 1, p.open);
@@ -174,6 +179,7 @@ function partGeometry(p: Part, extra = false, ages = false): THREE.BufferGeometr
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute('uv');
   g.deleteAttribute('normal');
+  if (crested) armsAttribute(g, p);
   if (extra) motionAttributes(g, p);
   g.rotateX(p.rx ?? 0);
   g.rotateZ(p.rz ?? 0);
@@ -181,7 +187,7 @@ function partGeometry(p: Part, extra = false, ages = false): THREE.BufferGeometr
   // Base at y (a part lying on its side keeps its centre at y + half its thickness).
   const lying = Math.abs(p.rz ?? 0) > 0.1 || Math.abs(p.rx ?? 0) > 0.1;
   g.translate(p.x, p.y + (lying ? p.w / 2 : p.h / 2), p.z);
-  tmpC.setHex(p.c);
+  tmpC.setHex(dyed(p.c));
   const n = g.getAttribute('position').count;
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) tmpC.toArray(col, i * 3);
@@ -228,7 +234,8 @@ function motionAttributes(g: THREE.BufferGeometry, p: Part): void {
 export function smoothGeometry(parts: Part[]): THREE.BufferGeometry {
   const extra = parts.some((p) => p.mv || p.lit);
   const ages = parts.some((p) => p.worn !== undefined || p.gone !== undefined);
-  const g = mergeGeometries(parts.map((p) => partGeometry(p, extra, ages)))!;
+  const crested = parts.some((p) => p.arms);
+  const g = mergeGeometries(parts.map((p) => partGeometry(p, extra, ages, crested)))!;
   g.computeVertexNormals();
   return g;
 }
@@ -318,7 +325,7 @@ export function voxelGeometry(list: Part[], size = 0.25): THREE.BufferGeometry {
       for (let i = 0; i < nx; i++) {
         const p = at(i, j, k);
         if (p < 0) continue;
-        c.setHex(parts[p]!.c).multiplyScalar(0.9 + jitter(x0 + i, j, z0 + k) * 0.16);
+        c.setHex(dyed(parts[p]!.c)).multiplyScalar(0.9 + jitter(x0 + i, j, z0 + k) * 0.16);
         for (const [fx, fy, fz, quad] of FACES) {
           if (at(i + fx, j + fy, k + fz) >= 0) continue;
           const corners = quad.map((q) => [(x0 + i + q[0]!) * size, (j + q[1]!) * size, (z0 + k + q[2]!) * size]);

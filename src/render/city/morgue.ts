@@ -244,14 +244,14 @@ const armsSword = (): Part[] => {
   return [
     box(0, -0.25, ZM, 0.66, 0.33, 0.28, shade(c, 0.78)), box(0, 0.08, ZM, 0.5, 0.74, 0.14, c), { ...roof(0, 0.82, ZM, 0.14, 0.16, 0.5, c), ry: Math.PI / 2 }, box(0, 0.12, ZM + 0.052, 0.4, 0.66, 0.05, shade(c, 0.82)),
     box(0, 0.16, ZM + 0.085, 0.06, 0.42, 0.03, 0xc9ccd0), box(0, 0.57, ZM + 0.086, 0.26, 0.05, 0.036, C.GOLD), box(0, 0.62, ZM + 0.085, 0.04, 0.12, 0.034, C.TIMBER), disc(0, 0.76, ZM + 0.086, 0.034, 0.036, C.GOLD, 6),
-    ...at(roundShield(0, 0.19, 0, 0.19, C.BANNER, C.GOLD), 0.2, ZM + 0.24, 0.12),
+    ...at(roundShield(0, 0.19, 0, 0.19, C.BANNER, C.CHARGE), 0.2, ZM + 0.24, 0.12),
   ];
 };
 /** A soldier's cross: his helmet on it, his shield against it. */
 const armsHelm = (): Part[] => [
   box(0, -0.25, ZM, 0.11, 1.24, 0.09, OAK_D), box(0, 0.56, ZM + 0.008, 0.58, 0.1, 0.09, shade(OAK, 0.95)),
   cyl(0, 0.86, ZM, 0.15, 0.13, 0x8d9197, 10), cone(0, 0.99, ZM, 0.15, 0.17, 0xa0a4aa, 10), cyl(0, 0.85, ZM, 0.163, 0.035, C.GOLD, 10), box(0, 0.75, ZM + 0.145, 0.035, 0.15, 0.03, 0x8d9197),
-  ...roundShield(0, 0.27, ZM + 0.07, 0.25, C.BANNER, C.GOLD), rod([0.36, -0.2, ZM], [0.36, 1.3, ZM], 0.02, PINE), cone(0.36, 1.28, ZM, 0.045, 0.2, 0xb6babf, 4),
+  ...roundShield(0, 0.27, ZM + 0.07, 0.25, C.BANNER, C.CHARGE), rod([0.36, -0.2, ZM], [0.36, 1.3, ZM], 0.02, PINE), cone(0.36, 1.28, ZM, 0.045, 0.2, 0xb6babf, 4),
 ];
 
 // What people leave: a grave light, a bunch of flowers, beside the stone.

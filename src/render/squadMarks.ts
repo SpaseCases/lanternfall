@@ -5,8 +5,12 @@
 import * as THREE from 'three';
 import type { SquadType } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
+import { crested } from './crest.ts';
+import { smoothGeometry } from './props.ts';
+import { box, C } from './city/kit.ts';
 import { groundAt } from './city/terrain.ts';
 
+/** 9j: every squad flies the town's crest; a streamer over it says what kind of men they are. */
 const FLAG: Record<SquadType, number> = { pike: 0x2f5d8a, knight: 0x8c1e1e, archer: 0x3d6b2f, cavalry: 0xb58a2a };
 
 export interface SquadMarks {
@@ -18,12 +22,15 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   const group = new THREE.Group();
   scene.add(group);
   const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 3.4, 5).translate(0, 1.7, 0);
-  const flagGeo = new THREE.PlaneGeometry(0.9, 0.6).translate(0.45, 2.95, 0);
+  const flagGeo = smoothGeometry([{ ...box(0.6, 2.35, 0, 1.2, 0.8, 0.03, C.BANNER), arms: 'flag' }]);
+  const flagMat = crested(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const streamGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 3.38, 0, 0, 3.18, 0, 1.15, 3.28, 0], 3));
+  streamGeo.computeVertexNormals();
   const capGeo = new THREE.ConeGeometry(0.09, 0.22, 5).translate(0, 3.5, 0);
   const poleMat = new THREE.MeshLambertMaterial({ color: 0x4b3622 });
   const capMat = new THREE.MeshLambertMaterial({ color: 0xd2ab48 });
-  const flagMats = new Map<SquadType, THREE.MeshLambertMaterial>();
-  for (const [t, c] of Object.entries(FLAG) as [SquadType, number][]) flagMats.set(t, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
+  const streamMats = new Map<SquadType, THREE.MeshLambertMaterial>();
+  for (const [t, c] of Object.entries(FLAG) as [SquadType, number][]) streamMats.set(t, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const goalMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const ringGeo = new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2);
@@ -55,7 +62,7 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   dots.count = 0;
   group.add(dots);
   const m4 = new THREE.Matrix4();
-  const banners = new Map<number, { g: THREE.Group; flag: THREE.Mesh; x: number; z: number; yaw: number }>();
+  const banners = new Map<number, { g: THREE.Group; flag: THREE.Object3D; x: number; z: number; yaw: number }>();
   let time = 0;
 
   return {
@@ -89,7 +96,7 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
         let b = banners.get(q.id);
         if (!b) {
           const g = new THREE.Group();
-          const flag = new THREE.Mesh(flagGeo, flagMats.get(q.type)!);
+          const flag = new THREE.Group().add(new THREE.Mesh(flagGeo, flagMat), new THREE.Mesh(streamGeo, streamMats.get(q.type)!));
           g.add(new THREE.Mesh(poleGeo, poleMat), flag, new THREE.Mesh(capGeo, capMat));
           group.add(g);
           b = { g, flag, x: cx, z: cz, yaw: Math.atan2(q.fx, q.fz) };

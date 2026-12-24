@@ -2,6 +2,9 @@
 // bar, event messages and the lose screen. It reads the sim state and
 // only writes the DOM when a text actually changes.
 
+import { HOUSES } from '../data/houses.ts';
+import type { NewTown } from '../game/newTown.ts';
+import { shieldPicture } from './crestPicture.ts';
 import { BUILDING_NAMES } from './repairWords.ts';
 import { BUILDINGS, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Forged, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
@@ -93,6 +96,8 @@ export interface HudHandlers {
   /** 9t: with town events in the new town, or without. */
   restart(townEvents: boolean): void;
   townEvents(): boolean;
+  /** 9j: the town's noble house and crest, fixed for the whole game. */
+  house(): NewTown;
   /** 8a: the Great Siege is won: carry on with this town. */
   playOn(): void;
   focusRaid(): void;
@@ -150,7 +155,12 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const seatText = document.createElement('span');
   const raiseBtn = document.createElement('button');
   raiseBtn.addEventListener('click', () => h.raise());
-  seat.append(seatText, raiseBtn);
+  // 9j: the town's arms; its house and bonus on hover.
+  const { house, crest } = h.house();
+  const arms = shieldPicture(crest, 26);
+  arms.className = 'arms';
+  arms.title = `${HOUSES[house].name}, ${HOUSES[house].ruler}. ${HOUSES[house].bonus}`;
+  seat.append(arms, seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
   const land = div('land', left);
   div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T Y O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');

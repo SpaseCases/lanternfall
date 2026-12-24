@@ -29,7 +29,7 @@ function face(seed: number): Part[] {
     p.push(centred({ s: 'box', x: Math.sin(a) * R, z: FACE + (key ? 0.02 : 0), w: 0.31, h: len, d: key ? 0.2 : 0.165 + (i % 2) * 0.012, c: shade(C.STONE_L, i % 2 ? 0.88 : 1), rz: -a }, SPRING + Math.cos(a) * R));
   }
   // The town's shield over the keystone.
-  p.push(box(0, 3.24, FACE + 0.03, 0.34, 0.38, 0.09, C.STONE_L), box(0, 3.27, FACE + 0.05, 0.26, 0.32, 0.08, C.BANNER), box(0, 3.29, FACE + 0.06, 0.06, 0.28, 0.08, C.GOLD), box(0, 3.45, FACE + 0.058, 0.2, 0.06, 0.08, C.GOLD));
+  p.push(box(0, 3.24, FACE + 0.03, 0.34, 0.38, 0.09, C.STONE_L), { ...box(0, 3.265, FACE + 0.055, 0.27, 0.33, 0.09, C.BANNER), arms: 'shield' });
   // Corbels under the parapet's course, and its merlons.
   for (let i = 0; i < 7; i++) p.push(box(-0.9 + i * 0.3, 3.7, FACE + 0.04, 0.13, 0.18, 0.12, C.STONE_D));
   p.push(...merlons(-0.8, 0.8, 4, 4.02, FACE - 0.11, 0.34, 0.52, 0.28, C.STONE, C.STONE_L));

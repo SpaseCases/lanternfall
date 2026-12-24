@@ -6,6 +6,7 @@
 // one by one. No extra draws and nothing per frame on the CPU. Render-only; shadows stay at rest.
 
 import * as THREE from 'three';
+import { crested } from '../crest.ts';
 import { WAVE_GLSL } from './moving.ts';
 import { openSky, snowy } from './roofSnow.ts';
 import { cutting } from './wallCut.ts';
@@ -83,11 +84,11 @@ export interface TownMaterials {
 }
 
 export function createTownMaterials(): TownMaterials {
-  const still = snowy(plain());
-  const live = snowy(moving());
-  const cut = snowy(cutting(plain(), 'Wall'));
+  const still = snowy(crested(plain()));
+  const live = snowy(crested(moving()));
+  const cut = snowy(crested(cutting(plain(), 'Wall')));
   // 7p: the same three for models that show their condition.
-  const worn = { live: snowy(wearing(moving(), 'Moving')), cut: snowy(wearing(cutting(plain(), 'Wall'), 'Wall')), still: snowy(wearing(plain(), 'Plain')) };
+  const worn = { live: snowy(crested(wearing(moving(), 'Moving'))), cut: snowy(crested(wearing(cutting(plain(), 'Wall'), 'Wall'))), still: snowy(crested(wearing(plain(), 'Plain'))) };
   return {
     of: (g) => {
       openSky(g); // 9h

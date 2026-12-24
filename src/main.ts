@@ -13,7 +13,7 @@ import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
-import { DEFAULT_CLAN, isClan, wearClan } from './render/city/clanWalls.ts';
+import { wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
 import { createWeatherView } from './render/weatherView.ts';
 import { terrainHeight } from './render/city/terrain.ts';
@@ -28,7 +28,8 @@ import { createLostChildView } from './render/lostChild.ts';
 import { drawEvent } from './sim/townEvents.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
-import { setCrest, type Crest } from './render/crest.ts';
+import { setCrest } from './render/crest.ts';
+import { newTown } from './game/newTown.ts';
 import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
@@ -79,17 +80,17 @@ const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0
 /** 8: how hard a new town is (`?level=easy|normal|hard`; the choice on screen is M10's). */
 const LEVEL = (Object.keys(LEVELS) as Level[]).find((l) => l === params.get('level')) ?? 'normal';
 /** 9t: town events, opted out of when a town is made (`?events=off`; on screen, by M10). */
-let townEvents = params.get('events') !== 'off';
-let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents });
+const townEvents = params.get('events') !== 'off';
+let state: SimState = createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
 let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'pixel-fine';
-// 7m: whose walls the town builds, fixed before the town is drawn and never changed in play (owner);
-// ?clan=merchant picks one until 9j's picker.
-const clan = params.get('clan');
-wearClan(isClan(clan) ? clan : DEFAULT_CLAN);
+// 7m, 9j: whose walls the town builds and whose crest it flies, fixed before the town is drawn and never
+// changed in play (owner): start.ts has asked.
+wearClan(newTown().house);
+setCrest(newTown().crest);
 const town = createTownView(world.scene, LOOKS[look].kit, world.ground.material);
 /** M6: region borders on the land (hidden in first person). */
 const territory = createTerritoryView(world.scene);
@@ -299,10 +300,13 @@ const hud = mountHud(hudEl, {
   setSpeed,
   togglePause: () => (paused = !paused),
   townEvents: () => townEvents,
+  house: newTown,
   restart: (on) => {
-    townEvents = on;
-    state = createState(newSeed(), { level: LEVEL, townEvents });
-    pending.length = 0;
+    // 9j: another town may have another house, whose walls and crest are baked into every model: start afresh.
+    const q = new URLSearchParams(window.location.search);
+    for (const k of ['house', 'clan', 'crest', 'seed', 'events']) q.delete(k);
+    if (!on) q.set('events', 'off');
+    window.location.assign(`${window.location.pathname}${q.size ? `?${q}` : ''}`);
   },
   playOn: () => queue({ t: 'playOn' }),
   focusRaid: () => nextBand(true),
@@ -729,7 +733,7 @@ window.__lanternfall = {
   /** 9t: puts a town event's card up now; false if it doesn't fit the town. */
   townEvent: (id: TownEventId) => drawEvent(state, id),
   newTown: (seed?: number, level: Level = LEVEL) => {
-    state = createState(seed ?? newSeed(), { level, townEvents });
+    state = createState(seed ?? newSeed(), { level, townEvents, noble: newTown().house, crest: newTown().crest });
   },
   /** M5: a town grown by the playtest bot (src/sim/bot.ts) for `days` days with raids off, to look at a working economy. */
   botTown(seed = 1, days = 8) {
@@ -795,8 +799,6 @@ window.__lanternfall = {
   },
   extras: units.extras,
   crowdShadows: (on: boolean) => units.setShadows(on),
-  /** 4b part 2: the player's crest on the knights' tabards and shields, e.g. setCrest({ field: '#7a1020', charge: '#e0e0e0' }) (render-only; the picker UI comes later). */
-  setCrest: (c: Partial<Crest>) => setCrest(c),
   gpuName: () => {
     const gl = world.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');

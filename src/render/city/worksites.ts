@@ -228,7 +228,7 @@ export function camp(): Model {
   q.push(log(0, TH - 0.02, 0, 0.045, TW + 0.5, T, 0, 5), box(1.2, 0.02, 0, 0.55, 0.05, 0.75, 0x8a7355), blob(1.32, TH - 0.12, 0, 0.17, 0.24, 0.3, BONE));
   for (const s of [-1, 1]) q.push(centred({ s: 'cone', x: 1.32, z: s * 0.24, w: 0.09, h: 0.32, d: 0.09, c: shade(BONE, 0.8), n: 5, rx: s * 1.0 }, TH + 0.12));
   p.push(...at(q, -1.72, -1.38, Math.atan2(1.38, 1.72)));
-  p.push(cyl(-0.35, 0, -2.5, 0.05, 3.1, T, 5), ...flag(-0.3, 2.35, -2.5, 0.95, 0.62, 1, 0x231d1b, false), cone(-0.35, 3.1, -2.5, 0.07, 0.22, C.IRON, 4));
+  p.push(cyl(-0.35, 0, -2.5, 0.05, 3.1, T, 5), ...flag(-0.3, 2.35, -2.5, 0.95, 0.62, 1, 0x231d1b), cone(-0.35, 3.1, -2.5, 0.07, 0.22, C.IRON, 4));
   // The totem: skulls on a crossed pole with feathers hanging from it.
   p.push(cyl(2.35, 0, 1.1, 0.06, 2.0, T, 5), box(2.35, 1.5, 1.1, 0.9, 0.07, 0.07, T), blob(2.35, 1.94, 1.1, 0.25, 0.28, 0.27, BONE, 1), box(2.35, 1.88, 1.17, 0.13, 0.1, 0.12, BONE));
   for (const s of [-1, 1]) p.push(box(2.35 + s * 0.06, 2.06, 1.215, 0.055, 0.06, 0.05, 0x1c1713), blob(2.35 + s * 0.38, 1.52, 1.1, 0.18, 0.2, 0.18, shade(BONE, 0.9)), ...hung([box(2.35 + s * 0.22, 1.12, 1.1, 0.13, 0.38, 0.03, s < 0 ? 0x7a2f28 : 0x40342a)], 1.5, 0.38, 0.05, s));
@@ -273,7 +273,7 @@ export function barracks(): Model {
   q.push(box(0, 2.22, d / 2 + 0.62, 1.4, 0.12, 0.13, T));
   q.push(...at([...courseRoof(2.32, 0, 1.0, 0.66, 1.74, 3, C.TILE, 0.016, 0.04), ...gables(2.33, 0, 1.0, 0.66, 1.74, C.PLASTER).slice(0, 1), roof(0.51, 2.33, 0, 0.04, 0.52, 1.36, C.PLASTER), ...vergeBoards(2.33, 0, 1.02, 0.74, 1.78, T, 0.1).filter((v) => v.x < 0)], 0, d / 2 + 0.38, Math.PI / 2));
   q.push(...crest(0, 2.7, d / 2 + 0.905, 0.27));
-  for (const s of [-1, 1]) q.push(...at(roundShield(0, 1.4, 0, 0.2, s < 0 ? C.BANNER : 0x2f4a6b, C.GOLD), s * 2.24, d / 2 + 0.06));
+  for (const s of [-1, 1]) q.push(...at(roundShield(0, 1.4, 0, 0.2, s < 0 ? C.BANNER : 0x2f4a6b, C.CHARGE), s * 2.24, d / 2 + 0.06));
   // A long tiled roof with framed gables, a chimney at the right end.
   const RH = 1.5;
   const RD = d + 0.66;

@@ -88,7 +88,7 @@ function portal(): Part[] {
   // A coping over it, and the town's shield on the wall above.
   p.push(box(0, 3.42, zc + 0.02, W * 2 + 1.0, 0.12, dp + 0.06, TRIM));
   p.push(roof(0, 3.54, zc - 0.01, dp - 0.02, 0.62, W * 2 + 0.8, C.SLATE, Math.PI / 2), roof(0, 3.54, zc + 0.02, dp - 0.01, 0.4, W * 2 + 0.2, BODY, Math.PI / 2));
-  p.push(box(0, 3.62, Z1 + 0.05, 0.26, 0.24, 0.06, C.BANNER), box(0, 3.64, Z1 + 0.07, 0.06, 0.2, 0.05, C.GOLD));
+  p.push({ ...box(0, 3.62, Z1 + 0.05, 0.24, 0.26, 0.06, C.BANNER), arms: 'shield' });
   // The door: two planked leaves with an arched head, straps and studs, set back in the opening.
   p.push({ ...box(0, FOOT, B + 0.03, W * 2, SPRING - FOOT, 0.1, C.DOOR), door: true }, disc(0, SPRING, B + 0.03, W, 0.1, C.DOOR, 14));
   p.push(box(0, FOOT, B + 0.06, 0.04, SPRING - FOOT + W - 0.04, 0.06, shade(C.DOOR, 0.6)));
@@ -105,9 +105,8 @@ function portal(): Part[] {
 /** The banners either side of the hall windows: a rod, cloth with a gilt band, two tails. */
 function banner(x: number, y: number, z: number, h: number): Part[] {
   const cloth = [
-    box(x, y - h, z + 0.09, 0.44, h, 0.03, C.BANNER),
+    { ...box(x, y - h, z + 0.09, 0.44, h, 0.03, C.BANNER), arms: 'cloth' as const },
     box(x, y - 0.34, z + 0.09, 0.448, 0.08, 0.045, C.GOLD),
-    box(x, y - h * 0.72, z + 0.09, 0.16, 0.24, 0.045, C.GOLD),
     ...[-1, 1].map((s) => box(x + s * 0.14, y - h - 0.2, z + 0.09, 0.16, 0.2, 0.03, C.BANNER)),
   ];
   return [
@@ -129,7 +128,7 @@ export function keepParts(): Part[] {
   ];
   for (const [i, [sx, sz]] of ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).entries()) p.push(...turret(sx, sz, 301 + i, i === 3 ? 9.1 : 7.35));
   // The banner on the tall stair turret.
-  p.push(cyl(-T, 12.4, -T, 0.045, 1.9, C.TIMBER, 5), ...flag(-T + 0.03, 13.4, -T, 1.1, 0.7), cone(-T, 14.3, -T, 0.09, 0.18, C.GOLD, 5));
+  p.push(cyl(-T, 12.4, -T, 0.045, 1.9, C.TIMBER, 5), ...flag(-T + 0.03, 13.15, -T, 1.65, 1.05), cone(-T, 14.3, -T, 0.09, 0.18, C.GOLD, 5));
 
   // Four faces between the turrets: 3 m of wall each.
   const HALF = 1.5;

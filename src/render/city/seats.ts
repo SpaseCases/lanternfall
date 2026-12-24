@@ -142,9 +142,9 @@ export function seatHall(): Model {
   for (const sx of [-1, 1]) wall(D, L / 2, wide, (sx * Math.PI) / 2, []);
   p.push(box(0, H - 0.12, 0, L + 0.24, 0.14, D + 0.24, shade(T, 0.9)));
   // Raking struts prop the long back wall, and painted shields hang between the posts.
-  for (const x of [-1.62, -0.54, 0.54, 1.62]) p.push(...at(roundShield(x, 1.36, D / 2 + 0.03, 0.3, [C.BANNER, 0x2f4a6b][Math.round(x * 2) & 1]!, C.GOLD), 0, 0, Math.PI));
+  for (const x of [-1.62, -0.54, 0.54, 1.62]) p.push(...at(roundShield(x, 1.36, D / 2 + 0.03, 0.3, [C.BANNER, 0x2f4a6b][Math.round(x * 2) & 1]!, C.CHARGE), 0, 0, Math.PI));
   for (const x of [-1.08, 0, 1.08]) p.push(rod([x, 0.02, -D / 2 - 0.75], [x, 1.68, -D / 2 - 0.08], 0.07, T, 6));
-  for (const sx of [-1, 1]) for (const z of [-0.68, 0.68]) p.push(...at(roundShield(sx * z, 1.36, L / 2 + 0.03, 0.3, z * sx > 0 ? C.BANNER : 0x2f4a6b, C.GOLD), 0, 0, (sx * Math.PI) / 2));
+  for (const sx of [-1, 1]) for (const z of [-0.68, 0.68]) p.push(...at(roundShield(sx * z, 1.36, L / 2 + 0.03, 0.3, z * sx > 0 ? C.BANNER : 0x2f4a6b, C.CHARGE), 0, 0, (sx * Math.PI) / 2));
   // Steep thatch, ridge along x, in courses with a cap laid over and pinned with hazel rods.
   const RH = 2.4;
   const RW = L + 0.45;

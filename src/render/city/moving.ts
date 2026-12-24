@@ -73,13 +73,11 @@ export const PUFF_GLSL = /* glsl */ `
   }
 `;
 
-/** A flag flying from a pole at x toward +x (before `at`): cloth w × h with a gilt band, its bottom at y. */
-export function flag(x: number, y: number, z: number, w: number, h: number, dir: 1 | -1 = 1, c: number = C.BANNER, band = true): Part[] {
+/** The town's flag flying from a pole at x toward +x (before `at`): cloth w × h, its bottom at y. 9j: it shows the player's crest, its end cut as they chose. `plain`: somebody else's, all one colour. */
+export function flag(x: number, y: number, z: number, w: number, h: number, dir: 1 | -1 = 1, plain?: number): Part[] {
   const cx = x + (dir * w) / 2;
-  const mv: Motion = { ax: 'x', from: (-dir * w) / 2, len: dir * w, by: [0, 0, 0.13 * w], speed: 3.4, lag: 3.6, cuts: 6 };
-  const p: Part[] = [{ ...box(cx, y, z, w, h, 0.03, c), mv }];
-  if (band) p.push({ ...box(cx, y + h * 0.4, z, w - 0.004, h * 0.2, 0.044, C.GOLD), mv });
-  return p;
+  const mv: Motion = { ax: 'x', from: (-dir * w) / 2, len: dir * w, by: [0, 0, 0.13 * w], speed: 3.4, lag: 3.6, cuts: 8 };
+  return [plain === undefined ? { ...box(cx, y, z, w, h, 0.03, C.BANNER), mv, arms: 'flag' } : { ...box(cx, y, z, w, h, 0.03, plain), mv }];
 }
 
 /** Cloth hung from its top edge (a banner on a crossbar or a wall rod): it swings `amp` metres at its foot. */

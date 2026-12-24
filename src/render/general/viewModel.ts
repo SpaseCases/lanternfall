@@ -12,6 +12,8 @@ import type { General } from '../../sim/types.ts';
 import { fpPlace, type Place } from '../../data/sockets.ts';
 import { BOW_NOCK, FINGERS, WRISTS } from '../../data/generalGear.ts';
 import { SHIELD_GRIP as HOLD } from '../../data/generalHold.ts';
+import { crested } from '../crest.ts';
+import { ownShieldArms } from '../shieldArms.ts';
 import { gearGeometry } from './gearMesh.ts';
 import { createTorchFlame } from './torchFlame.ts';
 
@@ -542,8 +544,11 @@ const HANG = [[0, 0.02, 0, 2.1, 0.05], [0.034, 0.012, -0.012, 2.5, -0.13], [-0.0
 export function createViewModel(): ViewModel {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const group = new THREE.Group();
+  const crestMat = crested(new THREE.MeshLambertMaterial({ vertexColors: true })); // 9j
   const piece = (name: string, model = name): THREE.Mesh => {
-    const m = new THREE.Mesh(gearGeometry(model), mat);
+    const geo = gearGeometry(model);
+    if (name === 'shield') ownShieldArms(geo);
+    const m = new THREE.Mesh(geo, name === 'shield' ? crestMat : mat);
     m.name = name;
     m.layers.set(VIEW_LAYER);
     m.frustumCulled = false;

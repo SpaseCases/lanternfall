@@ -181,7 +181,7 @@ function gateTimber(): Model {
   p.push(log(0, 2.86, 0, 0.19, 2.25, C.LOG, 0, 8));
   for (const z of [-0.2, 0.2]) p.push(box(0, 2.76, z, 1.4, 0.1, 0.06, C.TIMBER));
   // A shield painted on the lintel, on both faces (round 4: no roof, as the owner asked).
-  for (const sz of [-1, 1]) p.push(box(0, 2.74, sz * 0.21, 0.34, 0.42, 0.03, C.BANNER), box(0, 2.82, sz * 0.225, 0.07, 0.28, 0.02, C.GOLD), box(0, 2.93, sz * 0.225, 0.22, 0.06, 0.02, C.GOLD));
+  for (const sz of [-1, 1]) p.push({ ...box(0, 2.72, sz * 0.216, 0.36, 0.46, 0.04, C.BANNER), arms: 'shield' });
   return { parts: p, lights: [[-POST + 0.05, 2.12, -0.38], [POST - 0.05, 2.12, 0.38]] };
 }
 

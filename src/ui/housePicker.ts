@@ -1,0 +1,110 @@
+// 9j: the screen before a new town: first the noble house (its walls and its bonus are for good), then
+// its crest. M10 builds the rest of the new-town screen round it.
+
+import './housePicker.css';
+import { HOUSES } from '../data/houses.ts';
+import { lastChoice, type NewTown } from '../game/newTown.ts';
+import { DYES, FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS, type Crest, type Dye, type NobleId } from '../sim/noble.ts';
+import { flagPicture, shieldPicture } from './crestPicture.ts';
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  e.append(...inside);
+  return e;
+}
+const CUT_NAME: Record<Crest['cut'], string> = { square: 'Square', swallowtail: 'Swallowtail', pointed: 'Pointed', tongues: 'Three tongues' };
+const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
+
+/** Shows the screen and answers with the player's choice; the screen stays up (saying so) until the caller takes it down. */
+export function pickHouse(root: HTMLElement): Promise<NewTown> {
+  const before = lastChoice();
+  let house: NobleId = before?.house ?? 'frontier';
+  /** Each house keeps the crest being made for it while the player looks at the others. */
+  const crests: Record<NobleId, Crest> = { ...HOUSE_CREST, ...(before ? { [before.house]: before.crest } : {}) };
+  const page = el('main', 'newtown');
+  root.append(page);
+
+  return new Promise((done) => {
+    const show = (title: string, sub: string, body: HTMLElement, ...buttons: HTMLElement[]): void => {
+      const h = el('h1', '', title);
+      h.tabIndex = -1;
+      page.replaceChildren(el('header', '', '', h, el('p', '', sub)), body, el('footer', '', '', ...buttons));
+      page.scrollTop = 0;
+      h.focus({ preventScroll: true });
+    };
+    const button = (text: string, go: () => void, cls = ''): HTMLButtonElement => {
+      const b = el('button', cls, text);
+      b.type = 'button';
+      b.addEventListener('click', go);
+      return b;
+    };
+
+    function houses(): void {
+      const grid = el('div', 'houses');
+      const next = button('', crest, 'main');
+      const cards = NOBLE_IDS.map((id) => {
+        const w = HOUSES[id];
+        const card = button('', () => { house = id; mark(); }, 'house');
+        card.append(
+          shieldPicture(crests[id], 108),
+          el('span', 'words', '', el('strong', '', w.name), el('em', '', w.ruler), el('span', 'story', w.story), el('span', 'bonus', w.bonus), el('span', 'walls', `Walls: ${w.walls[0]!.toLowerCase()}${w.walls.slice(1)}`)),
+        );
+        grid.append(card);
+        return card;
+      });
+      const mark = (): void => {
+        cards.forEach((c, i) => c.setAttribute('aria-pressed', String(NOBLE_IDS[i] === house)));
+        next.textContent = `Choose ${HOUSES[house].name}`;
+      };
+      mark();
+      show('Choose your house', 'Its bonus and its walls stay with this town for good.', grid, next);
+    }
+
+    function crest(): void {
+      const view = el('div', 'view');
+      const tools = el('div', 'tools');
+      const paints: (() => void)[] = [];
+      const set = (c: Partial<Crest>): void => {
+        crests[house] = { ...crests[house], ...c };
+        for (const p of paints) p();
+      };
+      const row = <T extends string>(name: string, cls: string, all: readonly T[], label: (v: T) => string, now: () => T, pick: (v: T) => void, look: (b: HTMLButtonElement, v: T) => void): void => {
+        const box = el('div', `choices ${cls}`);
+        const id = `pick-${cls}`;
+        const head = el('h2', '', name);
+        head.id = id;
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-labelledby', id);
+        const bs = all.map((v) => {
+          const b = button('', () => pick(v));
+          b.title = label(v);
+          b.setAttribute('aria-label', label(v));
+          box.append(b);
+          return b;
+        });
+        paints.push(() => bs.forEach((b, i) => { b.setAttribute('aria-pressed', String(all[i] === now())); look(b, all[i]!); }));
+        tools.append(el('section', '', '', head, box));
+      };
+      const mine = (): Crest => crests[house];
+      row('Pattern', 'pattern', PATTERNS, cap, () => mine().pattern, (pattern) => set({ pattern }), (b, pattern) => b.replaceChildren(shieldPicture({ ...mine(), pattern }, 46)));
+      row('Symbol', 'symbol', SYMBOLS, cap, () => mine().symbol, (symbol) => set({ symbol }), (b, symbol) => b.replaceChildren(shieldPicture({ ...mine(), pattern: 'plain', symbol }, 46)));
+      row('Flag', 'cut', FLAG_CUTS, (c) => CUT_NAME[c], () => mine().cut, (cut) => set({ cut }), (b, cut) => b.replaceChildren(flagPicture({ ...mine(), cut }, 38)));
+      const dyes = Object.keys(DYES) as Dye[];
+      const dip = (b: HTMLButtonElement, d: Dye): void => void (b.style.background = DYES[d]);
+      // The dye the other one has: they change places, so the two are never alike.
+      row('Cloth', 'field', dyes, cap, () => mine().field, (field) => set(field === mine().charge ? { field, charge: mine().field } : { field }), dip);
+      row('Drawing', 'charge', dyes, cap, () => mine().charge, (charge) => set(charge === mine().field ? { charge, field: mine().charge } : { charge }), dip);
+      paints.push(() => view.replaceChildren(el('div', 'pole', '', flagPicture(mine(), 190)), shieldPicture(mine(), 210)));
+      for (const p of paints) p();
+      show(`The crest of ${HOUSES[house].name}`, 'It flies on your buildings and rides on your soldiers’ shields.', el('div', 'maker', '', view, tools),
+        button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', () => {
+          show('Founding your town…', HOUSES[house].bonus, el('div', 'wait', '', shieldPicture(mine(), 210)));
+          // The words reach the screen before the game's own building holds it up.
+          requestAnimationFrame(() => setTimeout(() => done({ house, crest: mine() }), 0));
+        }, 'main'));
+    }
+    houses();
+  });
+}

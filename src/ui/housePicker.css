@@ -1,0 +1,49 @@
+/* 9j: the screen before a new town. */
+.newtown { --gold: #e3bd6a; position: fixed; inset: 0; z-index: 10; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 26px max(24px, calc(50vw - 590px)); background: radial-gradient(90% 60% at 50% 108%, #6b3f1f 0%, #33251f 38%, transparent 75%), #0f1626; }
+.newtown h1 { margin: 0; font: 600 32px/1.15 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; outline: none; }
+.newtown header p { margin: 5px 0 0; font-size: 15px; opacity: 0.8; }
+.newtown button { transition: background 0.12s, border-color 0.12s; }
+.newtown button:focus-visible { outline: 2px solid #fff3d0; outline-offset: 2px; }
+.newtown button[aria-pressed='true'] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.newtown footer { display: flex; justify-content: flex-end; gap: 10px; }
+.newtown footer button { font-size: 15px; padding: 10px 18px; }
+.newtown footer .main { background: #b8862f; color: #1a1208; border-color: #ffd27a; font-weight: 600; }
+.newtown footer .main:hover { background: #cf9a3b; }
+
+.houses { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+.newtown .house { display: flex; gap: 16px; align-items: flex-start; text-align: left; padding: 16px; border-radius: 8px; background: rgb(24 20 20 / 0.72); border-color: rgb(255 220 160 / 0.16); }
+.newtown .house:hover { background: rgb(52 40 30 / 0.85); }
+.newtown .house[aria-pressed='true'] { background: rgb(66 48 30 / 0.92); }
+.house canvas { flex: none; }
+.house .words { display: flex; flex-direction: column; gap: 5px; }
+.house strong { font: 600 20px/1.15 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+.house em { font-style: normal; font-size: 13px; opacity: 0.75; }
+.house .story { font-size: 14px; line-height: 1.45; }
+.house .bonus { font-weight: 600; color: #f3cf83; }
+.house .walls { font-size: 13px; opacity: 0.75; }
+
+.maker { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 34px; align-items: start; }
+.maker .view { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 26px 20px; border-radius: 8px; background: rgb(24 20 20 / 0.6); position: sticky; top: 0; }
+.maker .pole { border-left: 7px solid #6d4c2e; border-radius: 4px 4px 0 0; padding: 8px 0 34px; width: 292px; }
+.maker .pole canvas { display: block; }
+.maker .tools { display: flex; flex-direction: column; gap: 15px; }
+.maker h2 { margin: 0 0 7px; font-size: 14px; font-weight: 600; opacity: 0.85; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.newtown .choices button { padding: 7px; line-height: 0; background: rgb(24 20 20 / 0.6); }
+.newtown .choices button:hover { background: rgb(66 48 30 / 0.92); }
+.newtown .choices.field button, .newtown .choices.charge button { width: 40px; height: 40px; padding: 0; border: 2px solid rgb(0 0 0 / 0.45); }
+.newtown .choices.field button[aria-pressed='true'], .newtown .choices.charge button[aria-pressed='true'] { border-color: #0f1626; box-shadow: 0 0 0 3px #fff3d0; }
+.newtown .wait { flex: 1; display: grid; place-items: center; }
+@media (max-width: 760px) {
+  .newtown { padding: 18px 14px; }
+  .newtown footer { flex-wrap: wrap; }
+  .maker { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .houses { grid-template-columns: minmax(0, 1fr); }
+  .maker .view { position: static; padding: 16px 10px; gap: 14px; flex-direction: row; justify-content: center; }
+  .maker .pole { width: auto; }
+  .maker .view canvas { max-height: 120px; max-width: 42vw; object-fit: contain; }
+}
+@media (prefers-reduced-motion: reduce) { .newtown button { transition: none; } }
+
+/* The town's arms in the main building's line. */
+.seat .arms { display: block; margin: -1px 0; pointer-events: auto; }

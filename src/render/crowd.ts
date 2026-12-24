@@ -4,7 +4,8 @@
 // and no CPU skinning. Shadows use a depth material with the same patch.
 
 import * as THREE from 'three';
-import { crestUniforms } from './crest.ts';
+import { crested, crestUniforms } from './crest.ts';
+import { shieldArms } from './shieldArms.ts';
 
 export const CLIP = { idle: 0, walk: 1, run: 2, chop: 3, death: 4, interact: 5 } as const;
 export type ClipName = keyof typeof CLIP;
@@ -89,6 +90,7 @@ export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture): Crow
   geo.setAttribute('tintSlot', new THREE.BufferAttribute(header.layout.slots ? (at('slots') as Uint8Array) : new Uint8Array(vcount), 1, false));
   geo.setIndex(new THREE.BufferAttribute(at('index') as Uint16Array, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
+  shieldArms(geo); // 9j
   let tex = bones;
   if (!tex) {
     if (!header.layout.frames) throw new Error(`crowd file: frames are in ${header.frames?.file ?? '(none)'}; pass its bone texture`);
@@ -264,6 +266,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   patch(mat, u, true, smooth);
+  if (geo.getAttribute('arms')) crested(mat);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;

@@ -104,7 +104,7 @@ export function market(): Model {
   p.push(blob(0, 3.17, 0, 0.26, 0.26, 0.26, C.GOLD, 1), box(0, 3.4, 0, 0.07, 0.5, 0.07, C.GOLD), box(0, 3.62, 0, 0.32, 0.07, 0.07, C.GOLD));
   // Corner posts with pennants, and lines of bunting along the back and the front.
   const e = 3.72;
-  for (const x of [-e, e]) for (const z of [-e, e]) p.push(cyl(x, 0.03, z, 0.13, 0.22, C.STONE_D, 8), cyl(x, 0.2, z, 0.055, 2.95, C.TIMBER, 7), blob(x, 3.12, z, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(x + (x < 0 ? 0.05 : -0.05), 2.72, z, 0.5, 0.3, x < 0 ? 1 : -1, z < 0 ? BLUE : C.BANNER));
+  for (const x of [-e, e]) for (const z of [-e, e]) p.push(cyl(x, 0.03, z, 0.13, 0.22, C.STONE_D, 8), cyl(x, 0.2, z, 0.055, 2.95, C.TIMBER, 7), blob(x, 3.12, z, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(x + (x < 0 ? 0.05 : -0.05), 2.72, z, 0.5, 0.3, x < 0 ? 1 : -1));
   return { parts: p, lights: [[0, 1.6, 0.6]], fx: [] };
 }
 
@@ -196,7 +196,7 @@ export function tradepost(): Model {
   for (const x of [0.0, 0.95, 1.9]) p.push(box(x, 0, 2.6, 0.12, 1.0, 0.12, T));
   p.push(log(0.95, 0.86, 2.6, 0.055, 1.98, C.TIMBER_L, 0, 7));
   // The sign: the town's arms on a tall post, with a pennant to see it by.
-  p.push(cyl(-2.62, 0.03, 2.6, 0.18, 0.2, C.STONE_D, 8), cyl(-2.62, 0.2, 2.6, 0.065, 3.7, T, 7), blob(-2.62, 3.86, 2.6, 0.17, 0.17, 0.17, C.GOLD, 1), ...flag(-2.56, 3.22, 2.6, 0.95, 0.52, 1, OCHRE), ...at(crest(0, 2.2, 0.075, 0.42), -2.62, 2.6));
+  p.push(cyl(-2.62, 0.03, 2.6, 0.18, 0.2, C.STONE_D, 8), cyl(-2.62, 0.2, 2.6, 0.065, 3.7, T, 7), blob(-2.62, 3.86, 2.6, 0.17, 0.17, 0.17, C.GOLD, 1), ...flag(-2.56, 3.22, 2.6, 0.95, 0.62), ...at(crest(0, 2.2, 0.075, 0.42), -2.62, 2.6));
   return { parts: litPanes(p), lights: [[-1.0, 1.9, cz + zf + 0.4], [-2.4, 1.6, 2.5]], fx: [] };
 }
 

@@ -89,7 +89,7 @@ export function greatTower(m: Model, rail: [number, number], ladder: boolean): M
   }
   const z = halfOf(parts, rail[0], rail[1]) + 0.085;
   for (const f of [0, 1, 3, ...(ladder ? [] : [2])]) {
-    const q: Part[] = [box(0, rail[1] - 0.06, z - 0.08, 0.78, 0.07, 0.24, C.TIMBER), box(0, rail[1] - 1.3, z, 0.62, 1.26, 0.04, C.BANNER), box(0, rail[1] - 1.16, z + 0.006, 0.625, 0.12, 0.04, C.GOLD), box(0, rail[1] - 0.72, z + 0.006, 0.3, 0.3, 0.045, C.GOLD, 0)];
+    const q: Part[] = [box(0, rail[1] - 0.06, z - 0.08, 0.78, 0.07, 0.24, C.TIMBER), { ...box(0, rail[1] - 1.3, z, 0.62, 1.26, 0.04, C.BANNER), arms: 'cloth' }];
     for (const s of [-1, 1]) q.push(cone(s * 0.2, rail[1] - 1.42, z, 0.06, 0.14, C.GOLD, 4));
     parts.push(...at(q, 0, 0, (f * Math.PI) / 2));
   }
@@ -157,7 +157,7 @@ export function greatBarracks(): Model {
   const front: Part[] = [];
   front.push({ ...box(0, 0.4, z + 0.04, 0.86, 1.36, 0.1, C.DOOR), door: true }, box(0, 0.41, z + 0.095, 0.03, 1.33, 0.02, shade(C.DOOR, 0.6)), ...[0.66, 1.44].map((y) => box(0, y, z + 0.095, 0.74, 0.07, 0.03, C.IRON)), box(0, 1.76, z + 0.07, 1.3, 0.2, 0.2, TRIM));
   for (const s of [-1, 1]) front.push(box(s * 0.54, 0.4, z + 0.06, 0.2, 1.36, 0.18, TRIM));
-  front.push(box(-1.0, 0.92, z + 0.05, 0.34, 1.05, 0.05, C.BANNER), box(-1.0, 1.93, z + 0.07, 0.46, 0.07, 0.11, T), box(-1.0, 1.08, z + 0.056, 0.345, 0.1, 0.05, C.GOLD), ...crest(0, 3.12, z + 0.02, 0.6));
+  front.push({ ...box(-1.0, 0.92, z + 0.05, 0.34, 1.05, 0.05, C.BANNER), arms: 'cloth' }, box(-1.0, 1.93, z + 0.07, 0.46, 0.07, 0.11, T), ...crest(0, 3.12, z + 0.02, 0.6));
   q.push(...at(front, DX, 0));
   const RH = 1.5;
   const RW = W + 0.3;
@@ -173,7 +173,7 @@ export function greatBarracks(): Model {
   p.push(drum(TH, R - 0.18, 0.62, shade(TONE, 0.8)), drum(TH + 0.6, R + 0.2, 0.1, shade(SLATES, 0.66)));
   for (let k = 0; k < 4; k++) p.push(drum(TH + 0.68 + k * 0.42, (R + 0.18) * (1 - k / 4.15), 0.5, shade(SLATES, [1, 0.9, 1.07, 0.95][k]!), Math.max(0.05, (1 - (k + 1.12) / 4.15) / (1 - k / 4.15))));
   p.push(...finial(tx, TH + 2.32, tz, 1.2));
-  p.push(...onDrum(roundShield(0, 4.2, 0.03, 0.24, C.BANNER, C.GOLD), tx, tz, R, N, 0), ...onDrum(roundShield(0, 4.2, 0.03, 0.24, 0x2f4a6b, 0xe8e0cc), tx, tz, R, N, N - 1));
+  p.push(...onDrum(roundShield(0, 4.2, 0.03, 0.24, C.BANNER, C.CHARGE), tx, tz, R, N, 0), ...onDrum(roundShield(0, 4.2, 0.03, 0.24, 0x2f4a6b, 0xe8e0cc), tx, tz, R, N, N - 1));
   p.push(...barracksYard());
   return { parts: litPanes(p), lights: [[-1.0, 1.65, 0.24], [x0 - 1.2, 1.2, 0]], fx: [{ k: 'smoke', p: [x0 - 1.2, H + RH + 1.0, z0 - 0.42], when: 'hearth' }] };
 }

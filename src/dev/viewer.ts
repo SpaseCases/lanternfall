@@ -9,7 +9,7 @@
 //   spin=1  grid=0  figure=0 (the 1.8 m person for scale)
 //   people: clip=idle|walk|run|chop|death|interact (more: src/data/villagerClips.ts, armyClips.ts)  phase=0..1  play=1
 //           clips=idle,run,chop (a gallery: each clip a row)  ang=0,45,90,180 (degrees, a column each)
-//           tint=N (the colours unit id N wears)  crest=22408c,dec460
+//           tint=N (the colours unit id N wears)  crest=river (a house's own) or cross.fish.swallowtail.teal.cream
 //   general: pose=rest|block|swing0|swing1|half|full   eye=1 (his own view: fov 72, near 0.3)
 // window.viewerReady turns true after the first full frame; window.__viewer has show(id),
 // ids(), info() for scripted checks.
@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { tintFor } from '../render/castLooks.ts';
 import { SEASON_GRASS } from '../render/city/terrain.ts';
 import { setCrest } from '../render/crest.ts';
+import { crestFromText } from '../game/newTown.ts';
 import { createCrowd, loadCrowd } from '../render/crowd.ts';
 import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
 import { horseClip } from '../data/riders.ts';
@@ -68,8 +69,7 @@ const S = {
 // The camera from the address applies to the first model only; later ones are framed to fit.
 let camFromUrl = q.has('yaw') || q.has('pitch') || q.has('dist');
 if (S.crest) {
-  const c = S.crest.split(',');
-  setCrest({ field: `#${c[0]}`, charge: `#${c[1] ?? c[0]}` });
+  setCrest(crestFromText(S.crest, 'royal'));
 }
 
 // ---------- renderer and the world (values as src/render/scene.ts sets them) ----------
