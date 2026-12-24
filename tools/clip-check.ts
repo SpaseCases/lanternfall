@@ -53,7 +53,8 @@ export function sets(): Record<string, Part[]> {
     for (const k of names) out[`${k}+upScaffold`] = [...of(k), ...of(`upScaffold${BUILDINGS[kind].size}` as ModelName).map((p) => ({ ...p, g: -1 }))];
   }
   for (const k of ['towerWall', 'towerTimber', 'towerLookout'] as const) out[`${k}Great+brazierTop`] = [...of(`${k}Great`), ...lift(of('brazierTop'), BRAZIER_LIFT[k]!)];
-  for (const [k, y] of Object.entries(BRAZIER_LIFT)) out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
+  // (The old `tower` model is never drawn: towerLook picks one of the three.)
+  for (const [k, y] of Object.entries(BRAZIER_LIFT)) if (k !== 'tower') out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
   // 9b: each crop on a tile of earth inside its fence.
   for (const k of Object.keys(cropModels) as CropModel[]) if (k.startsWith('crop')) out[`field+${k}`] = [...of('fieldSoil'), ...at(of('fieldFence'), 0, -0.92), ...patchesOf(1, 1).flatMap((q) => at(of(k), q.x - 1, q.z - 1))];
   // Wall runs as they're laid: a pier, a run of spans, a pier; a torch or brazier on its parapet.

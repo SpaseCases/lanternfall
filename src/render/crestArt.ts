@@ -93,8 +93,8 @@ export function symbolAt(k: CrestSymbol, x: number, y: number): boolean {
 
 /** A heater shield's own face (m): the bakes' (tools/people/army/weapons.ts `heater`, inside its rim). */
 export const SHIELD_FACE = { half: 0.23, top: 0.256, foot: 0.344 } as const;
-/** Width over height of the two drawings. */
-export const ASPECT = { flag: 1.5, shield: (2 * SHIELD_FACE.half) / (SHIELD_FACE.top + SHIELD_FACE.foot) } as const;
+/** Width over height of the two drawings. (11: flags were 1.5, and the view from above, which takes a third off anything upright, made them look pulled long.) */
+export const ASPECT = { flag: 1.25, shield: (2 * SHIELD_FACE.half) / (SHIELD_FACE.top + SHIELD_FACE.foot) } as const;
 export type Ground = keyof typeof ASPECT;
 
 /** Where the symbol's middle lies (shares of the width and height), and its size (a share of the height). */
@@ -110,8 +110,8 @@ export function seat(c: Crest, on: Ground): [number, number, number] {
 }
 
 /** Is the charge's dye there, by the pattern alone? u, v: shares of the width and the height, from the pole's (or left) top corner. */
-function patternAt(c: Crest, on: Ground, u: number, v: number): boolean {
-  const flag = on === 'flag', a = ASPECT[on], [cx, cy, size] = seat(c, on);
+function patternAt(c: Crest, on: Ground, [cx, cy, size]: readonly [number, number, number], u: number, v: number): boolean {
+  const flag = on === 'flag', a = ASPECT[on];
   const x = (u - cx) * a, y = v - (c.pattern === 'chevron' ? 0 : cy);
   switch (c.pattern) {
     case 'plain': return false;
@@ -126,35 +126,75 @@ function patternAt(c: Crest, on: Ground, u: number, v: number): boolean {
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 const THREAD = [31, 21, 18] as const;
 
-/** The drawing, `h` pixels high: RGBA bytes, the top row first. */
-export function drawCrest(c: Crest, on: Ground, h: number): { w: number; h: number; data: Uint8Array<ArrayBuffer> } {
-  const w = Math.round(h * ASPECT[on]);
-  const N = 2; // points a side to a pixel
-  const [W, H] = [w * N, h * N];
-  const [cx, cy, size] = seat(c, on);
-  const mark = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const sx = (((x + 0.5) / W - cx) * ASPECT[on]) / size, sy = (cy - (y + 0.5) / H) / size;
-    if (Math.abs(sx) < 0.52 && Math.abs(sy) < 0.52 && symbolAt(c.symbol, sx, sy)) mark[y * W + x] = 1;
+/** Fills a symbol into a grid of W × H points: its middle at (cx, cy) and `size` high, all as shares of the height (cx in heights too). The same sum as `symbolAt`, a row at a time. */
+function stamp(k: CrestSymbol, mark: Uint8Array, W: number, H: number, cx: number, cy: number, size: number): void {
+  for (const s of ART[k]) {
+    const pts = s.p.map(([x, y]) => [(cx + x * size) * H - 0.5, (cy - y * size) * H - 0.5] as const);
+    const ys = pts.map((q) => q[1]);
+    for (let y = Math.max(0, Math.ceil(Math.min(...ys))); y <= Math.min(H - 1, Math.floor(Math.max(...ys))); y++) {
+      const xs: number[] = [];
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [ax, ay] = pts[i]!, [bx, by] = pts[j]!;
+        if (ay > y !== by > y) xs.push(((bx - ax) * (y - ay)) / (by - ay) + ax);
+      }
+      xs.sort((p, q) => p - q);
+      for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.ceil(xs[i]!)); x <= Math.min(W - 1, Math.floor(xs[i + 1]!)); x++) mark[y * W + x] = s.cut ? 0 : 1;
+    }
   }
+}
+
+/** How much larger the symbol is in a small drawing: as far as its pattern leaves it room. */
+const BOLDER: Record<Crest['pattern'], number> = { plain: 1.16, halves: 1.16, quarters: 1.16, stripes: 1, chevron: 1.05, cross: 1.35 };
+/** The drawing, `h` pixels high: RGBA bytes, the top row first. `small`: for the few pixels a flag far off covers: the symbol larger and without its thread, and every pixel one of the dyes, never a mixture of them. */
+export function drawCrest(c: Crest, on: Ground, h: number, o: { w?: number; small?: boolean } = {}): { w: number; h: number; data: Uint8Array<ArrayBuffer> } {
+  const w = o.w ?? Math.round(h * ASPECT[on]);
+  const N = o.small ? 6 : 2; // points a side to a pixel
+  const [W, H] = [w * N, h * N];
+  const [cx, cy, seated] = seat(c, on);
+  const size = o.small ? seated * BOLDER[c.pattern] : seated, seats = [cx, cy, size] as const;
+  const mark = new Uint8Array(W * H);
+  stamp(c.symbol, mark, W, H, cx * (W / H), cy, size);
+  // The thread: a round pen drawn along the symbol's edge.
   const r = Math.max(1, Math.round(H * 0.011));
-  const near = (x: number, y: number): boolean => {
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r + 0.5 && mark[Math.min(H - 1, Math.max(0, y + j)) * W + Math.min(W - 1, Math.max(0, x + i))]) return true;
-    return false;
-  };
-  const dyes = [rgb(DYES[c.field]), rgb(DYES[c.charge])] as const;
+  const thread = new Uint8Array(W * H);
+  if (!o.small) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (!mark[i] || (x > 0 && x < W - 1 && y > 0 && y < H - 1 && mark[i - 1] && mark[i + 1] && mark[i - W] && mark[i + W])) continue;
+    for (let b = Math.max(0, y - r); b <= Math.min(H - 1, y + r); b++) for (let a = Math.max(0, x - r); a <= Math.min(W - 1, x + r); a++) if ((a - x) ** 2 + (b - y) ** 2 <= r * r + 0.5) thread[b * W + a] = 1;
+  }
+  const inks = [rgb(DYES[c.field]), rgb(DYES[c.charge]), THREAD] as const;
   const data = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const sum = [0, 0, 0];
+    const n: [number, number, number] = [0, 0, 0];
+    let [there, under] = [0, 0];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const [px, py] = [x * N + i, y * N + j];
-      const base = patternAt(c, on, (px + 0.5) / W, (py + 0.5) / H);
-      const dye = mark[py * W + px] ? dyes[base ? 0 : 1] : near(px, py) ? THREAD : dyes[base ? 1 : 0];
-      for (let k = 0; k < 3; k++) sum[k]! += dye[k]!;
+      const base = patternAt(c, on, seats, (px + 0.5) / W, (py + 0.5) / H) ? 1 : 0;
+      const hit = mark[py * W + px]!;
+      there += hit;
+      under += base;
+      n[hit ? 1 - base : thread[py * W + px] ? 2 : base]!++;
     }
-    data.set([sum[0]! / (N * N), sum[1]! / (N * N), sum[2]! / (N * N), 255], (y * w + x) * 4);
+    if (o.small) {
+      // A pixel a third covered by the symbol shows it, or a key's shank and a paw's toes would be lost.
+      const charge = under * 2 >= N * N !== there * 3 >= N * N;
+      [n[0], n[1]] = charge ? [0, N * N] : [N * N, 0];
+    }
+    for (let k = 0; k < 3; k++) data[(y * w + x) * 4 + k] = (n[0]! * inks[0][k]! + n[1]! * inks[1][k]! + n[2]! * inks[2][k]!) / (N * N);
+    data[(y * w + x) * 4 + 3] = 255;
   }
   return { w, h, data };
+}
+
+/** Below this many pixels high a drawing is made by `small`. */
+export const SMALL = 40;
+/** The drawing and every smaller size of it down to one pixel, each drawn afresh: averaging the big one down (what the graphics card does by itself) smears a crest into one muddy colour. */
+export function crestSizes(c: Crest, on: Ground, h: number): { width: number; height: number; data: Uint8Array<ArrayBuffer> }[] {
+  const out: { width: number; height: number; data: Uint8Array<ArrayBuffer> }[] = [];
+  for (let [w, k] = [Math.round(h * ASPECT[on]), h]; ; [w, k] = [Math.max(1, w >> 1), Math.max(1, k >> 1)]) {
+    out.push({ width: w, height: k, data: drawCrest(c, on, k, { w, small: k <= SMALL }).data });
+    if (w === 1 && k === 1) return out;
+  }
 }
 
 /** How far the flag's cloth reaches at height `v` (0 top, 1 foot), as a share of its length, and how much of its height is left at length `u`. */
@@ -165,4 +205,4 @@ export function flagEnd(cut: Crest['cut'], v: number): number {
 }
 export const flagTall = (cut: Crest['cut'], u: number): number => (cut === 'pointed' ? Math.max(0.02, 1 - 0.98 * u ** 1.8) : 1);
 /** The heights (0 to 1) where the end's outline turns, so the cloth is cut along them. */
-export const FLAG_ROWS: Record<Crest['cut'], readonly number[]> = { square: [0, 1], pointed: [0, 1], swallowtail: [0, 0.5, 1], tongues: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1] };
+export const FLAG_ROWS: Record<Crest['cut'], readonly number[]> = { square: [0, 1 / 3, 2 / 3, 1], pointed: [0, 1 / 3, 2 / 3, 1], swallowtail: [0, 0.25, 0.5, 0.75, 1], tongues: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1] };

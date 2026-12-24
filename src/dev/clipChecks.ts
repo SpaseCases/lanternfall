@@ -13,7 +13,7 @@
 // No DOM and no Node modules: tools/clip-check.ts and test/clip.test.ts read it.
 
 import * as THREE from 'three';
-import { billow, FX_LIFE, type Fx, puffAt, wave, WINTER_SMOKE } from '../render/city/moving.ts';
+import { billow, FX_LIFE, type Fx, puffAt, clothSwing, flagAt, wave, WINTER_SMOKE } from '../render/city/moving.ts';
 import { smoothGeometry, type Part } from '../render/props.ts';
 import { slid } from '../render/city/wallCut.ts';
 
@@ -424,7 +424,15 @@ function moveProblems(all: Solid[]): Problem[] {
       continue;
     }
     const pts = surface(a.p);
-    const reach = Math.hypot(...m.by);
+    const flag = m.cloth === 'flag';
+    const reach = flag ? Math.abs(m.len) * 0.25 : Math.hypot(...m.by);
+    /** 11: where a flag's point is (its `by` is its distance from the pole, the way the cloth faces), over a calm day and a storm. */
+    const flown = (s: { at: V; by: V }, k: number): V => {
+      const far = s.by.length();
+      if (far === 0) return q.copy(s.at);
+      const o = flagAt(far, Math.abs(m.len), s.at.y, ((k % 12) / 12) * Math.PI * 2 * Math.sqrt(Math.abs(m.len)), k < 12 ? 0 : 1), side = Math.sign(m.len) / far;
+      return q.set(s.at.x + s.by.z * side * o[0] + (s.by.x / far) * o[2], s.at.y + o[1], s.at.z - s.by.x * side * o[0] + (s.by.z / far) * o[2]);
+    };
     for (const b of all) {
       // Parts of one flag, hoist or fire ride the same wave: they stay as they are to each other.
       if (b === a || (b.p.mv && b.p.mv.speed === m.speed && (b.p.mv.phase ?? 0) === (m.phase ?? 0)) || boxGap(a.box, b.box) > reach) continue;
@@ -433,7 +441,8 @@ function moveProblems(all: Solid[]): Problem[] {
       for (const s of pts) {
         const rest = Math.max(0, depthIn(s.at, b));
         for (let k = 0; k < 24; k++) {
-          const d = depthIn(q.copy(s.at).addScaledVector(s.by, wave((k / 24) * Math.PI * 2 * (m.work ? 1 : 3) + s.phase, m.work)), b);
+          const a = (k / 24) * Math.PI * 2 * (m.work ? 1 : 3) + s.phase;
+          const d = depthIn(flag ? flown(s, k) : q.copy(s.at).addScaledVector(s.by, m.cloth ? clothSwing(a, 1) : wave(a, m.work)), b);
           worst = Math.max(worst, d - rest);
         }
       }

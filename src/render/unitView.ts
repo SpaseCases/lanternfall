@@ -1113,7 +1113,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       arrows.count = na;
       siege.finish((x, z, r) => motion.obstacles.clear(x, z, r), animTime);
       for (const l of siege.lights) torchPoints.push(l);
-      banners.finish(siege.banners, animTime);
+      banners.finish(siege.banners);
       arrows.instanceMatrix.needsUpdate = true;
     },
   };

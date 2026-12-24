@@ -2,7 +2,7 @@
 // frames of a few hand-laid yards, moved by the same sums the shaders use (`wave`, `puffAt`), so
 // flags, smoke, fires, working parts and lit windows can be checked by eye. Not the game's look
 // (flat light, no haze) and no measure of its speed.
-//   node tools/town-clip.ts <outDir> [--shot=work,homes,seat,dusk,winter,field] [--fps=15] [--size=960x540] [--part=1/4] [--only=frame]
+//   node tools/town-clip.ts <outDir> [--shot=work,homes,seat,dusk,winter,field] [--fps=15] [--size=960x540] [--part=1/4] [--only=frame] [--wind=0..1]
 // Writes <shot>-0000.png …; put them together with ffmpeg.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,10 +10,11 @@ import * as THREE from 'three';
 import { MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { puffsOf } from '../src/render/city/buildingFx.ts';
 import { cropLook, patchesOf, cropModels, standsOf, type CropModel } from '../src/render/city/crops.ts';
-import { billow, FX_LIFE, puffAt, wave, WINTER_SMOKE } from '../src/render/city/moving.ts';
+import { billow, clothSwing, flagAt, FX_LIFE, puffAt, wave, WINTER_SMOKE } from '../src/render/city/moving.ts';
 import { paneShare } from '../src/render/city/townMaterial.ts';
 import { MODELS as PROPS } from '../src/render/city/townProps.ts';
 import { modelGeometry } from '../src/render/hidden.ts';
+import { MW_FLAG, MW_HUNG } from '../src/render/props.ts';
 import { writePng } from './weapon-preview.ts';
 
 type Spot = [model: ModelName | `prop:${keyof typeof PROPS}`, x: number, z: number, ry?: number];
@@ -53,6 +54,8 @@ const FPS = Number(arg('fps', '15'));
 const [W, H] = arg('size', '960x540').split('x').map((n) => Number(n) * 2) as [number, number];
 const [part, parts] = arg('part', '1/1').split('/').map(Number) as [number, number];
 const only = arg('only', '');
+/** How hard it blows: 0 a calm day, 1 a storm. */
+const WIND = Number(arg('wind', '0'));
 const SUN = new THREE.Vector3(-0.45, 0.72, 0.53).normalize();
 const PUFFS = 10;
 
@@ -155,13 +158,19 @@ for (const name of arg('shot', Object.keys(SHOTS).join(',')).split(',')) {
             const [dx, dy] = [mesh.mv[a * 4]!, mesh.mv[a * 4 + 1]!];
             x += dx * (Math.cos(t * 0.9) - 1) - dy * Math.sin(t * 0.9);
             y += dy * (Math.cos(t * 0.9) - 1) + dx * Math.sin(t * 0.9);
+          } else if (mesh.mv && mesh.mw && mesh.mw[a * 2 + 1]! === MW_FLAG) {
+            const [nx, nz, len] = [mesh.mv[a * 4]!, mesh.mv[a * 4 + 2]!, mesh.mv[a * 4 + 3]!], far = Math.hypot(nx, nz);
+            if (far > 0) {
+              const o = flagAt(far, Math.abs(len), y, t * (2.4 + 7 * WIND) + ix * 0.23 + iz * 0.19, WIND), k = Math.sign(len);
+              x += (nz * k * o[0] + nx * o[2]) / far; y += o[1]; z += (-nx * k * o[0] + nz * o[2]) / far;
+            }
           } else if (mesh.mv && mesh.mw) {
             const sp = mesh.mw[a * 2]!;
-            const w = wave(t * Math.abs(sp) + mesh.mv[a * 4 + 3]! + ix * 0.23 + iz * 0.19, sp < 0);
+            const no = mesh.mw[a * 2 + 1]!, late = mesh.mv[a * 4 + 3]! + ix * 0.23 + iz * 0.19;
+            const w = no === MW_HUNG ? clothSwing(t * (1 + 1.9 * WIND) * sp + late, WIND) : wave(t * Math.abs(sp) + late, sp < 0);
             x += mesh.mv[a * 4]! * w; y += mesh.mv[a * 4 + 1]! * w; z += mesh.mv[a * 4 + 2]! * w;
-            const no = mesh.mw[a * 2 + 1]!;
             const fract = (q: number): number => q - Math.floor(q);
-            if (no > 0 && fract(no * 7.31 + fract(ix * 0.137 + iz * 0.071)) < paneShare(s.hour)) pane = Math.min(1, Math.max(0, (0.62 - s.day) / 0.3));
+            if (no > 0 && no < 1.5 && fract(no * 7.31 + fract(ix * 0.137 + iz * 0.071)) < paneShare(s.hour)) pane = Math.min(1, Math.max(0, (0.62 - s.day) / 0.3));
           }
           P[j * 3] = me[0]! * x + me[4]! * y + me[8]! * z + ix;
           P[j * 3 + 1] = me[1]! * x + me[5]! * y + me[9]! * z + me[13]!;

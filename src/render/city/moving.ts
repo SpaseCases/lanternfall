@@ -4,6 +4,7 @@
 // (src/render/city/townMaterial.ts), so a flag costs no frame time on the CPU and no extra draw.
 // What rises out of a building (smoke, flames, sparks) is `Model.fx`, drawn by buildingFx.ts.
 
+import { ASPECT } from '../crestArt.ts';
 import type { Motion, Part } from '../props.ts';
 import { box, C, cone } from './kit.ts';
 
@@ -25,6 +26,32 @@ export interface Fx {
  */
 export const wave = (a: number, work = false): number => (work ? Math.sin(a) : 0.75 * Math.sin(a) + 0.25 * Math.sin(2.3 * a + 1));
 export const WAVE_GLSL = 'float townWave(float a, bool work) { return work ? sin(a) : 0.75 * sin(a) + 0.25 * sin(2.3 * a + 1.0); }';
+
+/**
+ * 11: how a flag flies: where a point of the cloth goes, for a flag `w` metres long: `s` from its pole,
+ * at height `y`. `t` is the flags' clock and `g` the wind (wind.ts `uCloth`). Gives how far it moves out
+ * along the flag, up, and out of its plane. Waves run out from the pole and grow toward the free end;
+ * a hard wind makes them deeper, closer and quicker with a snap at the end, a calm lets the end hang
+ * a little. Cloth that bends reaches less far: without that the waves would stretch it.
+ * FLAG_GLSL is the same sum for the shaders.
+ */
+export function flagAt(s: number, w: number, y: number, t: number, g: number): [along: number, up: number, out: number] {
+  const u = s / w, k = 4.2 + 2.6 * g, deep = 0.06 + 0.06 * g;
+  const a = t / Math.sqrt(w) - k * u - 0.7 * y;
+  const out = w * u * (deep * (1.3 - 0.3 * u) * (0.8 * Math.sin(a) + 0.2 * Math.sin(2.3 * a + 1)) + 0.03 * g * u * Math.sin(4.1 * a));
+  return [-s * 0.25 * (k * deep) ** 2, w * u * u * (0.02 * g * Math.sin(0.6 * a) - 0.13 * (1 - Math.min(1, g)) ** 2), out];
+}
+export const FLAG_GLSL = /* glsl */ `
+vec3 flagAt(float s, float w, float y, float t, float g) {
+  float u = s / w, k = 4.2 + 2.6 * g, deep = 0.06 + 0.06 * g;
+  float a = t / sqrt(w) - k * u - 0.7 * y;
+  float away = w * u * (deep * (1.3 - 0.3 * u) * (0.8 * sin(a) + 0.2 * sin(2.3 * a + 1.0)) + 0.03 * g * u * sin(4.1 * a));
+  float hang = 1.0 - min(1.0, g);
+  return vec3(-s * 0.25 * k * k * deep * deep, w * u * u * (0.02 * g * sin(0.6 * a) - 0.13 * hang * hang), away);
+}`;
+/** 11: how far hung cloth swings in a wind, as a share of what its model says (never more, so it stays off its wall); a hard one shakes it as well. CLOTH_GLSL is the same sum. */
+export const clothSwing = (a: number, g: number): number => (0.6 + 0.2 * Math.min(1, g)) * wave(a) + 0.2 * Math.min(1, g) * Math.sin(3.7 * a);
+export const CLOTH_GLSL = 'float clothSwing(float a, float g) { return (0.6 + 0.2 * min(1.0, g)) * townWave(a, false) + 0.2 * min(1.0, g) * sin(3.7 * a); }';
 
 /** How long a puff, a tongue of fire and a spark live (seconds). */
 export const FX_LIFE = { smoke: 6.5, fire: 0.85, sparks: 1.3 } as const;
@@ -73,16 +100,23 @@ export const PUFF_GLSL = /* glsl */ `
   }
 `;
 
-/** The town's flag flying from a pole at x toward +x (before `at`): cloth w × h, its bottom at y. 9j: it shows the player's crest, its end cut as they chose. `plain`: somebody else's, all one colour. */
+/** How much longer a flag's cloth is than its caller asks for, and at most how many metres: from above a crest needs the room to be read. One asked for nearly in proportion (the great hall's, between two smoking chimneys) keeps its length. */
+const FLAG_SIZE = 1.3, FLAG_MORE = 0.17;
+/** The town's flag flying from a pole at x toward +x (before `at`): cloth w × h, its bottom at y. 9j: it shows the player's crest, its end cut as they chose. `plain`: somebody else's, all one colour.
+ *  11: the callers' sizes are the poles'; the cloth itself is drawn larger and in the drawing's own proportions, hung from the same top edge. */
 export function flag(x: number, y: number, z: number, w: number, h: number, dir: 1 | -1 = 1, plain?: number): Part[] {
+  y += h;
+  if (w / h > 1.4) w = Math.min(w * FLAG_SIZE, w + FLAG_MORE);
+  h = w / ASPECT.flag;
+  y -= h;
   const cx = x + (dir * w) / 2;
-  const mv: Motion = { ax: 'x', from: (-dir * w) / 2, len: dir * w, by: [0, 0, 0.13 * w], speed: 3.4, lag: 3.6, cuts: 8 };
+  const mv: Motion = { ax: 'x', from: (-dir * w) / 2, len: dir * w, by: [0, 0, 0.14 * w], speed: 3.4, lag: 3.6, cuts: 12, cloth: 'flag' };
   return [plain === undefined ? { ...box(cx, y, z, w, h, 0.03, C.BANNER), mv, arms: 'flag' } : { ...box(cx, y, z, w, h, 0.03, plain), mv }];
 }
 
 /** Cloth hung from its top edge (a banner on a crossbar or a wall rod): it swings `amp` metres at its foot. */
 export function hung(parts: Part[], top: number, len: number, amp: number, phase = 0): Part[] {
-  return parts.map((p) => ({ ...p, mv: { ax: 'y', from: top - (p.y + p.h / 2), len: -len, by: [0, 0, amp], speed: 1.7, lag: 1.1, phase, cuts: p.h > len * 0.5 ? 4 : 1 } satisfies Motion }));
+  return parts.map((p) => ({ ...p, mv: { ax: 'y', from: top - (p.y + p.h / 2), len: -len, by: [0, 0, amp], speed: 1.7, lag: 1.1, phase, cuts: p.h > len * 0.5 ? 6 : 1, cloth: 'hung' } satisfies Motion }));
 }
 
 /** Parts hanging still from a point at height `top`: they swing as one, stiff, `amp` metres at `len` below it. */

@@ -6,16 +6,18 @@
 
 import * as THREE from 'three';
 import { DYES, type Crest } from '../sim/noble.ts';
-import { drawCrest, type Ground } from './crestArt.ts';
+import { crestSizes, type Ground } from './crestArt.ts';
 import { wearCrest, wornCrest } from './heraldry.ts';
 
 function texture(on: Ground): THREE.DataTexture {
-  const { w, h, data } = drawCrest(wornCrest(), on, 128);
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  // 11: every smaller size has its own drawing, so a flag a few pixels high still shows two clean dyes and a symbol.
+  const sizes = crestSizes(wornCrest(), on, on === 'flag' ? 256 : 128);
+  const t = new THREE.DataTexture(sizes[0]!.data, sizes[0]!.width, sizes[0]!.height, THREE.RGBAFormat);
+  t.mipmaps = sizes;
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapNearestFilter;
+  t.generateMipmaps = false;
   t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
@@ -54,7 +56,8 @@ export function crested<M extends THREE.Material>(mat: M): M {
     Object.assign(sh.uniforms, drawn());
     sh.vertexShader = 'attribute vec3 arms;\nvarying vec3 vArms;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vArms = arms;');
     sh.fragmentShader = 'uniform sampler2D crestShield;\nuniform sampler2D crestFlag;\nvarying vec3 vArms;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 armsDx = dFdx(vArms.xy), armsDy = dFdy(vArms.xy);
+      // 11: a little under the true size, so a flag seen at a slant doesn't fall to the next smaller drawing.
+      vec2 armsDx = dFdx(vArms.xy) * 0.6, armsDy = dFdy(vArms.xy) * 0.6;
       if (vArms.z > 1.5) diffuseColor.rgb = textureGrad(crestFlag, vArms.xy, armsDx, armsDy).rgb;
       else if (vArms.z > 0.5) diffuseColor.rgb = textureGrad(crestShield, vArms.xy, armsDx, armsDy).rgb;`);
   };

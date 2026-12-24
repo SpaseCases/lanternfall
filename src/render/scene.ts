@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
-import { setWindStrength, tickWind } from './city/wind.ts';
+import { setBreeze, setWindStrength, tickWind, windOf } from './city/wind.ts';
 import { createTownProps } from './city/townProps.ts';
 import { QUALITY, type Quality } from './quality.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
@@ -330,6 +330,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       sky_ = sky;
       flash_ = flash;
       skyTime = time;
+      setBreeze(windOf(sky));
     },
     setClock(hour, season) {
       const now = performance.now() / 1000;

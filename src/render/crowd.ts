@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { crested, crestUniforms } from './crest.ts';
 import { shieldArms } from './shieldArms.ts';
+import { FLY_GLSL, flyBanner } from './bearerFlag.ts';
+import { windUniforms } from './city/wind.ts';
 
 export const CLIP = { idle: 0, walk: 1, run: 2, chop: 3, death: 4, interact: 5 } as const;
 export type ClipName = keyof typeof CLIP;
@@ -90,7 +92,7 @@ export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture): Crow
   geo.setAttribute('tintSlot', new THREE.BufferAttribute(header.layout.slots ? (at('slots') as Uint8Array) : new Uint8Array(vcount), 1, false));
   geo.setIndex(new THREE.BufferAttribute(at('index') as Uint16Array, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
-  shieldArms(geo); // 9j
+  if (!flyBanner(geo)) shieldArms(geo); // 9j; 11: a banner bearer has a flag and no shield
   let tex = bones;
   if (!tex) {
     if (!header.layout.frames) throw new Error(`crowd file: frames are in ${header.frames?.file ?? '(none)'}; pass its bone texture`);
@@ -211,24 +213,26 @@ interface Uniforms {
   crowdFps: { value: number };
 }
 
-function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean, smooth: boolean): void {
+function patch(mat: THREE.Material, u: Uniforms, withNormals: boolean, smooth: boolean, fly: boolean): void {
+  if (fly) mat.defines = { ...mat.defines, CROWD_FLY: '' };
   if (smooth) mat.defines = { ...mat.defines, CROWD_SMOOTH: '', FADE_SECONDS: FADE_SECONDS.toFixed(2) };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`);
+    if (fly) s.uniforms.uCloth = windUniforms.uCloth;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}\n${FLY_GLSL}`);
     if (withNormals) {
       Object.assign(s.uniforms, crestUniforms);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${TINT_PARS}`)
         .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= crowdTint();');
       s.vertexShader = s.vertexShader
-        .replace('#include <beginnormal_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 objectNormal = normalize(mat3(crowdSkin) * normal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = (crowdSkin * vec4(position, 1.0)).xyz;');
+        .replace('#include <beginnormal_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 objectNormal = normalize(mat3(crowdSkin) * crowdNormal());')
+        .replace('#include <begin_vertex>', 'vec3 transformed = (crowdSkin * vec4(crowdPlace(), 1.0)).xyz;');
     } else {
-      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 transformed = (crowdSkin * vec4(position, 1.0)).xyz;');
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'crowdSkin = crowdSkinMat();\nvec3 transformed = (crowdSkin * vec4(crowdPlace(), 1.0)).xyz;');
     }
   };
-  mat.customProgramCacheKey = () => `crowd-${withNormals ? 'n' : 'd'}${smooth ? '-s' : ''}`;
+  mat.customProgramCacheKey = () => `crowd-${withNormals ? 'n' : 'd'}${smooth ? '-s' : ''}${fly ? '-f' : ''}`;
 }
 
 export interface Crowd {
@@ -265,7 +269,8 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
     geo.setAttribute('fade', fade);
   }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  patch(mat, u, true, smooth);
+  const fly = !!geo.getAttribute('fly');
+  patch(mat, u, true, smooth, fly);
   if (geo.getAttribute('arms')) crested(mat);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -275,7 +280,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   mesh.receiveShadow = true;
   if (shadows) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    patch(depth, u, false, smooth);
+    patch(depth, u, false, smooth, fly);
     mesh.customDepthMaterial = depth;
   }
   scene.add(mesh);
