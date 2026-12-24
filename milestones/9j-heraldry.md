@@ -22,7 +22,7 @@ Goal and done-when: `GAME_DESIGN.md` row 9j. Opus 5.6 medium.
 - Screen: `src/start.ts`, `src/game/newTown.ts`, `src/ui/housePicker.ts`.
 
 ## Result (2026-12-23, on the PC)
-Built, on branch `m9j-heraldry`. Save version 41 (older saves are refused).
+Built and merged. Save version 41 (older saves are refused).
 - **A screen before the town:** six houses with ruler, story, bonus and walls, then the crest maker with a live flag and shield. The last choice is offered again.
 - **The crest shows on** every town flag, coat of arms and hung banner, the main building's striped cloth, squad banners, soldiers' shields and surcoats, the general's shield and cloth, and in the main building's line on screen (hover: the house and its bonus).
 
