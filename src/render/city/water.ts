@@ -171,6 +171,12 @@ const material = (): THREE.ShaderMaterial =>
         }
       `,
       transparent: true,
+      // 11a: takes its own strength off the picture's alpha, so `atmosphere.ts` knows what is water.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       // No depth: the pixel looks' outlines would trace the surface's triangles; the banks still hide it (they're drawn first).
       depthWrite: false,
       fog: true,

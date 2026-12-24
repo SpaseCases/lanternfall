@@ -7,6 +7,7 @@ import { GRID, TILE, type Season } from '../sim/config.ts';
 import { setBreeze, setWindStrength, tickWind, windOf } from './city/wind.ts';
 import { createTownProps } from './city/townProps.ts';
 import { QUALITY, type Quality } from './quality.ts';
+import { newAir, type AirDef } from './atmosphere.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import type { SimState } from '../sim/types.ts';
 import { createGround } from './city/ground.ts';
@@ -56,6 +57,8 @@ export interface World {
   obstacles(): { key: string; lists: Float32Array[] };
   /** First person (M4): the arms and weapons on layer 1, drawn over the world after it; null when overhead. */
   viewModel: THREE.Object3D | null;
+  /** 11a: the air effects drawn (dev hook: turn one off to see it or its cost); null: the quality's own. */
+  airOnly: Partial<AirDef> | null;
   /** Draws one frame in a look; returns the pixels shaded by the main pass. */
   draw(look: LookName): number;
   /** M6: rebuilds the land (terrain, valley floor, grid lines, woods, grass) after `useValley` changed it for a new town's seed. */
@@ -178,6 +181,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     cloudLit: { value: new THREE.Color() },
     cloudDark: { value: new THREE.Color() },
     time: { value: 0 },
+    moonDir: { value: new THREE.Vector3(-60, 120, -40).normalize() }, // 11a
+    night: { value: 0 },
   };
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
@@ -198,6 +203,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       uniform vec3 cloudDark;
       uniform float time;
       varying vec3 vDir;
+      uniform vec3 moonDir;
+      uniform float night;
       float dot2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p);
@@ -212,6 +219,19 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         vec3 c = mix(horizon, zenith, pow(up, 0.55));
         float s = max(dot(d, sunDir), 0.0);
         c += glow * (pow(s, 6.0) * 0.35 + pow(s, 48.0) * 0.5) * (1.0 - up * 0.6) * (1.0 - cloud * 0.9);
+        // 11a: the sun's disc by day; stars and a moon by night.
+        c += glow * smoothstep(0.9988, 0.9994, dot(d, sunDir)) * 5.0 * (1.0 - night) * (1.0 - cloud);
+        if (night > 0.01 && up > 0.0) {
+          vec3 g = d * 110.0;
+          vec3 cell = floor(g);
+          float pick = dot2(cell.xy + cell.z * 17.3);
+          vec3 off = fract(g) - 0.5;
+          float star = step(0.975, pick) * smoothstep(0.32, 0.1, length(off)) * (0.35 + 0.65 * fract(pick * 731.0));
+          float clear_ = night * (1.0 - cloud) * smoothstep(0.03, 0.3, up);
+          c += vec3(0.62, 0.72, 0.95) * star * clear_ * 0.8;
+          float m = dot(d, moonDir);
+          c += vec3(0.75, 0.82, 0.95) * (smoothstep(0.9990, 0.9993, m) * 0.9 + pow(max(m, 0.0), 220.0) * 0.12) * night * (1.0 - cloud * 0.8);
+        }
         // 9h: a flat layer of cloud overhead, thinning into the haze at the horizon.
         if (up > 0.02) {
           vec2 q = d.xz / (up + 0.12) * 1.5 + vec2(time * 0.012, time * 0.005);
@@ -284,13 +304,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
 
   // Sky colours by time of day (sRGB; THREE.Color keeps them linear).
-  const ZENITH = { day: new THREE.Color(0x5d86b4), dusk: new THREE.Color(0x56638a), night: new THREE.Color(0x050a16) };
-  const HORIZON = { day: new THREE.Color(0xbfc8cb), dusk: new THREE.Color(0xd9a477), night: new THREE.Color(0x141c30) };
+  const ZENITH = { day: new THREE.Color(0x5d86b4), dusk: new THREE.Color(0x5a679c), night: new THREE.Color(0x050b18) };
+  const HORIZON = { day: new THREE.Color(0xbfc8cb), dusk: new THREE.Color(0xf0b07c), night: new THREE.Color(0x121d30) };
   const SUN_DAY = new THREE.Color(0xffe3bd);
-  const SUN_DUSK = new THREE.Color(0xff9e58);
-  const MOON = new THREE.Color(0x9fb4ff);
+  const SUN_DUSK = new THREE.Color(0xff9a4a);
+  const MOON = new THREE.Color(0x93bcff);
   const SKY_DAY = new THREE.Color(0xb8c4d2);
-  const SKY_NIGHT = new THREE.Color(0x3d5688);
+  const SKY_NIGHT = new THREE.Color(0x365a80);
+  const SKY_DUSK = new THREE.Color(0xc4bcbc);
+  // 11a: light thrown back up by the land.
+  const LAND = { day: new THREE.Color(0x968760), dusk: new THREE.Color(0xb98a5c), night: new THREE.Color(0x4c5b66) };
+  const air = newAir();
   const zen = new THREE.Color();
   const hor = new THREE.Color();
   const tmp = new THREE.Color();
@@ -298,6 +322,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let season_: Season = 'spring';
   /** 6d: the sun and its shadow box follow the view (snapped to 8 m so shadows don't crawl as it pans). */
   const focus = new THREE.Vector3(SPAN / 2, 0, SPAN / 2);
+  const gaze = new THREE.Vector3();
   let shadowHalf = 80;
   /** 9h: the weather as `setWeather` last gave it. */
   let sky_: Sky = { cloud: 0, gloom: 0, rain: 0, snow: 0, wet: 0, lying: 0 };
@@ -311,6 +336,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
     viewModel: null,
+    airOnly: null,
     propLights: props.lights,
     propCount: () => props.count(),
     setQuality(name) {
@@ -338,24 +364,30 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // Sun height: +1 at noon, -1 at midnight.
       const elev = Math.sin(((hour - 6) / 12) * Math.PI);
       const day = daylightAt(hour);
-      const dusk = Math.max(0, 1 - Math.abs(elev) / 0.25);
+      const dusk = Math.max(0, 1 - Math.abs(elev) / 0.32);
+      // 11a: golden light while the sun is low: most in the first and last hour, gone by mid-morning.
+      const gold = (1 - THREE.MathUtils.smoothstep(elev, 0.08, 0.62)) * THREE.MathUtils.smoothstep(elev, -0.12, 0.04);
       world.daylight = day;
       const ang = ((hour - 6) / 12) * Math.PI;
       if (day > 0.02) {
         // Sun crosses east to west, well to the south and never very high: long, soft shadows.
-        sun.position.set(focus.x + Math.cos(ang) * 120, focus.y + 20 + Math.max(0, elev) * 100, focus.z + 85);
-        sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.85);
-        sun.intensity = 0.4 + 2.25 * day;
+        sun.position.set(focus.x + Math.cos(ang) * 120, focus.y + 24 + Math.max(0, elev) * 96, focus.z + 85);
+        sun.color.copy(SUN_DAY).lerp(SUN_DUSK, gold * 0.85);
+        // 11a: a low sun only grazes the ground, so it is stronger then, and fades out at the horizon.
+        sun.intensity = (0.4 + 2.25 * day) * (1 + 1.1 * gold) * THREE.MathUtils.smoothstep(day, 0.02, 0.4);
       } else {
         sun.position.set(focus.x - 60, focus.y + 120, focus.z - 40);
         sun.color.copy(MOON);
-        // Lifted for the filmic curve, which darkens the deepest tones (M3c).
-        sun.intensity = 1.25;
+        // Lifted for the filmic curve, which darkens the deepest tones (M3c). 11a: rises after the last of the sun.
+        sun.intensity = 1.3 * THREE.MathUtils.smoothstep(-elev, 0.1, 0.3);
       }
       // Night keeps a cool ambient lift so dark stone and dark cloaks still read (M3b QA);
       // M3c lifts it again for the filmic curve, keeping the silhouettes as the owner likes them.
-      hemi.intensity = 1.3 + (1 - day) * 0.25; // M4: day fill 1.1 → 1.3 for shaded walls at eye level; night unchanged (1.55)
-      hemi.color.copy(SKY_NIGHT).lerp(SKY_DAY, day);
+      hemi.intensity = 1.5 + (1 - day) * 0.05 + 0.3 * gold; // M4: more day fill for shaded walls at eye level; night unchanged (1.55); 11a: day 1.3 → 1.5, contact shading keeps the corners dark
+      hemi.color.copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, gold * 0.7);
+      hemi.groundColor.copy(LAND.night).lerp(LAND.day, day).lerp(LAND.dusk, gold * 0.7);
+      // The eye opens a little to a low sun.
+      renderer.toneMappingExposure = EXPOSURE * (1 + 0.22 * gold);
       // 9h: clouds take the sun first and some of the sky's light; a storm is dusky but never black.
       const { cloud, gloom } = sky_;
       sun.intensity *= Math.max(0.12, 1 - 0.12 * cloud - 0.72 * gloom);
@@ -367,8 +399,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // All winter a dusting stays on the roofs, as the ground stays white; what falls lies on top.
       setRoofSnow(Math.max(season === 'winter' ? 0.42 : 0, sky_.lying));
       setGroundWeather(day * Math.max(0, 1 - Math.abs(cloud - 0.55) / 0.35), sky_.wet, skyTime);
-      zen.copy(ZENITH.night).lerp(ZENITH.day, day).lerp(ZENITH.dusk, dusk * 0.6);
-      hor.copy(HORIZON.night).lerp(HORIZON.day, day).lerp(HORIZON.dusk, dusk * 0.55);
+      zen.copy(ZENITH.night).lerp(ZENITH.day, day).lerp(ZENITH.dusk, Math.max(dusk * 0.6, gold * 0.4));
+      hor.copy(HORIZON.night).lerp(HORIZON.day, day).lerp(HORIZON.dusk, Math.max(dusk * 0.7, gold * 0.6));
       zen.lerp(grey, cloud * 0.85).lerp(FLASH, flash_ * 0.25);
       hor.lerp(grey, cloud * 0.8).lerp(FLASH, flash_ * 0.25);
       if (sky_.snow > 0) hor.lerp(tmp.setRGB(0.62, 0.66, 0.7).multiplyScalar(0.12 + 0.88 * day), sky_.snow * 0.6);
@@ -383,6 +415,19 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       (scene.background as THREE.Color).copy(hor);
       water.update(now, hor, day, skyUniforms.sunDir.value, season === 'winter' ? 1 : 0);
       (scene.fog as THREE.FogExp2).color.copy(hor);
+      // 11a: what the air effects need. Mist gathers before dawn and burns off by mid-morning; rain leaves a little.
+      const dawn = THREE.MathUtils.smoothstep(hour, 4, 6) * (1 - THREE.MathUtils.smoothstep(hour, 7.4, 9.6));
+      skyUniforms.night.value = 1 - day;
+      air.time = skyTime;
+      air.night = 1 - day;
+      air.mist = Math.max(dawn * (season === 'summer' ? 0.6 : 1) * (1 - 0.7 * sky_.rain), 0.25 * sky_.wet * (1 - sky_.rain));
+      air.wet = season === 'winter' ? 0 : sky_.wet;
+      air.ice = season === 'winter' ? 1 : 0;
+      air.shafts = day > 0.02 ? 0.55 * (0.25 + 0.75 * gold) * day * Math.max(0, 1 - 1.1 * cloud) : 0;
+      air.sunDir.copy(skyUniforms.sunDir.value);
+      air.sunCol.copy(sun.color);
+      air.horizon.copy(hor);
+      air.zenith.copy(zen);
       if (season !== lastSeason) {
         lastSeason = season;
         season_ = season;
@@ -409,7 +454,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // Haze thins as the camera pulls back, so the whole valley still reads (0.00125 at the default 70 m and at eye level).
       // Nature look: clearer than before (0.6), so the range shows its woods and rock and isn't a flat pale wall.
       (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220)) * (1 + 1.6 * sky_.rain + 3.2 * sky_.snow); // 9h: rain and snow thicken it
-      const half = Math.min(260, Math.max(80, dist * 0.8));
+      // 11a: tighter close up, for crisp shadows at eye level: it reaches ahead of the eye, not behind it.
+      const half = Math.min(260, Math.max(Math.min(80, 48 + dist * 0.55), dist * 0.8));
       if (half !== shadowHalf) {
         shadowHalf = half;
         sc.left = -half;
@@ -418,8 +464,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         sc.bottom = -half;
         sc.updateProjectionMatrix();
       }
-      const fx = Math.round(x / 8) * 8;
-      const fz = Math.round(z / 8) * 8;
+      const ahead = Math.max(0, 1 - dist / 58) * half * 0.6;
+      camera.getWorldDirection(gaze).setY(0).normalize();
+      const fx = Math.round((x + gaze.x * ahead) / 8) * 8;
+      const fz = Math.round((z + gaze.z * ahead) / 8) * 8;
+      air.dist = dist;
+      air.low = terrainHeight(Math.round(x), Math.round(z)) - 0.6;
       focus.set(fx, terrainHeight(fx, fz), fz);
       sun.target.position.copy(focus);
       sun.target.updateMatrixWorld();
@@ -486,7 +536,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       veilScene(scene);
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
-      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass);
+      // 11a: the air effects go over the finished picture. The smooth look only has them on High: at full resolution they cost far more.
+      const own = QUALITY[quality_].air;
+      const fx = own && { def: world.airOnly ? { ...own, ...world.airOnly } : own, air };
+      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass, fx ?? undefined);
+      if (fx && quality_ === 'high') return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
       renderer.render(scene, camera);
       viewPass();
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());

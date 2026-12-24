@@ -670,3 +670,8 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Unshelved and built.** Seven trades (hunter, fisher, forge workers, miner and quarryman, baker and miller, priest, herder), one man's and one woman's body each (owner: "One man one women, you can gender code certain jobs like hunter"). The full set on all 12 bodies would have been 84 models. So a trade's face shape and beard come with its clothes; skin, hair colour, sex and size stay the villager's own.
 - **Who gets a job didn't change:** the two cuts differ by sex, but the sim still doesn't know or choose by it.
 - **Worn all day, in the trade's own fixed dyes,** never the noble house's: a job has to look the same in every town.
+
+## 2026-12-24 · 11a: lighting
+- **Owner's picks:** same pixels with richer light; nights a little darker with warm streets; all four effect groups matter; costly effects on High only.
+- **The effects work on the finished 640×400 picture,** not in each material: they cost under 1 ms and reach every model. The smooth look draws at full resolution, so it only has them on High.
+- **Low has none of them,** so it stays as fast as before; it still gets the new colours by the hour.

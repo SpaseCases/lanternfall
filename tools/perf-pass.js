@@ -6,7 +6,7 @@
 async (page) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
-  await page.goto('http://localhost:4180/?seed=1');
+  await page.goto('http://localhost:4180/?seed=1&house=frontier');
   await page.waitForFunction(() => !!window.__lanternfall, null, { timeout: 60000 });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const read = () => page.evaluate(() => {

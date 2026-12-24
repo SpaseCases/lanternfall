@@ -45,6 +45,15 @@ export function tickWind(seconds: number): void {
   c[2] += dt * (1 + 1.9 * blows);
 }
 
+/** 11a: looking toward the sun, leaves light up from behind, yellower than their own green. */
+const BACKLIT = `
+#if NUM_DIR_LIGHTS > 0
+  {
+    float through = pow(max(0.0, -dot(geometryViewDir, directionalLights[0].direction)), 4.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.08, 1.1, 0.7) * directionalLights[0].color * through * 0.15;
+  }
+#endif`;
+
 /**
  * Make a material sway: `amp` metres of sideways drift per metre of height. `lift` (leaves only):
  * how much more of the sky's light it takes in shade, for the light
@@ -69,7 +78,7 @@ export function sway<M extends THREE.Material>(mat: M, amp: number, lift = 1): M
         transformed.x += sin(ph) * k;
         transformed.z += cos(ph * 0.83) * k * 0.6;`,
       );
-    if (lift !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `irradiance *= ${lift.toFixed(3)} * (1.0 + 1.1 * max(0.0, -dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));\n#include <lights_fragment_end>`);
+    if (lift !== 1) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `irradiance *= ${lift.toFixed(3)} * (1.0 + 1.1 * max(0.0, -dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));\n#include <lights_fragment_end>${BACKLIT}`);
   };
   mat.customProgramCacheKey = () => `sway${amp}/${lift}`;
   return mat;

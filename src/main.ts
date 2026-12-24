@@ -14,6 +14,7 @@ import { BuildTool } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
+import type { AirDef } from './render/atmosphere.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { wearClan } from './render/city/clanWalls.ts';
@@ -870,6 +871,8 @@ window.__lanternfall = {
     await units.setKit(LOOKS[name].kit);
     return look;
   },
+  /** 11a: turns air effects off or on (`{ contact: false }`), to see one or its cost; null: the quality's own. */
+  air: (only: Partial<AirDef> | null) => (world.airOnly = only),
   viewClock: (hour: number | null) => (viewHour = hour),
   viewSeason: (season: Season | null) => (viewSeason = season),
   /** 9h: draws this weather, whatever the sim's is (null: the sim's). */

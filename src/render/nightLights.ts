@@ -24,8 +24,8 @@ export interface NightLights {
 
 const MAX = 12;
 const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33), brazier: new THREE.Color(0xff7a28), fire: new THREE.Color(0xff6a1f), hand: new THREE.Color(0xff9440) };
-const POWER = { lantern: 9, torch: 13, brazier: 60, fire: 75, hand: 38 };
-const RANGE = { lantern: 9, torch: 11, brazier: 26, fire: 26, hand: 19 };
+const POWER = { lantern: 9, torch: 14, brazier: 60, fire: 75, hand: 38 };
+const RANGE = { lantern: 11, torch: 13, brazier: 26, fire: 26, hand: 19 };
 const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15, fire: 13, hand: 8 };
 /** 7i: a brazier takes a real light first: its distance counts as this fraction of the true one when the pool picks. */
 const PICK = { lantern: 1, torch: 1, brazier: 0.25, fire: 0.2, hand: 0.01 };
@@ -197,7 +197,7 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
           m.makeScale(r, 1, r).setPosition(c.p.x, y, c.p.z);
           pools.setMatrixAt(n, m);
           const f = c.kind !== 'lantern' ? 1 + 0.2 * flick(t, c.p.x * 0.7 + c.p.z) : 1;
-          col.copy(COLOR[c.kind]).multiplyScalar(0.32 * k * f);
+          col.copy(COLOR[c.kind]).multiplyScalar(0.4 * k * f);
           pools.setColorAt(n, col);
           n++;
         }

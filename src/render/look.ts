@@ -4,6 +4,7 @@
 // Also the night glow layer: soft additive sprites at lanterns and torches.
 
 import * as THREE from 'three';
+import { createAtmosphere, type Air, type AirDef } from './atmosphere.ts';
 import type { Kit } from './props.ts';
 
 export type LookName = 'lowpoly' | 'pixel' | 'pixel-fine' | 'voxel';
@@ -27,7 +28,7 @@ export const LOOKS: Record<LookName, LookDef> = {
 
 export interface PixelPass {
   /** Renders scene through the low-res target; returns the target's pixel count. */
-  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number, steps: number, after?: () => void): number;
+  render(scene: THREE.Scene, camera: THREE.Camera, cssPerPixel: number, steps: number, after?: () => void, fx?: { def: AirDef; air: Air }): number;
 }
 
 export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
@@ -46,6 +47,10 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       near: { value: 0.3 },
       far: { value: 1300 },
       steps: { value: 14 },
+      tGlow: { value: null as THREE.Texture | null },
+      tWide: { value: null as THREE.Texture | null },
+      tShafts: { value: null as THREE.Texture | null },
+      glow: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -58,6 +63,10 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       uniform float near;
       uniform float far;
       uniform float steps;
+      uniform sampler2D tGlow;
+      uniform sampler2D tWide;
+      uniform sampler2D tShafts;
+      uniform float glow;
       varying vec2 vUv;
       float lin(vec2 uv) {
         float z = texture2D(tDepth, uv).x * 2.0 - 1.0;
@@ -65,9 +74,20 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       }
       void main() {
         // The scene drew into a linear HDR target: tone map here, before the colour steps.
-        gl_FragColor = vec4(texture2D(tColor, vUv).rgb, 1.0);
+        vec3 light = texture2D(tColor, vUv).rgb;
+        // 11a: the glow round fire and the sun's shafts, taken at the game pixel's middle so they keep its squares.
+        if (glow > 0.0) {
+          vec2 mid = (floor(vUv / texel) + 0.5) * texel;
+          light += (texture2D(tGlow, mid).rgb * 0.3 + texture2D(tWide, mid).rgb * 0.34) * glow + texture2D(tShafts, mid).rgb;
+        }
+        gl_FragColor = vec4(light, 1.0);
         #include <tonemapping_fragment>
         vec3 c = gl_FragColor.rgb;
+        // 11a: the smooth look (High only comes through here) has no outlines and no colour steps.
+        if (steps < 1.0) {
+          #include <colorspace_fragment>
+          return;
+        }
         // Outline only at depth breaks: a pixel clearly nearer than its neighbours' average.
         // (A slope changes depth steadily, so the average stays close and draws no line.)
         float d = lin(vUv);
@@ -91,12 +111,23 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
   blitScene.add(quad);
   const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const size = new THREE.Vector2();
+  const atmosphere = createAtmosphere(renderer);
 
   return {
-    render(scene, camera, cssPerPixel, steps, after) {
-      renderer.getSize(size); // CSS pixels
+    render(scene, camera, cssPerPixel, steps, after, fx) {
+      // 0: every screen pixel, smoothed at the edges (11a).
+      const full = cssPerPixel <= 0;
+      if (full) {
+        renderer.getDrawingBufferSize(size);
+        cssPerPixel = 1;
+      } else renderer.getSize(size); // CSS pixels
       const w = Math.max(1, Math.round(size.x / cssPerPixel));
       const h = Math.max(1, Math.round(size.y / cssPerPixel));
+      const smooth = full ? 4 : 0;
+      if (target.samples !== smooth) {
+        target.samples = smooth;
+        target.dispose();
+      }
       if (target.width !== w || target.height !== h) target.setSize(w, h);
       (mat.uniforms.texel!.value as THREE.Vector2).set(1 / w, 1 / h);
       const cam = camera as THREE.PerspectiveCamera;
@@ -107,6 +138,16 @@ export function createPixelPass(renderer: THREE.WebGLRenderer): PixelPass {
       renderer.render(scene, camera);
       // Extra passes into the same low-res target (M4: the first-person arms), before the blit.
       after?.();
+      const u = mat.uniforms;
+      u.tColor!.value = target.texture;
+      u.glow!.value = 0;
+      if (fx) {
+        u.tColor!.value = atmosphere.run(target.texture, depth, w, h, cam, fx.def, fx.air, full ? 0.5 : 1);
+        u.tGlow!.value = atmosphere.glow.near;
+        u.tWide!.value = atmosphere.glow.wide;
+        u.tShafts!.value = atmosphere.glow.shafts;
+        u.glow!.value = 1;
+      }
       renderer.setRenderTarget(null);
       renderer.render(blitScene, blitCam);
       return w * h;
