@@ -6,15 +6,15 @@ import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
 import { haulOf, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { rollOn, WHEEL } from '../src/render/haulModels.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
-import { createLife, SMITH, yardAt } from '../src/render/villagerLife.ts';
+import { createLife, INDOOR_JOBS, JOB_ACT, SMITH, yardAt } from '../src/render/villagerLife.ts';
 import { FORGE_MAN } from '../src/render/city/forges.ts';
 import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { DAY_TICKS, GRID, HAUL_LOAD, TICK_HZ } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
-import { createState } from '../src/sim/state.ts';
+import { addBuilding, createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { check, LIMIT } from '../tools/villager-check.ts';
 import { ACTS } from '../tools/people/acts.ts';
@@ -150,6 +150,44 @@ test('nothing cuts through and no foot slides: one man, one woman, walking and c
     for (const id of ['walk', 'carry'] as const) {
       const r = check(cs, rest, bakeClip(rest, id), 4);
       for (const k of Object.keys(LIMIT) as (keyof typeof LIMIT)[]) assert.ok(r[k] <= LIMIT[k], `${name} ${id}: ${k} ${r[k].toFixed(0)} mm`);
+    }
+  }
+});
+
+test('9i: everyone with a job at a building is seen doing something of its own: no craft falls back on another\'s', () => {
+  // Those who work in the fields, the woods, the water or at their own anvil or loom have their places in villagerLife.ts.
+  const elsewhere = new Set(['woodcutter', 'forester', 'builder', 'farm', 'gatherer', 'hunter', 'fisher', 'byre', 'morgue', 'smithy', 'forge', 'weaver', 'smelter']);
+  for (const [kind, b] of Object.entries(BUILDINGS)) if (b.workers > 0 && !elsewhere.has(kind)) assert.ok(INDOOR_JOBS.has(kind as never) || JOB_ACT[kind as never], `${kind} has no motion`);
+  const crafts = (['bakery', 'windmill', 'brewery', 'coppersmith', 'tavern'] as const).map((k) => JOB_ACT[k]);
+  assert.equal(new Set(crafts).size, crafts.length);
+  for (const k of ['church', 'mint'] as const) assert.ok(INDOOR_JOBS.has(k) && MODELS[k].parts.some((p) => p.door), `${k} has no door to go in at`);
+});
+
+test('9i: a craftsman works in front of the house, a minter goes in at the door and out again, the weaver stands on her floor', () => {
+  for (const [kind, act] of [['bakery', 'knead'], ['mint', null], ['weaver', 'weave']] as const) for (const turn of [0, 1, 2, 3]) {
+    const s = createState(1), at = { x: 60, y: 60 };
+    const b = addBuilding(s, kind, at.x, at.y, true, turn), c = { x: (b.x + 1) * TILE, z: (b.y + 1) * TILE };
+    const u = { ...s.units.find((o) => o.kind === 'villager')!, id: 5001, job: b.id, task: 'work' as const, node: -1, plant: -1, prey: -1, dest: -1, carry: 0, x: c.x, z: c.z + 3 };
+    b.workers = [u.id];
+    s.units = [u];
+    const life = createLife();
+    const seen = new Set<string | null>();
+    let hid = false;
+    for (let i = 0; i < 30 * 25; i++) {
+      u.x = c.x; u.z = c.z + (i < 5 ? 3 : 0);
+      (life.tick(s), life.move(s, 1 / 30));
+      const f = life.at(u.id)!;
+      seen.add(f.act);
+      hid ||= f.hidden;
+      if (f.act === 'knead') assert.ok(Math.hypot(f.x - c.x, f.z - c.z) > 2.5 && ((f.x - c.x) * Math.sin((turn * Math.PI) / 2) + (f.z - c.z) * Math.cos((turn * Math.PI) / 2)) > 2.5, `turn ${turn}: in front`);
+      if (f.act === 'weave') assert.equal(yardAt(s, f.x, f.z)!.on, 1);
+    }
+    if (act) assert.ok(seen.has(act), `${kind} turn ${turn}: ${[...seen]}`);
+    else {
+      assert.ok(hid, `${kind} turn ${turn}: never went in`);
+      u.task = 'idle' as never;
+      for (let i = 0; i < 30 * 15; i++) (u.x = c.x), (u.z = c.z + 6), (life.tick(s), life.move(s, 1 / 30));
+      assert.equal(life.at(u.id)!.hidden, false, 'out again');
     }
   }
 });

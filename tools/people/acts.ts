@@ -5,7 +5,7 @@
 
 import { add, aim, clamp, cross, dot, len, lerp, mad, mix3, mul, norm, sub, type V3 } from './mesh.ts';
 import { LOOSE_AT } from '../../src/data/villagerClips.ts';
-import { AXE, BOW, HAMMER, HOE, PEG, PICK, ROD, SCYTHE, SPADE, STOOL, TONGS, TROWEL, type Thing } from './kit.ts';
+import { AXE, BOW, BROOM, GRAIN, HAMMER, HOE, PADDLE, PEG, PICK, ROD, SCYTHE, SPADE, STOOL, TONGS, TROWEL, type Thing } from './kit.ts';
 import { atM, basisM, dirM, FPS, IDENT, mulM, turnM, type M34 } from './skeleton.ts';
 import { handFrame, reach, setArm, wristFor, type GroupName, type Pose, type Rest } from './rig.ts';
 
@@ -86,6 +86,25 @@ const cordTo = (a: V3, b: V3): M34 => {
   const v = sub(b, a), l = len(v), f = aim(a, v, [1, 0, 0]);
   return basisM(f.x, mul(f.y, l), f.z, a);
 };
+
+// 9i: the miller's sack: where its middle is, which way it faces, and how far it is tipped (radians).
+/** How high the coppersmith's stump stands. */
+const STUMP = 0.75;
+const SACK_ON = 0.45;
+const sackAt = (u: number): { c: V3; yaw: number; tip: number } => {
+  const up = bump(u, 0.08, 0.36, 0.7, 0.94), pour = bump(u, 0.32, 0.46, 0.62, 0.74);
+  const shaken = pour * Math.sin(u * TAU * 9) * 0.018;
+  return { c: add(mix3([0.45, SACK_ON + GRAIN.half + 0.01, 0.34], [0, 1.0, 0.48], up), [0, 0.1 * Math.sin(Math.PI * up) + shaken, 0]), yaw: lerp(0.9, 0, up), tip: 1.75 * pour };
+};
+/** A hand flat on the sack's side. */
+const onSack = (u: number, s: 1 | -1): Free => {
+  const { c, yaw } = sackAt(u), x: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)], dir = norm([Math.sin(yaw), 0.12, Math.cos(yaw)]);
+  return { W: mad(mad(c, x, s * (GRAIN.r + 0.035)), dir, -0.09), dir, palm: mul(x, -s), pole: [s * 0.8, -0.6, -0.5], close: 0.25 };
+};
+/** The left arm round a basket at the hip, and the basket. */
+const PANNIER_AT: V3 = [0.17, 0.98, 0.33];
+const underBasket = (): Free => ({ W: [0.24, 0.955, 0.24], dir: [-0.55, 0.05, 0.83], palm: [0, 1, 0], pole: [0.8, -0.4, -0.6], close: 0.2 });
+const reachOut = (W: V3, close: number, dir: V3, palm: V3): Free => ({ W, dir, palm, pole: [-0.8, -0.6, -0.4], close });
 
 /** The act's things and pose at each key. */
 export const ACTS = {
@@ -383,6 +402,130 @@ export const ACTS = {
       { t: 0.86, p: [0, 0.89, -0.06], tip: [0.04, 2.1, 2.42], bend: 4, twist: -9 },
     ],
     things: (_u, tool) => (tool ? [['line', still(add(posOf(tool), dirM(tool, [0, ROD.len, 0])))]] : []),
+  },
+  /** 9i, the baker: the heels of both hands into the dough, one after the other. */
+  knead: {
+    seconds: 2, fps: 15, feet: LEFT_AHEAD,
+    keys: [
+      { t: 0, p: [0, 0.875, -0.06], tilt: 8, bend: 25, yaw: 0, twist: -5, side: 0, look: [0, 0.8, 0.6], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.25, p: [0, 0.865, -0.03], bend: 33, twist: 7 },
+      { t: 0.5, p: [0, 0.875, -0.06], bend: 26, twist: 4 },
+      { t: 0.75, p: [0, 0.865, -0.03], bend: 33, twist: -8 },
+    ],
+    free: (u) => {
+      const one = (s: 1 | -1, k: number): Free => ({ W: [s * 0.085, 0.965 - 0.045 * k, 0.41 + 0.07 * k], dir: [-s * 0.18, -0.25, 0.95], palm: [0, -0.95, 0.25], pole: [s * 0.9, 0.1, -0.5], close: 0.3 });
+      return { l: one(1, 0.5 - 0.5 * Math.cos(u * TAU)), r: one(-1, 0.5 + 0.5 * Math.cos(u * TAU)) };
+    },
+    things: () => [['trough', still([0, 0, 0.56])]],
+  },
+  /** 9i, the brewer: the mash stirred round with a long paddle. */
+  stir: {
+    seconds: 2.4, fps: 15, tool: 'paddle', head: PADDLE.len, feet: LEFT_AHEAD,
+    palm: { l: [-0.4, 0.3, 0.8], r: [0.4, 0.3, 0.8] },
+    keys: [
+      { t: 0, ease: 'line', p: [0.01, 0.885, -0.05], tilt: 6, bend: 16, yaw: 0, twist: 0, side: 0, look: [0, 0.5, 0.7], tip: [0, 0.2, 0.84], at: [0.0, 1.14, 0.4], edge: [0, 0, 1], l: 0.52, r: 0.16, hl: 0, hr: 0 },
+      { t: 0.125, ease: 'line', tip: [0.1, 0.2, 0.8], at: [0.05, 1.14, 0.39], twist: 4 },
+      { t: 0.25, ease: 'line', p: [0.02, 0.885, -0.06], tip: [0.14, 0.2, 0.7], at: [0.08, 1.14, 0.36], twist: 7, bend: 13 },
+      { t: 0.375, ease: 'line', tip: [0.1, 0.2, 0.6], at: [0.05, 1.14, 0.34], twist: 4 },
+      { t: 0.5, ease: 'line', p: [0, 0.885, -0.07], tip: [0, 0.2, 0.56], at: [0, 1.14, 0.33], twist: 0, bend: 11 },
+      { t: 0.625, ease: 'line', tip: [-0.1, 0.2, 0.6], at: [-0.05, 1.14, 0.34], twist: -4 },
+      { t: 0.75, ease: 'line', p: [-0.01, 0.885, -0.06], tip: [-0.14, 0.2, 0.7], at: [-0.08, 1.14, 0.36], twist: -7, bend: 13 },
+      { t: 0.875, ease: 'line', tip: [-0.1, 0.2, 0.8], at: [-0.05, 1.14, 0.39], twist: -4 },
+    ],
+    things: () => [['tub', still([0, 0, 0.7])]],
+  },
+  /** 9i, the coppersmith: a pan beaten out on a stump with quick light blows, turned a little between them. */
+  beat: {
+    seconds: 1.4, tool: 'hammer', head: HAMMER.head, hands: ['r'], feet: LEFT_AHEAD,
+    palm: { r: [0.8, 0, 0.3] }, pole: { r: [-0.6, -0.4, -0.7] },
+    keys: [
+      { t: 0, p: [0, 0.88, -0.05], tilt: 7, bend: 23, yaw: 0, twist: -2, side: 0, look: [0, 0.75, 0.55], tip: [-0.03, 0.84, 0.54], up: [0.2, -0.15, 0.95], edge: [0, -1, -0.15], l: 0, r: 0.07, hl: 0, hr: 0 },
+      { t: 0.16, tip: [-0.12, 1.12, 0.42], up: [0.1, 0.6, 0.7], edge: [0.1, -0.7, 0.6], twist: -7, bend: 21 },
+      { t: 0.27, ease: 'in', tip: [-0.03, 0.84, 0.54], up: [0.2, -0.15, 0.95], edge: [0, -1, -0.15], twist: -2, bend: 23 },
+      { t: 0.43, tip: [-0.12, 1.12, 0.42], up: [0.1, 0.6, 0.7], edge: [0.1, -0.7, 0.6], twist: -7, bend: 21 },
+      { t: 0.54, ease: 'in', tip: [-0.03, 0.84, 0.54], up: [0.2, -0.15, 0.95], edge: [0, -1, -0.15], twist: -2, bend: 23 },
+      { t: 0.8, tip: [-0.15, 1.22, 0.38], up: [0.05, 0.75, 0.6], edge: [0.1, -0.5, 0.8], twist: -10, bend: 18 },
+    ],
+    free: () => ({ l: { W: [0.25, 0.87, 0.4], dir: [-0.65, -0.25, 0.7], palm: [-0.35, -0.9, -0.1], pole: [0.8, -0.3, -0.7], close: 0.5 } }),
+    things: (u) => [['stool', atM(basisM([0.9, 0, 0], [0, STUMP / STOOL.h, 0], [0, 0, 0.9], [0, 0, 0]), [0, 0, 0.56])], ['pan', still([0, STUMP, 0.56], 0.25 * bump(u, 0.6, 0.72, 0.9, 0.99))]],
+  },
+  /** 9i, the innkeeper: the doorstep swept, long strokes to the left. */
+  sweep: {
+    seconds: 1.8, fps: 15, tool: 'broom', head: BROOM.len, feet: LEFT_AHEAD,
+    palm: { l: [-0.2, -0.8, 0.3], r: [0.3, -0.7, 0.3] },
+    keys: [
+      { t: 0, p: [-0.02, 0.875, -0.03], tilt: 7, bend: 19, yaw: -6, twist: -16, side: 0, look: [-0.2, 0, 1], tip: [-0.36, 0.02, 0.84], at: [-0.19, 1.08, 0.38], edge: [0, 0.3, 0.9], l: 0.62, r: 0.2, hl: 0, hr: 0 },
+      { t: 0.45, p: [0.02, 0.87, 0], tilt: 9, bend: 23, yaw: 5, twist: 10, look: [0.3, 0, 1], tip: [0.42, 0.02, 0.92], at: [-0.03, 1.07, 0.38] },
+      { t: 0.58, twist: 12, tip: [0.48, 0.16, 0.94], at: [-0.03, 1.1, 0.38], bend: 19 },
+      { t: 0.82, p: [-0.01, 0.88, -0.03], yaw: -4, twist: -12, look: [-0.1, 0, 1], tip: [-0.24, 0.2, 0.9], at: [-0.17, 1.11, 0.38], bend: 17 },
+    ],
+  },
+  /** 9i, the miller: a sack off the log, tipped out into the bin and shaken, and back for the next. */
+  tip: {
+    seconds: 3.2, fps: 15, feet: { l: { x: 0.15, z: 0.08, yaw: 22 }, r: { x: -0.14, z: -0.1, yaw: -14 } },
+    keys: [
+      { t: 0, p: [0.03, 0.85, -0.05], tilt: 10, bend: 27, yaw: 16, twist: 42, side: 0, look: [0.45, 0.7, 0.4], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.1, bend: 28 },
+      { t: 0.36, p: [0, 0.89, -0.08], tilt: 0, bend: 2, yaw: 2, twist: 2, look: [0, 0.7, 0.8] },
+      { t: 0.48, bend: 8 },
+      { t: 0.64, bend: 8 },
+      { t: 0.74, bend: 3, look: [0.2, 0.8, 0.8] },
+      { t: 0.95, p: [0.03, 0.85, -0.05], tilt: 10, bend: 27, yaw: 16, twist: 42, look: [0.45, 0.7, 0.4] },
+    ],
+    free: (u) => ({ l: onSack(u, 1), r: onSack(u, -1) }),
+    things: (u) => {
+      const { c, yaw, tip } = sackAt(u);
+      return [['grain', atM(mulM(turnM([0, 1, 0], yaw), turnM([1, 0, 0], tip)), c)], ['stool', still([0.45, 0, 0.34])], ['tub', still([-0.02, 0, 0.84])]];
+    },
+  },
+  /** 9i, the weaver at the loom: the shuttle through from hand to hand, then the batten pulled home with both. */
+  weave: {
+    seconds: 2.4, fps: 15, feet: { l: { x: 0.12, z: 0.06, yaw: 8 }, r: { x: -0.12, z: -0.04, yaw: -10 } },
+    keys: [
+      { t: 0, p: [0, 0.89, -0.05], tilt: 3, bend: 12, yaw: 0, twist: -8, side: 0, look: [-0.2, 0.9, 0.7], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.2, twist: 8, look: [0.25, 0.9, 0.7] },
+      { t: 0.45, p: [0, 0.89, -0.03], bend: 17, twist: 0, look: [0, 0.95, 0.7] },
+      { t: 0.6, ease: 'in', p: [0, 0.89, -0.08], bend: 7 },
+      { t: 0.7, bend: 9 },
+    ],
+    free: (u) => {
+      const beat = bump(u, 0.26, 0.42, 0.68, 0.9), pull = bump(u, 0.46, 0.58, 0.64, 0.76), send = bump(u, 0.0, 0.1, 0.14, 0.24), take = bump(u, 0.08, 0.18, 0.2, 0.3);
+      const one = (s: 1 | -1, k: number): Free => mixFree({ W: [s * (0.34 - 0.1 * k), 0.94, 0.38 + 0.05 * k], dir: [-s * 0.6, 0.1, 0.8], palm: [-s * 0.3, 0.9, 0.1], pole: [s * 0.9, -0.5, -0.4], close: 0.6 }, { W: [s * 0.24, 1.13, 0.46 - 0.1 * pull], dir: [-s * 0.05, 0.1, 1], palm: [0, -1, 0.1], pole: [s * 0.9, -0.4, -0.4], close: 0.8 }, beat);
+      return { l: one(1, take), r: one(-1, send) };
+    },
+  },
+  /** 9i, a keeper: seed from the basket, thrown out wide. */
+  feed: {
+    seconds: 2.2, fps: 15, feet: LEFT_AHEAD,
+    keys: [
+      { t: 0, p: [0, 0.895, -0.04], tilt: 2, bend: 8, yaw: 0, twist: 10, side: 0, look: [0.1, 0.9, 0.6], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.2, bend: 10, twist: 12 },
+      { t: 0.5, bend: 6, twist: -16, look: [-0.5, 0.1, 1.4] },
+      { t: 0.68, twist: -20 },
+    ],
+    free: (u) => {
+      const k = bump(u, 0.22, 0.5, 0.62, 0.95), arc = Math.sin(Math.PI * k) * 0.1;
+      const r = mixFree(reachOut([0.02, 1.215, 0.32], 0.7, [0.6, -0.65, 0.3], [0.1, -0.5, 0.7]), reachOut([-0.46, 1.04, 0.42], 0.1, [-0.35, 0.15, 0.9], [0.2, 0.9, 0.2]), k);
+      return { l: underBasket(), r: { ...r, W: add(r.W, [0, 0, arc]) } };
+    },
+    things: () => [['pannier', still(PANNIER_AT)]],
+  },
+  /** 9i, picking berries: bent to the bush, a pluck at a time into the basket. */
+  gather: {
+    seconds: 2.4, fps: 15, feet: LEFT_AHEAD,
+    keys: [
+      { t: 0, p: [0, 0.875, -0.06], tilt: 6, bend: 16, yaw: 0, twist: 10, side: 0, look: [0.05, 0.7, 0.8], tip: [0, 0, 0], up: [0, 1, 0], edge: [0, 0, 1], l: 0, r: 0, hl: 0, hr: 0 },
+      { t: 0.28, p: [0, 0.86, -0.03], bend: 24, twist: 18, look: [-0.05, 0.6, 0.8] },
+      { t: 0.5, bend: 16, twist: 10 },
+      { t: 0.78, bend: 25, twist: 20, look: [-0.15, 0.55, 0.8] },
+    ],
+    free: (u) => {
+      const a = bump(u, 0.04, 0.24, 0.31, 0.48), b = bump(u, 0.54, 0.74, 0.81, 0.98);
+      const home = reachOut([0.02, 1.215, 0.33], 0.7, [0.6, -0.65, 0.3], [0.1, -0.5, 0.7]);
+      const out = (W: V3): Free => reachOut(W, 0.55, [0.1, -0.35, 0.93], [0.7, -0.4, 0]);
+      return { l: underBasket(), r: mixFree(mixFree(home, out([-0.1, 0.86, 0.6]), a), out([-0.2, 0.78, 0.56]), b) };
+    },
+    things: () => [['pannier', still(PANNIER_AT)]],
   },
 } satisfies Record<string, Act>;
 export type ActId = keyof typeof ACTS;

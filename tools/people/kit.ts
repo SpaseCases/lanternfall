@@ -158,7 +158,59 @@ function line(m: Mesh): void {
   m.part('toolhaft', 45);
   m.tube([[0, 0, 0], [0, -3.4, 0]], [0.004, 0.004], 3, () => plain('#e6e0cc'));
 }
-export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg, rock, bow, cord, cordb, arrow, rod, line } as const;
+// ---- 9i: the crafts' things. Each stands on the ground at 0 unless it says otherwise.
+/** Four corners at a height. */
+const slab = (y: number, a: number, b: number, z = 0): V3[] => [[-a, y, z - b], [a, y, z - b], [a, y, z + b], [-a, y, z + b]];
+/** The baker's trough on two trestles, a lump of dough in it. */
+export const TROUGH = { top: 0.82 };
+function trough(m: Mesh): void {
+  m.part('toolload', 30);
+  const t = TROUGH.top;
+  m.loft([slab(t - 0.16, 0.28, 0.12), slab(t, 0.36, 0.18)], (_, j) => shade(plain('#9a7449'), 0.9 + 0.06 * j), { cap0: DARK, cap1: plain('#d8c7a0') });
+  for (const x of [-0.24, 0.24]) for (const z of [-0.1, 0.1]) m.tube([[x * 1.15, 0, z * 1.6], [x, t - 0.15, z]], [0.022, 0.022], 4, () => DARK, { cap0: DARK });
+  m.ball([0, t + 0.01, 0], [0.17, 0.055, 0.11], plain('#eee0bd'), 3, 8);
+}
+/** A staved tub, full. */
+export const TUB = { h: 0.52, r: 0.3 };
+function tub(m: Mesh): void {
+  m.part('toolload', 40);
+  m.tube([[0, 0, 0], [0, 0.12, 0], [0, 0.17, 0], [0, 0.38, 0], [0, 0.43, 0], [0, TUB.h, 0]], [0.255, 0.268, 0.273, 0.288, 0.291, TUB.r], 10, (i) => (i === 1 || i === 3 ? IRON : plain('#8a653e')), { cap0: DARK, cap1: plain('#c9a35c') });
+}
+/** The brewer's mash paddle: its blade at the end. */
+export const PADDLE = { len: 1.3 };
+function paddle(m: Mesh): void {
+  handle(m, PADDLE.len - 0.2, 0.0145);
+  m.part('toolhead', 25);
+  m.loft([[1.08, 0.02], [1.14, 0.065], [PADDLE.len, 0.055]].map(([y, w]): V3[] => [[-w!, y!, -0.01], [w!, y!, -0.01], [w!, y!, 0.01], [-w!, y!, 0.01]]), () => plain('#a98659'), { cap0: WOOD, cap1: WOOD });
+}
+/** A copper pan being beaten out, upside down on the stump. */
+export const PAN = { r: 0.17, h: 0.06 };
+function pan(m: Mesh): void {
+  m.part('toolload', 40);
+  m.tube([[0, 0, 0], [0, 0.04, 0], [0, PAN.h, 0]], [PAN.r, PAN.r * 0.93, PAN.r * 0.7], 10, (i) => (i ? plain('#d98a52') : plain('#b8683a')), { cap0: DARK, cap1: plain('#e39a5e') });
+}
+/** A besom: birch twigs bound on a stick. */
+export const BROOM = { len: 1.42 };
+function broom(m: Mesh): void {
+  handle(m, 1.08, 0.0135);
+  m.part('toolhead', 40);
+  m.tube([[0, 1.0, 0], [0, 1.1, 0], [0, 1.3, 0], [0, BROOM.len, 0]], [0.024, 0.036, 0.07, 0.085], 7, (i) => shade(plain('#8d6f3e'), 1.1 - 0.1 * i), { cap0: DARK, cap1: plain('#6f5630') });
+}
+/** A full sack of grain, its middle at 0, its neck up +Y. */
+export const GRAIN = { half: 0.27, r: 0.15 };
+function grain(m: Mesh): void {
+  m.part('toolload', 45);
+  const ring = (y: number, a: number, b: number): V3[] => Array.from({ length: 8 }, (_, j) => { const t = (j / 8) * Math.PI * 2; return [Math.sin(t) * a, y, Math.cos(t) * b]; });
+  m.loft([ring(-0.27, 0.11, 0.08), ring(-0.2, 0.152, 0.115), ring(0.05, 0.142, 0.11), ring(0.17, 0.085, 0.07), ring(GRAIN.half, 0.1, 0.085)], (i) => shade(plain('#cdb98c'), 0.88 + 0.05 * i), { cap0: CLOTH, cap1: plain('#d9b45a') });
+}
+/** A round basket on the arm, for seed or berries. */
+export const PANNIER = { r: 0.15, h: 0.15 };
+function pannier(m: Mesh): void {
+  m.part('toolload', 40);
+  m.tube([[0, 0, 0], [0, 0.07, 0], [0, PANNIER.h, 0]], [0.1, 0.135, PANNIER.r], 9, (i) => (i ? plain('#b08a55') : plain('#94703f')), { cap0: DARK, cap1: plain('#c8a24e') });
+}
+
+export const THINGS = { axe, pick, hammer, hoe, spade, clod, scythe, tongs, sapling, trowel, sack, stool, peg, rock, bow, cord, cordb, arrow, rod, line, trough, tub, paddle, pan, broom, grain, pannier } as const;
 export type Thing = keyof typeof THINGS;
 export const THING_NAMES = Object.keys(THINGS) as Thing[];
 /** Where hands may close on each tool: lines through its handle (and a crossbar), with their radius. */
@@ -174,4 +226,6 @@ export const HOLDS: Partial<Record<Thing, { line: V3[]; r: number }[]>> = {
   peg: [{ line: [[0, 0, 0], [0, 0.2, 0]], r: 0.02 }],
   bow: [{ line: [[0, -0.1, 0], [0, 0.1, 0]], r: 0.0155 }],
   rod: [{ line: [[0, 0, 0], [0, 0.8, 0]], r: 0.015 }],
+  paddle: [{ line: [[0, 0, 0], [0, 1.0, 0]], r: 0.0145 }],
+  broom: [{ line: [[0, 0, 0], [0, 1.0, 0]], r: 0.0135 }],
 };

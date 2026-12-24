@@ -20,7 +20,9 @@ const SACK = 0xc7b48a;
 const WICKER = 0xa9824f;
 
 /** Where the weaver stands, facing the loom at the back of the open bay. */
-export const WEAVER_MAN = [0.75, 0.42] as const;
+export const WEAVER_MAN = [0.79, -0.42] as const;
+/** The way in to it: between the cloth on the frame and the dye vats. */
+export const WEAVER_GAP = 0.42;
 
 /** A bolt of cloth lying along x, its end turns showing. */
 const bolt = (x: number, y: number, z: number, len: number, r: number, c: number): Part[] => [log(x, y, z, r, len, c, 0, 9), log(x, y + r * 0.62, z, r * 0.38, len + 0.006, CREAM, 0, 7)];

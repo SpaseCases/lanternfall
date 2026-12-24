@@ -27,8 +27,9 @@ import { hash2 } from '../sim/rng.ts';
 import { isRoad } from '../sim/roads.ts';
 import type { Building, SimState, Unit } from '../sim/types.ts';
 import { goodsOf, type Goods } from './haulModels.ts';
+import { MODELS, modelOf } from './city/buildings.ts';
 import { FORGE_MAN } from './city/forges.ts';
-import { WEAVER_MAN } from './city/trading.ts';
+import { WEAVER_GAP, WEAVER_MAN } from './city/trading.ts';
 import { personOf } from './villagerLooks.ts';
 import { inHand } from '../sim/upgrades.ts';
 
@@ -40,8 +41,19 @@ const FLIGHT = { man: 4, woman: 3.6, old: 2.9, loaded: 3 } as const;
 const TOO_CLOSE = 28;
 /** Where the smith stands in the smithy, facing its back: the anvil is under the hammer from here (test/villagers.test.ts). */
 export const SMITH = [-0.02, 0.41] as const;
+/** 9i: what the workers of a building are seen doing beside it. (Those in the fields and woods, and at an anvil or a loom, have their own places: `spotFor`.) */
+export const JOB_ACT: Partial<Record<Building['kind'], VillagerClip>> = {
+  quarry: 'pick', mine: 'pick', smokehouse: 'dress', coop: 'feed', pigpen: 'feed',
+  bakery: 'knead', windmill: 'tip', brewery: 'stir', coppersmith: 'beat', tavern: 'sweep',
+};
+/** 9i: crafts done out in front of the house, with a trough, a tub or a stump of their own to work at. */
+const OUT_FRONT = new Set<Building['kind']>(['bakery', 'windmill', 'brewery', 'coppersmith', 'tavern']);
+/** 9i: work that is done indoors: the priest at his prayers, the minter behind his bars. In at the model's own door. */
+export const INDOOR_JOBS = new Set<Building['kind']>(['church', 'mint']);
 /** Yards people work inside, and how thick their beaten floor is (m). */
 const YARDS: Partial<Record<Building['kind'], number>> = { smithy: 0.04, smelter: 0.04, forge: 0.04 };
+/** 9i: the weaver's open bay: a floor from here to the right-hand wall, back from its front edge (her model's own metres). */
+const BAY = { floor: 0.27, left: -0.07, front: 0.32 } as const;
 /**
  * Whether (x, z) is inside a finished yard: its corner and size (m), its floor's thickness, and how
  * far onto that floor (0 at the edge, 1 from 0.25 m in). A building stands level on its footing, so
@@ -49,9 +61,14 @@ const YARDS: Partial<Record<Building['kind'], number>> = { smithy: 0.04, smelter
  */
 export function yardAt(s: SimState, x: number, z: number): { x: number; z: number; size: number; floor: number; on: number } | null {
   const id = s.grid[tileAt(x, z)];
-  const b = id ? s.buildings.find((o) => o.id === id) : undefined, floor = b && b.work <= 0 ? YARDS[b.kind] : undefined;
+  const b = id ? s.buildings.find((o) => o.id === id) : undefined, floor = b && b.work <= 0 ? (b.kind === 'weaver' ? BAY.floor : YARDS[b.kind]) : undefined;
   if (!b || floor === undefined) return null;
   const c = buildingCentre(b), size = BUILDINGS[b.kind].size * TILE;
+  if (b.kind === 'weaver') {
+    const th = (b.turn * Math.PI) / 2, dx = x - c.x, dz = z - c.z;
+    const inX = dx * Math.cos(th) - dz * Math.sin(th) - BAY.left, inZ = BAY.front - dx * Math.sin(th) - dz * Math.cos(th);
+    return { x: c.x - size / 2, z: c.z - size / 2, size, floor, on: Math.min(1, Math.max(0, Math.min(inX, inZ) / 0.25)) };
+  }
   return { x: c.x - size / 2, z: c.z - size / 2, size, floor, on: Math.min(1, Math.max(0, (size / 2 - Math.max(Math.abs(x - c.x), Math.abs(z - c.z))) / 0.25)) };
 }
 /** Room (m) someone at rest keeps from the next one. */
@@ -64,7 +81,8 @@ type V2 = [number, number];
 interface Stop { kind: 'fell' | 'plant' | 'job' | 'build' | 'repair' | 'swap' | 'lift' | 'grave' | 'shoot' | 'dress'; b: number; node: number; plant: number; sec: number; open: boolean; /** 7p, repair: which side the sim one came to it from; 9m, lift and grave: where he stood. */ from?: V2; /** 9m: what he turned to. */ to?: V2; /** 9d, shoot: the arrow is off; it has struck. */ off?: boolean; hit?: boolean }
 /** A place on the sim villager's trail: how far along, what they carried from there, what they did there. */
 interface Pt { x: number; z: number; s: number; load: Load; goods: Goods; stop: Stop | null }
-interface Spot { x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
+/** `inside`: out of sight, indoors, while they work. */
+interface Spot { inside?: true; x: number; z: number; face: number; way: V2[]; clip: (t: number) => VillagerClip }
 interface Slot { x: number; z: number; face: number; kind: 'fire' | 'chat'; mate: number }
 
 /** One villager as drawn. */
@@ -487,13 +505,13 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // Round the trunk to where nothing is in the way.
       for (let k = 1; k < 9 && !(free(s, p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach) && (!n || clear(p.x + Math.sin(a) * reach, p.z + Math.cos(a) * reach, 0.25))); k++) a += (k % 2 ? 1 : -1) * k * 0.6;
       const x = p.x + Math.sin(a) * reach, z = p.z + Math.cos(a) * reach, mowing = !n && mows(s, o.plant);
-      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'interact' : isPasture(s, o.plant) ? () => (mowing ? 'reap' : 'interact') : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
+      return { x, z, face: a + Math.PI, way: route(s, from, [x, z]), clip: n ? () => 'chop' : bushAt(s, o.plant) ? () => 'gather' : isPasture(s, o.plant) ? () => (mowing ? 'reap' : 'feed') : isField(s, o.plant) ? () => (seasonOf(s.tick) === 'autumn' ? 'reap' : 'hoe') : (t) => (t < o.sec * 0.45 ? 'dig' : 'interact') };
     }
     const b = byId.get(o.b);
     if (!b || (o.kind === 'build' ? !inHand(b) : b.work > 0)) return null;
     const c = buildingCentre(b), th = (b.turn * Math.PI) / 2, cs = Math.cos(th), sn = Math.sin(th);
     const out = (x: number, z: number): V2 => [c.x + x * cs + z * sn, c.z - x * sn + z * cs];
-    const k = Math.max(0, b.workers.indexOf(f.id)), r = hash2(f.id, 91);
+    const k = Math.max(0, b.workers.indexOf(f.id)), r = hash2(f.id, 91), half = (BUILDINGS[b.kind].size * TILE) / 2;
     /** Inside its fence or yard: by its gate, then these places, the last one where they work. */
     const inside = (door: V2, path: V2[], face: number, clip: Spot['clip']): Spot => {
       const p = path.map((q) => out(...q)), at = p[p.length - 1]!;
@@ -501,30 +519,35 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     };
     if (o.kind === 'job') {
       if (b.kind === 'smithy') return inside([-0.3, 2.5], [[-0.2, 1.6], [0.1, 0.8], [...SMITH]], Math.PI, () => 'smith');
-      if (b.kind === 'weaver') return inside([WEAVER_MAN[0], 2.5], [[WEAVER_MAN[0], 1.0], [...WEAVER_MAN]], Math.PI, () => 'smith'); // 9f
+      if (b.kind === 'weaver') return inside([WEAVER_GAP, 2.5], [[WEAVER_GAP, 1.0], [WEAVER_MAN[0], 0.5], [...WEAVER_MAN]], Math.PI, () => 'weave'); // 9f; 9i: between the cloth and the vats, up to the loom
       if (b.kind === 'forge') return inside([FORGE_MAN[0], 2.5], [[FORGE_MAN[0], 1.6], [...FORGE_MAN]], Math.PI, () => 'smith');
       if (b.kind === 'fisher') return inside([DECK_WAY[0][0], DECK_WAY[0][1]], DECK_WAY.slice(1).map((q): V2 => [q[0], q[1]]), Math.PI, () => 'angle');
       if (b.kind === 'smelter') return inside([0.12, 2.5], [[0.12, 1.55]], Math.PI / 2, () => 'dig');
+      if (INDOOR_JOBS.has(b.kind)) {
+        const d = MODELS[modelOf(b)].parts.find((p) => p.door)!;
+        return { ...inside([d.x, half + 0.5], [[d.x, d.z + 0.35]], Math.PI, () => 'hold'), inside: true };
+      }
     }
     if (o.kind === 'repair') return mendSpot(s, f, o, b);
     // Round a site, a quarry or a mine: at its edge where they came from, side by side, facing in.
-    const half = (BUILDINGS[b.kind].size * TILE) / 2, off = half + (o.kind === 'build' ? 0.35 : 0.75);
+    // 9i: a craft goes on in front of the house if there's room, a step further out for what stands before them.
+    const front = o.kind === 'job' && OUT_FRONT.has(b.kind), off = half + (o.kind === 'build' ? 0.35 : front ? 1.15 : 0.75);
     const dx = f.x - c.x, dz = f.z - c.z;
     const crowd = o.kind === 'build' ? Math.floor(r * 8) : k;
     for (let q = 0; q < 8; q++) {
       const g = crowd + q;
       let nx = 0, nz = 0;
-      if (Math.abs(dx) > Math.abs(dz)) nx = Math.sign(dx); else nz = Math.sign(dz) || 1;
+      if (front) (nx = Math.round(sn)), (nz = Math.round(cs)); else if (Math.abs(dx) > Math.abs(dz)) nx = Math.sign(dx); else nz = Math.sign(dz) || 1;
       if (o.kind === 'build' || q > 2) for (let e = Math.floor(g / 2) % 4; e > 0; e--) [nx, nz] = [-nz, nx];
       const along = ((g % 3) - 1) * Math.min(1.3, half - 0.5);
       const x = c.x + nx * off + nz * along, z = c.z + nz * off - nx * along;
-      if (!free(s, x, z) || !clear(x, z, 0.25)) continue;
+      if (!free(s, x, z) || !clear(x, z, 0.25) || (front && !clear(x - nx * 0.7, z - nz * 0.7, 0.3))) continue;
       if ([...folk.values()].some((v) => v !== f && v.spot && Math.hypot(v.spot.x - x, v.spot.z - z) < 0.8)) continue;
       const total = b.work;
       // The footing is dug along its edge, by the one at the end of the row: the spade clear of the footing, the heap on the outside, nobody ahead.
       const digs = o.kind === 'build' && g % 3 === 0 && free(s, x - nz * 0.95, z + nx * 0.95);
       const digging = (): boolean => digs && b.work > total * 0.75;
-      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => (b.flock ? 'interact' : b.kind === 'smokehouse' ? 'dress' : 'pick') : () => (digging() ? 'dig' : 'hammer') };
+      return { x, z, get face() { return Math.atan2(-nx, -nz) + (digging() ? Math.PI / 2 : 0); }, way: route(s, from, [x, z]), clip: o.kind === 'job' ? () => JOB_ACT[b.kind] ?? 'stretch' : () => (digging() ? 'dig' : 'hammer') };
     }
     return null;
   };
@@ -559,6 +582,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
   const wayOut = (f: Folk): V2[] => (f.spot ? f.spot.way.slice(-4, -1).reverse() : []);
   /** Back onto the trail, at the place ahead that's nearest (before the next stop, with the same load). */
   const rejoin = (s: SimState, f: Folk): void => {
+    if (f.mode === 'work' && f.spot?.inside) f.hidden = false; // 9i: out at the door again
     const out = f.mode === 'work' || f.mode === 'goto' ? (f.mode === 'work' && f.spot && f.spot.way.length > 1 ? wayOut(f) : []) : [];
     const from: V2 = out[out.length - 1] ?? [f.x, f.z];
     let best = f.i, bd = Infinity;
@@ -734,6 +758,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (!over) {
         f.speed = 0;
         f.act = o.kind === 'swap' ? null : f.spot!.clip(f.t);
+        if (f.spot?.inside) f.hidden = true;
         if (o.kind === 'build') f.face = f.spot!.face;
         return;
       }
