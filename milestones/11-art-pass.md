@@ -11,7 +11,7 @@ Goal and done-when: `GAME_DESIGN.md` row 11. Started 2026-12-24, beside 9l (its 
 6. **Roofs** ("Yes, all of them"): every flat striped roof gets separate, slightly uneven tiles, slates, shingles or thatch, each keeping its colour. One frame-time reading after.
 
 ## Order of work
-- [x] Roofs (shared) · [ ] 12 rebuilds · [ ] walls crumble in steps · [ ] flags sharp and moved by the weather, squad banners too · [ ] doors on the main building and work huts · [ ] 30 cm skips in a raid · [ ] last look at engines · [ ] merge `main` (9l), checks, pictures
+- [x] All done, merged with `main` (9l included). See Result.
 
 ## Where things are
 - `tools/model-sheet.ts`: many models on one labelled sheet (new; `--mark`, `--cols`).
@@ -37,3 +37,14 @@ Each part commits to its own branch off `m11-art-pass` with its own notes file; 
 4. The stable yard: straw, a trough, tack on the rails, hoof-worn ground.
 - **E, workshops, cones, market, stable:** own session, `milestones/11e-town.md`.
 - **Merging (owner, same day):** "You can merge when it's done as long as it doesn't mess with 9l": the parts' branches into `m11-art-pass` only, after a trial merge against `m9l-fix-and-balance`; a clash that can't be settled cleanly goes to the owner.
+
+## Result (2026-12-24)
+- All four parts are merged here, then `main` with 9l in it. Four files clashed (`crest.ts`, `crowd.ts`, `villagerLife.ts`, one import in `buildings.ts`) and keep both sides. Hired bearers now fly their own company's crest (`crest.ts` `crestedCrowd`). Nothing under `src/sim/` differs from `main`.
+- **Doors** (`doors.ts`): `wayIn(model, half)` finds a clear way from a building's front edge to its `door` part, with one bend; `doorOf` works for every finished building with a door (not the byre and stable: the animals'). Wide doors are a pair of leaves. `villagerLife.ts` `callAt` opens them for somebody fetching, bringing or going in to work; people going in for the night or a raid walk through. Moved out of doorways: the coppersmith's cauldron, the forester's nursery bed, the builder's planks.
+- The built-up windmill's sails turn (`townView.ts` `turnSails`). The scout post's cross-tree is lower, clear of its flag.
+- **30 cm skips in a raid:** none on seeds 1 to 3 (`collision-check --days=9 --minutes=2 --raid`). They were already gone before the doors work; nothing was changed for it here.
+- **Frame time,** production build, 4x CPU, 1280x800x2, High, the same 30-day bot town of 62 buildings, build PC (RX 6800 XT): `main` 70 fps, p95 19.5 ms, 3.81M triangles, 260 draws; here 67 fps, p95 19.6 ms, 4.01M triangles, 263 draws. Says little about the MacBook's GPU.
+- **Checks:** `npm test`, typecheck, build and the clip check (all four parts) pass.
+- **Still failing:** `collision-check` seed 2 counts 19 steps through one trunk or prop; `main` gives the same 19.
+- **Not checked:** the hired bearers' flags in the browser, doors on work huts in the browser (tests only), a siege on the new walls and gates after the merge, first person, night and snow on the new models, the MacBook.
+- **Owner playtest:** a year from spring to the winter siege. Report anything that looks odd: doors, flags in a storm, walls as they break, telling the workshops apart from above.

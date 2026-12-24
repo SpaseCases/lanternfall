@@ -645,3 +645,7 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 
 ## 2026-12-24 · 9q and 9w: two new milestones, both shelved
 - **Work clothes for certain jobs (9q) and cats (9w, first written as 9s) are planned and shelved** (owner: "shelve them like the dogs milestones"). Nobody starts them until the owner asks.
+
+## 2026-12-24 · 11: the art pass
+- **Doors open on every building that has one, except the animals'.** A building whose yard blocks its door gets its props moved, not its door left shut; `test/doors.test.ts` holds new buildings to it.
+- **A hired squad's flag is its company's,** like its shields (9l). The town's own flags use the finer drawings.
