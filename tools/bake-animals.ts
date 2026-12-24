@@ -25,6 +25,7 @@ import { COATS, paint } from './bake/coats.ts';
 import { farmBake } from './bake/farmBake.ts';
 import { fishBake } from './bake/fishMoves.ts';
 import { THIN, thin } from './bake/thin.ts';
+import { readUnit, writeFrames } from './unitFile.ts';
 
 const code = process.argv.includes('--code');
 const OUT = code ? 'reference/baked-animals' : 'public/units';
@@ -34,7 +35,7 @@ const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
 function write(name: string, b: Baked): string {
   const bytes = framesBytes(b.frames, true);
   const file = `frames-${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
-  if (!fs.existsSync(path.join(OUT, file))) fs.writeFileSync(path.join(OUT, file), bytes);
+  if (!fs.existsSync(path.join(OUT, file))) writeFrames(path.join(OUT, file), bytes, b.boneCount * 12);
   const size = writeCrowdFile(path.join(OUT, `${name}.bin`), b, { file, type: 'half' });
   return `${name.padEnd(10)} ${b.positions.length / 3} verts, ${b.index.length / 3} tris, ${b.boneCount} bones, ${b.frames.length / 12 / b.boneCount} frames at ${b.fps} fps, ${(size / 1024).toFixed(0)} KB + ${file} (${(bytes.byteLength / 1024).toFixed(0)} KB)`;
 }
@@ -87,7 +88,7 @@ if (!code) for (const [k, want] of Object.entries(THIN)) {
 const named = new Set<string>();
 for (const f of fs.readdirSync(OUT)) {
   if (!f.endsWith('.bin') || f.startsWith('frames-')) continue;
-  const buf = fs.readFileSync(path.join(OUT, f));
+  const buf = readUnit(path.join(OUT, f));
   const h = JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString()) as { frames?: { file: string } };
   if (h.frames) named.add(h.frames.file);
 }

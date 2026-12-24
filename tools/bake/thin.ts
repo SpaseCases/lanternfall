@@ -3,11 +3,11 @@
 // keeps its animal's bones and frames file. An animal is many closed pieces (locks, feathers, claws):
 // the smallest go first, or thousands of them would each keep their last few triangles.
 
-import fs from 'node:fs';
 import { pack, type Skinned } from '../people/crowdBin.ts';
 import { farther } from '../people/farther.ts';
 import { FOWL_BONES } from './farm.ts';
 import type { V3 } from '../people/mesh.ts';
+import { readUnit, writeUnit } from '../unitFile.ts';
 
 /** Triangles of a light body. */
 export const THIN: Record<string, number> = { chicken: 1000, pig: 900, sheep: 1300, cow: 800, bull: 800 };
@@ -16,7 +16,7 @@ type Head = { boneCount: number; fps: number; clips: unknown[]; vertices: number
 const TYPES = { Float32Array, Uint8Array, Uint16Array, Uint32Array } as const;
 
 export function thin(from: string, to: string, want: number): string {
-  const buf = fs.readFileSync(from), hl = buf.readUInt32LE(0);
+  const buf = readUnit(from), hl = buf.readUInt32LE(0);
   const head = JSON.parse(buf.subarray(4, 4 + hl).toString()) as Head;
   const get = (k: string): ArrayLike<number> => { const [off, n, t] = head.layout[k]!, b = buf.buffer.slice(buf.byteOffset + 4 + hl + off, buf.byteOffset + 4 + hl + off + n); return new TYPES[t as keyof typeof TYPES](b); };
   const [pos, nor, col, bon, wgt, idx] = ['positions', 'normals', 'colors', 'bones', 'weights', 'index'].map(get) as [ArrayLike<number>, ArrayLike<number>, ArrayLike<number>, ArrayLike<number>, ArrayLike<number>, ArrayLike<number>];
@@ -62,6 +62,6 @@ export function thin(from: string, to: string, want: number): string {
   out.writeUInt32LE(tl, 0);
   text.copy(out, 4);
   for (const [k, a] of list) Buffer.from(a.buffer, a.byteOffset, a.byteLength).copy(out, 4 + tl + layout[k]![0]);
-  fs.writeFileSync(to, out);
+  writeUnit(to, out);
   return `${head.triangles} -> ${p.index.length / 3} triangles (${pieces.length} pieces, ${keep.size} kept), ${(out.length / 1024).toFixed(0)} KB`;
 }

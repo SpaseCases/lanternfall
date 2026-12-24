@@ -11,6 +11,7 @@ import { loadFor, soup } from './people/things.ts';
 import { WHEEL } from '../src/render/haulModels.ts';
 import { dye } from './people/villager.ts';
 import { writePng } from './png.ts';
+import { readUnit } from './unitFile.ts';
 
 const args = process.argv.slice(2);
 const opt = (k: string, d: string): string => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
@@ -19,7 +20,7 @@ const units = opt('units', 'public/units');
 fs.mkdirSync(out, { recursive: true });
 const n = Number(opt('n', '8')), size = Number(opt('size', '300'));
 const yaws = opt('yaw', '60').split(',').map((v) => (Number(v) * Math.PI) / 180);
-const head = (f: string): { clips: { name: string; start: number; count: number }[] } => { const b = fs.readFileSync(path.join(units, `${f}.bin`)); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
+const head = (f: string): { clips: { name: string; start: number; count: number }[] } => { const b = readUnit(path.join(units, `${f}.bin`)); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
 if (opt('line', '')) {
   // Everyone at the pace the game walks them, over ground that passes under their feet.
   const [w, h] = opt('size', '960x420').split('x').map(Number) as [number, number], fps = Number(opt('fps', '15'));

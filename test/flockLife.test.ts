@@ -1,6 +1,5 @@
 // 9p-b: the livestock as drawn: as many as the sim counts, inside their fence, down at night (nothing here changes the sim).
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { test } from 'node:test';
 import { BEAST, createFlockLife, youngIn, type DrawnAnimal } from '../src/render/flockLife.ts';
 import { goodsOf } from '../src/render/haulModels.ts';
@@ -12,6 +11,7 @@ import { hashState } from '../src/sim/hash.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 const MID = GRID / 2;
 /** The next tick at which it is `hour`. */
@@ -87,7 +87,7 @@ test('at night the hens go in and the rest lie down; in the morning they are up 
 
 test('every farm animal has a light body on its own frames, and what keepers carry looks like itself', () => {
   for (const n of [...FARM_BODIES, 'cow', 'bull']) {
-    const [full, light] = [n, `${n}-far`].map((f) => { const b = fs.readFileSync(new URL(`../public/units/${f}.bin`, import.meta.url)); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); });
+    const [full, light] = [n, `${n}-far`].map((f) => { const b = readUnit(new URL(`../public/units/${f}.bin`, import.meta.url)); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); });
     assert.ok(light.triangles <= 1300 && light.triangles < full.triangles, `${n}: ${light.triangles}`);
     assert.deepEqual([light.frames, light.clips, light.boneCount], [full.frames, full.clips, full.boneCount], `${n}: thin again (node tools/bake-animals.ts --only=thin)`);
   }

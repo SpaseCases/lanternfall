@@ -21,6 +21,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { framesBytes, halfRoundTrip, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
 import { bakeQuaternius } from './bake/quaternius.ts';
 import { CAST } from './bake/cast.ts';
+import { readUnit, writeFrames } from './unitFile.ts';
 
 // ---------- run ----------
 
@@ -73,7 +74,7 @@ function write(name: string, baked: Baked): string {
   const bytes = framesBytes(baked.frames, half);
   const file = `frames-${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
   if (!written.has(file)) {
-    fs.writeFileSync(path.join(OUT, file), bytes);
+    writeFrames(path.join(OUT, file), bytes, half ? baked.boneCount * 12 : 0);
     written.set(file, bytes.byteLength);
   }
   const size = writeCrowdFile(path.join(OUT, `${name}.bin`), baked, { file, type: half ? 'half' : 'float' });
@@ -103,7 +104,7 @@ if (!only) {
   const named = new Set<string>();
   for (const f of fs.readdirSync(OUT)) {
     if (!f.endsWith('.bin') || f.startsWith('frames-')) continue;
-    const buf = fs.readFileSync(path.join(OUT, f));
+    const buf = readUnit(path.join(OUT, f));
     const h = JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString()) as { frames?: { file: string } };
     if (h.frames) named.add(h.frames.file);
   }

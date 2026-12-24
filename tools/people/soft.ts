@@ -3,9 +3,9 @@
 // `pixel`, its pixel pass (src/render/look.ts 'pixel-fine': half resolution, 20 colour steps,
 // dark depth outlines). Reads the baked crowd files too, so old and new draw the same way.
 
-import fs from 'node:fs';
 import path from 'node:path';
 import { add, aim, clamp, cross, dot, hex, mul, norm, sub, toLin, type Soup, type V3 } from './mesh.ts';
+import { readUnit } from '../unitFile.ts';
 
 export interface Cam {
   eye: V3;
@@ -59,12 +59,12 @@ const halfToFloat = (h: number): number => {
 };
 /** One of today's baked people, standing at frame `frame`, in the tints the game would give it. */
 export function oldPerson(name: string, tints: V3[], frame = 0, dir = 'public/units'): Soup & { tris: number } {
-  const b = fs.readFileSync(path.join(dir, `${name}.bin`));
+  const b = readUnit(path.join(dir, `${name}.bin`));
   const hl = b.readUInt32LE(0);
   const H = JSON.parse(b.subarray(4, 4 + hl).toString());
   const get = (k: string): Buffer => b.subarray(4 + hl + H.layout[k][0], 4 + hl + H.layout[k][0] + H.layout[k][1]);
   const P = get('positions'), N = get('normals'), C = get('colors'), B = get('bones'), W = get('weights'), I = get('index'), S = H.layout.slots ? get('slots') : new Uint8Array(P.length / 12); // the animals have no dyes
-  const F = fs.readFileSync(path.join(dir, H.frames.file));
+  const F = readUnit(path.join(dir, H.frames.file));
   const m = (bone: number, k: number): number => halfToFloat(F.readUInt16LE(((frame * H.boneCount + bone) * 12 + k) * 2));
   const out: { pos: number[]; nor: number[]; col: number[] } = { pos: [], nor: [], col: [] };
   for (let t = 0; t < I.length / 2; t++) {

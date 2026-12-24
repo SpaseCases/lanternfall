@@ -21,10 +21,11 @@ import { ACTS } from '../tools/people/acts.ts';
 import { ALL_VILLAGERS } from '../tools/people/cast.ts';
 import { skinned } from '../tools/people/crowdBin.ts';
 import { bakeClip, GROUPS, restOf } from '../tools/people/rig.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 const DIR = new URL('../public/units/', import.meta.url);
 function head(name: string): { triangles?: number; frames?: { file: string }; framesFile?: string; clips: { name: string; count: number; speed?: number }[] } & Record<string, unknown> {
-  const b = fs.readFileSync(new URL(`${name}.bin`, DIR));
+  const b = readUnit(new URL(`${name}.bin`, DIR));
   const n = b.readUInt32LE(0);
   return JSON.parse(b.subarray(4, 4 + n).toString());
 }

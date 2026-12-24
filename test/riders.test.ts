@@ -1,16 +1,16 @@
 // 7g: the lance riders' files (src/data/riders.ts, tools/bake-riders.ts): they fit the horse's clips frame for frame, he
 // sits on it, and he comes off when it falls. What passes through what is tools/tack-check.ts.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import test from 'node:test';
 import { HORSE_SLOTS, horseClip, RIDERS, RIDER_CLIPS, riderClip } from '../src/data/riders.ts';
 import { rideGait, SLOT } from '../src/render/riderActs.ts';
 import { matsAt } from '../tools/bake/animals.ts';
 import { skinPositions } from '../tools/bake/crowdFile.ts';
 import { readCrowd } from '../tools/weapon-preview.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 const read = (n: string) => readCrowd(`public/units/${n}.bin`);
-const head = (n: string): any => { const b = fs.readFileSync(`public/units/${n}.bin`); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
+const head = (n: string): any => { const b = readUnit(`public/units/${n}.bin`); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
 const at = (c: any, frame: number): number[] => skinPositions(c.pos, c.bones, c.weights, matsAt({ ...c, positions: c.pos } as never, frame));
 /** Lowest, middle and highest of a body's corners, or of some of them. */
 const box = (p: number[], use: (i: number) => boolean = () => true): { lo: number[]; hi: number[] } => { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < p.length / 3; i++) if (use(i)) for (let k = 0; k < 3; k++) (lo[k] = Math.min(lo[k]!, p[i * 3 + k]!)), (hi[k] = Math.max(hi[k]!, p[i * 3 + k]!)); return { lo, hi }; };

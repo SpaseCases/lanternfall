@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { len, norm, toLin, type Soup, type V3 } from '../mesh.ts';
+import { readUnit } from '../../unitFile.ts';
 
 const half = (h: number): number => {
   const e = (h >> 10) & 31, f = h & 1023, s = h & 0x8000 ? -1 : 1;
@@ -19,10 +20,10 @@ export interface Horse { clip(name: string): { seconds: number; speed: number; c
 let kept: Horse | undefined;
 export function horse(dir = 'public/units'): Horse {
   if (kept) return kept;
-  const b = fs.readFileSync(path.join(dir, 'horse.bin')), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n).toString());
+  const b = readUnit(path.join(dir, 'horse.bin')), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n).toString());
   const get = (k: string): Buffer => b.subarray(4 + n + H.layout[k][0], 4 + n + H.layout[k][0] + H.layout[k][1]);
   const P = get('positions'), N = get('normals'), C = get('colors'), B = get('bones'), W = get('weights'), I = get('index');
-  const F = fs.readFileSync(path.join(dir, H.frames.file)), nv = H.vertices as number;
+  const F = readUnit(path.join(dir, H.frames.file)), nv = H.vertices as number;
   const glb = fs.readFileSync('reference/packs/quaternius-animals/Horse.glb'), g = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
   // The bake keeps only the bones some vertex leans on (its two strongest), in the source's order.
   const bin = glb.subarray(28 + glb.readUInt32LE(12)), used = new Set<number>();

@@ -5,7 +5,6 @@
 // Every frame is the one tools/tack-check.ts looks at. About 40 s each: run plain and war side by side.
 
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { GENERAL_RIDER, HORSE_SLOTS, LANCERS, RAIDER_RIDERS, WAR_LANCERS } from '../src/data/riders.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
@@ -14,6 +13,7 @@ import { boneList, figure, lancer, part, take, type RideClip } from './people/ar
 import { generalRider, raiderRider, type Carry } from './people/army/rider.ts';
 import { corners } from './people/army/trim.ts';
 import { pack } from './people/crowdBin.ts';
+import { writeFrames } from './unitFile.ts';
 
 /** 8b: what he sees of himself in the saddle: from the waist down, the saddlery, and (`arm`) the hand on the reins. */
 const eyes = (arm: boolean) => part(figure(generalRider('general-sword'), true), (seg, kind, bone) => seg !== 'man' || kind === 'leg' || kind === 'skirt' || kind === 'belt' || (kind === 'body' && /^(pelvis|spine_0[12])$/.test(bone)) || (arm && /_l$/.test(kind) && /^(lowerarm|hand)_l$/.test(bone)));
@@ -32,7 +32,7 @@ for (const war of [false, true]) {
     }
   }
   const frames = Float32Array.from(all), bytes = framesBytes(frames, true), file = `frames-${createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
-  fs.writeFileSync(path.join(dir, file), bytes);
+  writeFrames(path.join(dir, file), bytes, bones.length * 12);
   console.log(`${war ? 'war' : 'plain'}: ${bones.length} bones, ${all.length / 12 / bones.length} frames, ${file} ${(bytes.length / 1024).toFixed(0)} KB`);
   // 8: the raiders' horsemen sit as the plain lancers do.
   const all_ = (f: ReturnType<typeof lancer>) => () => figure(f, war).r;

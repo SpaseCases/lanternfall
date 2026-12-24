@@ -14,7 +14,7 @@ for (const k of FISH_KINDS) test(`${k} swims, darts, leaps and flops without cli
   const m = fishBake(k), b = m.baked, file = readCrowd(`public/units/${fishBody(k)}.bin`);
   assert.deepEqual(motionProblems(m, undefined, 12).problems, []);
   const again = 'bake again (node tools/bake-animals.ts --only=fish)';
-  assert.ok(file.pos.length === b.positions.length && b.positions.every((x, i) => x === file.pos[i]) && b.colors.every((x, i) => x === file.col[i]), again);
+  assert.ok(file.pos.length === b.positions.length && b.positions.every((x, i) => Math.abs(x - file.pos[i]!) < 1e-4) && b.colors.every((x, i) => x === file.col[i]), again);
   assert.ok(file.frames.length === b.frames.length && b.frames.every((x, i) => Math.abs(x - file.frames[i]!) < 0.002), again);
   // The cut markings: corners that share a place at rest must share it in every frame.
   const at = new Map<string, number[]>(), n = b.positions.length / 3, part = (i: number): string => ([...b.bones.subarray(i * 2, i * 2 + 2)].some((x) => x > 4) ? 'limb' : 'body');

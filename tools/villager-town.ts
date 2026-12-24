@@ -30,6 +30,7 @@ import { ground, join, oldPerson, place, render } from './people/soft.ts';
 import { toLin, type Soup, type V3 } from './people/mesh.ts';
 import { loadFor, soup } from './people/things.ts';
 import { writePng } from './png.ts';
+import { readUnit } from './unitFile.ts';
 
 /** 9q: as the game dresses them, by their job. */
 const whoIs = (u: Unit): Person => dressed(u.id, (u.job >= 0 && state.buildings.find((b) => b.id === u.job)?.kind) || null);
@@ -98,7 +99,7 @@ const town = join(still);
 const files = new Map<string, { clips: { name: string; start: number; count: number; seconds: number; speed?: number }[] }>();
 const head = (f: string) => {
   let h = files.get(f);
-  if (!h) { const b = fs.readFileSync(`${units}/${f}.bin`); files.set(f, (h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()))); }
+  if (!h) { const b = readUnit(`${units}/${f}.bin`); files.set(f, (h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()))); }
   return h!;
 };
 const lin = (n: number): V3 => [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => toLin(v / 255)) as V3;

@@ -9,6 +9,7 @@ import { bakeClip, boneNames, CLIPS, GROUPS, restOf, type GroupName } from './pe
 import { clipHeads, framesFile, pack, skinned, writeBin } from './people/crowdBin.ts';
 import { farther } from './people/farther.ts';
 import { ALL_VILLAGERS } from './people/cast.ts';
+import { writeFrames } from './unitFile.ts';
 
 const args = process.argv.slice(2);
 const dir = args.find((a) => !a.startsWith('--')) ?? 'public/units';
@@ -25,8 +26,8 @@ for (const gn of Object.keys(GROUPS) as GroupName[]) {
   const clips = CLIPS.filter((c) => !some || some.includes(c)).map((c) => bakeClip(rest, c));
   const bytes = framesFile(clips);
   const file = `frames-${crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
-  fs.writeFileSync(path.join(dir, file), bytes);
   const bones = boneNames(rest.g).length;
+  writeFrames(path.join(dir, file), bytes, bones * 12);
   const heads = clipHeads(clips);
   console.log(`${gn}: ${bones} bones, ${heads.reduce((a, c) => a + c.count, 0)} frames, ${bytes.length} bytes, ${file}; ground speed ${heads.filter((c) => c.speed).map((c) => `${c.name} ${c.speed}`).join(', ')}`);
   for (const v of mine) {

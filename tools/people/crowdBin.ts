@@ -1,12 +1,12 @@
 // Villager rig: a rigged villager as the arrays of a crowd file, and the file itself. The same
 // format as tools/bake/crowdFile.ts (read by src/render/crowd.ts), written without dependencies.
 
-import fs from 'node:fs';
 import { clamp, Mesh, rng, smooth, type Corner, type V3 } from './mesh.ts';
 import { basketAt, buildVillager, hatchetAt, staffAt, type Look } from './villager.ts';
 import { THING_NAMES, THINGS } from './kit.ts';
 import { boneNames, weigh, type ClipOut, type Rest, type Weight } from './rig.ts';
 import { FPS } from './skeleton.ts';
+import { writeUnit } from '../unitFile.ts';
 
 /** A corner with the two bones it follows (by index). */
 export interface Skinned extends Corner { a: number; b: number; w: number }
@@ -138,7 +138,6 @@ export function writeBin(file: string, p: Packed, boneCount: number, clips: Clip
   out.writeUInt32LE(hl, 0);
   head.copy(out, 4);
   for (const [k, a] of list) Buffer.from(a.buffer, a.byteOffset, a.byteLength).copy(out, 4 + hl + layout[k]![0]);
-  fs.writeFileSync(file, out);
-  return out.length;
+  return writeUnit(file, out);
 }
 export type { V3 };

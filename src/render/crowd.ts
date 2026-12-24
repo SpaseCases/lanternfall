@@ -4,6 +4,7 @@
 // and no CPU skinning. Shadows use a depth material with the same patch.
 
 import * as THREE from 'three';
+import { packedBody, unpack } from '../data/unitPack.ts';
 import { COATS, crestedCrowd, crestUniforms } from './crest.ts';
 import { shieldArms } from './shieldArms.ts';
 import { FLY_GLSL, flyBanner } from './bearerFlag.ts';
@@ -107,7 +108,11 @@ const framesCache = new Map<string, Promise<THREE.DataTexture>>();
 async function fetchBuffer(url: string): Promise<ArrayBuffer> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res.arrayBuffer();
+  const buf = await res.arrayBuffer(), body = packedBody(new Uint8Array(buf));
+  if (!body) return buf;
+  // 12a: the files are stored gzipped (data/unitPack.ts).
+  const gz = new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return unpack(new Uint8Array(await new Response(gz).arrayBuffer())).buffer as ArrayBuffer;
 }
 
 export async function loadCrowd(url: string): Promise<CrowdData> {

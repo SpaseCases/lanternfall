@@ -17,13 +17,14 @@ import { skinPositions, type Baked } from './bake/crowdFile.ts';
 import { toLin, type Soup, type V3 } from './people/mesh.ts';
 import { ground, join, oldPerson, place, render, type Shot } from './people/soft.ts';
 import { writePng } from './png.ts';
+import { readUnit } from './unitFile.ts';
 
 const args = process.argv.slice(2), plain = args.filter((a) => !a.startsWith('--'));
 const opt = (k: string): string | undefined => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const DIR = 'milestones/7g-shots/finish';
 export interface Clip { name: string; start: number; count: number; speed?: number }
 export function header(name: string): { fps: number; clips: Clip[] } {
-  const b = fs.readFileSync(`public/units/${name}.bin`);
+  const b = readUnit(`public/units/${name}.bin`);
   return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString());
 }
 const TINT: V3[] = Array.from({ length: 8 }, () => [1, 1, 1]);

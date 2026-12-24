@@ -10,6 +10,7 @@ import { ATTACK, type Body, createMotion } from '../src/render/motion.ts';
 import { TICK_HZ } from '../src/sim/config.ts';
 import { RAIDER_BODIES } from '../src/sim/lights.ts';
 import { ARMY_FILES, readArmy, torchTip } from '../tools/people/army/files.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 // The game's drawing code reads the page's address (src/render/crowd.ts); nothing here draws.
 declare global { var location: { href: string } }
@@ -42,7 +43,7 @@ test('every armed body is baked, near and far, with the clips the game counts on
 test('no unused motion files are left in public/units', () => {
   const files = fs.readdirSync(UNITS), used = new Set<string>();
   for (const f of files) if (!f.startsWith('frames-')) {
-    const b = fs.readFileSync(new URL(f, UNITS)), n = b.readUInt32LE(0);
+    const b = readUnit(new URL(f, UNITS)), n = b.readUInt32LE(0);
     for (const m of b.subarray(4, 4 + n).toString().matchAll(/frames-[0-9a-f]+\.bin/g)) used.add(m[0]);
   }
   assert.deepEqual(files.filter((f) => f.startsWith('frames-') && !used.has(f)), []);

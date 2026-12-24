@@ -20,6 +20,7 @@ import { createViewModel } from '../src/render/general/viewModel.ts';
 import { BOW, MELEE } from '../src/sim/config.ts';
 import type { General } from '../src/sim/types.ts';
 import { fakeGeneral, poseFp, posesOf } from '../src/dev/fpPoses.ts';
+import { readUnit } from './unitFile.ts';
 
 // ---------- raster ----------
 
@@ -378,7 +379,7 @@ interface Crowd {
 }
 
 export function readCrowd(file: string): Crowd {
-  const buf = fs.readFileSync(file);
+  const buf = readUnit(file);
   const hlen = buf.readUInt32LE(0);
   const header = JSON.parse(buf.subarray(4, 4 + hlen).toString());
   const T: Record<string, any> = { Float32Array, Uint8Array, Uint16Array, Uint32Array };
@@ -391,7 +392,7 @@ export function readCrowd(file: string): Crowd {
   // 4c: frames may live in a shared frames file beside this one (Float16 or Float32).
   let frames: Float32Array;
   if (header.frames) {
-    const b = fs.readFileSync(path.join(path.dirname(file), header.frames.file));
+    const b = readUnit(path.join(path.dirname(file), header.frames.file));
     const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
     if (header.frames.type === 'half') {
       const h = new Uint16Array(ab);

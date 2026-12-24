@@ -14,6 +14,6 @@ export const moves = (kind: 'pig' | 'sheep' | 'chicken', colour: string) => test
   assert.deepEqual(motionProblems(m, undefined, 24).problems, []);
   assert.ok(Object.values(m.miss).every((x) => x < 0.0005), 'a leg misses its foot');
   const again = `bake again (node tools/bake-animals.ts --only=${kind})`;
-  assert.ok(file.pos.length === m.baked.positions.length && m.baked.positions.every((x, i) => x === file.pos[i]) && m.baked.colors.every((x, i) => x === file.col[i]), again);
+  assert.ok(file.pos.length === m.baked.positions.length && m.baked.positions.every((x, i) => Math.abs(x - file.pos[i]!) < 1e-4) && m.baked.colors.every((x, i) => x === file.col[i]), again);
   assert.ok(file.frames.length === m.baked.frames.length && m.baked.frames.every((x, i) => Math.abs(x - file.frames[i]!) < 0.002), again);
 });

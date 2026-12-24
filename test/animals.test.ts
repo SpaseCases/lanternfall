@@ -11,9 +11,10 @@ import { ANIMAL_BAKES, bakeGlbAnimal, matsAt, slide, wholeStance, worstJump } fr
 import { COATS, paint } from '../tools/bake/coats.ts';
 import { skinPositions } from '../tools/bake/crowdFile.ts';
 import { readCrowd } from '../tools/weapon-preview.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 const header = (name: string): any => {
-  const buf = fs.readFileSync(`public/units/${name}.bin`);
+  const buf = readUnit(`public/units/${name}.bin`);
   return JSON.parse(buf.subarray(4, 4 + buf.readUInt32LE(0)).toString());
 };
 

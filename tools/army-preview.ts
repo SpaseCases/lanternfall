@@ -24,6 +24,7 @@ import { CREST, heldAlone as held, piece, quiverAlone as quiver, shieldAlone as 
 import { buildHand, gripFrame } from './people/army/hand.ts';
 import { buildHeld, buildOld, HOLD, type Held } from './people/army/weapons.ts';
 import { writePng } from './png.ts';
+import { readUnit } from './unitFile.ts';
 
 const args = process.argv.slice(2);
 const out = args.find((a) => !a.startsWith('--')) ?? 'milestones/army-shots';
@@ -131,7 +132,7 @@ const W: V3 = hex('#ffffff'), OLD_TINT: V3[] = [W, hex('#54402c'), hex('#7d3324'
 const OLD_TOWN: V3[] = [W, hex('#a89878'), hex('#4c4a48'), hex('#4d3220'), hex('#e4b794'), CREST[5]!, CREST[6]!];
 /** The general's old bodies have no tint slots: give a copy an empty one. */
 const oldG = (n: string): Soup => {
-  const b = fs.readFileSync(`${OLD_DIR}/${n}.bin`), hl = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + hl).toString()), data = b.subarray(4 + hl);
+  const b = readUnit(`${OLD_DIR}/${n}.bin`), hl = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + hl).toString()), data = b.subarray(4 + hl);
   H.layout.slots = [data.length, H.vertices];
   const head = Buffer.from(JSON.stringify(H)), n4 = Buffer.alloc(4), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'old-'));
   n4.writeUInt32LE(head.length);

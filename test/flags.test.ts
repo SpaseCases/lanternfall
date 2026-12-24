@@ -3,7 +3,6 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { BANNER_AT } from '../src/render/bearerFlag.ts';
 import { CLOTH_GLSL, clothSwing, flag, FLAG_GLSL, flagAt, WAVE_GLSL } from '../src/render/city/moving.ts';
@@ -15,6 +14,7 @@ import { skyAt } from '../src/sim/weather.ts';
 import { testTown } from '../src/sim/town.ts';
 import { gripFrame } from '../tools/people/army/hand.ts';
 import { HOLD } from '../tools/people/army/weapons.ts';
+import { readUnit } from '../tools/unitFile.ts';
 
 test('11: the shaders wave cloth by the same sums as flagAt and clothSwing', () => {
   // The GLSL is plain enough to run as JavaScript once its types are gone.
@@ -84,7 +84,7 @@ test('11: the squad bearer flies the crest near and far, held in one hand', () =
   const f = gripFrame(-1, HOLD.banner);
   for (const k of ['o', 'x', 'y', 'z'] as const) BANNER_AT[k].forEach((v, i) => assert.ok(Math.abs(v - f[k][i]!) < 1e-5, k));
   for (const file of ['', '-b', '-c'].flatMap((k) => [`knight-bearer${k}`, `knight-bearer${k}-far`])) {
-    const b = readFileSync(`public/units/${file}.bin`);
+    const b = readUnit(`public/units/${file}.bin`);
     const g = readCrowdFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, new THREE.DataTexture()).geometry;
     const [fly, arms, bone] = ['fly', 'arms', 'skinBone'].map((k) => g.getAttribute(k)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
     const cloth = [...Array(fly.count).keys()].filter((i) => fly.getX(i) > 0);

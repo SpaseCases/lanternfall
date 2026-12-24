@@ -13,6 +13,7 @@ import { bakeKind, BONES_OF, fighterOf, KINDS, type Kind } from './people/army/c
 import { corners, far, near } from './people/army/trim.ts';
 import { clipHeads, framesFile, pack, writeBin, type ClipHead } from './people/crowdBin.ts';
 import type { ClipOut } from './people/rig.ts';
+import { writeFrames } from './unitFile.ts';
 
 const args = process.argv.slice(2);
 const dir = args.find((a) => !a.startsWith('--')) ?? 'public/units';
@@ -25,7 +26,7 @@ for (const kind of (Object.keys(KINDS) as Kind[]).filter((k) => !only || only.in
   const clips = baked.map((c) => ({ id: c.id, count: c.count, seconds: c.seconds, speed: c.speed, frames: c.frames }) as unknown as ClipOut);
   const bytes = framesFile(clips);
   const file = `frames-${crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 10)}.bin`;
-  fs.writeFileSync(path.join(dir, file), bytes);
+  writeFrames(path.join(dir, file), bytes, bones.length * 12);
   // In the list's order; what this kind doesn't have (kneeling to work, a torch) shows its idle.
   const own = new Map(clipHeads(clips).map((h) => [h.name, h]));
   const heads: ClipHead[] = ARMY_CLIPS.filter((c) => kind === 'raiders' || !c.endsWith('-torch')).map((c) => own.get(c) ?? { ...own.get('idle')!, name: c });

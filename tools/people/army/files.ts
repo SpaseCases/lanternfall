@@ -1,8 +1,8 @@
 // The file each outfit is baked to (public/units/<name>.bin). The first of each role keeps the
 // name the game has always used for it; the other outfits add a letter.
 
-import fs from 'node:fs';
 import type { Kind } from './clips.ts';
+import { readUnit } from '../../unitFile.ts';
 
 const three = (n: string): string[] => [n, `${n}-b`, `${n}-c`];
 export const ARMY_FILES: Record<Kind, string[]> = {
@@ -37,7 +37,7 @@ export interface ArmyBody {
 }
 const half = (h: number): number => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
 export function readArmy(name: string, dir = new URL('../../../public/units/', import.meta.url)): ArmyBody {
-  const file = (f: string): ArrayBuffer => { const b = fs.readFileSync(new URL(f, dir)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+  const file = (f: string): ArrayBuffer => { const b = readUnit(new URL(f, dir)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
   const b = file(`${name}.bin`), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
   const at = (k: string): ArrayBuffer => { const [o, len] = h.layout[k] as [number, number]; return b.slice(4 + n + o, 4 + n + o + len); };
   return {

@@ -1,8 +1,8 @@
 // The crowd file format and the voxelizer, shared by every character source.
 // Layout of a crowd file: see writeCrowdFile. Read by src/render/crowd.ts (readCrowdFile).
 
-import fs from 'node:fs';
 import * as THREE from 'three';
+import { writeUnit } from '../unitFile.ts';
 
 export const FPS = 30;
 /** Height the baked character is scaled to, metres. */
@@ -232,6 +232,5 @@ export function writeCrowdFile(file: string, b: Baked, frames?: FramesRef): numb
   out.writeUInt32LE(hlen, 0);
   header.copy(out, 4);
   for (const [k, a] of arrays) Buffer.from(a.buffer, a.byteOffset, a.byteLength).copy(out, 4 + hlen + layout[k]![0]);
-  fs.writeFileSync(file, out);
-  return out.length;
+  return writeUnit(file, out);
 }
