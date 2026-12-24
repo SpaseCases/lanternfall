@@ -2,8 +2,8 @@
 // colour per kind (ui/reachWords.ts). A building's first reach is filled, its others are dashed rings;
 // standing buildings of the kind being placed show theirs faintly. Reaches of one kind that overlap are
 // drawn as one shape with one outline (owner: "way too many overlapping lines"). The ground's own
-// quads, a little lifted, carry it, and the shape is worked out per pixel, so the edge is exact on any
-// slope. A second, fainter pass draws the edge where trees or houses hide it.
+// quads, a little lifted, carry it, and the shape is worked out per pixel on square blocks of ground, so
+// the edge is stepped like the pixel look and right on any slope. A second, fainter pass draws the edge where trees or houses hide it.
 
 import * as THREE from 'three';
 import { GRID, TILE } from '../sim/config.ts';
@@ -15,6 +15,11 @@ const LIFT = 0.12;
 /** The edge line's width (m), and at least this many pixels. */
 const EDGE = 0.45;
 const EDGE_PX = 1.6;
+/** The rings are drawn in square blocks of ground, like the pixel look: the smallest (m), doubled as the
+ * view pulls back so a block stays a few screen pixels, up to the largest. */
+const BLOCK = 0.5;
+const BLOCK_PX = 2;
+const BLOCK_MAX = 2;
 /** Strength of [fill, edge]: what is placed or picked, its further rings, and the others of its kind. */
 const FULL = [0.08, 0.95] as const;
 const MORE = [0, 0.75] as const;
@@ -29,7 +34,7 @@ export interface ReachView {
   update(main: readonly Reach[], others: readonly Reach[], land: number): void;
 }
 
-/** How far a point is outside a reach (m; negative inside). The shader's `outside` is the same sum. */
+/** How far a point is outside a reach (m; negative inside). The shader's `outside` is the same sum, taken at a block's middle. */
 function outside(r: Reach, x: number, z: number): number {
   const d = r.square ? Math.max(Math.abs(x - r.x), Math.abs(z - r.z)) : Math.hypot(x - r.x, z - r.z);
   return r.min > 0 ? Math.max(d - r.r, r.min - d) : d - r.r;
@@ -88,23 +93,25 @@ function reachMaterial(behind: boolean, shape: Shape): THREE.MeshBasicMaterial {
 uniform vec4 uReach[${MOST}];
 uniform int uCount;
 uniform vec3 uLook;
-float outside(vec4 r) {
-  vec2 off = vAt - r.xy;
+float outside(vec4 r, vec2 at) {
+  vec2 off = at - r.xy;
   float d = r.z < 0.0 ? max(abs(off.x), abs(off.y)) : length(off);
   float o = d - abs(r.z);
   return r.w > 0.0 ? max(o, r.w - d) : o;
 }
 ` + sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+  float px = max(length(fwidth(vAt)) * 0.7, 1e-4);
+  float block = clamp(${BLOCK.toFixed(2)} * exp2(ceil(log2(px * ${BLOCK_PX.toFixed(1)} / ${BLOCK.toFixed(2)}))), ${BLOCK.toFixed(2)}, ${BLOCK_MAX.toFixed(1)});
+  vec2 at = (floor(vAt / block) + 0.5) * block;
   float away = 1e6;
   for (int i = 0; i < ${MOST}; i++) {
     if (i >= uCount) break;
-    away = min(away, outside(uReach[i]));
+    away = min(away, outside(uReach[i], at));
   }
-  float px = max(length(fwidth(vAt)) * 0.7, 1e-4);
-  float wide = max(${EDGE.toFixed(2)}, ${EDGE_PX.toFixed(1)} * px);
-  float inside = 1.0 - smoothstep(-px * 0.5, px * 0.5, away);
-  float line = inside * smoothstep(-wide - px * 0.5, -wide + px * 0.5, away);
-  vec2 from = vAt - uReach[0].xy;
+  float wide = max(max(${EDGE.toFixed(2)}, ${EDGE_PX.toFixed(1)} * px), block * 1.2);
+  float inside = step(away, 0.0);
+  float line = inside * step(-wide, away);
+  vec2 from = at - uReach[0].xy;
   if (uLook.z > 0.5) line *= step(fract(atan(from.y, from.x) / 6.2831853 * floor(uReach[0].z * 1.6)), 0.6);
   gl_FragColor.a = ${behind ? 'line * uLook.y * 0.4' : 'max(inside * uLook.x, line * uLook.y)'};
   if (gl_FragColor.a < 0.004) discard;`);
