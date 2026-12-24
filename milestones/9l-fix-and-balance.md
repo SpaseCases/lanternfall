@@ -41,6 +41,7 @@ Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 a
 
 ## Balance 9v's tactics here (owner, 2026-12-23)
 9v was first planned to end with its own balance check, because it was to come after 9l. It now comes before, so 9v builds the tactics with first-guess numbers and 9l tunes them, in the raids and sieges session:
+- 9v's first guesses are `SHIELDS`, `BRACE`, `VOLLEY` and `CHARGE` in `config.ts`; what each does now is in `squad-check --only=N,O,P,Q` (numbers in `milestones/9v-squad-tactics.md`). Look first at the charge (it has no cost but the run-up, and halves a knight squad's losses or better) and the volley (twice the kills of aimed arrows at a crowd).
 - `squad-check` and a short `headless-raid` per tactic: is one useless, or does one win on its own?
 - Whole bot games with the bot using them: do squads with tactics beat squads without, and beat towers alone?
 - Tune them together with the manned towers, since both change what soldiers are worth.

@@ -52,7 +52,8 @@ import { createFallen, fallClip, type Fallen, type Seen } from './fallen.ts';
 import { torchLit } from '../sim/gear.ts';
 import { eyeOf } from '../sim/general.ts';
 import { carriesTorch } from '../sim/lights.ts';
-import { isShooter } from '../sim/raiderTactics.ts';
+import { rankOf } from '../sim/army.ts';
+import { isMelee, isShooter } from '../sim/raiderTactics.ts';
 import { createMissiles } from './missiles.ts';
 import { ATTACK, createMotion, ease, wrap, type Body, type Motion } from './motion.ts';
 
@@ -278,6 +279,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   const lanternPoints: THREE.Vector3[] = [];
   const doors = createDoors(scene); // 9a
   const squadById = new Map<number, Squad>();
+  /** Live men in each squad. */
+  const menIn = new Map<number, number>();
   const soldiers: Unit[] = [];
   const foes: Unit[] = [];
   /** 7h: whom the town's soldiers fight (raiders, rams, an enemy squad's men), and whom an enemy squad does. */
@@ -516,6 +519,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       const genUnit = state.units.find((o) => o.kind === 'general');
       // M7: the squads by id, and the soldiers and their foes (for facing who they fight).
       squadById.clear();
+      menIn.clear();
+      for (const u of state.units) if (u.kind === 'soldier' && u.hp > 0) menIn.set(u.squad, (menIn.get(u.squad) ?? 0) + 1);
       for (const sq of state.squads) squadById.set(sq.id, sq);
       soldiers.length = 0;
       foes.length = 0;
@@ -710,9 +715,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             b.cd = u.attackCd;
             striking = !broken && midSwing(b, animTime);
           }
-          const mood: Mood = broken ? 'flee' : !foe ? (won ? 'cheer' : 'easy') : sq?.state === 'fighting' || sq?.order === 'charge' ? 'attack' : 'ready';
-          const walks = !striking && act(mood, 'knight', easyStand(u.id, animTime, false));
-          if (foe && d < (archer ? 24 : 4.5) && !broken && (striking || !walks)) face = Math.atan2(foe.x - u.x, foe.z - u.z);
+          // 9v: behind locked shields, or with the pikes planted, he keeps his guard up.
+          const set = sq?.stance === 'shields' || sq?.stance === 'brace';
+          const mood: Mood = broken ? 'flee' : set ? 'ready' : !foe ? (won ? 'cheer' : 'easy') : sq?.state === 'fighting' || sq?.order === 'attack' || sq?.order === 'charge' ? 'attack' : 'ready';
+          // Braced: the front rank goes down low, the pikes behind come over them.
+          const low = sq?.stance === 'brace' && !broken && !striking && speed < 0.35 && rankOf(sq, menIn.get(sq.id) ?? 1, u.slot) === 0;
+          if (low) motion.play(b, ACLIP.crouch, 1, true, animTime, false, animTime - phase(u.id));
+          const walks = !striking && !low && act(mood, 'knight', easyStand(u.id, animTime, false));
+          if (sq?.stance === 'volley' && !walks && !broken) face = Math.atan2(sq.aimX - u.x, sq.aimZ - u.z);
+          else if (foe && d < (archer ? 24 : 4.5) && !broken && (striking || !walks)) face = Math.atan2(foe.x - u.x, foe.z - u.z);
           else if (!striking && !walks && sq) face = Math.atan2(sq.fx, sq.fz);
         } else if (u.kind === 'raider' && u.climbTo >= 0) {
           // 8a: over the wall, by a ladder or a siege tower.
@@ -748,12 +759,17 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
           const raid = raidById.get(u.raid);
           const goal = raid && !raid.leaving ? byId.get(raid.target) : undefined;
+          // 9v: thrown back by a charge.
+          const reeling = isMelee(u.role) && u.attackCd > RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
           const near = d < 12 || (genUnit && Math.hypot(genUnit.x - u.x, genUnit.z - u.z) < 12) || (goal && Math.hypot((goal.x + 1) * TILE - u.x, (goal.y + 1) * TILE - u.z) < 20);
           // 8: a band that broke runs for the wild.
           const mood: Mood = raid?.leaving && raid.broke ? 'flee' : near ? 'attack' : 'easy';
           // 8: a torch thrown at a roof: one swing, then he waits for the next.
           const threw = u.role === 'torch' && u.attackCd > RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
-          if (threw) {
+          if (reeling) {
+            motion.play(b, ACLIP.stagger, 1, false, animTime, false);
+            b.cd = u.attackCd;
+          } else if (threw) {
             if (u.attackCd > b.cd) {
               motion.play(b, ACLIP.chop, 1, false, animTime, true, animTime - 0.35); // it leaves his hand now
               const brand = state.arrows.find((a) => a.by === 'torch' && Math.hypot(a.x - u.x, a.z - u.z) < 3);

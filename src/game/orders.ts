@@ -1,23 +1,24 @@
 // 7d: choosing squads and giving them orders with the mouse or a trackpad.
 // - A click on a soldier chooses his squad (Shift adds or takes it away); a left-drag on open
 //   ground draws a box, and every squad with a man inside it is chosen (Shift adds).
-// - With squads chosen, a right-click sends them there (on raiders: charge); a right-drag lays
+// - With squads chosen, a right-click sends them there (on raiders: attack); a right-drag lays
 //   their line, with a dot for every man's place while dragging.
 // - On a trackpad, Move (button or M) and then a one-finger drag does the same as a right-drag.
-//   The panel's other orders (charge, walls, gate, camp) wait for a click as before.
+//   The panel's other orders (attack, walls, gate, camp; 9v: charge, volley) wait for a click as before.
 // Render and input only: it sends commands and never touches the sim.
 
 import * as THREE from 'three';
 import { groundAt } from '../render/city/terrain.ts';
-import type { Command, SimState, SquadOrder } from '../sim/types.ts';
+import { canDo, isTactic } from '../sim/tactics.ts';
+import type { Command, SimState, SquadCall } from '../sim/types.ts';
 import { layLine, lineCommands, lineDots, lineSquad, MIN_LINE, type LinePlace } from './lineOrder.ts';
 
 /** Screen pixels a press may move and still be a click. */
 const CLICK_PX = 5;
 /** Metres from a click to a soldier that picks him. */
 const PICK_M = 1.6;
-/** Metres from a right-click to a raider that makes it a charge. */
-const CHARGE_M = 3.5;
+/** Metres from a right-click to a raider that makes it an attack. */
+const ATTACK_M = 3.5;
 
 export interface OrderHooks {
   canvas: HTMLCanvasElement;
@@ -47,7 +48,7 @@ export class OrderInput {
   /** The chosen squads, in the order they were chosen. */
   chosen: number[] = [];
   /** An order from the panel waiting for a click on the ground. */
-  pending: SquadOrder | null = null;
+  pending: SquadCall | null = null;
   /** While laying a line: every man's place, [x0, z0, ...]. */
   dots: number[] | null = null;
   private places: LinePlace[] = [];
@@ -184,11 +185,13 @@ export class OrderInput {
     const long = Math.hypot(dx, dz) >= MIN_LINE;
     if (button === 0 && pending !== null && pending !== 'move') {
       // The panel's other orders: at the click, facing the drag (as before 7d), for each squad.
-      for (const squad of ids) this.h.queue(long ? { t: 'order', squad, order: pending, x: a[0], z: a[1], fx: dx, fz: dz } : { t: 'order', squad, order: pending, x: a[0], z: a[1] });
+      // 9v: a tactic only to the squads whose men can do it.
+      const able = isTactic(pending) ? ids.filter((id) => canDo(s.squads.find((q) => q.id === id)!.type, pending)) : ids;
+      for (const squad of able) this.h.queue(long ? { t: 'order', squad, order: pending, x: a[0], z: a[1], fx: dx, fz: dz } : { t: 'order', squad, order: pending, x: a[0], z: a[1] });
       return;
     }
     if (button === 2 && !long && this.raiderNear(s, a)) {
-      for (const squad of ids) this.h.queue({ t: 'order', squad, order: 'charge', x: a[0], z: a[1] });
+      for (const squad of ids) this.h.queue({ t: 'order', squad, order: 'attack', x: a[0], z: a[1] });
       return;
     }
     for (const c of lineCommands(this.layout(a, b))) this.h.queue(c);
@@ -209,7 +212,7 @@ export class OrderInput {
   }
 
   private raiderNear(s: SimState, p: [number, number]): boolean {
-    return s.units.some((u) => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && Math.hypot(u.x - p[0], u.z - p[1]) < CHARGE_M);
+    return s.units.some((u) => (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && Math.hypot(u.x - p[0], u.z - p[1]) < ATTACK_M);
   }
 
   /** Squads with a man inside the screen box, in the order of their ids. */

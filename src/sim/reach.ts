@@ -9,7 +9,9 @@ import type { Building } from './types.ts';
 import { towerRange } from './upgrades.ts';
 
 /** What happens inside a reach; each has its own colour and words. */
-export type ReachWhat = 'water' | 'church' | 'tavern' | 'shots' | 'safe' | 'light' | 'wood' | 'plants' | 'berries' | 'deer' | 'fields' | 'pasture' | 'repair' | 'dead';
+export type ReachWhat = 'water' | 'church' | 'tavern' | 'shots' | 'safe' | 'light' | 'wood' | 'plants' | 'berries' | 'deer' | 'fields' | 'pasture' | 'repair' | 'dead'
+  /** 9v: where archers' volleys land. */
+  | 'volley';
 
 /** A circle, or a square (`square`), round (x, z) in metres. r: to its edge; min: nothing nearer than this. */
 export interface Reach {

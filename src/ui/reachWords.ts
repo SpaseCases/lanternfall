@@ -17,6 +17,7 @@ export const REACH_LOOK: Record<ReachWhat, { colour: number; says: string }> = {
   fields: { colour: 0xf0dc58, says: 'Fields must lie inside' },
   pasture: { colour: 0xa8e860, says: 'Pastures must lie inside' },
   repair: { colour: 0x62dcd2, says: 'Buildings kept in repair' },
+  volley: { colour: 0xff5a48, says: 'The volley lands here' },
   dead: { colour: 0xc4d0e4, says: 'Dead fetched, graveyards used' },
 };
 

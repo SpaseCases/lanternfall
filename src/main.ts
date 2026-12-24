@@ -32,7 +32,7 @@ import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest } from './render/crest.ts';
 import { newTown } from './game/newTown.ts';
-import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE } from './sim/config.ts';
+import { DAY_TICKS, GRID, LEVELS, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
 import { buildingAt, inGrid } from './sim/grid.ts';
 import { ruinAt } from './sim/repairs.ts';
@@ -51,11 +51,11 @@ import { scoutBound } from './sim/scouts.ts';
 import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeFort, siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { LordMoment, ParleyKind, Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId, Weather } from './sim/types.ts';
+import type { LordMoment, ParleyKind, Command, GeneralInput, SimState, SquadCall, Unit, TownEventId, Weather } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
-import { mountArmyPanel } from './ui/armyPanel.ts';
+import { mountArmyPanel, TACTIC_KEYS } from './ui/armyPanel.ts';
 import { fieldAt } from './sim/fields.ts';
 import { pastureAt } from './sim/pastures.ts';
 import { yardAt } from './sim/yards.ts';
@@ -70,6 +70,7 @@ import { mountReachKey } from './ui/reachKey.ts';
 import { mountStockTags } from './ui/stockTags.ts';
 import { reachesOf, type Reach, type Reacher } from './sim/reach.ts';
 import { isFoodHut, spotsOf } from './ui/foodSpots.ts';
+import { canDo, volleyRange } from './sim/tactics.ts';
 import { rangeIn } from './sim/weather.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { OrderInput } from './game/orders.ts';
@@ -157,7 +158,7 @@ const queue = (c: Command): void => {
   pending.push(c);
 };
 
-const keys = new Keys((code) => {
+const keys = new Keys((code, e) => {
   // 9t: an open event card takes the keys: Escape puts it aside, the rest wait.
   if (townCard.open) {
     if (code === 'Escape') townCard.hide();
@@ -182,6 +183,12 @@ const keys = new Keys((code) => {
   if (fp.active) {
     if (code === 'Space') paused = !paused;
     else fp.onKey(code);
+    return;
+  }
+  // 9v: with squads chosen, Shift + a letter is a tactic (or Hold), if one of them can do it.
+  const tactic = e.shiftKey && orders.chosen.length ? TACTIC_KEYS[code] : undefined;
+  if (tactic) {
+    if (tactic === 'hold' || state.squads.some((q) => orders.chosen.includes(q.id) && canDo(q.type, tactic))) orderChosen(tactic);
     return;
   }
   const picked = toolForKey(code);
@@ -263,6 +270,20 @@ const orders = new OrderInput({
 camera.rightOrbits = orders.rightOrbits;
 
 /** 9u: draws the reach of what is being placed or was picked, and the tags over the food on the land. */
+/** Where a unit is drawn now (its eased place), or null. */
+function drawnAt(id: number): readonly [number, number] | null {
+  const b = units.motion.body(id);
+  return b ? [b.x, b.z] : null;
+}
+/** 9v: the ring the chosen archers' volley falls in, and while it's being aimed, how far each squad reaches. */
+function volleyReaches(): Reach[] {
+  if (fp.active || tool.tool) return [];
+  const at = (what: Reach['what'], x: number, z: number, r: number): Reach => ({ what, square: false, x, z, r, min: 0 });
+  const archers = state.squads.filter((q) => orders.chosen.includes(q.id) && canDo(q.type, 'volley'));
+  const c = orders.pending === 'volley' ? orders.cursor : null;
+  if (c) return [at('volley', c[0], c[1], VOLLEY.r), ...archers.map((q) => at('shots', q.ax, q.az, volleyRange(state, q.order === 'walls')))];
+  return archers.filter((q) => q.stance === 'volley').map((q) => at('volley', q.aimX, q.aimZ, VOLLEY.r));
+}
 function updateReaches(): void {
   const placing = fp.active ? null : tool.placing;
   const picked = fp.active || tool.tool || reachOf === null ? null : state.buildings.find((b) => b.id === reachOf) ?? null;
@@ -271,8 +292,9 @@ function updateReaches(): void {
   const others = placing ? state.buildings.filter((b) => placing.others(b) && !(on && b.x === on.x && b.y === on.y)).flatMap((b) => reachesOf(b).slice(0, 1)) : [];
   // Fields, pastures and graveyards have no ghost of their own: the farms, byres or morgues they need show in full.
   const land = !!placing && !placing.ghost && others.length > 0;
-  reaches.update(land ? others : main, land ? [] : others, state.seed);
-  reachKey.update(land ? others.slice(0, 1) : main);
+  const volley = on || land ? [] : volleyReaches();
+  reaches.update(land ? others : volley.length ? volley : main, land ? [] : others, state.seed);
+  reachKey.update(land ? others.slice(0, 1) : volley.length ? volley.filter((r, i) => volley.findIndex((o) => o.what === r.what) === i) : main);
   const v = camera.view();
   stockTags.update(state, { camera: world.camera, dist: v.dist, x: v.tx, z: v.tz, hidden: fp.active, food: on && isFoodHut(on.kind) ? spotsOf(state, on) : null });
 }
@@ -412,15 +434,21 @@ const engines = mountEnginePanel(
   () => (selectedEngine = null),
   (x, y, on) => queue({ t: 'engineFire', x, y, on }),
 );
+/** An order for the chosen squads: hold, a shield wall and bracing at once (9v: only to men who can; pressed again, they just hold), the rest wait for a click. */
+function orderChosen(order: SquadCall): void {
+  tool.select(null);
+  if (order !== 'hold' && order !== 'shields' && order !== 'brace') {
+    orders.pending = orders.pending === order ? null : order;
+    return;
+  }
+  orders.pending = null;
+  const able = state.squads.filter((q) => orders.chosen.includes(q.id) && (order === 'hold' || canDo(q.type, order)));
+  const off = order !== 'hold' && able.every((q) => q.stance === order && !q.own);
+  for (const q of able) queue({ t: 'order', squad: q.id, order: off ? 'hold' : order });
+}
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
-  order: (order) => {
-    tool.select(null);
-    if (order === 'hold') {
-      orders.pending = null;
-      for (const squad of orders.chosen) queue({ t: 'order', squad, order });
-    } else orders.pending = orders.pending === order ? null : order;
-  },
+  order: orderChosen,
   resize: (squad, size) => queue({ t: 'resize', squad, size }),
   disband: (squad) => queue({ t: 'disband', squad }),
   buyHorses: (n) => queue({ t: 'horses', n }),
@@ -542,7 +570,7 @@ startLoop(
     territory.group.visible = !fp.active;
     orders.prune(state);
     marks.group.visible = !fp.active;
-    marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots }, dt);
+    marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots, drawn: drawnAt }, dt);
     caravan.update(state, paused ? 0 : dt * speed, units);
     lostChild.update(state, fp.active, units);
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
@@ -745,7 +773,7 @@ window.__lanternfall = {
   /** M7: raise a squad at the first barracks with room (the panel's Raise buttons). */
   recruit: (type: SquadType = 'pike', size = 10) => queue({ t: 'recruit', barracks: -1, type, size }),
   /** M7: give a squad an order at a point (metres), as a ground click would. */
-  order: (squad: number, order: SquadOrder, x?: number, z?: number) => queue({ t: 'order', squad, order, x, z }),
+  order: (squad: number, order: SquadCall, x?: number, z?: number) => queue({ t: 'order', squad, order, x, z }),
   /** M7 dev: a full squad standing at (x, z) at once (no barracks, no kit); defaults beside the keep. */
   spawnSquad(type: SquadType = 'pike', size = 10, x?: number, z?: number, side?: 0 | 1) {
     const k = state.buildings.find((b) => b.kind === 'keep');

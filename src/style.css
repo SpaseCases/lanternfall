@@ -93,7 +93,8 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .army-title { font-weight: 600; font-size: 13px; }
 .army-row, .army-orders { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .army-raise { display: flex; flex-direction: column; gap: 4px; }
-.army-raise[hidden], .army-orders[hidden], .army-row[hidden], .army-note[hidden] { display: none; }
+.army-tactics button { border-color: #8a6a2c; }
+.army-raise[hidden], .army-orders[hidden], .army-orders [hidden], .army-row[hidden], .army-note[hidden] { display: none; }
 .army-row button, .army-orders button { padding: 2px 7px; }
 .army-orders button.on, .army-card.on { border-color: #d6aa46; color: #ffe6a8; }
 .army-list { display: flex; flex-direction: column; gap: 3px; }

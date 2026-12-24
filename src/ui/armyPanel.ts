@@ -3,17 +3,19 @@
 // click on the ground (orders.ts does the click). Writes the DOM only on change.
 // 7d: several squads may be chosen (Shift + click a card adds one); orders go to all of
 // them, men and disband only to one.
+// 9v: tactics in a row of their own: only those some chosen squad's men can do, and only to those squads.
 
-import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, type SquadType } from '../sim/config.ts';
+import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, TACTICS, type SquadType, type Tactic } from '../sim/config.ts';
 import { bardProblem, steelProblem } from '../sim/army.ts';
 import { horseProblem, horseRoom } from '../sim/stable.ts';
-import type { SimState, SquadOrder } from '../sim/types.ts';
+import { canDo } from '../sim/tactics.ts';
+import type { SimState, Squad, SquadCall, SquadOrder } from '../sim/types.ts';
 import { squadsAt } from '../sim/upgrades.ts';
 
 export interface ArmyHandlers {
   recruit(type: SquadType, size: number): void;
   /** For the chosen squads: hold is sent at once; the others start a ground click (Move: a drag lays the line). */
-  order(order: SquadOrder): void;
+  order(order: SquadCall): void;
   resize(squad: number, size: number): void;
   disband(squad: number): void;
   /** 7h: buy up to n horses for the stables; armour a cavalry squad's horses. */
@@ -26,7 +28,7 @@ export interface ArmyHandlers {
 }
 
 export interface ArmyPanel {
-  update(s: SimState, ui: { selected: readonly number[]; pending: SquadOrder | null }): void;
+  update(s: SimState, ui: { selected: readonly number[]; pending: SquadCall | null }): void;
 }
 
 const TYPE_NAME: Record<SquadType, string> = { pike: 'Pikemen', knight: 'Knights', archer: 'Archers', cavalry: 'Cavalry' };
@@ -37,13 +39,24 @@ const TYPE_TIP: Record<SquadType, string> = {
   cavalry: 'Fast, with a hard first blow after a gallop; rides down archers, weak against pikes. Each needs a horse from the stable',
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
-  { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near' },
+  { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near. Ends a tactic. Key Shift + H' },
   { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once. Key M' },
-  { order: 'charge', label: 'Charge', tip: 'Click near raiders: march there and attack, round the side if another squad holds them' },
+  { order: 'attack', label: 'Attack', tip: 'Click near raiders: march there and fight them, round the side if another squad holds them' },
   { order: 'walls', label: 'Walls', tip: 'Click a wall: man it and strike over it' },
   { order: 'gate', label: 'Gate', tip: 'Click a gate: stand inside it' },
   { order: 'camp', label: 'Camp', tip: 'Click a region with a bandit camp: clear it' },
 ];
+/** 9v: each tactic's button and Shift + key. */
+export const TACTIC_KEYS: Record<string, Tactic | 'hold' | undefined> = { KeyH: 'hold', KeyL: 'shields', KeyB: 'brace', KeyC: 'charge', KeyV: 'volley' };
+const TACTIC_BTNS: { tactic: Tactic; label: string; tip: string }[] = [
+  { tactic: 'shields', label: 'Shield wall', tip: 'Knights lock shields: arrows from the front hardly hurt them, but they walk at half pace and hit softer. A move keeps the wall up; any other order ends it. Key Shift + L' },
+  { tactic: 'brace', label: 'Brace', tip: 'Pikemen plant their pikes: much stronger against horses, weaker against men on foot, and they keep to their places until the next order. Standing still, they do it by themselves when horsemen ride at them. Key Shift + B' },
+  { tactic: 'charge', label: 'Charge', tip: 'Click near raiders: knights and cavalry run straight in, and the first blow hits hard and throws men back. They need room for a run-up. Key Shift + C' },
+  { tactic: 'volley', label: 'Volley', tip: 'Click a spot: archers shoot together, further than they can aim, at whoever stands in the ring. Best at a crowd. Until the next order they shoot at nothing else. Key Shift + V' },
+];
+/** 9v: is the squad at this tactic now? */
+const doing = (q: Squad, t: Tactic): boolean => (t === 'charge' ? q.order === 'charge' : q.stance === t);
+const STANCE_NAME = { shields: 'shield wall', brace: 'braced', volley: 'volley' } as const;
 const STATE_NAME = { ready: '', fighting: 'fighting', broken: 'running!', rally: 'rallying' } as const;
 
 const kitText = (t: SquadType): string =>
@@ -97,6 +110,14 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
     b.addEventListener('click', () => chosen.length > 0 && h.order(o.order));
     orderBtns.set(o.order, b);
   }
+  const tactics = el('div', 'army-orders army-tactics', panel);
+  const tacticBtns = new Map<Tactic, HTMLButtonElement>();
+  for (const o of TACTIC_BTNS) {
+    const b = el('button', '', tactics, o.label);
+    b.title = o.tip;
+    b.addEventListener('click', () => chosen.length > 0 && h.order(o.tactic));
+    tacticBtns.set(o.tactic, b);
+  }
   const manage = el('div', 'army-row', panel);
   const fewer = el('button', '', manage, '− men');
   const more = el('button', '', manage, '+ men');
@@ -143,7 +164,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       const room = done.reduce((n, b) => n + squadsAt(b), 0) - s.squads.filter((q) => q.barracks >= 0).length;
       raise.hidden = room <= 0;
       const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · right-drag (or Move) lays their line` : '';
-      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : ''));
+      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending === 'volley' ? 'Click where the volley should land · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : ''));
       note.hidden = !note.textContent;
 
       const men = new Map<number, number>();
@@ -160,7 +181,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
           cards.set(q.id, c);
         }
         const st = STATE_NAME[q.state];
-        const what = q.state === 'ready' ? q.order : st;
+        const what = q.stance && q.state !== 'broken' && q.state !== 'rally' ? STANCE_NAME[q.stance] : q.state === 'ready' ? q.order : st;
         set(c, `${q.name}${q.steel ? ' ⚔' : ''}  ${men.get(q.id) ?? 0}/${q.want}  ${what}`);
         c.classList.toggle('on', ui.selected.includes(q.id));
         c.classList.toggle('bad', q.state === 'broken');
@@ -174,11 +195,19 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       selected = chosen.length === 1 ? chosen[0]! : null;
       const qs = s.squads.filter((o) => chosen.includes(o.id));
       orders.hidden = !qs.length;
+      const can = new Set(qs.flatMap((o) => TACTICS[o.type]));
+      tactics.hidden = !can.size;
+      for (const [t, b] of tacticBtns) {
+        const able = qs.filter((o) => canDo(o.type, t));
+        b.hidden = !can.has(t);
+        b.classList.toggle('on', ui.pending ? ui.pending === t : able.length > 0 && able.every((o) => doing(o, t)));
+        b.disabled = able.every((o) => o.state === 'broken');
+      }
       manage.hidden = selected === null;
       if (qs.length) {
         const all = qs.every((o) => o.state === 'broken');
         for (const [o, b] of orderBtns) {
-          b.classList.toggle('on', ui.pending ? ui.pending === o : qs.every((x) => x.order === o));
+          b.classList.toggle('on', ui.pending ? ui.pending === o : qs.every((x) => x.order === o && (o !== 'hold' || x.stance === '')));
           b.disabled = all || (o === 'camp' && !s.territory);
         }
       }

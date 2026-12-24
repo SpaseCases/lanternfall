@@ -604,3 +604,12 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A hunting hut's range goes by a herd's home woods,** which is the rule, so its deer may graze just outside the ring; the line says so.
 - **Bushes standing together share one tag,** and out of season they have none unless a gatherer's hut is placed or picked.
 - **No tag on land nobody has scouted.**
+
+## 2026-12-23 · 9v: squad tactics
+- **Attack for every squad, Charge for knights and cavalry** (owner). The order called Charge since M7 is now Attack and works exactly as before; the new Charge runs straight in, with one hard blow each after a run-up.
+- **Shield wall, brace and volley are a stance on top of the order,** not orders: a shield wall can march, and archers can volley from a wall. They last until the next order (owner); only a move keeps the shield wall up.
+- **Each has a price instead of a waiting time** (owner): a shield wall is slow and hits softer, braced pikes are weak against men on foot and hold their places, volley archers shoot at nothing but the ring, a charge needs room to run.
+- **Pikemen standing still brace by themselves** when horsemen ride at them, unless more men on foot press them (owner). Nothing else happens without an order.
+- **A volley's arrows fall where they were sent,** not at a man: good at a crowd, poor at men spread out, and only loosed while somebody stands in the ring.
+- **Circles under each man, orders by squad** (owner: "small circles around each individual unit instead of the whole squat, but you only have squad movements still"). Clicking one man still picks his squad.
+- **Tactic keys are Shift + a letter,** because every plain letter is a building or the camera.

@@ -1366,7 +1366,7 @@ export const TACTICS: Record<SquadType, readonly Tactic[]> = { pike: ['brace'], 
  * Shield wall: a shot from the front (it flies against their facing by at least `cos`) does `shot` of its damage. They
  * walk at `pace`, stand `gap` × as far apart, and hit for `damage`. turnR: they and braced pikemen turn to face an enemy this near (m).
  */
-export const SHIELDS = { shot: 0.2, cos: 0.2, pace: 0.5, gap: 0.75, damage: 0.6, turnR: 32 };
+export const SHIELDS = { shot: 0.2, cos: 0.2, pace: 0.5, gap: 0.6, damage: 0.6, turnR: 32 };
 /**
  * 9v: braced pikemen don't step out of their places. horse: × a blow at a horseman (on top of VS); foot: × a blow at anyone
  * else; ridden: × a horseman's blow at them. By themselves they brace for horsemen within `see` (m) riding at them, or

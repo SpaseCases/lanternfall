@@ -1,10 +1,12 @@
-// M7, render-only: a banner over each squad, a ring under the chosen one, where
-// it's heading, and the spot under the mouse while an order waits for a click.
-// 7d: a ring and goal for every chosen squad, and a dot for each man's place while a line is laid.
+// M7, render-only: a banner over each squad, where a chosen one
+// is heading, and the spot under the mouse while an order waits for a click.
+// 9v: a small circle under every man of the chosen squads (the owner's ask; until then one ring round
+// each squad): orders still go to whole squads. 7d: a goal for every chosen squad, and a dot for each man's place while a line is laid.
 
 import * as THREE from 'three';
 import type { SquadType } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
+import { heightOf } from '../sim/walks.ts';
 import { crested } from './crest.ts';
 import { smoothGeometry } from './props.ts';
 import { box, C } from './city/kit.ts';
@@ -15,7 +17,7 @@ const FLAG: Record<SquadType, number> = { pike: 0x2f5d8a, knight: 0x8c1e1e, arch
 
 export interface SquadMarks {
   group: THREE.Group;
-  update(s: SimState, ui: { selected: readonly number[]; cursor: [number, number] | null; dots: readonly number[] | null }, dt: number): void;
+  update(s: SimState, ui: { selected: readonly number[]; cursor: [number, number] | null; dots: readonly number[] | null; /** Where a man is drawn now (metres), or null. */ drawn(id: number): readonly [number, number] | null }, dt: number): void;
 }
 
 export function createSquadMarks(scene: THREE.Scene): SquadMarks {
@@ -31,16 +33,17 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   const capMat = new THREE.MeshLambertMaterial({ color: 0xd2ab48 });
   const streamMats = new Map<SquadType, THREE.MeshLambertMaterial>();
   for (const [t, c] of Object.entries(FLAG) as [SquadType, number][]) streamMats.set(t, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const goalMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const ringGeo = new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2);
+  /** Radius of the circle under a man on foot, and × for a horseman (m). */
+  const FOOT_R = 0.52;
+  const HORSE = 2.3;
   const goalGeo = new THREE.RingGeometry(0.5, 0.7, 24).rotateX(-Math.PI / 2);
   const cursor = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.8, 24).rotateX(-Math.PI / 2), goalMat);
   cursor.renderOrder = 2;
   cursor.visible = false;
   group.add(cursor);
-  // One ring and one goal mark per chosen squad, made as needed.
-  const rings: THREE.Mesh[] = [];
+  // One goal mark per chosen squad, made as needed.
   const goals: THREE.Mesh[] = [];
   const mark = (pool: THREE.Mesh[], i: number, geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => {
     let m = pool[i];
@@ -61,6 +64,23 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   dots.frustumCulled = false;
   dots.count = 0;
   group.add(dots);
+  // 9v: the chosen men's circles, all in one draw; room is made as needed.
+  const ringGeo = new THREE.RingGeometry(FOOT_R - 0.09, FOOT_R, 20).rotateX(-Math.PI / 2);
+  let rings = new THREE.InstancedMesh(ringGeo, ringMat, 128);
+  const ringRoom = (n: number): void => {
+    if (n <= rings.instanceMatrix.count) return;
+    group.remove(rings);
+    rings.dispose();
+    rings = new THREE.InstancedMesh(ringGeo, ringMat, n * 2);
+    addRings();
+  };
+  const addRings = (): void => {
+    rings.renderOrder = 2;
+    rings.frustumCulled = false;
+    rings.count = 0;
+    group.add(rings);
+  };
+  addRings();
   const m4 = new THREE.Matrix4();
   const banners = new Map<number, { g: THREE.Group; flag: THREE.Object3D; x: number; z: number; yaw: number }>();
   let time = 0;
@@ -69,24 +89,31 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
     group,
     update(s, ui, dt) {
       time += dt;
-      let nRing = 0;
       let nGoal = 0;
       const live = new Set<number>();
-      // Where each squad's men stand (centre and spread), for the banner and the ring.
-      const sum = new Map<number, [number, number, number, number]>();
+      // The middle of each squad's men, for the banner.
+      const sum = new Map<number, [number, number, number]>();
       for (const u of s.units) {
         if (u.kind !== 'soldier' || u.hp <= 0) continue;
-        const a = sum.get(u.squad) ?? [0, 0, 0, 0];
+        const a = sum.get(u.squad) ?? [0, 0, 0];
         a[0] += u.x;
         a[1] += u.z;
         a[2]++;
         sum.set(u.squad, a);
       }
-      for (const u of s.units) {
-        if (u.kind !== 'soldier' || u.hp <= 0) continue;
-        const a = sum.get(u.squad)!;
-        a[3] = Math.max(a[3], Math.hypot(u.x - a[0] / a[2], u.z - a[1] / a[2]));
+      const picked = new Map(s.squads.filter((q) => ui.selected.includes(q.id)).map((q) => [q.id, q.type === 'cavalry' ? HORSE : 1]));
+      let nRing = 0;
+      if (picked.size) {
+        ringRoom([...picked.keys()].reduce((n, id) => n + (sum.get(id)?.[2] ?? 0), 0));
+        for (const u of s.units) {
+          const k = u.kind === 'soldier' && u.hp > 0 ? picked.get(u.squad) : undefined;
+          if (!k) continue;
+          const [x, z] = ui.drawn(u.id) ?? [u.x, u.z];
+          rings.setMatrixAt(nRing++, m4.makeScale(k, 1, k).setPosition(x, groundAt(x, z) + heightOf(s, u) + 0.06, z));
+        }
+        rings.instanceMatrix.needsUpdate = true;
       }
+      rings.count = nRing;
       for (const q of s.squads) {
         const a = sum.get(q.id);
         if (!a) continue;
@@ -115,14 +142,9 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
         b.flag.rotation.y = Math.sin(time * 2.3 + q.id) * 0.25;
         b.flag.scale.y = q.state === 'broken' ? 0.4 : 1;
         if (ui.selected.includes(q.id)) {
-          const r = Math.max(2, a[3] + 1);
-          const ring = mark(rings, nRing++, ringGeo, ringMat);
-          ring.scale.set(r, 1, r);
-          ring.position.set(b.x, groundAt(b.x, b.z) + 0.05, b.z);
           if (Math.hypot(q.gx - cx, q.gz - cz) > 2.5) mark(goals, nGoal++, goalGeo, goalMat).position.set(q.gx, groundAt(q.gx, q.gz) + 0.05, q.gz);
         }
       }
-      for (let i = nRing; i < rings.length; i++) rings[i]!.visible = false;
       for (let i = nGoal; i < goals.length; i++) goals[i]!.visible = false;
       const d = ui.dots ?? [];
       dots.count = Math.min(DOTS, d.length / 2);

@@ -600,6 +600,8 @@ export interface RegionState {
 export type SquadOrder = 'hold' | 'move' | 'attack' | 'charge' | 'walls' | 'gate' | 'camp' | 'follow';
 /** 9v: how a squad stands, on top of its order: a shield wall (holding or on the move), braced pikes, a volley at a spot. */
 export type Stance = '' | 'shields' | 'brace' | 'volley';
+/** 9v: what the player can tell a squad. */
+export type SquadCall = SquadOrder | Exclude<Stance, ''>;
 
 /**
  * M7: a squad of soldiers. Its banner (ax, az) is where the formation stands; it walks toward the
@@ -975,7 +977,7 @@ export type Command =
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */
-  | { t: 'order'; squad: number; /** 9v: or a stance (TACTICS says who can); 'volley' wants its spot in x, z. */ order: SquadOrder | Exclude<Stance, ''>; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
+  | { t: 'order'; squad: number; /** 9v: or a stance (TACTICS says who can); 'volley' wants its spot in x, z. */ order: SquadCall; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
   /** M7: a squad's wanted size. */
   | { t: 'resize'; squad: number; size: number }
   /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */

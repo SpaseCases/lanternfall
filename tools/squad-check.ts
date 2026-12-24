@@ -637,7 +637,7 @@ function scenarioN(seeds: number): Row[] {
   const [slow, free] = [run('shields', 'axe'), run('hold', 'axe')];
   return [
     { name: 'N shield wall under arrows', expect: 'loses less than half the hp', pass: wall.hurt < easy.hurt * 0.5, got: `${tell('shields', wall, seeds)}; ${tell('standing easy', easy, seeds)}` },
-    { name: 'N shield wall against axes', expect: 'kills fewer than knights who stand easy', pass: slow.killed <= free.killed && slow.hurt > free.hurt, got: `${tell('shields', slow, seeds)}; ${tell('standing easy', free, seeds)}` },
+    { name: 'N shield wall against axes', expect: 'loses more hp than knights who stand easy, and kills no more', pass: slow.killed <= free.killed && slow.hurt > free.hurt, got: `${tell('shields', slow, seeds)}; ${tell('standing easy', free, seeds)}` },
   ];
 }
 

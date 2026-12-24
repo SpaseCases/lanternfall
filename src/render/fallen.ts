@@ -119,13 +119,14 @@ export function createFallen(ground: (x: number, z: number) => number): FallenVi
   let lastFight = -Infinity;
   let grid = '';
   /** Arrows and bolts in the air before the step, and where they were. */
-  const shots: { ref: { x: number; z: number; target?: number }; x: number; z: number }[] = [];
+  const shots: { ref: { x: number; z: number; target?: number; by?: string }; x: number; z: number }[] = [];
   const e = new THREE.Euler();
   const qt = new THREE.Quaternion();
   const n = new THREE.Vector3();
 
   const hitOn = (state: SimState, u: Unit, all: Unit[]): Hit | null => {
     const shot = shots.find((s) => s.ref.target === u.id && !(state.arrows as unknown[]).includes(s.ref) && Math.hypot(s.ref.x - u.x, s.ref.z - u.z) < 3)
+      ?? shots.find((s) => s.ref.by === 'volley' && !(state.arrows as unknown[]).includes(s.ref) && Math.hypot(s.ref.x - u.x, s.ref.z - u.z) < 1.2)
       ?? shots.find((s) => s.ref.target === undefined && !(state.bolts as unknown[]).includes(s.ref) && Math.hypot(s.ref.x - u.x, s.ref.z - u.z) < 1.5);
     if (shot) return { dx: u.x - shot.x, dz: u.z - shot.z, arrow: true };
     const enemy = (o: Unit): boolean => o.kind === 'raider' || o.kind === 'ram' || (o.kind === 'soldier' && !!state.squads.find((q) => q.id === o.squad)?.side);
