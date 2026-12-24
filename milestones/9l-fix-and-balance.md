@@ -7,11 +7,13 @@ Owner, 2026-12-23: "Encourage actually having troops instead of just spamming Ar
 
 **9v comes first** and gives squads their tactics (shield wall, volley, charge, brace, hold). Its *hold* is the order for a squad that should stay put; a squad with no order defends the town. 9s, 9u and 9v were built after 9k's measurements, so play 8 seeds of Normal again before changing anything.
 
+## Decided
+**Archer towers need people** (owner, 2026-12-23: "Have manner towers be the main option", meaning manned). An empty tower doesn't shoot. Start from villagers at half speed and archers at full speed and further, then tune: at full speed for everyone a crew changed nothing.
+
 ## Questions for the owner (recommended answer first)
-1. **Who shoots from a tower?** Two villagers at half speed or archers at full speed and further, and nobody means no shooting (recommended). Or only archers. Or leave towers as they are and make them dearer.
-2. **How do you get soldiers early?** The hall trains one squad of 6 (recommended). Or the barracks unlocks at the hall.
-3. **What do idle squads do?** Go for raiders near them or near a building under attack, then walk back (recommended), with an order to stand still for players who want it. Or only fight what comes close, as now.
-4. **Win rates for the bot:** still 80% Easy, 50% Normal, 20% Hard?
+1. **How do you get soldiers early?** The hall trains one squad of 6 (recommended). Or the barracks unlocks at the hall.
+2. **What do idle squads do?** Go for raiders near them or near a building under attack, then walk back (recommended), with an order to stand still for players who want it. Or only fight what comes close, as now.
+3. **Win rates for the bot:** still 80% Easy, 50% Normal, 20% Hard?
 
 Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 and 14; 13 waits for milestone 10), and of the looks only 16.
 

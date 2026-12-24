@@ -580,3 +580,7 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A town made without a house (tests, tools, the bot) has no bonus,** so 9k can compare houses with a plain town.
 - **A crest is never stretched** (owner, 2026-12-23: "looks stretched across the shield"): on a flag or shield of another shape the drawing is cropped round its symbol (`armsAttribute`; a test checks every one in the town).
 - **Painted-log walls follow the crest** (owner, 2026-12-23: "Make them follow the crest"), instead of 7m's fixed red and cream; the timber towers' roofs are the field's dye, a little darker.
+
+## 2026-12-23 · 9k: soldiers over empty towers
+- **Archer towers will need people in them** (owner: "Have manner towers be the main option", meaning manned; built in 9l). Why: a tower shot like 2.3 archers for 30 wood with nobody in it, and the bot won all 40 Easy and Normal games almost without soldiers.
+- **Villagers shoot slower than archers** (Claude's starting point, to be tuned): with a crew at full speed the bot still won 8 of 8 Normal games, at half speed 2 of 8. So an early squad from the hall goes in with it.
