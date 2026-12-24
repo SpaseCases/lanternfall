@@ -4,7 +4,7 @@
 // isn't (a merlon, a face stone, a log's point). The vertex shader folds the others away to
 // nothing, so a building ages bit by bit with no extra draws and no new layout. Render-only. A part
 // with both is there in between (11c: what's left of a wall's top until more of it falls).
-// Roofs get their holes in `courseRoof` (masonry.ts), walls and towers in wallLooks.ts.
+// Roofs get their holes in roofing.ts, walls and towers in wallLooks.ts.
 
 import * as THREE from 'three';
 import { WEAR } from '../../sim/config.ts';
@@ -42,55 +42,12 @@ const roll = (a: number, b: number): number => {
 };
 
 /** A thin board on a slope that falls toward +z: its middle at (x, y, z), `len` down the slope, lifted `up` off it. */
-function onSlope(x: number, y: number, z: number, w: number, len: number, t: number, tilt: number, up: number, c: number, skew = 0): Part {
+export function onSlope(x: number, y: number, z: number, w: number, len: number, t: number, tilt: number, up: number, c: number, skew = 0): Part {
   // Tilted parts are placed by their middle, at y + w / 2 (props.ts).
   return { s: 'box', x, y: y + Math.cos(tilt) * up - w / 2, z: z + Math.sin(tilt) * up, w, h: t, d: len, c, rx: tilt, ry: skew };
 }
 
-const turned = (p: Part): Part => ({ ...p, x: -p.x, z: -p.z, ry: (p.ry ?? 0) + Math.PI });
-
-/**
- * Missing shingles and patches on a coursed roof (`courseRoof`'s own numbers, centred on z 0):
- * dark gaps a course deep with a lath across them, then fresh boards nailed over others.
- */
-export function wornRoof(y: number, w: number, h: number, d: number, n: number, c: number, lift: number, step: number): Part[] {
-  const out: Part[] = [];
-  if (w < 0.9) return out;
-  const tilt = Math.atan2(2 * h, d);
-  const run = d / 2 / n / Math.cos(tilt);
-  const count = Math.max(1, Math.min(7, Math.round((w * d) / 2.6)));
-  const seed = w * 3.7 + d * 1.3 + y;
-  for (let side = 0; side < 2; side++) {
-    const slope: Part[] = [];
-    for (let i = 0; i < count; i++) {
-      const r = (k: number): number => roll(seed + side * 17, i * 7 + k);
-      const k = Math.min(n - 1, Math.floor(((i * 0.618 + r(0) * 0.3 + side * 0.4) % 1) * Math.max(1, n - 1)));
-      const wide = Math.min(w * 0.3, 0.42 + r(1) * 0.4);
-      const x = -w / 2 + 0.2 + wide / 2 + ((i + 0.15 + r(2) * 0.7) / count) * (w - wide - 0.4);
-      // The middle of the strip of course k that shows below course k + 1.
-      const eave = (d * (1 - k / n)) / 2 + step;
-      const z = eave - d / 4 / n;
-      const top = y + (k / n) * h + k * lift + (eave - z) * Math.tan(tilt);
-      if (i % 3 === 2) {
-        const from = wearAt(0.3 + r(3) * 0.5);
-        for (const s of [-1, 0, 1]) slope.push({ ...onSlope(x + s * wide * 0.36, top, z, wide * 0.33, run * (1.7 + 0.25 * r(6 + s)), 0.035, tilt, 0.045 + (s ? 0 : 0.012), shadeOf(NEW_WOOD, 0.86 + r(8 + s) * 0.22)), worn: from });
-        continue;
-      }
-      const from = wearAt(r(3) * 0.95);
-      slope.push(
-        { ...onSlope(x, top, z, wide, run * 0.96, 0.02, tilt, 0.012, HOLE), worn: from },
-        { ...onSlope(x + wide * (0.3 + r(4) * 0.25), top + run * 0.6 * Math.sin(tilt), z - run * 0.6 * Math.cos(tilt), wide * 0.55, run * 0.8, 0.02, tilt, 0.02 + lift, HOLE), worn: Math.min(WORN_MOST, from + 0.08) },
-        { ...onSlope(x, top, z, wide * 0.98, 0.05, 0.02, tilt, 0.025, shadeOf(c, 0.62)), worn: from },
-        // One that slid down and hangs askew.
-        { ...onSlope(x - wide * 0.5, top - run * 0.3 * Math.sin(tilt), z + run * 0.3 * Math.cos(tilt), 0.2, run * 0.8, 0.025, tilt, 0.05, shadeOf(c, 1.12), 0.35), worn: from },
-      );
-    }
-    out.push(...(side ? slope.map(turned) : slope));
-  }
-  return out;
-}
-
-/** The same for a four-sided pointed roof: `r` and `h` are its cone's (`cone(..., 4, π/4)`), standing at y. */
+/** Holes and boards on a plain four-sided pointed roof (a covered one brings its own: roofing.ts): `r` and `h` are its cone's (`cone(..., 4, π/4)`), standing at y. */
 export function wornHip(y: number, r: number, h: number, seed: number, c: number): Part[] {
   const out: Part[] = [];
   const a = r * Math.SQRT1_2;

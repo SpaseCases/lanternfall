@@ -4,8 +4,9 @@
 // block, surround, glass) stands at its own depth.
 
 import type { Part } from '../props.ts';
-import { at, box, C, rng, roof, shade } from './kit.ts';
-import { wearAt, wornRoof } from './wearing.ts';
+import { at, box, C, rng, shade } from './kit.ts';
+import { gableCover } from './roofing.ts';
+import { wearAt } from './wearing.ts';
 
 /** A rectangle of a face kept clear of blocks: x0, x1, y0, y1. */
 export type Hole = readonly [number, number, number, number];
@@ -129,15 +130,7 @@ export function merlons(x0: number, x1: number, count: number, y: number, z: num
   return out;
 }
 
-/** A slate or tile roof laid in courses, ridge along x: each course lies a little above the one below, so its lower edge shows as a step. */
+/** A gable roof laid piece by piece, ridge along x (roofing.ts); what it's made of goes by its colour. The ridge stands `(n - 1) * lift` over h, as it did when `n` whole courses lay on one another. */
 export function courseRoof(y: number, z: number, w: number, h: number, d: number, n: number, c: number, lift = 0.02, step = 0.05): Part[] {
-  const out: Part[] = [];
-  for (let k = 0; k < n; k++) {
-    const f = k / n;
-    // The gable ends step in a hair too, so no two courses share an end plane.
-    out.push(roof(0, y + f * h + k * lift, z, w - k * 0.012, h * (1 - f) + (step * 2 * h) / d, d * (1 - f) + step * 2, shade(c, [1, 0.9, 1.07, 0.95][k % 4]!)));
-  }
-  // 7p: what shows on it as it wears.
-  out.push(...wornRoof(y, w, h, d, n, c, lift, step).map((p) => ({ ...p, z: p.z + z })));
-  return out;
+  return gableCover(y, w, h, d, c, step, (n - 1) * lift).map((p) => ({ ...p, z: p.z + z }));
 }
