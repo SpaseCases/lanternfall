@@ -49,6 +49,36 @@ test('the sails turn only while the miller works, and stop where they are', () =
   assert.equal(b.kind, 'windmill');
 });
 
+test('a built-up mill\'s sails turn too, each mill by its own miller', () => {
+  const s = createState(1, { territory: false } as never);
+  const plain = addBuilding(s, 'windmill', 40, 40, true);
+  const great = addBuilding(s, 'windmill', 50, 40, true);
+  great.grade = 1;
+  const miller = (b: typeof plain): never => ({ kind: 'villager', task: 'work', job: b.id, home: -1, dest: -1, x: (b.x + 1) * TILE, z: (b.y + 1) * TILE }) as never;
+  const scene = new THREE.Scene();
+  const view = createTownView(scene);
+  const life = (name: string): THREE.BufferAttribute => (scene.children.find((o) => o.name === name) as THREE.InstancedMesh).geometry.getAttribute('life') as THREE.BufferAttribute;
+  let time = 0;
+  /** Four seconds of frames; returns how far each mill's sails went in the last one. */
+  const run = (): [number, number] => {
+    let was: [number, number] = [0, 0];
+    for (let i = 0; i < 40; i++) {
+      was = [life('windmill').getZ(0), life('windmillGreat').getZ(0)];
+      view.update(s, 1, (time += 0.1), 0.1);
+    }
+    return [life('windmill').getZ(0) - was[0], life('windmillGreat').getZ(0) - was[1]].map((d) => (d + Math.PI * 2) % (Math.PI * 2)) as [number, number];
+  };
+  s.units = [miller(great)];
+  let [a, b] = run();
+  assert.equal(a, 0, 'nobody at the plain mill');
+  assert.ok(b > 0.05, 'the built-up mill stands still');
+  s.units = [miller(plain), miller(great)];
+  [a, b] = run();
+  assert.ok(a > 0.05 && b > 0.05);
+  s.units = [];
+  assert.deepEqual(run(), [0, 0], 'both stop with their millers gone');
+});
+
 test('berry bushes are drawn where the picker stands, in explored land only, with the fruit that is left', () => {
   const s = createState(1);
   assert.ok(s.bushes.length > 0);
