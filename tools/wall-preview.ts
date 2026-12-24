@@ -120,6 +120,24 @@ export function wallTown(): SimState {
   return s;
 }
 
+/** One instance as it's worn and tinted (the shader's rule, city/wearing.ts): the triangles that aren't there left out. */
+function wornGeometry(own: THREE.BufferGeometry, g: THREE.BufferGeometry, i: number, tint: THREE.InstancedBufferAttribute | null): THREE.BufferGeometry {
+  const [wr, wear] = [own.getAttribute('wr'), own.getAttribute('wear')?.getX(i) ?? 0];
+  const t = tint ? new THREE.Color().fromBufferAttribute(tint, i) : new THREE.Color(1, 1, 1);
+  if (!wear && !wr && t.r === 1 && t.g === 1) return g;
+  const [pos, col] = [g.getAttribute('position'), g.getAttribute('color')];
+  const [p, c]: [number[], number[]] = [[], []];
+  for (let v = 0; v < pos.count; v++) {
+    if (wr && (wear < wr.getX(v) || (wr.getY(v) > 0 && wear >= wr.getY(v)))) continue;
+    p.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+    c.push(col.getX(v) * t.r, col.getY(v) * t.g, col.getZ(v) * t.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return out;
+}
+
 /** The town view's instanced meshes as plain meshes (only instances near `focus`), for the rasterizer. */
 export function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): THREE.Group {
   const out = new THREE.Group();
@@ -132,7 +150,7 @@ export function townMeshes(view: THREE.Scene, focus: THREE.Vector3, r: number): 
       im.getMatrixAt(i, m);
       p.setFromMatrixPosition(m);
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > r) continue;
-      const mesh = new THREE.Mesh(cutGeometry(im.geometry, i, m), new THREE.MeshBasicMaterial());
+      const mesh = new THREE.Mesh(wornGeometry(im.geometry, cutGeometry(im.geometry, i, m), i, im.instanceColor), new THREE.MeshBasicMaterial());
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(m);
       out.add(mesh);

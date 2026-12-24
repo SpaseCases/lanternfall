@@ -1,7 +1,7 @@
 // 7m: the stair tower as drawn (its shape is src/sim/stairTower.ts, the same numbers men walk by). A core
 // (corners, floors, stairs, rails, parapet) and eight side panels, two to a side: blank, with the door,
-// or with a doorway onto a wall walk. So one tower serves every way walls can meet it, and 11 can swap a
-// single panel for a broken one. 7n: an engine tower is a core of its own (no way in, a clear roof with a
+// or with a doorway onto a wall walk. So one tower serves every way walls can meet it, and
+// each panel breaks its own way (11c: breaking.ts). 7n: an engine tower is a core of its own (no way in, a clear roof with a
 // low parapet) with the same blank panels, and a ladder at each slot its crew climb by.
 // Panels are built for the +z side: `A` its left half (x < 0), `B` its right.
 
@@ -9,6 +9,7 @@ import { DOOR_H, DOOR_W, EDGE, FLOOR, FOOT, HATCH, IN, LAND, OUT, outOf, quarter
 import { STEP_DROP, STEP_OUT, STEPS } from '../wallWalk.ts';
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
+import { broken, crack, round, rubbleAt, type Bite, type Innards } from './breaking.ts';
 import { at, box, C, cyl, shade } from './kit.ts';
 import { loop, loopHole, type Hole } from './masonry.ts';
 import { flag } from './moving.ts';
@@ -201,10 +202,36 @@ function panel(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number): Part
   return p;
 }
 
-const mirror = (p: Part[]): Part[] => p.map((q) => ({ ...q, x: -q.x, ry: -(q.ry ?? 0), rz: q.rz === undefined ? undefined : -q.rz }));
+/** 11c: what each step takes of a panel (x from the side's middle), clear of its opening: one for each half, so a side doesn't break evenly. */
+type Steps = readonly [readonly Bite[], readonly Bite[], readonly Bite[]];
+const BITES: Record<'side' | 'door' | 'walk', readonly [Steps, Steps]> = {
+  side: [
+    [[], [[0.5, 1.2, 4.0, 4.7], [0.8, 1.7, 3.5, 4.0]], [[0.2, 1.3, 3.9, 5.0], [0.5, 1.8, 3.0, 3.9], [0.3, 0.9, 1.5, 2.3]]],
+    [[], [[0.3, 1.0, 1.8, 2.5]], [[0.0, 1.1, 1.6, 2.8], [0.4, 1.5, 2.8, 3.4], [0.9, 1.7, 4.2, 4.9]]],
+  ],
+  door: [
+    [[], [[0.6, 1.4, 4.2, 4.8]], [[0.3, 1.6, 4.0, 5.0], [0.0, 0.9, 3.0, 4.0]]],
+    [[], [[0.0, 0.6, 2.9, 3.5]], [[0.0, 0.9, 2.7, 3.7], [0.6, 1.5, 3.7, 4.4]]],
+  ],
+  walk: [
+    [[], [[0.4, 1.1, 1.0, 1.6]], [[0.2, 1.3, 0.8, 1.8], [0.0, 0.45, 2.7, 3.9]]],
+    [[], [[0.0, 0.4, 3.0, 3.8]], [[0.0, 0.42, 2.6, 4.2], [0.6, 1.5, 1.2, 1.9]]],
+  ],
+};
+/** A panel that breaks in the wall's three steps; what's inside stays whole. */
+function breaking(k: StairLook, kind: 'side' | 'door' | 'walk', seed: number, half: 0 | 1, in_: Innards): Part[] {
+  const late = half ? 0.05 : 0.01;
+  const cracks = kind === 'side' ? [...crack(seed, 0.5, 5.0, OUT + 0.045, 1.8, 0.075), ...crack(seed + 1, 1.35, 2.6, OUT + 0.045, 1.1, 0.065)] : crack(seed, kind === 'door' ? 0.5 : 0.18, kind === 'door' ? 4.6 : 1.9, OUT + 0.045, 1.1, 0.07);
+  const heap = kind === 'door' ? [] : rubbleAt(seed + 5, 0.1, 1.9, OUT + 0.15, in_, late, 2, half ? 0.7 : 0.95);
+  return [...broken([...panel(k, kind, seed), ...cracks], [{ ry: 0, z: OUT, deep: 0.26, top: ROOF, bites: BITES[kind][half] }], in_, late), ...heap];
+}
 
-export function stairModels(k: StairLook): Record<StairModel, Model> {
-  const both = (kind: 'side' | 'door' | 'walk', seed: number): [Model, Model] => [{ parts: mirror(panel(k, kind, seed)) }, { parts: panel(k, kind, seed + 3) }];
+/** Triangles mirrored in x, still facing out. */
+const flip = (v: number[]): number[] => Array.from({ length: v.length / 9 }, (_, t) => [0, 2, 1].flatMap((k) => [-v[t * 9 + k * 3]!, v[t * 9 + k * 3 + 1]!, v[t * 9 + k * 3 + 2]!])).flat();
+const mirror = (p: Part[]): Part[] => p.map((q) => ({ ...q, x: -q.x, ry: -(q.ry ?? 0), rz: q.rz === undefined ? undefined : -q.rz, ...(q.v ? { v: flip(q.v) } : {}) }));
+
+export function stairModels(k: StairLook, in_: Innards): Record<StairModel, Model> {
+  const both = (kind: 'side' | 'door' | 'walk', seed: number): [Model, Model] => [{ parts: mirror(breaking(k, kind, seed, 0, in_)) }, { parts: breaking(k, kind, seed + 3, 1, in_) }];
   const [sa, sb] = both('side', 704);
   const [da, db] = both('door', 720);
   const [wa, wb] = both('walk', 740);
@@ -224,9 +251,9 @@ export function stairTowerParts(models: Record<StairModel, Model>, turn = 0, doo
   const p = [...models.stairCore.parts];
   for (let k = 0; k < 8; k++) {
     const q = panelFor(k, own(door), walks.map(own));
-    p.push(...at(models[q.model].parts, 0, 0, q.ry));
+    p.push(...round(models[q.model].parts, q.ry));
   }
-  return at(p, 0, 0, (-turn * Math.PI) / 2);
+  return round(p, (-turn * Math.PI) / 2);
 }
 
 /** 7n: where a ladder at `slot` stands from the tower's middle: the foot of its face, and its turn. */
@@ -240,7 +267,7 @@ export const enginePanels = Array.from({ length: 8 }, (_, slot) => panelFor(slot
 /** 7n: the whole engine tower with its ladders, for pictures and the clip check. */
 export function engineTowerParts(models: Record<StairModel, Model>, ladders: readonly number[] = [4, 5]): Part[] {
   const p = [...models.engineCore.parts];
-  for (const q of enginePanels) p.push(...at(models[q.model].parts, 0, 0, q.ry));
+  for (const q of enginePanels) p.push(...round(models[q.model].parts, q.ry));
   for (const l of ladders.map(ladderSpot)) p.push(...at(models.engineLadder.parts, l.x, l.z, l.ry));
   return p;
 }

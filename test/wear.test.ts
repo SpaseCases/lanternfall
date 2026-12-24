@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MODELS, type Model } from '../src/render/city/buildings.ts';
+import { WALL_MODELS } from '../src/render/city/wallLooks.ts';
 import { partsAtWear, WORN_FROM, WORN_MOST } from '../src/render/city/wearing.ts';
 import { visibleGeometry } from '../src/render/hidden.ts';
 import { createTownView } from '../src/render/townView.ts';
@@ -33,11 +34,14 @@ function town(hut = true): SimState {
 }
 const near = (v: number, w: number): boolean => Math.abs(v - w) < 1e-6;
 
+// 11c: past half condition is raiders' work, which only walls and stone towers show in parts.
+const raided = new Set<string>([...WALL_MODELS, ...WALL_MODELS.map((k) => `${k}Great`)]);
+
 test('every wear part shows between the first sign and half condition; a new model has none', () => {
   let some = 0;
   for (const [k, m] of Object.entries(MODELS) as [string, Model][]) {
     assert.ok(m.parts.every((p) => p.worn === undefined), `${k}: a worn part in the new model`);
-    for (const p of [...m.parts, ...(m.worn ?? [])]) for (const w of [p.worn, p.gone]) if (w !== undefined) (some++, assert.ok(w >= WORN_FROM - 1e-9 && w <= WORN_MOST + 1e-9, `${k}: ${w}`));
+    for (const p of [...m.parts, ...(m.worn ?? [])]) for (const w of [p.worn, p.gone]) if (w !== undefined) (some++, assert.ok(w >= WORN_FROM - 1e-9 && w <= (raided.has(k) ? 0.9 : WORN_MOST) + 1e-9, `${k}: ${w}`));
     assert.equal(partsAtWear(m, 0).length, m.parts.length, k);
   }
   assert.ok(some > 200);

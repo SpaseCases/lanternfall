@@ -2,7 +2,8 @@
 // run down as the years alone make it), one number per building; a part's `worn` is the wear from
 // which it's there (a hole in the roof, a board nailed over it) and `gone` the wear from which it
 // isn't (a merlon, a face stone, a log's point). The vertex shader folds the others away to
-// nothing, so a building ages bit by bit with no extra draws and no new layout. Render-only.
+// nothing, so a building ages bit by bit with no extra draws and no new layout. Render-only. A part
+// with both is there in between (11c: what's left of a wall's top until more of it falls).
 // Roofs get their holes in `courseRoof` (masonry.ts), walls and towers in wallLooks.ts.
 
 import * as THREE from 'three';
@@ -121,14 +122,14 @@ export function wearing<M extends THREE.Material>(mat: M, key: string): M {
   mat.onBeforeCompile = (sh, gl) => {
     before.call(mat, sh, gl);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float wr;\n#ifdef USE_INSTANCING\n  attribute float wear;\n#endif')
+      .replace('#include <common>', '#include <common>\nattribute vec2 wr;\n#ifdef USE_INSTANCING\n  attribute float wear;\n#endif')
       // Every corner of a part that isn't there lands on one spot, so nothing of it is drawn.
       .replace('#include <project_vertex>', `#ifdef USE_INSTANCING
           float wear_ = wear;
         #else
           float wear_ = 0.0;
         #endif
-        if ((wr > 0.0 && wear_ < wr) || (wr < 0.0 && wear_ >= -wr)) transformed = vec3(0.0);
+        if (wear_ < wr.x || (wr.y > 0.0 && wear_ >= wr.y)) transformed = vec3(0.0);
         #include <project_vertex>`);
   };
   mat.customProgramCacheKey = () => `wear${key}`;

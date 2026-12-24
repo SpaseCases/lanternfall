@@ -3,7 +3,7 @@
 //
 //   node tools/asset-shot.ts <id> [--angles=4] [--out=asset-shots] [--size=360] [--season=summer]
 //                                [--cams=yaw,pitch,metres,x,y,z;...]
-//                                [--wear=0..0.5] (7p: how run down a building is)
+//                                [--wear=0..1] (7p: how run down a building is; past 0.5, 11c: raiders' work on stone walls)
 //                                [--clip=idle] [--phase=0.35] [--pose=rest|block|swing0|half|pull... (src/dev/fpPoses.ts)]
 //
 // Ids are src/dev/catalog.ts's: tower, prop:well, tree:oak, gear:sword, unit:knight, fp:sword.

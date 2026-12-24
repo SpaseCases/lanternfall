@@ -2,8 +2,9 @@
 // about a third of its triangles sit inside a wall or flat on the ground. They are left out when
 // a building's geometry is made (once per model), so a richer model costs less to draw.
 // A triangle goes only when the whole of it, moved out a hair, is inside one other part, so
-// nothing in view can disappear. Moving parts neither hide nor lose anything, and parts that come
-// or go with wear (7p) hide nothing.
+// nothing in view can disappear. Moving parts neither hide nor lose anything. A part that comes or
+// goes with wear (7p) hides only while it's there: a triangle goes when something covers it at
+// every wear its own part is there (11c).
 
 import * as THREE from 'three';
 import { armsGeometry } from './heraldry.ts';
@@ -12,7 +13,7 @@ import { smoothGeometry, type Kit, type Part, voxelGeometry } from './props.ts';
 const OUT = 0.003;
 const SLACK = 0.0008;
 
-interface Hull { box: THREE.Box3; planes: number[] }
+interface Hull { box: THREE.Box3; planes: number[]; from: number; to: number }
 
 /** `smoothGeometry` without the triangles that no camera above the ground can see. */
 export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
@@ -37,7 +38,7 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
       for (let k = 0; k < planes.length && !known; k += 4) known = planes[k]! * x + planes[k + 1]! * y + planes[k + 2]! * z > 0.99999 && Math.abs(planes[k + 3]! - d) < 1e-4;
       if (!known) planes.push(x, y, z, d);
     }
-    hulls.push(p.mv || p.arms || p.open || p.s === 'mesh' || p.worn !== undefined || p.gone !== undefined ? null : { box, planes });
+    hulls.push(p.mv || p.arms || p.open || p.s === 'mesh' ? null : { box, planes, from: p.worn ?? 0, to: p.gone ?? Infinity });
   }
   if (t !== count) throw new Error(`hidden.ts: ${count} triangles, ${t} counted`);
   const keep: number[] = [];
@@ -49,7 +50,20 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
     if (!p.mv) {
       for (let k = 0; k < 9; k++) q[k] = pos[a + k]! + nor[a + (k % 3)]! * OUT;
       hidden = nor[a + 1]! < -0.99 && Math.max(pos[a + 1]!, pos[a + 4]!, pos[a + 7]!) < 0.011;
-      for (let h = 0; h < hulls.length && !hidden; h++) if (h !== owner[t] && hulls[h]) hidden = within(hulls[h]!, q);
+      const [from, to] = [p.worn ?? 0, p.gone ?? Infinity];
+      covers.length = 0;
+      for (let h = 0; h < hulls.length && !hidden; h++) {
+        const u = hulls[h];
+        if (h === owner[t] || !u || u.to <= from || u.from >= to || !within(u, q)) continue;
+        if (u.from <= from && u.to >= to) hidden = true;
+        else covers.push(u);
+      }
+      if (!hidden && covers.length > 1) {
+        covers.sort((a, b) => a.from - b.from);
+        let so = from;
+        for (const u of covers) if (u.from <= so && u.to > so) so = u.to;
+        hidden = so >= to;
+      }
     }
     if (!hidden) keep.push(t);
   }
@@ -66,6 +80,7 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
 }
 
 const tmp = new THREE.Vector3();
+const covers: Hull[] = [];
 
 function within(h: Hull, q: Float64Array): boolean {
   const { min, max } = h.box;

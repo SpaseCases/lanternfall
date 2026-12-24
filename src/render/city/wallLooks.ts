@@ -8,6 +8,7 @@ import type { Part } from '../props.ts';
 import { ROOF } from '../../sim/stairTower.ts';
 import { SKIRT } from '../wallRuns.ts';
 import type { Model } from './buildings.ts';
+import { BREAK, broken, crack, LATE, round, rubbleAt, type Bite, type Face, type Innards } from './breaking.ts';
 import { at, box, C, cone, cyl, log, rng, roof, shade } from './kit.ts';
 import { ashlar, loop, loopHole, quoins, type Hole } from './masonry.ts';
 import { flag } from './moving.ts';
@@ -469,22 +470,150 @@ function laidTower(): Model {
 }
 const laidLookout = (): Model => lookout({ leg: DARKLOG[0]!, tie: C.TIMBER, plank: 0x8d6b46, roof: SHINGLE, pitch: LOOKOUT_PITCH.C, cab: (f, y) => [...Array.from({ length: 3 }, (_, i) => log(0, y + i * 0.26, 0.72, 0.14, 1.64 - ((i + f) % 3) * 0.05, DARKLOG[(i + f) % 4]!, 0, 8)), box(-0.72, y, 0.72, 0.14, 1.85, 0.14, C.TIMBER)], rail: (_, y) => poleRail(y, DARKLOG[1]!) });
 
-// ---------- 7p: walls that nobody keeps up ----------
+// ---------- 7p, 11c: walls that nobody keeps up, and what raiders make of them ----------
 
 const aged = (m: Look): Look => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, sorted(v)]));
 
-/** A stone span whose merlon falls at a share of its wear (`from`), leaving a stump; a few stones lie on the outside foot. */
-function crumbling(m: Model, from: number): Model {
-  const gone = wearAt(from);
-  const parts = m.parts.map((p) => (p.z < -0.3 && p.w < 0.9 && p.y >= WALK + 0.55 ? { ...p, gone } : p));
-  const top = Math.max(...parts.filter((p) => p.gone !== gone && p.z < -0.3).map((p) => p.y + p.h)) - 0.03;
-  const stump: Part[] = [
-    { ...box(-0.12, top, -0.56, 0.26, 0.24, 0.2, 0x847c6d), worn: gone },
-    { ...box(0.13, top, -0.53, 0.18, 0.15, 0.18, 0x979080), worn: gone },
-    { ...box(-0.22, -0.06, -1.05, 0.34, 0.26, 0.26, 0x8f8674, 0.5), worn: gone },
-    { ...box(0.18, -0.06, -1.22, 0.24, 0.2, 0.22, 0x7d7a73, 1.1), worn: gone },
+/** What each look is made of inside: fortress rubble, field stones in mortar, brick behind the limewash. */
+const INSIDE: Record<StoneLook, Innards> = {
+  A: { heart: 0x4a4640, stones: [0x6f6b63, 0x7c776d, 0x5f5b54], dust: 0x6e6a60 },
+  B: { heart: 0x453f35, stones: [0x8f8674, 0x7d7a73, 0x726c62], dust: 0x6f6858 },
+  C: { heart: 0x6e4030, stones: [0x9c5038, 0x8a452f, 0xa49781], dust: 0xa08f76 },
+};
+type Steps = readonly [readonly Bite[], readonly Bite[], readonly Bite[]];
+/** Where a look's walls can break: the face over its foot (y0 to the walk), the parapet up to its cap, what stands on it. */
+interface Shape { y0: number; cap: number; merlon: number; front: number; inner: number }
+const SHAPE: Record<StoneLook, Shape> = {
+  A: { y0: 0.48, cap: 0.75, merlon: 0.78, front: 0.9, inner: 0.65 },
+  B: { y0: 0.36, cap: 0.7, merlon: 0.64, front: 0.72, inner: 0.65 },
+  C: { y0: 0.58, cap: 0.56, merlon: 0.86, front: 0.68, inner: 0.65 },
+};
+/**
+ * The spans' breaks, as you look at the outside: x in metres, height 0 to 1 up the face, 1 to 2 up
+ * the parapet, 2 to 3 up the merlon, 9 all that's above. Each span its own, so neighbours differ.
+ */
+const SPANS: readonly { out: Steps; in: Steps; late: number; crack: readonly [number, number] }[] = [
+  {
+    out: [[[0.1, 0.5, 2.7, 9], [-0.44, -0.2, 0.62, 0.8]], [[-0.34, 0.5, 1.95, 9], [-0.02, 0.5, 1.55, 9], [0.16, 0.42, 1.2, 9], [-0.14, 0.34, 0.5, 0.92], [-0.3, 0.16, 0.3, 0.5]], [[-0.5, 0.5, 1.6, 9], [-0.32, 0.5, 1.28, 9], [-0.14, 0.5, 0.9, 9], [-0.3, 0.5, 0.42, 0.97], [-0.42, 0.3, 0.12, 0.42]]],
+    in: [[], [], [[-0.1, 0.4, 0.5, 0.88], [-0.25, 0.22, 0.25, 0.5], [0.1, 0.5, 1.02, 9]]], late: 0, crack: [-0.2, 1.8],
+  },
+  {
+    out: [[[-0.5, -0.12, 2.55, 9], [0.3, 0.5, 1.75, 9]], [[-0.5, 0.34, 1.95, 9], [-0.5, -0.1, 1.5, 9], [-0.4, 0.06, 0.62, 0.94], [-0.18, 0.24, 0.36, 0.62]], [[-0.5, 0.5, 1.3, 9], [-0.5, 0.32, 0.9, 9], [-0.5, 0.3, 0.55, 0.97], [-0.38, 0.12, 0.2, 0.55]]],
+    in: [[], [], [[-0.5, -0.1, 0.62, 0.9], [-0.5, -0.1, 1.02, 9]]], late: 0.04, crack: [0.18, 1.7],
+  },
+  {
+    out: [[[-0.12, 0.12, 2.75, 9], [0.12, 0.36, 0.26, 0.44]], [[0.02, 0.5, 2.3, 9], [0.28, 0.5, 1.5, 9], [0.08, 0.5, 0.2, 0.52], [0.24, 0.5, 0.52, 0.72]], [[-0.5, 0.5, 2, 9], [-0.12, 0.5, 1.6, 9], [0.14, 0.5, 1.02, 9], [-0.1, 0.5, 0.14, 0.72], [0.12, 0.5, 0.72, 0.94]]],
+    in: [[], [], [[-0.3, 0.14, 0.2, 0.62], [0.1, 0.5, 1.02, 9]]], late: LATE, crack: [-0.22, 1.9],
+  },
+  {
+    out: [[[-0.2, 0.05, 1.8, 9]], [[-0.36, 0.2, 1.65, 9], [-0.2, 0.06, 1.3, 9], [-0.36, 0.1, 0.55, 0.9]], [[-0.42, 0.5, 1.7, 9], [-0.3, 0.36, 1.2, 9], [-0.44, 0.24, 0.3, 0.94], [-0.2, 0.4, 0.14, 0.4]]],
+    in: [[], [], [[-0.3, 0.2, 0.5, 0.9]]], late: 0.02, crack: [0.25, 1.4],
+  },
+];
+
+/** A stone span that breaks down in three steps, the walk's floor whole to the last. */
+function crumbling(m: Model, look: StoneLook, k: number): Model {
+  const [h, own] = [SHAPE[look], SPANS[k]!];
+  const y = (v: number): number => (v > 8 ? 9 : v <= 1 ? h.y0 + (WALK - h.y0) * v : v <= 2 ? WALK + (v - 1) * h.cap : WALK + h.cap + (v - 2) * h.merlon);
+  const real = (s: Steps): Steps => s.map((b) => b.map(([x0, x1, y0, y1]): Bite => [x0, x1, y(y0), y(y1)])) as unknown as Steps;
+  const [cx, cy] = own.crack;
+  const cracks = [
+    ...round([...crack(k * 7 + 1, cx, y(cy), h.front, y(cy) - WALK + 0.1), ...crack(k * 7 + 2, cx + 0.1, WALK - 0.25, T / 2 + 0.045, 1.1)], Math.PI),
+    ...crack(k * 7 + 3, -cx, WALK - 0.2, T / 2 + 0.045, 0.8, 0.05, BREAK[0] + 0.06),
   ];
-  return { ...m, parts: [...parts, ...stump] };
+  const faces: Face[] = [{ ry: Math.PI, z: T / 2, deep: 0.33, top: WALK, bites: real(own.out) }, { ry: 0, z: h.inner, deep: 0.2, top: WALK, bites: real(own.in) }];
+  const heaps = [...outside(rubbleAt(900 + k * 5, -0.5, 0.5, T / 2 + 0.05, INSIDE[look], own.late)), ...rubbleAt(950 + k * 5, -0.45, 0.45, T / 2 + 0.05, INSIDE[look], own.late + 0.02, 0, 0.42).filter((_, i) => i % 2 === 0)];
+  // A stone or two on the walk, by its edges.
+  const strewn: Part[] = [[-0.3 + k * 0.17, -0.44], [0.28 - k * 0.15, 0.42]].map(([x, z], i) => ({ ...box(x!, WALK - 0.01, z!, 0.22, 0.13 - i * 0.03, 0.17, INSIDE[look].stones[(i + k) % 3]!, 0.5 + k + i), worn: BREAK[1 + i]! + own.late }));
+  return { ...m, parts: [...broken([...m.parts, ...cracks], faces, INSIDE[look], own.late), ...heaps, ...strewn] };
+}
+
+/** A square block (pier or tower) that breaks on all four sides: `bites` by side, as you look at it. */
+function square(m: Model, look: StoneLook, z: number, deep: number, top: number, bites: readonly Steps[], extra: Part[] = []): Model {
+  return { ...m, parts: [...broken([...m.parts, ...extra], QUARTERS.map((ry, f): Face => ({ ry, z, deep, top, bites: bites[f % bites.length]! })), INSIDE[look], 0.03)] };
+}
+
+const PIER: readonly Steps[] = [
+  [[], [[0.2, 0.7, 1.5, 2.0], [0.4, 1.2, 1.1, 1.5]], [[-0.3, 0.75, 1.3, 2.0], [0.1, 1.2, 0.7, 1.3]]],
+  [[], [[-0.5, 0.1, 1.0, 1.45]], [[-1.2, 0.2, 0.9, 1.6], [-0.7, 0.3, 1.6, 2.0]]],
+  [[], [[-1.2, -0.45, 1.3, 1.8]], [[-1.2, -0.1, 1.0, 1.8], [-0.3, 0.45, 0.7, 1.3]]],
+  [[], [[0.0, 0.5, 1.35, 1.95]], [[-0.4, 0.6, 1.2, 1.98], [-0.1, 0.4, 0.75, 1.2]]],
+];
+function brokenPier(m: Model, look: StoneLook): Model {
+  const z = { A: 0.99, B: 0.82, C: 0.83 }[look];
+  const cracks = [0, 2].flatMap((f) => round(crack(60 + f, -0.35, WALK - 0.2, z + 0.045, 1.2), QUARTERS[f]!));
+  const out = square(m, look, z, 0.3, WALK, PIER, cracks);
+  const heap = around((f) => rubbleAt(980 + f, -z, z, z + 0.05, INSIDE[look], 0.03, 1, f % 2 ? 0 : 0.55));
+  if (look !== 'B') return { ...out, parts: [...out.parts, ...heap] };
+  // The little roof falls in: its hips are left.
+  const t3 = BREAK[2] + 0.03;
+  const y = WALK + 2.1;
+  return { ...out, parts: [...out.parts.map((p) => (p.s === 'cone' && p.y > WALK + 1 ? { ...p, gone: t3 } : p)), ...hips(y, 0.76, 0.72, 0.09, t3), ...heap] };
+}
+/** The four hip rafters of a roof whose covering is gone, `a` out at the foot and `h` high, with a lath or two. */
+function hips(y: number, a: number, h: number, t: number, worn: number): Part[] {
+  const run = Math.hypot(a * Math.SQRT2, h);
+  const lean = Math.atan2(h, a * Math.SQRT2);
+  const beam = (l: number, up: number, out: number, ry: number, tk: number, tilt: number): Part => ({ s: 'box', x: Math.cos(ry) * out, y: y + up - l / 2, z: -Math.sin(ry) * out, w: l, h: tk, d: tk, c: C.TIMBER, rz: -tilt, ry, worn });
+  const p: Part[] = [];
+  for (let k = 0; k < 4; k++) {
+    p.push(beam(run, h / 2, (a * Math.SQRT2) / 2, Math.PI / 4 + (k * Math.PI) / 2, t, lean));
+    if (k !== 2 && a > 1) p.push(beam(Math.hypot(a, h), h / 2, a / 2, (k * Math.PI) / 2, t * 0.8, Math.atan2(h, a)));
+  }
+  return p;
+}
+
+/** What stands on a pier: half its height is left at the last. */
+function brokenDress(m: Model, look: StoneLook, z: number, x: number): Model {
+  const c = SHAPE[look].cap;
+  // (B's posts carry its roof beams.)
+  const post: Steps = [[], [[x + 0.02, 2, WALK + c * 0.95, 9]], [[-2, 2, WALK + c * 0.72, 9], [x - 0.05, 2, WALK + c * 0.4, 9]]];
+  const side: Steps = [[], [[-0.1, 0.35, WALK + c * 0.7, 9], [0.1, 0.35, WALK + c * 0.35, 9]], [[-0.45, 0.7, WALK + c * 0.55, 9], [-0.2, 0.4, WALK + c * 0.2, 9]]];
+  const cracks = x ? [] : crack(77, -0.3, WALK + c - 0.05, z + 0.19, c * 0.8);
+  return { ...m, parts: broken([...m.parts, ...cracks], [{ ry: 0, z: z + 0.2, deep: 0.6, top: 0, bites: x ? post : side }], INSIDE[look], 0.03) };
+}
+
+/** The bites in a tower's top: its parapet `w` wide from y (its cap `cap` over it), its merlons above; `top` where they stop. */
+function crown(f: number, w: number, y: number, cap: number, top = 9): Steps {
+  const h = w / 2;
+  const q = (x0: number, x1: number, k: number): Bite => [x0 * h, x1 * h, y + cap * k, top];
+  const by: Steps[] = [
+    [[q(-0.12, 0.05, 0.8)], [q(-0.35, 0.4, 0.96), q(-0.1, 0.3, 0.5)], [q(-1.1, 0.5, 0.9), q(-0.75, 0.4, 0.5), q(-0.35, 0.25, 0.12)]],
+    [[], [q(0.35, 1.1, 0.96)], [q(-0.3, 1.1, 0.85), q(0.1, 1.1, 0.4), q(0.35, 0.7, 0.1)]],
+    [[q(-0.62, -0.45, 0.8)], [q(-1.1, -0.3, 0.96), q(-0.8, -0.45, 0.6)], [q(-1.1, 0.35, 0.8), q(-1.1, -0.2, 0.35)]],
+    [[], [q(-0.3, 0.25, 0.7)], [q(-0.6, 1.1, 0.92), q(-0.4, 0.75, 0.45), q(0.1, 0.6, 0.15)]],
+  ];
+  return by[f % 4]!;
+}
+const both = (a: Steps, b: Steps): Steps => [0, 1, 2].map((i) => [...a[i]!, ...b[i]!]) as unknown as Steps;
+
+const TOWER: readonly Steps[] = [
+  [[[-0.9, -0.5, 3.0, 3.3]], [[0.2, 0.8, 2.6, 3.2], [0.0, 0.6, 3.2, 3.6]], [[-0.1, 1.2, 2.3, 3.2], [-0.3, 0.8, 3.2, 4.0], [0.3, 1.2, 1.6, 2.3]]],
+  [[[0.3, 0.75, 2.3, 2.6]], [[-1.2, -0.6, 3.9, 4.6]], [[-1.2, -0.2, 3.5, 4.7], [-0.9, 0.2, 2.9, 3.5], [0.4, 1.0, 1.4, 2.1]]],
+  [[[0.4, 0.8, 3.4, 3.7]], [[-0.7, 0.0, 1.7, 2.3]], [[-0.9, 0.3, 1.5, 2.6], [-0.5, 0.6, 2.6, 3.1], [0.6, 1.2, 3.8, 4.6]]],
+  [[[-0.7, -0.3, 4.1, 4.4]], [[0.3, 1.2, 3.6, 4.2]], [[-0.2, 1.2, 3.4, 4.4], [0.1, 0.9, 2.7, 3.4], [-1.2, -0.5, 1.5, 2.2]]],
+];
+function brokenTower(m: Model, look: StoneLook): Model {
+  const over = { A: 0.34, B: 0.3, C: 0.28 }[look];
+  const cap = { A: 0.73, B: 0.93, C: 0.5 }[look];
+  const cracks = QUARTERS.flatMap((ry, f) => round([...crack(130 + f, 0.5 - f * 0.3, 4.4 - f * 0.4, S / 2 + 0.045, 1.6, 0.075), ...crack(140 + f, f * 0.25 - 0.5, 2.3, S / 2 + 0.045, 1.0, 0.065, BREAK[0] + 0.08)], ry));
+  const out = square(m, look, S / 2, 0.3, DECK - 0.3, [0, 1, 2, 3].map((f) => both(TOWER[f]!, crown(f, S + over * 2, DECK, cap, look === 'B' ? DECK + 1 : 9))), cracks);
+  const heap = around((f) => rubbleAt(990 + f, -S / 2 - 0.1, S / 2 + 0.1, S / 2 + 0.15, INSIDE[look], 0.03, 2, 0.95));
+  if (look !== 'B') return { ...out, parts: [...out.parts, ...heap] };
+  // The roof falls in: its rafters are left, and the post its flag stands on.
+  const t3 = BREAK[2] + 0.03;
+  const y = DECK + 2.04;
+  const king: Part = { ...box(0, y, 0, 0.13, 1.9, 0.13, C.TIMBER), worn: t3 };
+  const parts = out.parts.map((p) => ((p.y > y - 0.01 && p.s === 'cone') || (p.y > DECK + 1.2 && p.worn !== undefined && p.rx) ? { ...p, gone: t3 } : p));
+  return { ...out, parts: [...parts, ...hips(y, 1.45, 1.85, 0.12, t3), king, ...heap] };
+}
+
+/** The stair and engine towers' tops (their sides break panel by panel: stairTower.ts). */
+function brokenCore(m: Model, look: StoneLook): Model {
+  const w = { A: 4.68, B: 4.6, C: 4.56 }[look];
+  const cap = { A: 0.73, B: 0.93, C: 0.5 }[look];
+  const faces = QUARTERS.map((ry, f): Face => ({ ry, z: 2, deep: 0.1, top: 0, bites: crown(f, w, STAIR_ROOF, cap, look === 'B' ? STAIR_ROOF + 1.44 : 9) }));
+  return { ...m, parts: broken(m.parts, faces, INSIDE[look], 0.03) };
 }
 
 /** A log span whose points rot off here and there, with fresh boards nailed across the worst of it on both faces. */
@@ -497,22 +626,68 @@ function splitting(m: Model, seed: number): Model {
   // (Tilted parts stand by their middle: props.ts.)
   for (const s of [-1, 1]) parts.push(board(seed ? 1.95 : 1.2, s * (face + 0.03), 0.86, 0.14 * s, 0xc39a63, 0.35 + seed * 0.3));
   parts.push(board(seed ? 0.75 : 1.98, -face - 0.03, 0.7, -0.2, 0xb08a58, 0.8));
-  return { ...m, parts };
+  return { ...m, parts: snapped(parts, seed) };
+}
+
+/** 11c: past half condition the logs snap: some at step 2, all but a few at step 3, each at its own height, splintered; laid logs break short. */
+function snapped(parts: Part[], seed: number): Part[] {
+  const out: Part[] = [];
+  const cutAt = new Map<string, readonly [number, number]>();
+  const laid = parts.some((p) => p.s === 'cyl' && Math.abs(p.rz ?? 0) > 0.1 && p.w > 0.3);
+  for (const p of parts) {
+    const lying = Math.abs(p.rz ?? 0) > 0.1;
+    if (lying && p.s === 'cyl' && p.y > 1.4 && p.h > 0.9 && p.w > 0.3) {
+      // The upper laid logs: half of one is left, then nothing of the top ones.
+      const t = BREAK[p.y > 1.8 ? 1 : 2] + seed * 0.04;
+      const l = 0.4 + seed * 0.15;
+      out.push({ ...p, gone: t }, { ...p, x: (seed ? 1 : -1) * (0.5 - l / 2), h: l, worn: t });
+      continue;
+    }
+    const upright = !lying && !p.rx && (p.s === 'cyl' || p.s === 'cone') && p.y + p.h > 1.3;
+    if (!upright) {
+      // Rails, shields and boards up there go with the logs they're on.
+      const high = p.y + (lying ? p.w / 2 : p.h / 2);
+      const t = p.worn && high > 1.5 ? BREAK[1] : (p.worn ? high > 1 : high > 1.3) ? BREAK[2] : 0;
+      out.push(t ? { ...p, gone: Math.min(p.gone ?? 9, t) } : p);
+      continue;
+    }
+    if (laid) {
+      // Laid logs: the short stakes along the top go with the log under them.
+      out.push({ ...p, gone: Math.min(p.gone ?? 9, BREAK[1] + seed * 0.04) });
+      continue;
+    }
+    const key = p.x.toFixed(2);
+    if (!cutAt.has(key)) {
+      const n = cutAt.size + seed * 2;
+      cutAt.set(key, [n % 3 === 0 ? BREAK[1] + seed * 0.04 : BREAK[2] + seed * 0.04, n % 3 === 0 ? 1.45 : [1.75, 1.15, 0.85][n % 3]!]);
+    }
+    const [t, y] = cutAt.get(key)!;
+    out.push({ ...p, gone: Math.min(p.gone ?? 9, t) });
+    if (p.y < y && p.h > 0.9) out.push({ ...p, h: y - p.y, worn: t, gone: undefined }, { ...cone(p.x + 0.04, y - 0.02, p.z, p.w * 0.36, 0.34, CUTWOOD, 5), worn: t }, { ...cone(p.x - 0.07, y - 0.02, p.z + 0.03, p.w * 0.2, 0.2, CUTWOOD, 4), worn: t });
+    else if (p.y < y && p.y + p.h > y) out.push({ ...p, h: y - p.y, worn: t, gone: undefined });
+  }
+  // Splintered lengths at the foot.
+  for (const [i, x] of [-0.2, 0.25].entries()) out.push({ ...log(x, 0.0, -0.62 - i * 0.22 - seed * 0.08, 0.11, 0.8 - i * 0.2, i ? 0x8c6540 : 0x7a5638, 0.3 - i * 0.9 + seed, 6), worn: BREAK[1 + i]! });
+  return out;
 }
 
 const STONE: Record<StoneLook, () => Look> = {
-  A: () => stone(fortSpan, [fortPier(), fortPost(), fortSide()], fortTower, FORT_STAIR),
-  B: () => stone(fieldSpan, [fieldPier(), fieldPost(), fieldSide()], fieldTower, FIELD_STAIR),
-  C: () => stone(limeSpan, [limePier(), limePost(), limeSide()], limeTower, LIME_STAIR),
+  A: () => stone('A', fortSpan, [fortPier(), fortPost(), fortSide()], fortTower, FORT_STAIR),
+  B: () => stone('B', fieldSpan, [fieldPier(), fieldPost(), fieldSide()], fieldTower, FIELD_STAIR),
+  C: () => stone('C', limeSpan, [limePier(), limePost(), limeSide()], limeTower, LIME_STAIR),
 };
 const LOGS: Record<LogLook, () => Look> = {
   A: () => logs(stoutSpan, stoutPier, stoutTower, stoutLookout),
   B: () => logs(paintedSpan, paintedPier, paintedTower, paintedLookout),
   C: () => logs(laidSpan, laidPier, laidTower, laidLookout),
 };
-function stone(span: (seed: number, merlon: boolean) => Model, [pier, post, side]: [Model, Model, Model], tower: () => Model, stair: StairLook): Look {
-  const m: Look = { ...stairModels(stair), wallSpanA: crumbling(span(81, true), 0.75), wallSpanB: crumbling(span(93, true), 0.25), wallSpanC: span(105, true), wallSpanPlain: span(117, false), wallPier: pier, wallPierPost: post, wallPierSide: side, towerWall: tower() };
-  return aged(m);
+function stone(look: StoneLook, span: (seed: number, merlon: boolean) => Model, [pier, post, side]: [Model, Model, Model], tower: () => Model, stair: StairLook): Look {
+  const m = stairModels(stair, INSIDE[look]);
+  return aged({
+    ...m, stairCore: brokenCore(m.stairCore, look), engineCore: brokenCore(m.engineCore, look),
+    wallSpanA: crumbling(span(81, true), look, 0), wallSpanB: crumbling(span(93, true), look, 1), wallSpanC: crumbling(span(105, true), look, 2), wallSpanPlain: crumbling(span(117, false), look, 3),
+    wallPier: brokenPier(pier, look), wallPierPost: brokenDress(post, look, { A: 0.8, B: 0.66, C: 0.68 }[look], { A: 0.8, B: 0.66, C: 0.68 }[look]), wallPierSide: brokenDress(side, look, { A: 0.82, B: 0.66, C: 0.7 }[look], 0), towerWall: brokenTower(tower(), look),
+  });
 }
 function logs(span: (seed: number) => Model, pier: () => Model, tower: () => Model, look: () => Model): Look {
   return aged({ palisadeSpanA: splitting(span(0), 0), palisadeSpanB: splitting(span(1), 1), palisadePier: pier(), towerTimber: tower(), towerLookout: look() });

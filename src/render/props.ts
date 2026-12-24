@@ -205,9 +205,9 @@ function spinAttributes(g: THREE.BufferGeometry, [x, y]: [number, number]): void
   for (let i = 0; i < pos.count; i++) mv.setXYZW(i, pos.getX(i) - x, pos.getY(i) - y, 0, 0), mw.setXY(i, 0, -1);
 }
 
-/** `wr`: above 0 the wear a part shows from, below 0 the wear it's gone from, 0 always there. */
+/** `wr`: the wear a part shows from, and the wear it's gone from (0: never). */
 function wearAttribute(g: THREE.BufferGeometry, p: Part): void {
-  g.setAttribute('wr', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(p.worn ?? -(p.gone ?? 0)), 1));
+  g.setAttribute('wr', new THREE.BufferAttribute(Float32Array.from({ length: g.getAttribute('position').count * 2 }, (_, i) => (i % 2 ? p.gone : p.worn) ?? 0), 2));
 }
 
 /** `mv`: how far and which way each point moves, and its phase; `mw`: the speed (below 0: only while working) and the pane's number. */

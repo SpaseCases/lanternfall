@@ -326,6 +326,21 @@ export const SIEGE_PARTS = {
       p.push(box(s * TR.half, TR.y - 0.2, 0, 0.2, 0.42, 0.42, C.IRON));
     }
     p.push(across(0, TR.y, 0, 0.12, 2.3, C.IRON, 8));
+    // 11c: dressed like their other engines: ropes round the joints, hides hung from the lower tie, shields on them, a pennant on each peak.
+    const r = rng(821);
+    for (const s of [-1, 1]) {
+      for (const u of [0.32, 0.62]) for (const e of [-1, 1]) {
+        const [x, y, z] = [s * (1.2 - 0.25 * u), 0.25 + u * 4.87, e * 2.4 * (1 - u)];
+        p.push(rod([x, y - 0.12, z + e * 0.06], [x - s * 0.012, y + 0.12, z - e * 0.06], 0.175, C.ROPE, 7));
+      }
+      for (const [i, z] of [-1.22, -0.44, 0.42, 1.2].entries()) {
+        const h = 0.8 + r() * 0.4;
+        p.push(box(s * (1.2 + (i % 2) * 0.03), 1.9 - h, z, 0.045, h, 0.82, i === (s > 0 ? 2 : 1) ? RED : tone(HIDES[(i + (s > 0 ? 0 : 2)) % 5]!, r)));
+      }
+      p.push(...shield(s * 1.25, 1.45, -1.2 * s, 0.36, s, s > 0 ? BONE : 0x2a2522, s > 0 ? 0x2a2522 : RED));
+      p.push(...pennant(s * TR.half, TR.y + 0.15, 0, 1.25));
+    }
+    p.push(...skull(0, 0.62, 2.86, 0.46));
     return p;
   },
   /** The arm on its axle, its long end along -z. */

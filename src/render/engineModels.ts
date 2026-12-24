@@ -50,16 +50,23 @@ export const ENGINE_PARTS = {
     box(0, 0, 0, 0.92, 0.1, 0.12, WOOD), box(0, 0, 0, 0.115, 0.085, 0.92, shade(WOOD, 0.88)),
     cyl(0, 0.06, 0, 0.075, PIVOT - 0.26, WOOD), cyl(0, PIVOT - 0.26, 0, 0.095, 0.1, C.IRON),
     ...([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([x, z]) => rod([x * 0.4, 0.07, z * 0.4], [x * 0.04, PIVOT - 0.3, z * 0.04], 0.035, DARK, 6)),
+    // Iron shoes on the feet, a pin where they cross, bands on the post.
+    ...[-1, 1].flatMap((s) => [box(s * 0.43, -0.004, 0, 0.075, 0.112, 0.132, C.IRON), box(0, -0.004, s * 0.43, 0.127, 0.097, 0.075, C.IRON)]),
+    cyl(0, 0.1, 0, 0.088, 0.04, C.IRON, 8), cyl(0, PIVOT - 0.36, 0, 0.083, 0.03, C.IRON, 8),
   ],
   balTop: (): Part[] => [
     // The stock, its groove's two lips, the head that swings on the stand.
     box(0, -0.06, -0.08, 0.13, 0.11, 1.34, WOOD), ...[-1, 1].map((s) => box(s * 0.05, 0.045, 0.02, 0.022, 0.02, 1.0, DARK)),
     box(0, -0.2, -FORE, 0.2, 0.145, 0.24, DARK), box(0, -0.11, 0.41, 0.12, 0.06, 0.12, DARK),
+    // Straps round it, a shod tail, a keel under the front.
+    ...[-0.5, -0.32, 0.18].map((z) => box(0, -0.066, z, 0.142, 0.117, 0.032, C.IRON)), box(0, -0.066, -0.745, 0.142, 0.122, 0.03, C.IRON), box(0, -0.105, 0.16, 0.07, 0.05, 0.36, shade(WOOD, 0.86)),
+    // The town's colours across the front, studded.
+    ...[-0.1625, 0.2075].flatMap((y) => [box(0, y, 0.503, 0.5, 0.055, 0.012, C.BANNER), ...[-0.2, 0, 0.2].map((x) => box(x, y + 0.0125, 0.51, 0.03, 0.03, 0.012, C.CHARGE))]),
     // The spring frame: two plates, two uprights, the twisted ropes between them.
     box(0, -0.17, 0.415, 0.7, 0.07, 0.17, WOOD), box(0, 0.2, 0.415, 0.7, 0.07, 0.17, WOOD),
     ...[-1, 1].flatMap((s) => [
       box(s * 0.1, -0.11, 0.47, 0.055, 0.32, 0.055, DARK),
-      cyl(s * COIL.x, -0.11, COIL.z, 0.07, 0.32, C.ROPE, 9),
+      cyl(s * COIL.x, -0.11, COIL.z, 0.07, 0.32, C.ROPE, 9), ...[-0.085, 0.125].map((y) => cyl(s * COIL.x, y, COIL.z, 0.0745, 0.035, shade(C.ROPE, 0.72), 9)),
       cyl(s * COIL.x, 0.26, COIL.z, 0.075, 0.045, C.IRON, 8), cyl(s * COIL.x, -0.205, COIL.z, 0.075, 0.045, C.IRON, 8),
       box(s * 0.3385, -0.175, 0.415, 0.03, 0.08, 0.18, C.IRON), box(s * 0.3385, 0.195, 0.415, 0.03, 0.08, 0.18, C.IRON),
       // The windlass's cheeks.
@@ -67,7 +74,7 @@ export const ENGINE_PARTS = {
     ]),
   ],
   /** One arm from the middle of its coil, along +x. */
-  balArm: (): Part[] => [box(ARM / 2, -0.028, 0, ARM, 0.056, 0.05, PALE), box(ARM - 0.02, -0.034, 0, 0.05, 0.068, 0.062, C.IRON)],
+  balArm: (): Part[] => [box(ARM / 2, -0.028, 0, ARM, 0.056, 0.05, PALE), ...[0.2, 0.33].map((x) => box(x, -0.033, 0, 0.035, 0.066, 0.06, C.ROPE)), box(ARM - 0.02, -0.034, 0, 0.05, 0.068, 0.062, C.IRON)],
   balDrum: (): Part[] => windlass(0.56, 0.032, 0.25, 0.16),
   /** A rope a metre long from the origin along +z (stretched to fit). */
   rope: (): Part[] => [rod([0, 0, 0], [0, 0, 1], 0.012, C.ROPE, 5)],
@@ -86,7 +93,16 @@ export const ENGINE_PARTS = {
       cyl(s * 0.34, 0.21, CDRUM.z, 0.055, 0.18, DARK, 6),
       across(s * 0.415, AXLE.y, AXLE.z, 0.1, 0.04, C.IRON, 10),
       box(s * 0.34, 0.055, 0.635, 0.13, 0.17, 0.05, C.IRON), box(s * 0.34, 0.055, -0.635, 0.13, 0.17, 0.05, C.IRON),
+      // Straps round the cheeks and the rails, lashings where the beam lies on its posts.
+      box(s * 0.34, 0.255, 0.05, 0.149, 0.04, 0.414, C.IRON), box(s * 0.34, 0.535, 0.05, 0.149, 0.03, 0.414, C.IRON), box(s * 0.34, 0.054, -0.3, 0.132, 0.172, 0.045, C.IRON),
+      box(s * 0.34, 1.045, 0.24, 0.124, 0.04, 0.154, C.ROPE), box(s * 0.34, 0.74, 0.24, 0.122, 0.035, 0.152, C.IRON),
+      // The skein's turns, dark and light.
+      ...[0.1, 0.19].map((x) => across(s * x, AXLE.y, AXLE.z, 0.0855, 0.035, shade(C.ROPE, 0.72), 10)),
     ]),
+    // Spare stones on a plank before the axle; the town's colours on the beam.
+    box(0, 0.12, 0.4, 0.57, 0.05, 0.22, PALE), blob(-0.13, 0.16, 0.41, 0.17, 0.17, 0.17, C.ROCK, 1), blob(0.05, 0.16, 0.39, 0.17, 0.17, 0.17, shade(C.ROCK, 0.88), 1),
+    box(0, 1.12, 0.305, 0.5, 0.09, 0.014, C.BANNER), ...[-0.17, 0, 0.17].map((x) => box(x, 1.147, 0.313, 0.036, 0.036, 0.014, C.CHARGE)),
+    ...[-1, 1].map((s) => box(s * 0.085, 1.067, 0.111, 0.025, 0.196, 0.012, C.ROPE)),
     box(0, 0.08, 0.55, 0.58, 0.1, 0.1, DARK), box(0, 0.08, -0.55, 0.58, 0.1, 0.1, DARK),
     across(0, AXLE.y, AXLE.z, 0.08, 0.6, C.ROPE, 10),
     // The beam the arm strikes, with its straw pad.
@@ -94,7 +110,7 @@ export const ENGINE_PARTS = {
   ],
   /** The arm from its axle, along +z, its cup up (+y). */
   catArm: (): Part[] => [
-    box(0, -0.035, THROW / 2 - 0.09, 0.08, 0.07, THROW - 0.05, PALE), box(0, -0.041, 0.52, 0.092, 0.082, 0.05, C.IRON),
+    box(0, -0.035, THROW / 2 - 0.09, 0.08, 0.07, THROW - 0.05, PALE), box(0, -0.041, 0.52, 0.092, 0.082, 0.05, C.IRON), ...[0.3, 0.38, 0.66].map((z) => box(0, -0.04, z, 0.09, 0.08, 0.035, C.ROPE)),
     cyl(0, -0.03, THROW - 0.11, 0.115, 0.05, DARK, 9, 1.1),
     ...[0, 1, 2, 3, 4, 5].map((i) => box(Math.sin((i * Math.PI) / 3) * 0.105, 0.01, THROW - 0.11 + Math.cos((i * Math.PI) / 3) * 0.105, 0.09, 0.05, 0.025, WOOD, (i * Math.PI) / 3)),
   ],
