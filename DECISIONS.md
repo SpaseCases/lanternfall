@@ -563,3 +563,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A storm never uncovers a wall or the keep:** men who stand and fight are hit at full range. A flat cut lost 6 of 20 raids, because towers are placed by their fair-weather range.
 - **Lightning's share on buildings grows with how many tall ones there are,** or a small town's main building would take nearly every strike.
 - **Snow on roofs is in the town's shader,** on faces open to the sky, worked out once a model: no extra draws.
+
+## 2026-12-23 · 9i: rising buildings and job motions
+- **Owner's answers:** "Three stages" for new buildings; "New motions. Some can go inside if it makes sense"; upgrades keep the scaffold round the old building.
+- **Stages are shared by footprint size,** not made for each building: 15 models cover them all.
+- **Crafts bring their own trough, tub or stump in the motion,** so hands always meet it and no building model had to change. They work a step out from the front, where nothing else is drawn.
+- **Indoors: the priest and the minter,** because a church and a strongroom are where that work happens. The rest stay in view, so the town looks busy.

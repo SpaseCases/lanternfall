@@ -148,6 +148,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/upgrades.ts`, `test/upgrades.test.ts` | 9g: houses, workshops, storehouses, barracks and towers built up in place while they work (`stepProblem`, `buildUp`, `builtUp`) and what each grade gives (`roomIn`, `storeRoom`, `squadsAt`, `towerRange`, `shopPace`); numbers in `UPGRADES`, `BETTER`, `HOUSE` |
 | `src/ui/upgradeWords.ts` | 9g: what a step gives and what a home is, in words |
 | `src/render/city/homes.ts` | 9g: the huts and stone houses (`homeModels`), slate roofs (`slated`, `SLATES`), stone faces |
+| `src/render/city/rising.ts`, `test/rising.test.ts` | 9i: a building going up: `siteModels` (three stages for each size), `siteStage` and `siteModel` (which one, from the work left) |
 | `src/render/city/bettered.ts` | 9g: built-up models: `stoneShop`, `greatTower`, `warehouse`, `greatBarracks`, the scaffold (`upScaffold`) |
 | `src/sim/weather.ts`, `test/weather.test.ts` | 9h: a day's weather from the seed (`spellOf`, `weatherNow`, `forecast`), what it does (`rangeIn`, `paceIn`, `raining`, `soaked`), lightning (`stepWeather`, `strike`), the sky for the drawing (`skyAt`); numbers in `WEATHER` |
 | `src/render/weatherView.ts` | 9h: rain, snow and lightning bolts drawn round the view; the sky, light and haze are in `scene.ts` `setWeather`, cloud shadows and wet ground in `veil.ts` `setGroundWeather` |

@@ -17,7 +17,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Make happiness be a factor ... churches and taverns" | New | 9c |
 | 2026-12-16 | Owner | "Make roads not automatic" | Render-only dirt paths painted from every building to the keep | 7c |
 | 2026-12-16 | Owner | "Start with something smaller than a big manner maybe just a house or a camp" | The town starts with a full keep | 7f |
-| 2026-12-16 | Owner | "Make building animations" · "Make working animations" | Three static site stages; every job shares the chop clip | 9i |
+| 2026-12-16 | Owner | "Make building animations" · "Make working animations" | Three static site stages; every job shares the chop clip | 9i ✅ |
 | 2026-12-16 | Owner | "Make the starting area smaller" | Three regions claimed on day 1 (from the 2026-12-14 comment above) | 7f |
 | 2026-12-16 | Owner | "Add fishing huts and hunting huts" · "an animated deer and fish ... a hut that you can deplete and have some UI" | New | 7g (animals), 9d (huts) |
 | 2026-12-16 | Owner | "Make livestock a thing" | New | 7g (animals), 9p |
