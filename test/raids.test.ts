@@ -48,7 +48,11 @@ test('the year: two raids in the first autumn, a siege every winter, bigger ever
 test('a harder level brings more raiders and a poorer start; Normal is the baseline', () => {
   const total = (l: Level): number => Array.from({ length: 14 }, (_, i) => raidPlan(i, l).size).reduce((a, b) => a + b, 0);
   assert.ok(total('easy') < total('normal') && total('normal') < total('hard'));
-  assert.deepEqual(LEVELS.normal, { raid: 1, growth: 1, start: 1, spoil: 1 });
+  assert.deepEqual(LEVELS.normal, { first: 1, raid: 1, growth: 1, start: 1, spoil: 1 });
+  // 9l: Hard starts with Normal's first year (a town of 8 to 14 can't hold more) and pulls away from there.
+  const year = (l: Level, y: number): number => Array.from({ length: 14 }, (_, i) => raidPlan(i, l)).filter((p) => p.year === y).reduce((a, p) => a + p.size, 0);
+  assert.equal(year('hard', 1), year('normal', 1));
+  assert.ok(year('hard', 2) > year('normal', 2) * 1.3);
   const [e, n, h] = (['easy', 'normal', 'hard'] as const).map((level) => createState(3, { level }));
   assert.ok(e!.veg > n!.veg && n!.veg > h!.veg);
   assert.equal(n!.wood, START.wood);

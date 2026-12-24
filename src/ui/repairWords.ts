@@ -111,7 +111,7 @@ export function hutSays(s: SimState, hut: Building): string {
 /** 9l: who is up in an archer tower. */
 export function crewSays(s: SimState, b: Building): string {
   const h = handsIn(s, b);
-  if (h.archers) return `${h.archers} archer${h.archers > 1 ? 's' : ''} up: it shoots fast and far.`;
+  if (h.archers) return `${h.archers} archer${h.archers > 1 ? 's' : ''} up: it shoots further, and they shoot their own bows.`;
   if (h.villagers) return `${h.villagers} villager${h.villagers > 1 ? 's' : ''} up: it shoots, slowly.`;
   return s.units.some((u) => u.post === b.id) ? 'Villagers are on their way up.' : 'Nobody is up: it shoots nothing. Two villagers climb it when raiders come.';
 }

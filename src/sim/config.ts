@@ -943,9 +943,9 @@ export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage
 /**
  * 9l (owner, 2026-12-23): a tower shoots only with people up in it. men: villagers called up to each when raiders
  * come, `share` of the town at most, from within `far` (m); villager, archer: how much of its full speed each one up
- * there gives; range: how much further archers make it shoot; every: how often places are filled (ticks).
+ * there gives (archers less, for they loose their own bows as well: at 0.5 each counted twice); range: how much further archers make it shoot; every: how often places are filled (ticks).
  */
-export const TOWER_CREW = { men: 2, share: 0.5, far: 90, villager: 0.25, archer: 0.5, range: 1.2, every: Math.round(0.5 * TICK_HZ) };
+export const TOWER_CREW = { men: 2, share: 0.5, far: 90, villager: 0.25, archer: 0.17, range: 1.2, every: Math.round(0.5 * TICK_HZ) };
 
 /**
  * 7n: engines on engine towers. cost: from the stores; ammo: for one shot, taken as it's loaded. range and
@@ -1021,16 +1021,17 @@ export const FIRST_RAID_SIZE = 5;
 export const RAID_APPROACH = 60;
 
 /**
- * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size; growth: how much
+ * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size (first: in the first
+ * year, 9l: on Hard its 7 men and then a siege of 14 met towns of 7 to 14 people); growth: how much
  * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
  * (SPOIL). Normal is the baseline. 9l: no level starts with less stone than START's: the hall takes 40 of it, and the
  * quarry needs the hall (Hard had 35, and never got one).
  */
 export type Level = 'easy' | 'normal' | 'hard';
-export const LEVELS: Record<Level, { raid: number; growth: number; start: number; spoil: number }> = {
-  easy: { raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
-  normal: { raid: 1, growth: 1, start: 1, spoil: 1 },
-  hard: { raid: 1.35, growth: 1.35, start: 0.85, spoil: 1.4 },
+export const LEVELS: Record<Level, { first: number; raid: number; growth: number; start: number; spoil: number }> = {
+  easy: { first: 0.7, raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
+  normal: { first: 1, raid: 1, growth: 1, start: 1, spoil: 1 },
+  hard: { first: 1, raid: 1.35, growth: 1.35, start: 0.85, spoil: 1.4 },
 };
 
 /**
@@ -1059,7 +1060,7 @@ export function raidPlan(i: number, level: Level = 'normal'): { day: number; hou
   if (k === count(year) - 1) return { day: from + SIEGE.day, hour: SIEGE.hour, size: siegeForce(year, level).men, year, siege: true };
   if (year === 1) {
     const r = RAID_YEAR.first[k]!;
-    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((k === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.raid)), year, siege: false };
+    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((k === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.first)), year, siege: false };
   }
   const r = year < RAID_YEAR.spring ? RAID_YEAR.later[k]! : k === 0 ? RAID_YEAR.springRaid : RAID_YEAR.later[k - 1]!;
   const men = (RAID_YEAR.year2 + RAID_YEAR.more * (year - 2) * L.growth) * L.raid * r.share;
@@ -1119,7 +1120,7 @@ export function siegeForce(year: number, level: Level = 'normal'): { men: number
   const L = LEVELS[level];
   const n = SIEGE.men.length;
   const base = year <= n ? SIEGE.men[Math.max(1, year) - 1]! : SIEGE.men[n - 1]! + SIEGE.more * (year - n);
-  const men = Math.max(4, Math.round((SIEGE.men[0]! + (base - SIEGE.men[0]!) * L.growth) * L.raid));
+  const men = Math.max(4, Math.round((SIEGE.men[0]! + (base - SIEGE.men[0]!) * L.growth) * (year <= 1 ? L.first : L.raid)));
   const kit = SIEGE.kit[Math.min(n, Math.max(1, year)) - 1]!;
   const engines = (['ram', 'tower', 'catapult', 'trebuchet'] as const).flatMap((e) => new Array<SiegeEngine>(kit[e]).fill(e));
   return { men, ladders: kit.ladders, engines, great: year === GREAT_SIEGE_YEAR };
@@ -1414,16 +1415,16 @@ export const BRACE = { horse: 2, foot: 0.6, ridden: 0.5, see: 28, near: 8, crowd
  * 9v: a volley. r: the ring the arrows come down in (m); range from the archer (m); reload (ticks) for the whole squad; an
  * arrow hits the nearest enemy within `hit` (m) of where it lands, for `damage`. speed (m/s) over the ground; g: how it falls (m/s²).
  */
-export const VOLLEY = { r: 3.5, range: 28, reload: Math.round(2.4 * TICK_HZ), hit: 0.9, damage: 16, speed: 20, g: 9.8 };
+export const VOLLEY = { r: 3.5, range: 28, reload: Math.round(2.9 * TICK_HZ), hit: 0.9, damage: 16, speed: 20, g: 9.8 };
 /**
  * 9v: a charge. speed (m/s) once an enemy is within SQUAD.chargeR; after `runUp` ticks of it the first blow does `blow`, and
  * enemies within `shock` (m) of the man struck are thrown back `push` (m) and can't strike for `stun` ticks. The squad
  * fights on as if told to attack `after` ticks from its first blow.
  */
 export const CHARGE = {
-  knight: { speed: 3.6, runUp: Math.round(1 * TICK_HZ), blow: 24 },
+  knight: { speed: 3.6, runUp: Math.round(1 * TICK_HZ), blow: 18 },
   cavalry: { speed: 6.5, runUp: Math.round(1.2 * TICK_HZ), blow: 45 },
-  shock: 1.3, push: 0.6, stun: Math.round(2 * TICK_HZ), after: Math.round(2 * TICK_HZ),
+  shock: 1.3, push: 0.6, stun: Math.round(1.5 * TICK_HZ), after: Math.round(2 * TICK_HZ),
 };
 
 /** Raiders fight a soldier within this (m) when nothing blocks the line (the general keeps RAIDER_MELEE.aggro). */

@@ -77,7 +77,38 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 
 **Checked:** all 82 test files, typecheck, build. **Not checked:** the new numbers on screen or by hand in the browser; the year runner.
 
-**For session 3:** in `lord-check`, four towers with six archers each beat 46 of the Hammer's men almost unhurt (0.2 harm). Archers in towers may be too strong.
+**Session 3, raids and sieges: done** (2026-12-24). No save change. Why each number: `DECISIONS.md`, 9l: raids and sieges.
+
+A fresh baseline first (57da135, 8 games a level), then the final rules (12 games a level):
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Won before (target 90 / 65 / 35%) | 8 of 8 | 6 of 8 | 0 of 8 |
+| Won now | 12 of 12 | 9 of 12 | 2 of 12 |
+
+12 games are good to about 25 points either way, so session 4's 48 a level decide.
+
+- **Hard's first year is Normal's** (5 and 8 men, then a siege of 10; 7, 11 and 14 before). Of 16 Hard first years 5 got through before this change and 11 after it. At 0.85 of Normal's it was 15 of 16: `LEVELS.hard.first` is the number to turn if Hard is too hard.
+- **The bot sat at four people for ever** in some towns, on every level: it saved for the hall, which wants six people, and wouldn't build the house for them. Fixed (`crowded` in `buildNext`). With it 16 Normal first years went from 13 to 14 survived, Hard's from 3 to 5.
+- **Tried and dropped:** woodcutters nearer home. Normal's first years fell from 13 of 16 to 4: the road through the far woods fells trees, and that wood pays for the first house.
+- **Soldiers are worth having** (Normal, 12 games each, final rules): with soldiers 9 won, with none at all, own or hired, 4.
+- **Archers up a tower no longer count twice.** They loose their own bows and made the tower shoot at full speed too. Now three of them keep it at the pace of two villagers. In `squad-check` I they still kill 39.5 of the band (40 before; 15.5 on the ground), but the keep takes 870 damage instead of 359.
+- **Tactics:** the charge hits a little less (blow 18, stun 1.5 s; 24 and 2 s before) and still costs knights half of what an attack does (98 hp against 185). Volleys come every 2.9 s (2.4 before) and still kill 11 of a crowd to aimed arrows' 6. Shield wall and brace are as they were. **In whole games tactics make no difference that shows:** 9 of 12 won with them, 8 of 12 without.
+- **The Great Siege is announced** on the first morning of its year: how many men come, how many more the warlords left bring, and that beating one keeps his away. Its size stays (50 and 30 on Normal): with crewed towers and soldiers the bot beats it in most games that reach it.
+
+**9s, parleys, checked** (games played before the last tower and tactics numbers):
+- 5.7 cards a Normal game (about 1.4 a year), beside 7.8 town events: about one card of either kind every three days.
+- The bot nearly always pays. Paying won 9 of 12 on Normal, always refusing 8 of 12: worth it, not a free win. Hard, 8 games refusing: 1 won.
+- Buying a whole quiet year hardly happens: 1 of 25 full years on Normal had no ordinary raid. Towns have 90 to 260 gold on average at the ends of years 1 to 3 and demands ask about 20: cheap, but one can't pay for every raid, because cards come more than four days apart. Prices left alone.
+- On screen: all seven of a warlord's notes, the three offers, `B` in first person, and a card that goes away when a raid starts.
+
+**Checked:** all 82 test files, typecheck, build, `siege-check 6`, `lord-check` (four towns), `squad-check` (all scenarios), `raid-check` on 16 seeds, `headless-raid 8 12`; the game in Playwright's browser, no errors but the missing `favicon.ico`, over 110 fps on the PC.
+
+**Not checked:** frame time at 4x CPU slowdown with a card up; a whole raid watched at normal speed (it was stepped through); `raid-check` measures the winter sieges only.
+
+**For session 4:** Hard is still too hard and Easy a little too easy. On Hard 4 of the 10 lost towns fell on day 11 (first siege), 2 in the second winter siege, 1 in year 3 and 3 in the Great Siege: try `LEVELS.hard.first` at 0.85, then `raid` and `growth`. Teach the bot nothing more before that. Normal towns lose 16 people on average in the Great Siege, which may feel harsh. `whole-game --sum=<dir> --parleys` prints cards and raids by year.
+
+**For session 3 (done):** in `lord-check`, four towers with six archers each beat 46 of the Hammer's men almost unhurt (0.2 harm). Archers in towers may be too strong.
 
 **Checked:** all 82 test files, typecheck, build, `squad-check` (28 of 28); the companies, their panel and a crewed tower looked at in the browser (`9l-shots/mercenaries.jpg`).
 
@@ -94,6 +125,7 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 - `src/sim/mercs.ts`: the companies. `src/sim/army.ts`: `recruit`, `mostMen`, `guards` (idle squads go out and back), `orderSquad` (`stay`), `soldierBrain`.
 - `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
 - Economy (session 2): `config.ts` `JOBS`, `SEAT.raise`, `SPOILS.raidStone`, `ALE`, `LEVELS.hard`; `larder.ts` `enoughAle`; `bot.ts` `buildNext`, `staffing`, `KEEP_AT`, `FORAGE_DAYS`, `FORAGE_FAR`. Compare runs with `whole-game --sum=<dir> --goods`.
+- Raids (session 3): `config.ts` `LEVELS.first`, `raidPlan`, `siegeForce`, `TOWER_CREW.archer`, `CHARGE`, `VOLLEY`; `warlords.ts` `siegeNews`; `bot.ts` `fightOrder`, `choosing` (parleys).
 - `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster` (hires companies too), `staffing`, `buildNext`.
 - `src/ui/armyPanel.ts`: raising, hiring, orders. `src/ui/repairWords.ts` `crewSays`: who is up in a tower.
 - `src/sim/field.ts`: `buildFlow`, `Buckets`, `leaveField`, `atLeastFor`. Time real raids with `tools/tick-times.ts` (alone, nothing beside it).

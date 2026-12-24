@@ -30,7 +30,7 @@ import { commandGeneral, generalAct, generalGone, generalUnit, raiderVsGeneral, 
 import { crowdPushes } from './crowd.ts';
 import { refreshPathCosts } from './field.ts';
 import { IDLE, applyInput, raiderBrain } from './units.ts';
-import { growCamps, holdAware, holdBrain, standing } from './warlords.ts';
+import { growCamps, holdAware, holdBrain, siegeNews, standing } from './warlords.ts';
 import { banditBrain, banditChase, banditsWake, checkCamps, clearCamp, revealWalkers } from './territory.ts';
 import { armSteel, armyOut, bard, callSquads, campSoldier, disband, orderSquad, raiderFoe, raiderVsSoldier, recruit, resizeSquad, soldierBrain, spawnSquad, stepArmy } from './army.ts';
 import { raise } from './seat.ts';
@@ -126,6 +126,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
 
   stepSchedule(s);
   growCamps(s); // 8c
+  siegeNews(s); // 9l
 
   // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
   stepEconomy(s);

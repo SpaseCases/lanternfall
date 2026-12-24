@@ -615,7 +615,7 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Tactic keys are Shift + a letter,** because every plain letter is a building or the camera.
 
 ## 2026-12-23 · 9l: tower crews, the hall's squad, mercenaries
-- **An archer tower shoots only with people in it.** When raiders come, up to half the town climbs, two to a tower, the towers nearest the raiders first; nobody has to click. Archers sent up with Walls take over, shoot twice as fast as two villagers and a fifth further.
+- **An archer tower shoots only with people in it.** When raiders come, up to half the town climbs, two to a tower, the towers nearest the raiders first; nobody has to click. Archers sent up with Walls take over, shoot twice as fast as two villagers and a fifth further (as fast as two villagers since session 3: they have their own bows as well).
 - **The hall trains one squad of six** and comes with six old weapons, so a town has soldiers before its first siege; the barracks stays at the manor (owner).
 - **A squad with no order defends the town and walks back** (owner). Hold, or a line drawn for them, keeps them where they are. A small squad doesn't walk out to a band that outnumbers it by far; it fights at the main building.
 - **Gold hires mercenaries, not townsmen** (owner: "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"). Four companies, one for each kind of soldier. They eat nothing of the town's, aren't refilled, take no steel or horse armour, and leave the first dawn they aren't paid.
@@ -629,3 +629,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **The brewery stops at enough ale** and leaves the barley, which keeps; an order to sell ale keeps it brewing. Homes drink more (one ale a day for every 3 homes, 5 before).
 - **Builders camp at a far site** (owner: "Yes, have builders camp at the site"): over 80 m from home they sleep in a tent beside it, so nobody walks home past midnight. A tent goes up from 18:30, only for a real night out, and stays till the building is done. It isn't a shelter: a night raid sends campers running. Kept out of the saved state (it follows from what they're doing).
 - **The iron chain stays at the manor.** Opened at the hall, 5 of 6 bot towns fell within two years, against 2 of 6 without it: small towns were spread too thin.
+
+## 2026-12-24 · 9l: raids and sieges
+- **Hard's first year is Normal's; it pulls away from the second on.** A town has 7 to 14 people in its first autumn whatever the level, so bigger bands then only decided the game before it began.
+- **Archers in a tower don't speed it up beyond two villagers.** They shoot their own bows from up there, so at full speed each man counted twice. They still add their bows and a fifth more range.
+- **The charge and the volley are a little weaker, not cheaper or dearer:** each still beats plain orders at what it's for.
+- **The Great Siege keeps its size and is announced in spring.** The warlords' men were 30 of its 80 on Normal and nobody was told that beating one keeps his away.
+- **Parley prices stay.** Paying helps about as much as it should (9 of 12 games won against 8 of 12 refusing), and the days between cards stop a town from buying off everything.

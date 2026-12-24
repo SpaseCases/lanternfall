@@ -1,7 +1,7 @@
 // 9l (owner, 2026-12-23: "Should I make it so the archer towers need to be manned?", "Have manner towers be the
 // main option"): an archer tower shoots only with people up in it. When raiders come, villagers near a tower leave
 // what they're at and climb it, up to half the town, those nearest the raiders first; when it's over they go back
-// to their jobs. They shoot slowly. Archers sent onto a tower (the Walls order) shoot at full speed and further,
+// to their jobs. They shoot slowly. Archers sent onto a tower (the Walls order) keep it shooting as fast and further, beside their own bows,
 // and the villagers leave it to them. Numbers in TOWER_CREW (config.ts). Pure: no DOM, no clock, no trig.
 
 import { GRID, TILE, TOWER_CREW } from './config.ts';
