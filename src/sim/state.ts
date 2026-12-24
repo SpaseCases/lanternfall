@@ -125,6 +125,8 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     mood: { score: MOOD.small.score, low: 0, funeral: -1 },
     trade: { press: {}, orders: [], next: -1, visits: 0, caravan: null },
     town: freshTown(opts.townEvents ?? territory),
+    weather: null,
+    strikes: [],
     events: [],
     eventSeq: 0,
     outcome: 'playing',

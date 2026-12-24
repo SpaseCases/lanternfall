@@ -7,6 +7,7 @@ import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, lea
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { FLOOR } from './stairTower.ts';
+import { paceIn } from './weather.ts';
 import { COBBLE, roadMask } from './roads.ts';
 import { isOpenGate } from './walls.ts';
 import { deckOf, deckTile, edgeOf, engineTowerAt, walksOf } from './walks.ts';
@@ -229,7 +230,7 @@ export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
   const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
   const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : u.role ? raiderSpeed(s, u) : SPEED[u.kind];
-  const pace = u.kind === 'ram' ? SIEGE.speed[u.engine || 'ram'] : speed;
+  const pace = (u.kind === 'ram' ? SIEGE.speed[u.engine || 'ram'] : speed) * paceIn(s); // 9h: heavy snow
   let mx = input.mx;
   let mz = input.mz;
   const len = Math.sqrt(mx * mx + mz * mz);

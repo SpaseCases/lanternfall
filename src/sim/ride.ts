@@ -10,6 +10,7 @@ import { emit } from './state.ts';
 import { moveBy } from './units.ts';
 import type { General, GeneralInput, SimState, Unit } from './types.ts';
 import { offGround } from './walks.ts';
+import { paceIn } from './weather.ts';
 
 /** He comes out of the main building: his horse stands ready beside the door, on the nearest free ground. */
 export function bringHorse(s: SimState, u: Unit): void {
@@ -156,9 +157,10 @@ export function rideAct(s: SimState, u: Unit, inp: GeneralInput): void {
   }
   const x = u.x;
   const z = u.z;
-  moveBy(s, u, dx, dz);
+  const snow = paceIn(s); // 9h: heavy snow
+  moveBy(s, u, dx * snow, dz * snow);
   // Held up by a building, the water or a trunk, it has only the pace it really made.
-  if (h.pace > 0) h.pace = Math.min(h.pace, Math.max(0, ((u.x - x) * h.hx + (u.z - z) * h.hz) / DT + 0.6));
+  if (h.pace > 0) h.pace = Math.min(h.pace, Math.max(0, ((u.x - x) * h.hx + (u.z - z) * h.hz) / DT / snow + 0.6));
   h.x = u.x;
   h.z = u.z;
   trample(s, u, g);

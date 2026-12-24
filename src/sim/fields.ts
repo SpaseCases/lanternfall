@@ -3,7 +3,7 @@
 // each with gaps (`gapAt`); villagers' paths step over the fence only when no gap is near
 // (`fenceCuts`, read by field.ts, the path builder, which is another kind of field).
 
-import { BUILDINGS, CROP, FIELD, GRID, GROUND, REFUND, type BuildableKind, type BuildingKind, type Crop } from './config.ts';
+import { BUILDINGS, CROP, FIELD, GRID, GROUND, REFUND, WEATHER, type BuildableKind, type BuildingKind, type Crop } from './config.ts';
 import { seasonOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
 import { inGrid, lampAt, tileIndex } from './grid.ts';
@@ -15,6 +15,7 @@ import { isYard } from './yards.ts';
 import { isPasture } from './pastures.ts';
 import { landProblem } from './territory.ts';
 import { valleyFor } from './valley.ts';
+import { soaked } from './weather.ts';
 import type { LandProblem } from './landWords.ts';
 import type { Building, Field, SimState } from './types.ts';
 
@@ -269,7 +270,7 @@ export function pickFieldTile(s: SimState, b: Building, worker: number, full: (c
 /** A tending cycle done on field f. */
 export function tend(s: SimState, f: Field): void {
   // 9c: what grew before the town crowded in stays.
-  f.grown = Math.max(f.grown, Math.min(cropMax(s, f), f.grown + CROP.tend));
+  f.grown = Math.max(f.grown, Math.min(cropMax(s, f), f.grown + CROP.tend * (soaked(s) ? WEATHER.crops : 1)));
   f.peak = Math.max(f.peak, f.grown);
 }
 

@@ -17,6 +17,7 @@ import { landBlocked, nextAt, tileField } from './field.ts';
 import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { GOOD_WORD } from './larder.ts';
 import { canSee } from './lights.ts';
+import { inPlainSight, paceIn, rangeIn } from './weather.ts';
 import { deckOf, goUp, heightOf, isHigh, mayGoUp, nodeAt, offGround, onTop, reachable, sameFloor, toward, walksOf, walkTop, wayUp, whyNoWay } from './walks.ts';
 import { ladderNear } from './siege.ts';
 import { roofPosts } from './stairs.ts';
@@ -1014,7 +1015,7 @@ function marchBanner(s: SimState, q: Squad, men: Unit[], hx: number, hz: number,
     return true;
   }
   const k = Math.max(0.2, Math.min(1, 1.6 - lag / SQUAD.cohesion));
-  const stepLen = SOLDIER[q.type].speed * 0.85 * DT * k * (ctx.pace.get(q.id) ?? 1);
+  const stepLen = SOLDIER[q.type].speed * 0.85 * DT * k * (ctx.pace.get(q.id) ?? 1) * paceIn(s);
   let tx = hx;
   let tz = hz;
   if (!straight && d > 3) {
@@ -1128,9 +1129,11 @@ function nearestFoe(x: number, z: number, r: number, foes: Unit[], sight?: SimSt
   let best: Unit | null = null;
   let bd = r * r;
   const night = sight ? isNight(sight.tick) : false;
+  const short = sight ? (r * rangeIn(sight)) ** 2 : bd; // 9h: a storm
   for (const e of foes) {
     if (e.hp <= 0) continue;
     const d = (e.x - x) ** 2 + (e.z - z) ** 2;
+    if (d > short && !inPlainSight(e)) continue;
     // 7i: an archer's arrows need to see their mark: at night only close by or in light.
     if (d < bd && (!night || canSee(sight!, x, z, e, true))) {
       bd = d;

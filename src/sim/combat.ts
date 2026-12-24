@@ -13,6 +13,7 @@ import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
 import type { Building, SimState, Unit } from './types.ts';
 import { heightOf } from './walks.ts';
+import { inPlainSight, rangeIn } from './weather.ts';
 
 export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
@@ -45,6 +46,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
  */
 export function stepTowers(s: SimState): void {
   const night = isNight(s.tick);
+  const weather = rangeIn(s); // 9h: a storm
   for (const b of s.buildings) {
     if (b.kind !== 'tower' || b.work > 0) continue; // M5: a tower site shoots once it's built
     if (b.cooldown > 0) {
@@ -54,11 +56,13 @@ export function stepTowers(s: SimState): void {
     const c = buildingCentre(b);
     let best: Unit | null = null;
     let bestD = towerRange(b) ** 2;
+    const short = bestD * weather * weather;
     for (const u of s.units) {
       if ((u.kind !== 'raider' && u.kind !== 'ram') || u.hp <= 0) continue;
       const dx = u.x - c.x;
       const dz = u.z - c.z;
       const d = dx * dx + dz * dz;
+      if (d > short && !inPlainSight(u)) continue;
       if ((d < bestD || (d === bestD && best && u.id < best.id)) && (!night || canSee(s, c.x, c.z, u, true))) {
         bestD = d;
         best = u;

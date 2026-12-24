@@ -5,6 +5,7 @@
 //   engine towers in the east and west ones and on two corners, 12 more villagers; `--engines=2b1c` on that
 //   town: how many of the 4 in the walls carry a ballista and of the 2 on corners a catapult) [--rams=n]
 //   [--twice] (7p: two raids on one town, a day apart, with a builder's hut and without)
+//   [--weather=storm|blizzard|rain] (9h: held through the raid)
 //   [--braziers] (7i: a brazier on each tower and on every 10th wall tile of the ring)
 
 import { DAY_TICKS, TICK_HZ } from '../src/sim/config.ts';
@@ -13,7 +14,7 @@ import { finishAll } from '../src/sim/economy.ts';
 import { buildingAt } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
-import type { SimState } from '../src/sim/types.ts';
+import type { SimState, Weather } from '../src/sim/types.ts';
 import { addBuilding, addVillager } from '../src/sim/state.ts';
 import { RING, testTown } from '../src/sim/town.ts';
 
@@ -27,6 +28,7 @@ const braziers = args.includes('--braziers');
 const rams = Number(args.find((a) => a.startsWith('--rams='))?.slice(7) ?? 0);
 const engines = args.find((a) => a.startsWith('--engines='))?.slice(10) ?? '0b0c';
 const stone = args.includes('--stone') || engines !== '0b0c';
+const weather = (args.find((a) => a.startsWith('--weather='))?.slice(10) ?? null) as Weather | null;
 const LIMIT = 240 * TICK_HZ;
 
 /** 7n: the test town with its ring in stone, small towers near its corners, a stair tower north and south, and six engine towers. */
@@ -70,7 +72,7 @@ export interface RaidResult {
   hash: string;
 }
 
-export function runRaid(seed: number, raidSize: number, atNight: boolean, withTorches = false, withBraziers = false, stoneRing = false, withEngines = '0b0c', withRams = 0): RaidResult {
+export function runRaid(seed: number, raidSize: number, atNight: boolean, withTorches = false, withBraziers = false, stoneRing = false, withEngines = '0b0c', withRams = 0, weather: Weather | null = null): RaidResult {
   const s = stoneRing ? stoneTown(seed, withEngines) : testTown(seed);
   // 7i: torches round the ring, every 4th wall tile (paid in wood like a player would).
   if (withTorches) {
@@ -88,6 +90,7 @@ export function runRaid(seed: number, raidSize: number, atNight: boolean, withTo
   }
   // The tool runs its own raid: the schedule's raids never start.
   s.nextRaid = 1e6;
+  s.weather = weather; // 9h
   // Let the town settle, then wait for night if asked.
   for (let i = 0; i < 5 * TICK_HZ; i++) step(s);
   if (atNight) while (!isNight(s.tick)) step(s);
@@ -162,7 +165,7 @@ if (import.meta.main && args.includes('--twice')) {
   console.log('seed edge time  wallsHit dmg  lost killed keepHp secs outcome   hash');
   const rows: RaidResult[] = [];
   for (let seed = 1; seed <= seeds; seed++) {
-    const r = runRaid(seed, size, night, lit, braziers, stone, engines, rams);
+    const r = runRaid(seed, size, night, lit, braziers, stone, engines, rams, weather);
     rows.push(r);
     if (!args.includes('--quiet')) console.log(
       `${String(seed).padStart(4)} ${EDGE[r.edge]!.padEnd(4)} ${(r.night ? 'night' : 'day').padEnd(5)} ${String(r.wallsHit).padStart(8)} ${String(r.wallDamage).padStart(4)} ${String(r.wallsLost).padStart(5)} ${String(r.killed).padStart(6)} ${String(r.keepHp).padStart(6)} ${String(r.seconds).padStart(4)} ${r.outcome.padEnd(9)} ${r.hash}`,

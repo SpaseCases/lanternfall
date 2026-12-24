@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 39;
+export const SIM_VERSION = 40;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -726,6 +726,23 @@ export const TRADE = {
  * clothier's and the tinker's buy up to `lots` lots each of spare cloth and copper wares at the day's price.
  */
 export const MARKET = { homes: 2, rent: 1, lots: 1 };
+
+/**
+ * 9h: weather (src/sim/weather.ts). `second`: the chance of a season's second storm; `rain`, `cloudy`:
+ * chances for the other days outside winter; `snow`, `blizzard`: for a winter day. `hours` a spell lasts
+ * (from, to), the hours it `starts` between, `clouds` gather this many hours before. A storm: × `range`;
+ * a blizzard: × `pace`. `douse`: what rain takes off a building's fire a second; `spread`: × how
+ * easily fire spreads in it; `wild`: × the woods' dryness in rain, `damp` while still soaked. `crops`:
+ * × what tending grows on soaked ground, `soaked` ticks after rain. Lightning: at most one strike each `every`
+ * ticks, with `chance`; a share `each` for every tall building, up to `tall`, on one of them, the rest within `reach` m of the keep, on a tree
+ * within `draws` m of where it falls; `heat` on a building (setAlight); it `shows` for so many ticks.
+ */
+export const WEATHER = {
+  second: 0.3, rain: 0.35, cloudy: 0.25, snow: 0.45, blizzard: 0.25,
+  hours: { rain: [6, 11], storm: [4, 6], snow: [6, 12], blizzard: [5, 8] } as const, starts: [5, 21] as const, clouds: 3,
+  range: 0.8, pace: 0.8, douse: 0.035, spread: 0.3, wild: 0.1, damp: 0.4, crops: 1.25, soaked: DAY_TICKS / 2,
+  lightning: { every: 10 * TICK_HZ, chance: 0.75, tall: 0.3, each: 0.07, reach: 130, draws: 14, heat: [0.4, 1] as const, shows: 2 * TICK_HZ },
+} as const;
 
 /**
  * 9t: town events (src/sim/townEvents.ts). The first may come after `first` ticks, the next `gap` ticks

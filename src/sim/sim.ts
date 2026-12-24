@@ -36,6 +36,7 @@ import { buyHorses } from './stable.ts';
 import { setOrder, tradeLots } from './trade.ts';
 import { chooseTown } from './townEvents.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
+import { stepWeather } from './weather.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -198,6 +199,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   // 7n: engines on towers, and what they have in the air.
   stepEngines(s);
   stepShots(s);
+  stepWeather(s); // 9h
   stepFire(s); // 7r
 
   // The fallen leave; a band with no one left is a raid survived.

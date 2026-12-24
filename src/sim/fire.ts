@@ -5,7 +5,7 @@
 
 import { FOOD_KINDS } from './config.ts';
 import { GOOD_WORD } from './larder.ts';
-import { AREA, BUILDINGS, ENGINE, FIRE, GRID, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WELL } from './config.ts';
+import { AREA, BUILDINGS, ENGINE, FIRE, GRID, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WEATHER, WELL } from './config.ts';
 import { dayIndex, seasonOf, tickAt, yearOf } from './clock.ts';
 import { NAMES } from './combat.ts';
 import { landBlocked, nextAt, tileField, villagerField } from './field.ts';
@@ -25,6 +25,7 @@ import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { maxHp } from './walls.ts';
 import { storeRoom } from './upgrades.ts';
+import { raining, soaked } from './weather.ts';
 
 // ---- What burns ----
 
@@ -119,8 +120,11 @@ function catchFire(s: SimState, b: Building, level: number): boolean {
   return true;
 }
 
+/** How dry the woods are: the season, and (9h) the rain. */
+const dryness = (s: SimState): number => FIRE.wild.dry[seasonOf(s.tick)] * (raining(s) ? WEATHER.wild : soaked(s) ? WEATHER.damp : 1);
+
 function catchWild(s: SimState, t: number, heat: number): boolean {
-  const dry = FIRE.wild.dry[seasonOf(s.tick)];
+  const dry = dryness(s);
   if (heat * dry * fuelAt(s, t) < 0.05 || wildTiles(s).has(t)) return false;
   const [lo, hi] = FIRE.wild.trees;
   const w: Wildfire = { id: s.nextId++, trees: 0, limit: lo + randInt(s, hi - lo + 1), tiles: 0, burning: [] };
@@ -164,6 +168,8 @@ function burnBuilding(s: SimState, b: Building): void {
   const k = burns(s, b);
   const was = b.fire;
   b.fire = Math.min(1, b.fire + FIRE.grow * (k - FIRE.damp) * (k > FIRE.damp ? FIRE.ember + b.fire : 1));
+  const rain = raining(s); // 9h
+  if (rain) b.fire = Math.max(0, b.fire - WEATHER.douse);
   const max = maxHp(b);
   // Fire never ends the game: at worst it guts the main building.
   const floor = b.kind === 'keep' ? Math.min(b.hp, max * FIRE.seatFloor) : 0;
@@ -183,7 +189,7 @@ function burnBuilding(s: SimState, b: Building): void {
     const gap = Math.sqrt(gx * gx + gy * gy);
     if (gap >= FIRE.reach) continue;
     const easy = catches(s, o);
-    if (easy > 0 && chance(s, FIRE.spread * b.fire * easy * (1 - gap / FIRE.reach) ** 2)) catchFire(s, o, FIRE.start / burns(s, o));
+    if (easy > 0 && chance(s, FIRE.spread * (rain ? WEATHER.spread : 1) * b.fire * easy * (1 - gap / FIRE.reach) ** 2)) catchFire(s, o, FIRE.start / burns(s, o));
   }
   // Sparks into the woods beside it.
   const side = randInt(s, 4);
@@ -215,7 +221,7 @@ function burnDown(s: SimState, b: Building): void {
 }
 
 function burnWild(s: SimState): void {
-  const dry = FIRE.wild.dry[seasonOf(s.tick)];
+  const dry = dryness(s);
   const hot = wildTiles(s);
   const ash = new Set(s.ash.map((a) => a.t));
   let felled = false;

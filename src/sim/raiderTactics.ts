@@ -21,6 +21,7 @@ import type { Building, Raid, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, pushed, raiderBrain, towards } from './units.ts';
 import { offGround, onTop } from './walks.ts';
 import { isOpenGate } from './walls.ts';
+import { rangeIn } from './weather.ts';
 
 const ENTRY = new Set<Building['kind']>(['wall', 'gate']);
 /** What riders burn and break when they pillage. */
@@ -300,7 +301,7 @@ function hangBack(s: SimState, u: Unit, raid: Raid, px: number, pz: number): Uni
 /** The man a shooter picks: the nearest in range he can see. Men up top show over the parapet; on the ground a building in between hides them. */
 function markOf(s: SimState, u: Unit, gen: Unit | null): Unit | null {
   const night = isNight(s.tick);
-  const range = RAIDERS[u.role as RaiderRole].range;
+  const range = RAIDERS[u.role as RaiderRole].range * rangeIn(s); // 9h: a storm
   let best: Unit | null = null;
   let bd = range * range;
   const look = (m: Unit): void => {
@@ -359,7 +360,7 @@ export function shooterBrain(s: SimState, u: Unit, raid: Raid | null, gen: Unit 
     return pushed({ mx: (u.x - near.x) / d, mz: (u.z - near.z) / d, attack: -1 }, px, pz);
   }
   if (u.attackCd === 0) {
-    const roof = u.role === 'firebow' ? tinder(s, u.x, u.z, def.range) : null;
+    const roof = u.role === 'firebow' ? tinder(s, u.x, u.z, def.range * rangeIn(s)) : null;
     if (roof) {
       throwAt(s, u, roof, 'fire');
       u.attackCd = def.reload;

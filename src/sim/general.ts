@@ -17,6 +17,7 @@ import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
 import type { MeleeName } from './config.ts';
 import type { General, GeneralInput, SimState, Unit, UnitInput } from './types.ts';
+import { paceIn } from './weather.ts';
 
 /** The general's unit id: 0, outside the counted ids, so taking him uses up no id and no random draw. */
 export const GENERAL_ID = 0;
@@ -247,6 +248,7 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   // 7j: walking into a small tower's ladder from its foot climbs up; walking off its floor on the
   // keep's side climbs down. Every other edge up top is a parapet. 7m: a stair tower he just walks into.
   if (u.climbTo < 0 && len > 0.3 && g.deer < 0) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
+  speed *= paceIn(s); // 9h: heavy snow
   moveBy(s, u, mx * speed * DT, mz * speed * DT);
   carryLoad(s, u); // 9n
   // His body: step out of any raider standing in him.
