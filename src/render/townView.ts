@@ -34,7 +34,7 @@ import { gravesIn, graveSpot, pitSpot, porchTile } from '../sim/yards.ts';
 import { type CropModel, cropLook, cropModels, earthOf, growingTime, patchesOf, scarecrowAt, standsOf } from './city/crops.ts';
 import { createBuildingFx, hearth, type Source } from './city/buildingFx.ts';
 import { type Fx, WINTER_SMOKE } from './city/moving.ts';
-import { addLife, createTownMaterials, tickTown } from './city/townMaterial.ts';
+import { addLife, createTownMaterials, movingShadow, tickTown } from './city/townMaterial.ts';
 import { addWear, WORN_MOST, wearing, wearOf } from './city/wearing.ts';
 import { addCut, cutShadow, isSpan, pieceMatrix } from './city/wallCut.ts';
 import { modelGeometry } from './hidden.ts';
@@ -213,7 +213,14 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   const wornSpanShadow = wearing(cutShadow(), 'SpanShadow');
   /** Each model's wear, per instance. */
   const wears = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
-  const depthOf = (name: ModelName, g: THREE.BufferGeometry): THREE.Material | undefined => (g.getAttribute('wr') ? (isSpan(name) ? wornSpanShadow : wornShadow) : isSpan(name) ? spanShadow : undefined);
+  const liveShadow = movingShadow();
+  const wornLiveShadow = wearing(movingShadow(), 'MovingShadow');
+  const depthOf = (name: ModelName, g: THREE.BufferGeometry): THREE.Material | undefined => {
+    const worn = !!g.getAttribute('wr');
+    if (isSpan(name)) return worn ? wornSpanShadow : spanShadow;
+    if (g.getAttribute('mv')) return worn ? wornLiveShadow : liveShadow;
+    return worn ? wornShadow : undefined;
+  };
   const lives = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
   const fx = createBuildingFx(scene);
   const meshes = new Map<ModelName, THREE.InstancedMesh>();

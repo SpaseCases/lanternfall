@@ -79,6 +79,22 @@ test('a built-up mill\'s sails turn too, each mill by its own miller', () => {
   assert.deepEqual(run(), [0, 0], 'both stop with their millers gone');
 });
 
+test('the sails\' shadows turn with them, on both mills', () => {
+  const s = createState(1, { territory: false } as never);
+  addBuilding(s, 'windmill', 40, 40, true);
+  addBuilding(s, 'windmill', 50, 40, true).grade = 1;
+  const scene = new THREE.Scene();
+  createTownView(scene).update(s, 1, 0, 0);
+  for (const name of ['windmill', 'windmillGreat']) {
+    const mesh = scene.children.find((o) => o.name === name) as THREE.InstancedMesh;
+    const depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial | undefined;
+    assert.ok(depth, `${name} casts the shadow of its resting pose`);
+    const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: THREE.ShaderLib.depth.fragmentShader };
+    depth.onBeforeCompile(sh as never, undefined as never);
+    assert.match(sh.vertexShader, /cos\(life_\.z\)/);
+  }
+});
+
 test('berry bushes are drawn where the picker stands, in explored land only, with the fruit that is left', () => {
   const s = createState(1);
   assert.ok(s.bushes.length > 0);

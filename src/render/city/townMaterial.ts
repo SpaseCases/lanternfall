@@ -3,7 +3,7 @@
 // carry `mv` and `mw` per vertex (src/render/props.ts) and `life` per building (is somebody
 // working there, does somebody live there). The vertex shader slides flags, cloth and flames on
 // the breeze and working parts on the game's clock; the fragment shader lights windows at night,
-// one by one. No extra draws and nothing per frame on the CPU. Render-only; shadows stay at rest.
+// one by one. No extra draws and nothing per frame on the CPU. Shadows move the same way. Render-only.
 
 import * as THREE from 'three';
 import { crested } from '../crest.ts';
@@ -37,9 +37,8 @@ export function tickTown(workTime: number, daylight: number, hour: number): void
 
 const plain = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
-/** The material of models with `mv`/`mw` (needs `life`, three numbers per instance: working, lived in, how far its sails have turned). */
-function moving(): THREE.MeshLambertMaterial {
-  const mat = plain();
+/** Makes a material move the parts of a model with `mv`/`mw` (needs `life`, three numbers per instance: working, lived in, how far its sails have turned). */
+function moves<M extends THREE.Material>(mat: M, key: string): M {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -70,13 +69,26 @@ function moving(): THREE.MeshLambertMaterial {
         if (mw.y < 0.0) transformed.xy += mv.xy * (cos(life_.z) - 1.0) + vec2(-mv.y, mv.x) * sin(life_.z);
         else transformed += mv.xyz * townWave(beat_, work_) * (work_ ? life_.x : uWindAmp);
         vPane = mw.y > 0.0 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < max(uPaneShare, life_.y - 1.0) ? uPaneLight * min(life_.y, 1.0) : 0.0; // life 2 (9a): everyone awake in there, every window lit`);
+  };
+  mat.customProgramCacheKey = () => `town${key}`;
+  return mat;
+}
+
+/** The moving material, with its windows lit at night. */
+function moving(): THREE.MeshLambertMaterial {
+  const mat = moves(plain(), 'Moving');
+  const move = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, gl) => {
+    move.call(mat, sh, gl);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPane;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.5, 0.16) * vPane * 1.15;');
   };
-  mat.customProgramCacheKey = () => 'townMoving';
   return mat;
 }
+
+/** The moving parts' shadows, moved the same way (the same `life`, so they keep step). */
+export const movingShadow = (): THREE.MeshDepthMaterial => moves(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'MovingShadow');
 
 export interface TownMaterials {
   /** The material a model's geometry needs. */
