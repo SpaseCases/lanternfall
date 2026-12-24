@@ -8,7 +8,7 @@ import path from 'node:path';
 import { bakeClip, boneNames, CLIPS, GROUPS, restOf, type GroupName } from './people/rig.ts';
 import { clipHeads, framesFile, pack, skinned, writeBin } from './people/crowdBin.ts';
 import { farther } from './people/farther.ts';
-import { VILLAGERS } from './people/cast.ts';
+import { ALL_VILLAGERS } from './people/cast.ts';
 
 const args = process.argv.slice(2);
 const dir = args.find((a) => !a.startsWith('--')) ?? 'public/units';
@@ -16,7 +16,7 @@ const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
 const FAR = 900; // triangles
 fs.mkdirSync(dir, { recursive: true });
 
-const want = VILLAGERS.filter((v) => !only || only.includes(v.name));
+const want = ALL_VILLAGERS.filter((v) => !only || only.includes(v.name));
 for (const gn of Object.keys(GROUPS) as GroupName[]) {
   const mine = want.filter((v) => v.group === gn);
   if (!mine.length) continue;

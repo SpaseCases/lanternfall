@@ -1,6 +1,6 @@
 # Milestone 9q: Villagers dressed for their work (☁🖥 Duet or PC, 📷)
 
-**Shelved (owner, 2026-12-24: "shelve them like the dogs milestones"). Don't start it until the owner asks.**
+**Unshelved by the owner on 2026-12-24.** Branch `m9q-work-clothes`, built while 10a runs on its own branch.
 
 Goal and done-when: `GAME_DESIGN.md` row 9q.
 
@@ -26,8 +26,24 @@ Owner, 2026-12-24: "Make a new milestone that gives certain villager professions
 - 📷 a line-up of every look, man and woman; the hunter at work close up; a busy town from above, where the jobs can be told apart.
 - Owner playtest: look at the town from above and name five people's jobs without clicking.
 
-## Questions (each has a recommended answer; silence keeps it)
-1. **Which jobs?** Recommended: the seven easiest to tell apart: hunter (green hood, leather jerkin, quiver), fisher (wide hat, rolled sleeves), smith and forge workers (leather apron), miner and quarryman (cap, dusty clothes), baker and miller (white apron and cap), priest (robe), herder (cloak and straw hat). The rest keep today's clothes.
-2. **When do they wear it?** Recommended: all day while they hold the job, at home and by the hearth too, so you always know who is who.
-3. **New bodies or dressed-up old ones?** Recommended: new clothes on the bodies there are, with the same faces and movements. Quicker, and people keep their looks.
-4. **Do the noble house's dyes (9j) show on them?** Recommended: no. Work clothes keep their own colours so jobs stay readable; soldiers carry the crest.
+## The owner's answers (2026-12-24)
+1. **Jobs:** the seven planned. Hunter; fisher; smithy, forge, coppersmith, smelter and mint (leather apron); mine and quarry; bakery and windmill; church; byre, coop and pigpen.
+2. **When:** all day while they hold the job.
+3. **Faces:** "One man one women, you can gender code certain jobs like hunter". Built as one man's and one woman's body per job (14). Skin, hair colour, sex, size and grey hair stay; the face's shape and beard come with the outfit. Read as leave, not an order: the hunter's two cuts differ clearly (hose and jerkin, or a hunting dress and bodice), and who gets which job is untouched. Making hunters always men would mean the sim choosing workers by sex.
+4. **House dyes:** no.
+
+## Where things are
+- `src/render/villagerLooks.ts`: `WORK_LOOKS` (job, buildings, dyes), `workLook`, `dressed` (a villager in their work clothes), `personOf` (who they are).
+- `tools/people/workClothes.ts`: the seven outfits; `villager.ts` `buildVillager` calls it. New hats in `head.ts` `buildHat`: `brim`, `cap`, `puff`. The 14 bodies: `cast.ts` `WORKERS`.
+- `src/render/unitView.ts`: `villagerFor` (by job, worked out again when the job changes); scouts keep `personFor` (their `job` is a post).
+- `src/render/villagerLife.ts`: who cowers (`stiffApron`).
+
+## Result (2026-12-24)
+- 14 bodies: 5,182 to 5,921 triangles near (today's 12: up to 4,430), 900 far. They share the men's and women's frames files, so no new movements. `public/units/` grew by 4.1 MB (28 files) before compression.
+- Draw calls: at most one more for each new body in view, near and far counted apart (28 if all were), and the same again where they cast shadows. A bot town of 84 villagers with every trade drew 287 to 295 in all; not compared with the same town without the clothes.
+- `villager-check`: all 14 pass on every clip. Fixes on the way: skirt folds (the farmer's and maid's seeds), the priest's robe shortened to 0.5 m and flared, or his legs came through at a run.
+- The men in leather or baker's aprons don't cower (their aprons won't fold), like the smith's body before.
+- Frame time not measured (not a milestone on the frame-time list).
+- An old man who takes a trade loses his stoop and wrinkles while he holds it; his hair stays grey.
+- Pictures: `milestones/9q-shots/` (`work-*`: software renders; `game-*`: the real game).
+- **Owner playtest:** look at the town from above and name five people's jobs without clicking.

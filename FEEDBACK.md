@@ -129,7 +129,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"; "the mercenaries should march into town and take a second to get there" | Gold had little to buy | 9l ✅ (four companies, `src/sim/mercs.ts`) |
 | 2026-12-24 | Owner | "Yes, have builders camp at the site" | Sites over about 125 m from home cost builders the evening; they walked home past midnight | 9l (a tent by the site) |
 | 2026-12-24 | Owner | "Make normal slightly harder" (test mayor at 75%) | Later raids were small for the towns that got past year 1 | 9l ✅ (about 5% more men from year 2 on) |
-| 2026-12-24 | Owner | "Make a new milestone that gives certain villager professions their own models like hunters" | A villager's look comes from their id, not their job | 9q ⏸ (shelved) |
+| 2026-12-24 | Owner | "Make a new milestone that gives certain villager professions their own models like hunters" | A villager's look comes from their id, not their job | 9q ✅ (seven trades, a man's and a woman's clothes each) |
 | 2026-12-24 | Owner | "Also add a milestone that adds cats" | No cats in the game, and no cat model | 9w ⏸ (shelved) |
 | 2026-12-24 | Owner | "move the backgrounds that make sense down to the base of the ruler, like the mountains behind the chief" | The things behind the rulers floated at shoulder height | 10 ✅ (tower, mountains, river) |
 | 2026-12-24 | Owner | Picked "A: Inked paper" of three looks | Samples first | 10 ✅ |

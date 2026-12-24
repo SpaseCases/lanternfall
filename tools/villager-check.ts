@@ -4,7 +4,8 @@
 // inside the skirt or trunk, `carry` a basket, staff or tool inside the skirt, `grip` the hands' gap from (or depth in)
 // the crate, the cart's shafts or the tool they work with. FAIL past the limits in LIMIT.
 import { CRATE, SHAFT } from '../src/data/villagerHold.ts';
-import { VILLAGERS } from './people/cast.ts';
+import { ALL_VILLAGERS } from './people/cast.ts';
+import { stiffApron } from '../src/render/villagerLooks.ts';
 import { skinned, type Skinned } from './people/crowdBin.ts';
 import { HOLDS, type Thing } from './people/kit.ts';
 import type { V3 } from './people/mesh.ts';
@@ -249,7 +250,7 @@ if (process.argv[1]?.endsWith('villager-check.ts')) {
   let bad = 0;
   console.log(`${'mm'.padEnd(24)}${Object.keys(LIMIT).map((k) => k.padStart(7)).join('')}`);
   for (const gn of Object.keys(GROUPS) as GroupName[]) {
-    const mine = VILLAGERS.filter((v) => v.group === gn && (!who || who.includes(v.name)));
+    const mine = ALL_VILLAGERS.filter((v) => v.group === gn && (!who || who.includes(v.name)));
     if (!mine.length) continue;
     const rest = restOf(GROUPS[gn]);
     const baked = clips.map((c) => bakeClip(rest, c));
@@ -257,7 +258,7 @@ if (process.argv[1]?.endsWith('villager-check.ts')) {
       const cs = skinned(v.look, rest);
       for (const c of baked) {
         const r = check(cs, rest, c, step);
-        const fails = v.name === 'smith' && c.id === 'cower' ? [] : /* the game never has him cower */ (Object.keys(LIMIT) as (keyof Row)[]).filter((k) => r[k] > LIMIT[k] + 0.5);
+        const fails = stiffApron(`villager-${v.name}`) && c.id === 'cower' ? [] : /* the game never has him cower */ (Object.keys(LIMIT) as (keyof Row)[]).filter((k) => r[k] > LIMIT[k] + 0.5);
         bad += fails.length;
         if (fails.length || verbose || who) console.log(`${`${v.name} ${c.id}`.padEnd(24)}${(Object.keys(LIMIT) as (keyof Row)[]).map((k) => r[k].toFixed(0).padStart(7)).join('')}${fails.length ? `  FAIL ${fails.join(' ')}` : ''}`);
         if (verbose) { for (const w of worst.splice(0).slice(-6)) console.log(`    ${w}`); }

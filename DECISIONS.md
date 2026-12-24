@@ -661,3 +661,8 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Changed keys are translated at the door.** The game's code keeps the usual keys and only `keys.ts` knows what the player pressed, so no feature has to look a key up.
 - **Turning pixelation off is the player's choice, and off isn't recommended to anyone.** It cost almost nothing on the PC but draws four times the pixels, and the Neo's chip hasn't been measured.
 - **The frame-rate readout is off by default,** because it's a tool and not part of the game.
+
+## 2026-12-24 · 9q: work clothes
+- **Unshelved and built.** Seven trades (hunter, fisher, forge workers, miner and quarryman, baker and miller, priest, herder), one man's and one woman's body each (owner: "One man one women, you can gender code certain jobs like hunter"). The full set on all 12 bodies would have been 84 models. So a trade's face shape and beard come with its clothes; skin, hair colour, sex and size stay the villager's own.
+- **Who gets a job didn't change:** the two cuts differ by sex, but the sim still doesn't know or choose by it.
+- **Worn all day, in the trade's own fixed dyes,** never the noble house's: a job has to look the same in every town.

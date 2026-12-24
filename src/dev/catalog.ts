@@ -22,7 +22,7 @@ import { ARMED, OUTFITS } from '../data/armyClips.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
 import { bowParts, cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, packParts, WHEEL, wheelParts } from '../render/haulModels.ts';
-import { VILLAGER_BODIES } from '../render/villagerLooks.ts';
+import { ALL_BODIES } from '../render/villagerLooks.ts';
 import type { Season } from '../sim/config.ts';
 import type { Matrix4 } from 'three';
 import { FP_IDS, type FpId } from './fpPoses.ts';
@@ -82,7 +82,7 @@ export function tintOf(p: Piece, season: Season): number {
 /** The raiders, soldiers and the general (tools/bake-army.ts): three outfits a role, one general per weapon, and the soldiers' and raiders' light versions for far away. */
 export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMap((o) => [b + o, `${b}${o}-far`])), 'general', 'general-axe', 'general-bow', 'general-held'];
 /** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
-export const VILLAGERS = VILLAGER_BODIES.flatMap((b) => [`villager-${b.name}`, `villager-${b.name}-far`]);
+export const VILLAGERS = ALL_BODIES.flatMap((b) => [b, `${b}-far`]);
 
 /** 7g: each baked animal (public/units/<name>.bin, from tools/bake-animals.ts; must match ANIMAL_BAKES, the horse's coats, the farm animals and the fish). Clip slots: idle, walk,
  *  run = gallop, chop = graze, death = fall, interact = rear, then a seventh of their own, the trot (ANIMAL_CLIPS). */

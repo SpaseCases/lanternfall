@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { hex, type V3 } from './people/mesh.ts';
-import { VILLAGERS } from './people/cast.ts';
+import { ALL_VILLAGERS } from './people/cast.ts';
 import { ground, join, oldPerson, place, render } from './people/soft.ts';
 import { loadFor, soup } from './people/things.ts';
 import { WHEEL } from '../src/render/haulModels.ts';
@@ -33,7 +33,7 @@ if (opt('line', '')) {
     if (f % parts !== part) continue;
     const t = f / fps, moving = who.some(([, c]) => /walk|run|carry|pull(run)?$/.test(c)), go = moving ? v0 * t : 0;
     const folk = who.map(([name, clip], i) => {
-      const k = VILLAGERS.find((x) => x.name === name)!.look;
+      const k = ALL_VILLAGERS.find((x) => x.name === name)!.look;
       const c = head(`villager-${name}`).clips.find((x) => x.name === clip)! as unknown as { start: number; count: number; seconds: number; speed?: number };
       const rate = c.speed ? v0 / c.speed : 1, turn = (t * rate) / c.seconds + i * 0.31;
       const p = oldPerson(`villager-${name}`, [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)], c.start + Math.floor((turn % 1) * c.count), units);
@@ -54,7 +54,7 @@ const W = size * 0.8;
 const px = new Uint8Array(W * n * size * rows.length * 3);
 const field = ground(-6, 6, -8, 3);
 rows.forEach(({ who, clip, yaw }, r) => {
-  const v = VILLAGERS.find((x) => x.name === who)!;
+  const v = ALL_VILLAGERS.find((x) => x.name === who)!;
   const k = v.look;
   const tints: V3[] = [[1, 1, 1], dye(k.a), dye(k.b), dye(k.hair, 0.16), dye(k.skin, hex(k.skin)[1] < 0.3 ? 0.24 : 0.12)];
   const file = `villager-${who}${opt('far', '') ? '-far' : ''}`;

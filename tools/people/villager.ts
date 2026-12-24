@@ -7,7 +7,9 @@ import { buildBeard, buildHair, buildHat, Head, plait, type BeardStyle, type Fac
 import { GREYS as GREY, MEN_DYES as MEN, SKINS as SKIN, WOMEN_DYES as WOMEN } from '../../src/render/villagerLooks.ts';
 import { clamp, add, hex, lerp, mad, Mesh, plain, put, rng, shade, slot, type Col, type Soup, type V3 } from './mesh.ts';
 
-export type Outfit = 'farmer' | 'labourer' | 'smith' | 'trader' | 'hooded' | 'elder' | 'kirtle' | 'maid' | 'goodwife' | 'widow';
+import { WORK_HEM, workClothes, type WorkOutfit } from './workClothes.ts';
+
+export type Outfit = 'farmer' | 'labourer' | 'smith' | 'trader' | 'hooded' | 'elder' | 'kirtle' | 'maid' | 'goodwife' | 'widow' | WorkOutfit;
 
 export interface Look {
   seed: number;
@@ -67,7 +69,7 @@ export function roll(seed: number, force: Partial<Look> = {}): Look {
     stoop: age === 2 ? 11 + r() * 9 : r() * 3,
     weight: r() < 0.5 ? 1 : -1,
   };
-  const hats: Record<Outfit, [HatStyle, number][]> = {
+  const hats: Record<Exclude<Outfit, WorkOutfit>, [HatStyle, number][]> = {
     farmer: [['straw', 3], ['coif', 1.2], ['none', 3], ['felt', 1]],
     labourer: [['none', 4], ['coif', 1], ['felt', 1.5]],
     smith: [['none', 4], ['coif', 2]],
@@ -79,8 +81,8 @@ export function roll(seed: number, force: Partial<Look> = {}): Look {
     goodwife: [['veil', 4], ['kerchief', 1]],
     widow: [['kerchief', 3], ['veil', 1], ['bun', 2]],
   };
-  const hat = force.hat ?? wpick(hats[outfit]);
-  const covered = ['coif', 'kerchief', 'veil', 'hood', 'felt', 'bycocket'].includes(hat);
+  const hat = force.hat ?? wpick(hats[outfit as Exclude<Outfit, WorkOutfit>]);
+  const covered = ['coif', 'kerchief', 'veil', 'hood', 'felt', 'bycocket', 'puff'].includes(hat);
   let hairStyle: HairStyle = woman ? (hat === 'none' ? (r() < 0.55 ? 'tied' : 'loose') : 'tied') : wpick(age === 2 ? [['balding', 4], ['shoulder', 2], ['crop', 1]] : [['short', 4], ['crop', 2], ['bowl', 1.6], ['shoulder', 2.2], ['curls', 1.4], ['balding', age ? 1 : 0]] as [HairStyle, number][]);
   if (covered && hairStyle !== 'balding') hairStyle = 'bald';
   if (hat === 'straw' && !woman && hairStyle === 'curls') hairStyle = 'crop';
@@ -102,15 +104,17 @@ export function buildVillager(k: Look): { mesh: Mesh; body: Body; tints: V3[]; h
   const brass = plain('#b08a45'), iron = plain('#6f6d68');
   const o = k.outfit;
   const long = k.woman || o === 'elder';
-  const hem = k.woman ? 0.075 : o === 'elder' ? 0.2 : o === 'trader' ? 0.5 : o === 'labourer' || o === 'smith' ? 0.8 : 0.6;
-  const body = new Body(m, k.build, { hem, flare: k.woman ? 1 : o === 'trader' ? 1.25 : o === 'elder' ? 0.72 : 1, folds: k.woman ? 1.05 : o === 'labourer' || o === 'smith' ? 0.55 : 0.95, rows: k.rig }, r);
+  const work = WORK_HEM[o as WorkOutfit];
+  const hem = k.woman ? 0.075 : work !== undefined ? work : o === 'elder' ? 0.2 : o === 'trader' ? 0.5 : o === 'labourer' || o === 'smith' ? 0.8 : 0.6;
+  const body = new Body(m, k.build, { hem, flare: k.woman ? 1 : o === 'trader' || o === 'priest' ? 1.25 : o === 'elder' ? 0.72 : 1, folds: k.woman ? 1.05 : o === 'labourer' || o === 'smith' || work === 0.8 ? 0.55 : 0.95, rows: k.rig }, r);
   const up = (): void => { m.warp = body.bend; };
   const flat = (): void => { m.warp = (p) => p; };
 
   // ---- Legs and feet
   flat();
-  const shoe = o === 'trader' || o === 'smith' ? 'boot' : o === 'widow' ? 'clog' : 'shoe';
-  if (!k.woman) body.legs(o === 'labourer' ? shade(B, 0.95) : B, { from: long ? 0.8 : o === 'labourer' || o === 'smith' ? 0.12 : 0.35, wraps: o === 'farmer' || o === 'hooded' || (o === 'labourer' && r() < 0.6) ? shade(linen, [0.82, 0.76, 0.66]) : undefined, loose: o === 'labourer' ? 0.7 : 0 });
+  const shoe = o === 'hunter' || o === 'smithy' || o === 'miner' || o === 'trader' || o === 'smith' ? 'boot' : o === 'widow' ? 'clog' : 'shoe';
+  if (!k.woman && work !== undefined) body.legs(o === 'priest' ? shade(A, 0.8) : B, { from: work === 0.8 ? 0.12 : work === 0.6 ? 0.35 : 0.6, shin: o === 'fisher' ? S : undefined, wraps: o === 'herder' ? shade(linen, [0.82, 0.76, 0.66]) : undefined });
+  else if (!k.woman) body.legs(o === 'labourer' ? shade(B, 0.95) : B, { from: long ? 0.8 : o === 'labourer' || o === 'smith' ? 0.12 : 0.35, wraps: o === 'farmer' || o === 'hooded' || (o === 'labourer' && r() < 0.6) ? shade(linen, [0.82, 0.76, 0.66]) : undefined, loose: o === 'labourer' ? 0.7 : 0 });
   else if (k.rig) body.stockings(shade(linen, 0.8));
   body.shoes(shoe, shoe === 'clog' ? plain('#a07a4e') : leather);
 
@@ -120,7 +124,8 @@ export function buildVillager(k: Look): { mesh: Mesh; body: Body; tints: V3[]; h
   let sleeves: { kind: 'long' | 'rolled' | 'wide' | 'bare'; c: Col; cuff?: Col; under?: Col } = { kind: 'long', c: A };
   const F = (y: number): number => body.waist - y;
   void F;
-  if (o === 'farmer' || o === 'hooded') {
+  if (work !== undefined) sleeves = workClothes(o as WorkOutfit, { k, body, m, A, B, S, linen, leather, belt, brass, headAt });
+  else if (o === 'farmer' || o === 'hooded') {
     const trim = r() < 0.6 ? shade(B, 1) : undefined;
     body.buildTorso(A, { low: 0.045, edge: trim });
     body.buildSkirt(A, { trim, dirt: 0.5 });
@@ -219,13 +224,13 @@ export function buildVillager(k: Look): { mesh: Mesh; body: Body; tints: V3[]; h
   const h = new Head(k.face);
   const ears = !['coif', 'kerchief', 'veil', 'hood'].includes(k.hat) && !['loose', 'shoulder', 'bowl'].includes(k.hairStyle);
   h.build(m, S, H, { stubble: k.woman ? 0 : k.beard === 'none' ? 0.12 : 0.6, ears, lash: k.woman, browW: k.woman ? 0.62 : 1.05, age: k.age });
-  if (['straw', 'felt', 'bycocket'].includes(k.hat)) h.flat = 0.05;
+  if (['straw', 'felt', 'bycocket', 'brim', 'cap', 'puff'].includes(k.hat)) h.flat = 0.05;
   buildHair(h, m, k.hairStyle, H, r);
   buildBeard(h, m, k.beard, H, r);
   // Hair that shows from under a hat or a cloth.
-  if (['felt', 'bycocket'].includes(k.hat) && k.hairStyle === 'bald' && !k.woman) buildHair(h, m, r() < 0.5 ? 'crop' : 'shoulder', H, r);
+  if (['felt', 'bycocket', 'puff'].includes(k.hat) && k.hairStyle === 'bald' && !k.woman) buildHair(h, m, r() < 0.5 ? 'crop' : 'shoulder', H, r);
   if ((k.hat === 'kerchief' || k.hat === 'veil') && k.woman) fringe(h, m, H);
-  const cloth = k.hat === 'straw' ? plain('#c6a45e') : k.hat === 'felt' ? shade(B, 0.92) : k.hat === 'bycocket' ? shade(B, 0.9) : k.hat === 'hood' ? B : k.hat === 'kerchief' ? (r() < 0.55 ? linen : shade(B, 1.05)) : linen;
+  const cloth = k.hat === 'cap' && o === 'smithy' ? plain('#8a5f38') : k.hat === 'straw' ? plain('#c6a45e') : k.hat === 'felt' ? shade(B, 0.92) : k.hat === 'bycocket' ? shade(B, 0.9) : k.hat === 'hood' || k.hat === 'cap' || k.hat === 'brim' ? B : k.hat === 'puff' ? plain('#e9e2d0') : k.hat === 'veil' && k.outfit === 'priest' ? shade(A, 1.15) : k.hat === 'kerchief' ? (r() < 0.55 ? linen : shade(B, 1.05)) : linen;
   buildHat(h, m, k.hat, cloth, { band: k.hat === 'straw' ? shade(A, 0.8) : belt, hair: H, linen, r });
   if (k.woman && k.outfit === 'maid' && k.hairStyle === 'tied' && k.hat === 'none') {
     // One long plait over the shoulder. The path is in head space, so it hangs from the head.
@@ -251,7 +256,7 @@ export function finishVillager(k: Look, dirs = 90): Soup & { tris: number } {
 }
 
 /** A sleeveless jerkin, open down the front. */
-function jerkin(b: Body, col: Col, lace: Col): void {
+export function jerkin(b: Body, col: Col, lace: Col): void {
   const { m } = b;
   b.panel('jerkin', 9, 351, [1.462, 1.41, 1.34, 1.24, 1.14, 1.09, b.waist], 19, (v, a) => 0.011 + 0.008 * v + (Math.abs(Math.sin(a)) > 0.9 && v < 0.3 ? 0.006 : 0), (v, u) => shade(col, 0.97 + 0.05 * Math.sin(u * 40 + v * 6)), { inner: shade(col, 0.4), top: (u) => -0.06 * Math.max(0, Math.cos((u - 0.5) * 2 * Math.PI + Math.PI)) ** 6 });
   b.panel('jerkinskirt', 9, 351, [b.waist, 1.0, 0.93, 0.865], 19, (v) => 0.019 + 0.012 * v, (v, u) => shade(col, 0.96 + 0.05 * Math.sin(u * 37 + v * 3)), { inner: shade(col, 0.35) });
@@ -280,7 +285,7 @@ function slit(b: Body, m: Mesh, dark: Col, cord: Col): void {
   for (const s of [1, -1]) m.loft([[P(2 * s, 1.44, 0.01), P(4.2 * s, 1.44, 0.01)], [P(4 * s, 1.37, 0.011), P(6 * s, 1.372, 0.011)], [P(3.2 * s, 1.3 + s * 0.012, 0.008), P(5 * s, 1.3 + s * 0.012, 0.008)]], () => cord, { closed: false, out: [0, 0, 1] });
 }
 /** A laced bodice over a shift: straps, and a point at the waist. */
-function bodice(b: Body, m: Mesh, col: Col): void {
+export function bodice(b: Body, m: Mesh, col: Col): void {
   const w = b.waist;
   const dip = (u: number): number => 0.035 * Math.max(0, Math.cos(u * Math.PI * 2)) ** 3;
   b.panel('bodice', 0, 0, [1.345, 1.3, 1.24, 1.17, w, w - 0.035], 20, (v) => 0.011 + 0.008 * v, (v, u) => shade(col, 0.97 + 0.04 * Math.sin(u * 50) + 0.04 * v), { top: (u) => -dip(u) * 1.2, bottom: (u) => -dip(u) });
@@ -294,7 +299,7 @@ function bodice(b: Body, m: Mesh, col: Col): void {
     for (const s of [1, -1]) m.loft([[P(-12 * s, 0.022), P(-12 * s, 0.014)], [P(12 * s, -0.014), P(12 * s, -0.022)]], () => c, { closed: false, out: [0, 0, 1] });
   }
 }
-function strap(b: Body, m: Mesh, s: number, col: Col, x = 0.1): void {
+export function strap(b: Body, m: Mesh, s: number, col: Col, x = 0.1): void {
   const D = Math.PI / 180;
   const at = (a: number, y: number): V3 => { const p = b.torso(s * a * D, y, 0.012); return p; };
   const pts = [at(33, 1.3), at(45, 1.4), at(62, 1.45), at(90, 1.472), at(122, 1.45), at(140, 1.39), at(146, 1.32)];
@@ -304,7 +309,7 @@ function strap(b: Body, m: Mesh, s: number, col: Col, x = 0.1): void {
   const fall = [0, 0.004, 0.013, 0.016, 0.013, 0.004, 0];
   m.loft([pts.map((p): V3 => [p[0] - s * w, p[1], p[2]]), pts.map((p, i): V3 => [p[0] + s * w, p[1] - fall[i]!, p[2]])], () => shade(col, 0.95), { closed: false, out: [0, 1, 0.1], inner: shade(col, 0.9) });
 }
-function apronSkirt(b: Body, m: Mesh, c: Col, hem: number, half: number, off: number, col: (v: number, u: number) => Col): void {
+export function apronSkirt(b: Body, m: Mesh, c: Col, hem: number, half: number, off: number, col: (v: number, u: number) => Col): void {
   if (b.s.rows) half = Math.round(half / 7.5) * 7.5; // columns on the skirt's own
   const n = b.s.rows ? Math.round((half * 2) / 7.5) + 1 : 15;
   const w = b.waist;

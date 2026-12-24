@@ -6,7 +6,7 @@ import { add, cross, dot, len, mad, mul, norm, sub, type V3 } from './mesh.ts';
 import type { Skinned } from './crowdBin.ts';
 
 /** Never seen from far off. */
-const SMALL = new Set(['thumb', 'finger', 'button', 'handle', 'collar', 'pouch', 'flap', 'strap', 'haft', 'axehead', 'axeedge', 'ear', 'lash', 'mouth', 'brow', 'eye', 'lace', 'slit', 'pin', 'sheath', 'buckle', 'placket', 'nape', 'feather', 'load', 'edge', 'tail', 'knot', 'fringe']);
+const SMALL = new Set(['thumb', 'finger', 'button', 'handle', 'collar', 'pouch', 'flap', 'strap', 'haft', 'axehead', 'axeedge', 'ear', 'lash', 'mouth', 'brow', 'eye', 'lace', 'slit', 'pin', 'sheath', 'buckle', 'placket', 'nape', 'feather', 'load', 'edge', 'tail', 'knot', 'fringe', 'arrow', 'fletch']);
 /** The tool still has to show while someone works with it. */
 const TOOL = new Set(['haft', 'axehead', 'toolhaft', 'toolhead', 'tooledge', 'toolload']);
 

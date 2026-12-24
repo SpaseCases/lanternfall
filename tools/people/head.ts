@@ -351,7 +351,7 @@ export function buildBeard(h: Head, m: Mesh, style: BeardStyle, c: Col, r: () =>
 }
 const this_ = (h: Head, a: number, y: number): V3 => h.at(a, y);
 
-export type HatStyle = 'none' | 'coif' | 'straw' | 'felt' | 'kerchief' | 'veil' | 'hood' | 'bycocket' | 'bun' | 'braid' | 'crownbraid';
+export type HatStyle = 'none' | 'coif' | 'straw' | 'felt' | 'kerchief' | 'veil' | 'hood' | 'bycocket' | 'bun' | 'braid' | 'crownbraid' | 'brim' | 'cap' | 'puff';
 
 /** Cloth and hats on the head. The hood's cape is on the body (clothes.ts). */
 export function buildHat(h: Head, m: Mesh, style: HatStyle, c: Col, o: { band: Col; hair: Col; linen: Col; r: () => number }): void {
@@ -422,7 +422,22 @@ export function buildHat(h: Head, m: Mesh, style: HatStyle, c: Col, o: { band: C
     m.part('feather', 30, true);
     const sp: V3[] = [F0, [0.094, 0.105, -0.045], [0.095, 0.14, -0.095], [0.088, 0.155, -0.15]];
     m.loft([sp.map((p, i): V3 => [p[0], p[1] + [0.002, 0.012, 0.014, 0.002][i]!, p[2] + 0.004]), sp, sp.map((p, i): V3 => [p[0], p[1] - [0.002, 0.012, 0.013, 0.001][i]!, p[2] - 0.005])], () => plain('#cfc4a8'), { closed: false, out: [1, 0, 0], inner: plain('#a89c80') });
-  } else if (style === 'straw') {
+  } else if (style === 'cap') {
+    // 9q: a close leather or felt cap, above the ears, with a seam over the crown and a turned edge.
+    const e = around([[0, 0.066], [40, 0.058], [70, 0.034], [100, 0.022], [180, -0.012]]);
+    h.shell(m, 'hat', { cols: 18, rows: 5, edge: e, crease: 50, thick: (_a, v) => 0.015 + 0.006 * Math.sin(v * Math.PI) + (v > 0.85 ? 0.006 : 0), col: (_j, v, a) => shade(c, (deg(a) < 8 || deg(a) > 172 ? 0.8 : 1) * (v > 0.85 ? 0.78 : 1)) });
+  } else if (style === 'puff') {
+    // 9q: the baker's cap: a band round the brow and a full, soft crown sagging to the back.
+    const N = 18;
+    const row = (y: number, w: number, d: number, dz = 0, wav = 0): V3[] => Array.from({ length: N }, (_, j) => {
+      const a = (j / N) * Math.PI * 2, k = 1 + (j % 2 ? wav : -wav);
+      return [Math.sin(a) * w * k, y + Math.cos(a) * 0.012, Math.cos(a) * d * k - 0.006 + dz];
+    });
+    m.part('hat', 45);
+    m.loft([row(0.046, 0.082, 0.098), row(0.044, 0.09, 0.107), row(0.074, 0.091, 0.108), row(0.076, 0.086, 0.1)], () => c, { strip: (i) => shade(c, [0.55, 0.9, 0.8][i]!) });
+    m.loft([row(0.074, 0.087, 0.102), row(0.092, 0.108, 0.122, -0.008, 0.03), row(0.122, 0.116, 0.128, -0.016, 0.035), row(0.15, 0.092, 0.102, -0.022, 0.03), row(0.163, 0.048, 0.054, -0.024), row(0.166, 0.002, 0.002, -0.024)], (i) => shade(c, [0.8, 0.96, 1.04, 1.07, 1.06, 1.05][i]!));
+  } else if (style === 'straw' || style === 'brim') {
+    const felt = style === 'brim'; // 9q: the fisher's wide felt hat, the straw hat's shape without its plait
     const N = 18;
     const w = Array.from({ length: N }, (_, j) => Math.sin(j * 0.7 + r()) * 0.5 + (r() - 0.5));
     const ring = (rad: number, y: number, wav: number): V3[] => Array.from({ length: N }, (_, j) => {
@@ -430,11 +445,11 @@ export function buildHat(h: Head, m: Mesh, style: HatStyle, c: Col, o: { band: C
       return [Math.sin(a) * rad * 0.96, y + w[j]! * wav + (Math.cos(a) > 0 ? 0.016 : 0.006) * Math.cos(a) * (rad / 0.2) ** 2, Math.cos(a) * rad * 1.04 - 0.006];
     });
     m.part('hat', 40);
-    const S = [0.92, 1.06, 0.9, 1.04];
-    m.loft([ring(0.09, 0.062, 0), ring(0.125, 0.058, 0.002), ring(0.16, 0.05, 0.005), ring(0.2, 0.036, 0.012)], () => c, { strip: (i, j) => shade(c, S[i]! * (j % 2 ? 1.03 : 0.95)), out: [0, 1, 0] });
+    const S = felt ? [0.9, 0.96, 1, 1.04] : [0.92, 1.06, 0.9, 1.04], P = felt ? [1, 1] : [1.03, 0.95];
+    m.loft([ring(0.09, 0.062, 0), ring(0.125, 0.058, 0.002), ring(0.16, 0.05, 0.005), ring(0.2, 0.036, 0.012)], () => c, { strip: (i, j) => shade(c, S[i]! * P[j % 2 ? 0 : 1]!), out: [0, 1, 0] });
     m.loft([ring(0.2, 0.034, 0.012), ring(0.15, 0.047, 0.004), ring(0.085, 0.056, 0)], () => shade(c, 0.62), { out: [0, -1, 0] });
     m.loft([ring(0.096, 0.056, 0), ring(0.0945, 0.084, 0)], () => o.band);
-    m.loft([ring(0.0905, 0.08, 0), ring(0.084, 0.115, 0.001), ring(0.066, 0.143, 0.003), ring(0.036, 0.156, 0.002), ring(0.002, 0.158, 0)], () => c, { strip: (i, j) => shade(c, [1.02, 0.92, 1.04, 0.96][i]! * (j % 2 ? 1.03 : 0.96)) });
+    m.loft([ring(0.0905, 0.08, 0), ring(0.084, 0.115, 0.001), ring(0.066, 0.143, 0.003), ring(0.036, 0.156, 0.002), ring(0.002, 0.158, 0)], () => c, { strip: (i, j) => shade(c, felt ? 0.98 + 0.02 * i : [1.02, 0.92, 1.04, 0.96][i]! * (j % 2 ? 1.03 : 0.96)) });
   } else if (style === 'hood') {
     // Rings from the face opening back over the head, to a hanging tail.
     const N = 16;

@@ -111,6 +111,7 @@ export function weigh(c: Corner, rest: Rest, body: Body, basket: boolean): Weigh
   }
   if (c.part === 'neck') return p[1] < 1.52 ? two('spine_03', 'neck', smooth(1.44, 1.52, p[1])) : two('neck', 'head', smooth(1.52, 1.6, p[1]));
   if (c.part === 'nape') return one('spine_03');
+  if (c.part === 'quiver' || c.part === 'arrow' || c.part === 'fletch') return one('pelvis'); // 9q: stiff, on the belt
   // The wrist: forearm and hand share the ring where they meet, so a bent wrist stays whole.
   const wrist = (): number => { const a = rest.arm[s]; return smooth(-0.035, 0.03, dot(sub(p, a.W), norm(add(norm(sub(a.W, a.E)), a.dir)))); };
   if (c.part === 'palm') return two(L('fa'), L('hand'), wrist());

@@ -3,6 +3,7 @@
 // `game` and `street` also go through the game's default pixel look. Look only: nothing here is
 // rigged, baked or read by the game.
 
+import { VILLAGERS, WORKERS } from './people/cast.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hex, rng, type Soup, type V3 } from './people/mesh.ts';
@@ -112,6 +113,19 @@ if (want('street-close')) {
   // Walked right up to them, as close as you would stand to talk.
   const c = join([1, 3, 8, 6].map((n, i) => place(make(CAST[n]!), [(i - 1.5) * 0.72, 0, i % 3 ? -0.25 : 0], (1.5 - i) * 0.22)));
   shoot('street-close', join([plainField, c]), c, { w: 1280, h: 800, cam: { eye: [0, 1.65, 1.75], at: [0, 1.5, 0], fov: 60 }, hour: 10, pixel: true });
+}
+if (only?.some((n) => n.startsWith('work'))) {
+  // 9q: the trades' clothes, a man and a woman of each, from the front, from behind and from above.
+  const all = WORKERS.map((v) => v.look);
+  for (const [name, a, yaw] of [['work-1', 0, 0.3], ['work-2', 8, 0.3], ['work-back-1', 0, 3.6], ['work-back-2', 8, 3.6]] as const)
+    if (want('work') || want(name)) {
+      const mine = all.slice(a, a + 8), c = join(mine.map((k, i) => place(make({ ...k, headTurn: 0 }), [(i - (mine.length - 1) / 2) * 0.92, 0, 0], yaw)));
+      shoot(name, join([field, c]), c, { w: 2200, h: 760, cam: { eye: [0, 1.35, 9], at: [0, 0.98, 0], fov: 16.6 }, hour: 10, ss: 2 });
+    }
+  if (want('work') || want('work-above')) {
+    const c = crowd(28, 13, 9, (i) => make(i < 14 ? all[i]! : i < 28 ? VILLAGERS[(i - 14) % 12]!.look : all[0]!, 32));
+    shoot('work-above', join([wide, c]), c, { w: 1280, h: 800, cam: over(14), hour: 10, pixel: true });
+  }
 }
 if (want('count')) {
   const n = Array.from({ length: 40 }, (_, i) => finishVillager(roll(i + 1), 24).tris).sort((a, b) => a - b);

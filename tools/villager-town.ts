@@ -14,7 +14,7 @@ import { actRate, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { createLife, yardAt } from '../src/render/villagerLife.ts';
 import { hearthFlame, hearthParts, rollOn, type Rolling } from '../src/render/haulModels.ts';
 import { hash2 } from '../src/sim/rng.ts';
-import { personOf } from '../src/render/villagerLooks.ts';
+import { dressed, type Person } from '../src/render/villagerLooks.ts';
 import { modelOf, MODELS, SEAT_MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { birchCrown, birchTrunk, oakCrown, oakTrunk, pineCrown, pineTrunk } from '../src/render/city/nature.ts';
 import type { Part } from '../src/render/props.ts';
@@ -31,6 +31,8 @@ import { toLin, type Soup, type V3 } from './people/mesh.ts';
 import { loadFor, soup } from './people/things.ts';
 import { writePng } from './png.ts';
 
+/** 9q: as the game dresses them, by their job. */
+const whoIs = (u: Unit): Person => dressed(u.id, (u.job >= 0 && state.buildings.find((b) => b.id === u.job)?.kind) || null);
 const args = process.argv.slice(2);
 const opt = (k: string, d: string): string => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const has = (k: string): boolean => args.includes(`--${k}`);
@@ -61,7 +63,7 @@ const at = opt('at', '') ? opt('at', '').split(',').map(Number) : mid(keep);
 if (has('list')) {
   console.log(`tick ${state.tick}, day ${Math.floor(state.tick / DAY_TICKS)}, keep at ${mid(keep)}`);
   for (const b of state.buildings) if (b.kind !== 'house' && b.kind !== 'lamp') console.log(`  ${b.kind} ${mid(b).join(',')} work ${b.work} staff ${b.workers.length}`);
-  for (const u of folk()) console.log(`  villager ${u.id} ${u.x.toFixed(0)},${u.z.toFixed(0)} ${u.task} carry ${u.carry} ${personOf(u.id).body}`);
+  for (const u of folk()) console.log(`  villager ${u.id} ${u.x.toFixed(0)},${u.z.toFixed(0)} ${u.task} carry ${u.carry} ${whoIs(u).body}`);
 }
 const dist = Number(opt('dist', '40')), yaw = Number(opt('yaw', '0.5')), pitch = Number(opt('pitch', '0.6'));
 const look: V3 = [at[0]!, 1, at[1]!];
@@ -115,7 +117,7 @@ function watch(t: number, dt: number): void {
     if (!a || a.hidden) continue;
     let b = seen.get(u.id);
     if (!b) seen.set(u.id, (b = { yaw: a.face, clip: 0, start: -u.id * 0.37, rate: 1 }));
-    const who = personOf(u.id), h = head(who.body), of = (n: string): number => h.clips.find((c) => c.name === n)!.speed!;
+    const who = whoIs(u), h = head(who.body), of = (n: string): number => h.clips.find((c) => c.name === n)!.speed!;
     const g = a.act ? { clip: VCLIP[a.act], rate: actRate(a.act, hash2(u.id, 3)) } : villagerGait(a.speed, b.clip, (['', 'crate', 'cart'] as const)[a.load], { walk: of('walk'), run: of('run') }, who.size, a.scared, panics(u.id));
     if (g.clip !== b.clip) { b.clip = g.clip; b.start = t - ((u.id * 0.37) % 1) * h.clips[g.clip]!.seconds / g.rate; } else if (g.rate !== b.rate) b.start = t - ((t - b.start) * b.rate) / g.rate;
     b.rate = g.rate;
@@ -131,7 +133,7 @@ function people(t: number): Soup[] {
     const a = u.kind === 'villager' ? life.at(u.id) : undefined, b = seen.get(u.id);
     if (u.kind === 'raider' && near(u.x, u.z)) list.push(place(foe, [u.x, 0, u.z]));
     if (!a || !b || a.hidden || !near(a.x, a.z)) continue;
-    const who = personOf(u.id), far = Math.hypot(a.x - eye[0], eye[1], a.z - eye[2]) > 26 ? '-far' : '';
+    const who = whoIs(u), far = Math.hypot(a.x - eye[0], eye[1], a.z - eye[2]) > 26 ? '-far' : '';
     const c = head(who.body + far).clips[b.clip]!;
     const fr = Math.floor((((((t - b.start) * b.rate) / c.seconds) % 1) + 1) % 1 * c.count);
     const p = oldPerson(who.body + far, [[1, 1, 1], ...who.tints.map(lin)] as V3[], c.start + fr, units);
@@ -157,7 +159,7 @@ for (let i = 0; i < TICK_HZ * Number(opt('settle', '40')); i++) tick();
 if (has('raid')) { step(state, [{ t: 'raid', size: Number(opt('size-of-raid', '12')) }]); for (let i = 0; i < TICK_HZ * Number(opt('after', '3')); i++) tick(); }
 if (opt('track', '')) {
   // Prints who's doing what, to choose where to look.
-  for (const u of state.units) { const a = u.kind === 'villager' ? life.at(u.id) : undefined; if (a) console.log(`${u.id} ${personOf(u.id).body} ${a.x.toFixed(0)},${a.z.toFixed(0)} ${a.hidden ? 'inside' : (a.act ?? `${a.speed.toFixed(1)} m/s`)} load ${a.load} ${a.load ? a.goods : ''}`); }
+  for (const u of state.units) { const a = u.kind === 'villager' ? life.at(u.id) : undefined; if (a) console.log(`${u.id} ${whoIs(u).body} ${a.x.toFixed(0)},${a.z.toFixed(0)} ${a.hidden ? 'inside' : (a.act ?? `${a.speed.toFixed(1)} m/s`)} load ${a.load} ${a.load ? a.goods : ''}`); }
   console.log('hearth', life.hearth());
 }
 const t0 = now;

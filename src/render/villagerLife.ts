@@ -30,7 +30,7 @@ import { goodsOf, type Goods } from './haulModels.ts';
 import { MODELS, modelOf } from './city/buildings.ts';
 import { FORGE_MAN } from './city/forges.ts';
 import { WEAVER_GAP, WEAVER_MAN } from './city/trading.ts';
-import { personOf } from './villagerLooks.ts';
+import { dressed, personOf, stiffApron } from './villagerLooks.ts';
 import { inHand } from '../sim/upgrades.ts';
 import { tentPlace } from './siteTents.ts';
 
@@ -920,8 +920,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       }
       // At the keep: in, or down by its wall while they're still far off.
       const keep = keepOf(s), r = hash2(f.id * 3 + 1, f.turns++);
-      // (Not the smith: his leather apron won't fold small.)
-      if (f.fear && keep && f.house === keep.id && r < 0.35 && personOf(f.id).body !== 'villager-smith' && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
+      // (Not a smith or a baker: a long apron over a short tunic won't fold small.)
+      if (f.fear && keep && f.house === keep.id && r < 0.35 && !stiffApron(dressed(f.id, jobKind(s, f.id)).body) && !raiderNear(s, f.x, f.z, TOO_CLOSE + 12)) {
         const c = buildingCentre(keep), half = (BUILDINGS.keep.size * TILE) / 2 + 0.6, dx = f.x - c.x, dz = f.z - c.z, along = (hash2(f.id, 71) - 0.5) * 2 * (half - 1.3);
         const [nx, nz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz) || 1];
         const x = c.x + nx * half + nz * along, z = c.z + nz * half - nx * along;
@@ -1097,6 +1097,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
 
 /** 9d: how fast a hunter's arrow flies (m/s). */
 export const ARROW_SPEED = 42;
+/** 9q: where this villager works, for the clothes they wear. */
+const jobKind = (s: SimState, id: number): Building['kind'] | null => { const job = s.units.find((u) => u.id === id)?.job ?? -1; return (job >= 0 && s.buildings.find((b) => b.id === job)?.kind) || null; };
 /** At least this long (s) at a piece of work: a few good strokes, however quick the sim is. */
 const STINT: Record<Stop['kind'], number> = { fell: 12, plant: 7, job: 9, build: 9, repair: 6, swap: 0.9, lift: 2.5, grave: 8, shoot: 2.5, dress: 5 };
 const NEXT: readonly V2[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];

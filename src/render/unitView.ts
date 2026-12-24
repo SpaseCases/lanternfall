@@ -24,7 +24,7 @@ import { coatOf } from './crest.ts';
 import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
 import { ACLIP, isFall, ARMED, OUTFITS, STREAMER, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
-import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
+import { ALL_BODIES, dressed, personOf, unitRandom, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { ARROW_SPEED, createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
@@ -125,7 +125,7 @@ const LAZY = new Set<string>(['horse', 'stag', 'doe', 'cow', 'bull', ...COATS]);
 /** 7g: the animals (and riders): lazy bodies that play animal clips. */
 export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 /** The villagers (villagerLooks.ts): each body, and its light version for far away. */
-const VILLAGERS = VILLAGER_BODIES.map((b) => `villager-${b.name}`);
+const VILLAGERS = ALL_BODIES;
 /** The raiders and soldiers (castLooks.ts): three outfits a role, each with its light version. */
 const ARMY = ARMED.flatMap((b) => OUTFITS.map((o) => b + o));
 /** Loaded only when asked for (`wantBody`): the animals, and the captive general. */
@@ -216,6 +216,13 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     let p = people.get(id);
     if (!p) people.set(id, (p = personOf(id)));
     return p;
+  };
+  /** 9q: a villager in the clothes of their work, worked out again when their job changes (a scout's `job` is his post: personFor). */
+  const working = new Map<number, { job: number; who: Person }>();
+  const villagerFor = (state: SimState, u: Unit): Person => {
+    let w = working.get(u.id);
+    if (!w || w.job !== u.job) working.set(u.id, (w = { job: u.job, who: dressed(u.id, (u.job >= 0 && state.buildings.find((b) => b.id === u.job)?.kind) || null) }));
+    return w.who;
   };
   /** Who carries each foot squad's banner: its longest-serving man still up, so the next takes it up when he falls. */
   const bearers = new Map<number, number>();
@@ -425,7 +432,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     const at = { x, z, yaw: Number.isNaN(b.yaw) ? 0 : b.yaw, low: false, near: b.near, frame: b.frame, horseFrame: -1, high: !climbing && (u.up || u.tw >= 0), y: climbing ? groundAt(x, z) : feetAt(state, u, x, z) };
     if (gen) return { ...at, yaw: Math.atan2(gen.fx, gen.fz), frame: b.shown < 0 ? -1 : b.frame, body: GENERAL_CHAR[gen.weapon], size: sizeOf(GENERAL_CHAR[gen.weapon], u.id) };
     if (u.kind === 'villager' || u.kind === 'scout') {
-      const who = personFor(u.id);
+      const who = u.kind === 'villager' ? villagerFor(state, u) : personFor(u.id);
       return { ...at, body: who.body, size: who.size, tints: who.tints };
     }
     const squad = squadById.get(u.squad);
@@ -563,6 +570,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       if (state !== lastState) {
         lastState = state;
         looks.clear();
+        working.clear();
         rides.clear();
         aims.clear();
       }
@@ -661,7 +669,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             face = ladderAt(state, u)?.face ?? NaN;
           } else if (u.task === 'bucket') {
             // 7r: a bucket in both hands; standing in the line, turned to the fire.
-            const who = personFor(u.id);
+            const who = villagerFor(state, u);
             const g = villagerGait(speed, b.clip, 'crate', pacesOf(who.body), who.size, true, false);
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
             if (g.moving) face = Math.atan2(b.vx, b.vz);
@@ -671,14 +679,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             }
           } else if (!own) {
             // On the way there or coming down.
-            const who = personFor(u.id);
+            const who = villagerFor(state, u);
             const g = villagerGait(speed, b.clip, '', pacesOf(who.body), who.size, true, false);
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
             if (g.moving) face = Math.atan2(b.vx, b.vz);
           } else if (own.act === 'shoot') motion.play(b, VCLIP.shoot, 1, true, animTime, false);
           else if (own.act) motion.play(b, VCLIP[own.act], actRate(own.act, hash2(u.id, 3)), true, animTime, false, animTime - phase(u.id));
           else {
-            const who = personFor(u.id);
+            const who = villagerFor(state, u);
             const g = villagerGait(own.speed, b.clip, packs(state, u) && own.goods === 'meat' ? '' : HAULS[own.load], pacesOf(who.body), who.size, own.scared, panics(u.id));
             motion.play(b, g.clip, g.rate, true, animTime, false, animTime - phase(u.id));
           }
@@ -855,7 +863,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           place(body, u.id);
           drawBody(b, body, b.clip, animTime);
         } else if (u.kind === 'villager') {
-          const who = personFor(u.id);
+          const who = villagerFor(state, u);
           const full = have(who.body);
           const d2 = eye ? eye.distanceToSquared(pos) : 0;
           const body = lodOf(full, d2, b.near);

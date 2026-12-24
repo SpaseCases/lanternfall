@@ -8,7 +8,7 @@ import { rollOn, WHEEL } from '../src/render/haulModels.ts';
 import { MODELS } from '../src/render/city/buildings.ts';
 import { createLife, INDOOR_JOBS, JOB_ACT, SMITH, yardAt } from '../src/render/villagerLife.ts';
 import { FORGE_MAN } from '../src/render/city/forges.ts';
-import { personOf, VILLAGER_BODIES } from '../src/render/villagerLooks.ts';
+import { ALL_BODIES, dressed, personOf, stiffApron, VILLAGER_BODIES, WORK_LOOKS } from '../src/render/villagerLooks.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { BUILDINGS, DAY_TICKS, GRID, HAUL_LOAD, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
@@ -18,7 +18,7 @@ import { addBuilding, createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { check, LIMIT } from '../tools/villager-check.ts';
 import { ACTS } from '../tools/people/acts.ts';
-import { VILLAGERS } from '../tools/people/cast.ts';
+import { ALL_VILLAGERS } from '../tools/people/cast.ts';
 import { skinned } from '../tools/people/crowdBin.ts';
 import { bakeClip, GROUPS, restOf } from '../tools/people/rig.ts';
 
@@ -30,13 +30,13 @@ function head(name: string): { triangles?: number; frames?: { file: string }; fr
 }
 
 test('every villager body is baked, near and far, with the clips the game counts on', () => {
-  assert.deepEqual(VILLAGER_BODIES.map((b) => b.name).sort(), VILLAGERS.map((v) => v.name).sort());
+  assert.deepEqual([...ALL_BODIES].sort(), ALL_VILLAGERS.map((v) => `villager-${v.name}`).sort());
   const used = new Set<string>();
-  for (const b of VILLAGER_BODIES) for (const far of ['', '-far']) {
-    const h = head(`villager-${b.name}${far}`);
-    assert.deepEqual(h.clips.map((c) => c.name), [...VILLAGER_CLIPS], `${b.name}${far}: bake again (node tools/bake-villagers.ts)`);
+  for (const b of ALL_BODIES) for (const far of ['', '-far']) {
+    const h = head(`${b}${far}`);
+    assert.deepEqual(h.clips.map((c) => c.name), [...VILLAGER_CLIPS], `${b}${far}: bake again (node tools/bake-villagers.ts)`);
     const f = JSON.stringify(h).match(/frames-[0-9a-f]{10}\.bin/)?.[0];
-    assert.ok(f && fs.existsSync(new URL(f, DIR)), `${b.name}${far}: its frames file`);
+    assert.ok(f && fs.existsSync(new URL(f, DIR)), `${b}${far}: its frames file`);
     used.add(f!);
   }
   assert.equal(used.size, 3, 'men, women and the elder share one frames file each');
@@ -53,6 +53,37 @@ test('a villager looks the same every time, and a town is varied and mostly fair
   assert.ok(women > 0.35 && women < 0.65, `women ${women}`);
   // Hair goes with skin: no red or blond on the darkest skins.
   for (const p of town) if (['#8f5f40', '#6a432e'].includes(p.skin) && !p.old) assert.ok(parseInt(p.hair.slice(1, 3), 16) < 0x50, `${p.skin} ${p.hair}`);
+});
+
+test('9q: a trade with clothes of its own gives them to its workers, who stay the same people; without the job they wear their own again', () => {
+  for (const w of WORK_LOOKS) for (const kind of w.kinds) {
+    assert.ok(BUILDINGS[kind].workers > 0, `${kind} has workers`);
+    for (let id = 1; id <= 120; id++) {
+      const own = personOf(id), at = dressed(id, kind);
+      assert.equal(at.body, `villager-${w.name}-${own.woman ? 'woman' : 'man'}`);
+      assert.deepEqual([at.woman, at.old, at.size, at.skin, at.hair, at.tints[2], at.tints[3]], [own.woman, own.old, own.size, own.skin, own.hair, own.tints[2], own.tints[3]]);
+      assert.deepEqual(at.tints, dressed(id % 7 + 1, kind).tints.map((t, i) => (i < 2 ? t : own.tints[i])), 'a trade has the same dyes on everyone');
+      assert.deepEqual(dressed(id, null), own);
+      assert.deepEqual(dressed(id, 'woodcutter'), own, 'the other jobs keep their own clothes');
+    }
+  }
+  const kinds = WORK_LOOKS.flatMap((w) => w.kinds);
+  assert.equal(new Set(kinds).size, kinds.length, 'no job has two looks');
+});
+
+test('9q: dressing the town leaves the sim as it was', () => {
+  const run = (look: boolean): number | string => {
+    const s = createState(2);
+    s.nextRaid = NO_RAIDS;
+    let worked = 0;
+    while (s.tick < 4 * DAY_TICKS) {
+      step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+      if (look && s.tick % 20 === 0) for (const u of s.units) if (u.kind === 'villager' && dressed(u.id, s.buildings.find((b) => b.id === u.job)?.kind ?? null).body !== personOf(u.id).body) worked++;
+    }
+    if (look) assert.ok(worked > 0, 'somebody was in work clothes');
+    return hashState(s);
+  };
+  assert.equal(run(true), run(false));
 });
 
 test('a villager stands or walks by speed, and runs only when scared, with the hands their load needs', () => {
@@ -129,7 +160,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
       const a = u.kind === 'villager' ? life.at(u.id) : undefined;
       if (!a) continue;
       if (a.hidden) { hid++; last.delete(u.id); continue; }
-      assert.ok(a.act !== 'cower' || personOf(u.id).body !== 'villager-smith', 'a smith cowers: his apron does not fold');
+      assert.ok(a.act !== 'cower' || !stiffApron(dressed(u.id, s.buildings.find((b) => b.id === u.job)?.kind ?? null).body), 'a smith or a baker cowers: his apron does not fold');
       const p = last.get(u.id);
       if (p) assert.ok(Math.hypot(a.x - p[0], a.z - p[1]) < 0.35, `villager ${u.id} jumps at tick ${i}`);
       last.set(u.id, [a.x, a.z]);
@@ -146,7 +177,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
 
 test('nothing cuts through and no foot slides: one man, one woman, walking and carrying', () => {
   for (const name of ['smith', 'goodwife']) {
-    const v = VILLAGERS.find((x) => x.name === name)!, rest = restOf(GROUPS[v.group]), cs = skinned(v.look, rest);
+    const v = ALL_VILLAGERS.find((x) => x.name === name)!, rest = restOf(GROUPS[v.group]), cs = skinned(v.look, rest);
     for (const id of ['walk', 'carry'] as const) {
       const r = check(cs, rest, bakeClip(rest, id), 4);
       for (const k of Object.keys(LIMIT) as (keyof typeof LIMIT)[]) assert.ok(r[k] <= LIMIT[k], `${name} ${id}: ${k} ${r[k].toFixed(0)} mm`);

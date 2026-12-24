@@ -3,6 +3,8 @@
 // (grey for the old), then a pair of dyes that suit each other. The town is mostly fair, as a
 // medieval European village would be. No three here: the tools and tests read it too.
 
+import type { BuildingKind } from '../sim/config.ts';
+
 /** The villagers' bodies (public/units/villager-<name>.bin and -far.bin), and how often each is picked. */
 export const VILLAGER_BODIES: { name: string; woman: boolean; old: boolean; weight: number; size: number }[] = [
   { name: 'farmer', woman: false, old: false, weight: 8, size: 0.99 },
@@ -18,6 +20,25 @@ export const VILLAGER_BODIES: { name: string; woman: boolean; old: boolean; weig
   { name: 'loosehair', woman: true, old: false, weight: 4, size: 0.925 },
   { name: 'elder', woman: false, old: true, weight: 4, size: 0.97 },
 ];
+
+/** 9q: the trades with clothes of their own, the buildings whose workers wear them, and their two
+ *  dyes: the same in every town, so a job reads by its colour from above. One body for men and one
+ *  for women each (villager-<name>-man.bin, -woman.bin): the clothes change, the person doesn't. */
+export const WORK_LOOKS: { name: 'hunter' | 'fisher' | 'smithy' | 'miner' | 'baker' | 'priest' | 'herder'; kinds: BuildingKind[]; cloth: [string, string] }[] = [
+  { name: 'hunter', kinds: ['hunter'], cloth: ['#5f7038', '#2f5a30'] },
+  { name: 'fisher', kinds: ['fisher'], cloth: ['#33608c', '#a9b3ae'] },
+  { name: 'smithy', kinds: ['smithy', 'forge', 'coppersmith', 'smelter', 'mint'], cloth: ['#77716c', '#3a2f28'] },
+  { name: 'miner', kinds: ['mine', 'quarry'], cloth: ['#b0a690', '#6e3352'] },
+  { name: 'baker', kinds: ['bakery', 'windmill'], cloth: ['#d8cdb4', '#a88f66'] },
+  { name: 'priest', kinds: ['church'], cloth: ['#2b2632', '#d9c078'] },
+  { name: 'herder', kinds: ['byre', 'coop', 'pigpen'], cloth: ['#a8906a', '#a34a24'] },
+];
+export const WORK_BODIES: { name: string; woman: boolean }[] = WORK_LOOKS.flatMap((w) => [{ name: `${w.name}-man`, woman: false }, { name: `${w.name}-woman`, woman: true }]);
+/** Every villager body's name, everyday and work. */
+export const ALL_BODIES: string[] = [...VILLAGER_BODIES, ...WORK_BODIES].map((b) => `villager-${b.name}`);
+/** The men's leather and linen aprons hang over a short tunic and won't fold small: they don't cower. */
+export const stiffApron = (body: string): boolean => /^villager-(smith|smithy-man|baker-man)$/.test(body);
+
 /** The body drawn for a villager whose own didn't load. */
 export const VILLAGER_FALLBACK = 'villager-farmer';
 
@@ -88,8 +109,10 @@ function weighted<T>(list: T[], weight: (x: T) => number, u: number): T {
   return list[list.length - 1]!;
 }
 
-/** The villager with this id; `body` fixes the body (line-ups and the asset viewer). */
+/** The villager with this id, in their own clothes; `body` fixes the body (line-ups and the asset viewer). */
 export function personOf(id: number, body?: string): Person {
+  const work = body && WORK_BODIES.find((x) => `villager-${x.name}` === body);
+  if (work) return inClothes(personOf(id, work.woman ? 'villager-kirtle' : 'villager-farmer'), WORK_LOOKS.find((w) => work.name.startsWith(`${w.name}-`))!);
   const b = VILLAGER_BODIES.find((x) => `villager-${x.name}` === body) ?? weighted(VILLAGER_BODIES, (x) => x.weight, unit(id, 7));
   const skin = weighted(SKINS, (s) => s.w, unit(id, 4));
   const shades = weighted(skin.hair, (h) => h[1], unit(id, 3))[0];
@@ -100,4 +123,12 @@ export function personOf(id: number, body?: string): Person {
     body: `villager-${b.name}`, woman: b.woman, old: b.old, size: b.size * (1 + (unit(id, 6) - 0.5) * 0.06), skin: skin.c, hair, cloth,
     tints: [fade(cloth[0], 0.3), fade(cloth[1], 0.3), fade(hair, 0.16), fade(skin.c, parseInt(skin.c.slice(3, 5), 16) < 0x95 ? 0.24 : 0.12)],
   };
+}
+
+/** The same person in a trade's clothes: skin, hair, sex, age and size stay. */
+const inClothes = (p: Person, w: (typeof WORK_LOOKS)[number]): Person => ({ ...p, body: `villager-${w.name}-${p.woman ? 'woman' : 'man'}`, cloth: w.cloth, tints: [fade(w.cloth[0], 0.15), fade(w.cloth[1], 0.15), p.tints[2], p.tints[3]] });
+/** 9q: the villager with this id as they're dressed while they work at `kind` (null: no job). */
+export function dressed(id: number, kind: BuildingKind | null): Person {
+  const p = personOf(id), w = kind && WORK_LOOKS.find((x) => x.kinds.includes(kind));
+  return w ? inClothes(p, w) : p;
 }

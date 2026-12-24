@@ -4,6 +4,8 @@
 
 import { roll, type Look } from './villager.ts';
 import type { GroupName } from './rig.ts';
+import type { WorkOutfit } from './workClothes.ts';
+import { WORK_LOOKS } from '../../src/render/villagerLooks.ts';
 
 export interface VillagerBody { name: string; group: GroupName; look: Look }
 
@@ -22,3 +24,24 @@ export const VILLAGERS: VillagerBody[] = [
   V('loosehair', 'women', roll(12, { woman: true, age: 0, outfit: 'maid', hat: 'none', hairStyle: 'loose', skin: '#ecc4a6', hair: '#93451f', a: '#a5803a', b: '#47573f' })),
   V('elder', 'elder', roll(11, { woman: false, age: 2, outfit: 'elder', hat: 'none', hairStyle: 'balding', beard: 'long', skin: '#e0a888', a: '#7d776c', b: '#8f3f2e', prop: 'staff' })),
 ];
+
+/** 9q: a man and a woman in each trade's clothes. The game deals them their own skin and hair; the
+ *  cloth's dyes are the trade's (WORK_LOOKS in src/render/villagerLooks.ts). The seeds are the farmer's and the maid's: the folds of their skirts clear every movement. */
+const W = (outfit: WorkOutfit, man: Partial<Look>, woman: Partial<Look>): VillagerBody[] => {
+  const [a, b] = WORK_LOOKS.find((w) => w.name === outfit)!.cloth;
+  return [
+    V(`${outfit}-man`, 'men', roll(2, { woman: false, age: 1, outfit, a, b, ...man })),
+    V(`${outfit}-woman`, 'women', roll(1, { woman: true, age: 1, outfit, a, b, hairStyle: 'tied', ...woman })),
+  ];
+};
+export const WORKERS: VillagerBody[] = [
+  ...W('hunter', { hat: 'hood', beard: 'short', skin: '#d6a27a', hair: '#5f4029' }, { hat: 'hood', hairStyle: 'bald' }),
+  ...W('fisher', { hat: 'brim', hairStyle: 'short', beard: 'full', hair: '#a8a196' }, { hat: 'brim' }),
+  ...W('smithy', { hat: 'cap', hairStyle: 'crop', beard: 'full', hair: '#2e2019' }, { hat: 'cap' }),
+  ...W('miner', { hat: 'cap', hairStyle: 'crop', beard: 'stubble' }, { hat: 'cap' }),
+  ...W('baker', { hat: 'puff', hairStyle: 'bald', beard: 'moustache', hair: '#7a5636' }, { hat: 'puff' }),
+  ...W('priest', { hat: 'none', hairStyle: 'balding', beard: 'none' }, { hat: 'veil', hairStyle: 'bald' }),
+  ...W('herder', { hat: 'straw', hairStyle: 'short', beard: 'short', hair: '#8f6a3c' }, { hat: 'straw' }),
+];
+/** Every villager body the game loads. */
+export const ALL_VILLAGERS: VillagerBody[] = [...VILLAGERS, ...WORKERS];
