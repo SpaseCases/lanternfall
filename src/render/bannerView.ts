@@ -12,6 +12,8 @@ import { campLord } from '../sim/warlords.ts';
 import type { BannerSpot } from './holdModels.ts';
 import { holdBanners } from './holdView.ts';
 import { campsOf } from './landSolids.ts';
+import { FLAG_GLSL } from './city/moving.ts';
+import { windUniforms } from './city/wind.ts';
 import { BANNER, bannerParts } from './lordBanners.ts';
 import { smoothGeometry } from './props.ts';
 
@@ -93,20 +95,18 @@ export interface BannerView {
   /** After a unit is placed: his lord's banner, if he carries it. */
   carried(u: Unit, pos: THREE.Vector3, yaw: number): void;
   /** `camp`: the banners in a siege army's camp. */
-  finish(camp: readonly BannerSpot[], t: number): void;
+  finish(camp: readonly BannerSpot[]): void;
   setShadows(on: boolean): void;
 }
 
 export function createBannerView(scene: THREE.Scene, ground: Ground): BannerView {
-  const time = { value: 0 };
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  // The cloth waves from its pole: the further out, the wider, both faces and the emblem together.
+  // Flat: the folds take their light from the cloth as it's bent, not as it was cut.
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  // The cloth waves from its pole as the town's flags do (city/moving.ts `flagAt`), both faces and the emblem together.
   mat.onBeforeCompile = (s) => {
-    s.uniforms.bannerTime = time;
-    s.vertexShader = `attribute float hang;\nuniform float bannerTime;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float bannerAt = bannerTime * 1.9 + instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.4;
-      transformed.z += hang * (0.09 * sin(bannerAt * 1.6 - hang * 2.2) + 0.05 * sin(bannerAt * 0.7));
-      transformed.y += hang * 0.02 * sin(bannerAt * 1.1);`);
+    s.uniforms.uCloth = windUniforms.uCloth;
+    s.vertexShader = `attribute float hang;\nuniform vec3 uCloth;\n${FLAG_GLSL}\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (hang > 0.0) transformed += flagAt(hang, ${BANNER.fly.toFixed(2)}, position.y, uCloth.x + instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 0.4, uCloth.y);`);
   };
   const meshes = new Map<LordId, THREE.InstancedMesh>();
   let shadows = true;
@@ -159,8 +159,7 @@ export function createBannerView(scene: THREE.Scene, ground: Ground): BannerView
       if (!lord) return;
       put(lord, pos.x - Math.sin(yaw) * ON_BACK.back, pos.y + ON_BACK.y + (u.role === 'rider' ? ON_BACK.saddle : 0), pos.z - Math.cos(yaw) * ON_BACK.back, yaw + 0.7, ON_BACK.k, -0.06);
     },
-    finish(camp, t) {
-      time.value = t;
+    finish(camp) {
       for (const b of camp) put(b.lord, b.x, b.y, b.z, b.yaw, b.k);
       for (const o of meshes.values()) {
         o.visible = o.count > 0;

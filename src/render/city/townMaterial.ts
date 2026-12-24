@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { crested } from '../crest.ts';
-import { WAVE_GLSL } from './moving.ts';
+import { CLOTH_GLSL, FLAG_GLSL, WAVE_GLSL } from './moving.ts';
 import { openSky, snowy } from './roofSnow.ts';
 import { cutting } from './wallCut.ts';
 import { wearing } from './wearing.ts';
@@ -51,11 +51,14 @@ function moving(): THREE.MeshLambertMaterial {
         #endif
         uniform float uWind;
         uniform float uWindAmp;
+        uniform vec3 uCloth;
         uniform float uWorkTime;
         uniform float uPaneLight;
         uniform float uPaneShare;
         varying float vPane;
-        ${WAVE_GLSL}`)
+        ${WAVE_GLSL}
+        ${CLOTH_GLSL}
+        ${FLAG_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 at_ = instanceMatrix[3].xz;
@@ -65,11 +68,21 @@ function moving(): THREE.MeshLambertMaterial {
           vec3 life_ = vec3(1.0, 1.0, 0.0);
         #endif
         bool work_ = mw.x < 0.0;
-        float beat_ = (work_ ? uWorkTime : uWind) * abs(mw.x) + mv.w + at_.x * 0.23 + at_.y * 0.19;
+        float here_ = at_.x * 0.23 + at_.y * 0.19;
+        float beat_ = (work_ ? uWorkTime : uWind) * abs(mw.x) + mv.w + here_;
         // 9b: a mill's sails: mv.xy is the arm from the hub, life.z how far they've turned.
         if (mw.y < 0.0) transformed.xy += mv.xy * (cos(life_.z) - 1.0) + vec2(-mv.y, mv.x) * sin(life_.z);
+        else if (mw.y > 2.5) {
+          // 11: a flag (props.ts MW_FLAG): still on Low, as everything the wind moves.
+          float s_ = length(mv.xyz);
+          if (s_ > 0.0) {
+            vec3 out_ = mv.xyz / s_;
+            vec3 o_ = flagAt(s_, abs(mv.w), transformed.y, uCloth.x + here_, uCloth.y) * min(uWindAmp, 1.0);
+            transformed += vec3(out_.z, 0.0, -out_.x) * sign(mv.w) * o_.x + vec3(0.0, o_.y, 0.0) + out_ * o_.z;
+          }
+        } else if (mw.y > 1.5) transformed += mv.xyz * clothSwing(uCloth.z * mw.x + mv.w + here_, uCloth.y) * min(uWindAmp, 1.0);
         else transformed += mv.xyz * townWave(beat_, work_) * (work_ ? life_.x : uWindAmp);
-        vPane = mw.y > 0.0 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < max(uPaneShare, life_.y - 1.0) ? uPaneLight * min(life_.y, 1.0) : 0.0; // life 2 (9a): everyone awake in there, every window lit`);
+        vPane = mw.y > 0.0 && mw.y < 1.5 && fract(mw.y * 7.31 + fract(at_.x * 0.137 + at_.y * 0.071)) < max(uPaneShare, life_.y - 1.0) ? uPaneLight * min(life_.y, 1.0) : 0.0; // life 2 (9a): everyone awake in there, every window lit`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vPane;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(1.0, 0.5, 0.16) * vPane * 1.15;');

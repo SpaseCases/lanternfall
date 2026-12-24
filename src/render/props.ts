@@ -72,6 +72,8 @@ export interface Motion {
   squash?: boolean;
   /** Cuts along `ax`, so cloth bends. */
   cuts?: number;
+  /** 11: cloth that follows the weather: a flag from its pole (`flagAt` in city/moving.ts, along x), or hung from its top. */
+  cloth?: 'flag' | 'hung';
   /** 9b: turns instead of sliding: round this point (x, y in the model's own frame), about z, while somebody works there. `speed`: radians a second. */
   spin?: [number, number];
 }
@@ -222,6 +224,9 @@ function wearAttribute(g: THREE.BufferGeometry, p: Part): void {
   g.setAttribute('wr', new THREE.BufferAttribute(Float32Array.from({ length: g.getAttribute('position').count * 2 }, (_, i) => (i % 2 ? p.gone : p.worn) ?? 0), 2));
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
+/** 11: in the pane's place (0 to 1, below 0 turning): this corner is hung cloth, or a flag, whose `mv` is its distance from the pole along the way it faces, and its length. */
+export const MW_HUNG = 2, MW_FLAG = 3;
 /** `mv`: how far and which way each point moves, and its phase; `mw`: the speed (below 0: only while working) and the pane's number. */
 function motionAttributes(g: THREE.BufferGeometry, p: Part): void {
   const pos = g.getAttribute('position');
@@ -232,11 +237,18 @@ function motionAttributes(g: THREE.BufferGeometry, p: Part): void {
   if (m) by.set(...m.by).applyMatrix4(new THREE.Matrix4().makeRotationY(p.ry ?? 0).multiply(new THREE.Matrix4().makeRotationZ(p.rz ?? 0)).multiply(new THREE.Matrix4().makeRotationX(p.rx ?? 0)));
   for (let i = 0; i < pos.count; i++) {
     if (m) {
+      if (m.cloth === 'flag') {
+        // How far from the pole, which way the cloth faces, and its length (below 0: it flies toward -x).
+        by.set(0, 0, 1).applyAxisAngle(UP, p.ry ?? 0).multiplyScalar(Math.max(0, (pos.getX(i) - m.from) * Math.sign(m.len)));
+        mv.set([by.x, by.y, by.z, m.len], i * 4);
+        mw.set([m.speed, MW_FLAG], i * 2);
+        continue;
+      }
       const u = m.len === 0 ? 1 : Math.max(0, ((m.ax === 'x' ? pos.getX(i) : pos.getY(i)) - m.from) / m.len);
       mv.set([by.x * u, by.y * u, by.z * u, (m.phase ?? 0) - (m.lag ?? 0) * u], i * 4);
       mw[i * 2] = m.work ? -m.speed : m.speed;
     }
-    mw[i * 2 + 1] = p.lit ?? 0;
+    mw[i * 2 + 1] = m?.cloth ? MW_HUNG : (p.lit ?? 0);
   }
   g.setAttribute('mv', new THREE.BufferAttribute(mv, 4));
   g.setAttribute('mw', new THREE.BufferAttribute(mw, 2));

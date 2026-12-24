@@ -179,7 +179,7 @@ const OUTLINE: Record<LordId, readonly P2[]> = {
 /** Where each emblem's middle lies, and its size. */
 const EMBLEM_AT: Record<LordId, readonly [number, number, number]> = { torch: [F * 0.37, -H / 2, 0.96], widow: [F * 0.35, -H / 2, 0.92], hammer: [F * 0.55, -H * 0.52, 0.94], rider: [F * 0.37, -H * 0.5, 0.94] };
 
-/** The field's colours at a place: its parting, the shading of the folds, some wear at the outer end. */
+/** The field's colours at a place: its parting, some wear at the outer end. */
 function dye(lord: LordId, x: number, y: number): number {
   const { cloth, trim } = LORD_LOOK[lord];
   let c = cloth;
@@ -189,7 +189,7 @@ function dye(lord: LordId, x: number, y: number): number {
   } else if (lord === 'widow') c = y > -H / 2 ? cloth : trim;
   else if (lord === 'hammer') c = x < F * 0.24 ? ((Math.floor(x / (F * 0.08)) + Math.floor((-y / H) * 9)) % 2 ? cloth : trim) : cloth;
   else if (x > F * 0.68) c = Math.floor((-y / H) * 6) % 2 ? trim : cloth;
-  return shade(c, (1.05 - 0.14 * (x / F) ** 2) * (1 + 0.09 * Math.cos(x * 4.6 - y * 0.7)));
+  return shade(c, 1.05 - 0.14 * (x / F) ** 2);
 }
 /** The field cut along its parting, so its edges are clean. */
 function field(lord: LordId): Cut[] {
@@ -234,9 +234,8 @@ function clip(shape: readonly P2[], by: readonly P2[]): P2[][] {
   return out;
 }
 
-/** How far the cloth stands out of flat: waves that run out from the pole, deeper toward the end; the end sags. */
-const fold = (x: number, y: number): number => 0.1 * Math.min(1, x / 1.1) * Math.sin(x * 4.6 - y * 0.7);
-const sag = (x: number): number => -0.05 * x * x * 0.5;
+/** The longest side of a piece of the cloth: short enough that the emblem, cut otherwise than the field under it, stays on top when a storm bends both. */
+const PIECE = 0.22;
 
 /** A forged spearhead on its socket, `h` high. */
 const spear = (y: number, h: number, w: number, c: number): Part[] => [cyl(0, y - 0.04, 0, 0.06, 0.2, shade(c, 0.8), 7, 0.75), { ...cone(0, y + 0.13, 0, w, h, c, 4), d: 0.09, t: 0.3 }];
@@ -248,7 +247,7 @@ const TOP: Record<LordId, (y: number) => Part[]> = {
   rider: (y) => [...spear(y, 0.66, 0.08, 0xa4a9b0), cyl(0, y - 0.1, 0, 0.085, 0.07, GOLD, 8), ...[0, 1, 2, 3, 4, 5].map((i) => rod([Math.sin(i * 1.05) * 0.06, y - 0.08, Math.cos(i * 1.05) * 0.06], [Math.sin(i * 1.05) * 0.13, y - 0.4 - (i % 3) * 0.05, Math.cos(i * 1.05) * 0.13], 0.03, i % 2 ? 0x2a1c16 : 0x3b2820, 4))],
 };
 
-/** A warlord's flag on its lance, flying toward +x, its faces to +z and -z: the pole, then the cloth that waves. */
+/** A warlord's flag on its lance, flying toward +x, its faces to +z and -z: the pole, then the cloth, laid flat here (bannerView.ts waves it). */
 export function bannerParts(lord: LordId): { pole: Part[]; cloth: Part[] } {
   const { trim } = LORD_LOOK[lord];
   const { top, pole: r } = BANNER;
@@ -257,5 +256,5 @@ export function bannerParts(lord: LordId): { pole: Part[]; cloth: Part[] } {
   // The far face is the same cloth seen from behind: turned over, then laid from the other side.
   const over = cuts.map((k) => ({ ...k, pts: k.pts.map(([x, y]) => [-x, y] as const), c: typeof k.c === 'number' ? k.c : (x: number, y: number) => (k.c as (x: number, y: number) => number)(-x, y) }));
   const x0 = r * 0.8;
-  return { pole, cloth: [lay(cuts, 0.3, (x, y, up) => [x0 + x, top + y + sag(x), fold(x, y) + 0.008 + up * LIFT]), lay(over, 0.3, (x, y, up) => [x0 - x, top + y + sag(x), fold(-x, y) - 0.008 - up * LIFT])] };
+  return { pole, cloth: [lay(cuts, PIECE, (x, y, up) => [x0 + x, top + y, 0.008 + up * LIFT]), lay(over, PIECE, (x, y, up) => [x0 - x, top + y, -0.008 - up * LIFT])] };
 }

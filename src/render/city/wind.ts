@@ -8,8 +8,24 @@ import type * as THREE from 'three';
 const uWind = { value: 0 };
 /** 1 = the breeze, 0 = still (round 4: the Low quality setting). */
 const uWindAmp = { value: 1 };
-/** The breeze's own uniforms, for other shaders that move with it (townMaterial.ts, buildingFx.ts). */
-export const windUniforms = { uWind, uWindAmp };
+/**
+ * 11: how the wind takes cloth: the flags' clock, how hard it blows now (0 a calm day, 1 a storm), and
+ * the hung cloth's clock. The clocks run faster in a harder wind; they add up what has passed rather
+ * than multiplying the time, so nothing jumps when the weather turns.
+ */
+const uCloth = { value: [0, 0, 0] as [number, number, number] };
+/** The breeze's own uniforms, for other shaders that move with it (townMaterial.ts, buildingFx.ts, bannerView.ts, crowd.ts). */
+export const windUniforms = { uWind, uWindAmp, uCloth };
+
+/** How hard it blows under a sky, 0 to 1. */
+export const windOf = (sky: { cloud: number; rain: number; snow: number }): number => Math.max(0.22 * sky.cloud, sky.rain, sky.snow);
+/** Seconds the wind takes to come most of the way to what the sky asks for. */
+const EASE = 1.6;
+let asked = 0;
+let steady = 0;
+let last = NaN;
+/** The wind to come round to (`windOf`). */
+export const setBreeze = (k: number): void => void (asked = k);
 
 export function setWindStrength(k: number): void {
   uWindAmp.value = k;
@@ -18,6 +34,15 @@ export function setWindStrength(k: number): void {
 /** Call once a frame with seconds (render time, never the sim's clock). */
 export function tickWind(seconds: number): void {
   uWind.value = seconds;
+  const dt = Number.isNaN(last) ? 0 : Math.min(0.1, Math.max(0, seconds - last));
+  steady = Number.isNaN(last) ? asked : steady + (asked - steady) * (1 - Math.exp(-dt / EASE));
+  last = seconds;
+  // A wind comes in gusts, longer and shorter ones.
+  const blows = steady * (1 + 0.16 * Math.sin(seconds * 0.83) + 0.12 * Math.sin(seconds * 0.31 + 1));
+  const c = uCloth.value;
+  c[0] += dt * (2.4 + 7 * blows);
+  c[1] = blows;
+  c[2] += dt * (1 + 1.9 * blows);
 }
 
 /**
