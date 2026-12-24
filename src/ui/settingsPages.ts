@@ -1,8 +1,9 @@
 // M10: the settings and the controls, as pages for a sheet of paper: the title screen and the pause menu
 // show the same two. They write the settings and say which one changed; the caller saves and applies it.
 
+import { ways } from './helpWords.ts';
 import type { Settings } from '../core/settings.ts';
-import { ACTIONS, boundTo, key, keyLabel, keyTaken, rebind, useBinds, type Action } from '../game/binds.ts';
+import { ACTIONS, boundTo, keyLabel, keyTaken, rebind, useBinds, type Action } from '../game/binds.ts';
 import type { ScrollMode } from '../game/wheel.ts';
 import type { Quality } from '../render/quality.ts';
 import { el } from './housePicker.ts';
@@ -77,28 +78,6 @@ export function settingsPage(h: SettingsHooks): HTMLElement {
     choice(h, 'hints', 'Hints', ON_OFF, 'Turning them on again starts them from the first.'),
     choice(h, 'showFps', 'Frame rate', ON_OFF, 'A small readout in the corner.'));
 }
-
-/** What the mouse or the trackpad does, by the keys as they are now. */
-const ways = (pad: boolean): [string, string][] => {
-  const k = (id: string): string => key(id) || '(no key)';
-  return pad
-    ? [
-        ['Move the view', `Slide two fingers, or ${k('up')} ${k('left')} ${k('down')} ${k('right')}`],
-        ['Zoom', 'Pinch'],
-        ['Turn the view', `${k('turnLeft')} and ${k('turnRight')}, or hold ${k('turnDrag')} and drag`],
-        ['Choose squads', 'Click a soldier, or drag a box round them'],
-        ['Send squads', `${k('order')}, then click. Drag to lay their line; click raiders to attack`],
-        ['As the general', `Click or ${k('strike')} to strike, hold ${k('block')} to block`],
-      ]
-    : [
-        ['Move the view', `${k('up')} ${k('left')} ${k('down')} ${k('right')} or the arrows`],
-        ['Zoom', 'The wheel'],
-        ['Turn the view', `Drag with the right button, or ${k('turnLeft')} and ${k('turnRight')}`],
-        ['Choose squads', 'Click a soldier, or drag a box round them'],
-        ['Send squads', 'Right-click. Right-drag to lay their line; right-click raiders to attack'],
-        ['As the general', 'Left button strikes, right button blocks'],
-      ];
-};
 
 export function controlsPage(h: SettingsHooks): HTMLElement {
   const page = el('div', 'scroll');

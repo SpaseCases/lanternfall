@@ -1,6 +1,7 @@
 // 9f: the trading post's card: buy and sell by the lot while a caravan is here, and the standing
 // orders every caravan follows. Buttons only (no text boxes), so the game's keys keep working.
 
+import { goodTip, PANEL_SAYS } from './tipWords.ts';
 import { TRADABLES, type Tradable } from '../sim/config.ts';
 import { buyPrice, lotOf, priceMood, sellPrice } from '../sim/prices.ts';
 import { caravanHere, tradeProblem } from '../sim/trade.ts';
@@ -23,10 +24,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: 
 export function mountTradePanel(root: HTMLElement, h: { trade: (good: Tradable, lots: number) => void; order: (good: Tradable, above: number | null, below: number | null) => void }): TradePanel {
   const panel = el('div', 'panel gate-panel trade-panel', root);
   panel.hidden = true;
-  el('div', 'army-title', panel, 'Trade');
+  el('div', 'army-title', panel, 'Trade').title = PANEL_SAYS.trade;
   const says = el('div', 'army-note', panel);
   const list = el('div', 'trade-list', panel);
-  el('div', 'army-title', panel, 'Standing orders');
+  el('div', 'army-title', panel, 'Standing orders').title = PANEL_SAYS.orders;
   el('div', 'army-note', panel, 'Every caravan follows these by itself, and brings what you order.');
   const orders = el('div', 'trade-orders', panel);
   const add = el('button', '', panel, 'Add an order…');
@@ -52,6 +53,7 @@ export function mountTradePanel(root: HTMLElement, h: { trade: (good: Tradable, 
       const mood = priceMood(s, g);
       const row = el('div', 'trade-row', list);
       const name = el('span', 'trade-name', row, goodName(g));
+      name.title = goodTip(g);
       if (mood) el('span', mood > 0 ? 'dear' : 'cheap', name, mood > 0 ? ' ▲' : ' ▼').title = mood > 0 ? 'Dearer than usual today' : 'Cheaper than usual today';
       el('span', 'trade-have', row, `${s[g]}`).title = 'In your stores';
       const theirs = s.trade.caravan!.stock[g] ?? 0;
@@ -72,7 +74,7 @@ export function mountTradePanel(root: HTMLElement, h: { trade: (good: Tradable, 
       const lot = lotOf(o.good);
       const row = el('div', 'trade-order', orders);
       const head = el('div', 'trade-row', row);
-      el('span', 'trade-name', head, goodName(o.good));
+      el('span', 'trade-name', head, goodName(o.good)).title = goodTip(o.good);
       el('span', 'trade-have', head, `${s[o.good]}`).title = 'In your stores';
       const off = el('button', '', head, '✕');
       off.title = 'Take this order off';

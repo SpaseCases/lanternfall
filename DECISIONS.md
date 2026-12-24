@@ -661,3 +661,7 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Changed keys are translated at the door.** The game's code keeps the usual keys and only `keys.ts` knows what the player pressed, so no feature has to look a key up.
 - **Turning pixelation off is the player's choice, and off isn't recommended to anyone.** It cost almost nothing on the PC but draws four times the pixels, and the Neo's chip hasn't been measured.
 - **The frame-rate readout is off by default,** because it's a tool and not part of the game.
+
+## 2026-12-24 · 10a: tooltips and help
+- Owner: tooltips on hover after a short wait, help as short pages from a list, costs and needs but no damage or day figures.
+- One widget shows any element's `title`, so panels keep setting `title` and no panel needs its own tooltip code.

@@ -8,12 +8,14 @@ import type { TownCard } from './game/saves.ts';
 import { pickHouse } from './ui/housePicker.ts';
 import { dressPage } from './ui/paper.ts';
 import { showTitle } from './ui/title.ts';
+import { mountTooltips } from './ui/tooltip.ts';
 import { sceneUrl } from './ui/titleScene.ts';
 import { pickTown } from './ui/townList.ts';
 
 const address = new URLSearchParams(window.location.search);
 
 dressPage();
+mountTooltips();
 
 async function ask(): Promise<Play> {
   document.documentElement.style.setProperty('--scene', sceneUrl());

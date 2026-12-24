@@ -1,6 +1,7 @@
 // 9c: the happiness panel: the score, what it does, and a bar for each part with how to raise it.
 // Opened by the Happiness cell of the goods bar.
 
+import { PANEL_SAYS } from './tipWords.ts';
 import type { SimState } from '../sim/types.ts';
 import { moodDoes, moodNext, moodRows, moodWord } from './moodWords.ts';
 
@@ -20,6 +21,7 @@ export function mountHappinessPanel(root: HTMLElement): HappinessPanel {
   const panel = el('div', 'panel gate-panel mood-panel', root);
   panel.hidden = true;
   const title = el('div', 'army-title', panel);
+  title.title = PANEL_SAYS.mood;
   const does = el('div', '', panel);
   const next = el('div', 'army-note', panel);
   const list = el('div', 'mood-rows', panel);

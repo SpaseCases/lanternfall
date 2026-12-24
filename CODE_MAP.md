@@ -189,6 +189,8 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/game/binds.ts`, `test/binds.test.ts` | M10: key binds, pure: `ACTIONS`, `rebind`, `toGame`, `key(id)` for labels |
 | `src/ui/title.ts`, `titleScene.ts`, `pauseMenu.ts`, `settingsPages.ts` | M10: title menu and its cut-paper scene, pause menu, the settings and controls pages both use (saved by `src/core/settings.ts`) |
 | `src/ui/hintWords.ts`, `hints.ts` | M10: first-time hints and one per main building level: the words and when (pure), the card |
+| `src/ui/tooltip.ts`, `tipWords.ts`, `orderWords.ts`, `test/help-words.test.ts` | 10a: paper tooltips for anything with a `title` (`mountTooltips`); the words of tools (cost, needs), goods, panels and squad orders, numbers from `config.ts` |
+| `src/ui/helpWords.ts`, `helpPage.ts` | 10a: the help pages (`TOPICS`, also `ways` for the controls page) and their sheet, opened from the title and pause menus |
 | `src/sim/general.ts` | M4: the general (unit 0): take/let go, `generalAct` (move, facing, sword/axe swings and combos, block, stamina, bow draw), `stepBolts` (his arrows), `raiderVsGeneral` (raiders leave the wall, wind up, hit), death, respawn, walk home |
 | `src/sim/gear.ts`, `src/sim/ride.ts`, `test/gear.test.ts` | 8b: what the general owns, buying it (`gearProblem`, `buyGear`), what he can hold where, the torch; his war horse (getting on and off, riding, trampling, the lance, being thrown); tests |
 | `src/render/general/torchFlame.ts`, `src/dev/fpPoses.ts` | 8b: the hand torch's moving flame, sparks and the light on his arms; the list of first-person poses the checks and pictures share |
