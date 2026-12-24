@@ -582,7 +582,10 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
   const wayOut = (f: Folk): V2[] => (f.spot ? f.spot.way.slice(-4, -1).reverse() : []);
   /** Back onto the trail, at the place ahead that's nearest (before the next stop, with the same load). */
   const rejoin = (s: SimState, f: Folk): void => {
-    if (f.mode === 'work' && f.spot?.inside) f.hidden = false; // 9i: out at the door again
+    if (f.mode === 'work' && f.spot?.inside) {
+      f.hidden = false; // 9i: out at the door again
+      if (f.stop) knocks.set(f.stop.b, 0.9);
+    }
     const out = f.mode === 'work' || f.mode === 'goto' ? (f.mode === 'work' && f.spot && f.spot.way.length > 1 ? wayOut(f) : []) : [];
     const from: V2 = out[out.length - 1] ?? [f.x, f.z];
     let best = f.i, bd = Infinity;
@@ -980,6 +983,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (going && !wanted) return void (f.mode = 'leave');
     knocks.set(f.house, 0.45);
     f.fixed = true;
+    const start = !f.step;
     if (!f.step && (doors.get(f.house) ?? 0) < OPEN) {
       if (going) f.face = d.face;
       return;
@@ -988,14 +992,17 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       f.hidden = false;
       [f.x, f.z] = d.inside;
     }
-    const to = going ? d.inside : d.front, dx = to[0] - f.x, dz = to[1] - f.z, left = Math.hypot(dx, dz), hop = (f.fear ? 2.4 : 1.25) * dt;
-    f.face = going ? d.face : d.face + Math.PI;
-    if (left > hop) {
-      f.x += (dx / left) * hop;
-      f.z += (dz / left) * hop;
-      f.speed = hop / dt;
+    if (start) f.way = [d.bend, going ? d.inside : d.front];
+    const end = going ? d.inside : d.front, to = f.way[0] ?? end, dx = to[0] - f.x, dz = to[1] - f.z, left = Math.hypot(dx, dz), hop = (f.fear ? 2.4 : 1.25) * dt;
+    f.face = left > 0.02 ? Math.atan2(dx, dz) : going ? d.face : d.face + Math.PI;
+    if (left > hop || f.way.length > 1) {
+      const by = left > 1e-6 ? Math.min(1, hop / left) : 1;
+      f.x += dx * by;
+      f.z += dz * by;
+      f.speed = hop / (dt || 1);
+      if (left <= hop) f.way.shift();
       const deep = Math.hypot(d.inside[0] - d.front[0], d.inside[1] - d.front[1]);
-      f.step = { b: f.house, up: Math.min(1, 1.6 * (going ? 1 - left / deep : left / deep)) };
+      f.step = { b: f.house, up: Math.min(1, Math.max(0, 1.6 * (1 - Math.hypot(d.inside[0] - f.x, d.inside[1] - f.z) / deep))) };
       return;
     }
     [f.x, f.z] = to;
@@ -1003,6 +1010,15 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     f.fixed = false;
     if (going) goIn(f);
     else rejoin(s, f);
+  };
+  /** 11: a door opens for whoever goes in to work, and for somebody fetching or bringing something at it. */
+  const callAt = (f: Folk): void => {
+    const o = f.stop;
+    if (!o || o.b < 0 || f.fear || (f.mode !== 'goto' && f.mode !== 'work')) return;
+    if (f.mode === 'work' && f.t > (o.kind === 'swap' ? 1.2 : 0.3)) return;
+    if (o.kind !== 'swap' && !f.spot?.inside) return;
+    const d = doorOf(byId.get(o.b));
+    if (d && Math.hypot(d.inside[0] - f.x, d.inside[1] - f.z) < 2.4) knocks.set(o.b, 0.45);
   };
   /** Doors swing toward open while somebody wants them so, and shut after. */
   const swing = (dt: number): void => {
@@ -1052,6 +1068,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       if (s !== world) reset(s); // another town: nobody of the old one
       if (dt <= 0) return;
       for (const f of folk.values()) for (let left = dt; left > 1e-6; left -= 0.25) live(s, f, Math.min(0.25, left));
+      for (const f of folk.values()) callAt(f);
       swing(dt);
     },
     at: (id) => folk.get(id),

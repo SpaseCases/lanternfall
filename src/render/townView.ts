@@ -694,20 +694,23 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   /** 9b: how far each mill's sails have turned (radians), by the building: they pick up and slow down with the miller's work. */
   const turned = new Map<number, number>();
   const turnSails = (seconds: number): void => {
-    const a = lives.get('windmill');
-    if (!a) return;
-    let i = 0;
-    let moved = false;
-    for (const p of placed) {
-      if (p.model !== 'windmill') continue;
-      const id = p.building.id;
-      const was = turned.get(id) ?? (id * 0.7) % (Math.PI / 2);
-      const now = (was + a.getX(i) * seconds * SAIL_SPEED) % (Math.PI * 2);
-      turned.set(id, now);
-      if (Math.abs(a.getZ(i) - now) > 1e-5) a.setZ(i, now), (moved = true);
-      i++;
+    // 11: the built-up mill's too.
+    for (const name of ['windmill', 'windmillGreat'] as const) {
+      const a = lives.get(name);
+      if (!a) continue;
+      let i = 0;
+      let moved = false;
+      for (const p of placed) {
+        if (p.model !== name) continue;
+        const id = p.building.id;
+        const was = turned.get(id) ?? (id * 0.7) % (Math.PI / 2);
+        const now = (was + a.getX(i) * seconds * SAIL_SPEED) % (Math.PI * 2);
+        turned.set(id, now);
+        if (Math.abs(a.getZ(i) - now) > 1e-5) a.setZ(i, now), (moved = true);
+        i++;
+      }
+      if (moved) a.needsUpdate = true;
     }
-    if (moved) a.needsUpdate = true;
   };
 
   /** The crops as they stand now: which stage, how high, how ripe, how much is cut (crops.ts). Written only when a field looks different. */

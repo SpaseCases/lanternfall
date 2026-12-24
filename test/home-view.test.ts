@@ -31,9 +31,9 @@ test('one night in town: in by the door, to bed, the watch out, and up again; a 
       was.set(u.id, a.hidden);
       if (a.hidden) continue;
       for (const b of s.buildings) {
-        const d = doorOf(b);
+        const d = b.kind === 'house' || b.kind === 'keep' ? doorOf(b) : null; // 11: yards are theirs to work in
         if (!d) continue;
-        const half = (BUILDINGS.house.size * TILE) / 2;
+        const half = (BUILDINGS[b.kind].size * TILE) / 2;
         if (Math.abs(a.x - b.x * TILE - half) < half - 0.3 && Math.abs(a.z - b.y * TILE - half) < half - 0.3) assert.ok((life.doors.get(b.id) ?? 0) >= OPEN * 0.9, `villager ${u.id} is in house ${b.id} with its door shut at ${hourOf(s.tick).toFixed(1)}`);
       }
     }

@@ -1,11 +1,11 @@
-// 9a: the houses' front doors, opening for whoever goes in or out (villagerLife.ts says how far).
+// 9a: front doors (11: every building's that has one), opening for whoever goes in or out (villagerLife.ts says how far).
 // The model's own door is drawn shut; while one is open, a dark doorway covers it and a leaf stands
 // out from it on its hinge. Only open doors are drawn, so a quiet town pays nothing.
 
 import * as THREE from 'three';
 import { BUILDINGS, TILE } from '../sim/config.ts';
 import type { Building } from '../sim/types.ts';
-import { HOMES, MODELS, houseOf, type ModelName } from './city/buildings.ts';
+import { HOMES, MODELS, SEAT_MODELS, modelOf, type ModelName } from './city/buildings.ts';
 import { box } from './city/kit.ts';
 import { smoothGeometry, type Part } from './props.ts';
 
@@ -19,22 +19,69 @@ export interface DoorPlace {
   /** Before the door, and just inside it. */
   front: [number, number];
   inside: [number, number];
+  /** Between the two, clear of what stands about the yard (11). */
+  bend: [number, number];
   /** Facing in (radians, 0 = +z), and its floor over the building's own (m). */
   face: number;
   floor: number;
 }
 
-const leaves = new Map<ModelName, Part>(HOMES.flat().map((h) => [h, MODELS[h].parts.find((p) => p.door)!]));
-const turnOf = (b: Building): number => (b.turn * Math.PI) / 2;
+/** Doors that are for the animals: people go in at the wall. */
+const PENS = new Set<Building['kind']>(['byre', 'stable']);
+interface Way { leaf: Part; front: [number, number]; bend: [number, number]; proud: number }
+const ways = new Map<string, Way | null>();
+const turnOf = (b: Building): number => (b.kind === 'keep' ? 0 : (b.turn * Math.PI) / 2);
+const halfOf = (b: Building): number => (BUILDINGS[b.kind].size * TILE) / 2;
 
-/** A finished house's front door; null for everything else (people slip in at the wall). */
+/** What stands in somebody's way at (x, z) in a model, their feet `y` up: not a sill, not a lintel, nor the wall itself. */
+const blocks = (parts: readonly Part[], leaf: Part, x: number, z: number, y: number): boolean => parts.some((q) => {
+  if (q.door || q.skin || q.v || q.rx || q.rz || q.z < leaf.z || q.y > y + 1.25 || q.y + q.h < y + 0.3) return false;
+  const c = Math.abs(Math.cos(q.ry ?? 0)), s = Math.abs(Math.sin(q.ry ?? 0));
+  return Math.abs(q.x - x) < (q.w * c + q.d * s) / 2 + 0.14 && Math.abs(q.z - z) < (q.d * c + q.w * s) / 2 + 0.1;
+});
+
+/** 11: the shortest clear way from a model's front edge to its door, with one bend in it; null if its yard is too full for one. */
+export function wayIn(name: ModelName, half: number): Way | null {
+  const known = ways.get(name);
+  if (known !== undefined) return known;
+  const parts = MODELS[name].parts, leaf = parts.find((p) => p.door);
+  let best: Way | null = null;
+  if (leaf) {
+    const near = parts.filter((q) => Math.abs(q.x - leaf.x) < 3 + q.w / 2 && q.z + (q.d + q.w) / 2 > leaf.z);
+    const z0 = Math.max(half + 0.15, leaf.z + FRONT), z1 = leaf.z + 0.45, deep = z0 - z1;
+    const clear = (ax: number, az: number, bx: number, bz: number): boolean => {
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.08);
+      for (let k = 0; k <= n; k++) {
+        const z = az + ((bz - az) * k) / n;
+        if (blocks(near, leaf, ax + ((bx - ax) * k) / n, z, leaf.y * Math.min(1, 1.6 * (1 - (z - z1) / deep)))) return false;
+      }
+      return true;
+    };
+    const proud = near.reduce((m, q) => (q !== leaf && !q.rx && !q.rz && Math.abs(q.x - leaf.x) < leaf.w / 2 && q.y > leaf.y - 0.05 && q.y + q.h < leaf.y + leaf.h + 0.05 && q.z < leaf.z + 0.2 ? Math.max(m, q.z + q.d / 2 - leaf.z - leaf.d / 2) : m), 0);
+    let least = Infinity;
+    for (const fz of [0.75, 0.5, 0.25]) for (const ex of SIDE) for (const dx of SIDE) {
+      const ez = z1 + deep * (1 - fz), long = Math.hypot(dx - ex, z0 - ez) + Math.hypot(ex, ez - z1);
+      if (long >= least - 1e-6 || Math.abs(leaf.x + dx) > half - 0.2 || !clear(leaf.x + ex, ez, leaf.x, z1) || !clear(leaf.x + dx, z0, leaf.x + ex, ez)) continue;
+      least = long;
+      best = { leaf, front: [leaf.x + dx, z0], bend: [leaf.x + ex, ez], proud };
+    }
+  }
+  ways.set(name, best);
+  return best;
+}
+const SIDE = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5];
+
+/** The model a building shows its door on. */
+const shown = (b: Building): ModelName => (b.kind === 'keep' ? SEAT_MODELS[Math.max(0, Math.min(3, b.grade))]! : modelOf(b));
+const wayOf = (b: Building | undefined): Way | null => (!b || b.work > 0 || PENS.has(b.kind) || !MODELS[shown(b)] ? null : wayIn(shown(b), halfOf(b)));
+
+/** A finished building's front door (11: the main building's and the work huts' too); null for one without (people slip in at the wall). */
 export function doorOf(b: Building | undefined): DoorPlace | null {
-  if (!b || b.kind !== 'house' || b.work > 0) return null;
-  const p = leaves.get(houseOf(b.id, b.grade))!;
-  const half = (BUILDINGS.house.size * TILE) / 2;
-  const [c, s] = [Math.cos(turnOf(b)), Math.sin(turnOf(b))];
-  const place = (z: number): [number, number] => [b.x * TILE + half + p.x * c + z * s, b.y * TILE + half - p.x * s + z * c];
-  return { front: place(Math.max(half + 0.15, p.z + FRONT)), inside: place(p.z - 0.45), face: turnOf(b) + Math.PI, floor: p.y };
+  const w = wayOf(b);
+  if (!b || !w) return null;
+  const half = halfOf(b), c = Math.cos(turnOf(b)), s = Math.sin(turnOf(b));
+  const place = ([x, z]: [number, number]): [number, number] => [b.x * TILE + half + x * c + z * s, b.y * TILE + half - x * s + z * c];
+  return { front: place(w.front), bend: place(w.bend), inside: place([w.leaf.x, w.leaf.z - 0.45]), face: turnOf(b) + Math.PI, floor: w.leaf.y };
 }
 
 export interface Doors {
@@ -43,7 +90,7 @@ export interface Doors {
 }
 
 export function createDoors(scene: THREE.Scene, cap = 128): Doors {
-  const { w, h } = leaves.get(HOMES[0]![0]!)!;
+  const { w, h } = MODELS[HOMES[0]![0]!].parts.find((p) => p.door)!;
   const leafParts = [
     box(w / 2, 0.01, 0, w, h - 0.02, 0.05, 0xffffff),
     ...[0.2, 0.39, 0.58].map((x) => box(x, 0.02, 0, 0.02, h - 0.04, 0.056, 0xa8a8a8)),
@@ -68,17 +115,22 @@ export function createDoors(scene: THREE.Scene, cap = 128): Doors {
     update(open, byId, floorAt, daylight) {
       let n = 0;
       for (const [id, o] of open) {
-        const b = byId.get(id);
-        if (!b || o <= 0.01 || n >= cap || !doorOf(b)) continue;
-        const p = leaves.get(houseOf(id, b!.grade))!;
-        const half = (BUILDINGS.house.size * TILE) / 2;
+        const b = byId.get(id), way = wayOf(b);
+        if (!b || !way || o <= 0.01 || n + 1 >= cap) continue;
+        const p = way.leaf, half = halfOf(b), out = p.z + p.d / 2 + Math.max(0, way.proud - 0.02);
         base.makeRotationY(turnOf(b)).setPosition(b.x * TILE + half, floorAt(b), b.y * TILE + half);
-        hole.setMatrixAt(n, m.copy(base).multiply(t.makeTranslation(p.x, p.y, p.z + p.d / 2 + 0.036)));
         const ease = o * o * (3 - 2 * o);
-        m.copy(base).multiply(t.makeTranslation(p.x - w / 2, p.y, p.z + p.d / 2 + 0.07));
-        leaf.setMatrixAt(n, m.multiply(t.makeRotationY(-SWING * ease)));
-        leaf.setColorAt(n, tint.set(p.c));
-        n++;
+        // 11: a wide door is a pair of leaves, one hung on each side.
+        const pair = p.w > 1.1, one = pair ? p.w / 2 : p.w;
+        for (const side of pair ? [-1, 1] : [-1]) {
+          m.copy(base).multiply(t.makeTranslation(p.x + (pair ? (side * one) / 2 : 0), p.y, out + 0.036));
+          hole.setMatrixAt(n, m.multiply(t.makeScale(one / w, p.h / h, 1)));
+          m.copy(base).multiply(t.makeTranslation(p.x + (side * p.w) / 2, p.y, out + 0.07));
+          m.multiply(t.makeRotationY(side < 0 ? -SWING * ease : Math.PI + SWING * ease));
+          leaf.setMatrixAt(n, m.multiply(t.makeScale(one / w, p.h / h, 1)));
+          leaf.setColorAt(n, tint.set(p.c));
+          n++;
+        }
       }
       dark.emissiveIntensity = 0.55 * Math.min(1, Math.max(0, (0.62 - daylight) / 0.3));
       for (const mesh of [leaf, hole]) {

@@ -601,7 +601,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (own) bob = Math.max(bob, deckAt(state, x, z) ?? -Infinity);
         // 9a: up a house's step and over its sill.
         const sill = own?.step ? byId.get(own.step.b) : undefined;
-        if (sill) bob += Math.max(0, footingSpan(sill.x * TILE, sill.y * TILE, BUILDINGS.house.size * TILE)[0] + (doorOf(sill)?.floor ?? 0) - bob) * own!.step!.up;
+        if (sill) bob += Math.max(0, footingSpan(sill.x * TILE, sill.y * TILE, BUILDINGS[sill.kind].size * TILE)[0] + (doorOf(sill)?.floor ?? 0) - bob) * own!.step!.up;
         const speed = Math.hypot(b.vx, b.vz);
         /** Where it wants to face; NaN keeps the last facing. */
         let face = NaN;
@@ -1105,7 +1105,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       }
       missiles.finish();
       carts.finish();
-      doors.update(life.doors, byId, (b) => footingSpan(b.x * TILE, b.y * TILE, BUILDINGS.house.size * TILE)[0], daylight);
+      doors.update(life.doors, byId, (b) => footingSpan(b.x * TILE, b.y * TILE, BUILDINGS[b.kind].size * TILE)[0], daylight);
       const fire = life.hearth();
       hearth.update(fire, fire ? groundAt(fire.x, fire.z) : 0, animTime);
       if (fire) (torchPoints[nt] ??= new THREE.Vector3()).copy(hearth.light);

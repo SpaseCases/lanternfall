@@ -73,9 +73,10 @@ export function builderHut(): Model {
     for (const e of [-1, 1]) p.push(rod([sx + s * 0.42, 0.0, sz + e * 0.32], [sx + s * 0.42, 0.58, sz + e * 0.14], 0.035, T, 4));
   }
   p.push(box(sx, 0.62, sz + 0.1, 1.55, 0.05, 0.24, FRESH), box(sx - 0.1, 0.62, sz - 0.16, 1.34, 0.05, 0.22, shade(FRESH, 0.9)), blob(sx + 0.2, -0.04, sz, 0.8, 0.13, 0.66, 0xe0c48e, 1));
-  // Planks stacked on bearers by the door's side of the yard.
-  for (const x of [-1.62, -0.82]) p.push(box(x, 0, 1.5, 0.1, 0.1, 0.62, T));
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 3 - (row === 3 ? 1 : 0); i++) p.push(box(-1.2 + (r() - 0.5) * 0.08, 0.1 + row * 0.075, 1.29 + i * 0.205 + (row === 3 ? 0.1 : 0), 1.28 + r() * 0.08, 0.07, 0.19, shade(FRESH, 0.84 + r() * 0.24)));
+  // Planks stacked on bearers, end on beside the way to the door.
+  const stack = [-0.4, 0.4].map((x) => box(x, 0, 0, 0.1, 0.1, 0.62, T));
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 3 - (row === 3 ? 1 : 0); i++) stack.push(box((r() - 0.5) * 0.08, 0.1 + row * 0.075, -0.21 + i * 0.205 + (row === 3 ? 0.1 : 0), 1.18 + r() * 0.08, 0.07, 0.19, shade(FRESH, 0.84 + r() * 0.24)));
+  p.push(...at(stack, -1.62, 1.28, Math.PI / 2));
   // Cut stone, a pile of brick, a trough of lime with its shovel.
   for (const [x, y, z] of [[1.7, 0, 1.1], [1.7, 0, 1.5], [1.7, 0.21, 1.3]] as const) p.push(box(x, y, z, 0.32, 0.2, 0.37, shade(C.CUT, 0.9 + r() * 0.2)));
   for (let k = 0; k < 3; k++) for (let i = 0; i < 4 - k; i++) p.push(box(1.16 + (r() - 0.5) * 0.02, k * 0.11, 1.62 + (i - (3 - k) / 2) * 0.13, 0.34, 0.105, 0.12, shade(0xa85a40, 0.84 + r() * 0.32)));

@@ -164,8 +164,8 @@ export function coppersmith(great = false): Model {
   else p.push(box(ux, H + 1.88, cz, 0.78, 0.07, 0.78, shade(VERDIGRIS, 0.8)), cone(ux, H + 1.95, cz, 0.5, 0.74, cap, 8), cyl(ux, H + 1.93, cz, 0.54, 0.07, shade(VERDIGRIS, 1.2), 8, 0.96), blob(ux, H + 2.63, cz, 0.17, 0.17, 0.17, C.GOLD, 1));
   p.push(...stack(-1.05, cz - 0.45, H + 0.3, H + 1.75, 0.48, 0.44, BRICK, 2));
   // In the yard: the great cauldron over its fire on three iron legs, sheets of copper, green ore in a crate.
-  const qx = -1.02;
-  const qz = 1.32;
+  const qx = -1.52; // 11: beside the way to the door, not on it
+  const qz = 1.5;
   p.push(cyl(qx, 0, qz, 0.42, 0.04, 0x3a332d, 10), ...flames(qx, 0.04, qz, 0.16, 0.17));
   for (let i = 0; i < 3; i++) {
     const a = 0.5 + (i * Math.PI * 2) / 3;

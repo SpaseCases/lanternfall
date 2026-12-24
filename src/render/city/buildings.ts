@@ -279,14 +279,14 @@ function forester(): Model {
   p.push(centred({ s: 'box', x: -0.55, z: fz + 0.3, w: 1.15, h: 0.06, d: 0.62, c: shade(SHAKE, 1.15), rx: 0.35 }, 1.7));
   for (const s of [-1, 1]) p.push(rod([-0.55 + s * 0.46, 1.32, fz], [-0.55 + s * 0.46, 1.6, fz + 0.42], 0.035, C.TIMBER, 4));
   p.push(...stack(0.85, cz - 0.55, 0.18, 3.35, 0.46, 0.46, C.WARM_D, 1), ...at(ashlar(63, -0.23, 0.23, 0.2, 1.6, 0.23, [], 0.9, 0.3, C.WARM_D), 0.85, cz - 0.55, Math.PI));
-  // The nursery bed: dark soil in a low plank frame, three rows of saplings of a few sizes.
+  // The nursery bed (11: beside the way to the door, not across it): dark soil in a low plank frame, three rows of saplings of a few sizes.
   const bz = 1.15;
-  p.push(box(0.2, 0, bz, 2.9, 0.12, 1.25, shade(C.SOIL, 0.8)));
-  for (const sz of [-1, 1]) p.push(box(0.2, 0, bz + sz * 0.64, 3.0, 0.2, 0.06, C.TIMBER_L));
-  for (const sx of [-1, 1]) p.push(box(0.2 + sx * 1.48, 0, bz, 0.06, 0.2, 1.3, C.TIMBER_L));
+  p.push(box(0.83, 0, bz, 1.86, 0.12, 1.25, shade(C.SOIL, 0.8)));
+  for (const sz of [-1, 1]) p.push(box(0.83, 0, bz + sz * 0.64, 1.96, 0.2, 0.06, C.TIMBER_L));
+  for (const sx of [-1, 1]) p.push(box(0.83 + sx * 0.96, 0, bz, 0.06, 0.2, 1.3, C.TIMBER_L));
   for (let row = 0; row < 3; row++) {
-    for (let i = 0; i < 6; i++) {
-      const x = -1.0 + i * 0.47 + (row % 2) * 0.12;
+    for (let i = 0; i < 4; i++) {
+      const x = 0.1 + i * 0.44 + (row % 2) * 0.12;
       const z = bz - 0.4 + row * 0.4;
       const h = 0.22 + r() * 0.3 + row * 0.05;
       p.push(cyl(x, 0.1, z, 0.018, h * 0.5, C.TIMBER_L, 4), cone(x, 0.1 + h * 0.25, z, 0.09 + h * 0.18, h, shade(0x3f6b34, 0.85 + r() * 0.3), 6));
