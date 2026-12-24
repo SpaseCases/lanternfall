@@ -244,7 +244,9 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/capture.ts` | 9: the fallen general as a captive: which camp takes him, the ransom, freed when the camp falls |
 | `tools/duel-check.ts`, `test/capture.test.ts` | 9: how many raiders the general is worth on foot; capture, calls to squads, a ballista by hand |
 | `tools/whole-game.ts`, `test/bot.test.ts` | 9k: the bot mayor plays whole games with raids to the Great Siege, adds them up and draws the curves; tests that it digs stone, keeps its farmers and defends itself |
-| `src/audio/dsp.ts`, `shots.ts`, `loops.ts`, `music.ts`, `bank.ts` | 12: the sounds, as pure number code: strings, struck things, horns, voices and noise (`dsp`); one-shots, ambience, the pieces; each one's loudness and takes, and `make` (`bank`) |
+| `src/audio/dsp.ts`, `shots.ts`, `loops.ts` | 12: the sounds drawn in code: strings, struck things, horns, voices and noise (`dsp`); one-shots; ambience |
+| `src/audio/bank.ts`, `src/data/soundCuts.ts`, `public/sound/` | 12: every sound's loudness, which piece plays when (`PIECE`), `make`; the recorded sounds' cuts and files, written by `tools/sound-import.ts` |
 | `src/audio/ears.ts` | 12: what there is to hear: `Ears.hear` (state changes into cues), `beds` (wind, water, crowd, fight), `place` (loudness, side and dullness by distance), `pieceFor`, `BLOWS` (when each tool lands). Pure, reads the sim only |
-| `src/audio/mixer.ts`, `worker.ts`, `index.ts` | 12: plays them (the only WebAudio); draws them in the background; `sound`, called by `start.ts`, `main.ts` and the settings |
+| `src/audio/mixer.ts`, `worker.ts`, `index.ts` | 12: plays them (the only WebAudio): cuts the recordings, streams the music; draws the rest in the background; `sound`, called by `start.ts`, `main.ts` and the settings |
+| `tools/sound-import.ts`, `audio-browser.ts` | 12: the CC0 packs into the game's files; mp3, ogg and wav in and Opus out through a hidden Chrome |
 | `tools/sound-check.ts`, `sound-clips.ts`, `test/audio.test.ts` | 12: WAVs, measurements, pictures and listening clips; the sound tests |

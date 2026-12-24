@@ -123,7 +123,7 @@ export class Ears {
     for (const [id, [x, z]] of this.arrows) if (!air.has(id)) out.push({ id: 'arrowHit', x, z });
     this.arrows = air;
     const bolts = new Set(s.bolts.map((b) => b.id));
-    for (const b of s.bolts) if (!this.bolts.has(b.id)) out.push({ id: 'bow', x: b.x, z: b.z, gain: 1.5, rate: b.heavy ? 0.8 : 0.95 });
+    for (const b of s.bolts) if (!this.bolts.has(b.id)) out.push({ id: 'crossbow', x: b.x, z: b.z, gain: b.heavy ? 1.4 : 1, rate: b.heavy ? 0.8 : 1 });
     this.bolts = bolts;
     const shots = new Map<number, true>();
     for (const e of s.shots) {
@@ -259,16 +259,22 @@ export function beds(s: SimState, l: Listener, a: Around, moving: boolean): Beds
   const high = 1 - l.near;
   const crowd = (n: number, full: number): number => Math.min(1, Math.sqrt(n / full));
   const storm = Math.max(0, (a.sky.rain - 0.6) / 0.4);
+  // Birds and crickets keep still in the rain and near a fight.
+  const calm = Math.max(0, 1 - a.sky.rain * 2.5) * (fight > 0 ? 0.25 : 1) * (0.3 + 0.7 * l.near);
+  const woods = a.valley.woods[t] ?? 0, day = Math.min(1, Math.max(0, a.hour - 4.5), Math.max(0, 20.5 - a.hour)), dawn = a.hour < 9 ? 1 : 0.6;
+  const dark = Math.min(1, Math.max(0, a.hour - 20, 5 - a.hour));
   return {
     wind: winter ? 0.25 : Math.min(1, 0.45 + 0.35 * a.sky.cloud + 0.4 * high),
     gale: winter ? Math.min(1, 0.4 + 0.6 * wild + 0.2 * high) : 0.6 * storm,
-    leaves: winter ? 0 : (0.3 + 0.7 * (a.valley.woods[t] ?? 0)) * l.near * (a.season === 'autumn' ? 1 : 0.8),
+    leaves: winter ? 0 : (0.3 + 0.7 * woods) * l.near * (a.season === 'autumn' ? 1 : 0.8),
     rain: a.sky.rain * (1 - storm) * 1.4 * (0.6 + 0.4 * l.near),
     storm: storm * (0.6 + 0.4 * l.near),
     river: w && !(winter && a.sky.snow > 0.9) ? near(w.x, w.z) : 0,
     fire: Math.min(1, Math.sqrt(fire)),
     murmur: folk < 1.2 ? 0 : crowd(folk - 1.2, 24),
     melee: fight < 1 ? 0 : crowd(fight, 16),
+    birdsong: winter ? 0 : calm * day * dawn * (0.5 + 0.5 * woods) * (a.season === 'autumn' ? 0.3 : 1),
+    crickets: a.season === 'summer' ? calm * dark : a.season === 'autumn' ? calm * dark * 0.35 : 0,
     hooves: horses > 0 ? crowd(horses, 6) : 0,
   };
 }
@@ -277,10 +283,11 @@ export function beds(s: SimState, l: Listener, a: Around, moving: boolean): Beds
 export function wildCall(a: Around, dice: number): ShotId | null {
   if (a.sky.rain > 0.3 || a.sky.snow > 0.6) return null;
   const night = a.hour < 5 || a.hour > 20.5;
+  if (night && a.season === 'spring' && dice >= 0.6) return 'nightingale';
   if (night) return a.season === 'winter' ? (dice < 0.5 ? 'owl' : null) : dice < 0.4 ? 'owl' : a.season !== 'autumn' ? 'frog' : null;
   if (a.season === 'winter') return dice < 0.6 ? 'crow' : null;
   if (a.season === 'autumn') return dice < 0.7 ? 'crow' : 'pigeon';
-  return a.season === 'spring' && dice < 0.4 ? 'cuckoo' : dice < 0.9 ? 'pigeon' : 'crow';
+  return dice < 0.6 ? 'songbird' : a.season === 'spring' && dice < 0.75 ? 'cuckoo' : dice < 0.95 ? 'pigeon' : 'crow';
 }
 
 /** Which music fits: the raid's while men are coming at the town, otherwise the season's. */

@@ -682,3 +682,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **If they don't sound right, outside generators are next** (owner: "but try here first").
 - **Drawn as plain numbers in a background worker,** not with WebAudio's own parts: the game never waits, and tools and tests get the very samples it plays.
 - **Loudness is set by measurement** in `bank.ts`: combat over building over the land, music under all of it.
+
+## 2026-12-24 · 12: recorded music and battle sounds
+- **The owner heard the drawn version** and had the menu music, town music and raid redone ("Use outside tools if you have to"), and asked for crickets and songbirds. All of those now come from CC0 recordings; this replaces "horns and drums on the title, one lute piece a season" and "no songbirds, no crickets" above. The land, the town's work and small signals stay drawn in code: no complaint about them.
+- **One composer for all the music** (RandomMind), so the pieces belong together: King's Feast on the menu (owner's pick); The Bard's Tale in spring, Market Day and Minstrel Dance in summer, Harvest Season in autumn, The Old Tower Inn and Exploration in winter, Battle in raids.
+- **Steel is kept dull:** two knife packs were left out (97% of them is above 3 kHz), and the importer keeps the blows that ring least.
+- **Music streams** from its own files and is fetched only when it plays; the other recordings are one 1.9 MB file.

@@ -86,15 +86,6 @@ export const LOOPS = {
     }
     filter(o, sr, 'low', 1500);
   } },
-  /** Men fighting: shouts over shouts, and the weight of feet. */
-  melee: { seconds: 11, draw(o, sr, r, whole) {
-    for (let i = 0; i < 95; i++) {
-      const len = between(r, 0.35, 1.3);
-      voice(o, sr, r, r() * (whole - len), between(r, 90, 185), len, { effort: between(r, 0.6, 1), vowels: [['ah'], ['uh', 'ah'], ['oh'], ['eh', 'ah']][Math.floor(r() * 4)] as Vowel[], rise: between(r, 0, 0.3), gain: between(r, 0.15, 0.8) });
-    }
-    filter(o, sr, 'low', 1900);
-    for (let i = 0; i < whole * 14; i++) strike(o, sr, r() * (whole - 0.2), [[between(r, 60, 110), 0.1, 1]], 0.01, between(r, 0.1, 0.4));
-  } },
   /** Horses at a canter: three beats and a gap, several at once. */
   hooves: { seconds: 6.6, draw(o, sr, r, whole) {
     for (let h = 0; h < 5; h++) {
@@ -108,10 +99,10 @@ export const LOOPS = {
   } },
 } satisfies Record<string, Loop>;
 
-export type LoopId = keyof typeof LOOPS;
-export const LOOP_IDS = Object.keys(LOOPS) as LoopId[];
+export type DrawnLoop = keyof typeof LOOPS;
+export const LOOP_IDS = Object.keys(LOOPS) as DrawnLoop[];
 
-export function drawLoop(id: LoopId, sr: number): Buf {
+export function drawLoop(id: DrawnLoop, sr: number): Buf {
   const { seconds, draw } = LOOPS[id] as Loop;
   const whole = seconds + OVER;
   const o = silence(sr, whole);

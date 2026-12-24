@@ -1,11 +1,13 @@
 // M12: the sounds are sound: finite, at their set level, no click at the start, no seam in a loop, no whistles;
-// every tune is in time; and listening to the game never changes it.
+// the recordings are all there; and listening to the game never changes it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOP, make, SHOT, type LoopId, type ShotId } from '../src/audio/bank.ts';
+import fs from 'node:fs';
+import { LOOP, make, PIECE, RECORDED, RECORDED_LOOP, SHOT } from '../src/audio/bank.ts';
+import type { DrawnId } from '../src/audio/shots.ts';
+import { SOUND_CUTS } from '../src/data/soundCuts.ts';
 import { loudness, peak } from '../src/audio/dsp.ts';
 import { above, beds, BLOWS, Ears, inHisEyes, nearestWater, pieceFor, place, wildCall, type Cue } from '../src/audio/ears.ts';
-import { drawPiece, midi, tune } from '../src/audio/music.ts';
 import { VCLIP } from '../src/data/villagerClips.ts';
 import { ACTS } from '../tools/people/acts.ts';
 import { TICK_HZ, TILE } from '../src/sim/config.ts';
@@ -18,7 +20,7 @@ import { measure } from '../tools/sound-check.ts';
 
 const HEAVY = 6; // a very low blow may stop this far (dB) short of its level, at the ceiling
 test('every one-shot is finite, starts silent, is near its level and has no whistle in it', () => {
-  for (const id of Object.keys(SHOT) as ShotId[]) for (let take = 0; take < Math.min(2, SHOT[id][1]); take++) {
+  for (const id of Object.keys(SHOT) as DrawnId[]) for (let take = 0; take < Math.min(2, SHOT[id][1]); take++) {
     const { channels: [b], rate } = make({ kind: 'shot', id, take });
     assert.ok(b!.every(Number.isFinite), id);
     assert.ok(Math.abs(b![0]!) < 0.01, `${id} clicks at the start`);
@@ -33,13 +35,13 @@ test('every one-shot is finite, starts silent, is near its level and has no whis
 });
 
 test('takes of a sound differ, and a take is the same every time', () => {
-  const a = make({ kind: 'shot', id: 'clash', take: 0 }), b = make({ kind: 'shot', id: 'clash', take: 1 });
+  const a = make({ kind: 'shot', id: 'hammer', take: 0 }), b = make({ kind: 'shot', id: 'hammer', take: 1 });
   assert.notDeepEqual(a.channels[0]!.slice(0, 500), b.channels[0]!.slice(0, 500));
-  assert.deepEqual(a.channels[0], make({ kind: 'shot', id: 'clash', take: 0 }).channels[0]);
+  assert.deepEqual(a.channels[0], make({ kind: 'shot', id: 'hammer', take: 0 }).channels[0]);
 });
 
 test('loops run into themselves without a jump', () => {
-  for (const id of ['wind', 'river', 'murmur', 'hooves'] as LoopId[]) {
+  for (const id of ['wind', 'river', 'murmur', 'hooves'] as const) {
     const { channels: [b], rate } = make({ kind: 'loop', id });
     assert.ok(b!.every(Number.isFinite), id);
     assert.ok(Math.abs(loudness(b!, rate, true) - LOOP[id]) < 2, id);
@@ -49,15 +51,20 @@ test('loops run into themselves without a jump', () => {
   }
 });
 
-test('the tunes: notes read right, a short bar is refused, pieces play at a peak of 0.9 and differ by seed', () => {
-  assert.equal(midi('a4'), 69);
-  assert.equal(midi('bb3'), 58);
-  assert.equal(midi('f#4'), 66);
-  assert.throws(() => tune('a4:1 b4:1 | a4:3', 3));
-  const [a] = drawPiece('winter', 12000, 1), [b] = drawPiece('winter', 12000, 2);
-  assert.ok(a.every(Number.isFinite));
-  assert.ok(peak(a) <= 0.901);
-  assert.notDeepEqual(a.slice(60000, 61000), b.slice(60000, 61000));
+test('every recorded sound has its takes, one after another in the file, and every piece of music is there', () => {
+  assert.deepEqual(Object.keys(SOUND_CUTS).sort(), [...Object.keys(RECORDED), ...Object.keys(RECORDED_LOOP)].sort());
+  let end = 0;
+  for (const [id, takes] of Object.entries(SOUND_CUTS)) {
+    assert.ok(takes.length > 0, id);
+    for (const [at, seconds] of takes) { assert.ok(at >= end && seconds > 0.1, `${id} at ${at}`); end = at + seconds; }
+  }
+  for (const f of ['cuts', ...Object.values(PIECE).flatMap((p) => p.tracks)]) {
+    const b = fs.readFileSync(`public/sound/${f}.ogg`);
+    assert.equal(b.toString('latin1', 0, 4), 'OggS', f);
+    // The last page says how long it is, in 48000ths of a second.
+    const last = b.lastIndexOf('OggS'), long = Number(b.readBigInt64LE(last + 6)) / 48000;
+    assert.ok(long >= (f === 'cuts' ? end : 30), `${f} is ${long} s`);
+  }
 });
 
 test('the blows are where the villagers’ own movements have them', () => {
@@ -117,7 +124,11 @@ test('music follows the season and the raid; the wild keeps its hours', () => {
   r.broke = true;
   assert.equal(pieceFor(s, 'autumn'), 'autumn');
   const sky = { cloud: 0, gloom: 0, rain: 0, snow: 0 }, valley = valleyFor(1);
-  assert.equal(wildCall({ sky, season: 'spring', hour: 10, valley }, 0.1), 'cuckoo');
+  assert.equal(wildCall({ sky, season: 'spring', hour: 10, valley }, 0.1), 'songbird');
+  assert.equal(wildCall({ sky, season: 'spring', hour: 23, valley }, 0.9), 'nightingale');
+  const l = above(200, 200, 30, 1, 0), bed = (season: 'summer' | 'winter', hour: number) => beds(s, l, { sky, season, hour, valley }, true);
+  assert.ok(bed('summer', 23).crickets > 0.4 && bed('summer', 12).crickets === 0 && bed('winter', 23).crickets === 0);
+  assert.ok(bed('summer', 8).birdsong > 0.2 && bed('summer', 23).birdsong === 0);
   assert.equal(wildCall({ sky, season: 'winter', hour: 23, valley }, 0.1), 'owl');
   assert.equal(wildCall({ sky: { ...sky, rain: 1 }, season: 'spring', hour: 10, valley }, 0.1), null);
 });

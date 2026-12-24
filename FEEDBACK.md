@@ -135,3 +135,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | Picked "A: Inked paper" of three looks | Samples first | 10 ✅ |
 | 2026-12-24 | Owner | "I want to avoid the high pitched synthy audio that opus 5.5 produced" · "Have heraldry music on the main menu and music elsewhere" | Bare oscillators and clean high rings | 12 (built, not heard yet) |
 | 2026-12-24 | Owner | "If we can't get the natural sounds right we should use outside sound generators, but try here first" | | 12: decided after the listening pass |
+| 2026-12-24 | Owner | "Get some crickets and songbird songs to add. The menu music, town music, and raid all needs to be redone" · "Def use kings feast for the menu music" | Drawn music and fighting didn't hold up | 12 (redone from recordings, not heard yet) |

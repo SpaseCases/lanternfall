@@ -10,33 +10,30 @@ Claude can't hear any of it: levels are measured from rendered WAVs, then the ow
 3. **Most important:** raids and combat, then building and town life, then ambience.
 4. **Listening:** WAVs sent to the phone. "If we can't get the natural sounds right we should use outside sound generators, but try here first."
 
+5. **After the first listen:** "Get some crickets and songbird songs to add. The menu music, town music, and raid all needs to be redone. Use outside tools if you have to". Then: "Def use kings feast for the menu music"; the rest was left to Claude.
+
 ## Where things are
-- `src/audio/dsp.ts`: noise, filters, struck things (`strike`), plucked strings (`pluck`), horns (`blow`), voices (`voice`), echo (`hall`), loudness (`loudness`). Pure number code, no WebAudio: it runs the same in Node and the worker.
-- `src/audio/shots.ts`: one-shots; `loops.ts`: ambience; `music.ts`: the pieces; `bank.ts`: every sound's loudness and takes, and `make`.
-- `src/audio/worker.ts`: renders in the background. `src/audio/mixer.ts`: WebAudio, the only file that plays anything.
-- `src/audio/ears.ts`: what the sim's state just did, as cues (pure, reads only). `src/audio/index.ts`: `sound`, what `start.ts` and `main.ts` call.
-- `src/core/settings.ts`, `src/ui/settingsPages.ts`: the three sliders.
-- `tools/sound-check.ts`: WAVs, measurements, pictures of the sound, and the clips for the phone. `test/audio.test.ts`.
+- `tools/sound-import.ts`: `SOUNDS` (how each recorded sound is cut and layered), `LOOPS`, `MUSIC`; writes `public/sound/` and `src/data/soundCuts.ts`. `tools/audio-browser.ts`: `decode`, `encode`.
+- `src/audio/bank.ts`: `RECORDED`, `RECORDED_LOOP`, `SHOT`, `LOOP` (loudness), `PIECE` (which music when), `make`.
+- `src/audio/dsp.ts`, `shots.ts`, `loops.ts`: the sounds still drawn in code. `worker.ts` draws them in the background.
+- `src/audio/mixer.ts`: `cut` (recordings), `sing` (music), `play`, `setBeds`: the only file that plays anything.
+- `src/audio/ears.ts`: `Ears`, `beds`, `wildCall`, `pieceFor`: what there is to hear. `index.ts`: `sound`.
+- `src/core/settings.ts`, `src/ui/settingsPages.ts`: the three sliders. `tools/sound-check.ts`, `sound-clips.ts`, `test/audio.test.ts`.
 
-## Result (2026-12-24): built, not heard
-- 48 one-shots, 10 ambience loops and 6 pieces, about 0.1 to 1 s of drawing each at most, in a background worker. Three sliders in Settings: Music, Battle and town, Nature.
-- **Music:** horns, lute and drum on the title; one quiet lute piece a season (soft drum in summer and winter); war drums and far horns while raiders come.
-- **Measured:** every sound is at its set loudness; no whistle stands out in any; at most 12% of any sound's energy is above 3 kHz (turning a page, a step in snow). The loops and lists are in `tools/sound-check.ts`'s output.
-- **Cost:** listening to a town of 64 units and 59 buildings takes 0.03 ms a frame on average (Node). In the browser pane the same scene ran at 5 fps before sound was on and 6 after; that pane is always slow, so it says nothing about the real frame rate.
-- **Seen in the browser (production build):** title music starts after the first click, the season's piece in a town, the danger piece in a raid, no console errors.
+## Result (2026-12-24): second version, not heard yet
+- **Recorded, all CC0:** fighting, bows, engines, horns, shouting, songbirds and a nightingale; three loops (a fight, crickets, birds all about); 8 pieces of music. 1.9 MB of sounds, 14 MB of music.
+- **Still drawn in code:** wind, rain, water, fire, the town's talk and tools, bells, small signals, pigeon, cuckoo, owl, rook, frog.
+- **When:** songbirds on spring and summer days, a nightingale on spring nights, crickets on summer nights and faintly in autumn. They hush in rain and near a fight.
+- **Seen in the browser (production build):** King's Feast on the title, The Bard's Tale in spring, Battle and the recorded fight in a raid; no console errors.
 
-**What fell short:** the ballista, catapult, ram, boulder and raid horn couldn't reach the loudness first planned without distorting, so their targets were lowered 1.5 to 5.5 dB.
+**What fell short:** the first version's music and raid (drawn in code). Steel still has more high sound than the drawn version: 2 to 39% above 3 kHz by take.
 
-**Assumed:** no songbirds, crickets, farm animals or lone cries, because made-up ones come out shrill or false. Nothing plays before the first click or key (a browser rule).
+**Assumed:** which piece suits which season, from names, tags and measurements, since Claude can't hear them.
 
-**Not checked:** how any of it sounds; combat sounds, the first-person view, pause and fast speed heard in the running game (the raid clip runs the real sim, outside the browser); frame rate at 4x CPU slowdown; other browsers.
+**Not checked:** how it sounds; the first-person view, pause and speed x3 in a fight; frame rate at 4x CPU slowdown; Safari, which may not play Ogg Opus in older versions.
 
 ## Owner's listening pass: what to report
-Clips: 1 menu, 2 town music, 3 a raid, 4 a town at work, 5 land and weather, 6 one by one.
-1. Anything high-pitched, buzzy or synthy: which clip, which second.
-2. Does the menu sound heraldic, and does the lute sound like a lute?
-3. The raid: do swords, arrows and shields sound like themselves? Is it a mush?
-4. Anything too loud or too quiet next to the rest.
-5. Is it good enough to keep, or should some sounds come from an outside generator?
-
-One by one (seconds): 0 town horn, 7 raid horn, 13 victory horn, 19 and 20 swords, 22 shield, 23 body hit, 24 bow, 25 arrow landing, 26 ballista, 27 catapult, 29 boulder, 32 ram, 34 collapse, 38 cheer, 42 hammer, 43 axe, 44 pick, 45 anvil, 47 bell, 52 lute strum.
+1. Town music: which pieces to keep, which to swap.
+2. The raid: do swords, bows and shields sound right now? Do the horns start and stop cleanly?
+3. Birds and crickets: too loud, too quiet, too often?
+4. Anything else: which clip, which second.

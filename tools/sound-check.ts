@@ -1,4 +1,4 @@
-// M12: hears for us, as far as numbers can. Draws every sound as the game does, writes it as a WAV, prints
+// M12: hears for us, as far as numbers can. Makes every sound as the game does (draws it, or cuts it from the recordings), writes it as a WAV, prints
 // how loud, how bright and how shrill it is, and draws pictures of them (time across, pitch up).
 //   node tools/sound-check.ts [outDir] [--only=clash,bow] [--clips]
 // "above 3k": the share of the heard energy above 3 kHz. "shrill": how far one steady tone above 1.5 kHz stands
@@ -6,9 +6,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { LOOP, make, PIECE, SHOT, type LoopId, type Order, type PieceId, type ShotId } from '../src/audio/bank.ts';
+import { LOOP, make, RECORDED, RECORDED_LOOP, SHOT, type Made } from '../src/audio/bank.ts';
+import type { DrawnLoop } from '../src/audio/loops.ts';
+import type { DrawnId } from '../src/audio/shots.ts';
 import { heard, loudness, peak, type Buf } from '../src/audio/dsp.ts';
-import { clips } from './sound-clips.ts';
 import { writePng } from './png.ts';
 
 export function writeWav(file: string, channels: Buf[], rate: number): void {
@@ -72,20 +73,25 @@ if (import.meta.main) {
   const args = process.argv.slice(2), out = args.find((a) => !a.startsWith('--')) ?? 'milestones/12-wavs';
   const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
   fs.mkdirSync(out, { recursive: true });
-  const orders: Order[] = [
-    ...(Object.keys(SHOT) as ShotId[]).map((id) => ({ kind: 'shot', id, take: 0 }) as const),
-    ...(Object.keys(LOOP) as LoopId[]).map((id) => ({ kind: 'loop', id }) as const),
-    ...(Object.keys(PIECE) as PieceId[]).map((id) => ({ kind: 'piece', id, seed: 1 }) as const),
+  // Loaded here, not above: it starts a hidden Chrome to read the recordings, which the tests don't need.
+  const { clips, recorded } = await import('./sound-clips.ts');
+  interface Row { kind: string; id: string; want: number; make(): Made }
+  const cut = (id: Parameters<typeof recorded>[0]) => (): Made => ({ rate: 32000, channels: [recorded(id, 0)] });
+  const orders: Row[] = [
+    ...(Object.keys(SHOT) as DrawnId[]).map((id) => ({ kind: 'shot', id, want: SHOT[id][0], make: () => make({ kind: 'shot', id, take: 0 }) })),
+    ...(Object.keys(LOOP) as DrawnLoop[]).map((id) => ({ kind: 'loop', id, want: LOOP[id], make: () => make({ kind: 'loop', id }) })),
+    ...(Object.keys(RECORDED) as (keyof typeof RECORDED)[]).map((id) => ({ kind: 'shot', id, want: RECORDED[id], make: cut(id) })),
+    ...(Object.keys(RECORDED_LOOP) as (keyof typeof RECORDED_LOOP)[]).map((id) => ({ kind: 'loop', id, want: RECORDED_LOOP[id], make: cut(id) })),
   ].filter((o) => (only ? only.includes(o.id) : !args.includes('--clips')));
   const drawn = orders.map((o) => {
-    const t = performance.now(), m = make(o), ms = performance.now() - t, b = m.channels[0]!;
+    const t = performance.now(), m = o.make(), ms = performance.now() - t, b = m.channels[0]!;
     writeWav(path.join(out, `${o.kind}-${o.id}.wav`), m.channels, m.rate);
-    const want = o.kind === 'shot' ? SHOT[o.id][0] : o.kind === 'loop' ? LOOP[o.id] : PIECE[o.id];
+    const { want } = o;
     const is = loudness(b, m.rate, o.kind !== 'shot'), x = measure(b, m.rate);
     const odd = [Math.abs(is - want) > 1.5 && 'LEVEL', x.above3k > 0.15 && 'BRIGHT', x.shrill > -10 && 'SHRILL'].filter(Boolean).join(' ');
     console.log(`${o.id.padEnd(11)} ${(b.length / m.rate).toFixed(1).padStart(5)} s  ${is.toFixed(1).padStart(6)} dBA (want ${want})  peak ${peak(b).toFixed(2)}  above 3k ${(100 * x.above3k).toFixed(1).padStart(4)}%  centre ${x.centre.toFixed(0).padStart(4)} Hz  shrill ${x.shrill.toFixed(0).padStart(4)}  ${ms.toFixed(0).padStart(5)} ms ${odd}`);
     return { name: o.id, b, sr: m.rate };
   });
   if (drawn.length) picture(path.join(out, 'pictures.png'), drawn);
-  if (args.includes('--clips')) for (const c of clips()) { writeWav(path.join(out, `${c.name}.wav`), c.channels, c.rate); console.log(`${c.name}.wav  ${(c.channels[0]!.length / c.rate).toFixed(0)} s  ${loudness(c.channels[0]!, c.rate, true).toFixed(1)} dBA  peak ${Math.max(...c.channels.map(peak)).toFixed(2)}`); }
+  if (args.includes('--clips')) for (const c of await clips()) { writeWav(path.join(out, `${c.name}.wav`), c.channels, c.rate); console.log(`${c.name}.wav  ${(c.channels[0]!.length / c.rate).toFixed(0)} s  ${loudness(c.channels[0]!, c.rate, true).toFixed(1)} dBA  peak ${Math.max(...c.channels.map(peak)).toFixed(2)}`); }
 }
