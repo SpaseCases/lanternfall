@@ -1,0 +1,36 @@
+# Milestone 9l: Fix and balance the whole game (☁🖥 Either, branch `m9l-fix-and-balance`)
+
+Goal and done-when: `GAME_DESIGN.md` row 9l. Opus 5.6 high. Works from `9k-test-report.md`: read its first two sections and the findings the owner picked. In several sessions, each ending in a commit and up-to-date notes.
+
+## Goal number one: soldiers worth having
+Owner, 2026-12-23: "Encourage actually having troops instead of just spamming Archer towers"; "Should I make it so the archer towers need to be manned?"; "Encourage soldiers in your note". **Build this before tuning any number,** because it changes every win rate.
+
+## Questions for the owner (recommended answer first)
+1. **Who shoots from a tower?** Two villagers at half speed or archers at full speed and further, and nobody means no shooting (recommended). Or only archers. Or leave towers as they are and make them dearer.
+2. **How do you get soldiers early?** The hall trains one squad of 6 (recommended). Or the barracks unlocks at the hall.
+3. **What do idle squads do?** Go for raiders near them or near a building under attack, then walk back (recommended), with an order to stand still for players who want it. Or only fight what comes close, as now.
+4. **Win rates for the bot:** still 80% Easy, 50% Normal, 20% Hard?
+
+Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 and 14; 13 waits for milestone 10), and of the looks only 16.
+
+## Sessions
+1. **Soldiers and bugs.** The five changes at the top of the report, then the bugs. Teach the bot to crew towers and train the hall's squad.
+2. **Economy.** Hard's stone (finding 1), the keep's price, gold, ale and ores (5 to 7).
+3. **Raids and sieges.** The Great Siege's size (8), the first winter with crewed towers.
+4. **All three difficulties,** 48 seeds each, before and after charts.
+
+## Where things are
+- `src/sim/combat.ts` `stepTowers`: an archer tower's shot; nobody is needed today. `TOWER` in `config.ts`.
+- `src/sim/engines.ts` `crewBrain`, `crewUp`, `crewSpot`, `roomFor`: how two villagers man an engine tower. Reuse for archer towers.
+- `src/sim/army.ts` `soldierBrain`: what an idle soldier fights; `SQUAD.engage` 3.5 m, `SQUAD.leash` 2.5 m, `SQUAD.size` 6 to 20.
+- `src/sim/config.ts`: `SEAT.unlock` (barracks at the manor), `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
+- `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster`, `staffing`, `buildNext`.
+- `src/render/villagerLife.ts`: sleepers drawn outdoors, people walking through their workplace.
+
+## What 9k's what-ifs say (8 Normal games each)
+- A crew at full speed changes nothing (8 of 8 won). At half speed 2 of 8, and three fell in the first winter to 10 men, so half speed needs the early squad beside it.
+- Four towers and a barracks: every town that raised soldiers won (5), every one that didn't lost (3).
+
+## Measuring
+- `tools/whole-game.ts`, one process a game, 8 at once: 148 games took about 45 minutes. Try a change on 8 seeds first; run 48 a level only at the end.
+- Run again: `collision-check` 1 to 4, `lord-check --town=open`, `siege-check`, `squad-check`, `raid-check`, and `tack-check` only if the armour is touched.

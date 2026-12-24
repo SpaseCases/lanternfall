@@ -64,7 +64,8 @@
 | 9h | Weather, with lightning that can start fires | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 9i | Working and building animations (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 9j | Noble houses and crests | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 9k | Balancing the whole game on Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |
+| 9k ✅ | Testing the whole game, changing nothing | ☁🖥 Either | Opus 5.6 medium |
+| 9l | Making soldiers worth having, fixing what 9k found, balancing Easy, Normal and Hard | ☁🖥 Either | Opus 5.6 high |
 | 10 | Saves, menus, settings, the difficulty choice | ☁🖥 Either | Sonnet 5.6 medium |
 | 11 | Art pass (mostly done, see below) | 🖥 PC | Opus 5.6 medium |
 | 11a | Better lighting and shaders | 🖥 PC | Opus 5.6 medium |

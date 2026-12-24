@@ -117,3 +117,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | What a better house should give: "Room, happiness, and taxes" | Asked at 9g's start | 9g ✅ (room 2, 3, 4; up to 5 happiness; more tax each step) |
 | 2026-12-23 | Owner | "Make it so snow goes onto the buildings" | Only the ground and trees were white in winter | 9h ✅ (`roofSnow.ts`) |
 | 2026-12-23 | Owner | "Big clipping issues on the roofs" (first pictures of the snow) | Snow was decided from one point of each roof triangle, so it stopped along diagonals | 9h ✅ (`openSky`) |
+| 2026-12-23 | Owner | "Encourage actually having troops instead of just spamming Archer towers" (during 9k, after hearing the bot wins Normal with 10 to 14 towers and almost no soldiers) | A tower shoots like 2.3 archers with nobody in it, for 30 wood and no stone; barracks wait for the manor | 9l (numbers in `milestones/9k-test-report.md`) |
