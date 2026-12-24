@@ -14,8 +14,15 @@ export const wearCrest = (c: Crest): void => { crest = c; };
 
 /** C.BANNER and C.CHARGE (city/kit.ts), which kit itself can't be asked for from here. */
 const CLOTH = 0x8c1e1e, MARK = 0xdec461;
+const dim = (c: number, k: number): number => [16, 8, 0].reduce((sum, b) => sum | (Math.round(((c >> b) & 255) * k) << b), 0);
+/** The cloth's colour in shade: the painted towers' roofs (city/wallLooks.ts), and the torn edges in them (wearing.ts `wornHip`). */
+const DARKER = new Map([[dim(CLOTH, 0.9), 0.9], [dim(dim(CLOTH, 0.9), 0.7), 0.63]]);
 /** A model's colour as this town wears it. */
-export const dyed = (c: number): number => (c === CLOTH ? parseInt(DYES[crest.field].slice(1), 16) : c === MARK ? parseInt(DYES[crest.charge].slice(1), 16) : c);
+export function dyed(c: number): number {
+  if (c === MARK) return parseInt(DYES[crest.charge].slice(1), 16);
+  const k = c === CLOTH ? 1 : DARKER.get(c);
+  return k === undefined ? c : dim(parseInt(DYES[crest.field].slice(1), 16), k);
+}
 
 /** A crested box's own geometry, round its middle: a flag cut along its end, or a heater shield. */
 export function armsGeometry(p: Part): THREE.BufferGeometry {

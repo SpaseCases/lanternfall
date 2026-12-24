@@ -400,38 +400,39 @@ const stoutLookout = (): Model => lookout({ leg: PEELED[1]!, tie: shade(PEELED[1
 // ---------- log B: painted logs under a cap rail ----------
 
 const TAR = 0x4a3626;
-const PAINT = 0x96302a;
-const CREAM = 0xdccda6;
+// The crest's two dyes (9j; heraldry.ts `dyed`).
+const PAINT = C.BANNER;
+const PALE = C.CHARGE;
 
 function paintedSpan(seed: number): Model {
   const p: Part[] = [box(0, -SKIRT, 0, 1, SKIRT + 0.16, 0.66, C.SOIL)];
   for (let i = 0; i < 4; i++) {
     const x = -0.375 + i * 0.25;
-    p.push(cyl(x, 0, 0, 0.145, 2.34, shade(0x7a5535, [1, 0.93, 1.06, 0.97][(i + seed) % 4]!), 8), cyl(x, 0, 0, 0.152, 0.42, TAR, 8), cyl(x, 1.72, 0, 0.153, 0.42, i % 2 ? CREAM : PAINT, 8));
-    p.push(cyl(x, 2.42, 0, 0.12, 0.16, 0x7a5535, 8), cone(x, 2.58, 0, 0.12, 0.26, i % 2 ? CREAM : PAINT, 8));
+    p.push(cyl(x, 0, 0, 0.145, 2.34, shade(0x7a5535, [1, 0.93, 1.06, 0.97][(i + seed) % 4]!), 8), cyl(x, 0, 0, 0.152, 0.42, TAR, 8), cyl(x, 1.72, 0, 0.153, 0.42, i % 2 ? PALE : PAINT, 8));
+    p.push(cyl(x, 2.42, 0, 0.12, 0.16, 0x7a5535, 8), cone(x, 2.58, 0, 0.12, 0.26, i % 2 ? PALE : PAINT, 8));
   }
   p.push(box(0, 2.32, 0, 1, 0.1, 0.42, 0x5c3f28), box(0, 1.0, 0.18, 1, 0.12, 0.08, 0x5c3f28), box(0, 1.0, -0.18, 1, 0.12, 0.08, 0x5c3f28));
-  if (seed) p.push(...at(roundShield(0, 1.38, 0.2, 0.3, PAINT, CREAM), 0, 0, Math.PI));
+  if (seed) p.push(...at(roundShield(0, 1.38, 0.2, 0.3, PAINT, PALE), 0, 0, Math.PI));
   return { parts: p };
 }
 function paintedPier(): Model {
-  const p: Part[] = [cyl(0, -0.4, 0, 0.56, 0.58, C.SOIL, 8), box(0, -0.2, 0, 0.5, 3.1, 0.5, 0x6b4a2f), box(0, 0.1, 0, 0.53, 0.5, 0.53, TAR), box(0, 1.72, 0, 0.54, 0.24, 0.54, PAINT), box(0, 1.96, 0, 0.56, 0.18, 0.56, CREAM), box(0, 2.14, 0, 0.56, 0.2, 0.56, PAINT)];
+  const p: Part[] = [cyl(0, -0.4, 0, 0.56, 0.58, C.SOIL, 8), box(0, -0.2, 0, 0.5, 3.1, 0.5, 0x6b4a2f), box(0, 0.1, 0, 0.53, 0.5, 0.53, TAR), box(0, 1.72, 0, 0.54, 0.24, 0.54, PAINT), box(0, 1.96, 0, 0.56, 0.18, 0.56, PALE), box(0, 2.14, 0, 0.56, 0.2, 0.56, PAINT)];
   p.push(box(0, 2.9, 0, 0.64, 0.12, 0.64, 0x5c3f28), cone(0, 3.02, 0, 0.42, 0.5, PAINT, 4, Math.PI / 4), cyl(0, 3.44, 0, 0.09, 0.14, C.GOLD, 6));
   return { parts: p };
 }
-const REDROOF: [number, number] = [0x86302a, 0x99403a];
+const DYEDROOF: [number, number] = [shade(PAINT, 0.9), PAINT];
 const paintedTower = (): Model => watch({
-  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: REDROOF, pitch: WATCH_PITCH.B,
+  post: 0x6b4a2f, floor: 0x8d6b46, rail: 0x5c3f28, roof: DYEDROOF, pitch: WATCH_PITCH.B,
   body: (f) => [
     box(0, -0.2, 0.84, 1.5, 3.1, 0.16, 0x7a5535), box(0, 0.05, 0.86, 1.4, 0.5, 0.16, TAR),
-    ...Array.from({ length: 5 }, (_, i) => box(-0.6 + i * 0.3, 2.16, 0.86, 0.285, 0.56, 0.15, i % 2 ? CREAM : PAINT)),
+    ...Array.from({ length: 5 }, (_, i) => box(-0.6 + i * 0.3, 2.16, 0.86, 0.285, 0.56, 0.15, i % 2 ? PALE : PAINT)),
     ...Array.from({ length: 4 }, (_, i) => box(-0.45 + i * 0.3, 0.56, 0.915, 0.03, 1.56, 0.03, shade(0x7a5535, 0.7))),
-    box(0, 2.72, 0.87, 1.7, 0.14, 0.2, 0x5c3f28), ...(f % 2 ? roundShield(0, 1.45, 0.95, 0.36, PAINT, CREAM) : [box(0, 1.15, 0.92, 0.13, 0.55, 0.05, C.WINDOW)]),
+    box(0, 2.72, 0.87, 1.7, 0.14, 0.2, 0x5c3f28), ...(f % 2 ? roundShield(0, 1.45, 0.95, 0.36, PAINT, PALE) : [box(0, 1.15, 0.92, 0.13, 0.55, 0.05, C.WINDOW)]),
     brace(-0.72, 2.92, 0, 3.95, 0.86, 0x5c3f28, 0.12), brace(0.72, 2.92, 0, 3.95, 0.86, 0x5c3f28, 0.12),
   ],
-  breast: (_, y) => [box(0, y, 1.2, 2.5, 0.78, 0.09, 0x7a5535), ...Array.from({ length: 5 }, (_, i) => box(-0.96 + i * 0.48, y + 0.12, 1.24, 0.24, 0.5, 0.06, i % 2 ? CREAM : PAINT)), box(0, y + 0.78, 1.2, 2.6, 0.1, 0.18, 0x5c3f28)],
+  breast: (_, y) => [box(0, y, 1.2, 2.5, 0.78, 0.09, 0x7a5535), ...Array.from({ length: 5 }, (_, i) => box(-0.96 + i * 0.48, y + 0.12, 1.24, 0.24, 0.5, 0.06, i % 2 ? PALE : PAINT)), box(0, y + 0.78, 1.2, 2.6, 0.1, 0.18, 0x5c3f28)],
 });
-const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: REDROOF, pitch: LOOKOUT_PITCH.B, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, CREAM)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, CREAM), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
+const paintedLookout = (): Model => lookout({ leg: 0x6b4a2f, tie: 0x5c3f28, plank: 0x8d6b46, roof: DYEDROOF, pitch: LOOKOUT_PITCH.B, cab: (_, y) => [...openCab(y, PAINT, 0x5c3f28), box(0, y + 0.3, 0.75, 1.3, 0.16, 0.06, PALE)], rail: (_, y) => [box(0, y + 0.72, 1.22, 2.6, 0.09, 0.16, 0x5c3f28), box(0, y + 0.3, 1.22, 2.5, 0.26, 0.05, PALE), ...[-1.22, -0.4, 0.4].map((x) => box(x, y, 1.22, 0.1, 0.76, 0.1, PAINT))] });
 
 // ---------- log C: laid logs between posts, stakes in front ----------
 
@@ -543,7 +544,7 @@ export function gateColours(parts: Part[], s: StoneLook, l: LogLook): Part[] {
     const brown = r > g && g > b && r - b > 25 && r - b < 95 && r < 160 && g / r > 0.55;
     if (!brown) return p;
     if (l === 'A') return { ...p, c: p.s === 'cone' ? CUTWOOD : shade(p.c, 1.18) };
-    if (l === 'B') return { ...p, c: p.s === 'cone' ? (n++ % 2 ? CREAM : PAINT) : shade(p.c, 0.92) };
+    if (l === 'B') return { ...p, c: p.s === 'cone' ? (n++ % 2 ? PALE : PAINT) : shade(p.c, 0.92) };
     return { ...p, c: p.s === 'cone' ? CUTWOOD : shade(p.c, 0.88) };
   });
 }

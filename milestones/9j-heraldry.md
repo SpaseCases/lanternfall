@@ -32,4 +32,4 @@ Built, on branch `m9j-heraldry`. Save version 41 (older saves are refused).
 
 **Owner playtest:** start a town as Fenwater and another as Garrick, each with a crest of your own. Report: does the flag read from your usual height, and does the bonus feel worth choosing?
 
-**Noticed:** walls of the painted-log houses (Vellacourt, Aldermere) keep 7m's fixed red and cream, whatever the crest's dyes.
+**Painted logs** (Vellacourt, Aldermere): walls, towers and their roofs wear the crest's two dyes (owner, 2026-12-23: "Make them follow the crest").

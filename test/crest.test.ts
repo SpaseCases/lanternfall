@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { chosenInAddress, crestFromText, crestText } from '../src/game/newTown.ts';
 import { MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { ASPECT, drawCrest, symbolAt } from '../src/render/crestArt.ts';
+import { wallModels } from '../src/render/city/wallLooks.ts';
 import { readCrowdFile } from '../src/render/crowd.ts';
 import { gearGeometry } from '../src/render/general/gearMesh.ts';
-import { armsAttribute, armsGeometry, wearCrest, wornCrest } from '../src/render/heraldry.ts';
+import { armsAttribute, armsGeometry, dyed, wearCrest, wornCrest } from '../src/render/heraldry.ts';
 import { smoothGeometry } from '../src/render/props.ts';
 import { ownShieldArms, SHIELD_AT } from '../src/render/shieldArms.ts';
 import { FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS } from '../src/sim/noble.ts';
@@ -87,6 +88,21 @@ test('9j: no flag or shield in the town stretches the crest', () => {
       const span = (f: (i: number) => number): number => Math.max(...on.map(f)) - Math.min(...on.map(f));
       const across = span((i) => a.getX(i)) / span((i) => pos.getX(i)), down = span((i) => a.getY(i)) / span((i) => pos.getY(i));
       assert.ok(Math.abs((across * ASPECT[p.arms]) / down - 1) < 1e-3, `${k} ${p.arms} ${cut}: ${(across * ASPECT[p.arms]) / down}`);
+    }
+  }
+  wearCrest(was);
+});
+
+test('9j: the painted walls and towers wear the crest’s dyes, roofs and torn edges too', () => {
+  const was = wornCrest();
+  wearCrest({ ...HOUSE_CREST.royal, field: 'teal', charge: 'orange' });
+  const looks = wallModels('A', 'B');
+  for (const k of ['palisadeSpanA', 'palisadeSpanB', 'palisadePier', 'towerTimber', 'towerLookout']) {
+    const parts = looks[k]!.parts;
+    assert.ok(parts.some((p) => dyed(p.c) !== p.c), k);
+    for (const p of parts) {
+      const c = dyed(p.c), [r, g, b] = [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+      assert.ok(!(r > 70 && g < r * 0.4 && b < r * 0.4 && c === p.c), `${k} is still red: ${c.toString(16)}`);
     }
   }
   wearCrest(was);
