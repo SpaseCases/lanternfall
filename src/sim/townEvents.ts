@@ -21,7 +21,7 @@ import { claimedAt } from './territory.ts';
 import type { SimState, TownCard, TownEventId, TownState, Unit } from './types.ts';
 import { nextPlan } from './warlords.ts';
 
-export const freshTown = (on: boolean): TownState => ({ on, next: TOWN.first, count: 0, last: [], card: null, sick: [], rest: 0, lifts: [], frost: 0, told: -1, angry: -1, child: null });
+export const freshTown = (on: boolean): TownState => ({ on, next: TOWN.first, count: 0, last: [], card: null, sick: [], rest: 0, lifts: [], frost: 0, told: -1, child: null });
 
 export interface Choice {
   label: string;
@@ -39,7 +39,7 @@ export interface Choice {
   /** Does it, and says what came of it. */
   act(): string;
 }
-type Draft = Omit<Choice, 'problem'> & { problem?: string | null };
+export type Draft = Omit<Choice, 'problem'> & { problem?: string | null };
 
 interface TownEvent {
   title: string;
@@ -54,7 +54,7 @@ interface TownEvent {
 const folk = (s: SimState): Unit[] => s.units.filter((u) => u.kind === 'villager' && u.hp > 0);
 const people = (n: number): string => `${n} ${n === 1 ? 'person' : 'people'}`;
 const some = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-const mood = (n: number, days = TOWN.days): string => `${n > 0 ? '+' : '−'}${Math.abs(n)} happiness for ${some(days, 'day')}`;
+export const moodWords = (n: number, days = TOWN.days): string => `${n > 0 ? '+' : '−'}${Math.abs(n)} happiness for ${some(days, 'day')}`;
 const yearDay = (s: SimState): number => dayIndex(s.tick) % (DAYS_PER_SEASON * SEASONS.length);
 
 export function lift(s: SimState, n: number, why: string, days = TOWN.days): void {
@@ -147,7 +147,7 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
       const floor = onFloor(s, c.n);
       return [
         { label: 'Take them in', does: `${some(c.n, 'new villager')} to feed and house.${floor ? ` No beds for ${floor}: they sleep in the main building until you build.` : ''}`, food: c.n * R.food, act: () => (settleIn(s, c.n), `${cap(people(c.n))} moved in.`) },
-        { label: 'Feed them and send them on', does: mood(R.thanks), food: c.n * R.road, act: () => (lift(s, R.thanks, 'Refugees were fed'), 'The refugees went on their way, fed.') },
+        { label: 'Feed them and send them on', does: moodWords(R.thanks), food: c.n * R.road, act: () => (lift(s, R.thanks, 'Refugees were fed'), 'The refugees went on their way, fed.') },
         { label: 'Turn them away', does: 'Nothing changes.', act: () => 'The refugees went on their way.' },
       ];
     },
@@ -160,8 +160,8 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
     choices: (s, c) => {
       const F = TOWN.festival;
       return [
-        { label: 'A great feast', does: mood(F.joy), food: c.n * F.feast, act: () => (lift(s, F.joy, 'The harvest feast'), 'The whole town feasted.') },
-        { label: 'A small supper', does: mood(F.some), food: c.n * F.supper, act: () => (lift(s, F.some, 'The harvest supper'), 'The town sat down to a harvest supper.') },
+        { label: 'A great feast', does: moodWords(F.joy), food: c.n * F.feast, act: () => (lift(s, F.joy, 'The harvest feast'), 'The whole town feasted.') },
+        { label: 'A small supper', does: moodWords(F.some), food: c.n * F.supper, act: () => (lift(s, F.some, 'The harvest supper'), 'The town sat down to a harvest supper.') },
         { label: 'Not this year', does: 'Nothing changes.', act: () => 'There was no harvest feast this year.' },
       ];
     },
@@ -215,9 +215,9 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
     choices: (s) => {
       const W = TOWN.wedding;
       return [
-        { label: 'Give them a feast', does: mood(W.joy), food: W.food, act: () => (lift(s, W.joy, 'A wedding feast'), 'The town danced at the wedding.') },
-        { label: 'Give them a purse', does: mood(W.gift), gold: W.gold, act: () => (lift(s, W.gift, 'A wedding gift'), 'The couple thank you for your gift.') },
-        { label: 'Wish them well', does: mood(W.wish, 1), act: () => (lift(s, W.wish, 'A wedding', 1), 'The two were married.') },
+        { label: 'Give them a feast', does: moodWords(W.joy), food: W.food, act: () => (lift(s, W.joy, 'A wedding feast'), 'The town danced at the wedding.') },
+        { label: 'Give them a purse', does: moodWords(W.gift), gold: W.gold, act: () => (lift(s, W.gift, 'A wedding gift'), 'The couple thank you for your gift.') },
+        { label: 'Wish them well', does: moodWords(W.wish, 1), act: () => (lift(s, W.wish, 'A wedding', 1), 'The two were married.') },
       ];
     },
   },
@@ -237,7 +237,7 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
       const back = (n: number): number => (c.good === 'gold' ? ((s.gold += n), n) : addToStores(s, c.good!, n));
       return [
         { label: 'Offer a reward', does: `Half of it comes back: ${half} ${GOOD_WORD[c.good!]}.`, gold: T.reward, act: () => `The reward worked: ${back(half)} ${GOOD_WORD[c.good!]} came back.` },
-        { label: 'Search every house', does: `All of it comes back. Everyone is kept in for a few hours, and ${mood(T.cross)}.`, risky: true, act: () => (stayHome(s, T.search), lift(s, T.cross, 'Houses were searched'), `The search found ${back(c.n)} ${GOOD_WORD[c.good!]}.`) },
+        { label: 'Search every house', does: `All of it comes back. Everyone is kept in for a few hours, and ${moodWords(T.cross)}.`, risky: true, act: () => (stayHome(s, T.search), lift(s, T.cross, 'Houses were searched'), `The search found ${back(c.n)} ${GOOD_WORD[c.good!]}.`) },
         { label: 'Let it go', does: 'What was taken is gone.', act: () => 'The thief was never found.' },
       ];
     },
@@ -252,25 +252,8 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
       const tell = (): string => ((s.town.told = s.nextRaid), `The deserter talks: ${plan(s)}. When the horn goes you will know from which side.`);
       return [
         { label: 'Pay him to talk', does: `The day, hour and size of ${LORDS[c.lord as LordId].name}'s raid, and its side when the horn goes.`, gold: D.gold, act: tell },
-        { label: 'Let him live here', does: `He tells the same and stays as a villager. People don't trust him: ${mood(D.wary)}.`, act: () => (settleIn(s, 1), lift(s, D.wary, 'A raider lives in the town'), tell()) },
+        { label: 'Let him live here', does: `He tells the same and stays as a villager. People don't trust him: ${moodWords(D.wary)}.`, act: () => (settleIn(s, 1), lift(s, D.wary, 'A raider lives in the town'), tell()) },
         { label: 'Send him off', does: 'Nothing changes.', act: () => 'The deserter was sent off.' },
-      ];
-    },
-  },
-  tribute: {
-    title: 'A demand for tribute',
-    fits: (s) => nextLord(s) !== '' && s.town.angry !== s.nextRaid,
-    draw: (s, c) => {
-      c.lord = nextLord(s);
-      c.gold = nextPlan(s).size * TOWN.tribute.each;
-    },
-    says: (_, c) => `A rider brings word from ${LORDS[c.lord as LordId].name}: pay ${c.gold} gold, or the next raid comes to take it.`,
-    choices: (s, c) => {
-      const T = TOWN.tribute;
-      return [
-        { label: 'Pay', does: `${lordName(c.lord)} leaves out the next raid. The one after comes as planned.`, gold: c.gold, act: () => (s.nextRaid++, (s.coming = null), `${lordName(c.lord)} took the gold. That raid will not come.`) },
-        { label: 'Send back an insult', does: `${mood(T.proud)}, but the next raid is a quarter bigger.`, risky: true, act: () => ((s.town.angry = s.nextRaid), lift(s, T.proud, 'You stood up to a warlord'), `The town cheers. ${lordName(c.lord)} will not forget it.`) },
-        { label: 'Refuse', does: 'The next raid comes as it would have.', act: () => 'The rider left with nothing.' },
       ];
     },
   },
@@ -282,7 +265,7 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
     choices: (s, c) => [
       { label: 'Stack the wood indoors now', does: 'The homes stay warm and burn no more than this.', wood: c.n, act: () => 'The wood is stacked and dry. Let the frost come.' },
       { label: 'Everyone keeps by the fire', does: 'Nobody works for a day, and no more wood is burnt.', act: () => (stayHome(s, 1), 'The town keeps by its fires until the frost has passed.') },
-      { label: 'Carry on', does: `About ${c.n} more wood burnt on each of the next ${some(TOWN.frost.days, 'morning')}. If it runs out, ${mood(TOWN.frost.short)}.`, act: () => ((s.town.frost = TOWN.frost.days), 'The frost is here. The fires burn high.') },
+      { label: 'Carry on', does: `About ${c.n} more wood burnt on each of the next ${some(TOWN.frost.days, 'morning')}. If it runs out, ${moodWords(TOWN.frost.short)}.`, act: () => ((s.town.frost = TOWN.frost.days), 'The frost is here. The fires burn high.') },
     ],
   },
   child: {
@@ -293,9 +276,9 @@ export const EVENTS: Record<TownEventId, TownEvent> = {
     choices: (s, c) => {
       const C = TOWN.child;
       return [
-        { label: 'Go and look yourself', does: `The general searches the ringed woods on foot. Found within a day: ${mood(C.joy)}.`, general: true, problem: s.general.captive ? 'The general is a prisoner.' : null, act: () => ((s.town.child = { t: c.t, until: s.tick + DAY_TICKS }), `Take the general to the ringed woods in the ${sideOf(s, c.t)}, and look for the child.`) },
-        { label: 'Pay the woodsmen to search', does: mood(C.relief), gold: C.gold, act: () => (lift(s, C.relief, 'A lost child was found'), 'The woodsmen brought the child home.') },
-        { label: 'Wait', does: `The child finds the way home by itself, cold and scared: ${mood(C.worry, 1)}.`, act: () => (lift(s, C.worry, 'A child was lost for a night', 1), 'The child found the way home, cold and scared.') },
+        { label: 'Go and look yourself', does: `The general searches the ringed woods on foot. Found within a day: ${moodWords(C.joy)}.`, general: true, problem: s.general.captive ? 'The general is a prisoner.' : null, act: () => ((s.town.child = { t: c.t, until: s.tick + DAY_TICKS }), `Take the general to the ringed woods in the ${sideOf(s, c.t)}, and look for the child.`) },
+        { label: 'Pay the woodsmen to search', does: moodWords(C.relief), gold: C.gold, act: () => (lift(s, C.relief, 'A lost child was found'), 'The woodsmen brought the child home.') },
+        { label: 'Wait', does: `The child finds the way home by itself, cold and scared: ${moodWords(C.worry, 1)}.`, act: () => (lift(s, C.worry, 'A child was lost for a night', 1), 'The child found the way home, cold and scared.') },
       ];
     },
   },
@@ -307,10 +290,20 @@ const lootOf = (s: SimState): Resource[] => (['gold', 'wood', 'weapons', ...FOOD
 
 /** The card's answers as they stand now; the last is the default. */
 export function choicesOf(s: SimState, c: TownCard): Choice[] {
-  return EVENTS[c.id].choices(s, c).map((o) => ({
+  return openTo(s, EVENTS[c.id].choices(s, c));
+}
+/** Each answer with why it can't be paid for now, if it can't (9s: a warlord's card asks too). */
+export function openTo(s: SimState, all: Draft[]): Choice[] {
+  return all.map((o) => ({
     ...o,
     problem: o.problem ?? ((o.gold ?? 0) > s.gold ? 'Not enough gold.' : (o.food ?? 0) > foodOf(s) ? 'Not enough food.' : (o.wood ?? 0) > s.wood ? 'Not enough wood.' : null),
   }));
+}
+
+export function payFor(s: SimState, o: Choice): void {
+  s.gold -= o.gold ?? 0;
+  s.wood -= o.wood ?? 0;
+  if (o.food) eat(s, o.food);
 }
 
 /** The 'town' command: answers card `no`. A choice that can't be paid for is refused and the card stays. */
@@ -320,9 +313,7 @@ export function chooseTown(s: SimState, no: number, choice: number): void {
   const o = choicesOf(s, c)[choice];
   if (!o) return;
   if (o.problem) return emit(s, 'denied', o.problem);
-  s.gold -= o.gold ?? 0;
-  s.wood -= o.wood ?? 0;
-  if (o.food) eat(s, o.food);
+  payFor(s, o);
   s.town.card = null;
   const key = `${c.id} ${choice}`;
   s.stats.town[key] = (s.stats.town[key] ?? 0) + 1;
@@ -330,7 +321,7 @@ export function chooseTown(s: SimState, no: number, choice: number): void {
 }
 
 /** Nothing going on that a card would get in the way of: no raid, and none within the day it waits. */
-const quiet = (s: SimState): boolean => !s.coming && s.raids.every((r) => r.done) && ticksToNextRaid(s) > Math.max(RAID_WARNING, TOWN.waits);
+export const quiet = (s: SimState): boolean => !s.coming && s.raids.every((r) => r.done) && ticksToNextRaid(s) > Math.max(RAID_WARNING, TOWN.waits);
 
 /** Puts an event's card up. False if it doesn't fit the town now (tests and the dev hook call it too). */
 export function drawEvent(s: SimState, id: TownEventId): boolean {
@@ -359,7 +350,7 @@ function lookForOne(s: SimState): void {
 /** Once a tick: the next event, the card's day, the sick, the frost and the child. */
 export function stepTown(s: SimState): void {
   const t = s.town;
-  if (t.on && !t.card && s.tick >= t.next && s.tick % TOWN.look === 0) lookForOne(s);
+  if (t.on && !t.card && !s.parley.card && s.tick >= t.next && s.tick % TOWN.look === 0) lookForOne(s);
   const c = t.card;
   if (c) {
     // The warlord it's about is beaten: there's nothing left to answer.

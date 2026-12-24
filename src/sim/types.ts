@@ -801,6 +801,8 @@ export interface SimState {
   trade: { press: Partial<Record<Tradable, number>>; orders: TradeOrder[]; next: number; visits: number; caravan: Caravan | null };
   /** 9t: town events. */
   town: TownState;
+  /** 9s: the warlords' parleys and words. */
+  parley: ParleyState;
   /** 9j: the noble house, its crest, and what its bonus still owes (noble.ts). */
   noble: Noble;
   /** 9h: weather held as it is by a test, a tool or the dev hook; null: worked out from the seed and the day (weather.ts). */
@@ -816,7 +818,7 @@ export interface SimState {
 }
 
 /** 9t: the town events (src/sim/townEvents.ts). */
-export type TownEventId = 'refugees' | 'festival' | 'merchant' | 'sickness' | 'wedding' | 'thief' | 'deserter' | 'tribute' | 'frost' | 'child';
+export type TownEventId = 'refugees' | 'festival' | 'merchant' | 'sickness' | 'wedding' | 'thief' | 'deserter' | 'frost' | 'child';
 
 /** 9t: an event waiting for an answer: until when, how many (people, goods), the gold it's about, a good, a warlord, and a tile. */
 export interface TownCard {
@@ -829,6 +831,29 @@ export interface TownCard {
   good: Resource | null;
   lord: LordId | '';
   t: number;
+}
+
+/** 9s: a warlord's parley (src/sim/parley.ts), and the moments he speaks up at (src/sim/lordWord.ts). */
+export type ParleyKind = 'demand' | 'threat' | 'truce';
+export type LordMoment = 'met' | 'seen' | 'broke' | 'kept' | 'won' | 'lost' | 'fell';
+/** A parley waiting for an answer: until when, what he asks (gold for a demand, else what he wants), and whether it's the first the town hears of him. */
+export interface ParleyCard { kind: ParleyKind; lord: LordId; /** Counts up from 1. */ no: number; until: number; price: number; first: boolean }
+export interface ParleyState {
+  /** The tick from which the next may come, how many have come, and the latest kind. */
+  next: number;
+  count: number;
+  last: ParleyKind | '';
+  card: ParleyCard | null;
+  met: LordId[];
+  /** The raid (nextRaid) a parley made bigger or smaller, and by how much. */
+  mark: { raid: number; size: number } | null;
+  /** Raids each truce still covers, and the chance each time that he breaks it. */
+  truces: { lord: LordId; raids: number; risk: number }[];
+  /** Whose band is on its way against his word. */
+  broke: LordId | '';
+  /** The latest thing a warlord had to say, and how many there have been. */
+  word: { no: number; tick: number; lord: LordId; moment: LordMoment; first: boolean } | null;
+  words: number;
 }
 
 export interface TownState {
@@ -847,9 +872,8 @@ export interface TownState {
   lifts: { n: number; until: number; why: string }[];
   /** Dawns of hard frost still to come. */
   frost: number;
-  /** The raid (nextRaid) a deserter told of, and the one a warlord was insulted before; or -1. */
+  /** The raid (nextRaid) a deserter told of, or -1. */
   told: number;
-  angry: number;
   /** The lost child the general is looking for: the tile, and when it finds its own way. */
   child: { t: number; until: number } | null;
 }
@@ -903,6 +927,7 @@ export type Command =
   | { t: 'tradeOrder'; good: Tradable; above: number | null; below: number | null }
   /** 9t: an answer to the event card `no`. */
   | { t: 'town'; no: number; choice: number }
+  | { t: 'parley'; no: number; choice: number }
   | { t: 'demolish'; x: number; y: number }
   /** 7i: put a torch on a wall tile (on) or take it off. */
   | { t: 'torch'; x: number; y: number; on: boolean }

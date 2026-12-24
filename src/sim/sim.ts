@@ -34,6 +34,7 @@ import { armSteel, armyOut, bard, callSquads, campSoldier, disband, orderSquad, 
 import { raise } from './seat.ts';
 import { buyHorses } from './stable.ts';
 import { setOrder, tradeLots } from './trade.ts';
+import { chooseParley } from './parley.ts';
 import { chooseTown } from './townEvents.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
 import { stepWeather } from './weather.ts';
@@ -75,6 +76,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'trade': tradeLots(s, c.good, Math.trunc(c.lots) || 0); break; // 9f
       case 'tradeOrder': setOrder(s, c.good, c.above, c.below); break;
       case 'town': chooseTown(s, c.no, c.choice); break; // 9t
+      case 'parley': chooseParley(s, c.no, c.choice); break; // 9s
       case 'demolish': demolish(s, c.x, c.y); break;
       case 'torch': setTorch(s, c.x, c.y, c.on); break;
       case 'brazier': setBrazier(s, c.x, c.y, c.on); break;

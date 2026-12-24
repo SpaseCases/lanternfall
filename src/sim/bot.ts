@@ -32,6 +32,7 @@ import { pasturePlan, pasturesOf } from './pastures.ts';
 import { fieldPlan, fieldGround, groundOfField, tilesOf } from './fields.ts';
 import { homesOf, inArea } from './happiness.ts';
 import { eaters, foodOf } from './larder.ts';
+import { parleyChoices } from './parley.ts';
 import { choicesOf } from './townEvents.ts';
 import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
@@ -380,14 +381,16 @@ export function botCommands(s: SimState): Command[] {
   return [...hands, ...builders, ...allHands(s), ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...buildNext(s)];
 }
 
-/** 9t: the first answer to a town event that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
+/** 9t: the first answer to a town event (9s: or to a warlord) that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
 function choosing(s: SimState): Command[] {
-  const c = s.town.card;
+  const t = s.town.card;
+  const p = s.parley.card;
+  const c = t ?? p;
   if (!c) return [];
   const spare = eaters(s) * FOOD_PER_DAY * 2;
-  const all = choicesOf(s, c);
+  const all = t ? choicesOf(s, t) : parleyChoices(s, p!);
   const i = all.findIndex((o) => !o.problem && (!o.food || foodOf(s) - o.food >= spare) && (!o.gold || s.gold >= o.gold * 1.5) && (!o.wood || s.wood >= o.wood * 2) && !(o.general || o.risky));
-  return [{ t: 'town', no: c.no, choice: i < 0 ? all.length - 1 : i }];
+  return [{ t: t ? 'town' : 'parley', no: c.no, choice: i < 0 ? all.length - 1 : i }];
 }
 
 /** 9f: what the caravans are told: sell all the cloth, spare wares, wood and stone; buy food when the stores won't see out the season. */

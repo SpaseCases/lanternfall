@@ -5,6 +5,8 @@
 // come in at an edge of the old 64-tile valley, now in the middle of the bigger one, and march
 // on the keep as before, so the M2 checks stay comparable.
 
+import { speak } from './lordWord.ts';
+import { truceHolds } from './parley.ts';
 import { BAND, GRID, LORD, LORDS, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TILE, bandMix, lordMix, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
 import { gotAway } from './capture.ts';
 import { isNight, tickAt, yearOf } from './clock.ts';
@@ -34,7 +36,10 @@ export const OLD_OFFSET = (GRID - OLD_GRID) / 2;
 export function stepSchedule(s: SimState): void {
   const p = nextPlan(s);
   const at = tickAt(p.day, p.hour);
-  if (!s.coming && s.tick >= at - RAID_WARNING && s.tick < at) warn(s, p);
+  if (!s.coming && s.tick >= at - RAID_WARNING && s.tick < at) {
+    if (truceHolds(s, p)) return stepRaids(s); // 9s
+    warn(s, p);
+  }
   if (s.tick >= at) {
     s.nextRaid++;
     spawnRaid(s, p.size, { year: p.year, coming: s.coming, siege: p.siege ? p.year : 0, lord: p.lord || undefined });
@@ -240,6 +245,10 @@ function spotted(s: SimState, raid: Raid): void {
     emit(s, 'raidSpotted', `${raid.great ? 'The Great Siege is here' : 'A siege army is here'}: ${raid.seen ? `${raid.men} men from the ${EDGES[raid.edge]!}` : 'nobody has seen from where'}.`);
     return;
   }
+  if (raid.seen && raid.lord) {
+    speak(s, raid.lord, s.parley.broke === raid.lord ? 'broke' : 'seen'); // 9s
+    s.parley.broke = '';
+  }
   const at = raid.region >= 0 ? `, making for ${valleyOf(s).regions[raid.region]!.name}` : '';
   emit(s, 'raidSpotted', raid.seen
     ? `${raid.lord ? `${cap(LORDS[raid.lord].name)}'s band, ${raid.men} men` : `${raid.men} raiders`}${ramsSay}${raid.lord ? ',' : ''} spotted to the ${EDGES[raid.edge]!}${at}${raid.night ? (raid.lord === 'widow' ? ', without a light among them' : ', carrying torches in the dark') : ' in broad daylight'}!`
@@ -387,7 +396,9 @@ export function endRaid(s: SimState, raid: Raid): void {
     emit(s, 'won', 'The Great Siege is over and the keep still stands. You have won!');
   }
   const killed = raid.size - raid.fled;
-  if (killed <= 0 || (raid.fled > 0 && raid.leaving && !raid.broke)) {
+  const got = killed <= 0 || (raid.fled > 0 && raid.leaving && !raid.broke);
+  if (raid.lord && s.warlords.some((w) => w.id === raid.lord && !w.beaten)) speak(s, raid.lord, got ? 'won' : 'lost'); // 9s
+  if (got) {
     emit(s, 'raidSurvived', 'The raiders are gone back into the wild.');
     return;
   }

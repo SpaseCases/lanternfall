@@ -26,6 +26,7 @@ import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
 import { buildPace, withBonus } from './noble.ts';
+import { stepParley } from './parley.ts';
 import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
@@ -83,6 +84,7 @@ export function stepEconomy(s: SimState): void {
     wearDown(s); // 7p
   }
   stepTown(s); // 9t: after the dawn's upkeep
+  stepParley(s); // 9s
   if (isDusk(s.tick)) {
     for (const u of s.units) if (u.kind === 'villager' && u.home < 0) u.home = homeFor(s, u); // 9a: whoever lost theirs
     pickWatch(s);

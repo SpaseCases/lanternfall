@@ -16,6 +16,7 @@ import { useValley } from './land.ts';
 import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import { freshWarlords } from './warlords.ts';
+import { freshParley } from './lordWord.ts';
 import { freshTown } from './townEvents.ts';
 import { freshNoble, type Crest, type NobleId } from './noble.ts';
 
@@ -129,6 +130,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     mood: { score: MOOD.small.score, low: 0, funeral: -1 },
     trade: { press: {}, orders: [], next: -1, visits: 0, caravan: null },
     town: freshTown(opts.townEvents ?? territory),
+    parley: freshParley(),
     noble: freshNoble(opts.noble ?? null, opts.crest),
     weather: null,
     strikes: [],

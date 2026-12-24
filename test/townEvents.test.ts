@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY_TICKS, DAYS_PER_SEASON, FOOD_KINDS, GRID, RAID_WARNING, SEASONS, TILE, TOWN, type LordId } from '../src/sim/config.ts';
+import { DAY_TICKS, DAYS_PER_SEASON, FOOD_KINDS, GRID, RAID_WARNING, SEASONS, TILE, TOWN } from '../src/sim/config.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { dayIndex, hourOf, seasonOf, tickAt } from '../src/sim/clock.ts';
 import { villagerCount } from '../src/sim/economy.ts';
@@ -21,6 +21,7 @@ import { nextPlan } from '../src/sim/warlords.ts';
 /** A town of `n` with plenty of everything, on the morning of `day`, that draws no events of its own. */
 function town(n = 16, day = 4, seed = 6): SimState {
   const s = createState(seed);
+  s.parley.next = 1e12; // no warlord's parley in between (parley.test.ts)
   while (villagerCount(s) < n) addVillager(s);
   s.town.on = false;
   s.nextRaid = 1; // past the wild's own first raid: a warlord's is next
@@ -168,35 +169,18 @@ test('9t: the thief takes a capped share, a reward brings half back and a search
   }
 });
 
-test('9t: a deserter tells the next raid, tribute stops it and an insult makes it bigger', () => {
+test('9t: a deserter tells the next raid', () => {
   const d = drawn('deserter');
   answer(d, 0);
   assert.equal(d.town.told, d.nextRaid);
   assert.match(d.events.at(-1)!.msg, new RegExp(`about ${nextPlan(d).size} men`));
-  const p = drawn('tribute');
-  p.gold = 500;
-  const was = p.nextRaid;
-  answer(p, 0);
-  assert.equal(p.nextRaid, was + 1);
-  const i = drawn('tribute');
-  const size = nextPlan(i).size;
-  answer(i, 1);
-  assert.ok(nextPlan(i).size > size);
-  i.nextRaid++;
-  assert.equal(i.town.angry === i.nextRaid, false);
-  // A beaten warlord's card goes away.
-  const b = drawn('tribute');
-  b.warlords.find((w) => w.id === (b.town.card!.lord as LordId))!.beaten = true;
-  stepTown(b);
-  assert.equal(b.town.card, null);
-  assert.equal(b.town.angry, -1);
 });
 
-test('9t: tribute and deserters are never about a siege', () => {
+test('9t: deserters are never about a siege', () => {
   const s = town();
   s.nextRaid = 2; // the first winter's siege
   assert.ok(nextPlan(s).siege);
-  assert.ok(!EVENTS.tribute.fits(s) && !EVENTS.deserter.fits(s));
+  assert.ok(!EVENTS.deserter.fits(s));
 });
 
 test('9t: a frost burns more wood on two mornings, never more than there is', () => {

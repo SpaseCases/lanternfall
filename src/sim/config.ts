@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 41;
+export const SIM_VERSION = 42;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -761,8 +761,8 @@ export const TOWN = {
   wedding: { folk: 8, food: 10, gold: 10, joy: 8, gift: 5, wish: 2 },
   thief: { least: 40, share: 0.15, most: 25, reward: 5, search: 0.3, cross: -4 },
   deserter: { gold: 15, wary: -4 },
-  /** Gold a man of his next band, and how much bigger the band of an insulted warlord is. */
-  tribute: { each: 2, angry: 1.25, proud: 6 },
+  /** Happiness for standing up to a warlord (parley.ts). */
+  tribute: { proud: 6 },
   frost: { days: 2, short: -8 },
   /** Metres from the main building, how near the general must come, and the gold for the woodsmen. */
   child: { folk: 6, far: [40, 110] as const, near: 4, gold: 8, joy: 10, relief: 4, worry: -3 },
@@ -1210,6 +1210,21 @@ export const LORDS: Record<LordId, Lord> = {
     name: 'the Red Rider', their: 'his', mix: [['rider', 0.6]], men: 0.75, goes: 'frontier', night: false, weak: false, pillage: true, assault: 110 * TICK_HZ, engines: [],
     kit: { ladders: 0, engines: [] }, brings: 'horsemen who plunder and leave', against: 'Keep pikemen near your outposts and farms.',
   },
+};
+/**
+ * 9s: parleys (src/sim/parley.ts). The next comes `gap` ticks (from, and up to so much more) after the
+ * one before. each: what he asks for each man of his band; wants: in what, for a threat or a truce (a
+ * demand is always gold); smaller, bigger: his band's size after it; bluffs: how often a threat is empty;
+ * raids: how many a truce covers; breaks: the chance, each time, that he breaks it; haggle: half the
+ * price for that much more risk; least: men reckoned for a truce at the very least. First guesses: 9l tunes them.
+ */
+export const PARLEY = {
+  gap: [4 * DAY_TICKS, 2 * DAY_TICKS] as const, each: { demand: 2, threat: 2, truce: 3 }, least: 6,
+  wants: { torch: 'wood', widow: 'food', hammer: 'wood', rider: 'food' } as const satisfies Record<LordId, 'wood' | 'food'>,
+  smaller: 0.75, bigger: 1.25,
+  bluffs: { torch: 0.5, widow: 0.35, hammer: 0.2, rider: 0.6 } satisfies Record<LordId, number>,
+  raids: 2, breaks: { torch: 0.35, widow: 0.2, hammer: 0.1, rider: 0.45 } satisfies Record<LordId, number>,
+  haggle: { price: 0.5, risk: 0.2 },
 };
 export const LORD = {
   wild: 0.6, alone: 0.6, siege: 10,
