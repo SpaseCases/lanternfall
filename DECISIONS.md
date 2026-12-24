@@ -595,6 +595,7 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 
 ## 2026-12-23 · 9u: ranges and stock counters
 - **Owner's answers:** a soft fill with a clear edge, one colour per kind; shown while placing and when picked, no show-all key; a paper tag with a picture and a number; tags when zoomed in, and at any zoom for the spots a food hut lives off.
+- **Changed after the first pictures (owner, 2026-12-23):** a fainter fill (about half); the tag became a circle with the food's picture and a bar round it that runs down as the spot does, with no number. A mark stands on a real thing (the patch's middle bush, a living deer, deep water), not on an average point between them, and patches no longer chain across a field. Then: marks look like torn, inked paper; bushes within 12 m of a patch's middle are one patch, and marks of a kind that crowd each other on the screen show as one, with their stock added up.
 - **One list of ranges, `src/sim/reach.ts`, read from `config.ts`.** The rules keep their own checks; the test runs those rules on both sides of every edge, so the drawing can't drift from them.
 - **A building's main range is filled, its others are dashed rings** (a tower: shots, then homes that feel safe, then light), with a line at the foot of the screen saying which is which.
 - **A placed tower's ring is its fair-weather range; a standing one's shrinks in a storm,** as its shooting does.

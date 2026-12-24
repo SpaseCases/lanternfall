@@ -16,9 +16,9 @@ const LIFT = 0.12;
 const EDGE = 0.45;
 const EDGE_PX = 1.6;
 /** Strength of [fill, edge]: what is placed or picked, its further rings, and the others of its kind. */
-const FULL = [0.17, 0.95] as const;
+const FULL = [0.08, 0.95] as const;
 const MORE = [0, 0.75] as const;
-const FAINT = [0.06, 0.4] as const;
+const FAINT = [0.03, 0.4] as const;
 /** With a reach wider than this (m), quads away from the edge are twice the size. */
 const WIDE = 50;
 /** Reaches one shape can be made of (a town's lamps are the most there are). */

@@ -20,6 +20,12 @@ export const sheet = (w: number, h: number, plain = false): string =>
 export const slip = (w: number, h: number, colour: string): string =>
   image(w, h, 0, `<path d="M4 4H${w - 4}V${h - 4}H4Z" fill="${colour}" transform="translate(-2 2)"/><path d="M4 4H${w - 4}V${h - 4}H4Z" fill="none" stroke="${INK}" stroke-width="4" filter="url(#i)"/>`);
 
+const round = (inside: string): string => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="224" height="224" viewBox="-12 -12 112 112">${inside}</svg>`)}`;
+/** 9u: a scrap of paper torn round, 88 across with 12 to spare for its shadow: rough edge, darker rim, grain and stains. */
+export const SCRAP = round(`<defs><radialGradient id="g"><stop offset=".55" stop-color="${PALE}"/><stop offset=".86" stop-color="${PAPER}"/><stop offset="1" stop-color="#b98f4e"/></radialGradient><filter id="t" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="4" seed="8" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="11" xChannelSelector="R" yChannelSelector="G" result="o"/><feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="4" seed="3"/><feColorMatrix values="0 0 0 0 .4  0 0 0 0 .24  0 0 0 0 .08  0 2.6 0 0 -1.15"/><feComposite in2="o" operator="in" result="n"/><feMerge result="p"><feMergeNode in="o"/><feMergeNode in="n"/></feMerge><feDropShadow in="p" dx="0" dy="3" stdDeviation="2.5" flood-color="#000" flood-opacity=".6"/></filter></defs><circle cx="44" cy="44" r="43" fill="url(#g)" filter="url(#t)"/>`);
+/** The hand-inked lines on it, either side of a bar at radius 33. */
+export const SCRAP_INK = round(`<defs><filter id="i" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="3" seed="5" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter></defs><g fill="none" stroke="${INK}" filter="url(#i)"><circle cx="44" cy="44" r="37.5" stroke-width="3.2"/><circle cx="44" cy="44" r="28.5" stroke-width="2"/></g>`);
+
 /** Draws an element's paper at the size it has, and again when that changes. */
 export function papered(e: HTMLElement, draw: (w: number, h: number) => string): void {
   let was = '';
