@@ -580,3 +580,11 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A town made without a house (tests, tools, the bot) has no bonus,** so 9k can compare houses with a plain town.
 - **A crest is never stretched** (owner, 2026-12-23: "looks stretched across the shield"): on a flag or shield of another shape the drawing is cropped round its symbol (`armsAttribute`; a test checks every one in the town).
 - **Painted-log walls follow the crest** (owner, 2026-12-23: "Make them follow the crest"), instead of 7m's fixed red and cream; the timber towers' roofs are the field's dye, a little darker.
+
+## 2026-12-23 · 9s: warlord faces and parleys
+- **Owner's answers:** the look came out of three rounds of samples: crude cut-paper faces with no box, a small shape behind the head (a sun, a moon), an inked border, plain yellow paper. A truce "may break"; tribute moves to the parleys; about two a year; "Each house should also have a ruler".
+- **The card says the odds** of a bluff and of a broken truce, so an answer is a bet the player can weigh, and each warlord's odds suit his voice (the Hammer keeps his word, the Red Rider doesn't).
+- **The dice are hashed from the seed, the raid and the card,** as in 9t, so parleys move nothing else in the town.
+- **The sim notes who spoke and when, not what:** all the words are in `src/ui/lordWords.ts`.
+- **Your ruler speaks the answer on a second page,** with "Think again", so the warlord keeps the picked layout to himself. A town without a house skips it.
+- **Faces are SVG shown as images,** so the paper filters run once and not every frame.

@@ -25,6 +25,8 @@ import { horseClip, RIDERS } from './data/riders.ts';
 import { createCatchView } from './render/catchView.ts';
 import { createCaravanView } from './render/caravanView.ts';
 import { createLostChildView } from './render/lostChild.ts';
+import { speak } from './sim/lordWord.ts';
+import { drawParley } from './sim/parley.ts';
 import { drawEvent } from './sim/townEvents.ts';
 import { createFishView } from './render/fishView.ts';
 import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
@@ -49,7 +51,7 @@ import { scoutBound } from './sim/scouts.ts';
 import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeFort, siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId, Weather } from './sim/types.ts';
+import type { LordMoment, ParleyKind, Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId, Weather } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
@@ -60,6 +62,7 @@ import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountTradePanel } from './ui/tradePanel.ts';
+import { mountParleyCard } from './ui/parleyCard.ts';
 import { mountTownCard } from './ui/townCard.ts';
 import { mountEnginePanel } from './ui/enginePanel.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
@@ -154,9 +157,14 @@ const keys = new Keys((code) => {
     if (code === 'Escape') townCard.hide();
     return;
   }
-  if (code === 'KeyB' && fp.active && state.town.card) {
+  if (parleyCard.open) {
+    if (code === 'Escape') parleyCard.hide(); // 9s
+    return;
+  }
+  if (code === 'KeyB' && fp.active && (state.town.card || state.parley.card)) {
     leaveFirstPerson(false); // he stays yours and stands there; F goes back into his eyes
-    townCard.show();
+    if (state.town.card) townCard.show();
+    else parleyCard.show();
     return;
   }
   // First person (M4): weapons, F out; Space still pauses.
@@ -361,6 +369,11 @@ const townCard = mountTownCard(hudEl, {
   setPaused: (on) => (paused = on),
   look: (x, z) => fp.active || camera.setPose({ tx: x, tz: z, dist: 60, pitch: 0.95 }),
 }); // 9t
+const parleyCard = mountParleyCard(hudEl, {
+  choose: (no, choice) => queue({ t: 'parley', no, choice }),
+  paused: () => paused,
+  setPaused: (on) => (paused = on),
+}); // 9s
 const engines = mountEnginePanel(
   sideEl,
   (id, n) => queue({ t: 'staff', id, n }),
@@ -540,6 +553,7 @@ startLoop(
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
     townCard.update(state, fp.active);
+    parleyCard.update(state, fp.active);
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
@@ -732,6 +746,9 @@ window.__lanternfall = {
   },
   /** 9t: puts a town event's card up now; false if it doesn't fit the town. */
   townEvent: (id: TownEventId) => drawEvent(state, id),
+  /** 9s: puts a warlord's parley up now, or has one speak up; false if it doesn't fit the town. */
+  parley: (kind: ParleyKind) => drawParley(state, kind),
+  lordSays: (lord: LordId, moment: LordMoment) => speak(state, lord, moment),
   newTown: (seed?: number, level: Level = LEVEL) => {
     state = createState(seed ?? newSeed(), { level, townEvents, noble: newTown().house, crest: newTown().crest });
   },

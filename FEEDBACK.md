@@ -117,3 +117,6 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | What a better house should give: "Room, happiness, and taxes" | Asked at 9g's start | 9g ✅ (room 2, 3, 4; up to 5 happiness; more tax each step) |
 | 2026-12-23 | Owner | "Make it so snow goes onto the buildings" | Only the ground and trees were white in winter | 9h ✅ (`roofSnow.ts`) |
 | 2026-12-23 | Owner | "Big clipping issues on the roofs" (first pictures of the snow) | Snow was decided from one point of each roof triangle, so it stopped along diagonals | 9h ✅ (`openSky`) |
+| 2026-12-23 | Owner | "be a little more crude and have them not as much in a box ... Also the paper background looks bad" (first style samples) | Portraits sat in framed boxes on blotchy brown parchment | 9s ✅ (`paperFaces.ts`, `paper.ts`) |
+| 2026-12-23 | Owner | "Each house should also have a ruler" | The rulers had names (9j) but no faces | 9s ✅ (house picker, and they speak your answers) |
+| 2026-12-23 | Owner | "Fix the word spacing on the parleys and make it sound not so ai"; "On the hammer there is too much spacing underneath" | Words ran up to the face, the answers were pinned to the foot of a fixed card; the lines were all neat slogans | 9s ✅ (`parleyCard.css`, `lordWords.ts`) |

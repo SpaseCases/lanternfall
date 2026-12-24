@@ -389,6 +389,7 @@ function inSight(s: SimState, u: Unit, far: number): boolean {
 export function endRaid(s: SimState, raid: Raid): void {
   if (raid.done) return;
   raid.done = true;
+  if (raid.lord && s.parley.broke === raid.lord) s.parley.broke = ''; // 9s: nobody saw him break it
   s.stats.raidsSurvived++;
   s.ladders = s.ladders.filter((l) => l.raid !== raid.id);
   if (raid.great && s.outcome === 'playing') {

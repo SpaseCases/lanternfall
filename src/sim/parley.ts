@@ -50,7 +50,7 @@ const CHOICES: Record<ParleyKind, (s: SimState, c: ParleyCard) => Draft[]> = {
     { label: 'Give way', does: `${cap(LORDS[c.lord].their)} next band is a quarter smaller.`, [PARLEY.wants[c.lord]]: c.price, act: () => (mark(s, PARLEY.smaller), `${cap(LORDS[c.lord].name)} took it, and will leave some men at home.`) },
     {
       label: 'Call the bluff', risky: true,
-      does: `${pct(PARLEY.bluffs[c.lord])} chance ${he(c.lord)} is bluffing: a quarter fewer men, and ${moodWords(TOWN.tribute.proud)}. If not, a quarter more.`,
+      does: `${pct(PARLEY.bluffs[c.lord])} chance of a bluff: a quarter fewer men come, and ${moodWords(TOWN.tribute.proud)}. Otherwise a quarter more come.`,
       act: () => {
         if (hash2(s.seed + c.no * 811, 4005) >= PARLEY.bluffs[c.lord]) return mark(s, PARLEY.bigger), `It was no bluff. ${cap(LORDS[c.lord].name)} is gathering more men.`;
         mark(s, PARLEY.smaller);
@@ -65,7 +65,7 @@ const CHOICES: Record<ParleyKind, (s: SimState, c: ParleyCard) => Draft[]> = {
       const risk = truceRisk(c.lord, haggled);
       return {
         label: haggled ? 'Offer half' : 'Agree',
-        does: `${cap(LORDS[c.lord].their)} next ${PARLEY.raids} raids stay home. ${pct(risk)} chance each time that ${he(c.lord)} breaks it. The Great Siege is not covered.`,
+        does: `${cap(he(c.lord))} skips ${LORDS[c.lord].their} next ${PARLEY.raids} raids, but each time there is a ${pct(risk)} chance ${he(c.lord)} comes anyway. It doesn’t stop the Great Siege.`,
         [PARLEY.wants[c.lord]]: haggled ? Math.ceil(c.price * PARLEY.haggle.price) : c.price,
         act: () => (s.parley.truces.push({ lord: c.lord, raids: PARLEY.raids, risk }), `There is a truce with ${LORDS[c.lord].name}, for as long as it lasts.`),
       };

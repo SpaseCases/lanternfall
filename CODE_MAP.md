@@ -130,6 +130,9 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/townEvents.ts`, `test/townEvents.test.ts` | 9t: town events: the ten events and their choices (`EVENTS`, `choicesOf`, `chooseTown`), when one comes (`stepTown`, `drawEvent`), the sick, frost, lost child, lifts to happiness; numbers in `TOWN` |
 | `src/ui/townCard.ts` | 9t: the tag at the side and the card in the middle (pauses the game) |
 | `src/render/lostChild.ts` | 9t: the ring of woods to search and the child in it (through `UnitView.train`) |
+| `src/sim/parley.ts`, `src/sim/lordWord.ts`, `test/parley.test.ts` | 9s: warlords' parleys: demand, threat, truce and their answers (`parleyChoices`, `chooseParley`), when one comes (`stepParley`, `drawParley`), truces kept or broken (`truceHolds`); the moments a warlord speaks up (`speak`, `meet`); numbers in `PARLEY` |
+| `src/ui/parleyCard.ts`, `parleyCard.css`, `lordWords.ts`, `test/lord-words.test.ts` | 9s: the tag, the parley card (pauses the game), your ruler's answer, the note when a warlord speaks; every line they say |
+| `src/ui/paperFaces.ts`, `src/ui/paper.ts` | 9s: the ten cut-paper faces (four warlords, six rulers) as SVG; the yellow paper, inked border and buttons that M10 carries on |
 | `src/ui/tradePanel.ts`, `tradeWords.ts` | 9f: the trading post's card and orders; its words (pure) |
 | `src/render/city/trading.ts` | 9f: the weaver's, the market square, its eight stalls (`PITCHES`) and the trading post; `WEAVER_MAN` |
 | `src/render/wagon.ts`, `caravanView.ts` | 9f: the covered wagon as data; the caravan drawn on its road (horse and trader go through `UnitView.train`) |

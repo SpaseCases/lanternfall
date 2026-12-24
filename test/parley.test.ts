@@ -206,8 +206,10 @@ test('9s: he speaks when met, after a raid and when he falls, and a beaten one a
   const raid = s.raids.at(-1)!;
   raid.lord = w.id;
   raid.fled = 0;
+  s.parley.broke = w.id;
   endRaid(s, raid);
   assert.equal(s.parley.word!.moment, 'lost');
+  assert.equal(s.parley.broke, '', 'an unseen broken truce is not brought up at a later raid');
   const d = drawn('demand');
   const id = d.parley.card!.lord;
   d.parley.truces = [{ lord: id, raids: 2, risk: 0 }];

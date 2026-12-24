@@ -15,6 +15,9 @@
 .newtown .house:hover { background: rgb(52 40 30 / 0.85); }
 .newtown .house[aria-pressed='true'] { background: rgb(66 48 30 / 0.92); }
 .house canvas { flex: none; }
+.house .who { flex: none; position: relative; width: 132px; }
+.house .who img { display: block; width: 150px; margin: -8px 0 0 -14px; }
+.house .who canvas { position: absolute; right: -4px; top: 124px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6)); }
 .house .words { display: flex; flex-direction: column; gap: 5px; }
 .house strong { font: 600 20px/1.15 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
 .house em { font-style: normal; font-size: 13px; opacity: 0.75; }

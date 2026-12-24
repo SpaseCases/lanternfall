@@ -6,6 +6,7 @@ import { HOUSES } from '../data/houses.ts';
 import { lastChoice, type NewTown } from '../game/newTown.ts';
 import { DYES, FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS, type Crest, type Dye, type NobleId } from '../sim/noble.ts';
 import { flagPicture, shieldPicture } from './crestPicture.ts';
+import { faceUrl } from './paperFaces.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -41,6 +42,9 @@ export function pickHouse(root: HTMLElement): Promise<NewTown> {
       return b;
     };
 
+    /** 9s: the ruler's face, cut from paper. */
+    const ruler = (id: NobleId): HTMLImageElement => { const i = el('img'); i.src = faceUrl(id); i.alt = ''; i.draggable = false; return i; };
+
     function houses(): void {
       const grid = el('div', 'houses');
       const next = button('', crest, 'main');
@@ -48,7 +52,7 @@ export function pickHouse(root: HTMLElement): Promise<NewTown> {
         const w = HOUSES[id];
         const card = button('', () => { house = id; mark(); }, 'house');
         card.append(
-          shieldPicture(crests[id], 108),
+          el('span', 'who', '', ruler(id), shieldPicture(crests[id], 62)),
           el('span', 'words', '', el('strong', '', w.name), el('em', '', w.ruler), el('span', 'story', w.story), el('span', 'bonus', w.bonus), el('span', 'walls', `Walls: ${w.walls[0]!.toLowerCase()}${w.walls.slice(1)}`)),
         );
         grid.append(card);
