@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 42;
+export const SIM_VERSION = 43;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1356,6 +1356,37 @@ export const SQUAD = {
   campR: 16,
   /** The banner waits while the men are on average further than this from their slots (m). */
   cohesion: 2.2,
+};
+
+/** 9v: what the player can tell a squad to do besides the plain orders, by who can really do it. */
+export type Tactic = 'shields' | 'volley' | 'charge' | 'brace';
+export const TACTICS: Record<SquadType, readonly Tactic[]> = { pike: ['brace'], knight: ['shields', 'charge'], archer: ['volley'], cavalry: ['charge'] };
+/**
+ * 9v: every number of the tactics is a first guess; 9l balances them.
+ * Shield wall: a shot from the front (it flies against their facing by at least `cos`) does `shot` of its damage. They
+ * walk at `pace`, stand `gap` × as far apart, and hit for `damage`. turnR: they and braced pikemen turn to face an enemy this near (m).
+ */
+export const SHIELDS = { shot: 0.2, cos: 0.2, pace: 0.5, gap: 0.75, damage: 0.6, turnR: 32 };
+/**
+ * 9v: braced pikemen don't step out of their places. horse: × a blow at a horseman (on top of VS); foot: × a blow at anyone
+ * else; ridden: × a horseman's blow at them. By themselves they brace for horsemen within `see` (m) riding at them, or
+ * within `near`, unless more enemies on foot than that are within `crowd`.
+ */
+export const BRACE = { horse: 2, foot: 0.6, ridden: 0.5, see: 28, near: 8, crowd: 6 };
+/**
+ * 9v: a volley. r: the ring the arrows come down in (m); range from the archer (m); reload (ticks) for the whole squad; an
+ * arrow hits the nearest enemy within `hit` (m) of where it lands, for `damage`. speed (m/s) over the ground; g: how it falls (m/s²).
+ */
+export const VOLLEY = { r: 3.5, range: 28, reload: Math.round(2.4 * TICK_HZ), hit: 0.9, damage: 16, speed: 20, g: 9.8 };
+/**
+ * 9v: a charge. speed (m/s) once an enemy is within SQUAD.chargeR; after `runUp` ticks of it the first blow does `blow`, and
+ * enemies within `shock` (m) of the man struck are thrown back `push` (m) and can't strike for `stun` ticks. The squad
+ * fights on as if told to attack `after` ticks from its first blow.
+ */
+export const CHARGE = {
+  knight: { speed: 3.6, runUp: Math.round(1 * TICK_HZ), blow: 24 },
+  cavalry: { speed: 6.5, runUp: Math.round(1.2 * TICK_HZ), blow: 45 },
+  shock: 1.3, push: 0.6, stun: Math.round(2 * TICK_HZ), after: Math.round(2 * TICK_HZ),
 };
 
 /** Raiders fight a soldier within this (m) when nothing blocks the line (the general keeps RAIDER_MELEE.aggro). */

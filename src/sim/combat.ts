@@ -11,6 +11,7 @@ import { addRuin } from './repairs.ts';
 import { towerRange } from './upgrades.ts';
 import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
+import { flyVolley, shotShare } from './tactics.ts';
 import type { Building, SimState, Unit } from './types.ts';
 import { heightOf } from './walks.ts';
 import { inPlainSight, rangeIn } from './weather.ts';
@@ -78,6 +79,11 @@ export function stepTowers(s: SimState): void {
 export function stepArrows(s: SimState): void {
   const keep: typeof s.arrows = [];
   for (const a of s.arrows) {
+    // 9v: a volley's arrow comes down in its ring, whoever stands there.
+    if (a.by === 'volley') {
+      if (!flyVolley(s, a)) keep.push(a);
+      continue;
+    }
     // 8: a fire arrow or a torch flies to a building, everything else to its man.
     const t = a.target >= 0 ? s.units.find((u) => u.id === a.target && u.hp > 0) : null;
     if ((!t && a.tx === undefined) || --a.ttl <= 0) continue;
@@ -90,7 +96,7 @@ export function stepArrows(s: SimState): void {
       if (!t) {
         if (a.by === 'torch' || chance(s, SHOT.fireCatch)) setAlight(s, a.tx!, a.tz!, a.by === 'torch' ? SHOT.torchHeat : SHOT.fireHeat);
       } else if (t.kind === 'general') shotAtGeneral(s, t, a.dmg, dx, dz);
-      else t.hp -= a.dmg;
+      else t.hp -= a.dmg * shotShare(s, t, dx, dz);
       continue;
     }
     a.x += (dx / d) * step;

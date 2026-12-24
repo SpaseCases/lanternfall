@@ -168,7 +168,7 @@ function stopped(): Piece[] {
   const e = t.units.find((o) => o.engine === 'trebuchet')!;
   spawnSquad(t, 'cavalry', 12, e.x, e.z + 45);
   step(t);
-  step(t, [{ t: 'order', squad: t.squads[0]!.id, order: 'charge', x: e.x, z: e.z }]);
+  step(t, [{ t: 'order', squad: t.squads[0]!.id, order: 'attack', x: e.x, z: e.z }]);
   const down = until(t, 110, () => e.hp <= 0);
   return [a, { name: 'trebuchet ridden down', ok: down, say: down ? `gone, ${t.units.filter((o) => o.kind === 'soldier').length} of 12 riders left, ${raiders(t).length} of ${c.men} besiegers` : `it still has ${Math.round(e.hp)} hp` }];
 }

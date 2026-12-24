@@ -119,7 +119,7 @@ fs.mkdirSync(dir, { recursive: true });
   band(s, 24, kx, kz - 46);
   run(s, 12);
   const r = s.units.filter((u) => u.kind === 'raider');
-  step(s, [{ t: 'order', squad: sw.id, order: 'charge', x: r.reduce((a, u) => a + u.x, 0) / r.length, z: r.reduce((a, u) => a + u.z, 0) / r.length }]);
+  step(s, [{ t: 'order', squad: sw.id, order: 'attack', x: r.reduce((a, u) => a + u.x, 0) / r.length, z: r.reduce((a, u) => a + u.z, 0) / r.length }]);
   strip(path.join(dir, 'top-flank.png'), shots(s, kx, kz - 22, [4, 9, 18]));
 }
 {

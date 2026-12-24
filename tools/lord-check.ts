@@ -119,7 +119,7 @@ function harm(town: Town, lord: LordId, seed: number, size: number, mended: bool
     if (s.squads.length && s.tick % 30 === 0) {
       const foes = s.units.filter((u) => u.raid === raid.id && u.hp > 0);
       const go = s.squads.filter((q) => q.order === 'hold' && foes.some((u) => Math.hypot(u.x - q.ax, u.z - q.az) < 45));
-      if (go.length) step(s, go.map((q): Command => ({ t: 'order', squad: q.id, order: 'charge', ...near(q, foes) })));
+      if (go.length) step(s, go.map((q): Command => ({ t: 'order', squad: q.id, order: 'attack', ...near(q, foes) })));
     }
   }
   const after = points(s);

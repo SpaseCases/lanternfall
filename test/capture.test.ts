@@ -260,7 +260,7 @@ test('calls: a charge goes at the raiders he looks at, not the nearer ones behin
   addRaider(s, 60, 85, 30, -1);
   addRaider(s, 60, 48, 30, -1);
   step(s, [gin(), { t: 'call', order: 'charge' }]);
-  assert.equal(qs[0]!.order, 'charge');
+  assert.equal(qs[0]!.order, 'attack', '9v: pikemen go in; only knights and horsemen charge');
   assert.ok(qs[0]!.gz > 75, `at the far one: ${qs[0]!.gz}`);
   const b = field([[56, 52]]);
   step(b.s, [gin(), { t: 'call', order: 'charge' }]);

@@ -22,7 +22,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, TILE, VILLAGERS_PER_HOUSE, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -43,7 +43,7 @@ import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import { bardProblem, steelProblem } from './army.ts';
 import { horseProblem } from './stable.ts';
-import type { Building, Command, SimState } from './types.ts';
+import type { Building, Command, SimState, Squad, Unit } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
 import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
@@ -539,7 +539,7 @@ function spending(s: SimState): Command[] {
   return out;
 }
 
-/** 8a: squads: archers, then pikemen, while there are weapons and hands; they stand by the main building and go for raiders who come near it. */
+/** 8a: squads: archers, then pikemen, while there are weapons and hands; they stand by the main building and go for raiders who come near it (9v: with their tactics, `fightOrder`). */
 function muster(s: SimState): Command[] {
   const keep = keepOf(s);
   if (!raidsOn(s) || !keep) return [];
@@ -557,15 +557,49 @@ function muster(s: SimState): Command[] {
     if (d < bd) (bd = d), (foe = u);
   }
   for (const q of s.squads) {
-    if (q.type === 'archer' || q.state === 'broken') {
-      if (q.order === 'hold' || q.order === 'move') continue;
-    } else if (foe) {
-      if (q.order !== 'charge') out.push({ t: 'order', squad: q.id, order: 'charge', x: foe.x, z: foe.z });
-      continue;
-    }
-    if (q.order === 'charge') out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
+    if (q.state === 'broken') continue;
+    if (foe) out.push(...fightOrder(s, q, foe));
+    else if ( (q.order === 'attack' || q.order === 'charge')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
+    else if (q.stance !== '' && !q.own) out.push({ t: 'order', squad: q.id, order: 'hold' });
   }
   return out;
+}
+
+/** The least crowd worth a volley, and how near raiders may be before archers shoot for themselves (m). */
+const CROWD_AT = 6;
+const TOO_NEAR = 9;
+/** 9v: what a squad should do about the raiders round it, or nothing to carry on: archers loose volleys at a crowd, pikemen brace for horsemen, knights walk up to bowmen behind their shields, and they and horsemen charge from a run-up; the rest attack. */
+function fightOrder(s: SimState, q: Squad, foe: { x: number; z: number }): Command[] {
+  const tell = (order: Extract<Command, { t: 'order' }>['order'], x = foe.x, z = foe.z): Command[] => [{ t: 'order', squad: q.id, order, x, z }];
+  const near: { u: Unit; d: number }[] = [];
+  for (const u of s.units) {
+    if ((u.kind !== 'raider' && u.kind !== 'ram') || u.camp >= 0 || u.hp <= 0 || u.up) continue;
+    const d = Math.sqrt((u.x - q.ax) ** 2 + (u.z - q.az) ** 2);
+    if (d < 40) near.push({ u, d });
+  }
+  const close = near.reduce((n, o) => Math.min(n, o.d), Infinity);
+  if (q.type === 'archer') {
+    // The thickest crowd in reach, looked for once in a while; a volley already on it goes on.
+    let best = CROWD_AT - 1;
+    let at: Unit | null = null;
+    const crowd = (x: number, z: number): number => near.reduce((n, o) => n + ((o.u.x - x) ** 2 + (o.u.z - z) ** 2 <= VOLLEY.r ** 2 ? 1 : 0), 0);
+    if (close > TOO_NEAR) for (const { u, d } of near) if (d <= VOLLEY.range - 4 && crowd(u.x, u.z) > best) (best = crowd(u.x, u.z)), (at = u);
+    if (q.stance === 'volley') return at ? (crowd(q.aimX, q.aimZ) >= CROWD_AT / 2 ? [] : tell('volley', at.x, at.z)) : tell('hold');
+    return at ? tell('volley', at.x, at.z) : [];
+  }
+  if (q.type === 'pike') {
+    const horse = near.filter((o) => o.u.role === 'rider' && o.d < 30).length;
+    const foot = near.filter((o) => o.u.role !== 'rider' && o.d < 15).length;
+    if (horse >= 3 && horse >= foot) return q.stance === 'brace' && !q.own ? [] : tell('brace');
+    return q.order === 'attack' ? [] : tell('attack');
+  }
+  if (q.type === 'knight') {
+    const bows = near.filter((o) => o.u.role === 'bow' || o.u.role === 'sling' || o.u.role === 'firebow').length;
+    if (bows >= 3 && close > TOO_NEAR) return q.stance === 'shields' && q.order === 'move' ? [] : [...tell('shields'), ...tell('move')];
+  }
+  if (q.order === 'charge') return [];
+  if (close > 7 && close < 22) return tell('charge');
+  return q.order === 'attack' ? [] : tell('attack');
 }
 
 /** 9k: archers and pikemen in turn; every third squad rides if there are horses for it, or is knights if there's iron. */

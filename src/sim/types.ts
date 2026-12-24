@@ -494,7 +494,9 @@ export interface Arrow {
   /** M7: damage when it hits (towers TOWER.damage, archers their arrow; 0: a raider's miss). */
   dmg: number;
   /** 8: a raider's shot: a stone, an arrow, or a fire arrow or thrown torch bound for (tx, tz) (then `target` is -1). */
-  by?: 'stone' | 'arrow' | 'fire' | 'torch';
+  by?: 'stone' | 'arrow' | 'fire' | 'torch' | 'volley';
+  /** 9v: a volley's arrow: how fast it climbs (m/s). It comes down at (tx, tz) when `ttl` runs out. */
+  vy?: number;
   tx?: number;
   tz?: number;
 }
@@ -594,7 +596,10 @@ export interface RegionState {
 
 /** M7: a squad's standing order. */
 /** 'follow' (9): behind the general, only by his own call. */
-export type SquadOrder = 'hold' | 'move' | 'charge' | 'walls' | 'gate' | 'camp' | 'follow';
+/** 9v: 'attack' marches to a band and fights it (any squad; 'charge' until 9v); 'charge' is knights and cavalry running in. */
+export type SquadOrder = 'hold' | 'move' | 'attack' | 'charge' | 'walls' | 'gate' | 'camp' | 'follow';
+/** 9v: how a squad stands, on top of its order: a shield wall (holding or on the move), braced pikes, a volley at a spot. */
+export type Stance = '' | 'shields' | 'brace' | 'volley';
 
 /**
  * M7: a squad of soldiers. Its banner (ax, az) is where the formation stands; it walks toward the
@@ -652,6 +657,15 @@ export interface Squad {
   group: number;
   /** 7d: it was moved to where it stands, so archers stay put instead of stepping behind a friendly line. */
   placed: boolean;
+  /** 9v: its tactic, until the next order. */
+  stance: Stance;
+  /** 9v: pikemen who braced by themselves: they stop when the horsemen are gone. */
+  own: boolean;
+  /** 9v: the middle of the ring a volley falls in (metres). */
+  aimX: number;
+  aimZ: number;
+  /** 9v: ticks to the next volley; for a charge, ticks left after its first blow (0: nobody has struck yet). */
+  clock: number;
 }
 
 /** 9h: 'blizzard' is heavy snow. */
@@ -961,7 +975,7 @@ export type Command =
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */
-  | { t: 'order'; squad: number; order: SquadOrder; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
+  | { t: 'order'; squad: number; /** 9v: or a stance (TACTICS says who can); 'volley' wants its spot in x, z. */ order: SquadOrder | Exclude<Stance, ''>; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
   /** M7: a squad's wanted size. */
   | { t: 'resize'; squad: number; size: number }
   /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */

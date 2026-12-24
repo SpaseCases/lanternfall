@@ -9,7 +9,7 @@
 import { BAND, CROWD, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
 import { indoors } from './home.ts';
-import { soldiersOut, typeOf } from './army.ts';
+import { soldiersOut, squadOf, typeOf } from './army.ts';
 import { burns } from './fire.ts';
 import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField } from './field.ts';
 import { buildingCentre, distToBuilding, tileIndex, tileOfMetres } from './grid.ts';
@@ -17,6 +17,7 @@ import { isLit } from './lights.ts';
 import { randRange } from './rng.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp } from './siege.ts';
 import { emit } from './state.ts';
+import { riddenShare } from './tactics.ts';
 import type { Building, Raid, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, pushed, raiderBrain, towards } from './units.ts';
 import { offGround, onTop } from './walks.ts';
@@ -442,7 +443,8 @@ function ride(u: Unit, m: Unit, charge: boolean, px: number, pz: number): UnitIn
     return pushed(towards(u, m.x, m.z), px * 0.3, pz * 0.3);
   }
   if (u.attackCd === 0) {
-    m.hp -= charge && u.plant >= RIDER.runUp ? RIDER.charge : RAIDERS.rider.damage;
+    // 9v: braced pikemen keep him off.
+    m.hp -= (charge && u.plant >= RIDER.runUp ? RIDER.charge : RAIDERS.rider.damage) * riddenShare(squadOf(m));
     u.attackCd = RIDER.cooldown;
     u.node = RIDER.wheel;
     u.plant = 0;

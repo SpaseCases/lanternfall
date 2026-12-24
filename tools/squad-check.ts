@@ -18,9 +18,14 @@
 //      stand and shoot), knights beat pikes; a rider's armour helps him.
 //   M  8c strongholds: a full army (12 knights, 12 pikemen, 10 archers, 8 cavalry) sent at a warlord's stronghold takes
 //      it most times, at its size in year 1 and at its largest; one squad of 12 knights doesn't. One stronghold a seed, the lords in turn.
+//   N  9v shield wall: 12 knights under 12 archers' arrows, shields locked vs standing easy; and what it costs them against axes.
+//   O  9v volley: 12 archers at 24 raiders standing in a crowd, and at the same men spread out, vs each archer
+//      picking his own mark; and at a crowd only a volley reaches.
+//   P  9v charge: 10 knights, then 10 cavalry, charging 16 axes vs told to attack.
+//   Q  9v brace: 10 horsemen ride at 12 pikemen: braced by themselves, told to, and not at all; and what it costs them against axes.
 //   Determinism: scenario A twice gives the same hash.
 
-import { HOLD, RAIDER, RAM, SOLDIER, TICK_HZ, TILE, type LordId, type SquadType } from '../src/sim/config.ts';
+import { BRACE, HOLD, RAIDER, RAIDERS, RAM, SOLDIER, TICK_HZ, TILE, type LordId, type RaiderRole, type SquadType, type Tactic } from '../src/sim/config.ts';
 import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
@@ -180,7 +185,7 @@ function scenarioC(seeds: number): Row[] {
     const [kx, kz] = keepCentre(s);
     const q = squadOut(s, 'knight', 6, kx, kz - 26, 0, -1);
     band(s, 20, kx, kz - 44);
-    step(s, [{ t: 'order', squad: q.id, order: 'charge', x: kx, z: kz - 44 }]);
+    step(s, [{ t: 'order', squad: q.id, order: 'attack', x: kx, z: kz - 44 }]);
     let didBreak = false;
     let didRally = false;
     for (let i = 0; i < 90 * TICK_HZ && s.outcome === 'playing'; i++) {
@@ -220,7 +225,7 @@ function scenarioD(seeds: number): Row[] {
     const raiders = s.units.filter((u) => u.kind === 'raider');
     const cx = raiders.reduce((a, u) => a + u.x, 0) / raiders.length;
     const cz = raiders.reduce((a, u) => a + u.z, 0) / raiders.length;
-    step(s, [{ t: 'order', squad: sw.id, order: 'charge', x: cx, z: cz }]);
+    step(s, [{ t: 'order', squad: sw.id, order: 'attack', x: cx, z: cz }]);
     let planned = false;
     let maxSide = 0;
     runFor(s, 90, (st) => {
@@ -542,7 +547,7 @@ export function duel(seed: number, a: SquadType, b: SquadType, barded = false): 
     qa.barded = true;
     for (const u of menOf(s, qa)) u.hp = fullHp(s, qa);
   }
-  const go = (q: Squad, x: number): Command[] => (q.type === 'archer' ? [] : [{ t: 'order', squad: q.id, order: 'charge', x, z }]);
+  const go = (q: Squad, x: number): Command[] => (q.type === 'archer' ? [] : [{ t: 'order', squad: q.id, order: 'attack', x, z }]);
   step(s, [...go(qa, kx + 18), ...go(qb, kx - 18)]);
   const broken = (q: Squad): boolean => q.state === 'broken' || !menOf(s, q).length;
   for (let i = 0; i < 90 * TICK_HZ && !broken(qa) && !broken(qb); i++) step(s);
@@ -590,13 +595,94 @@ function scenarioM(seeds: number): Row[] {
   ];
 }
 
+/** 9v: a band of one kind of raider in its assault, in lines `gap` m apart round (x, z). `still`: they only stand there. */
+export function roleBand(s: SimState, role: RaiderRole, n: number, x: number, z: number, gap = 1.6, still = false): Unit[] {
+  const raid = newRaid(s, n);
+  raid.tactics = true;
+  raid.phase = 'assault';
+  raid.gx = x;
+  raid.gz = z;
+  const cols = Math.ceil(Math.sqrt(n));
+  return Array.from({ length: n }, (_, k) => {
+    const u = addRaider(s, x + ((k % cols) - (cols - 1) / 2) * gap, z + (Math.floor(k / cols) - (cols - 1) / 2) * gap, RAIDERS[role].hp, raid.id, 'raider', role);
+    if (still) u.ctrl = 'player';
+    return u;
+  });
+}
+
+export interface Fight { lost: number; killed: number; hurt: number }
+/** 9v: one squad, given `order` (a tactic, or one of the plain orders), against a band 30 m off (or `far`); the men lost, the raiders killed and the hp the squad lost. */
+export function tacticFight(seed: number, type: SquadType, n: number, order: Tactic | 'hold' | 'attack', role: RaiderRole, m: number, secs: number, o: { far?: number; gap?: number; still?: boolean } = {}): Fight {
+  const s = field(seed);
+  const [kx, kz] = keepCentre(s);
+  const far = o.far ?? 30;
+  const q = squadOut(s, type, n, kx, kz - 30, 0, -1);
+  const foes = roleBand(s, role, m, kx + (seed % 3) - 1, kz - 30 - far, o.gap, o.still);
+  const hp = (): number => menOf(s, q).reduce((a, u) => a + u.hp, 0);
+  const hp0 = hp();
+  step(s, [{ t: 'order', squad: q.id, order, x: kx, z: kz - 30 - far }]);
+  for (let i = 0; i < secs * TICK_HZ && foes.some((u) => u.hp > 0) && menOf(s, q).length; i++) step(s);
+  return { lost: n - menOf(s, q).length, killed: foes.filter((u) => u.hp <= 0).length, hurt: Math.round(hp0 - hp()) };
+}
+/** The same over seeds, summed. */
+function over(seeds: number, f: (seed: number) => Fight): Fight {
+  const all = Array.from({ length: seeds }, (_, k) => f(k + 1));
+  return { lost: all.reduce((a, r) => a + r.lost, 0), killed: all.reduce((a, r) => a + r.killed, 0), hurt: all.reduce((a, r) => a + r.hurt, 0) };
+}
+const tell = (what: string, f: Fight, seeds: number): string => `${what}: lost ${(f.lost / seeds).toFixed(1)} men (${Math.round(f.hurt / seeds)} hp), killed ${(f.killed / seeds).toFixed(1)}`;
+
+function scenarioN(seeds: number): Row[] {
+  const run = (order: 'shields' | 'hold', role: RaiderRole): Fight => over(seeds, (k) => tacticFight(k, 'knight', 12, order, role, 12, 25, role === 'bow' ? { far: 22 } : {}));
+  const [wall, easy] = [run('shields', 'bow'), run('hold', 'bow')];
+  const [slow, free] = [run('shields', 'axe'), run('hold', 'axe')];
+  return [
+    { name: 'N shield wall under arrows', expect: 'loses less than half the hp', pass: wall.hurt < easy.hurt * 0.5, got: `${tell('shields', wall, seeds)}; ${tell('standing easy', easy, seeds)}` },
+    { name: 'N shield wall against axes', expect: 'kills fewer than knights who stand easy', pass: slow.killed <= free.killed && slow.hurt > free.hurt, got: `${tell('shields', slow, seeds)}; ${tell('standing easy', free, seeds)}` },
+  ];
+}
+
+function scenarioO(seeds: number): Row[] {
+  const run = (order: 'volley' | 'hold', gap: number, far = 20): Fight => over(seeds, (k) => tacticFight(k, 'archer', 12, order, 'axe', 24, 8, { far, gap, still: true }));
+  const [v, a] = [run('volley', 1.2), run('hold', 1.2)];
+  const [vs, as] = [run('volley', 5), run('hold', 5)];
+  const [vf, af] = [run('volley', 1.2, 27), run('hold', 1.2, 27)];
+  return [
+    { name: 'O volley at a crowd', expect: 'kills more than aimed arrows in 8 s', pass: v.killed > a.killed, got: `${tell('volley', v, seeds)}; ${tell('aimed', a, seeds)}` },
+    { name: 'O volley at men spread out', expect: 'kills fewer than aimed arrows', pass: vs.killed < as.killed, got: `${tell('volley', vs, seeds)}; ${tell('aimed', as, seeds)}` },
+    { name: 'O volley at 27 m', expect: 'reaches a crowd aimed arrows do not', pass: vf.killed > 0 && af.killed === 0, got: `${tell('volley', vf, seeds)}; ${tell('aimed', af, seeds)}` },
+  ];
+}
+
+function scenarioP(seeds: number): Row[] {
+  return (['knight', 'cavalry'] as const).map((type) => {
+    const run = (order: 'charge' | 'attack'): Fight => over(seeds, (k) => tacticFight(k, type, 10, order, 'axe', 16, 40));
+    const [c, a] = [run('charge'), run('attack')];
+    return { name: `P ${type} charge`, expect: 'costs fewer hp than an attack and kills as many', pass: c.hurt < a.hurt && c.killed >= a.killed, got: `${tell('charge', c, seeds)}; ${tell('attack', a, seeds)}` };
+  });
+}
+
+function scenarioQ(seeds: number): Row[] {
+  const run = (order: 'brace' | 'hold', role: RaiderRole): Fight => over(seeds, (k) => tacticFight(k, 'pike', 12, order, role, 10, 30));
+  const [told, own] = [run('brace', 'rider'), run('hold', 'rider')];
+  const was = [BRACE.see, BRACE.near] as const;
+  [BRACE.see, BRACE.near] = [0, 0]; // for this run only: they never brace by themselves
+  const none = run('hold', 'rider');
+  [BRACE.see, BRACE.near] = was;
+  const [set, free] = [run('brace', 'axe'), run('hold', 'axe')];
+  const said = `${tell('told', told, seeds)}; ${tell('by themselves', own, seeds)}; ${tell('not braced', none, seeds)}`;
+  return [
+    { name: 'Q braced against horsemen', expect: 'loses less and kills as many, told or by themselves', pass: told.hurt < none.hurt && own.hurt < none.hurt && told.killed >= none.killed && own.killed >= none.killed, got: said },
+    { name: 'Q braced against axes', expect: 'worse than standing easy', pass: set.hurt > free.hurt, got: `${tell('braced', set, seeds)}; ${tell('standing easy', free, seeds)}` },
+  ];
+}
+
 function determinism(): Row[] {
   const a = holdLine(3, true).hash;
   const b = holdLine(3, true).hash;
   return [{ name: 'Determinism', expect: 'the same run twice gives the same hash', pass: a === b, got: `${a} / ${b}` }];
 }
 
-const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK, L: scenarioL, M: scenarioM };
+const SCENARIOS: Record<string, (seeds: number) => Row[]> = { A: scenarioA, B: scenarioB, C: scenarioC, D: scenarioD, E: scenarioE, F: scenarioF, G: scenarioG, H: scenarioH, J: scenarioJ, I: scenarioI, K: scenarioK, L: scenarioL, M: scenarioM, N: scenarioN, O: scenarioO, P: scenarioP, Q: scenarioQ };
 
 if (import.meta.main) {
   const args = process.argv.slice(2);

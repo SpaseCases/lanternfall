@@ -2,11 +2,12 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BAND, BREACH_SPREAD, CAPTURE, CAVALRY, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
+import { BAND, BREACH_SPREAD, CAPTURE, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { FLOOR } from './stairTower.ts';
+import { topSpeed } from './tactics.ts';
 import { paceIn } from './weather.ts';
 import { COBBLE, roadMask } from './roads.ts';
 import { isOpenGate } from './walls.ts';
@@ -162,8 +163,6 @@ function raiderSpeed(s: SimState, u: Unit): number {
   }
   return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
 }
-/** 7h: a rider's top speed is the gallop (his brain asks for less in formation). */
-const mounted = (s: SimState, u: Unit): boolean => u.kind === 'soldier' && s.squads.some((q) => q.id === u.squad && q.type === 'cavalry');
 
 /**
  * Attackers can't step onto a building's tile (villagers walk into the keep, their job and gates).
@@ -229,7 +228,7 @@ export function moveBy(s: SimState, u: Unit, dx: number, dz: number): void {
 export function applyInput(s: SimState, u: Unit, input: UnitInput): void {
   // Villagers walk faster on a road (raiders and rams don't care).
   const road = u.kind === 'villager' ? roadMask(s)[tileOf(u)]! : 0;
-  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : mounted(s, u) ? CAVALRY.gallop : u.role ? raiderSpeed(s, u) : SPEED[u.kind];
+  const speed = road ? SPEED.villager * (road === COBBLE ? ROAD.cobbleSpeed : ROAD.villagerSpeed) : u.kind === 'soldier' ? topSpeed(s.squads.find((q) => q.id === u.squad)) : u.role ? raiderSpeed(s, u) : SPEED[u.kind];
   const pace = (u.kind === 'ram' ? SIEGE.speed[u.engine || 'ram'] : speed) * paceIn(s); // 9h: heavy snow
   let mx = input.mx;
   let mz = input.mz;

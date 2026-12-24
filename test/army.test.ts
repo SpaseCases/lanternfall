@@ -112,7 +112,7 @@ test('M7 morale: a squad down to half the men it began the fight with breaks, ru
   const [kx, kz] = keepCentre(s);
   const q = squadOut(s, 'knight', 6, kx, kz - 26, 0, -1);
   band(s, 20, kx, kz - 44);
-  step(s, [{ t: 'order', squad: q.id, order: 'charge', x: kx, z: kz - 44 }]);
+  step(s, [{ t: 'order', squad: q.id, order: 'attack', x: kx, z: kz - 44 }]);
   const seen: string[] = [];
   for (let i = 0; i < 90 * TICK_HZ; i++) {
     step(s);
@@ -162,7 +162,7 @@ test('M7 flank: a charge on a band another squad holds swings out to its side fi
   band(s, 24, kx, kz - 46);
   const close = (): boolean => menOf(s, sp).some((m) => s.units.some((e) => e.kind === 'raider' && Math.hypot(e.x - m.x, e.z - m.z) < 3));
   for (let i = 0; i < 40 * TICK_HZ && !close(); i++) step(s);
-  step(s, [{ t: 'order', squad: sw.id, order: 'charge', x: kx, z: kz - 30 }]);
+  step(s, [{ t: 'order', squad: sw.id, order: 'attack', x: kx, z: kz - 30 }]);
   let out = 0;
   for (let i = 0; i < 20 * TICK_HZ; i++) {
     step(s);
@@ -226,7 +226,7 @@ test('M7 determinism: the same battle twice gives the same state', () => {
     squadOut(s, 'archer', 8, kx - 6, kz - 10, 0, -1);
     band(s, 16, kx, kz - 46, 1);
     run(s, 12 * TICK_HZ);
-    step(s, [{ t: 'order', squad: sw.id, order: 'charge', x: kx, z: kz - 30 }]);
+    step(s, [{ t: 'order', squad: sw.id, order: 'attack', x: kx, z: kz - 30 }]);
     run(s, 40 * TICK_HZ);
     return hashState(s);
   };
