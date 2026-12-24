@@ -5,14 +5,13 @@
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
-import { at, barrel, blob, box, C, cone, crate, cyl, fence, lanternPost, log, rng, shade } from './kit.ts';
+import { at, blob, box, C, cone, fence, rng, shade } from './kit.ts';
 import { courseRoof } from './masonry.ts';
-import { flag, litPanes } from './moving.ts';
-import { brace, crest, gableFrame, gables, ladder, rod } from './timber.ts';
+import { litPanes } from './moving.ts';
+import { brace, crest, gableFrame, gables } from './timber.ts';
 import { gabled, planks } from './worksites.ts';
 
 const SHAKE = 0x6d5a45;
-const IRON_L = 0x8d9298;
 
 /** Where horses stand in a stable's yard, before its turn: x, z from its middle (m), and facing. */
 export const STALLS: readonly (readonly [number, number, number])[] = [
@@ -86,37 +85,3 @@ export function stable(): Model {
   return { parts: litPanes(p) };
 }
 
-/** A scout post (2x2): a roofed lookout on four braced legs, a ladder up its side, a map table and packs under it, a pennant on top. */
-export function scoutPost(): Model {
-  const T = C.TIMBER;
-  const L = C.TIMBER_L;
-  const p: Part[] = [box(0, 0, 0, 3.6, 0.04, 3.6, shade(C.SOIL, 0.95))];
-  const z0 = -0.45;
-  const F = 3.1; // the platform's floor
-  const s0 = 1.0; // legs at the ground
-  const s1 = 0.78; // and under the floor
-  const q: Part[] = [];
-  for (const x of [-1, 1]) for (const z of [-1, 1]) q.push(box(x * s0, 0.02, z * s0, 0.36, 0.16, 0.36, C.WARM_D), rod([x * s0, 0.12, z * s0], [x * s1, F, z * s1], 0.09, C.LOG, 7));
-  // Crossed braces on three sides; the front is open to the table.
-  for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) q.push(...at([rod([-0.95, 0.6, 0.93], [0.83, 2.6, 0.87], 0.045, T, 5), rod([0.95, 0.6, 1.0], [-0.83, 2.6, 0.95], 0.045, T, 5)], 0, 0, a));
-  // The floor on its beams, a boarded rail with a gap for the ladder on the right.
-  for (const z of [-0.78, 0.78]) q.push(box(0, F - 0.02, z, 2.2, 0.15, 0.16, T));
-  for (let i = 0; i < 8; i++) q.push(box(-0.945 + i * 0.27, F + 0.13, 0, 0.26, 0.07, 2.1, i % 2 ? L : shade(L, 0.9)));
-  const f1 = F + 0.2;
-  for (const x of [-1, 1]) for (const z of [-1, 1]) q.push(box(x * 0.94, f1, z * 0.94, 0.12, 1.9, 0.12, T));
-  for (const a of [0, Math.PI, -Math.PI / 2]) q.push(...at([...planks(-0.86, 0.86, f1 + 0.05, f1 + 0.78, 0.94, L, 0.22), box(0, f1 + 0.78, 0.94, 1.76, 0.08, 0.15, T)], 0, 0, a));
-  q.push(...at([box(-0.6, f1 + 0.78, 0.94, 0.56, 0.08, 0.1, T), box(0.6, f1 + 0.78, 0.94, 0.56, 0.08, 0.1, T)], 0, 0, Math.PI / 2));
-  // The roof, a horn hung under its eave, the pennant.
-  q.push(box(0, f1 + 1.86, -0.94, 2.1, 0.12, 0.13, T), box(0, f1 + 1.86, 0.94, 2.1, 0.12, 0.13, T));
-  q.push(...gabled(f1 + 1.98, 0, 2.4, 0.85, 2.5, 4, SHAKE, T), ...gables(f1 + 1.99, 0, 2.4, 0.85, 2.5, L));
-  q.push(cyl(0, f1 + 2.7, 0, 0.045, 1.5, T, 5), ...flag(0.04, f1 + 3.55, 0, 0.8, 0.46), cone(0, f1 + 4.2, 0, 0.07, 0.18, C.GOLD, 5));
-  p.push(...at(q, 0, z0));
-  // The ladder up to the gap.
-  p.push(...at(ladder(0, 1.45, F + 0.6, 0.36), 0, z0, Math.PI / 2));
-  // Under it: a table with a map weighted by stones, a bench; packs, a water cask, spare boots' worth of kit in front.
-  p.push(box(-0.1, 0.72, z0 - 0.1, 1.1, 0.07, 0.72, L), ...[-0.5, 0.3].flatMap((x) => [-0.36, 0.16].map((z) => box(x, 0.04, z0 + z, 0.08, 0.68, 0.08, T))));
-  p.push(box(-0.1, 0.79, z0 - 0.1, 0.72, 0.012, 0.48, 0xdccfa8), box(-0.2, 0.802, z0 - 0.05, 0.3, 0.006, 0.05, 0x6d87a0), blob(0.2, 0.79, z0 + 0.05, 0.1, 0.07, 0.09, C.STONE), blob(-0.4, 0.79, z0 - 0.28, 0.1, 0.07, 0.09, C.STONE));
-  p.push(log(-0.55, 0.03, 1.35, 0.17, 1.3, C.LOG, 0.08), ...barrel(1.45, 1.35, 0.6), ...crate(-1.4, 0.55 + z0 + 0.85, 0.42, 0.3));
-  p.push(blob(0.45, 0.02, 1.45, 0.36, 0.42, 0.28, 0x7a5a38, 1), box(0.45, 0.3, 1.6, 0.2, 0.05, 0.06, IRON_L), ...lanternPost(-1.5, 1.45, 1.9));
-  return { parts: litPanes(p), lights: [[-1.5, 1.65, 1.45]] };
-}

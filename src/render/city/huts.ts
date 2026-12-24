@@ -6,6 +6,7 @@ import { CATCH_SPOT as SPOTS } from '../../sim/config.ts';
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, barrel, blob, box, C, cone, cyl, log, rng, roof, shade, thing } from './kit.ts';
+import { gableBoards } from './dressing.ts';
 import { ashlar, centred, quoins } from './masonry.ts';
 import { hung, litPanes, swinging } from './moving.ts';
 import { rod } from './timber.ts';
@@ -58,16 +59,6 @@ export function shakeRoof(seed: number, y: number, w: number, h: number, d: numb
   for (const sx of [-1, 1]) for (const s of [-1, 1]) {
     const [zz, k] = [s * (d / 2 + 0.06), sx * (w / 2 + (s > 0 ? 0.045 : -0.02))];
     p.push(rod([k, y - 0.03, zz], [k, y + h + 0.06 + horns * Math.sin(a), -s * horns * Math.cos(a)], 0.045, shade(C.TIMBER_L, s > 0 ? 0.92 : 1.08), 6));
-  }
-  return p;
-}
-
-/** Upright boards closing both gables of a roof whose ridge runs along x: `w` apart, `d` wide at the foot. */
-export function gableBoards(seed: number, y: number, w: number, h: number, d: number, c: number, step = 0.21): Part[] {
-  const r = rng(seed), p: Part[] = [], n = Math.round(d / step);
-  for (const sx of [-1, 1]) for (let i = 0; i < n; i++) {
-    const z = -d / 2 + ((i + 0.5) * d) / n, top = h * (1 - (Math.abs(z) + d / n / 2) / (d / 2));
-    if (top > 0.05) p.push(box(sx * (w / 2 + 0.03), y, z, 0.05 + (i % 2) * 0.012, top - 0.05, d / n - 0.016, shade(c, 0.82 + r() * 0.34)));
   }
   return p;
 }

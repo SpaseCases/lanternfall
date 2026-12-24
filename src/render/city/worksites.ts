@@ -6,14 +6,18 @@
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { foot, frame, stack, storey, win } from './houses.ts';
+import { DARK, gableBoards, leanTo, ridgeLog, trodden } from './dressing.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, thing } from './kit.ts';
 import { ashlar, centred, courseRoof, drumStones, quoins, type Hole } from './masonry.ts';
 import { flag, flames, hung, litPanes, swinging, working } from './moving.ts';
+import { wearAt } from './wearing.ts';
 import { brace, crest, gableFrame, gables, rod, roundShield, vergeBoards } from './timber.ts';
 
 const SHAKE = 0x6d5a45;
 const IRON_L = 0x8d9298;
 const SACK = 0xc7b48a;
+const BARK = 0x6f5138;
+const MOSS = 0x6f7d45;
 
 /** Upright planks closing a wall between x0 and x1 (facing +z at `z`): a board with dark gaps. */
 export function planks(x0: number, x1: number, y0: number, y1: number, z: number, c: number, step = 0.24): Part[] {
@@ -31,51 +35,72 @@ export function gabled(y: number, z: number, w: number, h: number, d: number, n:
 /** An axe standing in a block at (x, y, z), its bit sunk in the wood. */
 const axe = (x: number, y: number, z: number): Part[] => [centred({ s: 'box', x: x - 0.17, z, w: 0.045, h: 0.6, d: 0.045, c: C.TIMBER_L, rz: 0.55 }, y + 0.33), centred({ s: 'box', x: x + 0.01, z, w: 0.13, h: 0.18, d: 0.035, c: IRON_L, rz: 0.55 }, y + 0.05)];
 
-/** The woodcutter's yard: a plank workshop and an open saw shed under one roof, a log on trestles being sawn, a chopping block. */
+/**
+ * The woodcutter's yard: a cabin of waney boards with its steep gable to the street, a low open shed
+ * against it stacked with trunks, a log on trestles being sawn, a round stack of split wood drying.
+ */
 export function woodcutter(): Model {
   const r = rng(5);
   const T = C.TIMBER;
-  const W = 3.3;
-  const zb = -1.62;
-  const zf = -0.12;
-  const zm = (zb + zf) / 2;
-  const H = 1.92;
-  const p: Part[] = [];
-  // Posts on pad stones, plates, and a brace in each corner of the open bays.
-  const xs = [-1.56, -0.32, 1.56];
-  for (const x of xs) for (const z of [zb, zf]) p.push(box(x, 0, z, 0.3, 0.12, 0.3, C.WARM_D), box(x, 0.12, z, 0.17, H - 0.12, 0.17, T));
-  for (const z of [zb, zf]) p.push(box(0, H - 0.02, z, W, 0.15, 0.16, T));
-  for (const x of xs) p.push(box(x, H - 0.03, zm, 0.14, 0.14, zf - zb, T));
-  p.push(brace(-0.25, 1.35, 0.25, H, zf, T, 0.09), brace(1.49, 1.35, 1.0, H, zf, T, 0.09));
-  // The workshop on the left, boarded on three sides with a door; the shed's back wall.
   const L = shade(C.TIMBER_L, 1.04);
-  p.push(...planks(-1.47, -0.4, 0.06, H, zf - 0.01, L, 0.21), ...at(planks(-1.48, 1.47, 0.06, H, -zb + 0.01, L), 0, 0, Math.PI));
-  for (const x of [-1.56, -0.32]) p.push(...at(planks(zb + 0.08, zf - 0.08, 0.06, H, Math.abs(x) - 0.01, L), 0, 0, Math.sign(x) * (Math.PI / 2)).map((q) => ({ ...q, z: q.z + (Math.sign(x) > 0 ? 2 * zm : 0) })));
-  p.push({ ...box(-0.86, 0.08, zf + 0.05, 0.66, 1.42, 0.06, C.DOOR), door: true }, box(-0.86, 1.5, zf + 0.05, 0.86, 0.1, 0.1, T));
+  const ROOF = 0x65573c;
+  const [x0, x1, zb, zf, H] = [-1.72, -0.12, -1.66, -0.12, 1.86];
+  const [xm, zm] = [(x0 + x1) / 2, (zb + zf) / 2];
+  const p: Part[] = trodden(shade(C.SOIL, 1.1), [[0.35, -0.6, 1.4, 0.9], [-0.7, 1.05, 0.98, 1.0], [0.8, 1.05, 1.0, 0.94]]);
+  // The cabin: stone sills, corner posts, wavy-edged boards lying one over another.
+  p.push(box(xm, 0, zm, x1 - x0 + 0.16, 0.14, zf - zb + 0.13, C.ROCK_D), box(xm, 0.1, zm, x1 - x0 - 0.06, H - 0.1, zf - zb - 0.06, DARK));
+  const wall = (len: number, z: number, gap?: readonly [number, number, number]): Part[] => {
+    const q: Part[] = [];
+    for (let i = 0; i < 9; i++) {
+      const y = 0.13 + i * 0.192;
+      for (const [a, b] of gap && y < gap[2] ? [[-len / 2, gap[0]], [gap[1], len / 2]] as const : [[-len / 2, len / 2]] as const) q.push({ ...box((a + b) / 2, y, z + (i % 2) * 0.014, b - a, 0.2 - r() * 0.02, 0.075, shade(L, 0.74 + r() * 0.4)), ...(r() < 0.08 ? { gone: wearAt(r()) } : {}) });
+    }
+    return q;
+  };
+  const [w, d] = [x1 - x0, zf - zb];
+  p.push(...at(wall(w - 0.1, d / 2 - 0.02, [-0.38, 0.5, 1.5]), xm, zm), ...at(wall(w - 0.1, d / 2 - 0.02), xm, zm, Math.PI), ...at(wall(d - 0.1, w / 2 - 0.02), xm, zm, -Math.PI / 2), ...at(wall(d - 0.1, w / 2 - 0.02), xm, zm, Math.PI / 2));
+  for (const x of [x0, x1]) for (const z of [zb, zf]) p.push(box(x, 0.08, z, 0.2, H - 0.06, 0.2, T));
+  p.push({ ...box(-0.86, 0.08, zf + 0.05, 0.66, 1.42, 0.06, C.DOOR), door: true }, box(-0.86, 1.5, zf + 0.05, 0.9, 0.12, 0.13, T), box(-0.86, 0, zf + 0.26, 0.8, 0.09, 0.3, C.ROCK));
   for (const y of [0.4, 1.12]) p.push(box(-0.9, y, zf + 0.085, 0.5, 0.05, 0.02, C.IRON));
-  for (const x of [-1.24, -0.48]) p.push(box(x, 0.08, zf + 0.05, 0.09, 1.42, 0.09, T));
-  p.push(...at(win(0.92, 1.3, -zb + 0.05, { t: T, w: 0.4, h: 0.4 }), 0, 0, Math.PI), ...at(win(0, 1.25, 1.59, { t: T, w: 0.42, h: 0.4 }), 0, zm, -Math.PI / 2));
-  // A steep shake roof with boarded gables and a pair of antlers over the front.
-  p.push(...gabled(H + 0.1, zm, W + 0.14, 1.3, 2.36, 6, SHAKE, T), ...gables(H + 0.11, zm, W + 0.14, 1.3, 2.36, L));
-  for (const s of [-1, 1]) p.push(...at(gableFrame(H + 0.13, (W + 0.14) / 2 + 0.03, 1.3 * 0.78, 2.36 * 0.78, T), 0, zm, (s * Math.PI) / 2));
-  // Logs stacked in the open bay, a wall of split wood on the right end.
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 4 - row; i++) {
-    const x = 0.62 + (r() - 0.5) * 0.06;
-    p.push(log(x, row * 0.24, -1.33 + i * 0.29 + row * 0.145, 0.15, 1.5, shade(C.LOG, 0.88 + r() * 0.25), 0, 7), log(x + 0.755, 0.04 + row * 0.24, -1.33 + i * 0.29 + row * 0.145, 0.11, 0.014, C.LOG_END, 0, 6));
+  for (const x of [-1.24, -0.48]) p.push(box(x, 0.08, zf + 0.05, 0.1, 1.42, 0.1, T));
+  p.push(...at(win(0, 1.15, d / 2 + 0.03, { t: T, w: 0.4, h: 0.4, shut: 0x6b5a3a }), xm, zm, Math.PI), ...at(win(0, 1.15, w / 2 + 0.03, { t: T, w: 0.42, h: 0.4, shut: 0x6b5a3a }), xm, zm, -Math.PI / 2));
+  // Its roof, ridge toward the street: mossy shakes, a log along the top, boards in the gable, a big saw blade hung on them.
+  const [RW, RH, RD] = [d + 0.62, 1.42, w + 0.62];
+  p.push(...at([...gabled(H + 0.02, 0, RW, RH, RD, 6, ROOF, T).map((q) => (q.s === 'roof' && q.d === 0.36 ? { ...q, y: q.y - 0.03, h: 0.32, d: 0.44 } : q)), ...ridgeLog(H + RH + 0.13, 0, RW + 0.18, C.LOG, 0.085), ...gableBoards(15, H + 0.035, RW - 0.03, RH - 0.04, RD - 0.12, L, 0.16)], xm, zm + 0.02, -Math.PI / 2));
+  const gz = zm + 0.02 + RW / 2 + 0.075;
+  p.push(box(xm, H - 0.01, gz - 0.035, w + 0.36, 0.13, 0.17, T));
+  for (let i = 0; i < 7; i++) p.push(box(xm - 0.48 + i * 0.16, H + 0.3 - Math.abs(i - 3) * 0.012, gz, 0.158, 0.16 - Math.abs(i - 3) * 0.018, 0.03, IRON_L), cone(xm - 0.48 + i * 0.16, H + 0.22, gz, 0.05, 0.1, IRON_L, 4));
+  for (const s of [-1, 1]) p.push(box(xm + s * 0.6, H + 0.24, gz + 0.004, 0.06, 0.3, 0.06, C.LOG_END));
+  for (const [x, z, k] of [[-0.36, -0.9, 1], [-1.4, -0.4, 0.85]] as const) p.push(centred({ s: 'ico', x, z, w: 0.5 * k, h: 0.12, d: 0.62 * k, c: shade(MOSS, 0.86 + k * 0.2), n: 1, rz: -Math.sign(x - xm) * Math.atan2(RH, RD / 2) }, H + 0.215 + RH * (1 - Math.abs(x - xm) / (RD / 2))));
+  // The shed: poles, a low roof falling away from the cabin, whole trunks under it with their ends to the street.
+  p.push(...at(leanTo(16, 1.72, 1.98, 1.46, 1.92, ROOF, { holes: 3 }), -0.06, zm - 0.02, Math.PI / 2));
+  for (const z of [zb + 0.04, zf]) p.push(cyl(1.68, 0, z, 0.075, 1.5, T, 7), cyl(0.78, 0, z, 0.07, 1.72, T, 7), rod([-0.04, 1.9, z], [1.86, 1.38, z], 0.055, L, 6), rod([1.68, 1.05, z], [1.34, 1.5, z], 0.035, T, 5));
+  p.push(rod([1.68, 1.44, zb - 0.1], [1.68, 1.44, zf + 0.12], 0.05, L, 6));
+  for (const [row, n] of [5, 4, 3].entries()) for (let i = 0; i < n; i++) {
+    const [x, y, k, len] = [0.24 + i * 0.335 + row * 0.168, row * 0.268, 0.158 + r() * 0.012, 1.56 + (r() - 0.5) * 0.12];
+    const c = shade(i % 4 === 2 ? 0x8f8674 : BARK, 0.86 + r() * 0.34);
+    p.push(log(x, y, zm + 0.02, k, len, c, Math.PI / 2, 7));
+    for (const s of [-1, 1]) p.push(log(x, y + k * 0.14, zm + 0.02 + s * (len / 2 + 0.005), k * 0.86, 0.016, shade(C.LOG_END, 0.9 + r() * 0.18), Math.PI / 2, 7), log(x, y + k * 0.62, zm + 0.02 + s * (len / 2 + 0.01), k * 0.38, 0.02, shade(C.LOG_END, 0.7), Math.PI / 2, 5));
   }
-  for (let row = 0; row < 5; row++) for (let i = 0; i < 6 - (row % 2); i++) p.push(box(1.74, row * 0.17, -1.45 + i * 0.22 + (row % 2) * 0.11, 0.22, 0.17, 0.19, shade(i % 3 ? C.LOG_END : C.LOG, 0.86 + r() * 0.2)));
   // The log on its trestles, cut half through by a frame saw that runs while someone works.
   const lz = 1.12;
   const ly = 0.62;
   for (const x of [-1.45, -0.2]) for (const s of [-1, 1]) p.push(rod([x, 0.02, lz + s * 0.4], [x, ly + 0.26, lz - s * 0.37], 0.045, T, 4));
-  for (const [x, w] of [[-1.23, 0.992], [-0.2, 1.012]] as const) p.push(log(x, ly, lz, 0.17, w, C.LOG, 0, 8), log(x + Math.sign(x + 0.72) * (w / 2 + 0.005), ly + 0.04, lz, 0.13, 0.014, C.LOG_END, 0, 8));
-  p.push(...working([box(-0.72, ly + 0.02, lz, 0.016, 0.17, 1.0, IRON_L), ...[-0.5, 0.5].map((d) => box(-0.72, ly - 0.02, lz + d, 0.035, 0.5, 0.05, C.TIMBER_L)), box(-0.72, ly + 0.45, lz, 0.034, 0.045, 0.96, C.TIMBER_L)], [0, 0, 0.16], 4.2));
-  p.push(blob(-0.72, -0.06, lz, 0.55, 0.16, 0.62, 0xd9b77c));
-  // The chopping block, an axe in it, split wood lying round.
-  p.push(cyl(1.18, 0, 0.98, 0.3, 0.46, C.LOG, 9), cyl(1.18, 0.46, 0.98, 0.27, 0.02, C.LOG_END, 9), ...axe(1.2, 0.48, 0.98));
-  for (const [x, z, a] of [[0.72, 1.45, 0.6], [1.1, 1.55, -0.4], [1.62, 1.35, 1.2], [1.62, 0.6, 0.3]] as const) p.push(box(x, 0, z, 0.13, 0.12, 0.36, shade(C.LOG_END, 0.88 + r() * 0.15), a));
-  p.push(...thing([cyl(-1.65, 0, 1.68, 0.2, 0.3, C.LOG, 7), cyl(-1.65, 0.3, 1.68, 0.18, 0.02, C.LOG_END, 7)]));
-  return { parts: p };
+  for (const [x, len] of [[-1.23, 0.992], [-0.2, 1.012]] as const) p.push(log(x, ly, lz, 0.17, len, BARK, 0, 8), log(x + Math.sign(x + 0.72) * (len / 2 + 0.005), ly + 0.02, lz, 0.148, 0.014, C.LOG_END, 0, 8), log(x + Math.sign(x + 0.72) * (len / 2 + 0.01), ly + 0.1, lz, 0.07, 0.016, shade(C.LOG_END, 0.72), 0, 7));
+  p.push(...working([box(-0.72, ly + 0.02, lz, 0.016, 0.17, 1.0, IRON_L), ...[-0.5, 0.5].map((q) => box(-0.72, ly - 0.02, lz + q, 0.035, 0.5, 0.05, C.TIMBER_L)), box(-0.72, ly + 0.45, lz, 0.034, 0.045, 0.96, C.TIMBER_L)], [0, 0, 0.16], 4.2));
+  p.push(blob(-0.72, -0.06, lz, 0.7, 0.18, 0.76, 0xd9b77c, 1), blob(-0.5, -0.05, lz + 0.3, 0.4, 0.12, 0.36, 0xe3c58e, 1));
+  // Split wood stacked in the round to dry, bark thatched over its top.
+  const [hx, hz] = [1.24, 1.12];
+  for (let k = 0; k < 4; k++) for (let i = 0; i < 11; i++) {
+    const a = ((i + (k % 2) * 0.5) / 11) * Math.PI * 2, R = 0.36;
+    p.push(...at([box(0, 0.02 + k * 0.19, R, 0.19 + r() * 0.04, 0.176, 0.4, shade(i % 3 ? C.LOG_END : 0xa67c4c, 0.8 + r() * 0.32))], hx, hz, a));
+  }
+  p.push(cyl(hx, 0, hz, 0.4, 0.78, DARK, 9), cyl(hx, 0.77, hz, 0.6, 0.2, shade(BARK, 0.92), 10, 0.62), cyl(hx, 0.95, hz, 0.42, 0.15, shade(BARK, 1.12), 9, 0.3));
+  // The chopping block between them, an axe in it, billets lying round.
+  p.push(cyl(0.38, 0, 1.52, 0.24, 0.38, BARK, 9), cyl(0.38, 0.38, 1.52, 0.225, 0.02, C.LOG_END, 9), ...axe(0.4, 0.4, 1.52));
+  for (const [x, z, a] of [[0.04, 1.78, 0.6], [0.72, 1.82, -0.4], [0.5, 1.02, 1.2], [0.2, 1.12, 0.3]] as const) p.push(box(x, 0.02, z, 0.12, 0.11, 0.32, shade(C.LOG_END, 0.86 + r() * 0.2), a));
+  p.push(...thing([cyl(-1.68, 0, 1.7, 0.2, 0.3, BARK, 7), cyl(-1.68, 0.3, 1.7, 0.18, 0.02, C.LOG_END, 7)]));
+  return { parts: litPanes(p) };
 }
 
 /** The smithy: a stone forge open to the front, a hooded hearth with bellows, an anvil, a sign over the street. */
