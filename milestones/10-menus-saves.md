@@ -17,8 +17,8 @@ Goal and done-when: `GAME_DESIGN.md` row 10. Opus 5.6 medium for both sessions (
 - Difficulty: just the name (Easy, Normal, Hard), no explanation.
 - Build bar: tabs by kind, one row of buttons at a time (session 2).
 
-## Open question for session 2
-- **Which look?** Ask with pictures: the same menu, HUD and card in a few styles.
+## Open questions
+- None: the owner picked look A, inked paper (2026-12-24), from `milestones/10-shots/look-A.png` against torn parchment and oak.
 
 ## Scope
 Two sessions:
