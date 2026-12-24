@@ -26,7 +26,7 @@ export function showTitle(root: HTMLElement, towns: TownCard[]): Promise<TitlePi
         { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
         { label: 'Help', go: () => showHelp(sheet, h, first) },
       ];
-      sheet.list('Lanternfall', 'Hold the valley until the snow melts', entries);
+      sheet.list('Lanternfall', 'Hold the valley until the snow melts', entries, undefined, 'Music by RandomMind');
     };
     first();
   });

@@ -20,7 +20,7 @@ Claude can't hear any of it: levels are measured from rendered WAVs, then the ow
 - `src/audio/ears.ts`: `Ears`, `beds`, `wildCall`, `pieceFor`: what there is to hear. `index.ts`: `sound`.
 - `src/core/settings.ts`, `src/ui/settingsPages.ts`: the three sliders. `tools/sound-check.ts`, `sound-clips.ts`, `test/audio.test.ts`.
 
-## Result (2026-12-24): second version, not heard yet
+## Result (2026-12-24): second version; the owner listened: "Like it"
 - **Recorded, all CC0:** fighting, bows, engines, horns, shouting, songbirds and a nightingale; three loops (a fight, crickets, birds all about); 8 pieces of music. 1.9 MB of sounds, 14 MB of music.
 - **Still drawn in code:** wind, rain, water, fire, the town's talk and tools, bells, small signals, pigeon, cuckoo, owl, rook, frog.
 - **When:** songbirds on spring and summer days, a nightingale on spring nights, crickets on summer nights and faintly in autumn. They hush in rain and near a fight.
@@ -30,9 +30,11 @@ Claude can't hear any of it: levels are measured from rendered WAVs, then the ow
 
 **Assumed:** which piece suits which season, from names, tags and measurements, since Claude can't hear them.
 
-**Not checked:** how it sounds; the first-person view, pause and speed x3 in a fight; frame rate at 4x CPU slowdown; Safari, which may not play Ogg Opus in older versions.
+**Not checked:** the first-person view, pause and speed x3 in a fight; frame rate at 4x CPU slowdown; Safari, which may not play Ogg Opus in older versions.
 
-## Owner's listening pass: what to report
+RandomMind is credited on the title screen (owner: "credit this guy"); the rest of `CREDITS.md` goes on 14's credits screen.
+
+## Left to notice while playing
 1. Town music: which pieces to keep, which to swap.
 2. The raid: do swords, bows and shields sound right now? Do the horns start and stop cleanly?
 3. Birds and crickets: too loud, too quiet, too often?

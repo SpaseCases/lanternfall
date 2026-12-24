@@ -8,7 +8,7 @@ import { el } from './housePicker.ts';
 export interface Entry { label: string; go(): void; main?: boolean }
 export interface Sheet {
   /** A short list of buttons under a title; `back` is what Escape does. */
-  list(title: string, sub: string, entries: Entry[], back?: () => void): void;
+  list(title: string, sub: string, entries: Entry[], back?: () => void, foot?: string): void;
   /** A wide page with one way back. */
   page(title: string, body: HTMLElement, back: () => void): void;
   /** A line under the buttons. */
@@ -49,7 +49,7 @@ export function mountSheet(root: HTMLElement, cls = ''): Sheet {
     return b;
   };
   return {
-    list: (title, sub, entries, goBack) => show('', title, [el('p', 'sub', sub), el('div', 'stack', '', ...entries.map(press)), say], goBack),
+    list: (title, sub, entries, goBack, foot) => show('', title, [el('p', 'sub', sub), el('div', 'stack', '', ...entries.map(press)), say, ...(foot ? [el('p', 'sub credit', foot)] : [])], goBack),
     page: (title, body, goBack) => show('wide', title, [body, el('div', 'foot', '', press({ label: 'Back', go: goBack }))], goBack),
     say: (words) => { say.textContent = words; },
     close() {

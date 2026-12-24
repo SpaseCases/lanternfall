@@ -19,7 +19,7 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - **The general is a normal sim unit** driven by player input commands. Switching between overhead and first person changes only the camera and the input routing, never the sim.
 - **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. **For now (owner, 2026-12-14: "no one has played yet"):** a bump may drop older saves instead; `migrate` refuses them cleanly and the game starts a new town (test that). Back to migrations once people play.
 - **No players (owner, 2026-12-22):** no one has played the game and no one will until the owner says so. Don't worry about save formats, or about an update interrupting or changing the live game: a save change still bumps the version so old saves are refused cleanly, with no migration.
-- Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized. No accounts and no online play in v1.
+- Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized or cut from CC0 recordings (owner, 2026-12-24). No accounts and no online play in v1.
 
 ## Which checks, when (owner, 2026-12-22: too many checks were slowing development)
 This section wins over older milestone notes and over the skills where they ask for more.
