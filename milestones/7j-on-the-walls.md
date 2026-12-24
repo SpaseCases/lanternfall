@@ -48,4 +48,4 @@ That touches pathing, combat, the general and the save, so it is a milestone of 
   - **J archers on a stone wall walk** vs behind a palisade: up top 100% of the time (0% on the palisade, which has no walk), killed 12 vs 12, lost 0 vs 0, wall damage 0 vs 69.
   - **I archers in towers** (two lookouts, a band of 40): up top 100%, killed 40 vs 40, archers lost 0 vs 18 on the ground, keep damage 353 vs 459.
 - `year-runner 20 5`: PASS, 20/20 towns lost nobody to hunger and 20/20 raised their camp to a keep; the curves didn't change, since the bot mayor builds no towers (raids are off in its runs).
-- 📷 `milestones/7j-shots/` (software renders, not the game's real look): `up-lookout.png`, `up-log-tower.png`, `up-stone-walk.png`, `up-stairs.png`, `up-general.png` (his eyes from the stone tower, and from outside), `up-raid.png`.
+- 📷 `milestones/7j-shots/` (software renders, not the game's real look): `up-lookout.jpg`, `up-log-tower.jpg`, `up-stone-walk.jpg`, `up-stairs.jpg`, `up-general.jpg` (his eyes from the stone tower, and from outside), `up-raid.jpg`.

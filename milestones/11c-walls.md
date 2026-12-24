@@ -45,11 +45,11 @@ About 540 more a span, drawn twice with shadows: 300 spans add about 0.3 million
 
 ## Checked
 - `test/breaking.test.ts`: each step takes more and leaves more rubble, floors stay, no hole goes through, spans differ. `test/wear.test.ts`: wall models may show wear past half.
-- In the production build, during a real siege with trebuchets hitting the fort's corner (dressed stone), and once more after the scorch fix with one side set by hand to the three steps (`11-shots/walls-in-game.png`).
+- In the production build, during a real siege with trebuchets hitting the fort's corner (dressed stone), and once more after the scorch fix with one side set by hand to the three steps (`11-shots/walls-in-game.jpg`).
 - The clip test caught two things late, both fixed: pieces of the wall going right through the tower's outer slab into its core, and three sides of new towers and piers showing the dark inner colour in their joints.
 - Final run, with the roofs: 664 pass, 3 fail.
 - `npm test`: everything passes but three that fail the same way on the commit this started from (`6e0c6f7`), so not from here: the catalogue lacks the squad banner (`catalog.test.ts`), `knight-bearer-b-far.bin` has no crest corners (`crest.test.ts`), and `src/data/generalGear.ts` is out of date (`viewModel.test.ts`; its message says to run `tools/bake-general-gear.ts`). Run in three groups, and the wall tests again after the last fix.
-- The roofs: clip check on all six towers and their braziers in three clans that cover every stone and log look: PASS. A test in `breaking.test.ts` for dye and slate. Production build, merchant house: `11-shots/walls-roofs-in-game.png`; sheets `walls-roofs-B-peeled.png`, `walls-roofs-C-painted.png`. New towers now draw: towerWall B 4,400 triangles, towerTimber 3,012 / 2,604 / 2,764 and towerLookout 2,172 / 2,140 / 2,460 (peeled / painted / laid).
+- The roofs: clip check on all six towers and their braziers in three clans that cover every stone and log look: PASS. A test in `breaking.test.ts` for dye and slate. Production build, merchant house: `11-shots/walls-roofs-in-game.jpg`; sheets `walls-roofs-B-peeled.jpg`, `walls-roofs-C-painted.jpg`. New towers now draw: towerWall B 4,400 triangles, towerTimber 3,012 / 2,604 / 2,764 and towerLookout 2,172 / 2,140 / 2,460 (peeled / painted / laid).
 
 ## Not checked
 - Frame time on the target: 154 fps on the PC's own graphics card, not the slowed-down reading. 11a or 13 should look at a big walled town, and the triangle table is where to cut first.

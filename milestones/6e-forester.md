@@ -40,7 +40,7 @@ Built on branch `claude/project-thread-nlq478` (the cloud session's branch; the 
 - `npm test`: 100 pass (6 new in `test/forester.test.ts`, 1 in `test/forestView.test.ts`: the forest draws saplings, planted trees, their trunks as obstacles and stumps, without a browser). Typecheck and build clean.
 - `headless-raid` day and night, 20 seeds: the same outcomes as before on every seed (walls hit, damage, kills, keep hp); only the state hashes changed, from the new save fields.
 - `year-runner 20 5`: the same as before on every seed (20/20 PASS; avg villagers 108.7, hungry mornings 1.3); the bot mayor doesn't build foresters yet.
-- `node tools/forester-preview.ts`: software renders (flat shading, flat ground, not the game's look) in `milestones/6e-shots/`: `forester-lodge.png` (the lodge from two sides) and `forester-town.png` (seed 1, a wood felled bare: 20 saplings in the first 0.6 day, all 36 by day 2, a grown wood after the season, then half felled: 18 stumps and 16 new saplings).
+- `node tools/forester-preview.ts`: software renders (flat shading, flat ground, not the game's look) in `milestones/6e-shots/`: `forester-lodge.jpg` (the lodge from two sides) and `forester-town.jpg` (seed 1, a wood felled bare: 20 saplings in the first 0.6 day, all 36 by day 2, a grown wood after the season, then half felled: 18 stumps and 16 new saplings).
 
 ### Not checked
 - No browser here (the cloud computer can't download one), so the forester was not seen in the real game: the lodge's look in each look and season, saplings and planted trees on the real terrain, the planting animation, and frame time. 7d's short look at the start covers it.

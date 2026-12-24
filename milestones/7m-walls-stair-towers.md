@@ -8,8 +8,8 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 
 ## Where things stand
 - **Stairs:** `wallStairs` (`src/render/city/buildings.ts`) is a solid block of 7 steps, 2.2 m up over 1.9 m, put against the inside face every 4th tile (`townView.ts`). It meets a parapet with no opening. The sim ignores the drawing: any inside tile next to a stone wall is a way up (`isFoot`, `wayUp` in `src/sim/walks.ts`).
-- **The look** (`7c-shots/walls-stone.png`, `7j-shots/up-stairs.png`): a wide blank band under the parapet, stonework only on the lower half, big plain merlons on both sides, straight courses that step where the ground slopes, a flat green stripe for damp.
-- **Curved walls stagger** (picture: `7m-shots/today-curve.png`, a half circle of 33 tiles drawn with the game's own code). Causes, measured there:
+- **The look** (`7c-shots/walls-stone.jpg`, `7j-shots/up-stairs.jpg`): a wide blank band under the parapet, stonework only on the lower half, big plain merlons on both sides, straight courses that step where the ground slopes, a flat green stripe for damp.
+- **Curved walls stagger** (picture: `7m-shots/today-curve.jpg`, a half circle of 33 tiles drawn with the game's own code). Causes, measured there:
   - **Every 1 m span stands at its own ground height** (`footingSpan(...)[0]` per piece in `townView.ts`), so courses, coping and plinth step like stairs. On this nearly flat ground the steps reach 0.11 m, and 11 of 71 joints are over 3 cm.
   - **A curve is a few flat stretches with sharp turns:** `wallPieces` straightens the tiles within `BEND`, leaving 7 turns of 18° to 36° in the half circle. Up to 35° (`SMOOTH`) the turn has no pier, and past it a pier appears, so one curve mixes both.
   - **At a turn nothing is cut to fit:** `startOff` pushes both square-ended lines past the bend, up to 0.23 m each, and merlons crowd together there (`nearTop` only keeps them off piers and towers).
@@ -35,7 +35,7 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - `squad-check` set piece J (archers on a wall walk) gets a stair tower; a new set piece mans a wall with archers and swordsmen together. `headless-raid` and `siege-check` as before or explained.
 - The bot mayor and the test town still stand (the test town's ring gets a stair tower if its archers need one).
 - Leave room for damage: 11 adds broken stages to these walls, so build them from pieces that can be swapped.
-- 📷 the three looks; then the chosen wall straight, round a gentle curve (from above, and close up inside and outside, beside `today-curve.png`), diagonal, at a corner and on a slope; the stair tower outside, cut open, and from the general's eyes at the door, on the stairs, at the wall doorway and on the roof; a mixed squad on the wall.
+- 📷 the three looks; then the chosen wall straight, round a gentle curve (from above, and close up inside and outside, beside `today-curve.jpg`), diagonal, at a corner and on a slope; the stair tower outside, cut open, and from the general's eyes at the door, on the stairs, at the wall doorway and on the roof; a mixed squad on the wall.
 - Owner playtest: draw a curved wall, put a stair tower on it, walk the general in and out onto the wall, and send swordsmen up.
 
 ## Answers (owner, 2026-12-21, at the start)
@@ -59,7 +59,7 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - **A, the looks: done.** The owner kept all six and asked for them to be tied to clans, then: "Make them not switchable while playing". `wallLooks.ts` holds the looks, `clanWalls.ts` the six pairs (working names, 9j's six houses): frontier (fieldstone + peeled logs, the default until 9j's picker), bastion (fortress stone + laid logs), merchant (limewash and brick + painted logs), royal (fortress stone + painted logs), highland (fieldstone + laid logs), river (limewash and brick + peeled logs). `wearClan` runs once in `main.ts` before the town is drawn. `?clan=merchant` in the address shows another; it's a reload, not a switch.
 - The gatehouse and timber gate keep their shapes and take the clan's colours (`gateColours`). A brazier on a log tower now stands on the roof's peak, and its flag moved aside.
 - The old wall and tower models are gone from `buildings.ts`. `clip-check.ts --clan=` and `wall-looks.ts --clan=` check one clan; `test/clanWalls.test.ts` keeps the looks clean. frontier, bastion and merchant together cover all six looks.
-- Pictures: `7m-shots/clans.png` (each clan's stone and log walls in the real game), `pick-*.png` (the looks close, from before the joints were cleaned up). About 3.6 to 3.75 million triangles, 112 to 116 draws, 0.7 to 0.8 ms GPU on the PC in every clan; not measured on the slow target.
+- Pictures: `7m-shots/clans.jpg` (each clan's stone and log walls in the real game), `pick-*.png` (the looks close, from before the joints were cleaned up). About 3.6 to 3.75 million triangles, 112 to 116 draws, 0.7 to 0.8 ms GPU on the PC in every clan; not measured on the slow target.
 - **Next: B, the stair tower and who goes up.** It must be drawn in each of the three stone looks (add it to `wallLooks.ts`). Men up top stand at tile centres up to about 1.7 m from the drawn walk: use `drawnWalls`/`wallSpots`.
 
 - **B, the shape: done.** The stairs fit, by the numbers and in the cutaway, in all three looks. About 7,000 triangles a tower before hidden faces of joined walls.
@@ -82,7 +82,7 @@ Owner, 2026-12-21: "Rework how the walls look and especially the stairs". On the
 - **Not looked at:** the axe and the bow close to a wall inside the tower (sword and shield are fine). Nobody but the builder has played it.
 
 ## Pictures (`7m-shots/`, the bastion clan, real game except the cutaway)
-`b-wall-straight`, `b-wall-curve-above`, `-outside`, `-inside`, `b-wall-diagonal`, `b-wall-corner`, `b-wall-slope`, `b-tower-outside`, `b-tower-cut.png` (software render), `b-eyes-1-door` to `b-eyes-5-roof`, `b-squad`.
+`b-wall-straight`, `b-wall-curve-above`, `-outside`, `-inside`, `b-wall-diagonal`, `b-wall-corner`, `b-wall-slope`, `b-tower-outside`, `b-tower-cut.jpg` (software render), `b-eyes-1-door` to `b-eyes-5-roof`, `b-squad`.
 
 ## For 7n (engines on towers)
 The roof is at 5.8 m and about 3.1 m across inside the parapet. The stairs come up through an opening on one side with a rail round it (`HATCH`, `TOP`, `ROOF_POSTS` in `src/sim/stairTower.ts`); an engine must leave that and the top step clear.

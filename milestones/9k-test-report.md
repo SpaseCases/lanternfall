@@ -27,7 +27,7 @@ Owner, 2026-12-23: "Encourage actually having troops instead of just spamming Ar
 | Normal, each noble house, 8 each | 100% | | 29 to 38 | 41 to 51 | |
 | Normal without raids, 20 | nobody lost | | 105 | 0 | |
 
-With 20 games a rate is good to about ±20 points in the middle; 0% and 100% are clear enough. Charts: `9k-shots/curves-easy.png`, `curves-normal.png`, `curves-hard.png` (thin lines are games, the thick one their average).
+With 20 games a rate is good to about ±20 points in the middle; 0% and 100% are clear enough. Charts: `9k-shots/curves-easy.jpg`, `curves-normal.jpg`, `curves-hard.jpg` (thin lines are games, the thick one their average).
 
 ## Findings, worst first
 

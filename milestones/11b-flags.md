@@ -39,4 +39,4 @@ Rendering only. Nothing under `src/sim/` changed. Branch `claude/m11b-flags-f962
 Tried in a throwaway copy. `crest.ts` and `crowd.ts` conflict; so does `tools/whole-game.ts`, with or without this branch. The resolved copy typechecks and builds, and each squad (a hired company too) shows its own crest. In that branch's crest test, `!/archer|bearer/` must become a check for `archer` only, because bearers now show the crest.
 
 ## Pictures (`11-shots/`)
-`flags-before.png`, `flags-after.png`, `flags-compare.png` (top before, bottom after), `flags-crown-oak-storm.png`, `flags-warlords.png`, `flags-crest-sizes.png`.
+`flags-before.jpg`, `flags-after.jpg`, `flags-compare.jpg` (top before, bottom after), `flags-crown-oak-storm.jpg`, `flags-warlords.jpg`, `flags-crest-sizes.jpg`.

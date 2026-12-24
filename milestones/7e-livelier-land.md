@@ -39,7 +39,7 @@ Notes written by Duet with 7c (2026-12-20), from `GAME_DESIGN.md` row 7e, `DECIS
 1. "Some slight change in elevation near the keep just for appearance, don't really change how placement works. Bigger hills further out."
 2. "I like the creek idea, just have it so you can build walls over them but nothing else."
 3. No answer: the recommendation stands (a quarter taller, about one in fifteen a giant at twice the size, more deep in forest, same wood).
-4. He asked what the border looks like now (`border-1-now.png`, `border-3-now.png`: partial ridges, flat land for kilometres past them), then: "I don't like how it's flat for miles, contain it, do whatever you want with the mountains and the haze".
+4. He asked what the border looks like now (`border-1-now.jpg`, `border-3-now.jpg`: partial ridges, flat land for kilometres past them), then: "I don't like how it's flat for miles, contain it, do whatever you want with the mountains and the haze".
 
 ## What was built
 - **Hills** (`landgen.ts` step 3, `LAND.hill*`, `nearAmp`): rolling ground up to 14 m, terraced into ledges 1.6 m apart with short banks, starting 34 tiles (68 m) from the keep and full strength from 100 tiles. In the vale, soft rises up to 1.6 m that never make a tile steep, so placement near the keep is as before (100% of tiles within 60 m of the keep stay buildable on seeds 2, 3 and 6; 99.4% on seed 1).
@@ -57,7 +57,7 @@ Notes written by Duet with 7c (2026-12-20), from `GAME_DESIGN.md` row 7e, `DECIS
 - `headless-raid` day: wall damage 257.6, keep 810.8; night 271.2, 715.4 (same as 7c). `siege-check 8 40 --quick`: 12/12 as expected.
 - `year-runner 20 5`: PASS, 20/20 towns lose nobody and have no hungry mornings at all (with the bot keeping winter firewood; before that fix the new land gave 18/20, and main itself had hungry mornings on several seeds).
 - Triangles: trees unchanged (same meshes and counts, only scaled); terrain mesh unchanged (same grid, the ring is in its heights); creek water about 1,000 to 1,150 more (seeds 1 to 3); a stone deposit 320 → 464, an ore deposit 420 → 378.
-- Shots (`milestones/7e-shots/`): software renders, not the game's renderer (`border-preview.ts`: a ray-cast height field with the game's terrain colours and haze, no trees or buildings; `tree-preview.ts`, `ore-preview.ts`: the game's models with flat shading). `border-1.png`, `border-3.png` (from the keep at eye level and 60 m up, and the map), `border-1-winter.png`, `border-1-hills.png`, `border-1-creek.png`, `trees-before-after.png`, `ore.png` (before: `ore-before.png`); before: `border-1-now.png`, `border-3-now.png`.
+- Shots (`milestones/7e-shots/`): software renders, not the game's renderer (`border-preview.ts`: a ray-cast height field with the game's terrain colours and haze, no trees or buildings; `tree-preview.ts`, `ore-preview.ts`: the game's models with flat shading). `border-1.jpg`, `border-3.jpg` (from the keep at eye level and 60 m up, and the map), `border-1-winter.jpg`, `border-1-hills.jpg`, `border-1-creek.jpg`, `trees-before-after.jpg`, `ore.jpg` (before: `ore-before.jpg`); before: `border-1-now.jpg`, `border-3-now.jpg`.
 
 ## Round 2: the ring pulled in, passes (2026-12-20)
 He asked why the map was so huge with mountains and nothing behind them. The playable land was always 768 m; what made it look huge was the land drawn past the edge (640 m each way, so about 2 km across) and the ring's crest 230 m out. Of the three options I gave, he picked pulling it in: "So the map is smaller because the mountains cut it out? I like the mountain pass ideas but make it so you can't go out that direction. Pull".
@@ -70,7 +70,7 @@ He asked why the map was so huge with mountains and nothing behind them. The pla
 - `rim-check 1-20 120`: 0 open lines at eye level and 60 m, and 0 through the passes (from each pass's mouth and 30 m to each side, at eye level and 60 m, all round). At 150 m up, 0 to 13 of 2,400 lines see over (the camera rule keeps the camera below about 135 m until it tilts up); at 250 m about 300 to 430, which is why the camera tilts up when it rises.
 - `rim-check 1-20 --camera` (new): the overhead camera at every zoom from 150 to 720 m, at its lowest tilt, panned to each edge and corner, turned all round on a 16:10 screen: the farthest it meets the ground is 462 m past the edge, inside the 480 m drawn. Both checks are in `test/terrain.test.ts`.
 - `npm test`: 121 pass (first reported as 122 by mistake). typecheck and build clean. `map-render 1-40 --land`: all land checks pass. The sim didn't change (all of this is render and camera), and `headless-raid` day and night are the same as above.
-- Shots: `border-1-pulled.png`, `border-3-pulled.png` (same views as `border-1.png`, `border-3.png`, the before; the map dims what isn't drawn), `border-1-passes.png`, `border-3-passes.png` (each pass from 130 m inside at 14 m up, and from 220 m inside at 50 m up).
+- Shots: `border-1-pulled.jpg`, `border-3-pulled.jpg` (same views as `border-1.jpg`, `border-3.jpg`, the before; the map dims what isn't drawn), `border-1-passes.jpg`, `border-3-passes.jpg` (each pass from 130 m inside at 14 m up, and from 220 m inside at 50 m up).
 
 ## Round 3: softer mountains, the zoom stops at the ridge (2026-12-20)
 His words: "The New border mountains are just a little too tall and dramatic. Make them a little more believable than they are now." and "Make it so you can't zoom out to see outside the mountain border if you haven't already."
@@ -84,4 +84,4 @@ His words: "The New border mountains are just a little too tall and dramatic. Ma
 - `rim-check 1-20 120`: 0 open lines at eye level, 60 m, 150 m and 250 m, and 0 through the passes.
 - `rim-check 1-20 --camera` and `21-30`: PASS, the view stops at least 15 m short of the ridge everywhere (worst seed 30, zoom 220 m).
 - `npm test`: 121 pass; typecheck and build clean. The sim didn't change (land.ts and the camera are render only), so raids, siege and the economy are as before.
-- Shots: `border-1-softer.png`, `border-3-softer.png` (same views as `*-pulled.png`, the before), `border-1-softer-passes.png`, `border-3-softer-passes.png`. The tall snowy peaks inside the valley in some views are the valley's own mountains (6d), not the ring.
+- Shots: `border-1-softer.jpg`, `border-3-softer.jpg` (same views as `*-pulled.png`, the before), `border-1-softer-passes.jpg`, `border-3-softer-passes.jpg`. The tall snowy peaks inside the valley in some views are the valley's own mountains (6d), not the ring.

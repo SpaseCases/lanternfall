@@ -59,4 +59,4 @@ Over the one-third aim: `windmillGreat`, `market` and `stable`.
 - The great barracks' yard is still one flat slab; `flagstones` would do it.
 
 ## Sheets
-`milestones/11-shots/`: `town-before-workshops.png`, `town-before-rest.png`, `town-after-workshops.png`, `town-after-rest.png`.
+`milestones/11-shots/`: `town-before-workshops.jpg`, `town-before-rest.jpg`, `town-after-workshops.jpg`, `town-after-rest.jpg`.

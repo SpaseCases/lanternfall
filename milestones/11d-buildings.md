@@ -1,6 +1,6 @@
 # 11d: twelve buildings rebuilt
 
-The second half of part A of `11-art-pass.md`: the owner's 12 weak models, rebuilt to stand beside `hunter`, `well`, `smokehouse` and `forge`. Drawing only; nothing under `src/sim/` changed. Sheets: `11-shots/buildings-before.png` and `11-shots/buildings-after.png` (the last row is the standard).
+The second half of part A of `11-art-pass.md`: the owner's 12 weak models, rebuilt to stand beside `hunter`, `well`, `smokehouse` and `forge`. Drawing only; nothing under `src/sim/` changed. Sheets: `11-shots/buildings-before.jpg` and `11-shots/buildings-after.jpg` (the last row is the standard).
 
 ## Where things are (`src/render/city/`)
 - `gatehouse.ts`: `gatehouseParts` (`gate`), `GATE_LAMPS`; `gatehouseDoorParts` unchanged.
