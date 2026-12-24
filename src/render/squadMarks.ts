@@ -1,19 +1,12 @@
-// M7, render-only: a banner over each squad, where a chosen one
+// M7, render-only: where a chosen squad
 // is heading, and the spot under the mouse while an order waits for a click.
-// 9v: a small circle under every man of the chosen squads (the owner's ask; until then one ring round
+// (Banners are carried by a man of each squad: unitView.ts.) 9v: a small circle under every man of the chosen squads (the owner's ask; until then one ring round
 // each squad): orders still go to whole squads. 7d: a goal for every chosen squad, and a dot for each man's place while a line is laid.
 
 import * as THREE from 'three';
-import type { SquadType } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
 import { heightOf } from '../sim/walks.ts';
-import { crested } from './crest.ts';
-import { smoothGeometry } from './props.ts';
-import { box, C } from './city/kit.ts';
 import { groundAt } from './city/terrain.ts';
-
-/** 9j: every squad flies the town's crest; a streamer over it says what kind of men they are. */
-const FLAG: Record<SquadType, number> = { pike: 0x2f5d8a, knight: 0x8c1e1e, archer: 0x3d6b2f, cavalry: 0xb58a2a };
 
 export interface SquadMarks {
   group: THREE.Group;
@@ -23,16 +16,6 @@ export interface SquadMarks {
 export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   const group = new THREE.Group();
   scene.add(group);
-  const poleGeo = new THREE.CylinderGeometry(0.05, 0.05, 3.4, 5).translate(0, 1.7, 0);
-  const flagGeo = smoothGeometry([{ ...box(0.6, 2.35, 0, 1.2, 0.8, 0.03, C.BANNER), arms: 'flag' }]);
-  const flagMat = crested(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const streamGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 3.38, 0, 0, 3.18, 0, 1.15, 3.28, 0], 3));
-  streamGeo.computeVertexNormals();
-  const capGeo = new THREE.ConeGeometry(0.09, 0.22, 5).translate(0, 3.5, 0);
-  const poleMat = new THREE.MeshLambertMaterial({ color: 0x4b3622 });
-  const capMat = new THREE.MeshLambertMaterial({ color: 0xd2ab48 });
-  const streamMats = new Map<SquadType, THREE.MeshLambertMaterial>();
-  for (const [t, c] of Object.entries(FLAG) as [SquadType, number][]) streamMats.set(t, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }));
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const goalMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   /** Radius of the circle under a man on foot, and × for a horseman (m). */
@@ -82,7 +65,6 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
   };
   addRings();
   const m4 = new THREE.Matrix4();
-  const banners = new Map<number, { g: THREE.Group; flag: THREE.Object3D; x: number; z: number; yaw: number }>();
   let time = 0;
 
   return {
@@ -90,8 +72,7 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
     update(s, ui, dt) {
       time += dt;
       let nGoal = 0;
-      const live = new Set<number>();
-      // The middle of each squad's men, for the banner.
+      // Each squad's middle, for whether its goal mark is worth showing.
       const sum = new Map<number, [number, number, number]>();
       for (const u of s.units) {
         if (u.kind !== 'soldier' || u.hp <= 0) continue;
@@ -117,30 +98,8 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
       for (const q of s.squads) {
         const a = sum.get(q.id);
         if (!a) continue;
-        live.add(q.id);
         const cx = a[0] / a[2];
         const cz = a[1] / a[2];
-        let b = banners.get(q.id);
-        if (!b) {
-          const g = new THREE.Group();
-          const flag = new THREE.Group().add(new THREE.Mesh(flagGeo, flagMat), new THREE.Mesh(streamGeo, streamMats.get(q.type)!));
-          g.add(new THREE.Mesh(poleGeo, poleMat), flag, new THREE.Mesh(capGeo, capMat));
-          group.add(g);
-          b = { g, flag, x: cx, z: cz, yaw: Math.atan2(q.fx, q.fz) };
-          banners.set(q.id, b);
-        }
-        // Eased toward the men's middle; the flag streams back from the way they face.
-        const k = Math.min(1, dt * 4);
-        b.x += (cx - b.x) * k;
-        b.z += (cz - b.z) * k;
-        const want = Math.atan2(q.fx, q.fz);
-        let d = want - b.yaw;
-        d = Math.atan2(Math.sin(d), Math.cos(d));
-        b.yaw += d * k;
-        b.g.position.set(b.x, groundAt(b.x, b.z), b.z);
-        b.g.rotation.y = b.yaw + Math.PI / 2;
-        b.flag.rotation.y = Math.sin(time * 2.3 + q.id) * 0.25;
-        b.flag.scale.y = q.state === 'broken' ? 0.4 : 1;
         if (ui.selected.includes(q.id)) {
           if (Math.hypot(q.gx - cx, q.gz - cz) > 2.5) mark(goals, nGoal++, goalGeo, goalMat).position.set(q.gx, groundAt(q.gx, q.gz) + 0.05, q.gz);
         }
@@ -154,11 +113,6 @@ export function createSquadMarks(scene: THREE.Scene): SquadMarks {
         dots.setMatrixAt(i, m4.makeTranslation(x, groundAt(x, z) + 0.06, z));
       }
       if (dots.count) dots.instanceMatrix.needsUpdate = true;
-      for (const [id, b] of banners)
-        if (!live.has(id)) {
-          group.remove(b.g);
-          banners.delete(id);
-        }
       cursor.visible = !!ui.cursor;
       if (ui.cursor) {
         const [x, z] = ui.cursor;

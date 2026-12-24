@@ -10,9 +10,9 @@ import { add, clamp, cross, dot, lerp, mix3, mul, norm, plain, put, shade, slot,
 import { gripFrame, handFrame } from './hand.ts';
 import { joint, RIDE, type RigMesh } from './skin.ts';
 
-export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow' | 'sling' | 'slingstone';
+export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow' | 'sling' | 'slingstone' | 'banner';
 /** Handle radius under the hand (m). */
-export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004, sling: 0.0135, slingstone: 0.0135 };
+export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004, sling: 0.0135, slingstone: 0.0135, banner: 0.0195 };
 /** Two-handed things whose far hand holds another thickness, and how far it lies aslant the handle (degrees). */
 export const FAR: Partial<Record<Held, { r: number; aslant: number }>> = { 'general-crossbow': { r: 0.012, aslant: 48 } };
 
@@ -419,6 +419,26 @@ function lance(m: RigMesh, fly = 0): void {
   for (const y of [1.675, 1.865]) band(m, y, 0.012, 0.0205, LEATHER, 8);
 }
 
+/** The squad's banner in its bearer's fist: a long pole, the crest's colours flying behind him and a
+ *  streamer over them in the colour of the squad's kind (tint slot 2). */
+function banner(m: RigMesh): void {
+  const r = HOLD.banner;
+  wrap(m, -0.08, 0.08, r, LEATHER, 7);
+  m.part('haft', 50);
+  stick(m, [[0, -1.12, 0], [0, -0.08, 0], [0, 0.08, 0], [0, 2.02, 0]], [0.026, r * 0.9, r * 0.9, 0.022], 7, (i) => shade(OAK, [0.7, 0.9, 1, 1][i]!), { cap0: IRON_D });
+  m.part('socket', 35);
+  stick(m, [[0, 2.02, 0], [0, 2.08, 0], [0, 2.2, 0]], [0.04, 0.045, 0.002], 6, () => BRASS, { cap0: BRASS });
+  // The cloth ripples a little toward its free edge.
+  m.part('pennon', 60, true);
+  const hang = (t: number, y: number): V3 => [-0.02 - t * 0.82, y - 0.09 * t * t, 0.05 * Math.sin(t * 6) * t];
+  const ts = [0, 0.25, 0.5, 0.75, 1];
+  const band1 = (from: number, to: number, a: number, b: number, c: Col): void => m.loft(ts.slice(from, to + 1).map((t) => [hang(t, a), hang(t, b)]), () => c, { closed: false, out: [0, 0, 1], inner: shade(c, 0.85) });
+  // The crest's field with a cross in its charge.
+  for (const [a, b, mid] of [[1.3, 1.52, 5], [1.52, 1.68, 6], [1.68, 1.9, 5]] as const) { band1(0, 1, a, b, slot(5)); band1(1, 2, a, b, slot(6)); band1(2, 4, a, b, slot(mid)); }
+  m.part('pennon', 60, true);
+  band1(0, 4, 1.92, 2.0, slot(2));
+}
+
 /** 8: how far below the fist a sling's pouch hangs (m). */
 export const SLING_LEN = 0.5;
 /** 8: a sling hanging from the fist: two cords and a leather pouch. Its stone (`slingstone`) is made apart, so it can be thrown. */
@@ -444,6 +464,7 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { /** The lance's
     else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock, o.rigged);
     else if (kind === 'torch') torch(m);
     else if (kind === 'sling') sling(m);
+    else if (kind === 'banner') banner(m);
     else if (kind === 'slingstone') slingstone(m);
     else if (kind === 'general-mace') mace(m);
     else if (kind === 'general-crossbow') crossbow(m, !!o.nock);

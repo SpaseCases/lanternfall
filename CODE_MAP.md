@@ -81,7 +81,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/livestock.ts`, `src/sim/pastures.ts`, `test/livestock.test.ts` | 9p: herds in coops, pigpens and on a byre's pastures: feed, breeding, hay, slaughter, foals (`stepHerds`, `pickHerd`, `doChore`); dragging a pasture (`pasturePlan`) |
 | `src/ui/armyPanel.ts` | M7: the army panel (raise squads, squad cards, orders, men, disband; 7h: horses and their armour; 9v: tactics, `TACTIC_KEYS`) |
 | `src/sim/tactics.ts`, `test/tactics.test.ts` | 9v: squad tactics: who can do what (`canDo`, `tacticProblem`), the stances each tick (`stepStance`: pikemen brace by themselves), shots at a shield wall (`shotShare`), volleys (`looseVolley`, `flyVolley`), a charge's speed (`topSpeed`); the numbers are `SHIELDS`, `BRACE`, `VOLLEY`, `CHARGE` in `config.ts` |
-| `src/render/squadMarks.ts` | M7: render-only squad banners, a circle under every man of the chosen squads (9v) and the squad's goal, the order cursor |
+| `src/render/squadMarks.ts` | M7: render-only circle under every man of the chosen squads (9v), the squad's goal, the order cursor (banners: a bearer body, unitView.ts) |
 | `tools/squad-check.ts`, `tools/army-render.ts` | M7: headless squad fights over seeds; top-down frame strips |
 | `test/army.test.ts` | M7 army tests (recruit, formation, orders, morale, archers, flank, towers, disband, upkeep, v6 → v7, determinism) |
 | `src/sim/clock.ts`, `grid.ts`, `rng.ts`, `hash.ts` | Time of day and season; tile helpers; seeded random; state hash |

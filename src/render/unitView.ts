@@ -19,10 +19,10 @@ import { valleyFor } from '../sim/valley.ts';
 import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
-import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData } from './crowd.ts';
+import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint } from './crowd.ts';
 import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
-import { ACLIP, isFall, ARMED, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
+import { ACLIP, isFall, ARMED, OUTFITS, STREAMER, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { personOf, unitRandom, VILLAGER_BODIES, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { ARROW_SPEED, createLife, yardAt, type Life } from './villagerLife.ts';
@@ -215,9 +215,22 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!p) people.set(id, (p = personOf(id)));
     return p;
   };
+  /** Who carries each foot squad's banner: its longest-serving man still up, so the next takes it up when he falls. */
+  const bearers = new Map<number, number>();
+  const standards = new Map<number, { body: string; size: number; tints: number[] }>();
+  const bearerLook = (id: number, type: keyof typeof STREAMER): { body: string; size: number; tints: number[] } => {
+    let l = standards.get(id);
+    if (!l) {
+      const body = outfitOf('knight-bearer', id), tints = tintFor(body, id);
+      tints[1] = packTint(STREAMER[type]);
+      standards.set(id, (l = { body, size: sizeOf(body, id), tints }));
+    }
+    return l;
+  };
   /** An armed unit's outfit, size and colours (worked out once). */
   const looks = new Map<number, { body: string; size: number; tints: number[] }>();
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
+    if (u.kind === 'soldier' && bearers.get(u.squad) === u.id) return bearerLook(u.id, squadById.get(u.squad)!.type as keyof typeof STREAMER);
     return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '');
   };
   /** The same from a raider's role, or (null) a soldier's squad type. */
@@ -520,8 +533,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       // M7: the squads by id, and the soldiers and their foes (for facing who they fight).
       squadById.clear();
       menIn.clear();
-      for (const u of state.units) if (u.kind === 'soldier' && u.hp > 0) menIn.set(u.squad, (menIn.get(u.squad) ?? 0) + 1);
       for (const sq of state.squads) squadById.set(sq.id, sq);
+      bearers.clear();
+      for (const u of state.units)
+        if (u.kind === 'soldier' && u.hp > 0) {
+          menIn.set(u.squad, (menIn.get(u.squad) ?? 0) + 1);
+          const type = squadById.get(u.squad)?.type;
+          if (type && type !== 'cavalry' && u.id < (bearers.get(u.squad) ?? Infinity)) bearers.set(u.squad, u.id);
+        }
       soldiers.length = 0;
       foes.length = 0;
       townFoes.length = 0;

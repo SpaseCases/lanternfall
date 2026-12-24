@@ -44,5 +44,7 @@ export const TORCH_TIPS: Partial<Record<number, readonly [number, number, number
 };
 
 /** The armed roles, by file name (test/army-models.test.ts holds the raiders' to the sim's list), and the endings of each one's three outfits. */
-export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-archer', 'raider-slinger', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer'] as const;
+export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-archer', 'raider-slinger', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer', 'knight-bearer'] as const;
+/** The colour of the streamer over a squad's banner: what kind of men they are (horsemen fly their lances' pennons). */
+export const STREAMER = { pike: '#2f5d8a', knight: '#8c1e1e', archer: '#3d6b2f' } as const;
 export const OUTFITS = ['', '-b', '-c'] as const;

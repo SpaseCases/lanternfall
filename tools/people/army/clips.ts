@@ -17,7 +17,7 @@ import { ARMY_CLIPS, isFall, type ArmyClip } from '../../../src/data/armyClips.t
 
 export const FPS = 30;
 const D = Math.PI / 180;
-export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow' | 'general-held';
+export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow' | 'general-held' | 'bearer';
 /** Who shares each set of frames: [role, seed, outfit], the first outfit of each role is the plain-named file. */
 export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?: Partial<Fighter> }[]> = {
   raiders: [...[0, 1, 2].map((k) => ({ role: 'reaver' as Role, seed: [2, 3, 4][k]!, kit: k })), ...[0, 1, 2].map((k) => ({ role: 'scout' as Role, seed: [2, 3, 4][k]!, kit: k }))],
@@ -32,6 +32,8 @@ export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?
   general: [{ role: 'general', seed: 2, kit: 0 }],
   'general-axe': [{ role: 'general', seed: 2, kit: 0, force: { right: 'general-axe', shield: null, left: null } }],
   'general-bow': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: 'general-bow', shield: null, quiver: true } }],
+  // The squad's standard-bearer (foot): the banner where his weapon was.
+  bearer: [0, 1, 2].map((k) => ({ role: 'knight' as Role, seed: 2 + k, kit: k, force: { right: 'banner', shield: null, left: null } })),
   // 9: a captive, his weapons taken.
   'general-held': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: null, shield: null } }],
 };
@@ -40,7 +42,7 @@ export const fighterOf = (o: { role: Role; seed: number; kit: number; force?: Pa
 // ---- Bones -----------------------------------------------------------------------------------
 
 const BODY = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((e) => ['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball'].map((n) => `${n}_${e}`))];
-const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow', 'general-held'];
+const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow', 'general-held', 'bearer'];
 /** Who draws a bow: string, limbs and arrow on bones of their own. */
 const BOWS: Kind[] = ['archer', 'hunter', 'general-bow'];
 export const BONES_OF = (k: Kind): string[] => [...BODY, ...(CLOAKED.includes(k) ? ['cloak'] : []), ...(k === 'raiders' ? ['torch'] : []), ...(BOWS.includes(k) ? ['nock', 'limb_u', 'limb_d', 'arrow'] : []), ...(k === 'slinger' ? ['sling', 'stone'] : [])];
@@ -228,10 +230,15 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
     if (f.shield) { const q = M('idle', 0.3); put(p, 1, L1(q)); }
   }));
 
+  // The bearer holds the pole upright beside him in every clip but his fall.
+  const staff: Key | null = kind === 'bearer' ? R1(on(guardBody(0.3), (p, C, d) => { hold(p, -1, C([-0.34 - wide, 1.2, 0.3]), d([0, 1, 0.08]), R, d([-1, -0.4, -0.3]), d([0, 0, 1]), 8); })) : null;
   /** The general runs flat out (he sprints); his men trot. */
   const gen = kind.startsWith('general');
   const list: Spec[] = [];
-  const add1 = (id: ArmyClip, seconds: number, loop: boolean, frame: Spec['frame']): void => { list.push({ id, seconds, loop, speed: gen && id === 'run' ? JOG : SPEED[id], frame }); };
+  const add1 = (id: ArmyClip, seconds: number, loop: boolean, frame: Spec['frame']): void => {
+    const held: Spec['frame'] = staff && !isFall(id) ? (t) => { const r = frame(t), p = copy(r.p); put(p, -1, staff); return { ...r, p }; } : frame;
+    list.push({ id, seconds, loop, speed: gen && id === 'run' ? JOG : SPEED[id], frame: held });
+  };
   /** The arms while standing or moving: right and left by a pose's keys, or the clip's own arm where the hand is empty. */
   const carry = (p: Pose, name: string, t: number, from: Pose, k: number, torch?: Key): void => {
     if (f.right) { put(p, -1, R1(from)); if (k) sway(p, -1, name, t, k); if (kind === 'brute' && name === RUN) spread(p, -1); }
