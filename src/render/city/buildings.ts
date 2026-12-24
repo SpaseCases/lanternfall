@@ -5,14 +5,18 @@
 // footprint so units never walk through them.
 
 import type { Part } from '../props.ts';
-import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, stones, thing } from './kit.ts';
+import { at, blob, box, C, cone, cyl, lanternPost, log, rng, roof, shade, thing } from './kit.ts';
 import { keepParts } from './keep.ts';
-import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
+import { GATE_LAMPS, gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
+import { gateTimber } from './timberGate.ts';
+import { mine, quarry } from './digs.ts';
+import { storehouse } from './stores.ts';
+import { outpost, scoutPost } from './lookouts.ts';
 import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
 import type { Deposit } from '../../sim/config.ts';
 import { grandOf } from '../../sim/grand.ts';
 import type { Building } from '../../sim/types.ts';
-import { crag, orePile, stonePile } from './rocks.ts';
+import { orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { breweryModels } from './brewery.ts';
 import { gothicChurch } from './church.ts';
@@ -21,21 +25,21 @@ import { civicModels } from './civic.ts';
 import { coachingInn } from './inn.ts';
 import { greatBarracks, greatTower, stoneShop, upScaffold, warehouse } from './bettered.ts';
 import { homeModels } from './homes.ts';
-import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
+import { flag, licking, litPanes, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
 import { penModels } from './pens.ts';
-import { scoutPost, stable } from './horseYard.ts';
+import { stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
 import { coppersmith, forge, mint } from './forges.ts';
 import { tradeModels } from './trading.ts';
 import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
-import { brace, gableFrame, gables, rod, vergeBoards } from './timber.ts';
+import { brace, gables, rod, vergeBoards } from './timber.ts';
 import { siteModels } from './rising.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
 import { sorted } from './wearing.ts';
-import { ashlar, centred, courseRoof, loop, loopHole, quoins } from './masonry.ts';
+import { ashlar, centred, courseRoof, loop, loopHole } from './masonry.ts';
 
 export interface Model {
   parts: Part[];
@@ -156,36 +160,6 @@ function palisadeArm(len = 1): Model {
 }
 
 /**
- * 7c round 3: the timber gate's frame. Two big gate posts on log footings with the wall's end
- * logs tight against them, a lintel log across with knee braces on both faces and a painted
- * shield (round 4 took the little gable roof off, as the owner asked), with a lantern hung on a
- * bracket from each post. Passage along z, walls join on ±x.
- */
-function gateTimber(): Model {
-  const POST = 0.82;
-  const p: Part[] = [box(0, 0, 0, 2.0, 0.1, 1.4, shade(C.SOIL, 1.08))];
-  for (const sx of [-1, 1]) {
-    const x = sx * POST;
-    // The post: a footing ring, the log, an end cap and two iron bands.
-    p.push(cyl(x, 0, 0, 0.36, 0.22, C.SOIL, 8), cyl(x, 0, 0, 0.26, 3.05, shade(C.LOG, 0.9), 8, 0.92), cyl(x, 3.05, 0, 0.25, 0.05, C.LOG_END, 8));
-    for (const y of [0.7, 2.2]) p.push(cyl(x, y, 0, 0.27, 0.07, C.IRON, 8));
-    // A shorter log either side of it along the wall line, so the palisade runs into the post.
-    p.push(...stake(sx * 1.02, 0, 2.65, STAKE_TONES[1]!, 0.14));
-    // Knee braces from the post up to the lintel, on both faces.
-    for (const z of [-0.2, 0.2]) p.push(brace(x - sx * 0.24, 2.25, sx * 0.3, 2.86, z, C.TIMBER, 0.11));
-    // A lantern on an iron bracket, out on the road face of one post and the town face of the other.
-    const lz = sx * 0.34;
-    p.push(box(x - sx * 0.05, 2.28, lz * 0.75, 0.05, 0.05, 0.3, C.IRON), box(x - sx * 0.05, 1.98, lz + sx * 0.04, 0.14, 0.04, 0.14, C.IRON), box(x - sx * 0.05, 2.02, lz + sx * 0.04, 0.11, 0.16, 0.11, C.LAMP), cone(x - sx * 0.05, 2.18, lz + sx * 0.04, 0.1, 0.12, C.IRON, 4, Math.PI / 4));
-  }
-  // The lintel log (centred) and a plank under it on each face.
-  p.push(log(0, 2.86, 0, 0.19, 2.25, C.LOG, 0, 8));
-  for (const z of [-0.2, 0.2]) p.push(box(0, 2.76, z, 1.4, 0.1, 0.06, C.TIMBER));
-  // A shield painted on the lintel, on both faces (round 4: no roof, as the owner asked).
-  for (const sz of [-1, 1]) p.push({ ...box(0, 2.72, sz * 0.216, 0.36, 0.46, 0.04, C.BANNER), arms: 'shield' });
-  return { parts: p, lights: [[-POST + 0.05, 2.12, -0.38], [POST - 0.05, 2.12, 0.38]] };
-}
-
-/**
  * One leaf of the timber gate: five pointed planks (taller toward the middle, so the shut pair
  * rises to a gentle peak like the palisade), two ledges and a Z brace behind, and iron strap
  * hinges and studs on the outer face. Hung at x = 0, reaching to x = w; +z is its outer face.
@@ -227,7 +201,7 @@ function gateLeaves(open: boolean): Model {
   } else {
     // The bar across the inner face, in an iron bracket on each leaf.
     p.push(box(0, 1.12, -0.2, 1.24, 0.12, 0.1, C.TIMBER));
-    for (const sx of [-1, 1]) p.push(box(sx * 0.3, 1.08, -0.15, 0.06, 0.2, 0.06, C.IRON));
+    for (const sx of [-1, 1]) p.push(box(sx * 0.3, 1.08, -0.12, 0.06, 0.2, 0.15, C.IRON));
   }
   return { parts: p };
 }
@@ -236,7 +210,7 @@ function gateLeaves(open: boolean): Model {
 const gatehouseDoors = (open: boolean): Model => ({ parts: gatehouseDoorParts(open) });
 
 /** Gatehouse: passage along z, walls join on ±x (7c: the doors are their own models, open or shut). */
-const gate = (): Model => ({ parts: gatehouseParts(), lights: [[-0.78, 3.3, 0.95], [0.78, 3.3, 0.95], [-0.78, 3.3, -0.95], [0.78, 3.3, -0.95]] });
+const gate = (): Model => ({ parts: gatehouseParts(), lights: GATE_LAMPS });
 
 function tower(): Model {
   const p: Part[] = [
@@ -328,131 +302,9 @@ function forester(): Model {
   return { parts: litPanes(p), lights: [[1.85, 1.35, 1.9]], fx: [{ k: 'smoke', p: [0.85, 3.72, cz - 0.55], when: 'hearth' }] };
 }
 
-function cart(x: number, z: number, ry: number, load: 'logs' | 'stone', r: () => number): Part[] {
-  const p: Part[] = [box(0, 0.38, 0, 1.2, 0.1, 0.8, C.TIMBER_L), box(0, 0.48, 0.38, 1.2, 0.22, 0.05, C.TIMBER), box(0, 0.48, -0.38, 1.2, 0.22, 0.05, C.TIMBER), box(-0.58, 0.48, 0, 0.05, 0.22, 0.8, C.TIMBER)];
-  for (const z of [-0.45, 0.45]) p.push(log(0.1, 0, z, 0.33, 0.07, C.TIMBER, Math.PI / 2, 10));
-  p.push(box(0.95, 0.4, 0.22, 0.75, 0.05, 0.05, C.TIMBER_L), box(0.95, 0.4, -0.22, 0.75, 0.05, 0.05, C.TIMBER_L));
-  if (load === 'logs') for (let i = 0; i < 3; i++) p.push(log(0, 0.48, -0.22 + i * 0.22, 0.1, 1.1, shade(C.LOG, 0.95 + r() * 0.2), 0, 6));
-  else for (let i = 0; i < 4; i++) p.push(box(-0.3 + (i % 2) * 0.55, 0.47 + Math.floor(i / 2) * 0.22, i % 2 ? 0.15 : -0.15, 0.4 - Math.floor(i / 2) * 0.08, 0.225, 0.3 - Math.floor(i / 2) * 0.05, shade(C.CUT, 0.9 + r() * 0.15)));
-  return at(p, x, z, ry);
-}
-
-function quarry(): Model {
-  const r = rng(9);
-  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 1.05))];
-  // Rock outcrop at the back, cut into ledges at its foot, with wedge marks along the cuts.
-  p.push(...crag(10, -0.75, -1.12, 2.1, 1.45, 1.9, C.ROCK), ...crag(11, 0.95, -1.2, 1.7, 1.25, 1.35, C.ROCK_D, 5), ...crag(12, 1.45, -0.42, 0.75, 0.9, 0.7, C.ROCK, 3));
-  p.push(box(-0.35, 0, -0.5, 1.3, 0.55, 0.8, C.CUT), box(-0.5, 0.55, -0.75, 0.96, 0.45, 0.6, shade(C.CUT, 0.92)), box(0.45, 0, -0.72, 0.5, 0.95, 0.5, shade(C.CUT, 0.86)));
-  for (let i = 0; i < 5; i++) p.push(box(-0.83 + i * 0.24, 0.32, -0.098, 0.05, 0.16, 0.02, shade(C.CUT, 0.62)));
-  // Stacked cut blocks.
-  for (let i = 0; i < 6; i++) {
-    const row = i < 3 ? 0 : i < 5 ? 1 : 2;
-    const k = i < 3 ? i : i < 5 ? i - 3 : 0;
-    p.push(box(1.05 + k * 0.42 + row * 0.21 - 0.42, row * 0.32, 1.2, 0.39, 0.32, 0.5 - row * 0.04, shade(C.CUT, 0.88 + r() * 0.2)));
-  }
-  // The crane: a braced mast on crossed sills, a jib with a pulley, a windlass, a block that goes up and down while they work.
-  const T = C.TIMBER;
-  p.push(box(-1.55, 0.04, 0.4, 0.66, 0.13, 0.16, T), box(-1.55, 0.04, 0.4, 0.16, 0.125, 1.3, T), box(-1.55, 0.16, 0.4, 0.17, 2.75, 0.17, T));
-  for (const s of [-1, 1]) p.push(...at([brace(s * 0.56, 0.16, s * 0.07, 0.95, 0, C.TIMBER_L, 0.09)], -1.55, 0.4, Math.PI / 2));
-  p.push(box(-0.93, 2.72, 0.4, 1.5, 0.13, 0.13, T), brace(-1.5, 1.85, -0.75, 2.74, 0.4, C.TIMBER_L, 0.09), box(-1.55, 2.91, 0.4, 0.1, 0.34, 0.1, T), rod([-1.55, 3.2, 0.4], [-0.3, 2.86, 0.4], 0.018, C.ROPE, 4), rod([-1.55, 3.2, 0.4], [-1.83, 2.4, 0.4], 0.018, C.ROPE, 4));
-  p.push(log(-1.55, 1.05, 0.59, 0.11, 0.4, C.LOG, 0, 8), ...[-1, 1].map((s) => log(-1.55 + s * 0.22, 1.0, 0.59, 0.16, 0.04, T, 0, 8)), centred({ s: 'cyl', x: -0.45, z: 0.4, w: 0.24, h: 0.06, d: 0.24, c: C.TIMBER_L, n: 10, rx: Math.PI / 2 }, 2.6));
-  p.push(...working([box(-0.33, 1.46, 0.4, 0.025, 1.12, 0.025, C.ROPE), box(-0.33, 1.42, 0.4, 0.3, 0.05, 0.06, C.IRON), box(-0.33, 1.08, 0.4, 0.44, 0.34, 0.36, shade(C.CUT, 1.05)), box(-0.33, 1.076, 0.4, 0.05, 0.35, 0.38, C.ROPE)], [0, 0.11, 0], 1.1));
-  p.push(...cart(0.6, 0.35, -0.3, 'stone', r));
-  // Rubble and a pick.
-  for (let i = 0; i < 6; i++) p.push(blob(-1.6 + r() * 3.2, 0, -0.1 + r() * 1.9, 0.18 + r() * 0.15, 0.12 + r() * 0.08, 0.18 + r() * 0.15, shade(C.ROCK, 0.85 + r() * 0.3)));
-  p.push(box(-0.9, 0.02, 1.4, 0.06, 0.06, 0.8, C.TIMBER_L, 0.4), box(-0.75, 0.02, 1.75, 0.5, 0.05, 0.06, C.IRON, 0.4));
-  return { parts: p };
-}
-
 
 // ---------- M5: the economy's buildings and building sites ----------
 
-/**
- * A storehouse (2x2): stone ground floor, timber loft with a hoist beam, crates and sacks at the
- * door. 7b (owner: "the rope in the wrong spot and the other sides remarkably bare"): the hoist
- * beam sits over the loft door and the rope hangs from its tip with a sack; stones, frame and
- * windows go round all four faces.
- */
-function storehouse(): Model {
-  const r = rng(21);
-  const p: Part[] = [];
-  const w = 3.2;
-  const d = 2.8;
-  const z0 = -0.1;
-  const fz = z0 + d / 2;
-  p.push(box(0, 0, z0, w, 1.5, d, C.STONE_L));
-  p.push(...stones(r, -w / 2, -0.84, 0.1, 1.3, fz, C.STONE_L, 3), ...stones(r, 0.84, w / 2, 0.1, 1.3, fz, C.STONE_L, 3), ...at(stones(r, -w / 2, w / 2, 0.1, 1.3, d / 2, C.STONE_L, 6), 0, z0, Math.PI));
-  for (const ry of [Math.PI / 2, -Math.PI / 2]) p.push(...at(stones(r, -d / 2, d / 2, 0.1, 1.3, w / 2, C.STONE_L, 5), 0, z0, ry));
-  p.push(box(0, 1.5, z0, w + 0.1, 1.15, d + 0.1, C.PLASTER));
-  /** One face of the loft's frame in its own frame (x along the face, z out of it), then turned on. */
-  const face = (len: number, out: number, posts: number[], ry: number, extra: Part[]): void => {
-    const q: Part[] = [box(0, 2.0, out + 0.01, len, 0.1, 0.05, C.TIMBER), ...extra];
-    for (const x of posts) q.push(box(x, 1.52, out, 0.12, 1.1, 0.05, C.TIMBER));
-    p.push(...at(q, 0, z0, ry));
-  };
-  /** A small shuttered window in the loft, and a barred slit in the stone floor. */
-  const loftWin = (x: number, out: number): Part[] => [
-    box(x, 2.15, out + 0.02, 0.5, 0.4, 0.04, 0x2a2420),
-    box(x - 0.33, 2.15, out + 0.03, 0.15, 0.4, 0.04, C.DOOR),
-    box(x + 0.33, 2.15, out + 0.03, 0.15, 0.4, 0.04, C.DOOR),
-    box(x, 2.1, out + 0.06, 0.9, 0.05, 0.1, C.TIMBER),
-  ];
-  // The slit stands proud of the random stones (their faces reach 9 cm) in a cut surround.
-  const slit = (x: number, out: number): Part[] => [
-    box(x, 0.5, out + 0.05, 0.3, 0.7, 0.11, shade(C.STONE_L, 1.08)),
-    box(x, 0.6, out + 0.065, 0.12, 0.5, 0.1, 0x2a2420),
-    box(x, 0.61, out + 0.12, 0.03, 0.48, 0.02, C.IRON),
-  ];
-  const fp = [-w / 2, -w / 6, w / 6, w / 2];
-  face(w, d / 2 + 0.06, fp, 0, []);
-  face(w, d / 2 + 0.06, fp, Math.PI, [...loftWin(-0.75, d / 2 + 0.06), ...slit(0.8, d / 2), ...slit(-0.8, d / 2)]);
-  for (const sx of [-1, 1]) {
-    const extra = [...loftWin(0, w / 2 + 0.06), ...slit(sx * 0.7, w / 2)];
-    // Braces either side of the window, from the posts down to the rail.
-    extra.push(brace(-d / 2 + 0.1, 2.1, -0.5, 2.6, w / 2 + 0.07, C.TIMBER), brace(d / 2 - 0.1, 2.1, 0.5, 2.6, w / 2 + 0.07, C.TIMBER));
-    face(d, w / 2 + 0.06, [-d / 2 + 0.06, d / 2 - 0.06], (sx * Math.PI) / 2, extra);
-  }
-  p.push(...courseRoof(2.65, z0, w + 0.5, 1.2, d + 0.6, 5, C.TILE), roof(0, 3.78, z0, w + 0.51, 0.19, 0.36, C.TILE_D), ...gables(2.65, z0, w + 0.5, 1.2, d + 0.6, C.PLASTER), ...vergeBoards(2.66, z0, w + 0.53, 1.31, d + 0.67, C.TIMBER, 0.13));
-  for (const s of [-1, 1]) p.push(...at([...gableFrame(2.68, (w + 0.5) / 2 + 0.03, 1.2 * 0.78, (d + 0.6) * 0.78, C.TIMBER, true), box(0, 2.79, (w + 0.5) / 2 + 0.036, 0.42, 0.24, 0.05, 0x2a2420)], 0, z0, (s * Math.PI) / 2));
-  // Big double doors, a loft door, the hoist beam over it and the rope from the beam's tip.
-  p.push(...at(quoins(w, d, 0.02, 1.46, shade(C.STONE_L, 1.1), 0.36), 0, z0));
-  p.push({ ...box(0, 0, fz + 0.05, 1.3, 1.35, 0.1, C.DOOR), door: true }, box(0, 0.02, fz + 0.11, 0.05, 1.3, 0.03, C.TIMBER), box(0, 1.35, fz + 0.06, 1.62, 0.14, 0.16, C.TIMBER));
-  for (const s of [-1, 1]) p.push(box(s * 0.72, 0, fz + 0.06, 0.14, 1.35, 0.14, C.TIMBER), ...[0.25, 0.98].map((y) => box(s * 0.34, y, fz + 0.105, 0.54, 0.06, 0.03, C.IRON)), brace(s * 0.6, 0.36, s * 0.08, 0.96, fz + 0.095, shade(C.DOOR, 1.35), 0.07));
-  p.push(box(0, 1.75, fz + 0.08, 0.7, 0.72, 0.04, C.DOOR), box(0, 2.52, fz + 0.3, 0.12, 0.12, 0.8, C.TIMBER));
-  p.push(...swinging([box(0, 1.5, fz + 0.62, 0.03, 1.02, 0.03, C.ROPE), blob(0, 1.16, fz + 0.62, 0.3, 0.42, 0.26, 0xc7b48a), box(0, 1.5, fz + 0.62, 0.09, 0.07, 0.09, shade(0xc7b48a, 0.8))], 2.52, 1.2, 0.09, 'x'));
-  p.push(...crate(-1.3, 1.69, 0.5, 0.08), ...crate(-1.32, 1.69, 0.4, -0.3, 0.5), ...barrel(1.62, 1.66), ...barrel(1.05, 1.69, 0.55));
-  for (const [x, z, k] of [[-0.86, 1.6, 0.95], [1.84, -0.5, 1], [1.84, -0.12, 0.9]] as const) p.push(...thing([blob(x, -0.03, z, 0.28, 0.4, 0.3, shade(0xc7b48a, k), 1), box(x, 0.35, z, 0.09, 0.08, 0.09, shade(0xc7b48a, k * 0.9), 0.4)]));
-  return { parts: p };
-}
-
-
-/** A mine (2x2): a timber-framed adit into a rocky mound, rails and an ore tub. */
-function mine(): Model {
-  const r = rng(31);
-  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.9))];
-  p.push(...crag(32, 0, -1.02, 3.3, 1.7, 2.45, C.ROCK_D, 8), ...crag(33, -1.25, -0.55, 1.1, 1.4, 1.35, C.ROCK, 4), ...crag(34, 1.25, -0.5, 1.1, 1.4, 1.1, C.ROCK, 4), ...crag(35, -0.98, -0.32, 0.75, 0.6, 1.5, C.ROCK_D, 2), ...crag(36, 0.98, -0.34, 0.75, 0.6, 1.35, C.ROCK_D, 2), box(0, 0, -0.6, 1.3, 1.62, 0.9, C.ROCK_D));
-  // The adit: dark mouth, two posts and a lintel.
-  p.push(box(0, 0, -0.15, 1.1, 1.35, 0.2, 0x151416));
-  // Two stout frames, a shake roof over them and crossed picks on the front beam.
-  for (const [z, k] of [[0.0, 1], [0.62, 1.15]] as const) {
-    for (const s of [-1, 1]) p.push(box(s * 0.62, 0.04, z, 0.18, 1.5, 0.18, shade(C.TIMBER, k)), brace(s * 0.56, 1.18, s * 0.26, 1.54, z, C.TIMBER_L, 0.09));
-    p.push(box(0, 1.54, z, 1.56, 0.18, 0.2, shade(C.TIMBER, k)));
-  }
-  p.push(...at([roof(0, 1.69, 0, 1.16, 0.18, 1.86, shade(0x6d5a45, 0.68)), ...courseRoof(1.72, 0, 1.2, 0.62, 1.8, 4, 0x6d5a45, 0.016, 0.045), ...gables(1.73, 0, 1.2, 0.62, 1.8, C.TIMBER_L).slice(1), ...vergeBoards(1.73, 0, 1.23, 0.7, 1.85, C.TIMBER, 0.1).filter((q) => q.x > 0)], 0, 0.36, -Math.PI / 2));
-  for (const s of [-1, 1]) p.push(brace(-s * 0.2, 1.79, s * 0.2, 2.08, 0.995 + (s > 0 ? 0.012 : 0), C.TIMBER_L, 0.045), brace(s * 0.06, 2.125, s * 0.25, 1.98, 1.0, 0x8d9298, 0.05));
-  // Rails out of the mouth, an ore tub and spoil.
-  for (const x of [-0.25, 0.25]) p.push(box(x, 0.065, 0.94, 0.05, 0.05, 1.88, C.IRON));
-  for (let i = 0; i < 5; i++) p.push(box(0, 0.03, 0.2 + i * 0.4, 0.75, 0.04, 0.1, C.TIMBER_L));
-  // The tub runs out and back a little while the miners work.
-  const tub: Part[] = [box(0, 0.26, 1.35, 0.7, 0.4, 0.62, C.TIMBER_L), box(0, 0.27, 1.35, 0.74, 0.06, 0.66, C.IRON), box(0, 0.6, 1.35, 0.74, 0.05, 0.66, C.IRON)];
-  for (const s of [-1, 1]) tub.push(box(s * 0.36, 0.33, 1.35, 0.03, 0.27, 0.07, C.IRON));
-  for (let i = 0; i < 5; i++) tub.push(blob(-0.2 + (i % 3) * 0.2, 0.56, 1.2 + (i % 2) * 0.28, 0.26, 0.2, 0.26, shade(0x8a4b2e, 0.85 + r() * 0.3)));
-  p.push(...working(tub, [0, 0, 0.2], 0.8));
-  for (const x of [-0.25, 0.25]) for (const z of [1.17, 1.53]) p.push(...working([box(x, 0.115, z, 0.06, 0.15, 0.15, shade(C.IRON, 1.2))], [0, 0, 0.2], 0.8));
-  for (let i = 0; i < 6; i++) p.push(blob(1.0 + r() * 0.7, 0, 0.6 + r() * 1.1, 0.3 + r() * 0.2, 0.18 + r() * 0.12, 0.3 + r() * 0.2, shade(0x7d5a44, 0.85 + r() * 0.3)));
-  p.push(...lanternPost(-1.3, 1.1, 1.8));
-  return { parts: p, lights: [[-1.3, 1.55, 1.1]] };
-}
 
 
 
@@ -460,43 +312,6 @@ function mine(): Model {
 const depositRocks = (kind: Deposit): Model => ({ parts: kind === 'stone' ? stonePile() : orePile(kind) });
 
 // ---------- M6: outposts and bandit camps ----------
-
-/** An outpost (2x2): a timber watchtower on a stone plinth, a short palisade and the town's banner. */
-function outpost(): Model {
-  const r = rng(71);
-  const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.95))];
-  // Plinth and four corner posts rising to a lookout platform with a rail and a roof.
-  p.push(box(0, 0, 0, 2.2, 0.7, 2.2, C.STONE_D), box(0, 0.7, 0, 2.28, 0.12, 2.28, C.STONE));
-  for (let f = 0; f < 4; f++) p.push(...at(ashlar(74 + f, -1.05, 1.05, 0.06, 0.7, 1.1, f === 0 ? [[-0.46, 0.46, 0, 0.7]] : [], 0.7, 0.32), 0, 0, (f * Math.PI) / 2));
-  p.push(box(0, 0, 1.24, 0.86, 0.5, 0.26, C.STONE), box(0, 0, 1.42, 0.92, 0.25, 0.24, C.STONE_L));
-  for (const [x, z] of [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]] as const) p.push(box(x, 0.8, z, 0.2, 3.88, 0.2, C.TIMBER));
-  // Girts half way up and crossed braces between the posts, on all four sides.
-  for (let f = 0; f < 4; f++) {
-    const g: Part[] = [box(0, 2.62, 0.85, 1.6, 0.12, 0.12, C.TIMBER_L)];
-    for (const [a, b] of [[0.86, 2.62], [2.74, 4.6]] as const) g.push(brace(-0.76, a, 0.76, b, 0.86, C.TIMBER_L, 0.09), brace(0.76, a, -0.76, b, 0.81, shade(C.TIMBER_L, 0.92), 0.09));
-    p.push(...at(g, 0, 0, (f * Math.PI) / 2));
-  }
-  p.push(box(0, 4.6, 0, 2.3, 0.16, 2.3, C.TIMBER_L));
-  // The rail: planks with a cap, on four posts that carry the roof.
-  for (let f = 0; f < 4; f++) {
-    const g: Part[] = [box(0, 5.26, 1.09, 2.0, 0.07, 0.13, C.TIMBER)];
-    for (let i = 0; i < 6; i++) g.push(box(-0.82 + i * 0.328, 4.74, 1.09, 0.3, 0.54, 0.07, shade(C.TIMBER_L, 0.86 + (i % 3) * 0.07)));
-    p.push(...at(g, 0, 0, (f * Math.PI) / 2));
-  }
-  for (const [x, z] of [[-1.06, -1.06], [1.06, -1.06], [-1.06, 1.06], [1.06, 1.06]] as const) p.push(box(x, 4.74, z, 0.14, 1.42, 0.14, C.TIMBER));
-  p.push(cone(0, 6.1, 0, 1.75, 1.1, C.THATCH_D, 4, Math.PI / 4), cone(0, 6.32, 0, 1.44, 0.96, shade(C.THATCH, 0.94), 4, Math.PI / 4));
-  // A ladder up the front, the banner on a pole, a palisade arc with a gap for the path.
-  for (let i = 0; i < 8; i++) p.push(box(0, 1.05 + i * 0.45, 1.02, 0.46, 0.05, 0.04, C.TIMBER_L));
-  p.push(box(-0.25, 0.8, 1.02, 0.05, 3.82, 0.06, C.TIMBER), box(0.25, 0.8, 1.02, 0.05, 3.82, 0.06, C.TIMBER));
-  p.push(cyl(0.9, 6.25, -0.9, 0.04, 1.6, C.TIMBER, 5), ...flag(0.94, 7.24, -0.9, 0.95, 0.58));
-  for (let i = 0; i < 9; i++) {
-    const x = -1.75 + i * 0.44;
-    if (Math.abs(x) < 0.5) continue;
-    p.push(cone(x, 0, -1.75, 0.11, 1.3 + r() * 0.25, C.LOG, 5), cone(-1.75, 0, x, 0.11, 1.2 + r() * 0.25, C.LOG, 5), cone(1.75, 0, x, 0.11, 1.2 + r() * 0.25, C.LOG, 5));
-  }
-  p.push(...crate(-1.4, 1.4, 0.42, 0.08), ...barrel(1.42, 1.42, 0.55));
-  return { parts: p, lights: [[0, 5.3, 0]] };
-}
 
 
 /** A cleared camp: fallen tent poles, a cold black hearth, a few stakes left standing. */

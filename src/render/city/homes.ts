@@ -6,11 +6,13 @@
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
+import { billets, gablet } from './dressing.ts';
 import { door, frame, stack, storey, thatch, win } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, fence, log, rng, roof, shade, thing } from './kit.ts';
 import { archHole, archWindow, ashlar, courseRoof, drumStones, onDrum, quoins, type Hole } from './masonry.ts';
 import { litPanes } from './moving.ts';
-import { gableFrame, gables, vergeBoards } from './timber.ts';
+import { pointCover } from './roofing.ts';
+import { gableFrame, gables, rod, vergeBoards } from './timber.ts';
 
 const DAUB = 0xb59a6e;
 const TURF = 0x5f7f3d;
@@ -73,17 +75,21 @@ function hutB(): Model {
   const pz = flat + 0.12;
   q.push(box(0, 0, pz - 0.3, 1.24, 0.22, 0.62, C.WARM_D), box(0, 0.22, pz - 0.31, 1.16, H - 0.22, 0.6, DAUB));
   q.push(...door(0, 0.22, pz - 0.01, T, C.WARM_D, 0x54633d));
-  // The thatch: skirts of straw one over another, bound at the top.
-  const c = shade(C.THATCH, 0.94);
-  q.push(drum(H - 0.12, 1.84, 0.2, C.THATCH_D));
-  for (let k = 0; k < 4; k++) {
-    const rad = 1.9 * (1 - k / 4.4);
-    q.push(drum(H + 0.02 + k * 0.46, rad, 0.62, shade(c, [1, 0.9, 1.07, 0.95][k]!), (rad - 0.5) / rad));
-  }
-  q.push(drum(H + 1.78, 0.3, 0.34, C.THATCH_D, 0.5), drum(H + 1.86, 0.29, 0.06, C.ROPE));
+  // The thatch (11): a broad skirt, a steeper cap over it, a rope net pinned round the join, a knot of straw on top; a thatched brow over the door.
+  const c = shade(C.THATCH, 0.96);
+  q.push(...pointCover(H - 0.04, 1.93, 1.5, N, c, 203, { cut: 0.52, holes: 0 }), ...pointCover(H + 0.68, 1.12, 1.32, N, shade(c, 1.08), 204, { cut: 0.82, holes: 0 }));
+  q.push(...Array.from({ length: N }, (_, i) => {
+    const [a, b] = [((i + 0.5) / N) * Math.PI * 2, ((i + 1.5) / N) * Math.PI * 2];
+    return rod([Math.sin(a) * 1.13, H + 0.72, Math.cos(a) * 1.13], [Math.sin(b) * 1.13, H + 0.72, Math.cos(b) * 1.13], 0.035, C.TIMBER_L, 4);
+  }));
+  q.push(drum(H + 1.7, 0.28, 0.34, C.THATCH_D, 0.55), drum(H + 1.78, 0.275, 0.06, C.ROPE));
+  for (const [x, z] of [[0.14, 0.1], [-0.13, 0.12], [0, -0.16]] as const) q.push(rod([-x * 0.4, H + 1.96, -z * 0.4], [x, H + 2.24, z], 0.03, C.THATCH, 4));
+  q.push(...at(gablet(H - 0.1, 1.5, 0.66, 1.15, shade(c, 1.02), DAUB, C.TIMBER_L), 0, pz + 0.3));
   const p = at(q, 0, -0.08);
+  // The yard: a hurdle, a sack, billets, a few greens.
   p.push(...thing([blob(-1.55, -0.03, 1.6, 0.3, 0.4, 0.3, 0xc7b48a, 1), box(-1.55, 0.34, 1.6, 0.09, 0.08, 0.09, 0xb7a47a, 0.4)]));
-  for (let i = 0; i < 3; i++) p.push(log(1.45, i > 1 ? 0.15 : -0.015, 1.55 + (i > 1 ? 0.1 : i * 0.2), 0.095, 0.6, shade(C.LOG, 0.86 + r() * 0.28), 0, 6));
+  p.push(...billets(205, 1.5, 1.6, 3, 2, 0.095, 0.5));
+  for (let i = 0; i < 3; i++) p.push(blob(-1.72 + i * 0.05, -0.05, 0.98 - i * 0.34 + r() * 0.05, 0.26, 0.24, 0.26, shade(0x6f8f45, 0.9 + i * 0.12)));
   return { parts: litPanes(p), lights: [[0.7, 1.4, 1.5]], fx: [smoke(0, H + 2.25, -0.08, 0.8)] };
 }
 

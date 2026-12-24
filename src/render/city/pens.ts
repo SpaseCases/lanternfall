@@ -5,7 +5,8 @@
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
-import { gableBoards, lantern, logs, shakeRoof, shakes } from './huts.ts';
+import { lantern, logs, shakeRoof, shakes } from './huts.ts';
+import { gableBoards } from './dressing.ts';
 import { at, barrel, blob, box, C, cone, cyl, rng, roof, shade, thing } from './kit.ts';
 import { centred } from './masonry.ts';
 import { litPanes, swinging } from './moving.ts';

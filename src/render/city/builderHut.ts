@@ -5,73 +5,84 @@
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
-import { at, box, C, cyl, log, rng, roof, shade, thing } from './kit.ts';
+import { deck, trodden } from './dressing.ts';
+import { at, blob, box, C, cyl, log, rng, shade, thing } from './kit.ts';
 import { centred, courseRoof } from './masonry.ts';
-import { win } from './houses.ts';
-import { brace, gables, ladder, rod, vergeBoards } from './timber.ts';
+import { frame, storey, win } from './houses.ts';
+import { litPanes, working } from './moving.ts';
+import { laid } from './roofing.ts';
+import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
 
 const FRESH = 0xc9a26b;
 /** Paler than the woodcutter's, so the two tell apart from above. */
 const SHAKE = 0x94805f;
 
+/** 7p (milestone 11: rebuilt): a framed workshop whose right half is still going up: bare rafters and laths, new shingles creeping along them, an open bay with the bench under it, a hoist, a trestle, lime and stone in the yard. */
 export function builderHut(): Model {
   const r = rng(77);
   const T = C.TIMBER;
   const L = shade(C.TIMBER_L, 1.08);
   const [zb, zf, H] = [-1.55, 0.05, 1.95];
   const zm = (zb + zf) / 2;
-  const W = 3.3;
-  const p: Part[] = [box(0, 0, zm, W + 0.04, 0.07, zf - zb + 0.14, shade(C.SOIL, 1.12))];
-  // The frame: posts on pad stones, plates, a brace in each corner of the open bay.
-  for (const x of [-1.55, -0.1, 1.55]) for (const z of [zb, zf]) p.push(box(x, 0, z, 0.3, 0.14, 0.3, C.WARM_D), box(x, 0.14, z, 0.17, H - 0.14, 0.17, T));
-  for (const z of [zb, zf]) p.push(box(0, H - 0.02, z, W, 0.15, 0.16, T));
-  for (const x of [-1.55, -0.1, 1.55]) p.push(box(x, H - 0.03, zm, 0.14, 0.14, zf - zb, T));
-  p.push(brace(-0.03, 1.4, 0.45, H, zf, T, 0.09), brace(1.48, 1.4, 1.0, H, zf, T, 0.09));
-  // Boards: the closed half all round, and the whole back.
-  const boards = (x0: number, x1: number, z: number, y1: number): Part[] => {
-    const n = Math.round((x1 - x0) / 0.24);
-    const w = (x1 - x0) / n;
-    return Array.from({ length: n }, (_, i) => box(x0 + (i + 0.5) * w, 0.08, z, w - 0.018, y1 - 0.08, 0.055, shade(L, 0.88 + r() * 0.2)));
-  };
-  p.push(...boards(-1.46, -0.19, zf, H), ...at(boards(-1.46, 1.46, 0, H), 0, zb, Math.PI));
-  p.push(...at(boards(zb + 0.09 - zm, zf - 0.09 - zm, 0, H), -1.55, zm, -Math.PI / 2), ...at(boards(zb + 0.09 - zm, zf - 0.09 - zm, 0, H), -0.1, zm, Math.PI / 2));
-  p.push({ ...box(-0.82, 0.08, zf + 0.055, 0.64, 1.46, 0.06, C.DOOR), door: true }, box(-0.82, 1.54, zf + 0.055, 0.84, 0.1, 0.1, T));
+  const [xl, xm, xr] = [-1.62, -0.06, 1.58];
+  const p: Part[] = trodden(shade(C.SOIL, 1.16), [[0.1, -0.5, 1.7, 0.92], [-0.85, 1.0, 0.95, 1.04], [0.9, 0.95, 1.0, 1.0]]);
+  // The finished half: brick and plaster between dark timbers, on a stone foot.
+  const [w, d, cx] = [xm - xl, zf - zb, (xl + xm) / 2];
+  const s1: Part[] = [box(0, 0, 0, w + 0.14, 0.2, d + 0.14, C.WARM_D), ...storey(0.16, H, w, d, C.PLASTER, T)];
+  s1.push(...frame(0.16, H, w, d / 2, [[0.27, '-'], [0.86, 'd'], [0.36, 'b']], T), ...at(frame(0.16, H, w, d / 2, [[1, 'b'], [1, 'B']], T), 0, 0, Math.PI));
+  for (const s of [-1, 1]) s1.push(...at(frame(0.16, H, d, w / 2, s < 0 ? [[1, 'b'], [0.9, 'b'], [1, 'B']] : [[1, '/'], [1, '\\']], T, -0.004), 0, 0, (s * Math.PI) / 2));
+  s1.push(...at(win(0, 1.34, w / 2 + 0.01, { t: T, w: 0.38, h: 0.4, shut: 0x7a8c94 }), 0, 0, -Math.PI / 2));
+  p.push(...at(s1, cx, zm));
+  p.push({ ...box(-0.82, 0.08, zf + 0.055, 0.64, 1.46, 0.06, C.DOOR), door: true }, box(-0.82, 1.54, zf + 0.055, 0.86, 0.12, 0.12, T), box(-0.82, 0, zf + 0.24, 0.8, 0.09, 0.28, C.WARM));
+  for (const s of [-1, 1]) p.push(box(-0.82 + s * 0.37, 0.05, zf + 0.055, 0.1, 1.5, 0.1, T));
   for (const y of [0.42, 1.16]) p.push(box(-0.86, y, zf + 0.09, 0.5, 0.05, 0.02, C.IRON));
-  p.push(...at(win(0, 1.2, 0.045, { t: T, w: 0.42, h: 0.4 }), -1.55, zm, -Math.PI / 2));
-  // The roof.
-  const [RW, RD, RH] = [W + 0.34, zf - zb + 0.86, 1.15];
-  p.push(roof(0, H + 0.06, zm, RW - 0.04, 0.22, RD + 0.05, shade(SHAKE, 0.66)), ...courseRoof(H + 0.11, zm, RW, RH, RD, 5, SHAKE, 0.016, 0.045), roof(0, H + 0.11 + RH - 0.13, zm, RW + 0.03, 0.27, 0.36, shade(SHAKE, 0.66)));
-  p.push(...vergeBoards(H + 0.12, zm, RW + 0.03, RH + 0.09, RD + 0.05, T, 0.12), ...gables(H + 0.12, zm, RW, RH, RD, L));
-  // The work bay: a bench along the back with a vice and a half-planed plank, tools on the boards over it.
-  p.push(box(0.75, 0.74, -1.17, 1.4, 0.09, 0.52, FRESH), box(0.75, 0.3, -1.17, 1.2, 0.05, 0.4, T));
-  for (const x of [0.15, 1.35]) for (const z of [-1.36, -0.98]) p.push(box(x, 0.06, z, 0.1, 0.69, 0.1, T));
-  p.push(box(0.3, 0.62, -0.88, 0.22, 0.2, 0.08, C.IRON), box(0.9, 0.825, -1.12, 0.85, 0.05, 0.16, shade(FRESH, 1.12)), box(0.75, 0.87, -1.12, 0.22, 0.09, 0.09, T));
-  p.push(box(0.75, 1.36, -1.505, 1.3, 0.06, 0.05, T));
-  p.push(box(0.3, 1.02, -1.49, 0.05, 0.36, 0.035, C.TIMBER_L), box(0.3, 1.3, -1.48, 0.2, 0.08, 0.06, C.IRON)); // a hammer
-  p.push(box(0.75, 1.12, -1.51, 0.34, 0.12, 0.03, 0x9aa0a3), box(0.97, 1.09, -1.49, 0.12, 0.17, 0.035, C.TIMBER_L)); // a saw
-  p.push(box(1.22, 1.02, -1.49, 0.05, 0.36, 0.035, C.TIMBER_L), box(1.18, 1.27, -1.48, 0.16, 0.12, 0.04, 0x9aa0a3)); // an axe
-  // The sawhorse in the yard: two trestles, a long plank across them, sawdust below.
-  const [sx, sz] = [0.72, 0.98];
+  // The bay still going up: pale new posts, plates and braces, a boarded floor.
+  p.push(...at(deck(78, -0.66, 0.66, 0.02, 0, d, FRESH, 0.26), 0.78, zm));
+  for (const z of [zb, zf]) p.push(box(xr, 0, z, 0.3, 0.12, 0.3, C.WARM_D), box(xr, 0.12, z, 0.16, H - 0.12, 0.16, FRESH), brace(xr - 0.07, 1.36, xr - 0.52, H, z, FRESH, 0.09), box((xm + xr) / 2 + 0.08, H - 0.04, z, xr - xm + 0.27, 0.15, 0.175, shade(FRESH, 0.9)));
+  p.push(box(xr, H - 0.05, zm, 0.14, 0.14, d, FRESH), box(xr, 1.04, zm, 0.09, 0.09, d - 0.1, shade(FRESH, 0.86)), brace(0.1, 0.2, 1.46, 1.86, zb + 0.03, shade(FRESH, 0.92), 0.08));
+  for (const s of [-1, 1]) p.push(...at([brace(s * 0.72, 1.42, s * 0.28, H, 0, FRESH, 0.09)], xr, zm, Math.PI / 2));
+  // The roof: shingles over the finished half; past them rafters, laths and the ridge pole, with the lowest courses begun.
+  const [y0, RH, RD] = [H + 0.1, 1.22, d + 0.86];
+  const cover = xm + 0.24, left = xl - 0.2;
+  p.push(...at([...courseRoof(y0, 0, cover - left, RH, RD, 5, SHAKE, 0.016, 0.045), ...gables(y0 + 0.01, 0, cover - left, RH, RD, C.PLASTER)], (cover + left) / 2, zm));
+  p.push(...at([...vergeBoards(y0 + 0.01, 0, cover - left + 0.03, RH + 0.09, RD + 0.05, T, 0.12).filter((q) => q.x < 0), ...at(gableFrame(y0 + 0.03, (cover - left) / 2 + 0.03, RH * 0.78, RD * 0.78, T), 0, 0, -Math.PI / 2)], (cover + left) / 2, zm));
+  p.push(log((left + 1.86) / 2, y0 + RH - 0.0, zm, 0.07, 1.98 - left, FRESH, 0, 7));
+  for (const x of [0.5, 0.92, 1.34, 1.72]) for (const s of [-1, 1]) p.push(rod([x, y0 - 0.06, zm + s * (RD / 2 + 0.07)], [x, y0 + RH + 0.1, zm - s * 0.07], 0.052, shade(FRESH, 0.86 + r() * 0.24), 4));
   for (const s of [-1, 1]) {
-    p.push(box(sx + s * 0.45, 0.6, sz, 0.09, 0.1, 0.62, T));
-    for (const e of [-1, 1]) p.push(rod([sx + s * 0.45, 0.0, sz + e * 0.34], [sx + s * 0.45, 0.66, sz + e * 0.16], 0.035, T, 4));
+    for (let k = 0; k < 6; k++) {
+      const u = 0.08 + k * 0.165, z = zm + s * (RD / 2) * (1 - u), y = y0 + RH * u + 0.07;
+      p.push(rod([cover - 0.05, y, z], [1.985 - (k % 3) * 0.012, y, z], 0.026, shade(FRESH, 1.1), 4));
+    }
+    // The first courses of new shingles, further along at the eave.
+    const lap = (seed: number, half: number, x: number, u0: number, u1: number): Part[] => at(laid(seed, { top: [half, y0 + RH * u1 + 0.08, (RD / 2) * (1 - u1)], low: [half, y0 + RH * u0 + 0.06, (RD / 2) * (1 - u0) + 0.03] }, FRESH, { cover: 'shake' }), x, 0);
+    const g = [...lap(81, 0.42, cover + 0.36, 0, 0.3), ...lap(82, 0.2, cover + 0.16, 0.3, 0.52)];
+    p.push(...(s > 0 ? at(g, 0, zm) : at(g, 2 * (cover + 0.28), zm, Math.PI)));
   }
-  p.push(box(sx, 0.7, sz + 0.1, 1.75, 0.05, 0.24, FRESH), box(sx - 0.1, 0.7, sz - 0.17, 1.5, 0.05, 0.22, shade(FRESH, 0.9)), cyl(sx + 0.3, 0, sz, 0.36, 0.03, 0xdcc08a, 9));
+  // The bench along the back: a vice, a plank half planed, tools on a board over it.
+  p.push(box(0.8, 0.74, -1.17, 1.24, 0.09, 0.5, FRESH), box(0.8, 0.3, -1.17, 1.1, 0.05, 0.4, T));
+  for (const x of [0.26, 1.34]) for (const z of [-1.36, -0.98]) p.push(box(x, 0.06, z, 0.1, 0.69, 0.1, T));
+  p.push(box(0.36, 0.62, -0.89, 0.22, 0.2, 0.08, C.IRON), box(0.92, 0.825, -1.12, 0.8, 0.05, 0.16, shade(FRESH, 1.12)), box(0.78, 0.87, -1.12, 0.22, 0.09, 0.09, T));
+  // The hoist: a mast with an arm over the yard, a bundle of shingles going up while they work.
+  const [hx, hz] = [1.72, 0.62];
+  p.push(box(hx, 0, hz, 0.36, 0.12, 0.36, C.WARM_D), box(hx, 0.05, hz, 0.14, 3.5, 0.14, L), rod([hx + 0.06, 3.42, hz], [hx - 1.0, 3.42, hz], 0.055, L, 6), rod([hx, 2.7, hz], [hx - 0.6, 3.38, hz], 0.04, T, 5), log(hx, 0.86, hz + 0.16, 0.09, 0.3, T, 0, 8), log(hx, 0.92, hz + 0.16, 0.03, 0.68, C.IRON, 0, 5), rod([hx, 1.0, hz + 0.16], [hx, 3.42, hz + 0.08], 0.013, C.ROPE, 3));
+  p.push(...working([box(hx - 0.92, 1.92, hz, 0.024, 1.5, 0.024, C.ROPE), box(hx - 0.92, 1.56, hz, 0.5, 0.3, 0.32, shade(FRESH, 1.06)), box(hx - 0.92, 1.63, hz, 0.515, 0.045, 0.335, shade(FRESH, 0.7)), box(hx - 0.92, 1.75, hz, 0.515, 0.045, 0.335, shade(FRESH, 0.7)), box(hx - 0.92, 1.55, hz, 0.05, 0.38, 0.35, C.ROPE)], [0, 0.18, 0], 1.0));
+  // The trestle in the yard, a long plank across it, shavings below.
+  const [sx, sz] = [0.62, 1.16];
+  for (const s of [-1, 1]) {
+    p.push(box(sx + s * 0.42, 0.52, sz, 0.09, 0.1, 0.56, T));
+    for (const e of [-1, 1]) p.push(rod([sx + s * 0.42, 0.0, sz + e * 0.32], [sx + s * 0.42, 0.58, sz + e * 0.14], 0.035, T, 4));
+  }
+  p.push(box(sx, 0.62, sz + 0.1, 1.55, 0.05, 0.24, FRESH), box(sx - 0.1, 0.62, sz - 0.16, 1.34, 0.05, 0.22, shade(FRESH, 0.9)), blob(sx + 0.2, -0.04, sz, 0.8, 0.13, 0.66, 0xe0c48e, 1));
   // Planks stacked on bearers by the door's side of the yard.
-  for (const x of [-1.6, -0.75]) p.push(box(x, 0, 1.5, 0.1, 0.1, 0.62, T));
-  for (let row = 0; row < 4; row++) for (let i = 0; i < 3 - (row === 3 ? 1 : 0); i++) p.push(box(-1.15 + (r() - 0.5) * 0.08, 0.1 + row * 0.075, 1.29 + i * 0.205 + (row === 3 ? 0.1 : 0), 1.32 + r() * 0.08, 0.07, 0.19, shade(FRESH, 0.84 + r() * 0.24)));
-  // Cut stone for the walls, and a round post waiting its turn.
-  for (let i = 0; i < 6; i++) {
-    const row = i < 3 ? 0 : i < 5 ? 1 : 2;
-    const k = i < 3 ? i : i < 5 ? i - 3 : 0;
-    p.push(box(1.62, row * 0.21, 0.42 - 0.3 + k * 0.4 + row * 0.2 + 0.25, 0.32, 0.2, 0.36, shade(C.CUT, 0.86 + r() * 0.2)));
-  }
-  p.push(log(0.95, 0, 1.68, 0.1, 1.5, C.LOG, 0, 7));
+  for (const x of [-1.62, -0.82]) p.push(box(x, 0, 1.5, 0.1, 0.1, 0.62, T));
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 3 - (row === 3 ? 1 : 0); i++) p.push(box(-1.2 + (r() - 0.5) * 0.08, 0.1 + row * 0.075, 1.29 + i * 0.205 + (row === 3 ? 0.1 : 0), 1.28 + r() * 0.08, 0.07, 0.19, shade(FRESH, 0.84 + r() * 0.24)));
+  // Cut stone, a pile of brick, a trough of lime with its shovel.
+  for (const [x, y, z] of [[1.7, 0, 1.1], [1.7, 0, 1.5], [1.7, 0.21, 1.3]] as const) p.push(box(x, y, z, 0.32, 0.2, 0.37, shade(C.CUT, 0.9 + r() * 0.2)));
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 4 - k; i++) p.push(box(1.16 + (r() - 0.5) * 0.02, k * 0.11, 1.62 + (i - (3 - k) / 2) * 0.13, 0.34, 0.105, 0.12, shade(0xa85a40, 0.84 + r() * 0.32)));
+  p.push(...thing([box(-0.16, 0, 1.56, 0.62, 0.2, 0.42, L), box(-0.16, 0.19, 1.56, 0.52, 0.03, 0.32, 0xe9e5d8), rod([-0.08, 0.2, 1.54], [0.2, 0.86, 1.62], 0.02, C.LOG_END, 4)]));
   // The ladder leans on the end wall.
-  p.push(...at(ladder(0, 0.34, 1.85, 0.24, 0.4, C.TIMBER_L), -1.56, zm + 0.35, -Math.PI / 2));
-  // A mallet leaning on a keg of nails.
-  p.push(...thing([cyl(0.06, 0, 0.42, 0.13, 0.28, 0x7b5531, 8), cyl(0.06, 0.28, 0.42, 0.11, 0.015, C.IRON, 8)]));
-  return { parts: p };
+  p.push(...at(ladder(0, 0.36, 2.1, 0.24, 0.4, FRESH), xl - 0.02, zm + 0.42, -Math.PI / 2));
+  return { parts: litPanes(p) };
 }
 
 // ---------- rubble ----------
