@@ -131,3 +131,5 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "Make normal slightly harder" (test mayor at 75%) | Later raids were small for the towns that got past year 1 | 9l ✅ (about 5% more men from year 2 on) |
 | 2026-12-24 | Owner | "Make a new milestone that gives certain villager professions their own models like hunters" | A villager's look comes from their id, not their job | 9q ⏸ (shelved) |
 | 2026-12-24 | Owner | "Also add a milestone that adds cats" | No cats in the game, and no cat model | 9w ⏸ (shelved) |
+| 2026-12-24 | Owner | "move the backgrounds that make sense down to the base of the ruler, like the mountains behind the chief" | The things behind the rulers floated at shoulder height | 10 ✅ (tower, mountains, river) |
+| 2026-12-24 | Owner | Picked "A: Inked paper" of three looks | Samples first | 10 ✅ |

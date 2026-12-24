@@ -655,3 +655,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **IndexedDB, not localStorage:** a new town is already 1 MB of JSON, and five grown ones would not fit.
 - **Saved when the page is hidden as well as each season:** closing the tab would otherwise lose up to a season.
 - **The difficulty is only its name** (owner), with no explanation beside it.
+
+## 2026-12-24 · 10: the look, menus and controls
+- **Inked paper** (owner, from three pictures), over torn parchment and oak. Every box takes its edge from one shared picture, so a new panel gets the look by using the shared classes.
+- **Changed keys are translated at the door.** The game's code keeps the usual keys and only `keys.ts` knows what the player pressed, so no feature has to look a key up.
+- **Turning pixelation off is the player's choice, and off isn't recommended to anyone.** It cost almost nothing on the PC but draws four times the pixels, and the Neo's chip hasn't been measured.
+- **The frame-rate readout is off by default,** because it's a tool and not part of the game.

@@ -20,7 +20,7 @@
 .lord-note img { position: absolute; left: -4px; bottom: 3px; width: 116px; }
 .lord-note b { display: block; font-size: 16px; }
 .lord-note p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.36; text-wrap: pretty; }
-#hud.fp .lord-note { top: 84px; }
+#hud.fp .lord-note { top: 116px; }
 
 .parley-back { position: absolute; inset: 0; z-index: 5; pointer-events: auto; background: rgb(10 6 4 / 0.5); display: flex; align-items: center; justify-content: center; }
 .parley { position: relative; width: min(850px, calc(100% - 48px)); min-height: min(510px, calc(100% - 48px)); padding: 46px 50px 38px 408px; color: #21160c; display: flex; flex-direction: column; justify-content: center; }

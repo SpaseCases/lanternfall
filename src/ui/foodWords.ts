@@ -12,7 +12,7 @@ import type { Field, SimState } from '../sim/types.ts';
 export function foodSays(s: SimState): string {
   const all = foodOf(s);
   const days = Math.floor(all / Math.max(1, eaters(s) * FOOD_PER_DAY));
-  return `Food ${all} · ${days} ${days === 1 ? 'day' : 'days'}: ${FOOD_KINDS.filter((k) => s[k] > 0 || k === 'veg').map((k) => `${GOOD_WORD[k]} ${s[k]}`).join(', ')}`;
+  return `Food ${Math.floor(all)} · ${days} ${days === 1 ? 'day' : 'days'}: ${FOOD_KINDS.filter((k) => s[k] > 0 || k === 'veg').map((k) => `${GOOD_WORD[k]} ${Math.floor(s[k])}`).join(', ')}`;
 }
 
 export const foodTip = (s: SimState): string => `Food in store, by kind, and how many days it feeds the town. Room for ${FOOD_KINDS.map((k) => `${capacity(s, k)} ${GOOD_WORD[k]}`).join(', ')} (storehouses and granaries add more)`;
