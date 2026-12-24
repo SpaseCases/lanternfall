@@ -32,6 +32,7 @@ import { FORGE_MAN } from './city/forges.ts';
 import { WEAVER_GAP, WEAVER_MAN } from './city/trading.ts';
 import { personOf } from './villagerLooks.ts';
 import { inHand } from '../sim/upgrades.ts';
+import { tentPlace } from './siteTents.ts';
 
 /** How fast they walk (m/s): at ease, at most when far behind, and how far behind (m) that takes. */
 export const WALK = { ease: 1.55, most: 1.85, from: 15, over: 60 } as const;
@@ -936,7 +937,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         const b = byId.get(f.house);
         if (b) {
           const side = BUILDINGS[b.kind].size * TILE - 0.5, edge = (v: number, lo: number): number => Math.min(lo + side, Math.max(lo + 0.5, v));
-          const to = outside(s, edge(f.x, b.x * TILE), edge(f.z, b.y * TILE));
+          const tent = b.work > 0 && b.kind !== 'keep' ? tentPlace(s, b) : null; // 9l: builders turn in at their tent
+          const to = tent && free(s, tent.mouth[0], tent.mouth[1]) ? tent.mouth : outside(s, edge(f.x, b.x * TILE), edge(f.z, b.y * TILE));
           if (!near(f, to, 0.5)) {
             f.asked = true;
             f.door = f.house;

@@ -153,7 +153,7 @@ test('a hunter brings meat home and leaves half a herd, or all of it when told t
   step(s, [{ t: 'takeAll', id: hut.id, on: true }]);
   run(s, YEAR, () => stockOf(s, hut)!.now === 0);
   assert.equal(stockOf(s, hut)!.now, 0, 'hunted out');
-  run(s, 1, () => hut.note !== '');
+  run(s, 2, () => hut.note !== ''); // he brings the last one home first, and sleeps
   assert.match(hut.note, /No deer/);
 });
 

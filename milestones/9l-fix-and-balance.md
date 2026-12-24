@@ -71,7 +71,9 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 - **Steel, coal and gold ore are still never seen:** no forge or mint in any of 24 games. The towns hold about 2 regions, and gold lies far out. Look at claiming (bot, or the price of an outpost) before the ores.
 - **Stone now piles up** in years 2 and 3 (330 to 560). Perhaps too generous; the walls of session 3 may use it.
 - **Fewer people in years 3 and 4 than before.** Not looked into.
-- **Builders at a far outpost walk home past midnight.** Nobody sets off before 16:30 (`BED.earliest`), so a site more than about 125 m from home costs them the evening; in one town 7 of 18 people were out at such a site at 19:00. A fix would be a new rule (they camp at the site): ask the owner. `home.test.ts` uses a town without outposts because of it.
+- **Done 2026-12-24 (owner: "Yes, have builders camp at the site"):** builders more than 80 m from home sleep in a tent by the site and build again at dawn. Whoever is far out at dusk because the site was just finished sleeps under the nearest roof. `home.test.ts` uses the full bot town again. In six bot towns (22 nights each) the people still out at midnight fell from 43 to 4, 20 to 7 and 76 to 12 in the three worst.
+- **People no longer freeze (found on the way, older than this session).** Some paced on one spot for hours or days: at a fence's corner (the way cut past it diagonally) and between two stores (the nearest changed at every step). None in six towns to day 21 now. **Session 3 needs a fresh baseline:** session 2's 24 games were played with frozen people and no camping, and weren't run again.
+- A worker newly hired in town for a job over 80 m away still walks there in the evening and may arrive after midnight.
 
 **Checked:** all 82 test files, typecheck, build. **Not checked:** the new numbers on screen or by hand in the browser; the year runner.
 
@@ -86,6 +88,8 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 **To look at while tuning:** do villagers called up to towers cost too much work (fewer people each year than before)? Do the companies march through raiders? Is a company worth its price beside the town's own men?
 
 ## Where things are
+- Camping: `src/sim/home.ts` `campAt`, `roofNear`, `siteCamps`, `camping` (numbers in `BED`: `far`, `pitch`, `roof`); `src/render/siteTents.ts` `tentPlace`; `siteTent` in `city/worksites.ts`; drawn in `townView.ts` `layoutCamps`; walked into in `villagerLife.ts`.
+- Freezing: `fields.ts` `fenceCuts` (corners), `economy.ts` `toKeep` and `doFetch` (the store).
 - `src/sim/towerCrew.ts`: `callUp` (who goes up), `towerPace`, `postBrain`. Its shots: `combat.ts` `stepTowers`. Drawn: `src/render/towerPeople.ts`.
 - `src/sim/mercs.ts`: the companies. `src/sim/army.ts`: `recruit`, `mostMen`, `guards` (idle squads go out and back), `orderSquad` (`stay`), `soldierBrain`.
 - `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.

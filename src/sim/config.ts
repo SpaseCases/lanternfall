@@ -373,12 +373,12 @@ export const HOUSE = { room: [VILLAGERS_PER_HOUSE, 3, 4], tax: [0, 1, 2], mood: 
 /**
  * 9a: nights (hours of the day). home: when they're home, each at their own moment; earliest: nobody
  * leaves before this, however far; hoursPerMetre: how early they set off (a bit more than the straight
- * way at a walk); far: with work further than this from home (m) they sleep there; finishBy: till then they first finish what they carry or work at; up: when they rise.
+ * way at a walk); far: with work further than this from home (m) they sleep there; pitch: from when builders' tents go up (9l); roof: how far they look for one when dusk finds them far out (m); finishBy: till then they first finish what they carry or work at; up: when they rise.
  * crowd: a house hides this many times its folk in a raid (owner: "Twice its own limit").
  * watch: villagers in town for one watchman and for two (owner); they walk the streets within `round`
  * tiles of the main building all night, stopping `pause` ticks at each place, and sleep till `watchUp`.
  */
-export const BED = { home: [20, 21] as const, earliest: 16.5, hoursPerMetre: 0.06, far: 80, finishBy: 22, up: [5, 6] as const, crowd: 2, watch: [6, 20] as const, round: 30, pause: 3 * TICK_HZ, watchUp: 11 };
+export const BED = { home: [20, 21] as const, earliest: 16.5, hoursPerMetre: 0.06, far: 80, pitch: 18.5, roof: 40, finishBy: 22, up: [5, 6] as const, crowd: 2, watch: [6, 20] as const, round: 30, pause: 3 * TICK_HZ, watchUp: 11 };
 /** Ticks between new villagers while there's housing and food. */
 export const VILLAGER_SPAWN_TICKS = 10 * TICK_HZ;
 /** New villagers only move in while the stores hold at least this much food per villager. */

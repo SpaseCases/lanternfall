@@ -15,7 +15,8 @@
 
 import { banksGeometry, type Plot } from './city/plots.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
-import { indoors } from '../sim/home.ts';
+import { indoors, siteCamps } from '../sim/home.ts';
+import { tentPlace } from './siteTents.ts';
 import { siteModel, siteStage } from './city/rising.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, WEAR, type Deposit, type Season } from '../sim/config.ts';
@@ -73,7 +74,7 @@ const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
 /** 9e: the pile drawn for each deposit. */
 const PILE_MODEL = { stone: 'stoneRocks', ore: 'oreRocks', coal: 'coalRocks', copper: 'copperRocks', goldore: 'goldRocks' } as const satisfies Record<Deposit, ModelName>;
-const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'coalRocks', 'copperRocks', 'goldRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
+const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'coalRocks', 'copperRocks', 'goldRocks', 'camp', 'campRuin', 'siteTent', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
 const UNBUILT = new THREE.Color(0xd9c79b);
 /** 7p: what the years do to a building's colours. */
 const WEATHERED = new THREE.Color().setRGB(0.6, 0.6, 0.58);
@@ -289,6 +290,9 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   const lanternPoints: THREE.Vector3[] = [];
   const campFires: THREE.Vector3[] = [];
   let campKey = '';
+  /** 9l: the sites with a tent beside them, and seconds to the next look. */
+  const tented = new Set<number>();
+  let tentWait = 0;
   let fogKey = '';
   const c = new THREE.Color();
   const v = new THREE.Vector3();
@@ -653,13 +657,35 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     ruin.instanceMatrix.needsUpdate = true;
     if (camp.instanceColor) camp.instanceColor.needsUpdate = true;
     if (ruin.instanceColor) ruin.instanceColor.needsUpdate = true;
+    // 9l: the builders' tents by far sites.
+    const tent = meshes.get('siteTent')!;
+    const tents: number[] = [];
+    let nt = 0;
+    for (const id of tented) {
+      const b = state.buildings.find((o) => o.id === id);
+      const p = b && nt < capacity.get('siteTent')! ? tentPlace(state, b) : null;
+      if (!p) continue;
+      const low = Math.min(...[[0, 0], [-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]].map(([dx, dz]) => terrainHeight(p.x + dx!, p.z + dz!)));
+      const gx = (terrainHeight(p.x + 1.5, p.z) - terrainHeight(p.x - 1.5, p.z)) / 3;
+      const gz = (terrainHeight(p.x, p.z + 1.5) - terrainHeight(p.x, p.z - 1.5)) / 3;
+      tilt.setFromUnitVectors(up, normal.set(-gx, 1, -gz).normalize());
+      m.compose(pos.set(p.x, Math.max(low, terrainHeight(p.x, p.z) - 0.06), p.z), tilt.multiply(turn.setFromAxisAngle(up, p.yaw)), one);
+      tent.setColorAt(nt, c.setRGB(1, 1, 1));
+      tent.setMatrixAt(nt++, m);
+      for (const l of MODELS.siteTent.lights ?? []) campFires.push(new THREE.Vector3(...l).applyMatrix4(m));
+      for (const f of MODELS.siteTent.fx ?? []) campFx.push(sourceOf(f, m));
+      tents.push(p.x - Math.sin(p.yaw) * 0.7, p.z - Math.cos(p.yaw) * 0.7, 0.9);
+    }
+    tent.count = nt;
+    tent.instanceMatrix.needsUpdate = true;
+    if (tent.instanceColor) tent.instanceColor.needsUpdate = true;
     // 8c: the strongholds.
     const big = holds.layout(state);
     for (const fire of big.fires) {
       campFires.push(new THREE.Vector3(0, 0.6, 0).applyMatrix4(fire));
       for (const f of MODELS.camp.fx ?? []) campFx.push(sourceOf(f, fire));
     }
-    solid.camps = [...campCircles(camps), ...big.circles];
+    solid.camps = [...campCircles(camps), ...big.circles, ...tents];
     settle();
   };
 
@@ -994,7 +1020,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
       fogKey = fog;
       layoutRuins(state);
-      const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}|${fog}`;
+      // 9l: a tent goes up when somebody is to camp at a site, and stays till it's built.
+      tentWait -= dt;
+      if (state !== lastState || rev !== lastRev || tentWait <= 0) {
+        tentWait = LOOK_EVERY;
+        if (state !== lastState) tented.clear();
+        for (const id of siteCamps(state)) tented.add(id);
+        for (const id of tented) if (!state.buildings.some((b) => b.id === id && b.work > 0)) tented.delete(id);
+      }
+      const ck = `${state.seed}|${state.regions.map((r) => r.camp[0]).join('')}|${fog}|${[...tented].join()}|${tented.size ? `${state.gridRev},${state.nodeRev}` : ''}`;
       if (state !== lastState || ck !== campKey) {
         campKey = ck;
         refire = true;

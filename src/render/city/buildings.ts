@@ -30,7 +30,7 @@ import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
 import { coppersmith, forge, mint } from './forges.ts';
 import { tradeModels } from './trading.ts';
-import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
+import { barracks, camp, siteTent, smelter, smithy, woodcutter } from './worksites.ts';
 import { brace, gableFrame, gables, rod, vergeBoards } from './timber.ts';
 import { siteModels } from './rising.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
@@ -655,6 +655,7 @@ export const MODELS = {
   brazierTop: brazierTop(),
   camp: camp(),
   campRuin: campRuin(),
+  siteTent: siteTent(),
 } satisfies Record<string, Model>;
 for (const k of Object.keys(MODELS) as (keyof typeof MODELS)[]) MODELS[k] = sorted(MODELS[k]);
 
