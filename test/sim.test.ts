@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BOW, BUILDINGS, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER_MELEE, SIM_VERSION, TICK_HZ, WEAR, raidPlan } from '../src/sim/config.ts';
+import { BOW, BUILDINGS, FIELD, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER_MELEE, SIM_VERSION, TICK_HZ, WEAR, raidPlan } from '../src/sim/config.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { buildFlow, covers, distAt, nextAt, raiderField, ramField, UNREACHABLE } from '../src/sim/field.ts';
+import { buildFlow, covers, distAt, nextAt, leaveField, NEIGHBOURS, raiderField, ramField, UNREACHABLE } from '../src/sim/field.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
 import { migrate, OldSaveError } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
@@ -207,7 +207,7 @@ test('flow fields (6c): a field searched only as far as a walker needs matches t
         const x = tx + dx;
         const y = ty + dy;
         if (x < 0 || y < 0 || x >= w || y >= w || cost[y * w + x]! < 0) continue;
-        // The neighbours a walker reads (bestNeighbour, pickAtWall): no cutting past a solid corner.
+        // The neighbours a walker reads (pickAtWall): no cutting past a solid corner.
         if (dx !== 0 && dy !== 0 && (solid[y * w + tx] || solid[ty * w + x])) continue;
         assert.equal(distAt(f, y * w + x), full.dist[y * w + x], `neighbour dist by ${t}`);
       }
@@ -216,6 +216,60 @@ test('flow fields (6c): a field searched only as far as a walker needs matches t
   const near = buildFlow(w, goals, cost, solid, 85 * w + 85);
   assert.ok(near.limit < Infinity, 'a walker by the goal needs only part of the grid');
   assert.ok(checked > 1000);
+});
+
+test('flow fields (9l): the quick search gives what the plain definition does: shortest ways, ties to the first neighbour', () => {
+  const w = 40;
+  const n = w * w;
+  let r = 777;
+  const rnd = (): number => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let round = 0; round < 4; round++) {
+    const cost = Float64Array.from({ length: n }, () => (rnd() < 0.15 ? -1 : [2.5, 3, 10, 10, 10, 370][Math.floor(rnd() * 6)]!));
+    const solid = Uint8Array.from(cost, (c) => (c < 0 || c > 100 ? 1 : 0));
+    const cut = round % 2 ? new Uint8Array(n) : null;
+    const at = (t: number, k: number): number => {
+      const [dx, dy] = NEIGHBOURS[k]!, x = (t % w) + dx, y = Math.floor(t / w) + dy;
+      if (x < 0 || y < 0 || x >= w || y >= w) return -1;
+      return dx && dy && (solid[y * w + (t % w)] || solid[Math.floor(t / w) * w + x]) ? -1 : y * w + x;
+    };
+    // Fences, the same from both sides.
+    if (cut) for (let i = 0; i < 300; i++) {
+      const t = Math.floor(rnd() * n), k = Math.floor(rnd() * 8), [dx, dy] = NEIGHBOURS[k]!, x = (t % w) + dx, y = Math.floor(t / w) + dy;
+      if (x < 0 || y < 0 || x >= w || y >= w) continue;
+      cut[t]! |= 1 << k;
+      cut[y * w + x]! |= 1 << NEIGHBOURS.findIndex((o) => o[0] === -dx && o[1] === -dy);
+    }
+    const goal = 20 * w + 20;
+    cost[goal] = 10;
+    solid[goal] = 0;
+    const via = (t: number, k: number, dist: Float64Array): number => {
+      const nb = at(t, k);
+      return nb < 0 || cost[nb]! < 0 || dist[nb]! >= UNREACHABLE ? UNREACHABLE : dist[nb]! + cost[nb]! * (NEIGHBOURS[k]![2] / 10) + (cut && (cut[t]! >> k) & 1 ? FIELD.fence : 0);
+    };
+    const dist = new Float64Array(n).fill(UNREACHABLE);
+    dist[goal] = 0;
+    for (let more = true; more; ) {
+      more = false;
+      for (let t = 0; t < n; t++) for (let k = 0; k < 8; k++) if (via(t, k, dist) < dist[t]!) (dist[t] = via(t, k, dist)), (more = true);
+    }
+    const f = buildFlow(w, [goal], cost, solid, -1, 0, cut);
+    for (let t = 0; t < n; t++) {
+      assert.equal(distAt(f, t), dist[t], `round ${round}: how far tile ${t} is`);
+      let best = -1, bd = UNREACHABLE;
+      for (let k = 0; k < 8; k++) if (via(t, k, dist) < bd) (bd = via(t, k, dist)), (best = at(t, k));
+      assert.equal(nextAt(f, t), t === goal ? -1 : best, `round ${round}: the way on from tile ${t}`);
+    }
+  }
+});
+
+test('9l: a scratched wall has the way in searched again, but not the way home', () => {
+  const s = testTown(3), home = leaveField(s, 0), way = raiderField(s);
+  s.buildings.find((b) => b.kind === 'wall')!.pathHp -= 50;
+  s.pathRev++;
+  assert.notEqual(raiderField(s), way);
+  assert.equal(leaveField(s, 0), home);
+  s.gridRev++;
+  assert.notEqual(leaveField(s, 0), home, 'a building came or went');
 });
 
 test('villagers walk out through a gate, not through walls', () => {

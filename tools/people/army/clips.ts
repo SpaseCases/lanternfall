@@ -426,12 +426,19 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
   // 7k: killed. The crumple is the library's own fall, its arms laid down with what they hold.
   const fallen = { right: f.right ? R : 0, shield: !!f.shield, left: f.left ? HOLD[f.left] : 0, long: kit === 'spear' };
   const down = groundArms(sample('Death01', clip('Death01').seconds - 1e-4), 'death', fallen, low);
+  const rests = low(sample('Death01', clip('Death01').seconds - 1e-4));
   add1('death', clip('Death01').seconds, false, (t) => {
     const p = sample('Death01', t), own = copy(p), u = along([[0, 0], [0.1, 0], [0.55, 1]], t), v = along([[0, 0], [0.75, 0], [1.25, 1]], t);
     if (f.right) put(p, -1, mix(mix(R1(idle), R1(own), u), R1(down), v));
     // The shield goes straight to its place: by way of the clip's own arm it would flip over in one frame.
     if (f.shield) put(p, 1, mix(L1(idle), L1(down), along([[0, 0], [0.45, 0], [1.2, 1]], t)));
     else if (f.left) put(p, 1, mix(mix(L1(idle), L1(own), u), L1(down), v));
+    // 9l: as he lands his head whips back and a helmet goes far under: his neck gives, or all of him would hop up for it.
+    if (low(p) < rests - 0.004) {
+      let [a, b] = [0, 45];
+      for (let k = 0; k < 7; k++) { const m = (a + b) / 2, q = copy(p); turn(q, 'Head', qaxis([1, 0, 0], m * D)); if (low(q) < rests) a = m; else b = m; }
+      turn(p, 'Head', qaxis([1, 0, 0], b * D));
+    }
     shift(p, [0, -low(p), 0]);
     return { p };
   });

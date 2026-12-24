@@ -34,11 +34,27 @@ Owner, 2026-12-23: "Encourage actually having troops instead of just spamming Ar
 
 Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built a hall). Not yet played with the new rules: Easy and Hard. Every number in `TOWER_CREW`, `GUARD` and `MERCS` is a first guess.
 
-**Session 1b, the bugs: next.** 9k's findings 10 (raid stutter), 11 (sleeping outdoors), 12 (walking through their own workplace), 14 (mending and the wrong warlord), 16 (the general's head jumps). Details in `9k-test-report.md`.
+**Session 1b, the bugs: done** (2026-12-24). No save change. The three raids replayed for the timings end in the same state hash as before.
+
+| 9k's finding | What it was | Now |
+|---|---|---|
+| 10, raids stutter | Every path search (raiders' and villagers') used a slow queue, looked at each tile twice, cleared the whole map first and reached as far as it ever had to; a fleeing band's way out was searched again whenever a wall was scratched | `buildFlow` with buckets: the whole map in 7.4 ms (was 33 to 41). In three real bot-town raids, ticks over 16 ms: 230 before, 20 now; over 4 ms: 620 before, 183 now |
+| 11, sleeping outdoors | A barrel or woodpile at the spot by the wall where they go in: they asked for the same spot all night. Also a walk to a door that was no longer theirs, and never "arriving" in a tight gap | Nobody stands outdoors at 3:00 on seeds 1 to 4. One or two a town with far to go are still walking home then |
+| 12, through their workplace | Mostly the check: the fisher's deck and the weaver's bay are open, people work there. But the weaver was pushed 1.26 m out through the wall when she stopped | 0 steps through buildings, 0 jumps. Left: one man brushes a trunk for 0.2 s (seed 4) |
+| 14, the wrong warlord | The check's towns: 40 extra pikemen in the mended open town spared it from everybody, and since 1a the towers stood empty | Equal men before and after, archers in some towers: 4 of 4 pass on 8 seeds |
+| 16, the general's head | On landing his head whipped back, the helmet went 10 cm under and his whole body hopped up for it (every man on foot did) | His neck gives instead. All 11 kinds pass; army baked again |
+
+**What's left of the stutter:** when a wall falls, 20 to 30 people find new ways in one tick (up to about 20 ms on the PC). If it shows on a real MacBook, spread those over a few ticks (11a or 13).
+
+**Session 2, the economy: next.** Hard's stone (finding 1), the keep's price, gold, ale and ores (5 to 7).
+
+**For session 3:** in `lord-check`, four towers with six archers each beat 46 of the Hammer's men almost unhurt (0.2 harm). Archers in towers may be too strong.
 
 **Checked:** all 82 test files, typecheck, build, `squad-check` (28 of 28); the companies, their panel and a crewed tower looked at in the browser (`9l-shots/mercenaries.jpg`).
 
-**Not checked yet:** `raid-check`, `siege-check`, `headless-raid` with the new rules; a real raid watched in the browser from start to end; frame time.
+**Checked in 1b:** every test file, typecheck, build, `siege-check` (all as expected), `headless-raid 8 12`, `collision-check` 1 to 4 by day and `--night`, `lord-check 8`, `army-motion` on the falls. The built game in Playwright's browser on the PC, a 20-day bot town just after `spawnRaid` (40 men): no errors but a missing `favicon.ico`, 154 fps, 2.7 ms of script a frame. The app's built-in browser pane shows 5 fps on the same town: don't measure there.
+
+**Not checked yet:** `raid-check` with the new rules; a real raid watched in the browser from start to end; frame time at 4× CPU slowdown.
 
 **To look at while tuning:** do villagers called up to towers cost too much work (fewer people each year than before)? Do the companies march through raiders? Is a company worth its price beside the town's own men?
 
@@ -48,7 +64,8 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 - `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
 - `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster` (hires companies too), `staffing`, `buildNext`.
 - `src/ui/armyPanel.ts`: raising, hiring, orders. `src/ui/repairWords.ts` `crewSays`: who is up in a tower.
-- Bugs: `src/render/villagerLife.ts` (sleepers drawn outdoors, people walking through their workplace); `src/sim/field.ts` `tileField` (raiders' paths after a wall changes); `tools/lord-check.ts` (mending).
+- `src/sim/field.ts`: `buildFlow`, `Buckets`, `leaveField`, `atLeastFor`. Time real raids with `tools/tick-times.ts` (alone, nothing beside it).
+- `src/render/villagerLife.ts`: `homeward`, `near`, `speedOf` (bedtime); `src/render/motion.ts` `createObstacles` (yards open to those who work there).
 - The preview tool in a worktree may serve the main folder: check that `/src/ui/armyPanel.ts` is the new one, or run `npx vite --port 5191 --strictPort` here.
 
 ## What 9k's what-ifs say (8 Normal games each)

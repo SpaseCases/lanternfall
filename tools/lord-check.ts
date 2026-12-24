@@ -10,7 +10,8 @@
 //   open    farms and houses outside the ring, unguarded; mended: pikemen by each, sent at whoever comes near (the Red Rider)
 //
 // Harm: a point for each building lost (part of one for damage; walls a tenth), one for each villager
-// killed, ten for the main building. Bands come at their own hour: the Grey Widow by night, the rest by day.
+// killed, ten for the main building. 9l: some towers have their archers, and the open town has the same 40
+// pikemen mended or not (standing at the keep), or mending would spare it from everybody. Bands come at their own hour: the Grey Widow by night, the rest by day.
 
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,8 @@ const MID = Math.floor((min + max) / 2);
 
 const TOWNS = ['thatch', 'dark', 'gate', 'open'] as const;
 type Town = (typeof TOWNS)[number];
+/** 9l: how many of its towers archers hold (villagers crew the rest): few enough that the lord it's weak against still hurts it. */
+const GARRISON: Record<Town, number> = { thatch: 4, dark: 4, gate: 1, open: 2 };
 const PREY_OF: Record<Town, LordId> = { thatch: 'torch', dark: 'widow', gate: 'hammer', open: 'rider' };
 
 export function build(town: Town, seed: number, mended = false): SimState {
@@ -72,11 +75,20 @@ export function build(town: Town, seed: number, mended = false): SimState {
       add('farm', x, y);
       add('house', x + 4, y);
       add('house', x + 4, y + 3);
-      if (mended) step(s, [{ t: 'squad', type: 'pike', size: 10, x: (x + 2) * TILE, z: (y + 5) * TILE, fx: 0, fz: 1 }]);
     }
+    // 9l: the same 40 pikemen either way, by the farms or told to stand at the keep: extra men would spare it from everybody.
+    for (const [k, [x, y]] of ([[min - 12, MID], [max + 9, MID], [MID, min - 12], [MID - 5, max + 9]] as const).entries())
+      step(s, [{ t: 'squad', type: 'pike', size: 10, ...(mended ? { x: (x + 2) * TILE, z: (y + 5) * TILE } : { x: (MID + (k % 2 ? 6 : -6)) * TILE, z: (MID + (k > 1 ? 6 : -6)) * TILE }), fx: 0, fz: 1 }]);
+    if (!mended) step(s, s.squads.map((q): Command => ({ t: 'order', squad: q.id, order: 'hold' })));
     light();
   }
   for (let i = 0; i < 12; i++) addVillager(s);
+  // 9l: a tower needs people, so each has its archers: these towns are sound but for their one fault.
+  for (const b of s.buildings.filter((o) => o.kind === 'tower').slice(0, GARRISON[town])) {
+    const [x, z] = [(b.x + 0.5) * TILE, (b.y + 0.5) * TILE];
+    step(s, [{ t: 'squad', type: 'archer', size: 6, x: x + (b.x < MID ? 5 : -5), z: z + (b.y < MID ? 5 : -5), fx: 0, fz: 1 }]);
+    step(s, [{ t: 'order', squad: s.squads.at(-1)!.id, order: 'walls', x, z }]);
+  }
   if (town === 'gate' && mended) {
     step(s, ENGINES.map(([x, y], i): Command => ({ t: 'engine', kind: i < 4 ? 'ballista' : 'catapult', x, y })));
     if (s.buildings.filter((b) => b.engine).length !== ENGINES.length) throw new Error(`gate town ${seed}: ${s.events.at(-1)?.msg}`);
@@ -118,7 +130,7 @@ function harm(town: Town, lord: LordId, seed: number, size: number, mended: bool
     // The pikemen's part a player would play: at the riders when they're near.
     if (s.squads.length && s.tick % 30 === 0) {
       const foes = s.units.filter((u) => u.raid === raid.id && u.hp > 0);
-      const go = s.squads.filter((q) => q.order === 'hold' && foes.some((u) => Math.hypot(u.x - q.ax, u.z - q.az) < 45));
+      const go = s.squads.filter((q) => q.type === 'pike' && mended && q.order === 'hold' && foes.some((u) => Math.hypot(u.x - q.ax, u.z - q.az) < 45));
       if (go.length) step(s, go.map((q): Command => ({ t: 'order', squad: q.id, order: 'attack', ...near(q, foes) })));
     }
   }

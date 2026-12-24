@@ -153,6 +153,8 @@ interface Folk extends Living {
   stalks: boolean;
   /** 9a: on the way straight to a door or a wall to go in at (`way`), not on the trail. */
   asked: boolean;
+  /** 9l: the building whose door that is. */
+  door: number;
 }
 
 export interface Hearth { x: number; z: number }
@@ -203,6 +205,8 @@ const AHEAD = 2.2;
 const JAM = 4;
 /** 9a: this near home (m) they go straight there. */
 const NEAR_HOME = 28;
+/** 9l: having walked to their door, this near (m) will do. */
+const BESIDE = 3;
 
 /**
  * `clear`: whether a circle is free of trees and yard props (the drawn ones, which the sim doesn't
@@ -312,7 +316,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     return {
       x, z, face: hash2(u.id, 31) * Math.PI * 2, speed: 0, scared: false, act: null, load, goods, hidden: indoors(u), fixed: false, step: null, house: indoors(u) ? u.dest : -1,
       id: u.id, pts: [], sx: u.x, sz: u.z, s: 0, outX: x, outZ: z, simLoad: load, simGoods: goods, open: null, idle: 0, fear: false, safe: indoors(u), bed: u.task === 'asleep',
-      mode: indoors(u) ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN, hunter: false, stalks: false, asked: false,
+      mode: indoors(u) ? 'in' : 'trail', way: [], i: 0, stop: null, spot: null, t: 0, until: 0, slot: -1, look: hash2(u.id, 5), turns: 0, called: 0, side: 0, best: Infinity, jam: 0, goal: NaN, hunter: false, stalks: false, asked: false, door: -1,
     };
   };
   const mark = (f: Folk, stop: Stop | null): void => {
@@ -704,6 +708,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     const behind = f.s - (f.pts[f.i]?.s ?? f.s);
     // 9d: a hunter keeps up with the sim one, or he'd loose at a herd long gone.
     if (f.stalks || (f.hunter && !f.load && behind > 1)) return Math.min(3, 2.1 + behind * 0.08);
+    // 9l: bedtime and well behind the rules' one, or he's in bed already: they step out.
+    if (f.bed && (f.safe || behind > WALK.from)) return 2.05 * own;
     const most = WALK.ease + (WALK.most - WALK.ease) * Math.min(1, Math.max(0, (behind - WALK.from) / WALK.over));
     return most * own * (who.old ? 0.88 : 1) * (f.load === 2 ? 0.95 : 1);
   };
@@ -745,6 +751,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         rejoin(s, f);
       }
     }
+    // 9l: on the way to a door they no longer go in by (another bed, up again): that way is off.
+    if (f.asked && f.mode === 'trail' && (f.door !== f.house || !(f.safe || f.bed))) rejoin(s, f);
     if (f.bed && !f.fear) homeward(s, f, dt);
     if (f.mode === 'work') {
       const o = f.stop!, sec = Math.max(o.sec, STINT[o.kind]), b = o.b >= 0 ? byId.get(o.b) : undefined;
@@ -841,6 +849,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       // Getting nowhere among things too close together: straight on for a moment (motion.ts still keeps them out).
       const key = wx * 7919 + wz;
       if (key !== f.goal || d < f.best - 0.05) (f.best = d), (f.jam = 0), (f.goal = key);
+      if (f.jam >= JAM) f.side = 0; // not going round anything now, so they can arrive
       const go = d > 1e-6 && f.jam < JAM ? heading(s, f, dx / d, dz / d, d) : ([dx / (d || 1), dz / (d || 1)] as V2);
       if (go && d > 0.02) f.face = Math.atan2(go[0], go[1]);
       if (go && (d > left || f.side)) {
@@ -894,8 +903,9 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (f.safe || f.bed) {
       const door = doorFor(s, f);
       if (door) {
-        if (Math.hypot(f.x - door.front[0], f.z - door.front[1]) > 0.3) {
+        if (!near(f, door.front, 0.3)) {
           f.asked = true;
+          f.door = f.house;
           f.way = route(s, [f.x, f.z], door.front);
           return;
         }
@@ -925,10 +935,11 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
         // The main building, or their work: in at the nearest side.
         const b = byId.get(f.house);
         if (b) {
-          const side = BUILDINGS[b.kind].size * TILE - 0.5, near = (v: number, lo: number): number => Math.min(lo + side, Math.max(lo + 0.5, v));
-          const to = outside(s, near(f.x, b.x * TILE), near(f.z, b.y * TILE));
-          if (Math.hypot(to[0] - f.x, to[1] - f.z) > 0.5) {
+          const side = BUILDINGS[b.kind].size * TILE - 0.5, edge = (v: number, lo: number): number => Math.min(lo + side, Math.max(lo + 0.5, v));
+          const to = outside(s, edge(f.x, b.x * TILE), edge(f.z, b.y * TILE));
+          if (!near(f, to, 0.5)) {
             f.asked = true;
+            f.door = f.house;
             f.way = route(s, [f.x, f.z], to);
             return;
           }
@@ -954,7 +965,7 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (!b || f.i >= f.pts.length) return;
     for (let j = f.i; j < f.pts.length; j++) f.pts[j]!.stop = null;
     const c = buildingCentre(b);
-    if (Math.hypot(c.x - f.x, c.z - f.z) > NEAR_HOME) return;
+    if (Math.hypot(c.x - f.x, c.z - f.z) > NEAR_HOME || !free(s, f.x, f.z)) return; // 9l: out of the yard or bay they work in first
     f.i = f.pts.length;
     if (!f.asked) f.way = [];
     f.load = f.simLoad;
@@ -1004,6 +1015,8 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
     if (going) goIn(f);
     else rejoin(s, f);
   };
+  /** 9l: at the place they go in by, or as near as they get to it: a barrel or a woodpile may stand right there. */
+  const near = (f: Folk, to: V2, by: number): boolean => Math.hypot(to[0] - f.x, to[1] - f.z) <= (f.asked ? BESIDE : by);
   /** Doors swing toward open while somebody wants them so, and shut after. */
   const swing = (dt: number): void => {
     for (const [id, t] of knocks) if (t > 0 || (doors.get(id) ?? 0) > 0) {
