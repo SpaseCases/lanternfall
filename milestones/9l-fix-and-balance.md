@@ -67,7 +67,7 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 - **Part of the change is the bot's and part the game's.** They weren't measured apart at the end.
 
 **Not solved, for later sessions:**
-- **Hard, first year (session 3).** 6 of 8 towns now get a hall by day 3, but 7 men on day 7 and 14 at the first siege meet 4 to 10 people. Smaller first bands alone (Normal's 5 and 8, two-year games) let 2 of 8 through. The first siege's 14 men is the number to try first.
+- **Hard, first year (session 3).** 6 of 8 towns now get a hall by day 3, but 7 men on day 7 and 14 at the first siege meet 4 to 10 people. Smaller first bands (Normal's 5 and 8, two-year games) barely help: 2 of 8 got through, against 1 of 8 without. The first siege's 14 men is the number to try first.
 - **Steel, coal and gold ore are still never seen:** no forge or mint in any of 24 games. The towns hold about 2 regions, and gold lies far out. Look at claiming (bot, or the price of an outpost) before the ores.
 - **Stone now piles up** in years 2 and 3 (330 to 560). Perhaps too generous; the walls of session 3 may use it.
 - **Fewer people in years 3 and 4 than before.** Not looked into.
