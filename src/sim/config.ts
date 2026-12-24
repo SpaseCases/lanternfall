@@ -1016,20 +1016,20 @@ export const WALK = {
 // ---- Raids ----
 /** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
 export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
-export const FIRST_RAID_SIZE = 5;
+export const FIRST_RAID_SIZE = 4;
 /** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching. */
 export const RAID_APPROACH = 60;
 
 /**
  * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size (first: in the first
- * year, 9l: on Hard its 7 men and then a siege of 14 met towns of 7 to 14 people); growth: how much
+ * year: Hard's is Normal's, because towns have only 7 to 14 people then, 9l); growth: how much
  * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
  * (SPOIL). Normal is the baseline. 9l: no level starts with less stone than START's: the hall takes 40 of it, and the
  * quarry needs the hall (Hard had 35, and never got one).
  */
 export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: Record<Level, { first: number; raid: number; growth: number; start: number; spoil: number }> = {
-  easy: { first: 0.7, raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
+  easy: { first: 0.8, raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
   normal: { first: 1, raid: 1, growth: 1, start: 1, spoil: 1 },
   hard: { first: 1, raid: 1.35, growth: 1.35, start: 0.85, spoil: 1.4 },
 };
@@ -1041,7 +1041,7 @@ export const LEVELS: Record<Level, { first: number; raid: number; growth: number
  */
 export const RAID_YEAR = {
   first: [{ day: 0, hour: 11, share: 0 }, { day: 2, hour: 22, share: 0 }],
-  second: 8,
+  second: 7,
   later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 2, share: 1 }],
   spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
   year2: 15, more: 7,
@@ -1082,7 +1082,7 @@ export const GREAT_SIEGE_YEAR = 4;
 export const SIEGE = {
   day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: 225 * TICK_HZ,
   breaks: 0.3, greatBreaks: 0.2, guard: 14,
-  men: [10, 20, 32, 50], more: 8,
+  men: [9, 20, 32, 50], more: 8,
   /** Ladders and engines by year (the last row for every later year). */
   kit: [
     { ladders: 2, ram: 0, tower: 0, catapult: 0, trebuchet: 0 },

@@ -52,6 +52,7 @@ test('a harder level brings more raiders and a poorer start; Normal is the basel
   // 9l: Hard starts with Normal's first year (a town of 8 to 14 can't hold more) and pulls away from there.
   const year = (l: Level, y: number): number => Array.from({ length: 14 }, (_, i) => raidPlan(i, l)).filter((p) => p.year === y).reduce((a, p) => a + p.size, 0);
   assert.equal(year('hard', 1), year('normal', 1));
+  assert.equal(year('normal', 1), 4 + 7 + 9); // 9l: two in five bot towns fell to a first siege of 10
   assert.ok(year('hard', 2) > year('normal', 2) * 1.3);
   const [e, n, h] = (['easy', 'normal', 'hard'] as const).map((level) => createState(3, { level }));
   assert.ok(e!.veg > n!.veg && n!.veg > h!.veg);

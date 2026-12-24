@@ -22,7 +22,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BERRY, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { STONE_GRADE, AREA, BERRY, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -363,6 +363,9 @@ function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
   return buildAt(s, 'outpost', (x, y, _cx, _cy, d) => (regionAt(s, x, y) === pick ? -d - Math.abs(x - reg.hx) * 0.01 : -Infinity));
 }
 
+/** 9l: ore in store at which the mayor sends no more men down that seam. */
+const ORE_READY = 60;
+
 /**
  * 9k: who works where. The game fills every farm and woodcutter to the last hand before it sends anyone
  * to the stone, so the mayor asks each workplace for only the hands the town needs there now: the fields
@@ -416,16 +419,17 @@ function staffing(s: SimState, reserve: number): Command[] {
   give(forage, 1);
   if (stoneShort) give(quarries, 2);
   // Iron and weapons, then the comforts, then the other ores.
-  if (s.ore < capacity(s, 'ore') * 0.8) give(seams('ore'), 2);
-  if (s.ore > 0) give(of('smelter'), 1);
+  // 9l: whoever works a thing comes before whoever digs more of it, and the seams rest once a few days' work lies ready.
   if (s.iron > 0) give(of('smithy'), 1);
+  if (s.ore > 0) give(of('smelter'), 1);
+  if (s.ore < ORE_READY) give(seams('ore'), 2);
   give(of('byre'), winter ? 1 : 2);
   if (s.barley > 0) give(of('brewery'), 1);
   give(of('tavern', 'church', 'smokehouse', 'pigpen'), 1);
   if (s.wool > 0 || s.flax > 0) give(of('weaver'), 1);
   for (const [res, shop] of [['coal', 'forge'], ['copper', 'coppersmith'], ['goldore', 'mint']] as const) {
-    if (s[res] < capacity(s, res) * 0.8) give(seams(res), 2);
     if (s[res] > 0) give(of(shop), 1);
+    if (s[res] < ORE_READY) give(seams(res), 2);
   }
   if (s.wood < capacity(s, 'wood') * 0.95) give(cutters, 2);
   if (s.stone < capacity(s, 'stone') * 0.9) give(quarries, 2);
@@ -443,7 +447,7 @@ export function botCommands(s: SimState): Command[] {
   const hands: Command[] = s.reserve === free ? [] : [{ t: 'reserve', n: free }];
   // Four times a day is often enough (a man moved about all day only walks), or when a new workplace opens.
   if (s.tick % (DAY_TICKS / 4) < BOT_EVERY || s.buildings.some((b) => b.work <= 0 && b.staff > 0 && !b.workers.length)) hands.push(...staffing(s, free));
-  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...spending(s), ...buildNext(s)];
+  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...spending(s), ...facing(s), ...buildNext(s)];
 }
 
 /** 9t: the first answer to a town event (9s: or to a warlord) that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
@@ -539,6 +543,22 @@ function ringNext(s: SimState): Command[] {
   return [{ t: 'wall', x0, y0, x1, y1: y0 }, { t: 'wall', x0: x1, y0, x1, y1 }, { t: 'wall', x0: x1, y0: y1, x1: x0, y1 }, { t: 'wall', x0, y0: y1, x1: x0, y1: y0 }];
 }
 
+/** 9l: stone to spare (over what the next level costs) faces the palisade: the gates, then the walls, a few at a time and never with raiders about. */
+function facing(s: SimState): Command[] {
+  if (!raidsOn(s) || s.raids.some((r) => !r.done) || seatLevel(s) < 2) return [];
+  const works = s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate');
+  let n = 4 - works.filter((b) => b.work > 0).length;
+  let left = s.stone - (seatLevel(s) < 3 ? SEAT.raise[3]!.stone : 60) - 40;
+  const out: Command[] = [];
+  for (const kind of ['gate', 'wall'] as const) for (const b of works) {
+    if (b.kind !== kind || b.grade === 1 || b.work > 0) continue;
+    if (n <= 0 || left < STONE_GRADE[kind].stone) return out;
+    out.push({ t: 'upgrade', x: b.x, y: b.y });
+    (left -= STONE_GRADE[kind].stone), n--;
+  }
+  return out;
+}
+
 /** 9k: what gold and iron buy the squads: horses, steel arms, armour for the horses; and the day's tax by how people feel. */
 function spending(s: SimState): Command[] {
   const out: Command[] = [];
@@ -552,6 +572,9 @@ function spending(s: SimState): Command[] {
   }
   return out;
 }
+
+/** 9l: gold at which the mayor hires whoever will come, however many soldiers there are. */
+const RICH = 350;
 
 /** 8a: squads: archers, then pikemen, while there are weapons and hands; they stand by the main building and go for raiders who come near it (9v: with their tactics, `fightOrder`). */
 function muster(s: SimState): Command[] {
@@ -567,7 +590,7 @@ function muster(s: SimState): Command[] {
   const size = free.barracks ? 8 : SQUAD.hall;
   if ((free.barracks || free.hall) && s.weapons >= 4 && wanted + size <= (villagerCount(s) + men - hired) * 0.45) out.push({ t: 'recruit', barracks: -1, type: nextSquad(s), size });
   // 9l: mercenaries, when a band is due that outnumbers the soldiers and there's gold for them and for four mornings.
-  if (threat(s) > men) {
+  if (threat(s) > men || (threat(s) > 0 && s.gold >= RICH)) {
     const type = (['pike', 'archer', 'knight', 'cavalry'] as const).find((t) => hireProblem(s, t) === null && s.gold >= MERCS[t].hire + 4 * MERCS[t].men * MERCS[t].keep + s.squads.reduce((n, q) => n + (q.hired ? 4 * payOf(s, q) : 0), 0));
     if (type) out.push({ t: 'hire', type });
   }
