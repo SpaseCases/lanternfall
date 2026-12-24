@@ -8,6 +8,7 @@ import type { Model } from './buildings.ts';
 import { door, foot, frame, stack, storey, thatch, win } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, fence, rng, roof, shade, thing } from './kit.ts';
 import { centred, courseRoof, disc, drumStones, onDrum } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { flames, hung, litPanes, spinning, swinging } from './moving.ts';
 import { brace, gableFrame, gables, rod } from './timber.ts';
 import { wornHip } from './wearing.ts';
@@ -78,8 +79,9 @@ export function farmhouse(): Model {
 const HUB = 4.92;
 const SAIL = 2.3;
 
+/** `great` (9g, 11e): a railed gallery round the tower and a fantail behind the cap. */
 /** The tower mill: a stone foot, a limewashed tower that narrows to a shingled cap, four cloth sails on a windshaft. */
-export function windmill(): Model {
+export function windmill(great = false): Model {
   const T = C.TIMBER;
   const N = 12;
   const TURN = Math.PI / N; // a flat face toward the door
@@ -96,12 +98,35 @@ export function windmill(): Model {
   for (const y of [2.55, 3.6]) b.push(cyl(0, y, 0, rad(y) + 0.035, 0.1, T, N, 0.988));
   b.push(cyl(0, TOP - 0.02, 0, rad(TOP) + 0.12, 0.14, T, N));
   // The cap: shingles in courses drawn in to a point, a gilt ball on top.
-  b.push(cyl(0, TOP + 0.1, 0, 1.24, 0.3, shade(SHAKE, 0.9), N, 0.92), cyl(0, TOP + 0.38, 0, 1.18, 0.34, SHAKE, N, 0.8), cyl(0, TOP + 0.7, 0, 0.98, 0.32, shade(SHAKE, 1.1), N, 0.68), cone(0, TOP + 1.0, 0, 0.7, 0.52, shade(SHAKE, 0.94), N), blob(0, TOP + 1.45, 0, 0.2, 0.2, 0.2, C.GOLD, 1));
+  b.push(...at([...pointCover(TOP + 0.1, 1.3, 2.5, N, SHAKE, 411, { cut: 0.26 }), ...pointCover(TOP + 0.73, 1.0, 0.8, N, shade(SHAKE, 1.06), 431)], 0, 0, -TURN), blob(0, TOP + 1.51, 0, 0.2, 0.2, 0.2, C.GOLD, 1));
+  if (great) {
+    // The gallery the miller reefs his sails from: boards on struts, a rail all round, clear under the sails' sweep.
+    const G = 1.72;
+    b.push(cyl(0, 1.97, 0, G - 0.08, 0.08, T, N), cyl(0, 2.04, 0, G, 0.09, shade(C.TIMBER_L, 1.25), N));
+    for (let k = 0; k < N; k++) {
+      const a = (k * Math.PI * 2) / N;
+      const [sn, cs] = [Math.sin(a), Math.cos(a)];
+      b.push(box(sn * (G - 0.07), 2.12, cs * (G - 0.07), 0.07, 0.42, 0.07, T, a));
+      if (k % 2) b.push(rod([sn * 1.44, 1.5, cs * 1.44], [sn * (G - 0.12), 1.99, cs * (G - 0.12)], 0.045, T, 4));
+      b.push(...at([box(0, 2.46, (G - 0.07) * FACE, 2 * (G - 0.07) * Math.sin(Math.PI / N), 0.06, 0.06, 0xe0d6bd)], 0, 0, a + TURN));
+    }
+  }
   const p = at(b, 0, Z, TURN);
   /** A small window on the face `f` steps round from the door, leaning on the tower where it's widest. */
   const peep = (f: number, y: number): Part[] => at(win(0, y, rad(y - 0.35) * FACE - 0.03, { t: T, w: 0.34, h: 0.42 }), 0, Z, (f * Math.PI * 2) / N);
-  p.push(...peep(3, 2.1), ...peep(9, 3.15), ...peep(6, 2.1), ...peep(5, 3.95), ...peep(0, 3.1));
+  const low = great ? 2.96 : 2.1;
+  p.push(...peep(3, low), ...peep(9, 3.15), ...peep(6, low), ...peep(5, 3.95), ...peep(0, 3.1));
   p.push(...at(door(0, 0.3, R * FACE, T, C.WARM, 0x6b4327), 0, Z));
+  if (great) {
+    // The fantail that turns the cap to the wind: six vanes on two stays.
+    const [fy, fz] = [5.8, -1.5];
+    for (const s of [-1, 1]) p.push(rod([s * 0.2, TOP + 0.85, Z - 0.6], [s * 0.1, fy, fz], 0.045, T, 5));
+    p.push(rod([-0.2, fy, fz], [0.2, fy, fz], 0.11, C.IRON, 6));
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      p.push(centred({ s: 'box', x: k % 2 ? 0.02 : -0.02, z: fz + Math.sin(a) * 0.3, w: 0.035, h: 0.44, d: 0.24, c: k % 2 ? 0xf0ead8 : 0xb4483a, rx: a }, fy + Math.cos(a) * 0.3));
+    }
+  }
   // The windshaft and the sails: a stock each way, laths, and cloth on one side of every arm.
   const sz = Z + 1.72;
   p.push(centred({ s: 'cyl', x: 0, z: Z + 1.25, w: 0.3, h: 0.86, d: 0.3, c: T, n: 8, rx: Math.PI / 2 }, HUB));
@@ -126,8 +151,9 @@ export function windmill(): Model {
 
 const loaf = (x: number, y: number, z: number, k = 1): Part => blob(x, y, z, 0.24, 0.13, 0.17, shade(LOAF, k), 1);
 
+/** `great` (9g, 11e): an oven half as big again under a tall banded chimney. */
 /** The bakery: a shop with its hatch let down over the street, and a brick oven domed out of its side. */
-export function bakery(): Model {
+export function bakery(great = false): Model {
   const r = rng(43);
   const T = C.TIMBER;
   const PL = 0xf0dfb4;
@@ -157,16 +183,18 @@ export function bakery(): Model {
   const oz = -0.62;
   p.push(box(ox, 0, oz, 1.26, 0.74, 1.62, BRICK), box(ox, 0.7, oz, 1.32, 0.09, 1.68, shade(C.WARM, 1.08)));
   for (let i = 0; i < 3; i++) p.push(box(ox, 0.1 + i * 0.2, oz, 1.285, 0.025, 1.645, shade(BRICK, 0.7)));
-  p.push(blob(ox, 0.2, oz, 1.22, 1.62, 1.44, 0xb9714f, 2));
+  p.push(great ? blob(ox, 0.2, oz - 0.12, 1.4, 2.06, 1.6, 0xc98a5c, 2) : blob(ox, 0.2, oz, 1.22, 1.62, 1.44, 0xb9714f, 2));
   p.push(box(ox, 0.78, oz + 0.5, 0.72, 0.6, 0.34, shade(BRICK, 0.94)), box(ox, 1.37, oz + 0.5, 0.8, 0.09, 0.4, shade(BRICK, 1.15)), box(ox, 0.82, oz + 0.66, 0.46, 0.4, 0.05, 0x1c1512), box(ox, 1.2, oz + 0.665, 0.56, 0.08, 0.07, C.STONE_L));
   p.push(box(ox, 0.78, oz + 0.76, 0.32, 0.07, 0.14, 0x5a2a18), ...flames(ox, 0.83, oz + 0.765, 0.06, 0.24));
-  p.push(...stack(ox - 0.02, oz - 0.5, 0.75, 3.75, 0.46, 0.44, BRICK, 1));
+  const top = great ? 4.75 : 3.75;
+  p.push(...stack(ox - 0.02, oz - 0.5, 0.75, top, great ? 0.74 : 0.46, great ? 0.66 : 0.44, BRICK, great ? 2 : 1));
+  if (great) for (const y of [2.5, 3.05, 3.6]) p.push(box(ox - 0.02, y, oz - 0.5, 0.79, 0.13, 0.71, 0xd9c9a2));
   // Its sign over the street: a gilt loaf on an iron arm.
   p.push(box(-1.72, 1.84, 0.7, 0.05, 0.05, 0.62, C.IRON), ...swinging([box(-1.72, 1.7, 0.9, 0.02, 0.15, 0.02, C.IRON), blob(-1.72, 1.46, 0.9, 0.14, 0.26, 0.42, C.GOLD, 1)], 1.84, 0.4, 0.05, 'x'));
   // Firewood by the oven, flour at the door, a peel leaning on the bench.
   for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) p.push(box(1.0 + i * 0.2 + row * 0.1, row * 0.17, 1.02, 0.18, 0.17, 0.5, shade(i % 2 ? C.LOG_END : C.LOG, 0.9 + r() * 0.2)));
   p.push(...sack(-0.45, 1.35, 1.1), ...sack(-0.12, 1.5, 1.16), ...barrel(1.6, 1.66, 0.58));
-  return { parts: litPanes(p), lights: [[ox, 1.05, 0.4]], fx: [{ k: 'smoke', p: [ox - 0.02, 4.16, oz - 0.5], when: 'work' }] };
+  return { parts: litPanes(p), lights: [[ox, 1.05, 0.4]], fx: [{ k: 'smoke', p: [ox - 0.02, top + 0.41, oz - 0.5], when: 'work' }] };
 }
 
 /** The granary: a boarded store under a steep hipped roof, up on staddle stones where no rat climbs. */

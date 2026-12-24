@@ -1,6 +1,5 @@
 // 9g: what storehouses, barracks, workshops and archer towers look like built up, and the scaffold round anything
-// being built up. The storehouse and the barracks are models of their own; a workshop keeps its shape and gets stone
-// walls, slate and a paved yard; a tower gets a stone skirt, slate and the town's banners (owner, 2026-12-23).
+// being built up. The storehouse and the barracks are models of their own; the workshops are in greatShops.ts; a tower gets a stone skirt, slate and the town's banners (owner, 2026-12-23).
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
@@ -9,65 +8,13 @@ import { stack } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, log, rng, shade, thing } from './kit.ts';
 import { archHole, archWindow, courseRoof, drumStones, loopHole, loop, onDrum, quoins, type Hole } from './masonry.ts';
 import { litPanes } from './moving.ts';
+import { pointCover } from './roofing.ts';
 import { brace, crest, gables, ladder, roundShield } from './timber.ts';
 import { barracksYard } from './worksites.ts';
 
 const LIME = 0xb5ab95;
 const TRIM = 0xd0c6ae;
 const FLAGS = 0x99938a;
-
-const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
-/** How much lighter or darker `c` is than `base`, if it is a shade of it; else 0. */
-function shadeOf(c: number, base: number): number {
-  const a = rgb(c);
-  const b = rgb(base);
-  const k = (a[0] + a[1] + a[2]) / (b[0] + b[1] + b[2]);
-  return a.every((v, i) => Math.abs(v - Math.min(255, b[i]! * k)) < 5) ? k : 0;
-}
-const bright = (c: number): number => rgb(c).reduce((a, b) => a + b, 1);
-const ROOFS = [C.TILE, C.TILE_D, C.THATCH, C.THATCH_D, 0x6d5a45] as const;
-
-/** A workshop built up: what was plaster is stone, what was tile, thatch or shakes is slate, and its yard is paved. */
-export function stoneShop(m: Model, size: number, shakes = false): Model {
-  const s = size * 2 - 0.2;
-  let paved = false;
-  let top: Part | null = null;
-  const parts = m.parts.map((p): Part => {
-    if (p.s === 'box' && p.y <= 0 && p.h < 0.1 && p.w > size && p.d > size) {
-      paved = true;
-      return { ...p, c: FLAGS };
-    }
-    // Shakes of many tones: every thin board lying on a slope is a slate.
-    if (shakes && p.s === 'box' && Math.abs(p.rx ?? 0) > 0.2 && Math.min(p.w, p.h, p.d) < 0.12 && Math.max(p.w, p.h, p.d) < 0.9) {
-      const [a, b, c] = rgb(p.c);
-      return { ...p, c: shade(SLATES, 0.72 + ((a + b + c) / 765) * 0.75) };
-    }
-    const wall = shadeOf(p.c, C.PLASTER);
-    if (wall) return { ...p, c: shade(LIME, wall) };
-    if (p.s === 'roof' || p.skin || p.s === 'cone' || (p.s === 'cyl' && (p.t ?? 1) < 0.9) || (p.s === 'box' && Math.abs(p.rx ?? 0) > 0.2)) {
-      for (const base of ROOFS) {
-        const k = shadeOf(p.c, base);
-        if (!k) continue;
-        if (p.s === 'roof' && (!top || p.y + p.h > top.y + top.h)) top = p;
-        const slate = shade(SLATES, k * (base === C.TILE_D || base === C.THATCH_D ? 0.72 : 1));
-        if (p.s === 'mesh') return { ...p, c: slate, vc: p.vc!.map((v) => shade(slate, bright(v) / bright(p.c))) };
-        return { ...p, c: shade(SLATES, k * (base === C.TILE_D || base === C.THATCH_D ? 0.72 : 1)) };
-      }
-    }
-    return p;
-  });
-  if (!paved) parts.push(box(0, 0, 0, s, 0.035, s, FLAGS));
-  // Gilt points at both ends of the highest ridge.
-  const ridge = top as Part | null;
-  if (ridge) {
-    const a = ridge.ry ?? 0;
-    for (const e of [-1, 1]) {
-      const u = e * (ridge.w / 2 - 0.12);
-      parts.push(...finial(ridge.x + Math.cos(a) * u, ridge.y + ridge.h - 0.05, ridge.z - Math.sin(a) * u, 0.8));
-    }
-  }
-  return { ...m, parts };
-}
 
 /** The half-width of a tower's fighting top between two heights (its ladder, on the -z side, left out). */
 function halfOf(parts: readonly Part[], y0: number, y1: number): number {
@@ -174,7 +121,7 @@ export function greatBarracks(): Model {
   for (const [f, y] of [[0, 1.2], [N - 1, 2.8], [2, 3.7]] as const) p.push(...onDrum(loop(0, y, 0, 0.62, TRIM), tx, tz, R, N, f));
   for (let f = 0; f < N; f += 2) p.push(...onDrum([box(0, TH, -0.02, 0.36, 0.46, 0.2, TONE), box(0, TH + 0.46, -0.02, 0.42, 0.06, 0.26, TRIM)], tx, tz, R + 0.12, N, f));
   p.push(drum(TH, R - 0.18, 0.62, shade(TONE, 0.8)), drum(TH + 0.6, R + 0.2, 0.1, shade(SLATES, 0.66)));
-  for (let k = 0; k < 4; k++) p.push(drum(TH + 0.68 + k * 0.42, (R + 0.18) * (1 - k / 4.15), 0.5, shade(SLATES, [1, 0.9, 1.07, 0.95][k]!), Math.max(0.05, (1 - (k + 1.12) / 4.15) / (1 - k / 4.15))));
+  p.push(...at(pointCover(TH + 0.66, R + 0.22, 1.74, N, SLATES, 361), tx, tz));
   p.push(...finial(tx, TH + 2.32, tz, 1.2));
   p.push(...onDrum(roundShield(0, 4.2, 0.03, 0.24, C.BANNER, C.CHARGE), tx, tz, R, N, 0), ...onDrum(roundShield(0, 4.2, 0.03, 0.24, 0x2f4a6b, 0xe8e0cc), tx, tz, R, N, N - 1));
   p.push(...barracksYard());

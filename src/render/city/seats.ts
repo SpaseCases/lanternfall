@@ -7,6 +7,7 @@ import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, lanternPost, log, rng, roof, shade, thing } from './kit.ts';
 import { archHole, archWindow, ashlar, centred, courseRoof, disc, drumStones, loop, onDrum, quoins, type Hole } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { flag, flames, hung, litPanes } from './moving.ts';
 import { brace, crest, flagPole, gableFrame, gables, ladder, rod, roundShield, vergeBoards } from './timber.ts';
 
@@ -328,7 +329,7 @@ export function seatManor(): Model {
   const loops: [number, number][] = [[0, 1.3], [10, 2.9], [0, 4.0]]; // face, height
   p.push(...drumStones(98, tx, tz, TR, 12, 0.55, y1 + 0.35, 0.5, (f, y) => (y > G - 0.4 && y < G + 0.12) || loops.some(([g, h]) => g === f && y > h - 0.45 && y < h + 0.7)));
   for (const [f, y] of loops) p.push(...onDrum(loop(0, y, 0, 0.55, C.STONE_L), tx, tz, TR, 12, f));
-  p.push(cone(tx, y1 + 0.74, tz, TR + 0.13, 1.85, C.SLATE, 12), cone(tx, y1 + 2.05, tz, 0.26, 0.6, C.SLATE_D, 12), cyl(tx, y1 + 2.4, tz, 0.045, 1.5, T, 6), ...flag(tx + 0.03, y1 + 3.1, tz, 1.1, 0.7), cone(tx, y1 + 3.88, tz, 0.1, 0.22, C.GOLD, 5));
+  p.push(...at(pointCover(y1 + 0.73, TR + 0.17, 1.86, 12, C.SLATE, 171), tx, tz), cone(tx, y1 + 2.05, tz, 0.26, 0.6, C.SLATE_D, 12), cyl(tx, y1 + 2.4, tz, 0.045, 1.5, T, 6), ...flag(tx + 0.03, y1 + 3.1, tz, 1.1, 0.7), cone(tx, y1 + 3.88, tz, 0.1, 0.22, C.GOLD, 5));
   // Lanterns by the steps, stores along the front and the back.
   p.push(...lanternPost(DX - 0.98, 2.42, 2.0), ...lanternPost(DX + 0.98, 2.42, 2.0), ...barrel(1.95, 2.2, 0.6), ...barrel(2.42, 2.12, 0.5), ...crate(1.5, -2.16, 0.45, 0.1), ...crate(2.05, -2.14, 0.4, -0.12), ...barrel(-1.7, -2.16, 0.55));
   return { parts: litPanes(p), lights: [[DX - 0.98, 1.82, 2.42], [DX + 0.98, 1.82, 2.42]], fx: [-0.24, 0.24].map((s) => ({ k: 'smoke', p: [cx, top + 1.26, s], size: 1.1, when: 'hearth' })) };

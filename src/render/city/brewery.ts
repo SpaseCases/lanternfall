@@ -8,6 +8,7 @@ import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, barrel, blob, box, C, cone, cyl, rng, shade, thing } from './kit.ts';
 import { centred, disc, drumStones } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { door, foot, frame, storey, win } from './houses.ts';
 import { litPanes, swinging } from './moving.ts';
 import { brace, gableFrame, gables, rod } from './timber.ts';
@@ -87,7 +88,8 @@ function well(): Model {
   return { parts: p };
 }
 
-function brewery(): Model {
+/** The brewery. `great` (9g, 11e): a kiln half as tall again and a great tun in place of the casks. */
+export function brewery(great = false): Model {
   const r = rng(77);
   const T = C.TIMBER;
   const PL = 0xe6d3a6;
@@ -114,13 +116,20 @@ function brewery(): Model {
   const kz = -0.8;
   const N = 12;
   const K = 0.88;
-  p.push(cyl(kx, 0, kz, K + 0.07, 0.24, C.STONE_D, N), cyl(kx, 0.22, kz, K, 2.12, BRICK, N), ...drumStones(78, kx, kz, K, N, 0.3, 2.2, 0.5, () => false, shade(BRICK, 1.12)), cyl(kx, 2.3, kz, K + 0.09, 0.12, shade(BRICK, 1.2), N));
-  p.push(cyl(kx, 2.4, kz, K + 0.12, 0.62, shade(SHAKE, 0.92), N, 0.74), cyl(kx, 3.0, kz, 0.77, 0.6, SHAKE, N, 0.68), cyl(kx, 3.58, kz, 0.55, 0.52, shade(SHAKE, 1.1), N, 0.58));
-  p.push(cyl(kx, 4.08, kz, 0.35, 0.09, T, N), cone(kx, 4.15, kz, 0.33, 0.78, 0xf0ead8, 10), box(kx, 4.2, kz + 0.2, 0.26, 0.36, 0.12, DARK), rod([kx, 4.86, kz], [kx, 4.86, kz + 0.5], 0.022, C.IRON, 5));
+  const up = great ? 0.75 : 0; // how much taller the drum stands
+  const B = 2.4 + up;
+  p.push(cyl(kx, 0, kz, K + 0.07, 0.24, C.STONE_D, N), cyl(kx, 0.22, kz, K, 2.12 + up, BRICK, N), ...drumStones(78, kx, kz, K, N, 0.3, 2.2 + up, 0.5, () => false, shade(BRICK, 1.12)), cyl(kx, 2.3 + up, kz, K + 0.09, 0.12, shade(BRICK, 1.2), N));
+  if (great) for (const y of [0.95, 1.95]) p.push(cyl(kx, y, kz, K + 0.03, 0.14, 0xd0c6ae, N));
+  p.push(...at(pointCover(B, K + 0.15, 2.5, N, SHAKE, 791, { cut: 0.69 }), kx, kz));
+  p.push(cyl(kx, B + 1.68, kz, 0.38, 0.09, T, N), cone(kx, B + 1.75, kz, 0.35, great ? 1.0 : 0.78, 0xf0ead8, 10), box(kx, B + 1.8, kz + 0.2, 0.26, 0.36, 0.12, DARK), rod([kx, B + (great ? 2.66 : 2.46), kz], [kx, B + (great ? 2.66 : 2.46), kz + 0.5], 0.022, C.IRON, 5));
   // Its stoke hole, glowing toward the street.
   p.push(box(kx, 0.26, kz + K - 0.02, 0.5, 0.52, 0.16, shade(C.WARM, 1.05)), box(kx, 0.3, kz + K + 0.05, 0.3, 0.34, 0.05, 0x1c1512), box(kx, 0.31, kz + K + 0.07, 0.22, 0.1, 0.03, C.LAMP));
   // Casks on a stand and on the ground, a sack of barley, malt spread to dry in a tray.
-  p.push(...thing([box(0.98, 0, 0.86, 1.36, 0.16, 0.09, T), box(0.98, 0, 1.24, 1.36, 0.16, 0.09, T), ...[0.6, 1.24].flatMap((x, i) => [
+  // Built up, one great tun on a cradle, its tap to the street.
+  const [ux, uy, uz, U] = [0.98, 0.72, 1.12, 0.56];
+  const round = (z: number, r: number, l: number, c: number): Part => centred({ s: 'cyl', x: ux, z, w: r * 2, h: l, d: r * 2, c, n: 14, rx: Math.PI / 2 }, uy);
+  if (great) p.push(...thing([box(ux, 0, uz - 0.34, 1.06, 0.3, 0.14, T), box(ux, 0, uz + 0.34, 1.06, 0.3, 0.14, T), round(uz, U, 1.06, 0x86603a), ...[-0.44, -0.2, 0.2, 0.44].map((d) => round(uz + d, U + 0.022, 0.07, C.IRON)), round(uz + 0.52, U - 0.07, 0.06, 0x9a7146), box(ux, 0.36, uz + 0.62, 0.07, 0.07, 0.2, C.GOLD), box(ux, 1.24, uz, 0.16, 0.08, 0.16, C.TIMBER_L)]));
+  else p.push(...thing([box(0.98, 0, 0.86, 1.36, 0.16, 0.09, T), box(0.98, 0, 1.24, 1.36, 0.16, 0.09, T), ...[0.6, 1.24].flatMap((x, i) => [
     centred({ s: 'cyl', x, z: 1.05, w: 0.56, h: 0.72, d: 0.56, c: i ? 0x7b5531 : 0x86603a, n: 10, rx: Math.PI / 2 }, 0.43),
     ...[-0.22, 0.22].map((dz) => centred({ s: 'cyl', x, z: 1.05 + dz, w: 0.585, h: 0.045, d: 0.585, c: C.IRON, n: 10, rx: Math.PI / 2 }, 0.43)),
     disc(x, 0.43, 1.42, 0.05, 0.06, C.TIMBER_L, 6),
@@ -129,7 +138,7 @@ function brewery(): Model {
   p.push(...thing([box(-1.42, 0, 1.6, 0.72, 0.09, 0.46, C.TIMBER_L), box(-1.42, 0.08, 1.6, 0.62, 0.05, 0.36, 0xc89a4e)]));
   // The sign over the door: a sheaf-gold cask on an iron arm.
   p.push(box(-0.72, 1.98, 0.8, 0.05, 0.05, 0.56, C.IRON), ...swinging([box(-0.72, 1.84, 0.98, 0.02, 0.15, 0.02, C.IRON), centred({ s: 'cyl', x: -0.72, z: 0.98, w: 0.24, h: 0.32, d: 0.24, c: C.GOLD, n: 9 }, 1.68)], 1.98, 0.4, 0.05, 'x'));
-  return { parts: litPanes(p), lights: [[kx, 0.6, kz + K + 0.3]], fx: [{ k: 'smoke', p: [kx, 4.95, kz], when: 'work' }] };
+  return { parts: litPanes(p), lights: [[kx, 0.6, kz + K + 0.3]], fx: [{ k: 'smoke', p: [kx, B + (great ? 2.8 : 2.55), kz], when: 'work' }] };
 }
 
 export const breweryModels = { well: well(), brewery: brewery() } satisfies Record<string, Model>;

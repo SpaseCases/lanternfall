@@ -9,6 +9,7 @@ import type { Model } from './buildings.ts';
 import { door, frame, stack, storey, thatch, win } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, fence, log, rng, roof, shade, thing } from './kit.ts';
 import { archHole, archWindow, ashlar, courseRoof, drumStones, onDrum, quoins, type Hole } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { litPanes } from './moving.ts';
 import { gableFrame, gables, vergeBoards } from './timber.ts';
 
@@ -195,7 +196,7 @@ function stoneB(): Model {
   p.push(drum(0, R + 0.1, 0.36, C.STONE_D), drum(0.36, R, TH - 0.36, TONE), drum(F, R + 0.05, 0.12, TRIM), drum(TH - 0.14, R + 0.1, 0.16, TRIM), ...drumStones(251, tx, tz, R, N, 0.42, TH - 0.2, 0.45, (f, y) => Math.abs(y - F) < 0.42 || f === 0 || f === N - 1, TONE));
   for (const [f, y] of [[0, 1.15], [N - 1, 2.55], [0, 3.45]] as const) p.push(...onDrum([box(0, y - 0.05, 0.01, 0.3, 0.6, 0.07, TRIM), box(0, y, 0.02, 0.18, 0.48, 0.07, C.WINDOW)], tx, tz, R, N, f));
   p.push(drum(TH - 0.02, R + 0.24, 0.12, shade(SLATES, 0.66)));
-  for (let k = 0; k < 4; k++) p.push(drum(TH + 0.08 + k * 0.42, (R + 0.22) * (1 - k / 4.15), 0.5, shade(SLATES, [1, 0.9, 1.07, 0.95][k]!), Math.max(0.05, (1 - (k + 1.12) / 4.15) / (1 - k / 4.15))));
+  p.push(...at(pointCover(TH + 0.08, R + 0.26, 1.74, N, SLATES, 261), tx, tz));
   p.push(...finial(tx, TH + 1.72, tz));
   p.push(...barrel(1.7, 1.6, 0.6));
   return { parts: litPanes(p), lights: [[0.84, 2.0, 1.2], [-0.8, 1.3, 1.6]], fx: [smoke(x0 + 0.92, H + RH + 1.0, -0.76)] };

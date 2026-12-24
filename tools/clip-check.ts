@@ -27,6 +27,7 @@ import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
 import { wallTown } from './wall-preview.ts';
+import { PITCHES } from '../src/render/city/trading.ts';
 import { isClan, wearClan } from '../src/render/city/clanWalls.ts';
 import { engineTowerParts, stairTowerParts } from '../src/render/city/stairTower.ts';
 import { isSpan, slid } from '../src/render/city/wallCut.ts';
@@ -45,6 +46,8 @@ export function sets(): Record<string, Part[]> {
   for (const [k, f] of Object.entries(YARD)) out[`prop:${k}`] = f();
   for (const k of ['gateDoorsOpen', 'gateDoorsShut'] as const) out[`gate+${k}`] = [...of('gate'), ...of(k)];
   for (const k of ['gateLeavesOpen', 'gateLeavesShut'] as const) out[`gateTimber+${k}`] = [...of('gateTimber'), ...of(k)];
+  // 11e: the market with every stall on its pitch.
+  out['market+stalls'] = [...of('market'), ...PITCHES.flatMap(([x, z, face], i) => at(of(`stall${i}` as ModelName), x, z, face).map((p) => ({ ...p, g: -2 - i })))];
   // The scaffold is its own thing: none of its planks may run through the building it stands round.
   for (const k of ['seatCamp', 'seatHall', 'seatManor'] as const) out[`${k}+raiseScaffold`] = [...of(k), ...of('raiseScaffold').map((p) => ({ ...p, g: p.g ?? -1 }))];
   // 9g: everything that can be built up, in its scaffold; the great towers with a brazier on top.

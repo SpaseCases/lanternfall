@@ -4,9 +4,11 @@
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { door, foot, frame, hood, stack, storey, thatch, win } from './houses.ts';
-import { at, barrel, blob, box, C, crate, cyl, log, rng, shade, thing } from './kit.ts';
+import { at, barrel, blob, box, C, cone, crate, cyl, log, rng, shade, thing } from './kit.ts';
 import { centred, disc } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { flag, hung, litPanes, swinging, working } from './moving.ts';
+import { flagstones, flat } from './paving.ts';
 import { brace, crest, gableFrame, gables, rod } from './timber.ts';
 import { gabled, planks } from './worksites.ts';
 
@@ -27,8 +29,9 @@ export const WEAVER_GAP = 0.42;
 /** A bolt of cloth lying along x, its end turns showing. */
 const bolt = (x: number, y: number, z: number, len: number, r: number, c: number): Part[] => [log(x, y, z, r, len, c, 0, 9), log(x, y + r * 0.62, z, r * 0.38, len + 0.006, CREAM, 0, 7)];
 
+/** `great` (9g, 11e): slates for the thatch, and a long light window let into the roof for a second loom. */
 /** The weaver's: a thatched house with an open bay, the loom at work in it, dyed cloth on a tenter frame and two vats in the yard. */
-export function weaver(): Model {
+export function weaver(great = false): Model {
   const r = rng(211);
   const T = C.TIMBER;
   const W = 3.3;
@@ -64,7 +67,14 @@ export function weaver(): Model {
   q.push(box(bx, 1.72, -zf + 0.24, 1.3, 0.05, 0.3, C.TIMBER_L));
   for (const [i, c] of [RED, OCHRE, GREEN].entries()) q.push(blob(bx - 0.42 + i * 0.42, 1.76, -zf + 0.26, 0.34, 0.2, 0.24, c));
   // Thatch over all of it, framed gables, a chimney at the closed end.
-  q.push(...thatch(H, W + 0.62, 1.62, D + 0.8), ...gables(H + 0.01, 0, W + 0.02, 1.4, D + 0.2, C.PLASTER));
+  if (great) {
+    const [dx, dz, dw] = [0.1, 0.98, 1.66];
+    q.push(box(dx, H + 0.22, dz - 0.45, dw, 0.86, 0.9, C.PLASTER), box(dx, H + 0.6, dz + 0.01, dw - 0.3, 0.36, 0.05, C.WINDOW), box(dx, H + 0.55, dz + 0.05, dw - 0.14, 0.08, 0.16, T), box(dx, H + 0.95, dz + 0.03, dw - 0.14, 0.09, 0.1, T));
+    for (let i = 0; i < 5; i++) q.push(box(dx + (i - 2) * 0.34, H + 0.6, dz + 0.035, 0.06, 0.36, 0.06, T));
+    for (const s of [-1, 1]) q.push(box(dx + s * (dw / 2 - 0.05), H + 0.3, dz + 0.01, 0.12, 0.77, 0.08, T));
+    q.push(...at([...gabled(H + 1.06, 0, 1.3, 0.42, dw + 0.36, 2, C.TILE, T), ...gables(H + 1.07, 0, 1.16, 0.4, dw + 0.2, C.PLASTER).slice(0, 2)], dx, dz - 0.48, -Math.PI / 2));
+  }
+  q.push(...(great ? gabled(H, 0, W + 0.62, 1.5, D + 0.8, 6, C.TILE, T) : thatch(H, W + 0.62, 1.62, D + 0.8)), ...gables(H + 0.01, 0, W + 0.02, 1.4, D + 0.2, C.PLASTER));
   for (const s of [-1, 1]) q.push(...at(gableFrame(H + 0.04, (W + 0.02) / 2 + 0.02, 1.12, D * 0.86, T, s < 0), 0, 0, (s * Math.PI) / 2));
   q.push(...stack(-1.12, -0.42, H + 0.35, H + 1.95, 0.46, 0.42, C.WARM, 1));
   const p = at(q, 0, cz);
@@ -87,25 +97,57 @@ export const PITCHES: readonly (readonly [number, number, number])[] = [
   [-2.55, 2.95, Math.PI], [2.55, 2.95, Math.PI], [0, 2.95, Math.PI],
 ];
 
-/** The square itself: worn flags round a stepped market cross, a kerb, and lamp-hung posts at the corners with bunting between them. */
+/** The square itself: worn, uneven flags inside a kerb, a roofed market cross on six stone piers in the middle, bunting between the corner posts, and goods left along the kerb between the pitches. */
 export function market(): Model {
   const r = rng(223);
-  const p: Part[] = [box(0, -0.02, 0, 7.8, 0.06, 7.8, shade(C.WARM_D, 0.82))];
-  // Flags of odd sizes, some missing where the ground is worn.
-  const n = 9;
-  const s = 7.6 / n;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    if (r() < 0.12 || (Math.abs(i - 4) < 2 && Math.abs(j - 4) < 2)) continue;
-    p.push(box(-3.8 + (i + 0.5) * s, 0.04, -3.8 + (j + 0.5) * s, s * (0.86 + r() * 0.08), 0.012 + r() * 0.014, s * (0.86 + r() * 0.08), shade(C.WARM, 0.8 + r() * 0.28)));
+  const T = C.TIMBER;
+  const p: Part[] = [box(0, -0.02, 0, 7.8, 0.06, 7.8, shade(C.SOIL, 0.92))];
+  // Trodden pale down the four ways in and round the cross; the cross's own steps hide the middle.
+  const trod = (x: number, z: number): number => Math.max(0, 1 - Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.hypot(x, z) - 1.75)) / 0.75);
+  p.push(flagstones(224, 7.5, 0.04, 0.5, C.WARM, { bare: 0.05, clear: (x, z) => Math.hypot(x, z) < 1.0, trod }));
+  // The kerb, stone by stone, sunk here and there.
+  for (let f = 0; f < 4; f++) for (let i = 0; i < 4; i++) p.push(...at([box(-2.93 + i * 1.94, -0.02, 3.83, 1.9, 0.1 + r() * 0.035, 0.17, shade(C.STONE, 0.86 + r() * 0.3))], 0, 0, (f * Math.PI) / 2));
+  // The market cross: three worn steps, six piers with braces to a ring beam, a tiled cap, and a lantern under a gilt vane.
+  const N = 6, R = 0.95, EAVE = 2.42;
+  for (const [i, rad] of [1.32, 1.18, 1.04].entries()) p.push(cyl(0, 0.04 + i * 0.13, 0, rad, 0.13, shade(i % 2 ? C.STONE_L : C.STONE, 1.06), N * 2));
+  const FLOOR = 0.43;
+  for (let k = 0; k < N; k++) p.push(...at([
+    box(0, FLOOR, R - 0.14, 0.3, 0.2, 0.3, C.STONE), box(0, FLOOR + 0.2, R - 0.14, 0.2, 1.42, 0.2, C.STONE_L), box(0, FLOOR + 1.6, R - 0.14, 0.28, 0.1, 0.28, C.WARM),
+    ...[-1, 1].map((s) => centred({ s: 'box', x: s * 0.2, z: R - 0.17, w: 0.08, h: 0.42, d: 0.1, c: T, rz: -s * 0.75 }, FLOOR + 1.74)),
+  ], 0, 0, ((k + 0.5) * Math.PI * 2) / N));
+  p.push(cyl(0, EAVE - 0.16, 0, 1.06, 0.18, T, N), ...pointCover(EAVE, 1.5, 1.35, N, C.TILE, 226, { cut: 0.74 }));
+  // Tie the eaves: a lead roll down each hip.
+  for (let k = 0; k < N; k++) {
+    const a = ((k + 0.5) * Math.PI * 2) / N;
+    p.push(rod([Math.sin(a) * 1.5, EAVE + 0.05, Math.cos(a) * 1.5], [Math.sin(a) * 0.4, EAVE + 1.04, Math.cos(a) * 0.4], 0.05, shade(C.TILE_D, 0.8), 4));
   }
-  // The market cross: three octagonal steps, a base, a tapering shaft, a gilt ball and cross.
-  for (const [i, R] of [1.2, 0.92, 0.64].entries()) p.push(cyl(0, 0.04 + i * 0.17, 0, R, 0.17, i % 2 ? C.STONE_L : C.STONE, 8));
-  p.push(box(0, 0.55, 0, 0.52, 0.42, 0.52, C.STONE_L), box(0, 0.97, 0, 0.6, 0.08, 0.6, C.STONE), cyl(0, 1.05, 0, 0.15, 2.0, C.STONE_L, 8, 0.72), cyl(0, 3.05, 0, 0.2, 0.14, C.STONE, 8, 1.15));
-  p.push(blob(0, 3.17, 0, 0.26, 0.26, 0.26, C.GOLD, 1), box(0, 3.4, 0, 0.07, 0.5, 0.07, C.GOLD), box(0, 3.62, 0, 0.32, 0.07, 0.07, C.GOLD));
-  // Corner posts with pennants, and lines of bunting along the back and the front.
+  const L = EAVE + 0.98;
+  p.push(cyl(0, L, 0, 0.36, 0.1, T, N), cyl(0, L + 0.1, 0, 0.24, 0.3, C.LAMP, N), cyl(0, L + 0.38, 0, 0.36, 0.06, T, N), cone(0, L + 0.43, 0, 0.36, 0.42, C.SLATE, N), cyl(0, L + 0.8, 0, 0.03, 0.56, C.IRON, 5), blob(0, L + 0.84, 0, 0.18, 0.18, 0.18, C.GOLD, 1), box(0, L + 1.18, 0, 0.42, 0.06, 0.07, C.GOLD), box(0.2, L + 1.12, 0, 0.12, 0.18, 0.04, C.GOLD));
+  // Inside: the town's old weighing beam over a stone, and a sack on it.
+  p.push(cyl(0, FLOOR, 0, 0.3, 0.42, C.STONE_L, 8), cyl(0, FLOOR + 0.42, 0, 0.36, 0.08, C.STONE, 8), cyl(0, FLOOR + 0.5, 0, 0.04, 1.2, C.IRON, 5), box(0, FLOOR + 1.44, 0, 0.9, 0.06, 0.06, C.GOLD), ...[-0.4, 0.4].flatMap((x) => [box(x, FLOOR + 1.06, 0, 0.02, 0.4, 0.02, C.IRON), cyl(x, FLOOR + 1.02, 0, 0.13, 0.04, C.GOLD, 8)]));
+  // Corner posts with pennants, and bunting along the back and the front, sagging between them.
   const e = 3.72;
-  for (const x of [-e, e]) for (const z of [-e, e]) p.push(cyl(x, 0.03, z, 0.13, 0.22, C.STONE_D, 8), cyl(x, 0.2, z, 0.055, 2.95, C.TIMBER, 7), blob(x, 3.12, z, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(x + (x < 0 ? 0.05 : -0.05), 2.72, z, 0.5, 0.3, x < 0 ? 1 : -1));
-  return { parts: p, lights: [[0, 1.6, 0.6]], fx: [] };
+  for (const x of [-e, e]) for (const z of [-e, e]) p.push(cyl(x, 0.03, z, 0.13, 0.22, C.STONE_D, 8), cyl(x, 0.2, z, 0.055, 2.95, T, 7), blob(x, 3.12, z, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(x + (x < 0 ? 0.05 : -0.05), 2.72, z, 0.5, 0.3, x < 0 ? 1 : -1));
+  const DYES = [RED, CREAM, BLUE, OCHRE, GREEN];
+  const sag = (x: number): number => 3.04 - 0.42 * (1 - (x / e) ** 2);
+  for (const f of [0, 2]) {
+    const [v, vc, line]: [number[], number[], Part[]] = [[], [], []];
+    for (let i = 0; i < 6; i++) line.push(rod([-e + (i * e) / 3, sag(-e + (i * e) / 3), 0], [-e + ((i + 1) * e) / 3, sag(-e + ((i + 1) * e) / 3), 0], 0.014, C.ROPE, 3));
+    for (let i = 0; i < 17; i++) {
+      const x = -3.2 + i * 0.4, y = sag(x), lean = (r() - 0.5) * 0.12;
+      const [a, b, c] = [[x - 0.11, y, 0], [x + 0.11, y, 0], [x + lean * 0.4, y - 0.27, lean]] as const;
+      v.push(...a, ...c, ...b, ...a, ...b, ...c); // both sides
+      vc.push(DYES[i % 5]!, shade(DYES[i % 5]!, 0.85));
+    }
+    p.push(...at([...line, flat(v, vc, RED, 6.6, 0.1)], 0, 0, (f * Math.PI) / 2).map((q) => ({ ...q, x: q.x + Math.sin((f * Math.PI) / 2) * e, z: q.z + Math.cos((f * Math.PI) / 2) * e })));
+  }
+  // What came in this morning, hard against the kerb where no pitch stands: the ways in between stay open.
+  const sack = (x: number, z: number, k = 1): Part[] => thing([blob(x, 0.02, z, 0.32 * k, 0.44 * k, 0.28 * k, SACK)]);
+  p.push(...crate(-3.52, 1.42, 0.38, 0.1, 0.04), ...crate(-3.5, 1.84, 0.34, -0.15, 0.04), ...crate(-3.53, 1.45, 0.28, 0.4, 0.42), ...sack(-3.13, 1.68, 0.86));
+  p.push(...at(barrel(0, 0, 0.56), 3.52, -1.42), ...at(barrel(0, 0, 0.5), 3.5, -1.92), ...sack(3.2, -1.68));
+  p.push(...thing([cyl(3.5, 0.04, 1.5, 0.2, 0.22, WICKER, 9, 1.2), blob(3.5, 0.18, 1.5, 0.4, 0.22, 0.4, 0xb23a2e)]), ...thing([cyl(3.52, 0.04, 1.96, 0.18, 0.2, WICKER, 9, 1.2), blob(3.52, 0.16, 1.96, 0.36, 0.2, 0.36, 0x7fa03c)]));
+  p.push(...thing([box(-3.55, 0.04, -1.6, 0.3, 0.3, 0.86, C.TIMBER_L), ...[-0.26, 0, 0.26].map((d, i) => blob(-3.55, 0.24, -1.6 + d, 0.28, 0.24, 0.28, [0xd97a2c, 0x6f9a3c, 0xe4dcc8][i]!))]));
+  return { parts: p, lights: [[0, 1.75, 0.5]], fx: [] };
 }
 
 /** A trestle under a striped awning, 2 m wide: `goods` stand on the counter (its top at 0.86) or hang from the front rail. */
