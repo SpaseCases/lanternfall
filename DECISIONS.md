@@ -550,3 +550,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A card waits a day and none starts within a day of a raid,** so a card is always settled before the raiders come.
 - **Which event comes is hashed from the seed and the count,** not drawn from the sim's random numbers, so opting out changes nothing else.
 - **Paying tribute skips the raid** (`nextRaid++`) instead of adding a truce. Sieges can't be bought off.
+
+## 2026-12-23 · 9g: upgrades
+- **Owner's answers:** a better house gives "Room, happiness, and taxes"; new huts to start, the old houses become cottages, stone houses on top; work buildings get "Faster, bigger, more squads"; towers get more range and hp, not damage.
+- **A building works on while it is built up.** The upgrade is counted in `Building.up`, apart from `work`, which everywhere means unfinished and shut. The church and tavern still close (9c).
+- **Happiness still adds up to 100:** homes are worth 5, taken from warmth.
+- **A great tower shows by its slate roof, stone skirt and banners,** because plain towers already had a roof.

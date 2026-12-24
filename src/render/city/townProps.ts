@@ -9,7 +9,6 @@
 // or ore pile, in front of a door, beside a wall, or beside a main building being raised (its
 // scaffold and materials stick out there). tools/clip-check.ts checks whole towns for it.
 
-import { grandOf } from '../../sim/grand.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE } from '../../sim/config.ts';
 import { hash2 } from '../../sim/rng.ts';
@@ -23,7 +22,7 @@ import { valleyFor } from '../../sim/valley.ts';
 import { modelGeometry } from '../hidden.ts';
 import { type Kit, type Part } from '../props.ts';
 import type { QualityDef } from '../quality.ts';
-import { houseOf, MODELS as BUILT, SEAT_MODELS, type ModelName } from './buildings.ts';
+import { modelOf, MODELS as BUILT, SEAT_MODELS, type ModelName } from './buildings.ts';
 import { at, barrel, blob, box, C, crate, cyl, fence, lanternPost, log, rng, shade, thing } from './kit.ts';
 import { centred, disc } from './masonry.ts';
 import { hung } from './moving.ts';
@@ -198,7 +197,7 @@ const TREE_ROOM = 0.35;
 
 /** The tiles in front of a building's doors, as it's drawn once it's finished. */
 function doorTiles(b: Building, out: Uint8Array): void {
-  const name = b.kind === 'keep' ? SEAT_MODELS[b.grade] : b.kind === 'house' ? houseOf(b.id) : grandOf(b) ? `${b.kind}Grand` : b.kind;
+  const name = b.kind === 'keep' ? SEAT_MODELS[b.grade] : modelOf(b);
   const model = BUILT[name as ModelName] as { parts: Part[] } | undefined;
   if (!model) return;
   const half = (BUILDINGS[b.kind].size * TILE) / 2;

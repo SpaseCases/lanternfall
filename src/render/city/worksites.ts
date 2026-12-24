@@ -281,7 +281,14 @@ export function barracks(): Model {
   q.push(...gabled(H, 0, RW, RH, RD, 6, C.TILE_D, T), ...gables(H + 0.01, 0, RW, RH, RD, C.PLASTER));
   for (const s of [-1, 1]) q.push(...at([...gableFrame(H + 0.04, RW / 2 + 0.03, RH * 0.78, RD * 0.78, T, true), box(0, H + 0.17, RW / 2 + 0.036, 0.42, 0.36, 0.05, C.WINDOW)], 0, 0, (s * Math.PI) / 2));
   q.push(...stack(1.75, -0.42, H + 0.6, H + RH + 0.55, 0.46, 0.46, C.STONE, 1));
-  p.push(...at(q, 0, z0));
+  p.push(...at(q, 0, z0), ...barracksYard());
+  return { parts: litPanes(p), lights: [[-1.0, 1.65, 0.24]], fx: [{ k: 'smoke', p: [1.75, H + RH + 0.93, z0 - 0.42], when: 'hearth' }] };
+}
+
+/** The yard before a barracks, plain or great (9g). */
+export function barracksYard(): Part[] {
+  const T = C.TIMBER;
+  const p: Part[] = [];
   // A weapon rack: spears against a rail, shields hung on its outside.
   for (const z of [0.6, 2.0]) p.push(box(-2.3, 0, z, 0.09, 1.3, 0.09, T), box(-2.3, 0.04, z, 0.46, 0.07, 0.1, T));
   p.push(box(-2.3, 1.1, 1.3, 0.08, 0.08, 1.5, T));
@@ -297,5 +304,5 @@ export function barracks(): Model {
   // The flag in the yard, clear of the eaves.
   p.push(box(-1.3, 0, 1.25, 0.4, 0.22, 0.4, C.STONE_D), cyl(-1.3, 0, 1.25, 0.06, 4.6, T, 6), ...flag(-1.24, 3.62, 1.25, 1.35, 0.84), cone(-1.3, 4.6, 1.25, 0.1, 0.24, C.GOLD, 5));
   p.push(...barrel(1.35, 0.22, 0.55), ...barrel(1.9, 0.2, 0.5), ...crate(-1.45, 2.4, 0.45, 0.4), ...lanternPost(-1.0, 0.24, 1.9));
-  return { parts: litPanes(p), lights: [[-1.0, 1.65, 0.24]], fx: [{ k: 'smoke', p: [1.75, H + RH + 0.93, z0 - 0.42], when: 'hearth' }] };
+  return p;
 }

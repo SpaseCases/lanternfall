@@ -10,6 +10,8 @@ import { keepParts } from './keep.ts';
 import { gatehouseDoorParts, gatehouseParts } from './gatehouse.ts';
 import { towerLifts, wallModels, type WallModel } from './wallLooks.ts';
 import type { Deposit } from '../../sim/config.ts';
+import { grandOf } from '../../sim/grand.ts';
+import type { Building } from '../../sim/types.ts';
 import { crag, orePile, stonePile } from './rocks.ts';
 import { houseModels, stack, win } from './houses.ts';
 import { breweryModels } from './brewery.ts';
@@ -17,6 +19,8 @@ import { gothicChurch } from './church.ts';
 import { morgueModels } from './morgue.ts';
 import { civicModels } from './civic.ts';
 import { coachingInn } from './inn.ts';
+import { greatBarracks, greatTower, stoneShop, upScaffold, warehouse } from './bettered.ts';
+import { homeModels } from './homes.ts';
 import { flag, licking, litPanes, swinging, working, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
@@ -591,6 +595,14 @@ function brazierTop(): Model {
 /** 7i: how high a brazier stands on each tower model: on the stone tower's open fighting floor, on the roof's peak of the timber ones (a beacon above the shingles). */
 export const BRAZIER_LIFT: Record<string, number> = { ...towerLifts('A'), tower: 9.0 };
 
+/** 9g: how high each tower's parapet runs (m), for the banners on a built-up one. */
+const RAILS = { towerWall: [4.6, 6.0], towerTimber: [4.1, 4.9], towerLookout: [4.9, 5.45] } as const satisfies Record<string, readonly [number, number]>;
+type Tower = keyof typeof RAILS;
+/** 9g: the built-up towers, made from the plain ones a clan wears. */
+export const greatTowers = (of: Record<Tower, Model>): Record<`${Tower}Great`, Model> =>
+  Object.fromEntries((Object.keys(RAILS) as Tower[]).map((k) => [`${k}Great`, sorted(greatTower(of[k], [...RAILS[k]], k !== 'towerWall'))])) as Record<`${Tower}Great`, Model>;
+const plainWalls = wallModels('B', 'A') as Record<WallModel, Model>;
+
 export const MODELS = {
   keep: keep(),
   seatCamp: seatCamp(),
@@ -607,11 +619,28 @@ export const MODELS = {
   gateDoorsShut: gatehouseDoors(false),
   gateDoorsOpen: gatehouseDoors(true),
   gateTimber: gateTimber(),
-  ...(wallModels('B', 'A') as Record<WallModel, Model>), // 7m: the default clan's; clanWalls.ts puts on another's
+  ...plainWalls, // 7m: the default clan's; clanWalls.ts puts on another's
   gateLeavesShut: gateLeaves(false),
   gateLeavesOpen: gateLeaves(true),
   tower: tower(),
   ...houseModels,
+  ...homeModels, // 9g
+  storehouseGreat: warehouse(),
+  barracksGreat: greatBarracks(),
+  windmillGreat: stoneShop(farmsteadModels.windmill, 2),
+  bakeryGreat: stoneShop(farmsteadModels.bakery, 2),
+  smokehouseGreat: stoneShop(hutModels.smokehouse, 2, true),
+  breweryGreat: stoneShop(breweryModels.brewery, 2),
+  smelterGreat: stoneShop(smelter(), 2),
+  smithyGreat: stoneShop(smithy(), 2),
+  forgeGreat: stoneShop(forge(), 2),
+  coppersmithGreat: stoneShop(coppersmith(), 2),
+  mintGreat: stoneShop(mint(), 2),
+  weaverGreat: stoneShop(tradeModels.weaver, 2),
+  ...greatTowers(plainWalls),
+  upScaffold1: upScaffold(1),
+  upScaffold2: upScaffold(2),
+  upScaffold3: upScaffold(3),
   ...civicModels,
   churchGrand: gothicChurch(),
   tavernGrand: coachingInn(),
@@ -658,8 +687,14 @@ export const MODELS = {
 for (const k of Object.keys(MODELS) as (keyof typeof MODELS)[]) MODELS[k] = sorted(MODELS[k]);
 
 export type ModelName = keyof typeof MODELS;
-export const HOUSES: ModelName[] = ['houseA', 'houseB', 'houseC', 'houseD'];
+/** 9g: the homes by grade: huts, cottages (the four houses), stone houses. */
+export const HOMES: readonly (readonly ModelName[])[] = [['hutA', 'hutB', 'hutC'], ['houseA', 'houseB', 'houseC', 'houseD'], ['stoneHouseA', 'stoneHouseB', 'stoneHouseC']];
 /** 7f: the main building's model at each level (camp, hall, manor, keep). */
 export const SEAT_MODELS: ModelName[] = ['seatCamp', 'seatHall', 'seatManor', 'keep'];
-/** Which house a building's id draws. */
-export const houseOf = (id: number): ModelName => HOUSES[(id * 7 + (id >> 2)) % HOUSES.length]!;
+/** Which house a building's id draws, at its grade. */
+export const houseOf = (id: number, grade: number): ModelName => {
+  const of = HOMES[grade] ?? HOMES[0]!;
+  return of[(id * 7 + (id >> 2)) % of.length]!;
+};
+/** 9g: the model of a finished building that isn't the main building, a wall, a gate or a tower: by its grade. */
+export const modelOf = (b: Pick<Building, 'id' | 'kind' | 'grade'>): ModelName => (b.kind === 'house' ? houseOf(b.id, b.grade) : ((b.grade ? (grandOf(b) ? `${b.kind}Grand` : `${b.kind}Great`) : b.kind) as ModelName));

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { BUILDINGS, TILE } from '../sim/config.ts';
 import type { Building } from '../sim/types.ts';
-import { HOUSES, MODELS, houseOf, type ModelName } from './city/buildings.ts';
+import { HOMES, MODELS, houseOf, type ModelName } from './city/buildings.ts';
 import { box } from './city/kit.ts';
 import { smoothGeometry, type Part } from './props.ts';
 
@@ -24,13 +24,13 @@ export interface DoorPlace {
   floor: number;
 }
 
-const leaves = new Map<ModelName, Part>(HOUSES.map((h) => [h, MODELS[h].parts.find((p) => p.door)!]));
+const leaves = new Map<ModelName, Part>(HOMES.flat().map((h) => [h, MODELS[h].parts.find((p) => p.door)!]));
 const turnOf = (b: Building): number => (b.turn * Math.PI) / 2;
 
 /** A finished house's front door; null for everything else (people slip in at the wall). */
 export function doorOf(b: Building | undefined): DoorPlace | null {
   if (!b || b.kind !== 'house' || b.work > 0) return null;
-  const p = leaves.get(houseOf(b.id))!;
+  const p = leaves.get(houseOf(b.id, b.grade))!;
   const half = (BUILDINGS.house.size * TILE) / 2;
   const [c, s] = [Math.cos(turnOf(b)), Math.sin(turnOf(b))];
   const place = (z: number): [number, number] => [b.x * TILE + half + p.x * c + z * s, b.y * TILE + half - p.x * s + z * c];
@@ -43,7 +43,7 @@ export interface Doors {
 }
 
 export function createDoors(scene: THREE.Scene, cap = 128): Doors {
-  const { w, h } = leaves.get(HOUSES[0]!)!;
+  const { w, h } = leaves.get(HOMES[0]![0]!)!;
   const leafParts = [
     box(w / 2, 0.01, 0, w, h - 0.02, 0.05, 0xffffff),
     ...[0.2, 0.39, 0.58].map((x) => box(x, 0.02, 0, 0.02, h - 0.04, 0.056, 0xa8a8a8)),
@@ -70,7 +70,7 @@ export function createDoors(scene: THREE.Scene, cap = 128): Doors {
       for (const [id, o] of open) {
         const b = byId.get(id);
         if (!b || o <= 0.01 || n >= cap || !doorOf(b)) continue;
-        const p = leaves.get(houseOf(id))!;
+        const p = leaves.get(houseOf(id, b!.grade))!;
         const half = (BUILDINGS.house.size * TILE) / 2;
         base.makeRotationY(turnOf(b)).setPosition(b.x * TILE + half, floorAt(b), b.y * TILE + half);
         hole.setMatrixAt(n, m.copy(base).multiply(t.makeTranslation(p.x, p.y, p.z + p.d / 2 + 0.036)));

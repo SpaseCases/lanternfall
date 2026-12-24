@@ -125,7 +125,7 @@ const LINE_CAP = 512;
 
 /** The model a building's ghost shows. */
 function ghostModel(kind: BuildableKind, nextId: number): ModelName {
-  if (kind === 'house') return houseOf(nextId);
+  if (kind === 'house') return houseOf(nextId, 0);
   if (kind === 'wall') return 'palisadeCore';
   if (kind === 'gate') return 'gateTimber';
   return kind as ModelName;

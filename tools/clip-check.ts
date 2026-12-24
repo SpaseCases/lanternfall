@@ -9,14 +9,14 @@
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { clipProblems, describe, doorRoom, flicker, gap, line, MIN_CM2, SINK, smokeProblems, solidOf, solidsOf, type Problem, type Solid } from '../src/dev/clipChecks.ts';
-import { BRAZIER_LIFT, MODELS, type ModelName } from '../src/render/city/buildings.ts';
+import { BRAZIER_LIFT, HOMES, MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { type CropModel, cropModels, patchesOf } from '../src/render/city/crops.ts';
 import { createTownProps, MODELS as YARD } from '../src/render/city/townProps.ts';
 import { at } from '../src/render/city/kit.ts';
 import type { Part } from '../src/render/props.ts';
 import { createTownView } from '../src/render/townView.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { DAY_TICKS, type EngineKind } from '../src/sim/config.ts';
+import { BUILDINGS, DAY_TICKS, UPGRADES, type BuildingKind, type EngineKind } from '../src/sim/config.ts';
 import { engineSolids, type EngineLook } from '../src/render/engineModels.ts';
 import { treePos } from '../src/sim/nodes.ts';
 import { roadMask } from '../src/sim/roads.ts';
@@ -47,6 +47,12 @@ export function sets(): Record<string, Part[]> {
   for (const k of ['gateLeavesOpen', 'gateLeavesShut'] as const) out[`gateTimber+${k}`] = [...of('gateTimber'), ...of(k)];
   // The scaffold is its own thing: none of its planks may run through the building it stands round.
   for (const k of ['seatCamp', 'seatHall', 'seatManor'] as const) out[`${k}+raiseScaffold`] = [...of(k), ...of('raiseScaffold').map((p) => ({ ...p, g: p.g ?? -1 }))];
+  // 9g: everything that can be built up, in its scaffold; the great towers with a brazier on top.
+  for (const kind of Object.keys(UPGRADES) as BuildingKind[]) {
+    const names = kind === 'house' ? HOMES.slice(0, 2).flat() : kind === 'tower' ? (['towerWall', 'towerTimber', 'towerLookout'] as const) : [kind as ModelName];
+    for (const k of names) out[`${k}+upScaffold`] = [...of(k), ...of(`upScaffold${BUILDINGS[kind].size}` as ModelName).map((p) => ({ ...p, g: -1 }))];
+  }
+  for (const k of ['towerWall', 'towerTimber', 'towerLookout'] as const) out[`${k}Great+brazierTop`] = [...of(`${k}Great`), ...lift(of('brazierTop'), BRAZIER_LIFT[k]!)];
   for (const [k, y] of Object.entries(BRAZIER_LIFT)) out[`${k}+brazierTop`] = [...of(k as ModelName), ...lift(of('brazierTop'), y!)];
   // 9b: each crop on a tile of earth inside its fence.
   for (const k of Object.keys(cropModels) as CropModel[]) if (k.startsWith('crop')) out[`field+${k}`] = [...of('fieldSoil'), ...at(of('fieldFence'), 0, -0.92), ...patchesOf(1, 1).flatMap((q) => at(of(k), q.x - 1, q.z - 1))];

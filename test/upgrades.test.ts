@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { botCommands } from '../src/sim/bot.ts';
+import { damageBuilding } from '../src/sim/combat.ts';
 import { costOf } from '../src/sim/seat.ts';
 import { BETTER, BUILDINGS, DAY_TICKS, GRID, HOUSE, MOOD, REFUND, STORE_ADD, STORE_KEEP, TAXES, TOWER, UPGRADES, WORKSHOPS, type BuildingKind } from '../src/sim/config.ts';
 import { finishAll, housingCap, upkeep } from '../src/sim/economy.ts';
@@ -10,7 +11,7 @@ import { moodNow, workPace } from '../src/sim/happiness.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
-import { addRuin, ruinPrice } from '../src/sim/repairs.ts';
+import { ruinPrice } from '../src/sim/repairs.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
 import { capacity } from '../src/sim/stores.ts';
@@ -159,9 +160,7 @@ test('taken down it pays back its steps, one under way in full; its ruin goes up
   const hut = addBuilding(t, 'builder', MID + 10, MID - 10, true);
   for (let i = 0; i < 3; i++) addVillager(t);
   tower.grade = 1;
-  t.buildings = t.buildings.filter((o) => o !== tower);
-  addRuin(t, tower);
-  t.gridRev++;
+  damageBuilding(t, tower, 1e6);
   const price = ruinPrice(t, t.ruins[0]!);
   const alone = costOf(t, 'tower', tower.x, tower.y); // a lookout: timber only
   assert.deepEqual(price, { wood: alone.wood + UPGRADES.tower![0]!.wood, stone: alone.stone + UPGRADES.tower![0]!.stone });

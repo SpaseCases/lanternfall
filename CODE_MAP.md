@@ -145,6 +145,10 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/city/brewery.ts` | 9c: the `well` and the `brewery` models |
 | `src/render/city/plots.ts`, `test/plots.test.ts` | 9c: `banksGeometry`: the earth that rises to a building on a slope, drawn with the valley floor's material |
 | `src/sim/happiness.ts`, `src/sim/enclosed.ts`, `test/happiness.test.ts` | 9c: the town score and its parts (`moodNow`, `stepMood`), who a well, church or tavern serves, work pace; which tiles a finished ring of walls closes in |
+| `src/sim/upgrades.ts`, `test/upgrades.test.ts` | 9g: houses, workshops, storehouses, barracks and towers built up in place while they work (`stepProblem`, `buildUp`, `builtUp`) and what each grade gives (`roomIn`, `storeRoom`, `squadsAt`, `towerRange`, `shopPace`); numbers in `UPGRADES`, `BETTER`, `HOUSE` |
+| `src/ui/upgradeWords.ts` | 9g: what a step gives and what a home is, in words |
+| `src/render/city/homes.ts` | 9g: the huts and stone houses (`homeModels`), slate roofs (`slated`, `SLATES`), stone faces |
+| `src/render/city/bettered.ts` | 9g: built-up models: `stoneShop`, `greatTower`, `warehouse`, `greatBarracks`, the scaffold (`upScaffold`) |
 | `src/sim/grand.ts` | 9c: a church or tavern into the grand one (`enlarge`, `areaOf`, `topOf`); numbers in `GRAND` |
 | `src/ui/happinessPanel.ts`, `src/ui/moodWords.ts` | 9c: the happiness panel; its words and tips (no DOM) |
 | `src/sim/yards.ts`, `src/sim/burials.ts`, `src/ui/burialWords.ts`, `test/burials.test.ts` | 9m: graveyards (dragging one out, which tile a grave is on, the pit, the porch's tile); the dead, the morgue's worker and his cart, who weighs on happiness; the panels' words; tests |

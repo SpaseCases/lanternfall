@@ -30,7 +30,7 @@ import { RING, testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 import { createTownView, footingSpan, townOf } from '../src/render/townView.ts';
 import { terrainHeight } from '../src/render/city/terrain.ts';
-import { HOUSES, MODELS } from '../src/render/city/buildings.ts';
+import { HOMES, MODELS } from '../src/render/city/buildings.ts';
 import { buildGeometry } from '../src/render/props.ts';
 import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.ts';
 import { wallPieces } from '../src/render/wallRuns.ts';
@@ -293,7 +293,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   write('road-gate.png', [shot(s, view, B + 6.5, ry + 0.5, [0.6, 0.6, 1], 16), shot(s, view, B + 6.5, ry + 0.5, [0.05, 1, 0.3], 36)]);
   // Ghosts: a house beside the wall (allowed), and one over the wall (blocked), turned once.
   const hy = B + 100;
-  const house = HOUSES[0]!;
+  const house = HOMES[1]![0]!;
   const okSpot: [number, number] = [B + 3, hy + 3];
   const badSpot: [number, number] = [B + 6, hy - 1];
   const okP = buildProblem(s, 'house', ...okSpot);

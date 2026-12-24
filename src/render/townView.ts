@@ -23,7 +23,7 @@ import type { Building, Ruin, SimState } from '../sim/types.ts';
 import { FIRE_OUT, FIRE_UP, SKIRT, stairEnd, towerLook, wallPieces, wallSpots, type RunTile, type WallSpot } from './wallRuns.ts';
 import { PITCHES } from './city/trading.ts';
 import { openStalls } from '../sim/market.ts';
-import { BRAZIER_LIFT, houseOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
+import { BRAZIER_LIFT, modelOf, MODELS, SEAT_MODELS, type Model, type ModelName } from './city/buildings.ts';
 import { bushCircles, bushesOf } from './bushes.ts';
 import { hash2 } from '../sim/rng.ts';
 import { PASTURE_MODELS, RICKS, type PastureModel } from './city/pens.ts';
@@ -358,9 +358,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         put(SITE_MODEL[BUILDINGS[b.kind].size]!, b, cx, cz, (turn * Math.PI) / 2);
         continue;
       }
+      if (b.up > 0) put(`upScaffold${BUILDINGS[b.kind].size}` as ModelName, b, cx, cz, b.kind === 'tower' ? 0 : (turn * Math.PI) / 2); // 9g: it stands and works inside its scaffold
       switch (b.kind) {
         case 'house':
-          put(houseOf(b.id), b, cx, cz, (turn * Math.PI) / 2);
+          put(modelOf(b), b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'woodcutter':
         case 'forester':
@@ -393,7 +394,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         case 'well':
         case 'brewery':
         case 'morgue':
-          put(b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          put(modelOf(b), b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'market': { // 9f: the square, and a stall on a pitch for each kind of goods
           const ry = (turn * Math.PI) / 2;
@@ -406,7 +407,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         }
         case 'church': // 9c: the small one, or the grand one it grew into
         case 'tavern':
-          put(b.grade === 1 ? `${b.kind}Grand` : b.kind, b, cx, cz, (turn * Math.PI) / 2);
+          put(modelOf(b), b, cx, cz, (turn * Math.PI) / 2);
           break;
         case 'gate': {
           // Turned to its wall run; 7c: a timber gate or a stone gatehouse, its doors open or shut.
@@ -425,7 +426,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
             const k = at(tx, ty);
             return k ? { kind: k, grade: occGrade.get(ty * GRID + tx) ?? 0 } : undefined;
           }, b.x, b.y);
-          put(look.model, b, cx, cz, look.ry);
+          put(b.grade ? `${look.model}Great` : look.model, b, cx, cz, look.ry); // 9g
           // 7i: a brazier on its top (the stone tower's floor, or above a timber tower's roof).
           if (b.brazier && b.work === 0) {
             const base = y;
@@ -979,7 +980,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       for (const b of state.buildings) if (b.work === 0) finished++;
       // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
       let stone = 0;
-      for (const b of state.buildings) stone += b.grade;
+      for (const b of state.buildings) stone += b.grade * 2 + (b.up > 0 ? 1 : 0); // 9g: and a scaffold round one being built up
       // 9f: which stalls stand on the market; looked at now and then, as goods come and go.
       stallWait -= dt;
       if (state !== lastState || stallWait <= 0) {

@@ -5,7 +5,7 @@
 // ?clan= in the address); 9j saves the choice and gives the names, rulers and perks.
 
 import type { Part } from '../props.ts';
-import { BRAZIER_LIFT, MODELS, type ModelName } from './buildings.ts';
+import { BRAZIER_LIFT, greatTowers, MODELS, type ModelName } from './buildings.ts';
 import { gateColours, towerLifts, wallModels, type LogLook, type StoneLook } from './wallLooks.ts';
 
 export interface ClanWalls {
@@ -40,6 +40,7 @@ const plain = new Map<ModelName, Part[]>(GATES.map((k) => [k, MODELS[k].parts]))
 export function wearClan(id: ClanId): void {
   const { stone, log } = CLANS[id];
   Object.assign(MODELS, wallModels(stone, log));
+  Object.assign(MODELS, greatTowers(MODELS)); // 9g
   for (const k of GATES) MODELS[k] = { ...MODELS[k], parts: gateColours(plain.get(k)!, stone, log) };
   Object.assign(BRAZIER_LIFT, towerLifts(log));
 }
