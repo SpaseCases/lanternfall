@@ -29,3 +29,11 @@ Each part commits to its own branch off `m11-art-pass` with its own notes file; 
 - **Roofs:** all gable roofs and the mint's. Triangles up 20 to 45% a building (houseB 2,372 to 3,469; tavernGrand 10,417 to 14,412). Clip check clean. Left plain: cones on round towers and spires, the brewery's kiln.
 - `Part.skin` (pieces: the clip check skips them) and `Part.laid` (the core under them), in `props.ts`.
 - `test/crest.test.ts` and `test/viewModel.test.ts` each have one failure that `main` has too; the flags part fixes them.
+
+## Added (owner, 2026-12-24: "Do all of that, split into new sessions if you need to")
+1. Upgraded workshops told apart from above: each trade its own roof colour and one bigger feature (now all the same blue slate).
+2. The last plain roofs: cones on round towers and spires, the brewery's kiln (part E), the archer towers (part C, `wallLooks.ts`).
+3. The market: worn paving, a better centrepiece, crates and awnings.
+4. The stable yard: straw, a trough, tack on the rails, hoof-worn ground.
+- **E, workshops, cones, market, stable:** own session, `milestones/11e-town.md`.
+- **Merging (owner, same day):** "You can merge when it's done as long as it doesn't mess with 9l": the parts' branches into `m11-art-pass` only, after a trial merge against `m9l-fix-and-balance`; a clash that can't be settled cleanly goes to the owner.
