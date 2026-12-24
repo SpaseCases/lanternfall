@@ -47,7 +47,7 @@ Owner, 2026-12-21: "make a rendering milestone near the end which makes the ligh
 - `src/render/city/water.ts` (marks water in alpha), `src/render/city/wind.ts` `BACKLIT`, `src/render/nightLights.ts` (strengths).
 - `tools/light-shots.js`: the ten views. Dev hook `air({ contact: false })` turns one off.
 
-## Result (built 2026-12-24, branch `m11a-lighting`, owner playtest to come)
+## Result (built and merged 2026-12-24, owner playtest to come)
 - **Every quality:** golden mornings and evenings, bluer nights, sun disc, moon and stars, leaves lit from behind, tighter shadows at eye level, brighter torches.
 - **Medium (default) and High:** contact shading, glow round fire, dawn mist, wet shine and puddles close up.
 - **High only:** water mirrors reeds and banks, sunbeams, a 4096 shadow map, and all of it in the smooth look too.
