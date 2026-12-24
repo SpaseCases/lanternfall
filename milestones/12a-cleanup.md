@@ -32,3 +32,18 @@ Owner, 2026-12-21: "Add a milestone for GitHub pruning and cleaning, along with 
 1. **Rewrite the history to shrink GitHub's 80 MB?** Recommended: no. Deleting files doesn't shrink it; only a rewrite does, and that breaks every other copy and changes every commit number, including `9f58000`, where the sword animations are kept.
 2. **How many old pictures do you want to keep?** Recommended: only the final ones per milestone.
 3. **Should GitHub delete a branch by itself once its PR is merged?** Recommended: yes, one setting, so branches don't pile up again.
+
+## The owner's answers (2026-12-24)
+1. Keep the windmill fix, get rid of anything not needed.
+2. Rewrite the history if it doesn't affect the game (it doesn't): **do it last**, full backup first, ask again before the force push.
+3. Pictures: only the final ones a document links to.
+4. GitHub deletes merged branches: turned on.
+
+## Progress (branch `m12a-cleanup`, from main 5081f2b)
+- Done: `fix-great-windmill-sails` merged (6470805; typecheck, `farmstead` and `townLife` tests pass; sails not yet looked at in a browser).
+- Measured: repo files 311.7 MB (pictures 198, character files 75, sound 16, reference 15). History on disk by kind: pictures 201.6, characters 49.2, sound 16.2, reference 5.6, code and docs 4.5 MB. `dist` 72 MB.
+- **Waiting on the owner's OK:** the delete list (pictures not named in a document; merged branches; every worktree but the main folder and `plan-split`; the stash of old 9k edits).
+- Next: delete what's okayed, convert kept pictures to JPG (Python PIL is installed), dead code (check importers first: the old bakers are still imported), long docs, Part B, then the history rewrite (`git filter-repo` needs installing: ask).
+
+## Where things are
+- `public/units/`: `frames-*.bin` (29 MB, all used) and character `.bin` files (46 MB); writers in `tools/bake-*.ts`, `tools/bake/crowdFile.ts`; loader `src/render/crowd.ts`.
