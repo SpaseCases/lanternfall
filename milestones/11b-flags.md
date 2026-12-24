@@ -24,7 +24,9 @@ Rendering only. Nothing under `src/sim/` changed. Branch `claude/m11b-flags-f962
 
 ## Checks
 - Typecheck and build pass. `node tools/clip-check.ts --quiet`, all three parts: PASS. It now skips `tower` with `brazierTop`, because the old `tower` model is never drawn.
-- `npm test` (run in four parts): everything passes except two tests that fail the same way on `6e0c6f7`: `catalog: everything the army carries is listed` and `view model: src/data/generalGear.ts is what its builder makes`. `m9l-fix-and-balance` has commits for both files; left alone here.
+- `npm test` (run in four parts): one test still fails, and it fails the same way on `6e0c6f7`: `catalog: everything the army carries is listed` (the bearers' `banner` has no entry). `m9l-fix-and-balance` adds it; left alone here.
+- `src/data/generalGear.ts` was out of date since `298de8a` and is rebaked. Only the fishing rod's line differed: the same 650 triangles, a few at one tip stored with their corners in another order. The builder gives the same file every time, and it matches 9l's. Why `298de8a` stored the other order isn't known.
+- `test/crest.test.ts` failed on `298de8a` because the far bearers had no cloth; `flyBanner` gives them the crest, so it passes.
 - Looked at in the production build: fish, crown and oak crests; all four warlords; calm and storm; near and overhead.
 
 ## Not checked
