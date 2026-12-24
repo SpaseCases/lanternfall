@@ -4,6 +4,8 @@ Notes written on the PC, 2026-12-21. Goal and done-when: `GAME_DESIGN.md` row 11
 
 Owner, 2026-12-21: "make a rendering milestone near the end which makes the lighting better and shaders and allat".
 
+**Owner, 2026-12-24:** give it a lot of freedom to improve things any way it wants; some speed checks, but those mostly belong to the optimization stage (13). This wins over anything below that says otherwise: the table is ideas, not a limit, and nobody has to approve an effect first.
+
 ## Where things stand
 - One sun with one shadow map (2048 px, its box follows the view), one sky light, haze, a sky dome by the hour (`src/render/scene.ts`). Night lights are a small pool of point lights plus painted glows (`nightLights.ts`).
 - Everything goes through the pixel pass (`look.ts`), which already has the picture's depth. The river has its own simple sky reflection (`water.ts`).
@@ -26,10 +28,10 @@ Owner, 2026-12-21: "make a rendering milestone near the end which makes the ligh
 | Wet and snowy surfaces | shine after rain, snow on roofs (with 9h) |
 | Lanterns and torches at night | the last look at night lights, moved here from 11 |
 
-3. The owner picks from the pictures. What isn't picked is deleted, not left switched off.
+3. Keep what looks best and show the pictures at the end. What isn't kept is deleted, not left switched off.
 
 ## Checks
-- **60 fps on the Neo stand-in** (4× CPU slowdown, 1280×800 at pixel ratio 2) at the default quality. Low costs no more than today.
+- **Speed:** one reading before, one after, on the Neo stand-in (4× CPU slowdown, 1280×800 at pixel ratio 2), written down for 13. If it is far over 60 fps's budget, change the design now; the tuning waits for 13.
 - Rendering only: the state hash is the same with everything on or off.
 - Night fights stay readable: a raider in the dark is no easier or harder to see than the sim says (7i).
 - Screenshots of the same six views before and after, in the default look and one other.
