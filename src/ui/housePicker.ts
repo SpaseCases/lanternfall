@@ -103,7 +103,7 @@ export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; s
         next.textContent = `Choose ${HOUSES[house].name}`;
       };
       mark();
-      const leave = back ? [button('Your towns', () => { page.remove(); done(null); })] : [];
+      const leave = back ? [button('Back', () => { page.remove(); done(null); })] : [];
       show('Found a new town', `${saves ? '' : 'This browser won’t keep saves, so this town is lost when you close the page. '}Your house’s bonus and walls stay with the town for good.`, el('div', 'found', '', rules(), grid), ...leave, next);
     }
 

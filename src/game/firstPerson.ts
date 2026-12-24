@@ -1,6 +1,6 @@
 // First person as the general (M4): pointer-lock mouse look, WASD, left click swing (hold to
 // keep swinging; on the bow, hold to draw and let go to loose), right button block, Shift
-// sprint, 1 to 6 or Q for weapons, T for the torch, E on and off his horse, F back to the overhead view. The look runs every frame here;
+// sprint (M10: keys strike and block too, for a trackpad), 1 to 6 or Q for weapons, T for the torch, E on and off his horse, F back to the overhead view. The look runs every frame here;
 // the sim gets one 'gen' command per tick with the facing as a direction (no angles in the sim).
 
 import * as THREE from 'three';
@@ -156,6 +156,7 @@ export class FirstPerson {
       this.quick = true;
       return true;
     }
+    if (code === 'KeyG') return (this.click = true);
     if (code === 'KeyE') return (this.use = true);
     const call = CALL_KEYS[code];
     if (call) {
@@ -201,8 +202,8 @@ export class FirstPerson {
       fy: r4(Math.sin(this.pitch)),
       fz: r4(-cy * cp),
       click: this.click,
-      hold: this.hold && this.locked,
-      block: this.block && this.locked,
+      hold: (this.hold || k.down('KeyG')) && this.locked,
+      block: (this.block || k.down('KeyR')) && this.locked,
       sprint: k.down('ShiftLeft') || k.down('ShiftRight'),
       weapon: this.want,
       use: this.use,

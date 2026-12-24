@@ -15,9 +15,9 @@ let seed = 1;
 const dice = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** A piece of paper: its corners "x,y x,y …" and its colour. */
-const cut = (pts: string, c: string): string => `<polygon points="${pts}" fill="${c}" filter="url(#p)"/>`;
+export const cut = (pts: string, c: string): string => `<polygon points="${pts}" fill="${c}" filter="url(#p)"/>`;
 /** A small piece with no shadow of its own. */
-const bit = (pts: string, c: string): string => `<polygon points="${pts}" fill="${c}"/>`;
+export const bit = (pts: string, c: string): string => `<polygon points="${pts}" fill="${c}"/>`;
 const at = (cx: number, cy: number, rx: number, ry: number, deg: number, k: number): string => `${Math.round(cx + Math.cos((deg * Math.PI) / 180) * rx * k)},${Math.round(cy + Math.sin((deg * Math.PI) / 180) * ry * k)}`;
 /** Teeth round part of an oval (degrees, clockwise from the right): hair, beards, fur, sun rays. */
 function teeth(cx: number, cy: number, rx: number, ry: number, n: number, out: number, from: number, to: number, c: string): string {
@@ -190,7 +190,7 @@ const FACES: Record<FaceId, { seed: number; behind(): string; draw(): string }> 
 };
 export const FACE_IDS = Object.keys(FACES) as FaceId[];
 
-const PAPER = '<filter id="p" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="7" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="3" seed="2" result="n"/><feDiffuseLighting in="n" surfaceScale=".35" lighting-color="#fff" result="l"><feDistantLight azimuth="235" elevation="62"/></feDiffuseLighting><feComposite in="s" in2="l" operator="arithmetic" k1="1.12" result="m"/><feComposite in="m" in2="s" operator="in" result="g"/><feDropShadow in="g" dx="1" dy="3" stdDeviation="1.5" flood-color="#120802" flood-opacity=".5"/></filter>';
+export const PAPER = '<filter id="p" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="2" seed="4" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="7" result="s"/><feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="3" seed="2" result="n"/><feDiffuseLighting in="n" surfaceScale=".35" lighting-color="#fff" result="l"><feDistantLight azimuth="235" elevation="62"/></feDiffuseLighting><feComposite in="s" in2="l" operator="arithmetic" k1="1.12" result="m"/><feComposite in="m" in2="s" operator="in" result="g"/><feDropShadow in="g" dx="1" dy="3" stdDeviation="1.5" flood-color="#120802" flood-opacity=".5"/></filter>';
 
 /** A whole picture as SVG, FACE_W by FACE_H; `alone`: without the shape behind the head. */
 export function faceSvg(id: FaceId, alone = false): string {

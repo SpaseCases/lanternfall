@@ -11,6 +11,7 @@ import { COMPANIES, companyOf, hireProblem, payOf } from '../sim/mercs.ts';
 import { seatLevel } from '../sim/seat.ts';
 import { horseProblem, horseRoom } from '../sim/stable.ts';
 import { canDo } from '../sim/tactics.ts';
+import { key } from '../game/binds.ts';
 import type { SimState, Squad, SquadCall, SquadOrder } from '../sim/types.ts';
 import { squadsFree } from '../sim/upgrades.ts';
 import { shieldPicture } from './crestPicture.ts';
@@ -45,7 +46,7 @@ const TYPE_TIP: Record<SquadType, string> = {
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
   { order: 'hold', label: 'Hold', tip: 'Stay here, whatever happens in town, and fight only what comes near. Without it a squad goes to help where raiders attack, then walks back. Ends a tactic. Key Shift + H' },
-  { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once. Key M' },
+  { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once' },
   { order: 'attack', label: 'Attack', tip: 'Click near raiders: march there and fight them, round the side if another squad holds them' },
   { order: 'walls', label: 'Walls', tip: 'Click a wall or a tower: man it. Archers in an archer tower shoot faster and further than villagers' },
   { order: 'gate', label: 'Gate', tip: 'Click a gate: stand inside it' },
@@ -189,7 +190,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         set(says, `${COMPANIES[t].name} · ${m.men} ${TYPE_NAME[t].toLowerCase()}\n${q ? `Hired: ${payOf(s, q)} gold a morning` : `${m.hire} gold, then ${m.men * m.keep} a morning`}`);
         b.title = `${why ? `${why} ` : ''}${TYPE_TIP[t]}`;
       }
-      const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · right-drag (or Move) lays their line` : '';
+      const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · drag with Move${key('order') ? ` (${key('order')})` : ''} to lay their line` : '';
       set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending === 'volley' ? 'Click where the volley should land · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (!raise.hidden ? '' : !hall ? 'The hall trains your first squad: raise the camp first' : s.buildings.some((b) => b.kind === 'barracks' && b.work === 0) ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : 'The hall trains one squad: a barracks trains more'));
       note.hidden = !note.textContent;
 

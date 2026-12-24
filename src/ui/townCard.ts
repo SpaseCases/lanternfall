@@ -1,6 +1,7 @@
 // 9t: town events on screen: a tag at the side that you can't miss, and the card it opens in the middle.
 // The game is paused while the card is open. The tag also says where to look for a lost child.
 
+import { key } from '../game/binds.ts';
 import { DAY_TICKS, GRID } from '../sim/config.ts';
 import { generalUnit } from '../sim/general.ts';
 import { tileCentre } from '../sim/grid.ts';
@@ -35,7 +36,7 @@ export function mountTownCard(root: HTMLElement, h: { choose(no: number, choice:
   tag.hidden = true;
   const back = el('div', 'town-back', root);
   back.hidden = true;
-  const card = el('div', 'town-card', back);
+  const card = el('div', 'sheet town-card', back);
   card.setAttribute('role', 'dialog');
   const title = el('h2', '', card);
   const says = el('p', '', card);
@@ -105,7 +106,7 @@ export function mountTownCard(root: HTMLElement, h: { choose(no: number, choice:
       if (open) draw(s);
       let name = '';
       let time = '';
-      if (c) (name = EVENTS[c.id].title), (time = firstPerson ? `B · Answer it (${hours(c.until - s.tick)} left)` : `${hours(c.until - s.tick)} left · click to answer`);
+      if (c) (name = EVENTS[c.id].title), (time = firstPerson ? `${key('answer')} · Answer it (${hours(c.until - s.tick)} left)` : `${hours(c.until - s.tick)} left · click to answer`);
       else if (child) {
         const g = generalUnit(s);
         const m = g ? Math.hypot(tileCentre(child.t % GRID) - g.x, tileCentre(Math.floor(child.t / GRID)) - g.z) : 0;

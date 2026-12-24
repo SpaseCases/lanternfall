@@ -1,6 +1,5 @@
 /* 9u: the key to the rings on the ground, and the marks over the food out on the land. */
-.reach-key { position: absolute; bottom: calc(max(64px, calc(var(--bar-h, 0px) + 14px)) + 32px); left: 50%; transform: translateX(-50%); display: flex; gap: 16px; padding: 5px 13px; border-radius: 5px; background: rgb(24 18 12 / 0.82); font-size: 12px; white-space: nowrap; }
-.reach-key[hidden] { display: none; }
+.reach-key { position: absolute; bottom: calc(var(--bar-h, 0px) + 66px); left: 50%; transform: translateX(-50%); display: flex; gap: 16px; font-size: 13px; white-space: nowrap; }
 .reach-key span { display: flex; align-items: center; gap: 6px; }
 .reach-key i { width: 13px; height: 13px; border-radius: 50%; box-sizing: border-box; }
 
@@ -12,4 +11,3 @@
 .stock-tag.none { opacity: 0.6; }
 .stock-tag.apart { opacity: 0.45; }
 .stock-tag.mine { filter: drop-shadow(0 0 4px #ffe27a) drop-shadow(0 0 2px #ffe27a); z-index: 1; }
-.stock-tag[hidden] { display: none; }

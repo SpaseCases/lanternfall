@@ -5,10 +5,8 @@
 import { HOUSES } from '../data/houses.ts';
 import type { NewTown } from '../game/newTown.ts';
 import { shieldPicture } from './crestPicture.ts';
-import { BUILDING_NAMES } from './repairWords.ts';
-import { BUILDINGS, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Forged, type Resource } from '../sim/config.ts';
+import { BUILDINGS, FOOD_PER_DAY, LIGHT, ENGINE, MOOD, ROAD, SEAT, WALK, STONE_GRADE, GRID, RESOURCES, type BuildableKind, type Forged, type Resource } from '../sim/config.ts';
 import { costOf, lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
-import { isFood } from '../sim/larder.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
@@ -20,15 +18,12 @@ import { scoutBound, scoutProblem } from '../sim/scouts.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
 import { campWords } from './siegeWords.ts';
 import { CORE, CREEK, FORD, POND, STEEP, WATER } from '../sim/landgen.ts';
-import { TOOL_KEYS, TOOLS, type Tool } from '../game/buildTool.ts';
-import { QUALITIES, type Quality } from '../render/quality.ts';
-import { SCROLL_MODES, type ScrollMode } from '../game/wheel.ts';
+import { TABS, tabOf, TOOL_NAMES, TOOLS, type Tool } from '../data/tools.ts';
+import { bindsRev, key } from '../game/binds.ts';
+import { eaters, foodOf, isFood } from '../sim/larder.ts';
+import { icon, type IconName } from './goodIcons.ts';
 import { raidLine, wonText } from './siegeWords.ts';
 
-const NAMES: Record<Tool, string> = {
-  ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', flax: 'Flax field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', demolish: 'Demolish',
-};
 const TIPS: Record<Tool, string> = {
   house: 'Room for 2 villagers; they pay a little gold each morning they eat',
   farm: '2 workers tend the fields you drag round it (up to 48 tiles, within 10 tiles) in spring and summer and bring the harvest in autumn. Comes with a 3×3 field of vegetables',
@@ -100,20 +95,8 @@ export interface HudHandlers {
   /** 8a: the Great Siege is won: carry on with this town. */
   playOn(): void;
   focusRaid(): void;
-  /** Round 4: the settings menu's graphics quality. */
-  setQuality(q: Quality): void;
-  quality(): Quality;
-  /** 7d: the controls and light settings (saved by the caller). */
-  scrollMode(): ScrollMode;
-  setScrollMode(m: ScrollMode): void;
-  alwaysDay(): boolean;
-  /** 7k: the Blood setting. */
-  blood(): boolean;
-  setBlood(on: boolean): void;
-  setAlwaysDay(on: boolean): void;
-  /** 9h: is the weather drawn? */
-  weather(): boolean;
-  setWeather(on: boolean): void;
+  /** M10: the pause menu. */
+  openMenu(): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   /** 9c: open or shut the happiness panel. */
   openMood(): void;
@@ -127,6 +110,8 @@ export interface Hud {
   /** M10: a note of the page's own among the town's, for `seconds`. */
   say(msg: string, type?: string, seconds?: number): void;
   root: HTMLElement;
+  /** The column under the goods, for the hints. */
+  left: HTMLElement;
 }
 
 function div(cls: string, parent: HTMLElement, text = ''): HTMLDivElement {
@@ -150,7 +135,29 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const top = div('hud-top', root);
   // The controls help sits under the goods bar, however many rows that wraps to.
   const left = div('hud-left', top);
+  // M10: the goods that matter all the time, with pictures; the rest are on the stores' sheet under them.
   const res = div('panel res', left);
+  const cell = (n: IconName, title: string): { box: HTMLDivElement; n: HTMLElement; of: HTMLElement } => {
+    const box = div(`good ${n}`, res);
+    box.innerHTML = `${icon(n)}<span></span><small></small>`;
+    box.title = title;
+    return { box, n: box.querySelector('span')!, of: box.querySelector('small')! };
+  };
+  const wood = cell('wood', 'Wood: in store / room (storehouses add room)');
+  const stone = cell('stone', 'Stone: in store / room (storehouses add room)');
+  const foodCell = cell('food', '');
+  const gold = cell('gold', 'Gold: taxes from fed houses, the market and caravans, and the mint');
+  const people = cell('people', 'Villagers / room in houses (and the keep)');
+  const mood = cell('mood', 'How happy the town is, 0 to 100. Click to see why');
+  mood.box.addEventListener('click', () => h.openMood());
+  const more = document.createElement('button');
+  more.textContent = 'Stores';
+  more.title = 'Everything in store, and how many hands stay free';
+  more.className = 'more';
+  res.append(more);
+  const stores = div('panel stores', left);
+  stores.hidden = true;
+  more.addEventListener('click', () => more.setAttribute('aria-pressed', String(!(stores.hidden = !stores.hidden))));
   // 7f: the main building's level, what it holds, and the button that raises it.
   const seat = div('panel seat', left);
   const seatText = document.createElement('span');
@@ -163,32 +170,26 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   arms.title = `${HOUSES[house].name}, ${HOUSES[house].ruler}. ${HOUSES[house].bonus}`;
   seat.append(arms, seatText, raiseBtn);
   // M6: your land, and the region under the mouse.
-  const land = div('land', left);
-  div('help', left, 'WASD / arrows / two fingers pan · right-drag, Q/E or Option + two fingers turn · wheel or pinch zoom · 1–9 0 T Y O B R X build · Esc put down · click a soldier or drag a box to pick squads, right-drag (or M, then drag) lays their line · N raiders · Space pause · - = speed');
-  // M5: one cell per good (amount / room), then the villagers and the free-hands reserve.
-  const goodCells = new Map<Resource, HTMLDivElement>();
-  // 9b: food is one cell, split by kind, with what spoiled this morning beside it.
-  const food = document.createElement('div');
+  const land = div('panel land', left);
+  // 9b: the food by kind, with what spoiled this morning under it.
+    const food = document.createElement('div');
   const spoiled = document.createElement('div');
-  food.className = 'good food';
-  spoiled.className = 'good spoiled';
-  /** 9e: goods that get a cell once the town has had some, so a camp's bar stays short. */
+  spoiled.className = 'spoiled';
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  stores.append(food, spoiled, grid);
+  // M5: a line for each good (amount / room).
+  const goodCells = new Map<Resource, HTMLElement>();
+  /** 9e: goods that get a line once the town has had some, so a camp's bar stays short. */
   const LATER = new Set<Resource>(['coal', 'copper', 'goldore', 'steel', 'steelarms', 'wares', 'wool', 'flax', 'cloth']);
   for (const r of RESOURCES) {
-    if (isFood(r)) {
-      if (!food.parentElement) res.append(food, spoiled);
-      continue;
-    }
-    const c = div(`good ${r}`, res);
-    c.title = r === 'gold' ? 'Gold: taxes from fed houses, the market and caravans, and the mint' : `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
-    goodCells.set(r, c);
+    if (isFood(r) || r === 'wood' || r === 'stone' || r === 'gold') continue;
+    const line = div(r, grid);
+    line.innerHTML = `<span>${GOOD_NAME[r]}</span><span></span>`;
+    line.title = `${GOOD_NAME[r]}: in store / room (storehouses add room)`;
+    goodCells.set(r, line.lastElementChild as HTMLElement);
   }
-  const people = div('good people', res);
-  people.title = 'Villagers / room in houses (and the keep), and how many have no job';
-  const mood = div('good mood', res);
-  mood.title = 'How happy the town is, 0 to 100. Click to see why';
-  mood.addEventListener('click', () => h.openMood());
-  const reserveBox = div('good reserve', res);
+  const reserveBox = div('hands', stores);
   reserveBox.title = 'Villagers kept free of jobs, to build and haul';
   const resMinus = document.createElement('button');
   resMinus.textContent = '−';
@@ -199,124 +200,81 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   let reserveNow = 0;
   resMinus.addEventListener('click', () => h.setReserve(Math.max(0, reserveNow - 1)));
   resPlus.addEventListener('click', () => h.setReserve(reserveNow + 1));
-  const clock = div('panel clock', top);
-  const sign = div('panel weather', top); // 9h
-  const raid = div('panel raid', top);
+  const right = div('hud-right', top);
+  const clock = div('panel clock', right);
+  const time = div('', clock);
+  const signs = div('hud-row', right);
+  const raid = div('panel raid', signs);
+  const sign = div('panel weather', signs); // 9h
   raid.addEventListener('click', () => h.focusRaid());
-  const speed = div('panel speed', top);
+  const speed = div('speed', clock);
   const speedBtns: HTMLButtonElement[] = [];
   for (const [label, n] of [['II', 0], ['1×', 1], ['2×', 2], ['3×', 3]] as const) {
     const b = document.createElement('button');
     b.textContent = label;
-    b.title = n === 0 ? 'Pause (Space)' : `Speed ${label} (- and =)`;
     b.addEventListener('click', () => (n === 0 ? h.togglePause() : h.setSpeed(n)));
     speed.appendChild(b);
     speedBtns.push(b);
   }
 
-  // Round 4: a settings button beside the speed buttons opens a small menu (graphics quality).
-  const gear = document.createElement('button');
-  gear.textContent = '⚙';
-  gear.title = 'Settings';
-  gear.className = 'gear';
-  speed.appendChild(gear);
-  const menu = div('panel settings', root);
-  menu.hidden = true;
-  div('settings-title', menu, 'Graphics');
-  const qRow = div('settings-row', menu);
-  const qBtns = new Map<Quality, HTMLButtonElement>();
-  const Q_LABEL: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
-  for (const q of QUALITIES) {
-    const b = document.createElement('button');
-    b.textContent = Q_LABEL[q];
-    b.addEventListener('click', () => {
-      h.setQuality(q);
-      showQuality();
-    });
-    qRow.appendChild(b);
-    qBtns.set(q, b);
-  }
-  const qNote = div('settings-note', menu);
-  const Q_NOTE: Record<Quality, string> = {
-    low: 'Fastest: no grass, flowers, ferns or forest floor; simpler trees that don\'t sway; fewer far trees and yard props.',
-    medium: 'Less grass and fewer flowers than High.',
-    high: 'Everything: full grass, flowers, ferns and the forest floor.',
-  };
-  // 7d: controls and light.
-  div('settings-title', menu, 'Scrolling');
-  const sRow = div('settings-row', menu);
-  const sBtns = new Map<ScrollMode, HTMLButtonElement>();
-  const S_LABEL: Record<ScrollMode, string> = { auto: 'Auto', pan: 'Pans', zoom: 'Zooms' };
-  const S_TIP: Record<ScrollMode, string> = {
-    auto: 'A mouse wheel zooms; on a trackpad two fingers pan, once it pinches or scrolls sideways',
-    pan: 'Scrolling always pans the view (trackpad); pinch or Ctrl + wheel zooms',
-    zoom: 'Scrolling always zooms (mouse wheel)',
-  };
-  for (const m of SCROLL_MODES) {
-    const b = document.createElement('button');
-    b.textContent = S_LABEL[m];
-    b.title = S_TIP[m];
-    b.addEventListener('click', () => {
-      h.setScrollMode(m);
-      showQuality();
-    });
-    sRow.appendChild(b);
-    sBtns.set(m, b);
-  }
-  const dayRow = div('settings-row', menu);
-  const day = document.createElement('button');
-  day.title = 'Show daylight at every hour. Night still counts: raiders are harder to see, so towers and archers need light. The clock still shows the moon.';
-  day.addEventListener('click', () => {
-    h.setAlwaysDay(!h.alwaysDay());
-    showQuality();
-  });
-  dayRow.appendChild(day);
-  const skyBtn = document.createElement('button');
-  skyBtn.title = 'Draw clouds, rain, storms and snow. Off, the sky stays clear, but the weather still counts: the sign by the clock tells you what it is.';
-  skyBtn.addEventListener('click', () => {
-    h.setWeather(!h.weather());
-    showQuality();
-  });
-  dayRow.appendChild(skyBtn);
-  const gore = document.createElement('button');
-  gore.type = 'button';
-  gore.title = 'Blood in the general\u2019s fights and under the fallen.';
-  gore.addEventListener('click', () => {
-    h.setBlood(!h.blood());
-    showQuality();
-  });
-  dayRow.appendChild(gore);
-  const showQuality = (): void => {
-    const cur = h.quality();
-    for (const [q, b] of qBtns) b.classList.toggle('on', q === cur);
-    qNote.textContent = Q_NOTE[cur];
-    for (const [m, b] of sBtns) b.classList.toggle('on', m === h.scrollMode());
-    day.textContent = h.alwaysDay() ? 'Always daylight: on' : 'Always daylight: off';
-    day.classList.toggle('on', h.alwaysDay());
-    skyBtn.textContent = h.weather() ? 'Weather: on' : 'Weather: off';
-    skyBtn.classList.toggle('on', h.weather());
-    gore.textContent = h.blood() ? 'Blood: on' : 'Blood: off';
-    gore.classList.toggle('on', h.blood());
-  };
-  gear.addEventListener('click', () => {
-    menu.hidden = !menu.hidden;
-    showQuality();
-  });
+  // M10: the menu: settings, controls, saving and leaving.
+  const menu = document.createElement('button');
+  menu.textContent = 'Menu';
+  menu.addEventListener('click', () => h.openMenu());
+  speed.appendChild(menu);
 
-  const bar = div('buildbar', root);
-  // 7h: the bar wraps to more rows on a narrow window; what sits above it (style.css) moves up with it.
+  // M10: the build bar: a tab for each kind of tool, one row of tools at a time.
+  const bar = div('panel buildbar', root);
+  // 7h: what sits above the bar (style.css) moves up with it.
   new ResizeObserver(() => root.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
+  const tabs = div('build-tabs', bar);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   const costCells = new Map<Tool, HTMLSpanElement>();
-  TOOLS.forEach((t) => {
+  let openTab = 0;
+  const rows = TABS.map(({ name, tools }, i) => {
     const b = document.createElement('button');
-    b.innerHTML = `<span class="key">${TOOL_KEYS[t].label}</span><span class="name">${NAMES[t]}</span><span class="cost">&nbsp;</span>`;
-    b.title = TIPS[t];
-    b.addEventListener('click', () => h.pickTool(t));
-    bar.appendChild(b);
-    toolBtns.set(t, b);
-    costCells.set(t, b.querySelector('.cost')!);
+    b.textContent = name;
+    b.addEventListener('click', () => showTab(openTab === i ? -1 : i)); // again: folded away
+    tabs.append(b);
+    const row = div('build-tools', bar);
+    for (const t of tools) {
+      const c = document.createElement('button');
+      c.innerHTML = `<span class="name">${TOOL_NAMES[t]}</span><span class="cost">&nbsp;</span><span class="key"></span>`;
+      c.title = TIPS[t];
+      c.addEventListener('click', () => h.pickTool(t));
+      row.append(c);
+      toolBtns.set(t, c);
+      costCells.set(t, c.querySelector('.cost')!);
+    }
+    return { b, row };
   });
+  const demolish = document.createElement('button');
+  demolish.className = 'demolish';
+  demolish.textContent = TOOL_NAMES.demolish;
+  demolish.addEventListener('click', () => h.pickTool('demolish'));
+  tabs.append(demolish);
+  toolBtns.set('demolish', demolish);
+  const showTab = (i: number): void => {
+    openTab = i;
+    rows.forEach(({ b, row }, k) => (b.setAttribute('aria-expanded', String(k === i)), (row.hidden = k !== i)));
+  };
+  showTab(0);
+  /** The keys on the buttons, written again when the player changes one. */
+  let keysAt = -1;
+  const writeKeys = (): void => {
+    if (keysAt === bindsRev()) return;
+    keysAt = bindsRev();
+    for (const t of TOOLS) {
+      const k = key(`tool:${t}`);
+      const at = toolBtns.get(t)!.querySelector('.key');
+      if (at) at.textContent = k;
+    }
+    const dk = key('tool:demolish');
+    demolish.title = `${TIPS.demolish}${dk ? ` (${dk})` : ''}`;
+    speedBtns.forEach((b, i) => (b.title = i === 0 ? `Pause (${key('pause')})` : `Speed ${i}× (${key('slower')} and ${key('faster')})`));
+    menu.title = `Settings, controls, save and leave (Esc)`;
+  };
+  let lastTool: Tool | null = null;
   /** 7f: a tool's cost now (outposts cost more each time), or the level it waits for. */
   const toolCost = (s: SimState, t: Tool): { text: string; locked: boolean } => {
     if (t === 'road') return { text: 'free', locked: false };
@@ -356,16 +314,17 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   const over = div('over', root);
   over.hidden = true;
-  const overTitle = div('over-title', over);
-  const overText = div('over-text', over);
+  const overBox = div('sheet', over);
+  const overTitle = div('over-title', overBox);
+  const overText = div('over-text', overBox);
   const on = document.createElement('button');
   on.textContent = 'Play on';
   on.addEventListener('click', () => h.playOn());
-  over.appendChild(on);
+  overBox.appendChild(on);
   const again = document.createElement('button');
   again.textContent = 'Your towns';
   again.addEventListener('click', () => h.leave());
-  over.appendChild(again);
+  overBox.appendChild(again);
 
   const cache = new Map<HTMLElement, string>();
   const set = (el: HTMLElement, text: string): void => {
@@ -379,6 +338,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   return {
     root,
+    left,
     say,
     update(s, ui) {
       if (s !== lastState) {
@@ -386,6 +346,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         lastState = s;
         seenSeq = s.eventSeq;
       }
+      writeKeys();
       let villagers = 0;
       let free = 0;
       for (const u of s.units) {
@@ -393,24 +354,37 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         villagers++;
         if (u.job < 0) free++;
       }
-      set(food, foodSays(s));
-      food.title = foodTip(s);
-      food.classList.toggle('full', foodFull(s));
+      const all = foodOf(s);
+      const days = Math.floor(all / Math.max(1, eaters(s) * FOOD_PER_DAY));
+      set(foodCell.n, `${Math.floor(all)}`);
+      set(foodCell.of, `${days} ${days === 1 ? 'day' : 'days'}`);
       const bad = spoiledSays(s);
-      spoiled.hidden = !bad;
-      if (bad) set(spoiled, bad), (spoiled.title = spoiledTip(s));
-      for (const r of RESOURCES) {
-        if (isFood(r)) continue;
-        const cap = capacity(s, r);
-        const cell = goodCells.get(r)!;
-        if (LATER.has(r)) cell.hidden = s[r] < 1 && !(s.stats.forged[r as Forged] > 0);
-        set(cell, cap === Infinity ? `${GOOD_NAME[r]} ${s[r]}` : `${GOOD_NAME[r]} ${s[r]}/${cap}`);
-        cell.classList.toggle('full', s[r] >= cap);
+      const tip = `${foodSays(s)}${bad ? `. ${bad}` : ''}`;
+      if (foodCell.box.title !== tip) foodCell.box.title = tip;
+      foodCell.box.classList.toggle('full', foodFull(s) || days < 2);
+      for (const [c, r] of [[wood, 'wood'], [stone, 'stone']] as const) {
+        set(c.n, `${s[r]}`);
+        set(c.of, `/${capacity(s, r)}`);
+        c.box.classList.toggle('full', s[r] >= capacity(s, r));
       }
-      set(people, `Villagers ${villagers}/${housingCap(s)} · ${free} free`);
-      set(mood, `Happiness ${s.mood.score}`);
-      mood.classList.toggle('low', s.mood.score < MOOD.low);
-      mood.classList.toggle('high', s.mood.score > MOOD.high);
+      set(gold.n, `${s.gold}`);
+      set(people.n, `${villagers}`);
+      set(people.of, `/${housingCap(s)} · ${free} free`);
+      set(mood.n, `${s.mood.score}`);
+      mood.box.classList.toggle('low', s.mood.score < MOOD.low);
+      mood.box.classList.toggle('high', s.mood.score > MOOD.high);
+      if (!stores.hidden) {
+        set(food, foodSays(s));
+        food.title = foodTip(s);
+        spoiled.hidden = !bad;
+        if (bad) set(spoiled, bad), (spoiled.title = spoiledTip(s));
+        for (const [r, c] of goodCells) {
+          const cap = capacity(s, r);
+          if (LATER.has(r)) c.parentElement!.hidden = s[r] < 1 && !(s.stats.forged[r as Forged] > 0);
+          set(c, cap === Infinity ? `${s[r]}` : `${s[r]}/${cap}`);
+          c.parentElement!.classList.toggle('full', s[r] >= cap);
+        }
+      }
       reserveNow = s.reserve;
       set(reserveText, ` ${s.reserve} `);
       // 7f: the main building, and raising it.
@@ -444,7 +418,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       const hh = String(Math.floor(hour)).padStart(2, '0');
       const mm = String(Math.floor((hour % 1) * 60 / 10) * 10).padStart(2, '0');
       const season = seasonOf(s.tick);
-      set(clock, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · Day ${dayIndex(s.tick) + 1} · ${season[0]!.toUpperCase()}${season.slice(1)} · Year ${yearOf(s.tick)}`);
+      set(time, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · ${season[0]!.toUpperCase()}${season.slice(1)}, year ${yearOf(s.tick)}`);
       const sky = weatherSign(s);
       sign.hidden = !sky;
       if (sky) {
@@ -456,7 +430,11 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       if (raid.title !== line.more) raid.title = line.more;
       raid.classList.toggle('on', line.on);
       speedBtns.forEach((b, i) => b.classList.toggle('on', i === 0 ? ui.paused : !ui.paused && ui.speed === i));
-      for (const [t, b] of toolBtns) b.classList.toggle('on', ui.tool === t);
+      if (ui.tool !== lastTool) {
+        lastTool = ui.tool;
+        for (const [t, b] of toolBtns) b.classList.toggle('on', ui.tool === t);
+        if (ui.tool && tabOf(ui.tool) >= 0) showTab(tabOf(ui.tool)); // picked with its key
+      }
 
       for (const e of s.events) {
         if (e.seq <= seenSeq) continue;

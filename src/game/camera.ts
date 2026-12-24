@@ -74,6 +74,11 @@ export class OverheadCamera {
     this.orbit.rightOrbits = f;
   }
 
+  /** M10: is the turn key held, so that a left-drag turns the camera? */
+  set leftOrbits(f: () => boolean) {
+    this.orbit.leftOrbits = f;
+  }
+
   private zoomBy(factor: number): void {
     const g = this.goal;
     g.dist = Math.min(MAX_DIST, Math.max(MIN_DIST, g.dist * factor));

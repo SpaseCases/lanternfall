@@ -6,6 +6,7 @@
 
 import { readStored, writeStored } from './storage.ts';
 import { DEFAULT_QUALITY, isQuality, type Quality } from '../render/quality.ts';
+import { readBinds, type Binds } from '../game/binds.ts';
 import { isScrollMode, type ScrollMode } from '../game/wheel.ts';
 
 export interface Settings {
@@ -25,12 +26,20 @@ export interface Settings {
   weather: boolean;
   /** 7k: blood: the spray in the general's fights and the pools under the fallen. */
   blood: boolean;
+  /** M10: draw the world in big pixels; off, the plain models at full sharpness. */
+  pixels: boolean;
+  /** M10: what the player points with: the controls page and the hints speak of that one. */
+  pointer: 'mouse' | 'trackpad';
+  /** M10: the first-time hints. */
+  hints: boolean;
+  /** M10: the keys the player changed (src/game/binds.ts). */
+  keys: Binds;
 }
 
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: true, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true };
+  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, keys: {} };
 }
 
 export function loadSettings(): Settings {
@@ -51,6 +60,10 @@ export function loadSettings(): Settings {
   if (typeof saved.alwaysDay === 'boolean') out.alwaysDay = saved.alwaysDay;
   if (typeof saved.weather === 'boolean') out.weather = saved.weather;
   if (typeof saved.blood === 'boolean') out.blood = saved.blood;
+  if (typeof saved.pixels === 'boolean') out.pixels = saved.pixels;
+  if (saved.pointer === 'trackpad') out.pointer = 'trackpad';
+  if (typeof saved.hints === 'boolean') out.hints = saved.hints;
+  out.keys = readBinds(saved.keys);
   return out;
 }
 

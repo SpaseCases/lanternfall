@@ -7,7 +7,10 @@ import { loadSettings, saveSettings } from './core/settings.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
 import { treadPaths, unpackPaths } from './render/paths.ts';
-import { BuildTool, toolForKey, TURN_KEY } from './game/buildTool.ts';
+import { key, toolForKey, useBinds } from './game/binds.ts';
+import { mountHints } from './ui/hints.ts';
+import { mountPauseMenu } from './ui/pauseMenu.ts';
+import { BuildTool } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
 import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
@@ -87,6 +90,7 @@ import { generalUnit } from './sim/general.ts';
 import { lightSources, litMask, paidLights } from './sim/lights.ts';
 
 const settings = loadSettings();
+useBinds(settings.keys);
 const params = new URLSearchParams(window.location.search);
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff;
 /** M10: a saved town to go on with, or a new one by the choices on the new-town screen. */
@@ -100,7 +104,7 @@ const home = state;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudEl = document.getElementById('hud')!;
 const world = createWorld(canvas);
-let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : 'pixel-fine';
+let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (params.get('look') as LookName) : settings.pixels ? 'pixel-fine' : 'lowpoly';
 // 7m, 9j: whose walls the town builds and whose crest it flies, fixed before the town is drawn and never
 // changed in play (owner): start.ts has asked.
 wearClan(newTown().house);
@@ -162,7 +166,12 @@ const queue = (c: Command): void => {
   pending.push(c);
 };
 
-const keys = new Keys((code, e) => {
+const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
+  // M10: the menu has the keys to itself (this is for a press that landed outside it).
+  if (menu.open) {
+    if (e.code === 'Escape') menu.hide();
+    return;
+  }
   // 9t: an open event card takes the keys: Escape puts it aside, the rest wait.
   if (townCard.open) {
     if (code === 'Escape') townCard.hide();
@@ -186,17 +195,18 @@ const keys = new Keys((code, e) => {
   }
   if (fp.active) {
     if (code === 'Space') paused = !paused;
+    else if (code === 'Escape') menu.show(); // (the first Esc only lets the mouse go: the browser keeps it)
     else fp.onKey(code);
     return;
   }
   // 9v: with squads chosen, Shift + a letter is a tactic (or Hold), if one of them can do it.
-  const tactic = e.shiftKey && orders.chosen.length ? TACTIC_KEYS[code] : undefined;
+  const tactic = e.shiftKey && orders.chosen.length ? TACTIC_KEYS[e.code] : undefined;
   if (tactic) {
     if (tactic === 'hold' || state.squads.some((q) => orders.chosen.includes(q.id) && canDo(q.type, tactic))) orderChosen(tactic);
     return;
   }
   const picked = toolForKey(code);
-  if (code === TURN_KEY) tool.rotate();
+  if (code === 'KeyZ') tool.rotate();
   else if (picked) {
     orders.pending = null;
     tool.select(picked);
@@ -205,7 +215,8 @@ const keys = new Keys((code, e) => {
     else if (orders.pending) orders.pending = null;
     else if (selected !== null || selectedEngine !== null || reachOf !== null) unpick();
     else if (tool.tool) tool.select(null);
-    else orders.chosen = [];
+    else if (orders.chosen.length) orders.chosen = [];
+    else menu.show();
   }
   // 7d: M lays the chosen squads' line with a drag (the trackpad's right-drag); N looks at raiders.
   else if (code === 'KeyM' && orders.chosen.length) {
@@ -253,6 +264,7 @@ const orders = new OrderInput({
   ground: (x, y) => tool.pointAt(x, y),
   queue,
   busy: () => tool.tool !== null || fp.active,
+  ordering: () => keys.down('KeyM'),
   clickGround: (p) => {
     // 7c: a click on a gate opens its panel (hold it open or shut), 7p: on any building or rubble; a click elsewhere closes it.
     const tx = Math.floor(p[0] / TILE);
@@ -272,6 +284,7 @@ const orders = new OrderInput({
   },
 });
 camera.rightOrbits = orders.rightOrbits;
+camera.leftOrbits = () => !fp.active && keys.down('AltLeft');
 
 /** 9u: draws the reach of what is being placed or was picked, and the tags over the food on the land. */
 /** Where a unit is drawn now (its eased place), or null. */
@@ -361,46 +374,30 @@ function nextBand(first = false): void {
 const stockTags = mountStockTags(hudEl); // first, so every panel lies over the tags
 const reachKey = mountReachKey(hudEl);
 let leaving = false;
+/** 9j: another town may have another house, whose walls and crest are baked into every model: load the page afresh, at the title. */
+async function leave(): Promise<void> {
+  // Not kept: said once (`failed`), and a second press goes all the same.
+  if (autosave && !(await autosave.save()) && !leaving) return void (leaving = true);
+  const q = new URLSearchParams(window.location.search);
+  for (const k of ['house', 'clan', 'crest', 'seed', 'level', 'events']) q.delete(k);
+  window.location.assign(`${window.location.pathname}${q.size ? `?${q}` : ''}`);
+}
 const hud = mountHud(hudEl, {
   pickTool: (t) => tool.select(t),
   setSpeed,
   togglePause: () => (paused = !paused),
   house: newTown,
-  // 9j: another town may have another house, whose walls and crest are baked into every model: load the page afresh, at the list of towns.
-  leave: async () => {
-    // Not kept: said once (`failed`), and a second press goes all the same.
-    if (autosave && !(await autosave.save()) && !leaving) return void (leaving = true);
-    const q = new URLSearchParams(window.location.search);
-    for (const k of ['house', 'clan', 'crest', 'seed', 'level', 'events']) q.delete(k);
-    window.location.assign(`${window.location.pathname}${q.size ? `?${q}` : ''}`);
-  },
+  leave: () => void leave(),
   playOn: () => queue({ t: 'playOn' }),
   focusRaid: () => nextBand(true),
-  setQuality,
-  quality: () => quality,
-  scrollMode: () => settings.scrollMode,
-  setScrollMode: (m) => {
-    settings.scrollMode = m;
-    saveSettings(settings);
-  },
-  alwaysDay: () => settings.alwaysDay,
-  setAlwaysDay: (on) => {
-    settings.alwaysDay = on;
-    saveSettings(settings);
-  },
-  weather: () => settings.weather,
-  setWeather: (on) => {
-    settings.weather = on;
-    saveSettings(settings);
-  },
-  blood: () => settings.blood,
-  setBlood: (on) => {
-    settings.blood = blood.on = on;
-    saveSettings(settings);
-  },
+  openMenu: () => menu.show(),
   openMood: () => (unpick(), happiness.toggle()), // one panel at a time in the side column
   setReserve: (n) => queue({ t: 'reserve', n }),
   raise: () => queue({ t: 'raise' }),
+});
+const hints = mountHints(hud.left, () => {
+  settings.hints = false;
+  saveSettings(settings);
 });
 const sideEl = document.createElement('div');
 sideEl.className = 'side-panels';
@@ -523,8 +520,26 @@ const autosave = slot === null ? null : createAutosave({
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void autosave?.save(); });
 if (opened) {
   if (state.general.driven) queue({ t: 'general', on: false }); // saved in his eyes: he walks home, the view is overhead
-  if (state.outcome === 'playing') hud.say(`Welcome back to ${newTown().name}. The town is paused: press Space to go on.`, '', 15);
+  if (state.outcome === 'playing') hud.say(`Welcome back to ${newTown().name}. The town is paused: press ${key('pause') || 'the II button'} to go on.`, '', 15);
 }
+
+/** M10: the pause menu; what a changed setting does at once. */
+const menu = mountPauseMenu(document.body, {
+  name: newTown().name,
+  paused: () => paused,
+  setPaused: (on) => (paused = on),
+  save: autosave && (() => autosave.save()),
+  leave: () => void leave(),
+  settings,
+  changed: (what) => {
+    saveSettings(settings);
+    if (what === 'quality') setQuality(settings.quality);
+    else if (what === 'pixels') look = settings.pixels ? 'pixel-fine' : 'lowpoly';
+    else if (what === 'blood') blood.on = settings.blood;
+    else if (what === 'showFps') fps.setVisible(settings.showFps);
+    else if (what === 'hints' && settings.hints) hints.again();
+  },
+});
 
 let lastFrame = performance.now();
 startLoop(
@@ -635,7 +650,11 @@ startLoop(
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
-    genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu });
+    genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad' });
+    {
+      const v = camera.view();
+      hints.update(state, { on: settings.hints && !fp.active, trackpad: settings.pointer === 'trackpad', pose: `${Math.round(v.tx / 4)} ${Math.round(v.tz / 4)} ${Math.round(v.dist / 4)} ${v.yaw.toFixed(1)}` });
+    }
     fps.frame(frameTime, loopTiming.sim, loopTiming.work);
   },
 );

@@ -3,6 +3,8 @@
 // menu is turned off on the game view. 7d: the middle button orbits too, and the right one only
 // when `rightOrbits` says so (with squads chosen, a right-drag lays their line instead).
 
+// M10: with the turn key held (`leftOrbits`) a left-drag does it too, before anything else sees the press.
+
 /**
  * Right-drag on the game view to swing the camera. There is no pointer
  * lock: the cursor stays free for building.
@@ -17,19 +19,23 @@ export class PointerOrbit {
   /** 7d: does a right-drag starting now orbit? */
   rightOrbits: (e: PointerEvent) => boolean = () => true;
 
+  /** M10: does a left-drag starting now orbit? */
+  leftOrbits: () => boolean = () => false;
+
   attach(el: HTMLElement): void {
     el.style.touchAction = 'none';
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('pointerdown', (e) => {
       if (this.pointer !== null) return;
       if (e.button === 1) e.preventDefault(); // no autoscroll
+      else if (e.button === 0 && this.leftOrbits()) e.stopImmediatePropagation();
       else if (e.button !== 2 || !this.rightOrbits(e)) return;
       this.pointer = e.pointerId;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
       el.setPointerCapture(e.pointerId);
       el.style.cursor = 'grabbing';
-    });
+    }, true);
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.pointer) return;
       this.dx += e.clientX - this.lastX;

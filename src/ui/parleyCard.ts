@@ -3,6 +3,7 @@
 // when he speaks up (first met, his band seen, after a raid, when he falls). The game is paused while the
 // card is open. Reads the sim, never writes it.
 
+import { key } from '../game/binds.ts';
 import './parleyCard.css';
 import { HOUSES } from '../data/houses.ts';
 import { DAY_TICKS, LORDS, PARLEY, TICK_HZ, type LordId } from '../sim/config.ts';
@@ -181,7 +182,7 @@ export function mountParleyCard(root: HTMLElement, h: { choose(no: number, choic
       if (!c) return;
       show1(tagFace, c.lord);
       tagName.textContent = cap(LORDS[c.lord].name);
-      tagTime.textContent = firstPerson ? `B to answer · ${left}` : `${c.kind === 'truce' ? 'Offers a truce' : 'Sends word'} · ${left}`;
+      tagTime.textContent = firstPerson ? `${key('answer')} to answer · ${left}` : `${c.kind === 'truce' ? 'Offers a truce' : 'Sends word'} · ${left}`;
     },
   };
   function say(lord: LordId, words: string): void {

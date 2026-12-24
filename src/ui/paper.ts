@@ -36,3 +36,32 @@ export function papered(e: HTMLElement, draw: (w: number, h: number) => string):
     e.style.backgroundImage = draw(w, h);
   }).observe(e);
 }
+
+// ---- M10: paper on every box ----
+// One picture a kind, cut in nine and stretched round any box by `border-image` (style.css), so a panel that
+// changes its size or its words is never drawn again.
+
+/** How far a box's own edge lies inside its picture: room for the shadow and the rough edge. */
+const ROOM = 14;
+const nine = (inside: string, w = 360, h = 240): string => {
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><filter id="i" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="3" seed="5" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="3.6" xChannelSelector="R" yChannelSelector="G"/></filter><filter id="s" x="-8%" y="-10%" width="116%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="3" seed="11" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="6" xChannelSelector="R" yChannelSelector="G" result="o"/><feDropShadow in="o" dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".55"/></filter></defs>${inside}</svg>`)}")`;
+};
+const rim = (m: number, w = 360, h = 240): string => `M${m} ${m}H${w - m}V${h - m}H${m}Z`;
+/** A button's picture is about a button's size, or its edge would be squeezed into teeth. */
+const [BW, BH] = [120, 44];
+const page = (fill: string, ink = INK): string => nine(`<path d="${rim(ROOM)}" fill="${fill}" filter="url(#s)"/><path d="${rim(ROOM + 5)}" fill="none" stroke="${ink}" stroke-width="2.6" filter="url(#i)"/>`);
+const strip = (fill: string): string => nine(`<path d="${rim(3.5, BW, BH)}" fill="${fill}" transform="translate(-1 1)" filter="url(#i)"/><path d="${rim(3.5, BW, BH)}" fill="none" stroke="${INK}" stroke-width="2.2" filter="url(#i)"/>`, BW, BH);
+const KINDS: Record<string, () => string> = {
+  panel: () => page(PAPER),
+  picked: () => page(GOLD),
+  alarm: () => page('#b83a20'),
+  good: () => page('#a9bd6c'),
+  sheet: () => nine(`<path d="${rim(ROOM)}" fill="${PAPER}" filter="url(#s)"/><g fill="none" stroke="${INK}" filter="url(#i)"><path d="${rim(ROOM + 11)}" stroke-width="6"/><path d="${rim(ROOM + 20)}" stroke-width="1.8"/></g>`),
+  slip: () => strip(PALE),
+  gold: () => strip(GOLD),
+  red: () => strip(RED),
+};
+/** Sets the pictures as `--paper-…` on the page. Called once, by the page's first script. */
+export function dressPage(): void {
+  for (const [name, draw] of Object.entries(KINDS)) document.documentElement.style.setProperty(`--paper-${name}`, draw());
+}

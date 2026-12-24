@@ -9,17 +9,21 @@ import { canHold, handsFull } from '../sim/gear.ts';
 import { canMount } from '../sim/ride.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
+import { bindsRev, key } from '../game/binds.ts';
 import { handSays } from './handWords.ts';
 
 const LABEL = { sword: 'Sword', mace: 'Mace', axe: 'Axe', bow: 'Bow', crossbow: 'Crossbow', lance: 'Lance' } as const;
 /** 8b: what the mouse does with what he holds. */
-const USE = {
-  sword: 'left swing · right block', mace: 'left swing · right block', axe: 'left swing · right block',
-  bow: 'hold left to draw, let go to loose', crossbow: 'left shoot · it loads again unless you run', lance: 'hold left to lower it',
-} as const;
+const useSays = (w: (typeof WEAPON_ORDER)[number], pad: boolean): string => {
+  const hit = pad ? `click or ${key('strike')}` : 'left button';
+  if (w === 'bow') return `hold ${hit} to draw, let go to loose`;
+  if (w === 'crossbow') return `${hit} shoots · it loads again unless you run`;
+  if (w === 'lance') return `hold ${hit} to lower it`;
+  return `${hit} strikes · ${pad ? `hold ${key('block')}` : 'right button'} blocks`;
+};
 
 export interface GeneralHud {
-  update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean }): void;
+  update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean; trackpad: boolean }): void;
 }
 
 export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom: () => void; look: () => void }): GeneralHud {
@@ -32,7 +36,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
     <div class="gen-draw"><b></b></div>
     <div class="gen-bars panel"><div class="gen-bar hp"><b></b></div><div class="gen-bar st"><b></b></div><div class="gen-bar horse"><b></b></div></div>
     <div class="gen-prompt"></div>
-    <div class="gen-slots">${WEAPON_ORDER.map((w, i) => `<span data-w="${w}">${i + 1} ${LABEL[w]}</span>`).join('')}<span data-t>T Torch</span></div>
+    <div class="gen-slots">${WEAPON_ORDER.map((w, i) => `<span data-w="${w}">${i + 1} ${LABEL[w]}</span>`).join('')}<span data-t></span></div>
     <div class="gen-help"></div>
     <div class="gen-click panel">Click to fight</div>`;
   const takeBtn = document.createElement('button');
@@ -93,7 +97,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
         look.textContent = way ? 'Show him' : 'Show the camp';
         look.style.display = reg || way ? '' : 'none';
       });
-      const label = g.unit >= 0 && !g.driven ? 'F · General (going home)' : 'F · Take the general';
+      const label = g.unit >= 0 && !g.driven ? `${key('general')} · General (going home)` : `${key('general')} · Take the general`;
       set('take', `${ui.firstPerson || !!cap}|${label}`, () => {
         takeBtn.style.display = ui.firstPerson || cap ? 'none' : '';
         takeBtn.textContent = label;
@@ -128,8 +132,20 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       // 9: the ballista he has in hand, or could take.
       const engine = handEngine(s, g)?.engine;
       const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
-      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!));
-      set('help', `${hands}|${g.deer >= 0 || g.fish > 0}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}`, () => (help.textContent = engine ? 'look to aim · left shoot · E let go of it · F overhead' : `${s.squads.length ? 'C squads follow · V charge · X hold · ' : ''}${g.mounted ? 'W S pace · Shift gallop · the horse turns where you look · E get off' : 'WASD move · Shift sprint'} · ${hands ? `1-6 ${g.deer >= 0 || g.fish > 0 ? 'drop it and ' : ''}draw a weapon` : `${USE[g.weapon]} · 1-6 / Q weapons`} · F overhead`));
+      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^E ·/, `${key('use')} ·`)));
+      const load = g.deer >= 0 || g.fish > 0;
+      set('help', `${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${bindsRev()}|${ui.trackpad}`, () => {
+        const out = `${key('general')} overhead`;
+        if (engine) return void (help.textContent = `look to aim · ${ui.trackpad ? `click or ${key('strike')}` : 'left button'} shoots · ${key('use')} let go of it · ${out}`);
+        const move = `${key('up')}${key('left')}${key('down')}${key('right')}`;
+        help.textContent = [
+          ...(s.squads.length ? [`squads: ${key('follow')} follow, ${key('charge')} charge, ${key('hold')} hold`] : []),
+          g.mounted ? `${key('up')} ${key('down')} pace · Shift gallop · the horse turns where you look · ${key('use')} get off` : `${move} move · Shift sprint`,
+          hands ? `1-6 ${load ? 'drop it and ' : ''}draw a weapon` : `${useSays(g.weapon, ui.trackpad)} · 1-6 or ${key('swap')} weapons`,
+          out,
+        ].join(' · ');
+      });
+      set('torchKey', key('torch'), () => (torch.textContent = `${key('torch')} Torch`.trim()));
       // The bow's draw, the crossbow's loading and the lance coming down share the bar under the crosshair.
       const dk = hands ? 0 : engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
       set('draw', dk.toFixed(2), () => {

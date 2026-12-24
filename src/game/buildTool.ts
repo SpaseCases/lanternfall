@@ -1,4 +1,4 @@
-// Build mode: pick a tool (a key or the build bar; M5 keys in TOOL_KEYS), see a green or red ghost
+// Build mode: pick a tool (a key or the build bar; the list is src/data/tools.ts), see a green or red ghost
 // on the grid, left-click to place. Walls: hold the left button and drag a
 // line. Gates go onto a wall segment. Esc puts the tool down. It only ever
 // queues commands; the sim decides what actually gets built.
@@ -37,81 +37,11 @@ import { jettyTurn } from '../sim/wildlife.ts';
 import { gameSays } from '../ui/gameWords.ts';
 import type { Building, Command, SimState } from '../sim/types.ts';
 import type { Reacher } from '../sim/reach.ts';
+import type { Tool } from '../data/tools.ts';
 import { ENGINE_SAY, engineProblem } from '../sim/engines.ts';
 import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'flax' | 'sheep' | 'cow' | 'yard' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'flax', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'market', 'tradepost', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
-/** M5: the key for each tool (key codes), shown on the build bar: 1–9, 0, then G (6e), T, O, B (M7), R, X; 7c V; 7m Y; 7p P. */
-export const TOOL_KEYS: Record<Tool, { code: string; label: string }> = {
-  house: { code: 'Digit1', label: '1' },
-  farm: { code: 'Digit2', label: '2' },
-  // 9b: the letters have run out, so these are picked on the bar.
-  field: { code: 'none', label: '' },
-  wheat: { code: 'none', label: '' },
-  gatherer: { code: 'none', label: '' },
-  hunter: { code: 'none', label: '' },
-  fisher: { code: 'none', label: '' },
-  smokehouse: { code: 'none', label: '' },
-  coop: { code: 'none', label: '' },
-  pigpen: { code: 'none', label: '' },
-  byre: { code: 'none', label: '' },
-  sheep: { code: 'none', label: '' },
-  cow: { code: 'none', label: '' },
-  windmill: { code: 'none', label: '' },
-  bakery: { code: 'none', label: '' },
-  granary: { code: 'none', label: '' },
-  // 9c: likewise.
-  barley: { code: 'none', label: '' },
-  well: { code: 'none', label: '' },
-  church: { code: 'none', label: '' },
-  brewery: { code: 'none', label: '' },
-  tavern: { code: 'none', label: '' },
-  morgue: { code: 'none', label: '' },
-  yard: { code: 'none', label: '' },
-  woodcutter: { code: 'Digit3', label: '3' },
-  forester: { code: 'KeyG', label: 'G' },
-  builder: { code: 'KeyP', label: 'P' },
-  quarry: { code: 'Digit4', label: '4' },
-  mine: { code: 'Digit5', label: '5' },
-  storehouse: { code: 'Digit6', label: '6' },
-  smelter: { code: 'Digit7', label: '7' },
-  smithy: { code: 'Digit8', label: '8' },
-  // 9e: picked on the bar too.
-  forge: { code: 'none', label: '' },
-  coppersmith: { code: 'none', label: '' },
-  mint: { code: 'none', label: '' },
-  flax: { code: 'none', label: '' },
-  weaver: { code: 'none', label: '' },
-  market: { code: 'none', label: '' },
-  tradepost: { code: 'none', label: '' },
-  wall: { code: 'Digit9', label: '9' },
-  stonewall: { code: 'KeyV', label: 'V' },
-  gate: { code: 'Digit0', label: '0' },
-  tower: { code: 'KeyT', label: 'T' },
-  stairtower: { code: 'KeyY', label: 'Y' },
-  enginetower: { code: 'KeyH', label: 'H' },
-  outpost: { code: 'KeyO', label: 'O' },
-  barracks: { code: 'KeyB', label: 'B' },
-  scoutpost: { code: 'Comma', label: ',' },
-  stable: { code: 'Period', label: '.' },
-  lamp: { code: 'KeyL', label: 'L' },
-  torch: { code: 'KeyK', label: 'K' },
-  brazier: { code: 'KeyJ', label: 'J' },
-  ballista: { code: 'KeyU', label: 'U' },
-  catapult: { code: 'KeyI', label: 'I' },
-  road: { code: 'KeyR', label: 'R' },
-  cobble: { code: 'KeyC', label: 'C' },
-  demolish: { code: 'KeyX', label: 'X' },
-};
-/** 7c: the key that turns the ghost by 90°. */
-export const TURN_KEY = 'KeyZ';
-/** The tool a key picks, if any. */
-export function toolForKey(code: string): Tool | null {
-  for (const t of TOOLS) if (TOOL_KEYS[t].code === code) return t;
-  return null;
-}
 /** Tools you drag out as a line. */
 const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard']);
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */

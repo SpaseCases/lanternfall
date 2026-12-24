@@ -43,7 +43,7 @@ export interface TagView {
 }
 
 /** What lies on the screen: the HUD's own panels, not the empty rows and columns that hold them. */
-const panelsIn = (e: Element): Element[] => [...e.children].flatMap((c) => (c.matches('.hud-top, .hud-left, .side-panels') ? panelsIn(c) : [c]));
+const panelsIn = (e: Element): Element[] => [...e.children].flatMap((c) => (c.matches('.hud-top, .hud-left, .hud-right, .hud-row, .side-panels') ? panelsIn(c) : [c]));
 
 interface Mark {
   e: HTMLElement;

@@ -4,6 +4,7 @@
 // - With squads chosen, a right-click sends them there (on raiders: attack); a right-drag lays
 //   their line, with a dot for every man's place while dragging.
 // - On a trackpad, Move (button or M) and then a one-finger drag does the same as a right-drag.
+//   M10: a click on raiders attacks them that way too, and the key can be held down instead of tapped.
 //   The panel's other orders (attack, walls, gate, camp; 9v: charge, volley) wait for a click as before.
 // Render and input only: it sends commands and never touches the sim.
 
@@ -33,6 +34,8 @@ export interface OrderHooks {
   queue(c: Command): void;
   /** True while a build tool or first person owns the mouse. */
   busy(): boolean;
+  /** M10: is the key that sends squads held down? */
+  ordering(): boolean;
   /** Is this spot (metres) a building a soldier can't stand on? */
   blocked(x: number, z: number): boolean;
   /** A plain left-click that picked no soldier (main.ts opens a gate's panel). */
@@ -98,6 +101,7 @@ export class OrderInput {
   private down(e: PointerEvent): void {
     if (this.h.busy() || this.drag) return;
     if (e.button === 0) {
+      if (this.pending === null && this.chosen.length && this.h.ordering()) this.pending = 'move';
       if (this.pending !== null) {
         const a = this.h.ground(e.clientX, e.clientY);
         if (!a) return;
@@ -190,7 +194,7 @@ export class OrderInput {
       for (const squad of able) this.h.queue(long ? { t: 'order', squad, order: pending, x: a[0], z: a[1], fx: dx, fz: dz } : { t: 'order', squad, order: pending, x: a[0], z: a[1] });
       return;
     }
-    if (button === 2 && !long && this.raiderNear(s, a)) {
+    if (!long && this.raiderNear(s, a)) {
       for (const squad of ids) this.h.queue({ t: 'order', squad, order: 'attack', x: a[0], z: a[1] });
       return;
     }

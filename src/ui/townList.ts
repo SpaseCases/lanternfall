@@ -15,8 +15,9 @@ const facts = (t: TownCard): string =>
 
 /** A town to go on with (`open`), or the empty slot a new one goes in. The screen stays up while a town opens. */
 export type TownPick = Play | { slot: number; open: null };
+/** `open`: a town to open straight away (Continue on the title screen). Null: back to the title. */
 
-export function pickTown(root: HTMLElement, towns: TownCard[]): Promise<TownPick> {
+export function pickTown(root: HTMLElement, towns: TownCard[], go?: TownCard): Promise<TownPick | null> {
   const page = el('main', 'newtown towns');
   root.append(page);
   const bySlot = new Map(towns.map((t) => [t.slot, t]));
@@ -106,8 +107,9 @@ export function pickTown(root: HTMLElement, towns: TownCard[]): Promise<TownPick
         const t = bySlot.get(i);
         list.append(t ? filled(t) : button('Found a new town', () => { page.remove(); done({ slot: i, open: null }); }, 'town empty'));
       }
-      page.replaceChildren(el('header', '', '', el('h1', '', 'Lanternfall'), el('p', '', 'Your towns are saved in this browser, at the start of each season and when you leave.'), note), list);
+      page.replaceChildren(el('header', '', '', el('h1', '', 'Your towns'), el('p', '', 'They are saved in this browser, at the start of each season and when you leave.'), note), list, el('footer', '', '', button('Back', () => { page.remove(); done(null); })));
     }
-    show();
+    if (go) void open(go);
+    else show();
   });
 }
