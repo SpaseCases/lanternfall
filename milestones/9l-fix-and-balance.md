@@ -108,6 +108,28 @@ A fresh baseline first (57da135, 8 games a level), then the final rules (12 game
 
 **For session 4:** Hard is still too hard and Easy a little too easy. On Hard 4 of the 10 lost towns fell on day 11 (first siege), 2 in the second winter siege, 1 in year 3 and 3 in the Great Siege: try `LEVELS.hard.first` at 0.85, then `raid` and `growth`. Teach the bot nothing more before that. Normal towns lose 16 people on average in the Great Siege, which may feel harsh. `whole-game --sum=<dir> --parleys` prints cards and raids by year.
 
+**Session 4, all three difficulties: done** (2026-12-24). No save change. Why each number: `DECISIONS.md`, 9l: the three difficulties.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Won in 9k, before 9l (20 games) | 100% | 100% | 0% |
+| Target | 90% | 65% | 35% |
+| Won in session 4, seeds 1 to 48 | 48 of 48 | 41 of 48, then 36 of 48 with raids 7% bigger | 14 of 48 |
+| Won, seeds 49 to 72 | 21 of 24 | 16 of 24 (before the 7%) | 9 of 24 |
+| **Together** | **96%** | **75% with the 7%** (seeds 1 to 48) | **32%** |
+| Towns lost in year 1 / 2 / 3 / 4 (seeds 1 to 48) | none | 4 / 0 / 0 / 8 | 9 / 8 / 3 / 14 |
+
+48 games are good to about 13 points either way; seeds 49 to 72 are harder towns than 1 to 48.
+
+- **The final Normal was never played.** After the 7% the owner asked for "slightly harder" without another round, so its later raids and sieges went up about 5% more by hand (Great Siege 60 men, 57 measured, 50 before session 4). Guess: about 65 to 70%. Easy's and Hard's raids are within a man or two of the ones measured; the warlords bring them 2 to 5 men fewer in the Great Siege.
+- **The first year is smaller on every level** (bands of 4 and 7, a siege of 9; 5, 8 and 10 before). 9 of the 13 Normal towns lost on seeds 49 to 72 had fallen in the first year, 8 of them to its siege; with it smaller, 3.
+- **The bot** uses what lies in its stores: shops are staffed before the seams that feed them, seams rest at 60 in store, spare stone turns the palisade to stone, and at 350 gold it hires whoever will come. It hardly changed who won.
+- **Goods** (seeds 1 to 48): ore, copper and gold no longer pile up (Easy at the end of year 4: ore 47, copper 57, gold 273; before the bot's change 389, 286 and 633 on seeds 49 to 72). Stone sits at 165 to 310 in the middle town, most of it saved for the keep.
+- **Not met: gold ore stays at zero.** 3 of 144 towns ever dug any and 1 had a mint. The seams can be reached (one Normal town held one from day 16); the bot never gets round to it, so nobody knows yet what a mint is worth. Steel is made in about half of Easy's towns, 4 in 10 on Normal and 1 in 10 on Hard, and used at once.
+- Charts before: `9k-shots/curves-*.png`; after: `9l-shots/curves-*.png` (Normal's with the 7%).
+
+**Checked:** with raids at the 7%: all tests but three, typecheck, build. **Not checked:** the tests after the last change (owner: "you don't need to re run tests"). Those three failed because the siege set pieces took their army sizes from the balance table: `siege-pieces.ts` now has its own (`PIECE_MEN`), and `siege-camp.test.ts` reads the size from `siegeForce`. **Run `npm test` before the merge.** `siege-check`, `raid-check` and `lord-check --town=open` passed on session 4's first numbers, not the last ones. Nothing was looked at in the browser.
+
 **For session 3 (done):** in `lord-check`, four towers with six archers each beat 46 of the Hammer's men almost unhurt (0.2 harm). Archers in towers may be too strong.
 
 **Checked:** all 82 test files, typecheck, build, `squad-check` (28 of 28); the companies, their panel and a crewed tower looked at in the browser (`9l-shots/mercenaries.jpg`).
@@ -125,6 +147,7 @@ A fresh baseline first (57da135, 8 games a level), then the final rules (12 game
 - `src/sim/mercs.ts`: the companies. `src/sim/army.ts`: `recruit`, `mostMen`, `guards` (idle squads go out and back), `orderSquad` (`stay`), `soldierBrain`.
 - `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
 - Economy (session 2): `config.ts` `JOBS`, `SEAT.raise`, `SPOILS.raidStone`, `ALE`, `LEVELS.hard`; `larder.ts` `enoughAle`; `bot.ts` `buildNext`, `staffing`, `KEEP_AT`, `FORAGE_DAYS`, `FORAGE_FAR`. Compare runs with `whole-game --sum=<dir> --goods`.
+- Difficulty (session 4): `config.ts` `LEVELS`, `RAID_YEAR` (`second`, `year2`, `more`), `FIRST_RAID_SIZE`, `SIEGE.men`; `bot.ts` `facing`, `ORE_READY`, `RICH`. Changing Normal's sizes moves Easy and Hard too: `LEVELS` multiplies them.
 - Raids (session 3): `config.ts` `LEVELS.first`, `raidPlan`, `siegeForce`, `TOWER_CREW.archer`, `CHARGE`, `VOLLEY`; `warlords.ts` `siegeNews`; `bot.ts` `fightOrder`, `choosing` (parleys).
 - `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster` (hires companies too), `staffing`, `buildNext`.
 - `src/ui/armyPanel.ts`: raising, hiring, orders. `src/ui/repairWords.ts` `crewSays`: who is up in a tower.

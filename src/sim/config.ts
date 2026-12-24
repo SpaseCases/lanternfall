@@ -1029,9 +1029,9 @@ export const RAID_APPROACH = 60;
  */
 export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: Record<Level, { first: number; raid: number; growth: number; start: number; spoil: number }> = {
-  easy: { first: 0.8, raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
+  easy: { first: 0.8, raid: 0.62, growth: 0.59, start: 1.5, spoil: 0.6 },
   normal: { first: 1, raid: 1, growth: 1, start: 1, spoil: 1 },
-  hard: { first: 1, raid: 1.35, growth: 1.35, start: 0.85, spoil: 1.4 },
+  hard: { first: 1, raid: 1.19, growth: 1.28, start: 0.85, spoil: 1.4 },
 };
 
 /**
@@ -1044,7 +1044,7 @@ export const RAID_YEAR = {
   second: 7,
   later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 2, share: 1 }],
   spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
-  year2: 15, more: 7,
+  year2: 17, more: 8,
 } as const;
 
 /** 8: raid i of a town: `day` (0 = the town's first), the hour, how many men, and the year (1 on). 8a: the last of each year is the winter's siege. */
@@ -1082,7 +1082,7 @@ export const GREAT_SIEGE_YEAR = 4;
 export const SIEGE = {
   day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: 225 * TICK_HZ,
   breaks: 0.3, greatBreaks: 0.2, guard: 14,
-  men: [9, 20, 32, 50], more: 8,
+  men: [9, 23, 38, 60], more: 8,
   /** Ladders and engines by year (the last row for every later year). */
   kit: [
     { ladders: 2, ram: 0, tower: 0, catapult: 0, trebuchet: 0 },

@@ -128,3 +128,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "Have it so there are small circles around each individual unit instead of the whole squat, but you only have squad movements still" | One big ring round the squad's middle | 9v ✅ (a circle under each chosen man, wider under horses) |
 | 2026-12-23 | Owner | "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"; "the mercenaries should march into town and take a second to get there" | Gold had little to buy | 9l ✅ (four companies, `src/sim/mercs.ts`) |
 | 2026-12-24 | Owner | "Yes, have builders camp at the site" | Sites over about 125 m from home cost builders the evening; they walked home past midnight | 9l (a tent by the site) |
+| 2026-12-24 | Owner | "Make normal slightly harder" (test mayor at 75%) | Later raids were small for the towns that got past year 1 | 9l ✅ (about 5% more men from year 2 on) |

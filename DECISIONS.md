@@ -636,3 +636,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **The charge and the volley are a little weaker, not cheaper or dearer:** each still beats plain orders at what it's for.
 - **The Great Siege keeps its size and is announced in spring.** The warlords' men were 30 of its 80 on Normal and nobody was told that beating one keeps his away.
 - **Parley prices stay.** Paying helps about as much as it should (9 of 12 games won against 8 of 12 refusing), and the days between cards stop a town from buying off everything.
+
+## 2026-12-24 · 9l: the three difficulties
+- **The first year is small on every level** (bands of 4 and 7, a siege of 9). Most Normal towns that lost fell to that first siege with 4 to 12 people; it decided the game before it began.
+- **Normal's raids grow faster from year 2 on** (sieges of 23, 38 and 60 men; 20, 32 and 50 before). With the kinder first year the test mayor won 79% of 72 games; the target is 65%. The last step was the owner's: "Make normal slightly harder", set by hand and not measured.
+- **Easy and Hard keep the raids they were measured with;** only their multipliers changed, because Normal's numbers under them did. Easy at 96% is left above its 90%.
+- **Tune on some seeds, measure on others.** Normal looked right at 67% on the 24 seeds it was tuned on and won 85% on 48 fresh ones.
