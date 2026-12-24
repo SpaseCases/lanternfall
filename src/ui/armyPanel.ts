@@ -1,19 +1,24 @@
-// M7: the army panel. Raise squads at a finished barracks, see each squad's men
+// M7: the army panel. Raise squads at a finished barracks (9l: one small one at the hall; mercenaries for gold), see each squad's men
 // and state, and give orders. Hold acts at once; the other orders wait for a
 // click on the ground (orders.ts does the click). Writes the DOM only on change.
 // 7d: several squads may be chosen (Shift + click a card adds one); orders go to all of
 // them, men and disband only to one.
 // 9v: tactics in a row of their own: only those some chosen squad's men can do, and only to those squads.
 
-import { CAVALRY, HORSE, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, TACTICS, type SquadType, type Tactic } from '../sim/config.ts';
-import { bardProblem, steelProblem } from '../sim/army.ts';
+import { CAVALRY, HORSE, MERCS, SOLDIER, SQUAD, SQUAD_TYPES, STEEL, TACTICS, type SquadType, type Tactic } from '../sim/config.ts';
+import { bardProblem, mostMen, steelProblem } from '../sim/army.ts';
+import { COMPANIES, companyOf, hireProblem, payOf } from '../sim/mercs.ts';
+import { seatLevel } from '../sim/seat.ts';
 import { horseProblem, horseRoom } from '../sim/stable.ts';
 import { canDo } from '../sim/tactics.ts';
 import type { SimState, Squad, SquadCall, SquadOrder } from '../sim/types.ts';
-import { squadsAt } from '../sim/upgrades.ts';
+import { squadsFree } from '../sim/upgrades.ts';
+import { shieldPicture } from './crestPicture.ts';
 
 export interface ArmyHandlers {
   recruit(type: SquadType, size: number): void;
+  /** 9l: a company of mercenaries, for gold. */
+  hire(type: SquadType): void;
   /** For the chosen squads: hold is sent at once; the others start a ground click (Move: a drag lays the line). */
   order(order: SquadCall): void;
   resize(squad: number, size: number): void;
@@ -39,10 +44,10 @@ const TYPE_TIP: Record<SquadType, string> = {
   cavalry: 'Fast, with a hard first blow after a gallop; rides down archers, weak against pikes. Each needs a horse from the stable',
 };
 const ORDERS: { order: SquadOrder; label: string; tip: string }[] = [
-  { order: 'hold', label: 'Hold', tip: 'Stand where they are and fight what comes near. Ends a tactic. Key Shift + H' },
+  { order: 'hold', label: 'Hold', tip: 'Stay here, whatever happens in town, and fight only what comes near. Without it a squad goes to help where raiders attack, then walks back. Ends a tactic. Key Shift + H' },
   { order: 'move', label: 'Move', tip: 'Drag on the ground to lay their line, a dot for each man (or click to send them there). With a mouse, a right-drag does it at once. Key M' },
   { order: 'attack', label: 'Attack', tip: 'Click near raiders: march there and fight them, round the side if another squad holds them' },
-  { order: 'walls', label: 'Walls', tip: 'Click a wall: man it and strike over it' },
+  { order: 'walls', label: 'Walls', tip: 'Click a wall or a tower: man it. Archers in an archer tower shoot faster and further than villagers' },
   { order: 'gate', label: 'Gate', tip: 'Click a gate: stand inside it' },
   { order: 'camp', label: 'Camp', tip: 'Click a region with a bandit camp: clear it' },
 ];
@@ -89,6 +94,19 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
     b.title = `${TYPE_TIP[t]}. Each man is a villager and takes ${kitText(t)}.`;
     b.addEventListener('click', () => h.recruit(t, size));
   }
+  // 9l: the companies for hire, once there's a hall: each with its own crest, its price and its pay.
+  const hireBox = document.createElement('details');
+  hireBox.className = 'army-hire';
+  const hireHead = el('summary', '', hireBox, 'Mercenaries, for gold');
+  hireHead.title = 'Hired soldiers under their own crest. They march in, feed themselves, and leave the first morning you cannot pay them';
+  panel.appendChild(hireBox);
+  const hires = SQUAD_TYPES.map((t) => {
+    const b = el('button', '', hireBox);
+    b.append(shieldPicture(COMPANIES[t].crest, 24));
+    const says = el('span', '', b);
+    b.addEventListener('click', () => h.hire(t));
+    return { t, b, says };
+  });
   // 7h: the stables' horses, once there's a stable.
   const horseRow = el('div', 'army-row', panel);
   const horseText = el('span', '', horseRow);
@@ -124,7 +142,6 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
   const home = el('button', '', manage, 'Disband');
   fewer.title = 'Fewer men wanted (the extra go home first)';
   more.title = 'More men wanted: the barracks trains them from free villagers';
-  home.title = 'Send them home: they become villagers again and their kit goes back to the stores';
   const armour = el('button', '', manage, 'Armour horses');
   armour.addEventListener('click', () => selected !== null && h.bard(selected));
   const steel = el('button', '', manage, 'Arm with steel');
@@ -148,10 +165,9 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
 
   return {
     update(s, ui) {
-      const barracks = s.buildings.filter((b) => b.kind === 'barracks');
-      const done = barracks.filter((b) => b.work === 0);
       const stalls = horseRoom(s);
-      panel.hidden = !done.length && !s.squads.length && !stalls;
+      const hall = seatLevel(s) >= 1;
+      panel.hidden = !hall && !s.squads.length && !stalls;
       if (panel.hidden) return;
       horseRow.hidden = !stalls;
       set(horseText, `Horses ${s.horses}/${stalls} `);
@@ -160,11 +176,21 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         b.disabled = no !== null;
         b.title = no ?? `${HORSE.gold} gold each. Every horseman needs one`;
       }
-      set(sizeText, ` ${size} `);
-      const room = done.reduce((n, b) => n + squadsAt(b), 0) - s.squads.filter((q) => q.barracks >= 0).length;
-      raise.hidden = room <= 0;
+      const free = squadsFree(s);
+      raise.hidden = !free.barracks && !free.hall;
+      const small = !free.barracks; // the hall's own squad has a fixed size
+      set(sizeText, ` ${small ? SQUAD.hall : size} `);
+      minus.hidden = plus.hidden = small;
+      sizeRow.title = small ? 'The hall trains one squad of this size. A barracks trains more and bigger ones' : '';
+      hireBox.hidden = !hall;
+      for (const { t, b, says } of hires) {
+        const m = MERCS[t], q = companyOf(s, t), why = hireProblem(s, t);
+        b.disabled = why !== null;
+        set(says, `${COMPANIES[t].name} · ${m.men} ${TYPE_NAME[t].toLowerCase()}\n${q ? `Hired: ${payOf(s, q)} gold a morning` : `${m.hire} gold, then ${m.men * m.keep} a morning`}`);
+        b.title = `${why ? `${why} ` : ''}${TYPE_TIP[t]}`;
+      }
       const many = ui.selected.length > 1 ? `${ui.selected.length} squads chosen · right-drag (or Move) lays their line` : '';
-      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending === 'volley' ? 'Click where the volley should land · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (room <= 0 && done.length ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : ''));
+      set(note, ui.pending === 'move' ? 'Drag on the ground to lay their line, or click to send them · Esc cancels' : ui.pending === 'volley' ? 'Click where the volley should land · Esc cancels' : ui.pending ? 'Click the ground for the order · Esc cancels' : many || (!raise.hidden ? '' : !hall ? 'The hall trains your first squad: raise the camp first' : s.buildings.some((b) => b.kind === 'barracks' && b.work === 0) ? 'Barracks full: enlarge one (click it) or build another to raise more squads' : 'The hall trains one squad: a barracks trains more'));
       note.hidden = !note.textContent;
 
       const men = new Map<number, number>();
@@ -182,7 +208,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         }
         const st = STATE_NAME[q.state];
         const what = q.stance && q.state !== 'broken' && q.state !== 'rally' ? STANCE_NAME[q.stance] : q.state === 'ready' ? q.order : st;
-        set(c, `${q.name}${q.steel ? ' ⚔' : ''}  ${men.get(q.id) ?? 0}/${q.want}  ${what}`);
+        set(c, `${q.name}${q.steel ? ' ⚔' : ''}  ${men.get(q.id) ?? 0}/${q.want}  ${q.out ? 'defending the town' : q.stay && what === 'hold' ? 'holding here' : what === 'hold' ? 'on guard' : what}`);
         c.classList.toggle('on', ui.selected.includes(q.id));
         c.classList.toggle('bad', q.state === 'broken');
       }
@@ -214,7 +240,10 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
       const q = qs.length === 1 ? qs[0]! : undefined;
       if (q) {
         want = q.want;
-        armour.hidden = q.type !== 'cavalry';
+        fewer.hidden = more.hidden = steel.hidden = q.hired;
+        set(home, q.hired ? 'Send away' : 'Disband');
+        home.title = q.hired ? 'They leave, and can be hired again in a few days' : 'Send them home: they become villagers again and their kit goes back to the stores';
+        armour.hidden = q.type !== 'cavalry' || q.hired;
         if (!armour.hidden) {
           const why = bardProblem(s, q);
           armour.disabled = why !== null;
@@ -226,7 +255,7 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         set(steel, q.steel ? 'Armed with steel' : `Arm with steel: ${men.get(q.id) ?? 0} steel weapons`);
         steel.title = no ?? `Hit ${Math.round((STEEL.damage - 1) * 100)}% harder and last ${Math.round((STEEL.hp - 1) * 100)}% longer. Their old weapons go back to the stores; men who join later need steel weapons too`;
         fewer.disabled = q.want <= SQUAD.size[0];
-        more.disabled = q.want >= SQUAD.size[1];
+        more.disabled = q.want >= mostMen(s, q);
       }
     },
   };

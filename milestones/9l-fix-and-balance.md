@@ -10,12 +10,11 @@ Owner, 2026-12-23: "Encourage actually having troops instead of just spamming Ar
 ## Decided
 **Archer towers need people** (owner, 2026-12-23: "Have manner towers be the main option", meaning manned). An empty tower doesn't shoot. Start from villagers at half speed and archers at full speed and further, then tune: at full speed for everyone a crew changed nothing.
 
-## Questions for the owner (recommended answer first)
-1. **How do you get soldiers early?** The hall trains one squad of 6 (recommended). Or the barracks unlocks at the hall.
-2. **What do idle squads do?** Go for raiders near them or near a building under attack, then walk back (recommended), with an order to stand still for players who want it. Or only fight what comes close, as now.
-3. **Win rates for the bot:** still 80% Easy, 50% Normal, 20% Hard?
-
-Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 and 14; 13 waits for milestone 10), and of the looks only 16.
+**Owner's answers** (2026-12-23, question round):
+1. **First soldiers:** the hall trains one squad of 6. The barracks stays at the manor.
+2. **Idle squads defend the town:** they go for raiders near them or near a building under attack, then walk back. Hold keeps a squad still.
+3. **Win rates for the bot: 90% Easy, 65% Normal, 35% Hard** (the gentler choice; replaces 80/50/20).
+4. **Fix list:** all the bugs (10, 11, 12, 14; 13 waits for milestone 10); the keep, gold, ale and ores (6, 7); the general's head jump (16). Not 15 and 17 (small overlaps).
 
 ## Sessions
 1. **Soldiers and bugs.** The five changes at the top of the report, then the bugs. Teach the bot to crew towers and train the hall's squad.
@@ -23,13 +22,34 @@ Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 a
 3. **Raids and sieges.** The Great Siege's size (8), the first winter with crewed towers.
 4. **All three difficulties,** 48 seeds each, before and after charts.
 
+## Progress
+**Session 1a, soldiers: done** (2026-12-23/24). Crewed towers, the hall's squad, squads on guard, mercenaries with their own crests (owner's words and the reasons: `DECISIONS.md`, 9l), the army panel, the bot. Save version 44; older saves are refused.
+
+8 whole bot games on Normal (seeds 1 to 8):
+
+| | Won | Soldiers at the end of years 1 / 2 / 3 | People at the end of years 1 to 4 |
+|---|---|---|---|
+| Before (main at 298de8a) | 8 of 8 | 0 / 0 / 2 | 12 / 23 / 38 / 47 |
+| After, first guesses | 7 of 8 | 2 / 10 / 19 | 11 / 19 / 31 / 39 |
+
+Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built a hall). Not yet played with the new rules: Easy and Hard. Every number in `TOWER_CREW`, `GUARD` and `MERCS` is a first guess.
+
+**Session 1b, the bugs: next.** 9k's findings 10 (raid stutter), 11 (sleeping outdoors), 12 (walking through their own workplace), 14 (mending and the wrong warlord), 16 (the general's head jumps). Details in `9k-test-report.md`.
+
+**Checked:** all 82 test files, typecheck, build, `squad-check` (28 of 28); the companies, their panel and a crewed tower looked at in the browser (`9l-shots/mercenaries.jpg`).
+
+**Not checked yet:** `raid-check`, `siege-check`, `headless-raid` with the new rules; a real raid watched in the browser from start to end; frame time.
+
+**To look at while tuning:** do villagers called up to towers cost too much work (fewer people each year than before)? Do the companies march through raiders? Is a company worth its price beside the town's own men?
+
 ## Where things are
-- `src/sim/combat.ts` `stepTowers`: an archer tower's shot; nobody is needed today. `TOWER` in `config.ts`.
-- `src/sim/engines.ts` `crewBrain`, `crewUp`, `crewSpot`, `roomFor`: how two villagers man an engine tower. Reuse for archer towers.
-- `src/sim/army.ts` `soldierBrain`: what an idle soldier fights; `SQUAD.engage` 3.5 m, `SQUAD.leash` 2.5 m, `SQUAD.size` 6 to 20.
-- `src/sim/config.ts`: `SEAT.unlock` (barracks at the manor), `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
-- `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster`, `staffing`, `buildNext`.
-- `src/render/villagerLife.ts`: sleepers drawn outdoors, people walking through their workplace.
+- `src/sim/towerCrew.ts`: `callUp` (who goes up), `towerPace`, `postBrain`. Its shots: `combat.ts` `stepTowers`. Drawn: `src/render/towerPeople.ts`.
+- `src/sim/mercs.ts`: the companies. `src/sim/army.ts`: `recruit`, `mostMen`, `guards` (idle squads go out and back), `orderSquad` (`stay`), `soldierBrain`.
+- `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
+- `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster` (hires companies too), `staffing`, `buildNext`.
+- `src/ui/armyPanel.ts`: raising, hiring, orders. `src/ui/repairWords.ts` `crewSays`: who is up in a tower.
+- Bugs: `src/render/villagerLife.ts` (sleepers drawn outdoors, people walking through their workplace); `src/sim/field.ts` `tileField` (raiders' paths after a wall changes); `tools/lord-check.ts` (mending).
+- The preview tool in a worktree may serve the main folder: check that `/src/ui/armyPanel.ts` is the new one, or run `npx vite --port 5191 --strictPort` here.
 
 ## What 9k's what-ifs say (8 Normal games each)
 - A crew at full speed changes nothing (8 of 8 won). At half speed 2 of 8, and three fell in the first winter to 10 men, so half speed needs the early squad beside it.

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 43;
+export const SIM_VERSION = 44;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -936,6 +936,12 @@ export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigp
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
+/**
+ * 9l (owner, 2026-12-23): a tower shoots only with people up in it. men: villagers called up to each when raiders
+ * come, `share` of the town at most, from within `far` (m); villager, archer: how much of its full speed each one up
+ * there gives; range: how much further archers make it shoot; every: how often places are filled (ticks).
+ */
+export const TOWER_CREW = { men: 2, share: 0.5, far: 90, villager: 0.25, archer: 0.5, range: 1.2, every: Math.round(0.5 * TICK_HZ) };
 
 /**
  * 7n: engines on engine towers. cost: from the stores; ammo: for one shot, taken as it's loaded. range and
@@ -1333,6 +1339,8 @@ export const SQUAD = {
   size: [6, 20] as const,
   defaultSize: 10,
   perBarracks: 2,
+  /** 9l: the most men in the hall's own squad (owner, 2026-12-23: "Hall trains one squad"), and the old weapons a new hall has for them. */
+  hall: 6, hallArms: 6,
   trainTicks: Math.round(4 * TICK_HZ),
   engage: 3.5,
   leash: 2.5,
@@ -1357,6 +1365,30 @@ export const SQUAD = {
   /** The banner waits while the men are on average further than this from their slots (m). */
   cohesion: 2.2,
 };
+
+/**
+ * 9l (owner, 2026-12-23: "Defend the town"): what a squad with no order does when raiders come. It goes for those within
+ * `near` (m) of its place that it can walk straight to, for those within `touch` of a building of the town within `far`,
+ * and for those within `seat` of the main building, then walks back. It won't go out to a band of more than `odds` times
+ * the soldiers within `help` of it unless they are at the main building or within `close` of its place. Archers stop
+ * `shoot` short. `every`: how often it looks (ticks). Hold keeps a squad where it is.
+ */
+export const GUARD = { near: 18, touch: 4, far: 60, seat: 9, odds: 2, help: 40, close: 8, shoot: 13, every: Math.round(0.5 * TICK_HZ) };
+/**
+ * 9l: mercenary companies (owner, 2026-12-23: "Make the hiring for gold be mercenaries that have their own crest and cost
+ * gold to hire and upkeep"). One company of each kind (names and crests in mercs.ts), hired whole from the hall on:
+ * men, hire: gold at once, keep: gold a man each dawn. They come armed, aren't your villagers, feed themselves and
+ * are never refilled. Unpaid, they leave; gone, fallen or sent off, a company can't be hired again for `rest` ticks.
+ */
+export const MERCS: Record<SquadType, { men: number; hire: number; keep: number }> = {
+  pike: { men: 10, hire: 100, keep: 1 },
+  archer: { men: 8, hire: 100, keep: 1 },
+  knight: { men: 8, hire: 180, keep: 2 },
+  cavalry: { men: 8, hire: 220, keep: 2 },
+};
+export const MERC_REST = 4 * DAY_TICKS;
+/** 9l: they come marching in from this many tiles down the road (owner: they "should march into town and take a second to get there"): about 40 s on foot. */
+export const MERC_MARCH = 40;
 
 /** 9v: what the player can tell a squad to do besides the plain orders, by who can really do it. */
 export type Tactic = 'shields' | 'volley' | 'charge' | 'brace';

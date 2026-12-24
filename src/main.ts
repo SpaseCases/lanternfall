@@ -448,6 +448,7 @@ function orderChosen(order: SquadCall): void {
 }
 const army = mountArmyPanel(hudEl, {
   recruit: (type, size) => queue({ t: 'recruit', barracks: -1, type, size }),
+  hire: (type) => queue({ t: 'hire', type }),
   order: orderChosen,
   resize: (squad, size) => queue({ t: 'resize', squad, size }),
   disband: (squad) => queue({ t: 'disband', squad }),

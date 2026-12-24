@@ -97,6 +97,9 @@ button.on { background: #b8862f; color: #1a1208; border-color: #ffd27a; }
 .army-raise[hidden], .army-orders[hidden], .army-orders [hidden], .army-row[hidden], .army-note[hidden] { display: none; }
 .army-row button, .army-orders button { padding: 2px 7px; }
 .army-orders button.on, .army-card.on { border-color: #d6aa46; color: #ffe6a8; }
+.army-hire summary { cursor: pointer; }
+.army-hire[hidden] { display: none; }
+.army-hire button { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: 3px; text-align: left; white-space: pre-line; line-height: 1.25; }
 .army-list { display: flex; flex-direction: column; gap: 3px; }
 .army-card { text-align: left; white-space: pre; }
 .army-card.bad { background: rgb(120 40 20 / 0.9); }

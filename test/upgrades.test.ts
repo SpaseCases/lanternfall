@@ -14,6 +14,8 @@ import { clearTrees } from '../src/sim/nodes.ts';
 import { ruinPrice } from '../src/sim/repairs.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
+import { stepTowers } from '../src/sim/combat.ts';
+import { manned } from './crew.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { nextStep, roomIn, squadsAt, stepProblem, towerRange } from '../src/sim/upgrades.ts';
@@ -136,11 +138,12 @@ test('a great tower shoots at a raider a plain one cannot reach', () => {
     t.grade = grade;
     const c = buildingCentre(t);
     step(s, []);
+    manned(s, t);
     const d = (TOWER.range + BETTER.range) / 2;
     const r = addVillager(s);
     Object.assign(r, { kind: 'raider', x: c.x + d, z: c.z, hp: 30 });
     s.tick = Math.round(DAY_TICKS / 4); // daylight
-    step(s, []);
+    stepTowers(s);
     assert.equal(s.arrows.length, grade, `range ${towerRange(t)}`);
   }
 });

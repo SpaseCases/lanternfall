@@ -73,7 +73,7 @@ export function stepStance(s: SimState, q: Squad, men: readonly Unit[], foes: re
     }
     return false;
   }
-  const still = q.order === 'gate' || (q.order === 'hold' && q.state !== 'rally');
+  const still = q.order === 'gate' || (q.order === 'hold' && !q.out && q.state !== 'rally');
   if (q.type === 'pike' && (q.stance === '' || q.own) && (s.tick + q.id) % 5 === 0) {
     const on = still && (q.ax - q.gx) ** 2 + (q.az - q.gz) ** 2 < 1 && riddenAt(q, men, foes, squads);
     if (on !== q.own) {

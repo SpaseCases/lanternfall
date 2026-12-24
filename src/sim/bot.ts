@@ -22,7 +22,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -50,7 +50,8 @@ import { scoutBound } from './scouts.ts';
 import { areaOf, canGrow, grandProblem, type GrandKind } from './grand.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind, SquadType } from './config.ts';
-import { roomIn, squadsAt, stepProblem } from './upgrades.ts';
+import { roomIn, squadsAt, squadsFree, stepProblem } from './upgrades.ts';
+import { hireProblem, menIn, payOf } from './mercs.ts';
 
 /** How often the year-runner asks the bot (ticks). */
 export const BOT_EVERY = 150;
@@ -545,9 +546,18 @@ function muster(s: SimState): Command[] {
   if (!raidsOn(s) || !keep) return [];
   const out: Command[] = [];
   const men = s.units.filter((u) => u.kind === 'soldier').length;
-  const room = s.buildings.reduce((n, b) => n + (b.kind === 'barracks' && b.work <= 0 ? squadsAt(b) : 0), 0);
-  const wanted = s.squads.reduce((a, q) => a + q.want, 0);
-  if (s.squads.length < room && s.weapons >= 4 && wanted + 8 <= (villagerCount(s) + men) * 0.45) out.push({ t: 'recruit', barracks: -1, type: nextSquad(s), size: 8 });
+  const free = squadsFree(s);
+  const own = s.squads.filter((q) => !q.hired);
+  const hired = s.squads.filter((q) => q.hired).reduce((n, q) => n + menIn(s, q), 0);
+  const wanted = own.reduce((a, q) => a + q.want, 0);
+  // 9l: the hall's six as soon as there is a hall; the barracks' squads as before.
+  const size = free.barracks ? 8 : SQUAD.hall;
+  if ((free.barracks || free.hall) && s.weapons >= 4 && wanted + size <= (villagerCount(s) + men - hired) * 0.45) out.push({ t: 'recruit', barracks: -1, type: nextSquad(s), size });
+  // 9l: mercenaries, when a band is due that outnumbers the soldiers and there's gold for them and for four mornings.
+  if (threat(s) > men) {
+    const type = (['pike', 'archer', 'knight', 'cavalry'] as const).find((t) => hireProblem(s, t) === null && s.gold >= MERCS[t].hire + 4 * MERCS[t].men * MERCS[t].keep + s.squads.reduce((n, q) => n + (q.hired ? 4 * payOf(s, q) : 0), 0));
+    if (type) out.push({ t: 'hire', type });
+  }
   const [kx, kz] = [(keep.x + 1.5) * TILE, (keep.y + 1.5) * TILE];
   let foe: { x: number; z: number } | null = null;
   let bd = 40 ** 2;
@@ -559,7 +569,7 @@ function muster(s: SimState): Command[] {
   for (const q of s.squads) {
     if (q.state === 'broken') continue;
     if (foe) out.push(...fightOrder(s, q, foe));
-    else if ( (q.order === 'attack' || q.order === 'charge')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
+    else if (q.order === 'attack' || q.order === 'charge' || (q.stay && q.stance === '')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
     else if (q.stance !== '' && !q.own) out.push({ t: 'order', squad: q.id, order: 'hold' });
   }
   return out;
@@ -604,11 +614,12 @@ function fightOrder(s: SimState, q: Squad, foe: { x: number; z: number }): Comma
 
 /** 9k: archers and pikemen in turn; every third squad rides if there are horses for it, or is knights if there's iron. */
 function nextSquad(s: SimState): SquadType {
-  if (s.squads.length % 3 === 2) {
+  const n = s.squads.filter((q) => !q.hired).length;
+  if (n % 3 === 2) {
     if (s.horses >= 8 && s.iron >= 8) return 'cavalry';
     if (s.iron >= 20) return 'knight';
   }
-  return s.squads.length % 2 ? 'pike' : 'archer';
+  return n % 2 ? 'archer' : 'pike'; // 9l: pikemen first: the villagers in the towers do the shooting
 }
 
 /** 9g: what the mayor builds up next: a full barracks, a tower under raids, a storehouse when the stores are full, a workshop somebody works at, then the oldest full house. */

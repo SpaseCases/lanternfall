@@ -97,7 +97,7 @@ export const GEAR_ON: Record<string, string> = {
   sword: 'knight', 'shield-cross': 'knight', 'shield-pale': 'knight-sergeant', 'sword-fine': 'knight-captain', 'shield-fine': 'knight-captain',
   spear: 'knight-spear', 'shield-chevron': 'knight-spear', bow: 'knight-archer', arrow: 'knight-archer', quiver: 'knight-archer',
   'general-sword': 'general', 'shield-general': 'general', 'general-axe': 'general-axe', 'general-bow': 'general-bow',
-  hatchet: 'villager-labourer',
+  banner: 'knight-bearer', hatchet: 'villager-labourer',
 };
 
 const parts = (...pieces: Piece[]): Source => ({ kind: 'parts', pieces });

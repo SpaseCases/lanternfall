@@ -56,10 +56,14 @@ export function eat(l: Larder, n: number, turn = 0): number {
   return got;
 }
 
+/** 9l: the squads of mercenaries, who feed themselves. */
+export const hiredSquads = (s: SimState): Set<number> => new Set(s.squads.filter((q) => q.hired).map((q) => q.id));
+
 /** Everyone who eats from the town's stores and pantries each dawn. */
 export function eaters(s: SimState): number {
   let n = 0;
-  for (const u of s.units) if (u.kind === 'villager' || u.kind === 'soldier' || u.kind === 'scout') n++;
+  const hired = hiredSquads(s);
+  for (const u of s.units) if (u.kind === 'villager' || (u.kind === 'soldier' && !hired.has(u.squad)) || u.kind === 'scout') n++;
   return n;
 }
 

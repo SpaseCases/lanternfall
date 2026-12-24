@@ -3,11 +3,12 @@
 // The main building is the `keep` kind with its level in `grade` (like 7c's wall grades), so
 // pathing, raids, the stores and the loss rule work at every level.
 
-import { BUILDINGS, GRAND, SEAT, SPOILS, TICK_HZ, WALK, type BuildableKind } from './config.ts';
+import { BUILDINGS, GRAND, SEAT, SPOILS, SQUAD, TICK_HZ, WALK, type BuildableKind } from './config.ts';
 import { ringsOf } from './valley.ts';
 import { keepOf } from './grid.ts';
 import { towerKind } from './walks.ts';
 import { emit } from './state.ts';
+import { addToStores } from './stores.ts';
 import { valleyOf } from './territory.ts';
 import type { Building, SimState } from './types.ts';
 
@@ -113,7 +114,9 @@ export function onRaised(s: SimState, k: Building): void {
   const old = SEAT.hp[Math.max(0, k.grade - 1)]!;
   k.hp += SEAT.hp[k.grade]! - old;
   k.pathHp = k.hp;
-  emit(s, 'raised', `The ${seatName(k.grade)} is raised: you may hold ${k.grade >= 3 ? 'every region' : `${SEAT.regions[k.grade]} regions`}${unlockedAt(k.grade)}.`);
+  // 9l: the hall can raise a small squad, and has old weapons for it.
+  const arms = k.grade === 1 ? addToStores(s, 'weapons', SQUAD.hallArms) : 0;
+  emit(s, 'raised', `The ${seatName(k.grade)} is raised: you may hold ${k.grade >= 3 ? 'every region' : `${SEAT.regions[k.grade]} regions`}${unlockedAt(k.grade)}.${arms ? ` ${arms} old weapons hang in it, enough for a squad: raise one in the Army panel.` : ''}`);
 }
 
 function unlockedAt(level: number): string {

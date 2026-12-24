@@ -9,6 +9,8 @@ import { RAIDERS, SIEGE } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
+import { hire } from './mercs.ts';
+import { callUp, postBrain } from './towerCrew.ts';
 import { crewBrain, roomFor, setEngine, setEngineFire, stepEngines, stepShots } from './engines.ts';
 import { setAlight, stepFire } from './fire.ts';
 import { setFirst } from './repairs.ts';
@@ -95,6 +97,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
       case 'call': callSquads(s, c.order); break;
       case 'ransom': payRansom(s); break;
+      case 'hire': hire(s, c.type); break;
       case 'recruit': recruit(s, c.barracks, c.type, c.size); break;
       case 'order': orderSquad(s, c); break;
       case 'resize': resizeSquad(s, c.squad, c.size); break;
@@ -140,6 +143,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   const army = armyOut();
   // 8a: while a siege army sits in its camp, life in the town goes on.
   const raidOn = s.raids.some((r) => !r.done && !(r.siege > 0 && r.phase !== 'assault'));
+  callUp(s, raidOn); // 9l: villagers up to the archer towers
   const push = crowdPushes(s);
   const units = s.units;
   // The general (M4): raiders near him fight him instead of the wall.
@@ -188,7 +192,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       : u.kind === 'ram' ? engineBrain(s, u)
       : u.kind === 'soldier' ? soldierBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)
       : u.kind === 'scout' ? scoutBrain(s, u)
-      : crewBrain(s, u, raidOn || isNight(s.tick)) // 7n: up to their engine; 9a: and all night
+      : postBrain(s, u) // 9l: up to the tower they're called to
+        ?? crewBrain(s, u, raidOn || isNight(s.tick)) // 7n: up to their engine; 9a: and all night
         ?? (offGround(u) ? walkTop(s, u, -1, 0, 0) // 7m: sent home from the wall: down first
         : villagerBrain(s, u, raidOn));
     applyInput(s, u, input);

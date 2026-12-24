@@ -66,18 +66,26 @@ export const comingFrom = (s: SimState): string | null => (s.coming && scoutsKno
 function warn(s: SimState, p: Plan): void {
   const c = pickSide(s, p.lord);
   s.coming = { raid: s.nextRaid, lord: p.lord, ...c };
+  const yours = ` ${defenders(s)}`; // 9l
   if (p.siege) {
     const great = siegeForce(p.year, s.level).great;
-    emit(s, 'raidWarning', `The horn! ${great ? 'The Great Siege is coming: every raider in the wild' : 'A siege army'}${scoutsKnow(s) ? `, about ${p.size} men,` : ''} will be here within a day${scoutsKnow(s) ? `, from the ${EDGES[c.edge]!}` : ''}.${great ? ' Hold, and the valley is yours.' : ''}`);
+    emit(s, 'raidWarning', `The horn! ${great ? 'The Great Siege is coming: every raider in the wild' : 'A siege army'}${scoutsKnow(s) ? `, about ${p.size} men,` : ''} will be here within a day${scoutsKnow(s) ? `, from the ${EDGES[c.edge]!}` : ''}.${yours}${great ? ' Hold, and the valley is yours.' : ''}`);
     return;
   }
   const when = p.hour >= 20 || p.hour < 5 ? 'tomorrow night' : 'this time tomorrow';
   const where = c.region >= 0 ? `, making for ${valleyOf(s).regions[c.region]!.name}` : '';
   const L = p.lord ? LORDS[p.lord] : null;
-  emit(s, 'raidWarning', scoutsKnow(s)
+  emit(s, 'raidWarning', (scoutsKnow(s)
     ? L ? `The horn! ${cap(L.name)} is coming ${when} from the ${EDGES[c.edge]!}${where}: about ${p.size} men, with ${L.brings}. ${L.against}`
     : `The horn! Scouts report about ${p.size} raiders coming ${when} from the ${EDGES[c.edge]!}${where}.`
-    : `The horn! Raiders are coming ${when}. Nobody knows whose they are or from which side: a scout post would tell you.`);
+    : `The horn! Raiders are coming ${when}. Nobody knows whose they are or from which side: a scout post would tell you.`) + yours);
+}
+
+/** 9l: how many fight for the town, for the horn to set beside how many are coming. */
+function defenders(s: SimState): string {
+  const own = new Set(s.squads.filter((q) => !q.side).map((q) => q.id));
+  const n = s.units.filter((u) => u.kind === 'soldier' && u.hp > 0 && own.has(u.squad)).length;
+  return n ? `You have ${n} soldier${n === 1 ? '' : 's'}.` : 'You have no soldiers.';
 }
 
 const cap = (w: string): string => w[0]!.toUpperCase() + w.slice(1);

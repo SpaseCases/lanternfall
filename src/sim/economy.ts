@@ -21,7 +21,7 @@ import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berri
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
-import { eat, enoughBread, foodOf, GOOD_WORD, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
+import { eat, enoughBread, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
@@ -32,6 +32,8 @@ import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickSh
 import { isDusk } from './lights.ts';
 import { roomFor } from './engines.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
+import { armsHint } from './army.ts';
+import { payCompanies } from './mercs.ts';
 import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
@@ -185,8 +187,9 @@ export function upkeep(s: SimState): void {
   if (leaving.length) emit(s, 'villagerLeft', `${leaving.length === 1 ? 'A villager has' : `${leaving.length} villagers have`} left the town after two hungry mornings.`);
   // M7: soldiers eat from the stores after the villagers (no tax); two hungry mornings and one deserts.
   const deserting: Unit[] = [];
+  const hired = hiredSquads(s);
   for (const u of s.units) {
-    if (u.kind !== 'soldier' && u.kind !== 'scout') continue;
+    if ((u.kind !== 'soldier' || hired.has(u.squad)) && u.kind !== 'scout') continue;
     if (foodOf(s) >= FOOD_PER_DAY) {
       eat(s, FOOD_PER_DAY, ++turn);
       u.hunger = 0;
@@ -196,6 +199,8 @@ export function upkeep(s: SimState): void {
     s.units = s.units.filter((u) => !deserting.includes(u));
     emit(s, 'deserted', `${deserting.length === 1 ? 'A soldier has' : `${deserting.length} soldiers have`} deserted after two hungry mornings.`);
   }
+  payCompanies(s); // 9l
+  armsHint(s);
 }
 
 /** 9c: happiness has been very low for days: the newest villager leaves the town. */

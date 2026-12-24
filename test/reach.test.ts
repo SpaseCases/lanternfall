@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { bushesNear } from '../src/sim/berries.ts';
 import { inReach as morgueReaches } from '../src/sim/burials.ts';
 import { stepTowers } from '../src/sim/combat.ts';
+import { manned } from './crew.ts';
 import { BUILDABLE, BUILDINGS, DAY_TICKS, ENGINE, FIREWOOD_REACH, GRID, TILE, WOOD_REACH, type BuildingKind, type EngineKind } from '../src/sim/config.ts';
 import { pickTree } from '../src/sim/economy.ts';
 import { pickTarget } from '../src/sim/engines.ts';
@@ -91,6 +92,7 @@ test('9u: archer towers: whom they shoot, as built and built up, in fair weather
     const b = addBuilding(s, 'tower', AT, AT, true);
     b.grade = grade;
     const c = buildingCentre(b);
+    manned(s, b);
     const u = addRaider(s, 0, 0, 30, 1);
     const r = reachesOf(b, rangeIn(s))[0]!;
     for (const d of [5, r.r - 0.1, r.r + 0.1, r.r + 9]) {

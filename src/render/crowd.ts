@@ -4,7 +4,7 @@
 // and no CPU skinning. Shadows use a depth material with the same patch.
 
 import * as THREE from 'three';
-import { crested, crestUniforms } from './crest.ts';
+import { COATS, crestedCrowd, crestUniforms } from './crest.ts';
 import { shieldArms } from './shieldArms.ts';
 
 export const CLIP = { idle: 0, walk: 1, run: 2, chop: 3, death: 4, interact: 5 } as const;
@@ -179,13 +179,15 @@ mat4 crowdSkinMat() {
 // 4b part 2: per-person colours. A slotted vertex holds a grey shade; it is multiplied by the
 // slot's colour: 1 cloth A, 2 cloth B, 3 hair, 4 skin from the instance's `tints` (each a packed
 // 0xRRGGBB sRGB number), 5 and 6 the crest's field and charge (src/render/crest.ts).
+// 9l: whose crest (the town's, or a mercenary company's) rides on top of the skin's colour (`withCoat`).
 const TINT_PARS = /* glsl */ `
 attribute float tintSlot;
 attribute vec4 tints;
-uniform vec3 crestField;
-uniform vec3 crestCharge;
+uniform vec3 crestField[${COATS}];
+uniform vec3 crestCharge[${COATS}];
+int crowdCoat() { return int(floor(tints.w / 16777216.0)); }
 vec3 crowdUnpack(float v) {
-  vec3 c = vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0;
+  vec3 c = vec3(mod(floor(v / 65536.0), 256.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0;
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 vec3 crowdTint() {
@@ -195,8 +197,8 @@ vec3 crowdTint() {
   if (s == 2) return crowdUnpack(tints.y);
   if (s == 3) return crowdUnpack(tints.z);
   if (s == 4) return crowdUnpack(tints.w);
-  if (s == 5) return crestField;
-  return crestCharge;
+  if (s == 5) return crestField[crowdCoat()];
+  return crestCharge[crowdCoat()];
 }
 `;
 
@@ -204,6 +206,9 @@ vec3 crowdTint() {
 export function packTint(c: string | number): number {
   return typeof c === 'number' ? c : parseInt(c.replace('#', ''), 16);
 }
+
+/** 9l: the skin's packed colour with the coat (crest.ts `coatOf`) on top. A float keeps 24 bits, so its blue may be a few steps off: nobody sees it. */
+export const withCoat = (skin: number, coat: number): number => skin + coat * 0x1000000;
 
 interface Uniforms {
   crowdBones: { value: THREE.Texture };
@@ -266,7 +271,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   }
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   patch(mat, u, true, smooth);
-  if (geo.getAttribute('arms')) crested(mat);
+  if (geo.getAttribute('arms')) crestedCrowd(mat);
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;

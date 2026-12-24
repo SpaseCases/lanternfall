@@ -71,7 +71,7 @@ const TIPS: Record<Tool, string> = {
   wall: 'Drag a line of pointed logs (250 hp); a road it crosses leaves a gate',
   stonewall: 'Drag a line of stone (600 hp); drag over a palisade to build it up in stone',
   gate: 'Place on a wall: open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
-  tower: 'Shoots raiders in range; at night only those close by or in light. Carries its own torch',
+  tower: 'Shoots raiders in range while someone is up in it. When raiders come two villagers leave their work and climb it; archers sent up (Walls) shoot faster and further. At night only those close by or in light. Carries its own torch',
   stairtower: 'The way up onto a stone wall: stairs inside, a doorway onto each wall that meets it, a roof for 6 archers. Place it on the wall or by itself. It shoots nothing: the men on it do',
   outpost: 'Claims a region next to your land once its bandit camp is cleared; lose it and you lose the region',
   scoutpost: 'Sends up to 2 villagers out at once to scout: click a hidden region to send one. Land must be scouted before you can claim it',

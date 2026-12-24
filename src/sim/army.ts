@@ -11,11 +11,11 @@
 // loose homing arrows like the towers'. No trig: facings are directions. 9v: the player's tactics
 // (shield wall, brace, volley, charge) are in tactics.ts.
 
-import { BUILDINGS, CALL, CAMP, CAVALRY, CHARGE, CROWD, DT, GRID, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SHIELDS, SQUAD, STEEL, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
+import { BUILDINGS, CALL, CAMP, CAVALRY, CHARGE, CROWD, DT, GRID, GUARD, RAIDER_MELEE, RAIDER_VS_SOLDIER, RAIDERS, SIEGE, SOLDIER, SHIELDS, SQUAD, STEEL, TICK_HZ, TILE, TOWER, VILLAGER, VS, WALK, type Resource, type SquadType } from './config.ts';
 import { isNight } from './clock.ts';
 import { removeVillager } from './economy.ts';
 import { landBlocked, nextAt, tileField } from './field.ts';
-import { findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
+import { distToBuilding, findBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { GOOD_WORD } from './larder.ts';
 import { canSee } from './lights.ts';
 import { inPlainSight, paceIn, rangeIn } from './weather.ts';
@@ -24,12 +24,14 @@ import { ladderNear } from './siege.ts';
 import { roofPosts } from './stairs.ts';
 import { canDo, canLoose, endStance, isTactic, looseVolley, marchSpeed, riddenShare, stanceBlow, stepStance, tacticProblem, topSpeed, volleyRange } from './tactics.ts';
 import { addSoldier, emit } from './state.ts';
+import { companyGone } from './mercs.ts';
 import { addToStores, takeRecipe } from './stores.ts';
 import type { Building, Command, SimState, Squad, SquadOrder, Unit, UnitInput } from './types.ts';
 import { moveBy } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { standing } from './warlords.ts';
-import { squadsAt } from './upgrades.ts';
+import { seatLevel } from './seat.ts';
+import { squadRoom, squadsFree } from './upgrades.ts';
 import { menHp } from './noble.ts';
 
 const IDLE: UnitInput = { mx: 0, mz: 0, attack: -1 };
@@ -171,6 +173,7 @@ export function newSquad(s: SimState, type: SquadType, x: number, z: number, wan
     id: s.nextId++, type, side: 0, barded: false, steel: false, name: `${ORDINAL[k - 1] ?? `${k}th`} ${TYPE_NAME[type]}`, barracks,
     want: clampSize(want), order: 'hold', ax: x, az: z, gx: x, gz: z, fx: 0, fz: 1, ofx: 0, ofz: 0,
     target: -1, posts: [], state: 'ready', timer: 0, peak: 0, flankX: -1, flankZ: 0, flanking: false, lost: 0, cols: 0, group: 0, placed: false,
+    stay: false, out: false, hx: x, hz: z, hired: false,
     stance: '', own: false, aimX: 0, aimZ: 0, clock: 0,
   };
   s.squads.push(q);
@@ -179,24 +182,26 @@ export function newSquad(s: SimState, type: SquadType, x: number, z: number, wan
 
 const clampSize = (n: number): number => Math.max(SQUAD.size[0], Math.min(SQUAD.size[1], Math.floor(n) || SQUAD.defaultSize));
 
-/** Where a barracks' men muster: just outside its south side. */
+/** Where a barracks' men (9l: or the hall's) muster: just outside its south side. */
 function musterOf(b: Building): [number, number] {
-  return [(b.x + 1.5) * TILE, (b.y + BUILDINGS.barracks.size) * TILE + 2.5];
+  return [(b.x + 1.5) * TILE, (b.y + BUILDINGS[b.kind].size) * TILE + 2.5];
 }
+/** 9l: the most men a squad may have: the hall's own is small. */
+export const mostMen = (s: SimState, q: Pick<Squad, 'barracks'>): number => (s.buildings.some((b) => b.id === q.barracks && b.kind === 'keep') ? SQUAD.hall : SQUAD.size[1]);
 
-/** The 'recruit' command: a new squad at a barracks (the first finished one with room when id is -1). */
+/** The 'recruit' command: a new squad at a barracks (the first finished one with room when id is -1; 9l: else the hall's own small one). */
 export function recruit(s: SimState, barracks: number, type: SquadType, size: number): Squad | null {
   if (!SOLDIER[type]) return null;
-  const room = (b: Building): boolean => b.kind === 'barracks' && b.work === 0 && s.squads.filter((q) => q.barracks === b.id).length < squadsAt(b);
-  const b = barracks >= 0 ? s.buildings.find((o) => o.id === barracks && room(o)) : s.buildings.find(room);
+  const room = (b: Building): boolean => s.squads.filter((q) => q.barracks === b.id).length < squadRoom(s, b);
+  const b = barracks >= 0 ? s.buildings.find((o) => o.id === barracks && room(o)) : s.buildings.find((o) => o.kind === 'barracks' && room(o)) ?? s.buildings.find(room);
   if (!b) {
     const any = s.buildings.some((o) => o.kind === 'barracks' && o.work === 0);
-    emit(s, 'denied', any ? 'Your barracks are full: enlarge one or build another to raise more squads.' : 'Build a barracks first: squads are trained there.');
+    emit(s, 'denied', any ? 'Your barracks are full: enlarge one or build another to raise more squads.' : seatLevel(s) >= 1 ? 'The hall trains one squad: build a barracks for more.' : 'Raise the camp to a hall first: it trains your first squad.');
     return null;
   }
   const [x, z] = musterOf(b);
-  const q = newSquad(s, type, x, z, size, b.id);
-  emit(s, 'recruited', `${q.name} is being raised at the barracks (${q.want} men).`);
+  const q = newSquad(s, type, x, z, b.kind === 'keep' ? Math.min(size, SQUAD.hall) : size, b.id);
+  emit(s, 'recruited', `${q.name} is being raised at the ${b.kind === 'keep' ? 'hall' : 'barracks'} (${q.want} men).`);
   return q;
 }
 
@@ -221,8 +226,8 @@ export function spawnSquad(s: SimState, type: SquadType, size: number, x: number
 /** The 'resize' command. */
 export function resizeSquad(s: SimState, id: number, size: number): void {
   const q = s.squads.find((o) => o.id === id);
-  if (!q) return;
-  q.want = clampSize(size);
+  if (!q || q.hired) return; // 9l: a company comes as it is
+  q.want = Math.min(clampSize(size), mostMen(s, q));
   // Men past the new size go home, the back of the formation (highest slots) first.
   const men = s.units.filter((u) => u.kind === 'soldier' && u.squad === id && u.hp > 0).sort((a, b) => a.slot - b.slot || a.id - b.id);
   for (const u of men.slice(q.want)) sendHome(s, u, q);
@@ -256,12 +261,13 @@ export function kitOf(q: Squad): Partial<Record<Resource, number>> {
 }
 
 /** A fresh man's hp in this squad. */
-export const fullHp = (s: SimState, q: Squad): number => Math.round(SOLDIER[q.type].hp * (q.steel ? STEEL.hp : 1) * menHp(s)) + (q.barded ? CAVALRY.bardHp : 0);
+export const fullHp = (s: SimState, q: Squad): number => q.hired ? SOLDIER[q.type].hp : Math.round(SOLDIER[q.type].hp * (q.steel ? STEEL.hp : 1) * menHp(s)) + (q.barded ? CAVALRY.bardHp : 0);
 
 const menOf = (s: SimState, q: Squad): Unit[] => s.units.filter((u) => u.kind === 'soldier' && u.squad === q.id && u.hp > 0);
 
 /** 9e: why a squad can't be armed with steel now, or null. */
 export function steelProblem(s: SimState, q: Squad): string | null {
+  if (q.hired) return 'Mercenaries see to their own arms.';
   if (q.steel) return 'They carry steel already.';
   if (q.state !== 'ready') return 'They are in no state to change weapons: wait until the fight is over.';
   const men = menOf(s, q).length;
@@ -289,6 +295,7 @@ export function armSteel(s: SimState, id: number): void {
 
 /** Why a squad's horses can't be armoured now, or null. */
 export function bardProblem(s: SimState, q: Squad): string | null {
+  if (q.hired) return 'Mercenaries see to their own arms.';
   if (q.type !== 'cavalry') return 'Only cavalry have horses to armour.';
   if (q.barded) return 'Their horses wear armour already.';
   if (!s.buildings.some((b) => b.kind === 'stable' && b.work === 0)) return 'Horses are armoured at a stable: build one first.';
@@ -318,6 +325,10 @@ export function bard(s: SimState, id: number): void {
 export function disband(s: SimState, id: number): void {
   const q = s.squads.find((o) => o.id === id);
   if (!q) return;
+  if (q.hired) {
+    companyGone(s, q, `${q.name} are paid off and go.`); // 9l
+    return;
+  }
   for (const u of s.units) if (u.kind === 'soldier' && u.squad === id) sendHome(s, u, q);
   s.squads = s.squads.filter((o) => o !== q);
   emit(s, 'recruited', `${q.name} is sent home.`);
@@ -422,6 +433,9 @@ export function orderSquad(s: SimState, c: Extract<Command, { t: 'order' }>): vo
   // 7d: a line's width, marching together, and archers staying where they're put.
   if (c.cols !== undefined) q.cols = Math.max(0, Math.min(SQUAD.size[1], Math.floor(c.cols) || 0));
   if (order !== 'hold') q.placed = false;
+  // 9l: told to hold, or put in a line: they stay there. Any other order done, they defend the town from where it left them.
+  q.stay = order === 'hold' || (order === 'move' && (c.cols !== undefined || c.fx !== undefined));
+  q.out = false;
   const group = order === 'move' ? Math.floor(c.group ?? 0) : 0;
   if (group > 0 && group === q.id) {
     // The lead of a new group: squads left in an older group under its id march on their own.
@@ -474,7 +488,7 @@ const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 const clampMetres = (m: number): number => Math.min(GRID * TILE - 0.5, Math.max(0.5, m));
 
 /** 7j: archers' posts on a tower's floor (metres from its middle). */
-const TOWER_POSTS: readonly (readonly [number, number])[] = [[0, -0.5], [-0.45, 0.35], [0.45, 0.35]].slice(0, WALK.perTower) as [number, number][];
+export const TOWER_POSTS: readonly (readonly [number, number])[] = [[0, -0.5], [-0.45, 0.35], [0.45, 0.35]].slice(0, WALK.perTower) as [number, number][];
 
 const postKeys = (posts: number[]): string[] => posts.flatMap((v, i) => (i % 2 ? [] : [`${v},${posts[i + 1]}`]));
 
@@ -665,15 +679,23 @@ export function stepArmy(s: SimState): void {
   ctx = c;
   train(s, c);
   for (const q of s.squads) stepSquad(s, q, c.men.get(q.id)!, c);
+  for (const q of s.squads.filter((o) => o.hired && c.men.get(o.id)!.length === 0)) companyGone(s, q, `${q.name} are no more.`); // 9l
   // A squad with no men and no barracks to refill it is gone.
   s.squads = s.squads.filter((q) => c.men.get(q.id)!.length > 0 || q.barracks >= 0);
+}
+
+/** 9l: each morning, while weapons for a squad lie unused and nobody has been raised, the town says so. */
+export function armsHint(s: SimState): void {
+  if (s.weapons < SQUAD.hallArms || s.squads.some((q) => !q.side && !q.hired) || s.nextRaid >= 1e5) return;
+  const free = squadsFree(s);
+  if (free.hall + free.barracks > 0) emit(s, 'idle', `${Math.floor(s.weapons)} weapons lie unused, enough for a squad: raise one in the Army panel.`);
 }
 
 /** Every trainTicks, each barracks turns a free villager into a soldier for its first squad short of men. */
 function train(s: SimState, c: Ctx): void {
   if (s.tick % SQUAD.trainTicks !== 0) return;
   for (const b of s.buildings) {
-    if (b.kind !== 'barracks' || b.work > 0) continue;
+    if (squadRoom(s, b) === 0) continue;
     const q = s.squads.find((o) => o.barracks === b.id && o.state === 'ready' && c.men.get(o.id)!.length < o.want);
     if (!q) continue;
     // Never below the builders' reserve.
@@ -733,7 +755,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
     q.timer = 0;
     // Waiting for men: the banner stands at the barracks.
     const b = q.barracks >= 0 ? findBuilding(s, q.barracks) : null;
-    if (b) [q.ax, q.az] = musterOf(b).map(r4) as [number, number];
+    if (b) [q.ax, q.az] = [q.gx, q.gz] = [q.hx, q.hz] = musterOf(b).map(r4) as [number, number];
     return;
   }
   fillSlots(q, men);
@@ -757,6 +779,8 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       q.state = 'rally';
       q.timer = SQUAD.rallyTicks;
       q.order = 'hold';
+      q.stay = q.out = false;
+      [q.hx, q.hz] = [rx, rz];
       q.posts = [];
       q.target = -1;
       q.ofx = 0;
@@ -858,6 +882,8 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       straight = true;
       if (q.order === 'attack') planFlank(q, band, c); // 9v: a charge goes straight in
     }
+  } else if (guards(s, q, c)) {
+    straight = q.out;
   } else if (q.order === 'hold' && q.type === 'archer' && q.state !== 'rally' && !q.placed) {
     // Archers stand behind the nearest friendly line.
     const ally = screenAlly(q, c);
@@ -893,6 +919,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
     q.order = 'hold';
     q.placed = true;
     q.group = 0;
+    [q.hx, q.hz] = [q.ax, q.az];
   }
 }
 
@@ -943,11 +970,65 @@ export function callSquads(s: SimState, order: 'follow' | 'charge' | 'hold'): vo
 
 function setHold(q: Squad): void {
   q.order = 'hold';
-  q.gx = q.ax;
-  q.gz = q.az;
+  q.gx = q.hx = q.ax;
+  q.gz = q.hz = q.az;
+  q.out = false;
   q.target = -1;
   q.flanking = false;
 }
+
+/**
+ * 9l: a squad with no order defends the town (GUARD). Sets its goal to the band it goes for (`out`), or back to its
+ * place; true while it's out or on its way back. A squad told to hold, at a tactic, rallying or an enemy's never is.
+ */
+function guards(s: SimState, q: Squad, c: Ctx): boolean {
+  if (q.order !== 'hold' || q.stay || q.side || q.stance !== '' || q.state === 'rally') {
+    q.out = false;
+    return false;
+  }
+  if ((s.tick + q.id) % GUARD.every === 0) {
+    const foe = c.low.length ? intruder(s, q, c) : null;
+    if (foe) {
+      const band = bandOf(c.low, foe.x, foe.z, 14)!;
+      let k = 0;
+      if (q.type === 'archer') {
+        const d = Math.sqrt((band.x - q.ax) ** 2 + (band.z - q.az) ** 2);
+        k = d > GUARD.shoot ? GUARD.shoot / d : 1; // near enough: they stand and shoot
+      }
+      q.gx = r4(band.x + (q.ax - band.x) * k);
+      q.gz = r4(band.z + (q.az - band.z) * k);
+      q.out = true;
+    } else if (q.out) {
+      q.out = false;
+      q.gx = q.hx;
+      q.gz = q.hz;
+    }
+  }
+  return q.out || (q.ax - q.hx) ** 2 + (q.az - q.hz) ** 2 > 1;
+}
+
+/** 9l: the raider nearest a squad with no order that it should go for, or null. */
+function intruder(s: SimState, q: Squad, c: Ctx): Unit | null {
+  const near: { e: Unit; d: number }[] = [];
+  for (const e of c.low) if (e.camp < 0 && (e.x - q.hx) ** 2 + (e.z - q.hz) ** 2 <= GUARD.far ** 2) near.push({ e, d: (e.x - q.ax) ** 2 + (e.z - q.az) ** 2 });
+  if (!near.length) return null;
+  near.sort((a, b) => a.d - b.d || a.e.id - b.e.id);
+  let help = 0;
+  for (const m of c.soldiers) if ((m.x - q.ax) ** 2 + (m.z - q.az) ** 2 <= GUARD.help ** 2) help++;
+  const seat = keepOf(s);
+  for (const { e } of near) {
+    const home = Math.sqrt((e.x - q.hx) ** 2 + (e.z - q.hz) ** 2);
+    const atSeat = seat !== null && distToBuilding(seat, e.x, e.z) <= GUARD.seat;
+    if (!atSeat && home > GUARD.close) {
+      const comes = (home <= GUARD.near && soldierLine(s, q.ax, q.az, e.x, e.z)) || s.buildings.some((b) => !OUTWORKS.has(b.kind) && distToBuilding(b, e.x, e.z) <= GUARD.touch);
+      if (!comes || bandOf(c.low, e.x, e.z, 14)!.n > help * GUARD.odds) continue;
+    }
+    return e;
+  }
+  return null;
+}
+/** What raiders may beat on without a squad going out to them: the walls and what stands on their line. */
+const OUTWORKS: ReadonlySet<Building['kind']> = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'outpost']);
 
 /** The middle of the foes within r of (x, z) (that pass `keep`), or null. */
 function bandOf(foes: Unit[], x: number, z: number, r: number, keep?: (e: Unit) => boolean): { x: number; z: number; n: number } | null {
@@ -1277,7 +1358,7 @@ export function soldierBrain(s: SimState, u: Unit, px: number, pz: number): Unit
   if (q.state === 'broken') return out(goTo(s, u, q, q.gx + u.ox * 4, q.gz + u.oz * 4));
 
   const [sx, sz] = slotPos(q, n, u.slot);
-  const free = ((q.order === 'attack' || q.order === 'charge') && !q.flanking) || (q.order === 'camp' && (q.ax - q.gx) ** 2 + (q.az - q.gz) ** 2 < (SQUAD.campR + 4) ** 2 && s.regions[q.target]?.camp === 'held' && foes.some((e) => e.camp === q.target && (e.x - q.ax) ** 2 + (e.z - q.az) ** 2 < (SQUAD.campR + 6) ** 2));
+  const free = q.out || ((q.order === 'attack' || q.order === 'charge') && !q.flanking) || (q.order === 'camp' && (q.ax - q.gx) ** 2 + (q.az - q.gz) ** 2 < (SQUAD.campR + 4) ** 2 && s.regions[q.target]?.camp === 'held' && foes.some((e) => e.camp === q.target && (e.x - q.ax) ** 2 + (e.z - q.az) ** 2 < (SQUAD.campR + 6) ** 2));
 
   // 8a: raiders on the wall walk, or a ladder against it.
   if (u.up && u.climbTo < 0 && !q.side) {

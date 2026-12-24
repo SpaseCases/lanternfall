@@ -613,3 +613,11 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A volley's arrows fall where they were sent,** not at a man: good at a crowd, poor at men spread out, and only loosed while somebody stands in the ring.
 - **Circles under each man, orders by squad** (owner: "small circles around each individual unit instead of the whole squat, but you only have squad movements still"). Clicking one man still picks his squad.
 - **Tactic keys are Shift + a letter,** because every plain letter is a building or the camera.
+
+## 2026-12-23 · 9l: tower crews, the hall's squad, mercenaries
+- **An archer tower shoots only with people in it.** When raiders come, up to half the town climbs, two to a tower, the towers nearest the raiders first; nobody has to click. Archers sent up with Walls take over, shoot twice as fast as two villagers and a fifth further.
+- **The hall trains one squad of six** and comes with six old weapons, so a town has soldiers before its first siege; the barracks stays at the manor (owner).
+- **A squad with no order defends the town and walks back** (owner). Hold, or a line drawn for them, keeps them where they are. A small squad doesn't walk out to a band that outnumbers it by far; it fights at the main building.
+- **Gold hires mercenaries, not townsmen** (owner: "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"). Four companies, one for each kind of soldier. They eat nothing of the town's, aren't refilled, take no steel or horse armour, and leave the first dawn they aren't paid.
+- **They march in by the caravans' road** (owner: "should march into town and take a second to get there"), from 40 tiles out, about half a minute.
+- **Whose crest a man wears rides on his skin colour's number** (`withCoat`, `src/render/crowd.ts`), so no crowd needs another attribute, and all companies are drawn in the same draw calls.

@@ -6,6 +6,7 @@ import { BUILDINGS, DAY_TICKS, GRID, LIGHT, SEAT, TILE, TOWER } from '../src/sim
 import { buildProblem } from '../src/sim/build.ts';
 import { isNight, seasonOf, tickAt } from '../src/sim/clock.ts';
 import { stepTowers } from '../src/sim/combat.ts';
+import { manned } from './crew.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { keepOf, tileIndex } from '../src/sim/grid.ts';
 import { buildable } from '../src/sim/landgen.ts';
@@ -86,6 +87,7 @@ test('7i: by day a tower shoots out to its range; at night only to 8 m in the da
   const tower = addBuilding(s, 'tower', keep.x + 60, keep.y + 60, true);
   const cx = (tower.x + 0.5) * TILE;
   const cz = (tower.y + 0.5) * TILE;
+  manned(s, tower);
   const far = TOWER.range - 4; // 16 m: in range, past the dark range, outside the tower's own torch
   assert.ok(far > LIGHT.darkRange && far / TILE > LIGHT.radius.torch + 1);
   const u = darkRaider(s, cx + far, cz);
@@ -326,6 +328,7 @@ test('7i: a brazier lights far round itself, so its tower sees a raider at night
   const tower = addBuilding(s, 'tower', keep.x + 60, keep.y + 60, true);
   const cx = (tower.x + 0.5) * TILE;
   const cz = (tower.y + 0.5) * TILE;
+  manned(s, tower);
   const far = TOWER.range - 2; // 18 m
   const u = darkRaider(s, cx + far, cz);
   s.tick = NIGHT;

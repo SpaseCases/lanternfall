@@ -65,7 +65,7 @@ export function spawnGeneral(s: SimState, x: number, z: number, ctrl: 'player' |
   const u: Unit = {
       id: GENERAL_ID, kind: 'general', ctrl, x, z, hp,
       ox: 0, oz: 0, attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0,
-      node: -1, plant: -1, prey: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+      node: -1, plant: -1, prey: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0, post: -1,
   };
   s.units.push(u);
   g.unit = u.id;
