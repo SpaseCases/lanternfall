@@ -9,7 +9,12 @@ Goal and done-when: `GAME_DESIGN.md` row 9i. Opus 5.6 medium. Most of it was don
 ## Checks
 - `villager-check` for each new motion, `clip-check` on the stage models only, one look at the end. No `year-runner`.
 
-## Open questions (each has a recommended answer; silence keeps it)
-1. **How should a building rise?** Recommended: three stages inside the scaffold: footings, a bare timber frame, then walls with an open roof. Or: the finished building growing upward course by course.
-2. **Which jobs get a motion of their own?** Recommended: only those that still share one and are seen outdoors from above; indoor jobs keep what they have.
-3. **Upgrades too?** Recommended: no, they keep the scaffold round the old building.
+## Decisions (owner, 2026-12-23, asked at the start)
+1. **Rising:** "Three stages": footings, a bare timber frame, then walls with an open roof, inside the scaffold, shared by building size.
+2. **Jobs:** "New motions. Some can go inside if it makes sense." Found: whoever had no motion of their own (baker, miller, brewer, innkeeper, priest, coppersmith, minter) fell back to the miner's pick at the building's wall. Built as: the priest and the minter go indoors; the others work outside by the front. Also new, because they shared a motion that made no sense: the weaver (was hammering a glowing bar at the loom), the animal keepers and the berry pickers (were planting a sapling).
+3. **Upgrades:** no stages, they keep the scaffold round the old building.
+
+## Where things are
+- `src/render/city/rising.ts`: the site models, `site(n, stage)`; `src/render/townView.ts`: `siteStage`, `layout` (which one), the `rev` key in `update` (when to lay out again).
+- `src/data/villagerClips.ts` (names, in file order), `tools/people/kit.ts` (tools held), `tools/people/acts.ts` (`ACTS`: the motions' keys), then `tools/bake-villagers.ts`.
+- `src/render/villagerLife.ts`: `spotFor` (who does what, where), `live` (mode 'work'), `rejoin` (out again).

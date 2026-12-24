@@ -16,6 +16,7 @@
 import { banksGeometry, type Plot } from './city/plots.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
 import { indoors } from '../sim/home.ts';
+import { siteModel, siteStage } from './city/rising.ts';
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, WEAR, type Deposit, type Season } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
@@ -70,7 +71,6 @@ export function footingSpan(x0: number, z0: number, size: number): [number, numb
 
 const NAMES = Object.keys(MODELS) as ModelName[];
 /** Models placed per building (the crop and deposit rocks are drawn on their own). */
-const SITE_MODEL: Record<number, ModelName> = { 1: 'site1', 2: 'site2', 3: 'site3', 4: 'site4', 5: 'site5' };
 /** 9e: the pile drawn for each deposit. */
 const PILE_MODEL = { stone: 'stoneRocks', ore: 'oreRocks', coal: 'coalRocks', copper: 'copperRocks', goldore: 'goldRocks' } as const satisfies Record<Deposit, ModelName>;
 const OWN_LAYOUT = new Set<ModelName>([...(Object.keys(cropModels) as CropModel[]), ...YARD_MODELS, ...PASTURE_MODELS, 'scarecrow', 'berryBush', 'berryFruit', 'berryFruitMore', 'stoneRocks', 'oreRocks', 'coalRocks', 'copperRocks', 'goldRocks', 'camp', 'campRuin', 'ruinStone', 'ruinTimber', 'ruinTower', 'ruinLookout', 'ruinBig', 'shell2', 'shell3', 'shell4', 'shell5', 'shellLogs']);
@@ -346,7 +346,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         fm.makeScale(w, hi - lo + 0.4, w).setPosition(cx, lo - 0.35, cz);
         footings.setMatrixAt(nf++, fm);
       }
-      // A site (not a wall, gate or tower: those show as pale new timber) is a footing and scaffold.
+      // A site (not a wall, gate or tower: those show as pale new timber) rises in three stages (9i).
       // 7f: the main building at its level; a raise shows the old level inside its scaffold.
       if (b.kind === 'keep') {
         const lv = state.territory ? Math.max(0, Math.min(3, b.grade - (b.work > 0 ? 1 : 0))) : 3;
@@ -355,7 +355,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         continue;
       }
       if (b.work > 0 && !DEFENCE.has(b.kind)) {
-        put(SITE_MODEL[BUILDINGS[b.kind].size]!, b, cx, cz, (turn * Math.PI) / 2);
+        put(siteModel(b), b, cx, cz, (turn * Math.PI) / 2);
         continue;
       }
       if (b.up > 0) put(`upScaffold${BUILDINGS[b.kind].size}` as ModelName, b, cx, cz, b.kind === 'tower' ? 0 : (turn * Math.PI) / 2); // 9g: it stands and works inside its scaffold
@@ -980,7 +980,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       for (const b of state.buildings) if (b.work === 0) finished++;
       // 7c: an upgrade to stone changes the model too (it also turns the wall back into a site).
       let stone = 0;
-      for (const b of state.buildings) stone += b.grade * 2 + (b.up > 0 ? 1 : 0); // 9g: and a scaffold round one being built up
+      for (const b of state.buildings) stone += b.grade * 2 + (b.up > 0 ? 1 : 0) + (b.work > 0 ? siteStage(b) : 0); // 9g: and a scaffold round one being built up; 9i: and a site's next stage
       // 9f: which stalls stand on the market; looked at now and then, as goods come and go.
       stallWait -= dt;
       if (state !== lastState || stallWait <= 0) {

@@ -31,7 +31,8 @@ import { hutModels } from './huts.ts';
 import { coppersmith, forge, mint } from './forges.ts';
 import { tradeModels } from './trading.ts';
 import { barracks, camp, smelter, smithy, woodcutter } from './worksites.ts';
-import { brace, gableFrame, gables, ladder, rod, vergeBoards } from './timber.ts';
+import { brace, gableFrame, gables, rod, vergeBoards } from './timber.ts';
+import { siteModels } from './rising.ts';
 import { builderHut, ruinModels } from './builderHut.ts';
 import { sorted } from './wearing.ts';
 import { ashlar, centred, courseRoof, loop, loopHole, quoins } from './masonry.ts';
@@ -455,31 +456,6 @@ function mine(): Model {
 
 
 
-/** A building site the size of n tiles: a pegged-out footing, scaffold poles and timber stacks. */
-function site(n: number): Model {
-  const r = rng(60 + n);
-  const s = n * 2 - 0.3;
-  const h = s / 2;
-  const p: Part[] = [box(0, 0, 0, s + 0.06, 0.09, s + 0.06, shade(C.SOIL, 1.1))];
-  // Footing stones round the edge.
-  for (const [x, z, w, d] of [[0, -h + 0.15, s, 0.3], [0, h - 0.15, s, 0.3], [-h + 0.15, 0, 0.3, s - 0.6], [h - 0.15, 0, 0.3, s - 0.6]] as const) {
-    p.push(box(x, 0, z, w, 0.32, d, shade(C.STONE_L, 0.95 + r() * 0.1)));
-  }
-  if (n >= 2) {
-    // Corner poles with ledgers and a ladder.
-    for (const x of [-h + 0.3, h - 0.3]) for (const z of [-h + 0.3, h - 0.3]) p.push(box(x, 0, z, 0.1, 2.4, 0.1, C.TIMBER_L));
-    for (const y of [1.1, 2.2]) {
-      p.push(box(0, y, -h + 0.3, s - 0.5, 0.07, 0.07, C.TIMBER_L), box(0, y, h - 0.3, s - 0.5, 0.07, 0.07, C.TIMBER_L));
-      p.push(box(-h + 0.3, y, 0, 0.07, 0.07, s - 0.5, C.TIMBER_L), box(h - 0.3, y, 0, 0.07, 0.07, s - 0.5, C.TIMBER_L));
-    }
-    p.push(box(-h + 0.3, 1.16, 0, 0.5, 0.05, s - 0.6, C.TIMBER), ...at(ladder(0, 0, 1.5, 0.45, 0.36), -h + 1.0, 0.1, Math.PI / 2));
-  }
-  // Timber and stone waiting to go up.
-  for (let i = 0; i < 4; i++) p.push(log(0.3, 0.04 + Math.floor(i / 2) * 0.14, h * 0.2 + (i % 2) * 0.18, 0.08, Math.min(1.6, s * 0.55), shade(C.LOG, 0.9 + r() * 0.2), 0.1, 6));
-  p.push(box(-h * 0.35, 0.05, -h * 0.35, 0.5, 0.3, 0.4, C.CUT), box(-h * 0.35 + 0.1, 0.35, -h * 0.35, 0.4, 0.25, 0.35, shade(C.CUT, 0.9)));
-  return { parts: p };
-}
-
 /** A deposit tile (townView scales it by what's left): `rocks.ts`. 7e: told apart by shape, not only colour, so each reads from the overhead camera. */
 const depositRocks = (kind: Deposit): Model => ({ parts: kind === 'stone' ? stonePile() : orePile(kind) });
 
@@ -666,11 +642,7 @@ export const MODELS = {
   barracks: barracks(),
   stable: stable(),
   scoutpost: scoutPost(),
-  site1: site(1),
-  site2: site(2),
-  site3: site(3),
-  site4: site(4),
-  site5: site(5),
+  ...siteModels, // 9i
   stoneRocks: depositRocks('stone'),
   oreRocks: depositRocks('ore'),
   coalRocks: depositRocks('coal'),

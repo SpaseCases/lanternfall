@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VCLIP, VILLAGER_CLIPS } from '../src/data/villagerClips.ts';
+import { siteModel } from '../src/render/city/rising.ts';
 import { actRate, panics, villagerGait } from '../src/render/villagerActs.ts';
 import { createLife, yardAt } from '../src/render/villagerLife.ts';
 import { hearthFlame, hearthParts, rollOn, type Rolling } from '../src/render/haulModels.ts';
@@ -76,8 +77,7 @@ const near = (x: number, z: number, r = R): boolean => Math.hypot(x - look[0], z
 for (const b of state.buildings) {
   const [x, z] = mid(b);
   if (!near(x, z, R + 6)) continue;
-  const site = (['site1', 'site1', 'site2', 'site3', 'site4', 'site5'] as const)[BUILDINGS[b.kind].size] ?? 'site3';
-  const name = b.work > 0 && b.kind !== 'keep' ? site : b.kind === 'keep' ? SEAT_MODELS[seatLevel(state)]! : modelOf(b);
+  const name = b.work > 0 && b.kind !== 'keep' ? siteModel(b) : b.kind === 'keep' ? SEAT_MODELS[seatLevel(state)]! : modelOf(b);
   if (!(name in MODELS)) continue;
   still.push(place(model(name as ModelName), [x, 0, z], b.kind === 'keep' ? 0 : (b.turn * Math.PI) / 2));
 }
