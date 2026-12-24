@@ -36,3 +36,14 @@ Everything in the row is in, plus the six rulers' faces. Save version 42, so old
 - `src/sim/bot.ts` (`choosing`) and `GAME_DESIGN.md` may conflict with 9k's branch: merge 9k's main in, and run the full tests again, before merging this.
 
 **Owner playtest:** do you know the four apart, and does an answer matter?
+
+## For 9l: 9k didn't test this (owner, 2026-12-23)
+9k ran on a game without parleys, so its results say nothing about them. Check:
+- Whole bot games with parleys on, each difficulty: how many come a year, which answers the bot takes, and whether raids skipped by paying or a truce make the game too easy (`stats.town` counts them as `demand 0`, `truce 1` and so on).
+- Prices (`PARLEY.each`) against what a town has in years 1, 3 and 5; the odds in `bluffs` and `breaks`; `smaller` and `bigger`.
+- Paying for demands and truces one after another: can a rich town go a year with no raid?
+- Parleys and town events together: too many cards?
+- On screen in a real raid: his note when the band is seen, after a win and a loss, when a truce is kept or broken, when he falls. `B` in first person. Frame time at 4x CPU slowdown with a card and a note up.
+
+## Merging with 9k
+Only once 9k is in main, and with the owner's OK: `git fetch`, merge `origin/main` into this branch, run `npm test`, typecheck and build, then merge. Tribute is no longer a town event (`'tribute'` and `town.angry` are gone), so anything new in 9k that names them must use `parley.ts`.
