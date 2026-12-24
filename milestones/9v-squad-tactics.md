@@ -1,6 +1,6 @@
 # Milestone 9v: squad tactics
 
-Row: `GAME_DESIGN.md`, 9v. Branch `m9v-squad-tactics`. Opus 5.6, high effort. Starts after 9u is merged.
+Row: `GAME_DESIGN.md`, 9v. Branch `m9v-squad-tactics`. Opus 5.6, high effort. Merged into main 2026-12-23.
 
 ## Owner's answers (2026-12-23)
 1. **Attack for all:** the old Charge order is renamed Attack and every squad keeps it. **Charge** is a new button for knights and cavalry: they run in and the first blow hits hard.
