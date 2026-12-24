@@ -21,6 +21,8 @@ export interface Settings {
   scrollMode: ScrollMode;
   /** 7d: draw the day's light at every hour (night still counts in the game). */
   alwaysDay: boolean;
+  /** 9h: draw the weather (off: clear skies; its rules still run). */
+  weather: boolean;
   /** 7k: blood: the spray in the general's fights and the pools under the fallen. */
   blood: boolean;
 }
@@ -28,7 +30,7 @@ export interface Settings {
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: true, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, blood: true };
+  return { showFps: true, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true };
 }
 
 export function loadSettings(): Settings {
@@ -47,6 +49,7 @@ export function loadSettings(): Settings {
   if (isQuality(saved.quality)) out.quality = saved.quality;
   if (isScrollMode(saved.scrollMode)) out.scrollMode = saved.scrollMode;
   if (typeof saved.alwaysDay === 'boolean') out.alwaysDay = saved.alwaysDay;
+  if (typeof saved.weather === 'boolean') out.weather = saved.weather;
   if (typeof saved.blood === 'boolean') out.blood = saved.blood;
   return out;
 }

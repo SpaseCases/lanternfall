@@ -88,6 +88,19 @@ test('looking at the sky and the forecast changes nothing, and the sky darkens b
   assert.ok(soaked(s) && skyAt(s).rain === 0);
 });
 
+test('snow lies on the roofs once it has fallen, and thins out after', () => {
+  const s = createState(4);
+  let day = DAYS_PER_SEASON * 3;
+  while (spellOf(s.seed, day).kind !== 'blizzard') day++;
+  const sp = spellOf(s.seed, day);
+  const hour = DAY_TICKS / 24;
+  s.tick = sp.to - 1;
+  const deep = skyAt(s).lying;
+  assert.ok(deep > 0.9, `${deep}`);
+  s.tick = sp.to + hour * 12;
+  assert.ok(skyAt(s).lying < deep);
+});
+
 test('scripted towns have clear skies unless the weather is held', () => {
   const s = town(null);
   for (let d = 0; d < 12; d++) {

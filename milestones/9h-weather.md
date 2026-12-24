@@ -23,3 +23,27 @@ Goal and done-when: `GAME_DESIGN.md` row 9h, and "Weather" in its design part (`
 - Used by: `combat.ts` `stepTowers`, `army.ts` `nearestFoe` and the banner's step, `raiderTactics.ts` `markOf`, `units.ts` `applyInput`, `general.ts`, `ride.ts`, `fields.ts` `tend`, `fire.ts` `burnBuilding` and `dryness`.
 - `src/render/weatherView.ts`: rain, snow, bolts. `scene.ts` `setWeather`: sky, light, haze. `veil.ts` `setGroundWeather`: cloud shadows and wet ground.
 - `src/ui/weatherWords.ts`: the sign by the clock. Setting `weather` in `core/settings.ts`.
+- `src/render/city/roofSnow.ts`: snow on buildings (`openSky` per model, `snowy` per material, `setRoofSnow`).
+
+## Result (2026-12-23, on the PC)
+Built: all of the above, plus **snow on the buildings** (owner, during the build): a patchy dusting all winter, thick after snow falls, thinning over the next day. Save version 40 (older saves are refused).
+
+**Checks:** 72 test files, typecheck and build pass. No page errors in the production build (Chromium).
+- **Weather over 40 seeds, 6 years:** within the owner's numbers (a test holds them); something falls less than a quarter of the time.
+- **Lightning, 20 seeds, 66 storms:** 244 strikes, 160 fires, no building lost, at most 8 trees in one storm, with nobody fighting the fires.
+- **`headless-raid 20 12` (`--weather=`):** clear 811 keep hp left, storm 746, heavy snow 863; every raid beaten in all three. At night against 20 raiders (10 seeds): 140 clear, 70 in a storm.
+- **Frame time** (medium, 1280x800 at pixel ratio 2, CPU 4x slower, test town): 8.9 ms clear, 9.3 storm, 9.8 heavy snow. Taken before the roof snow was added, on this PC's graphics card.
+
+**Failed on the way, fixed:**
+- A flat fifth off tower range lost the keep in 6 of 20 storm raids: a tower 19.8 m away could no longer reach men at the keep. Now a man who stands and hacks or shoots is hit at full range (`inPlainSight`).
+- Lightning struck a new town's only tall building again and again; the share now grows with the number of tall buildings.
+- Snow ended along diagonals on roofs and yard floors (owner: "Big clipping issues on the roofs").
+- `forestView.test.ts` counts trees, and lightning burnt one: its weather is held clear.
+
+**Assumed:** the first day is always clear; a storm shortens raiders' range too; engines keep their range; light snow is only looks; crops grow 25% faster on wet ground; scripted test towns have no weather.
+
+**Not checked:** thunder (there is no sound yet); the feel of a storm raid; frame time with the roof snow, and on a MacBook; crops and balance over years (9k).
+
+**Owner playtest:** a storm raid. Is it noticeable but fair? Is the storm too dark, and the rain too thick or thin?
+
+Pictures: `milestones/9h-shots/`.

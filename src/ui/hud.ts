@@ -9,6 +9,7 @@ import { isFood } from '../sim/larder.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { keepOf } from '../sim/grid.ts';
 import { capacity } from '../sim/stores.ts';
+import { weatherSign } from './weatherWords.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
@@ -106,6 +107,9 @@ export interface HudHandlers {
   blood(): boolean;
   setBlood(on: boolean): void;
   setAlwaysDay(on: boolean): void;
+  /** 9h: is the weather drawn? */
+  weather(): boolean;
+  setWeather(on: boolean): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   /** 9c: open or shut the happiness panel. */
   openMood(): void;
@@ -185,6 +189,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   resMinus.addEventListener('click', () => h.setReserve(Math.max(0, reserveNow - 1)));
   resPlus.addEventListener('click', () => h.setReserve(reserveNow + 1));
   const clock = div('panel clock', top);
+  const sign = div('panel weather', top); // 9h
   const raid = div('panel raid', top);
   raid.addEventListener('click', () => h.focusRaid());
   const speed = div('panel speed', top);
@@ -255,6 +260,13 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     showQuality();
   });
   dayRow.appendChild(day);
+  const skyBtn = document.createElement('button');
+  skyBtn.title = 'Draw clouds, rain, storms and snow. Off, the sky stays clear, but the weather still counts: the sign by the clock tells you what it is.';
+  skyBtn.addEventListener('click', () => {
+    h.setWeather(!h.weather());
+    showQuality();
+  });
+  dayRow.appendChild(skyBtn);
   const gore = document.createElement('button');
   gore.type = 'button';
   gore.title = 'Blood in the general\u2019s fights and under the fallen.';
@@ -270,6 +282,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     for (const [m, b] of sBtns) b.classList.toggle('on', m === h.scrollMode());
     day.textContent = h.alwaysDay() ? 'Always daylight: on' : 'Always daylight: off';
     day.classList.toggle('on', h.alwaysDay());
+    skyBtn.textContent = h.weather() ? 'Weather: on' : 'Weather: off';
+    skyBtn.classList.toggle('on', h.weather());
     gore.textContent = h.blood() ? 'Blood: on' : 'Blood: off';
     gore.classList.toggle('on', h.blood());
   };
@@ -420,6 +434,12 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       const mm = String(Math.floor((hour % 1) * 60 / 10) * 10).padStart(2, '0');
       const season = seasonOf(s.tick);
       set(clock, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · Day ${dayIndex(s.tick) + 1} · ${season[0]!.toUpperCase()}${season.slice(1)} · Year ${yearOf(s.tick)}`);
+      const sky = weatherSign(s);
+      sign.hidden = !sky;
+      if (sky) {
+        set(sign, sky.text);
+        if (sign.title !== sky.tip) sign.title = sky.tip;
+      }
       const line = raidLine(s);
       set(raid, line.text);
       if (raid.title !== line.more) raid.title = line.more;

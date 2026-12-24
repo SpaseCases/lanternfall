@@ -556,3 +556,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A building works on while it is built up.** The upgrade is counted in `Building.up`, apart from `work`, which everywhere means unfinished and shut. The church and tavern still close (9c).
 - **Happiness still adds up to 100:** homes are worth 5, taken from warmth.
 - **A great tower shows by its slate roof, stone skirt and banners,** because plain towers already had a roof.
+
+## 2026-12-23 · 9h: weather
+- **Owner's answers:** the recommended one each time: mostly clear, a fifth off range in a storm and off speed in heavy snow, lightning a small danger, a sign by the clock with tomorrow's weather. During the build: "Make it so snow goes onto the buildings".
+- **A day's weather is worked out from the seed and the day,** not saved or drawn from the sim's random numbers, so tomorrow's can be told and nothing else shifts. `SimState.weather` only holds it still for tests and tools.
+- **A storm never uncovers a wall or the keep:** men who stand and fight are hit at full range. A flat cut lost 6 of 20 raids, because towers are placed by their fair-weather range.
+- **Lightning's share on buildings grows with how many tall ones there are,** or a small town's main building would take nearly every strike.
+- **Snow on roofs is in the town's shader,** on faces open to the sky, worked out once a model: no extra draws.

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { GRID, TILE } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
+import { hash2 } from '../sim/rng.ts';
 import { NO_REGION, valleyFor } from '../sim/valley.ts';
 
 const FADE = 1.6;
@@ -25,7 +26,35 @@ map.minFilter = THREE.LinearFilter;
 map.generateMipmaps = false;
 map.needsUpdate = true;
 
+// 9h: the weather on the land, in the same patch: shadows of clouds drifting over it, and wet ground.
+const NOISE = 64;
+const noiseMap = ((): THREE.DataTexture => {
+  // Two layers of smooth noise that repeat, in one channel.
+  const d = new Uint8Array(NOISE * NOISE);
+  const at = (x: number, y: number, n: number, k: number): number => hash2((x % n) + k * 97, (y % n) + k * 31);
+  for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) {
+    let v = 0;
+    for (const [n, w] of [[8, 0.68], [16, 0.32]] as const) {
+      const fx = (x / NOISE) * n;
+      const fy = (y / NOISE) * n;
+      const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+      const u = (fx - ix) ** 2 * (3 - 2 * (fx - ix));
+      const t = (fy - iy) ** 2 * (3 - 2 * (fy - iy));
+      v += w * ((at(ix, iy, n, n) * (1 - u) + at(ix + 1, iy, n, n) * u) * (1 - t) + (at(ix, iy + 1, n, n) * (1 - u) + at(ix + 1, iy + 1, n, n) * u) * t);
+    }
+    d[y * NOISE + x] = Math.round(v * 255);
+  }
+  const m = new THREE.DataTexture(d, NOISE, NOISE, THREE.RedFormat, THREE.UnsignedByteType);
+  m.wrapS = m.wrapT = THREE.RepeatWrapping;
+  m.magFilter = m.minFilter = THREE.LinearFilter;
+  m.needsUpdate = true;
+  return m;
+})();
+
 const uniforms = {
+  cloudMap: { value: noiseMap as THREE.Texture },
+  /** x, y: how far the clouds have drifted (m); z: how dark their shadows are; w: how wet the ground is. */
+  skyOn: { value: new THREE.Vector4() },
   veilMap: { value: map as THREE.Texture },
   veilOn: { value: 0 },
   veilSpan: { value: GRID * TILE },
@@ -40,8 +69,14 @@ uniform sampler2D veilMap;
 uniform float veilOn;
 uniform float veilSpan;
 uniform vec3 veilColor;
+uniform sampler2D cloudMap;
+uniform vec4 skyOn;
 `;
 const FRAG = `
+if (skyOn.z + skyOn.w > 0.0) {
+  float shade = skyOn.z * smoothstep(0.42, 0.62, texture2D(cloudMap, (vVeilXZ + skyOn.xy) / 560.0).r);
+  gl_FragColor.rgb *= (1.0 - shade) * (1.0 - skyOn.w);
+}
 {
   vec2 vu = vVeilXZ / veilSpan;
   // Texel centres: tile t covers [t, t + 1) / GRID.
@@ -53,6 +88,12 @@ const FRAG = `
   gl_FragColor.rgb = mix(gl_FragColor.rgb, dim, v);
 }
 `;
+
+/** 9h: how the weather lies on the land: cloud shadows (0..1, `time` drifts them) and wetness (0..1). */
+export function setGroundWeather(shadows: number, wet: number, time: number): void {
+  skyOn.set((time * 5) % 560, (time * 2) % 560, shadows * 0.26, wet * 0.1);
+}
+const skyOn = uniforms.skyOn.value;
 
 const PATCHED = Symbol('veil');
 

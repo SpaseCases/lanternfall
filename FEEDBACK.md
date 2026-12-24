@@ -26,8 +26,8 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-16 | Owner | "Give upgrades to the general like a war horse ... ax in both separate ... torch, the sword and the shield to start" | He has every weapon from the start | 8b |
 | 2026-12-16 | Owner | "Have scouts that you can send out" | Fog lifts only by claiming or walking there | 7h |
 | 2026-12-16 | Owner | "Make markets a thing that auto populate inside the walls" · "Add trade" | New | 9f ✅ (market square, weaver, trading post, caravans) |
-| 2026-12-16 | Owner | "Weather cycles with storms and clouds and rain" | New | 9h |
-| 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d ✅ (day/night: always daylight setting), 9h (weather) |
+| 2026-12-16 | Owner | "Weather cycles with storms and clouds and rain" | New | 9h ✅ |
+| 2026-12-16 | Owner | "turn off day night and weather visually" | New | 7d ✅ (day/night: always daylight setting), 9h ✅ (weather switch) |
 | 2026-12-16 | Owner | "easier to find raiders with a key button" | Only a click on the raid panel does it | 7d ✅ (N, nearest the keep first, again for the next band) |
 | 2026-12-16 | Owner | "build lights and villagers will auto build lights" · "buildings should come lit with torches, like walls" | Lantern posts are drawn props only | 7i |
 | 2026-12-16 | Owner | "some buildings can be upgraded like houses" | New | 9g (main building 7f, walls and gates 7c) |
@@ -115,3 +115,5 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-23 | Owner | "Redo the forge and make sure it's animated with the fire and smoke" | The first forge looked like the smelter; its fire was a painted panel and it smoked only while someone worked | 9e ✅ (open hearth and crucible with moving flames, bellows, smoke all the time and thicker at work) |
 | 2026-12-23 | Owner | "Redo the forge again, I liked the original design just refine it. Don't worry about the animated fire but keep the smoke" | The redo replaced the bottle kiln with an open hearth | 9e ✅ (the kiln and hammer shed again, with a deep stone mouth, dressed base, spy holes, stepped rim and tools; still coals, smoke all the time) |
 | 2026-12-23 | Owner | What a better house should give: "Room, happiness, and taxes" | Asked at 9g's start | 9g ✅ (room 2, 3, 4; up to 5 happiness; more tax each step) |
+| 2026-12-23 | Owner | "Make it so snow goes onto the buildings" | Only the ground and trees were white in winter | 9h ✅ (`roofSnow.ts`) |
+| 2026-12-23 | Owner | "Big clipping issues on the roofs" (first pictures of the snow) | Snow was decided from one point of each roof triangle, so it stopped along diagonals | 9h ✅ (`openSky`) |

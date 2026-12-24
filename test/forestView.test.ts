@@ -15,6 +15,7 @@ import { forestTown } from '../tools/forester-preview.ts';
 
 test('6e: saplings, planted trees and their stumps are drawn', () => {
   const { s } = forestTown(1);
+  s.weather = 'clear'; // 9h: lightning could burn one of the trees counted here
   useValley(valleyFor(s.seed));
   const scene = new THREE.Scene();
   const forest = createForest(scene);

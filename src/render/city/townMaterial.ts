@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { WAVE_GLSL } from './moving.ts';
+import { openSky, snowy } from './roofSnow.ts';
 import { cutting } from './wallCut.ts';
 import { wearing } from './wearing.ts';
 import { windUniforms } from './wind.ts';
@@ -82,13 +83,14 @@ export interface TownMaterials {
 }
 
 export function createTownMaterials(): TownMaterials {
-  const still = plain();
-  const live = moving();
-  const cut = cutting(plain(), 'Wall');
+  const still = snowy(plain());
+  const live = snowy(moving());
+  const cut = snowy(cutting(plain(), 'Wall'));
   // 7p: the same three for models that show their condition.
-  const worn = { live: wearing(moving(), 'Moving'), cut: wearing(cutting(plain(), 'Wall'), 'Wall'), still: wearing(plain(), 'Plain') };
+  const worn = { live: snowy(wearing(moving(), 'Moving')), cut: snowy(wearing(cutting(plain(), 'Wall'), 'Wall')), still: snowy(wearing(plain(), 'Plain')) };
   return {
     of: (g) => {
+      openSky(g); // 9h
       const k = g.getAttribute('mv') ? 'live' : g.getAttribute('cut') ? 'cut' : 'still';
       return (g.getAttribute('wr') ? worn : { live, cut, still })[k];
     },

@@ -169,9 +169,11 @@ export interface Sky {
   snow: number;
   /** Wet ground, drying after the rain. */
   wet: number;
+  /** Fresh snow lying on roofs: it builds up as it falls and is gone a day after. */
+  lying: number;
 }
 
-const LOOK: Record<Weather, Omit<Sky, 'wet'>> = {
+const LOOK: Record<Weather, Omit<Sky, 'wet' | 'lying'>> = {
   clear: { cloud: 0, gloom: 0, rain: 0, snow: 0 },
   cloudy: { cloud: 0.6, gloom: 0.15, rain: 0, snow: 0 },
   rain: { cloud: 0.9, gloom: 0.45, rain: 0.55, snow: 0 },
@@ -187,8 +189,8 @@ const ramp = (x: number): number => {
 
 /** The sky at the state's tick, or as `forced` weather looks. Only the drawing reads it. */
 export function skyAt(s: SimState, forced: Weather | null = s.weather): Sky {
-  if (forced) return { ...LOOK[forced], wet: LOOK[forced].rain > 0 ? 1 : 0 };
-  const out: Sky = { cloud: 0, gloom: 0, rain: 0, snow: 0, wet: 0 };
+  if (forced) return { ...LOOK[forced], wet: LOOK[forced].rain > 0 ? 1 : 0, lying: LOOK[forced].snow > 0 ? 0.5 + 0.5 * LOOK[forced].snow : 0 };
+  const out: Sky = { cloud: 0, gloom: 0, rain: 0, snow: 0, wet: 0, lying: 0 };
   if (!s.territory) return out;
   const hour = tickAt(0, 1) - tickAt(0, 0);
   const day = dayIndex(s.tick);
@@ -204,6 +206,7 @@ export function skyAt(s: SimState, forced: Weather | null = s.weather): Sky {
     out.gloom = Math.max(out.gloom, look.gloom * near);
     out.rain = Math.max(out.rain, look.rain * on);
     out.snow = Math.max(out.snow, look.snow * on);
+    if (look.snow > 0 && s.tick >= sp.from) out.lying = Math.max(out.lying, (0.5 + 0.5 * look.snow) * (s.tick < sp.to ? ramp((s.tick - sp.from) / (hour * 4)) : ramp(1 - (s.tick - sp.to) / (hour * 24))));
     if (look.rain > 0 && s.tick >= sp.from) out.wet = Math.max(out.wet, s.tick < sp.to ? ramp((s.tick - sp.from) / hour) : ramp(1 - (s.tick - sp.to) / (WEATHER.soaked / 2)));
   }
   return out;

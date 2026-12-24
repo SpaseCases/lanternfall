@@ -15,6 +15,9 @@ import { createGpuTimer } from './render/gpuTimer.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { DEFAULT_CLAN, isClan, wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
+import { createWeatherView } from './render/weatherView.ts';
+import { terrainHeight } from './render/city/terrain.ts';
+import { skyAt, strike } from './sim/weather.ts';
 import { createFireView } from './render/fireView.ts';
 import { steerGeneral } from './render/motion.ts';
 import { HORSE_COATS, horseBody } from './data/horseCoats.ts';
@@ -45,7 +48,7 @@ import { scoutBound } from './sim/scouts.ts';
 import { frontierRegions, regionAt } from './sim/territory.ts';
 import { createTerritoryView } from './render/territoryView.ts';
 import { siegeFort, siegeTown, testTown, type SiegeLayout } from './sim/town.ts';
-import type { Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId } from './sim/types.ts';
+import type { Command, GeneralInput, SimState, SquadOrder, Unit, TownEventId, Weather } from './sim/types.ts';
 import type { Extra } from './render/unitView.ts';
 import { mountFpsMeter } from './ui/fps.ts';
 import { mountHud } from './ui/hud.ts';
@@ -102,6 +105,7 @@ const glow = createGlow(world.scene);
 /** Round 5: real light from the nearest lanterns and torches, ground pools for the rest. */
 const nightLights = createNightLights(world.scene, world.camera);
 const fires = createFireView(world.scene, town.topAt);
+const weather = createWeatherView(world.scene, window.matchMedia('(prefers-reduced-motion: reduce)').matches); // 9h
 const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
 world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
@@ -109,12 +113,14 @@ let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality')
 world.setQuality(quality);
 town.setPuffs(QUALITY[quality].puffs);
 fires.setPuffs(QUALITY[quality].puffs);
+weather.setShare(QUALITY[quality].drops);
 nightLights.setCount(QUALITY[quality].lights);
 function setQuality(q: Quality): void {
   quality = q;
   world.setQuality(q);
   town.setPuffs(QUALITY[q].puffs);
   fires.setPuffs(QUALITY[q].puffs);
+  weather.setShare(QUALITY[q].drops);
   nightLights.setCount(QUALITY[q].lights);
   settings.quality = q;
   saveSettings(settings);
@@ -127,6 +133,10 @@ const DAY_GLOW = 0.5;
 let viewHour: number | null = null;
 /** Render-only season override (screenshots and look checks). */
 let viewSeason: Season | null = null;
+/** 9h: render-only weather override; the drawn sky when the weather switch is off. */
+let viewWeather: Weather | null = null;
+const CLEAR_SKY = { cloud: 0, gloom: 0, rain: 0, snow: 0, wet: 0, lying: 0 };
+const lookAt = world.camera.position.clone();
 let animTime = 0;
 let lastPixels = 0;
 
@@ -308,6 +318,11 @@ const hud = mountHud(hudEl, {
     settings.alwaysDay = on;
     saveSettings(settings);
   },
+  weather: () => settings.weather,
+  setWeather: (on) => {
+    settings.weather = on;
+    saveSettings(settings);
+  },
   blood: () => settings.blood,
   setBlood: (on) => {
     settings.blood = blood.on = on;
@@ -456,6 +471,9 @@ startLoop(
     if (!paused) animTime += dt * speed;
     // 7d: always daylight draws midday's light; night still counts in the sim.
     const dayOnly = settings.alwaysDay && viewHour === null;
+    // 9h: the weather; the switch hides it here, in the drawing only.
+    const sky = settings.weather ? skyAt(state, viewWeather ?? state.weather) : CLEAR_SKY;
+    world.setWeather(sky, weather.flash, animTime);
     world.setClock(viewHour ?? (dayOnly ? DAY_HOUR : hourOf(state.tick)), viewSeason ?? seasonOf(state.tick));
     if (state.seed !== landSeed) {
       landSeed = state.seed;
@@ -481,6 +499,11 @@ startLoop(
     units.update(state, paused ? 1 : alpha, fireLight, animTime, world.camera.position);
     fish.update(state, animTime, world.camera.position);
     fires.update(state, paused ? 0 : dt * speed, world.daylight, units.buckets);
+    {
+      const v = camera.view();
+      const roofed = fp.active && !!gu && gu.tw >= 0 && gu.h < ROOF;
+      weather.update(state, sky, animTime, paused ? 0 : dt, world.daylight, world.camera.position, lookAt.set(v.tx, terrainHeight(v.tx, v.tz), v.tz), fp.active ? 0 : v.dist, settings.weather, roofed);
+    }
     blood.update(state, paused ? 0 : dt, gu ? { x: gu.x, z: gu.z } : null, units.fallen, animTime);
     const g = state.general;
     if (g.hitTick !== lastHit) {
@@ -731,6 +754,11 @@ window.__lanternfall = {
   },
   viewClock: (hour: number | null) => (viewHour = hour),
   viewSeason: (season: Season | null) => (viewSeason = season),
+  /** 9h: draws this weather, whatever the sim's is (null: the sim's). */
+  viewWeather: (w: Weather | null) => (viewWeather = w),
+  /** 9h: holds the sim's own weather (null: by the seed again), and one lightning strike now. */
+  weather: (w: Weather | null) => (state.weather = w),
+  strike: (no = state.tick) => strike(state, no),
   camPose: (p: 'overhead' | 'street' | Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>) =>
     camera.setPose(p === 'overhead' ? { tx: SPAN / 2, tz: SPAN / 2 + 4, yaw: 0.55, pitch: 0.92, dist: 62 } : p === 'street' ? { tx: SPAN / 2 + 1, tz: SPAN / 2 + 14, yaw: 0.35, pitch: 0.12, dist: 15 } : p),
   /** Replaces the sim with a scripted town (test town or an M2 siege layout). */

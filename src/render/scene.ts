@@ -16,7 +16,9 @@ import { createForest } from './city/forest.ts';
 import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
-import { veilScene } from './veil.ts';
+import { setRoofSnow } from './city/roofSnow.ts';
+import { setGroundWeather, veilScene } from './veil.ts';
+import type { Sky } from '../sim/weather.ts';
 
 export const SPAN = GRID * TILE;
 /** 7c: the build grid is drawn fully within GRID_NEAR metres of the ghost and fades out by GRID_FAR. */
@@ -38,6 +40,8 @@ export interface World {
   /** 0 at full night, 1 at full day. */
   daylight: number;
   setClock(hour: number, season: Season): void;
+  /** 9h: the sky's clouds, gloom, rain and snow, and lightning's flash (0..1), before `setClock`. `time` (s) drifts the clouds. */
+  setWeather(sky: Sky, flash: number, time: number): void;
   resize(): void;
   setKit(kit: Kit): void;
   /** The valley floor follows the town: worn paths, tufts and rocks (repaints on a grid change). */
@@ -170,6 +174,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     horizon: { value: new THREE.Color() },
     glow: { value: new THREE.Color() },
     sunDir: { value: new THREE.Vector3(0, 1, 0) },
+    cloud: { value: 0 }, // 9h
+    cloudLit: { value: new THREE.Color() },
+    cloudDark: { value: new THREE.Color() },
+    time: { value: 0 },
   };
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
@@ -185,14 +193,33 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       uniform vec3 horizon;
       uniform vec3 glow;
       uniform vec3 sunDir;
+      uniform float cloud;
+      uniform vec3 cloudLit;
+      uniform vec3 cloudDark;
+      uniform float time;
       varying vec3 vDir;
+      float dot2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(dot2(i), dot2(i + vec2(1.0, 0.0)), f.x), mix(dot2(i + vec2(0.0, 1.0)), dot2(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
       void main() {
         vec3 d = normalize(vDir);
         // Pale near the horizon (thick air), deepening overhead; below it, the horizon haze.
         float up = max(d.y, 0.0);
         vec3 c = mix(horizon, zenith, pow(up, 0.55));
         float s = max(dot(d, sunDir), 0.0);
-        c += glow * (pow(s, 6.0) * 0.35 + pow(s, 48.0) * 0.5) * (1.0 - up * 0.6);
+        c += glow * (pow(s, 6.0) * 0.35 + pow(s, 48.0) * 0.5) * (1.0 - up * 0.6) * (1.0 - cloud * 0.9);
+        // 9h: a flat layer of cloud overhead, thinning into the haze at the horizon.
+        if (up > 0.02) {
+          vec2 q = d.xz / (up + 0.12) * 1.5 + vec2(time * 0.012, time * 0.005);
+          float n = noise(q) * 0.55 + noise(q * 2.3 + 7.0) * 0.3 + noise(q * 5.1 + 3.0) * 0.15;
+          float edge = mix(0.68, 0.12, cloud);
+          float a = smoothstep(edge, edge + 0.2, n) * smoothstep(0.02, 0.2, up);
+          c = mix(c, mix(cloudLit, cloudDark, smoothstep(edge, edge + 0.55, n)), a * 0.92);
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -272,6 +299,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   /** 6d: the sun and its shadow box follow the view (snapped to 8 m so shadows don't crawl as it pans). */
   const focus = new THREE.Vector3(SPAN / 2, 0, SPAN / 2);
   let shadowHalf = 80;
+  /** 9h: the weather as `setWeather` last gave it. */
+  let sky_: Sky = { cloud: 0, gloom: 0, rain: 0, snow: 0, wet: 0, lying: 0 };
+  let flash_ = 0;
+  let skyTime = 0;
+  let windy = true;
+  const OVERCAST = { day: new THREE.Color(0x9aa5ac), storm: new THREE.Color(0x525e69), night: new THREE.Color(0x0c111c) };
+  const grey = new THREE.Color();
+  const FLASH = new THREE.Color(0xdfe8ff);
 
   const world: World = {
     renderer, scene, camera, ground, grid, daylight: 1,
@@ -284,12 +319,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       floor.setQuality(q);
       forest.setQuality(q);
       props.setQuality(q);
-      setWindStrength(q.wind ? 1 : 0);
+      windy = q.wind;
       if (sun.shadow.mapSize.x !== q.shadowMap) {
         sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
       }
+    },
+    setWeather(sky, flash, time) {
+      sky_ = sky;
+      flash_ = flash;
+      skyTime = time;
     },
     setClock(hour, season) {
       const now = performance.now() / 1000;
@@ -315,8 +355,26 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // M3c lifts it again for the filmic curve, keeping the silhouettes as the owner likes them.
       hemi.intensity = 1.3 + (1 - day) * 0.25; // M4: day fill 1.1 → 1.3 for shaded walls at eye level; night unchanged (1.55)
       hemi.color.copy(SKY_NIGHT).lerp(SKY_DAY, day);
+      // 9h: clouds take the sun first and some of the sky's light; a storm is dusky but never black.
+      const { cloud, gloom } = sky_;
+      sun.intensity *= Math.max(0.12, 1 - 0.12 * cloud - 0.72 * gloom);
+      hemi.intensity = hemi.intensity * (1 + 0.3 * cloud - 0.22 * gloom + 0.25 * sky_.snow) + flash_ * 1.4;
+      grey.copy(OVERCAST.day).lerp(OVERCAST.storm, gloom).lerp(OVERCAST.night, 1 - day);
+      if (cloud > 0) sun.color.lerp(grey, cloud * 0.5);
+      setWindStrength(windy ? 1 + 1.1 * Math.max(sky_.rain, sky_.snow) : 0);
+      // Shadows of single clouds: most under a half-clouded sky, none once it's all grey.
+      // All winter a dusting stays on the roofs, as the ground stays white; what falls lies on top.
+      setRoofSnow(Math.max(season === 'winter' ? 0.42 : 0, sky_.lying));
+      setGroundWeather(day * Math.max(0, 1 - Math.abs(cloud - 0.55) / 0.35), sky_.wet, skyTime);
       zen.copy(ZENITH.night).lerp(ZENITH.day, day).lerp(ZENITH.dusk, dusk * 0.6);
       hor.copy(HORIZON.night).lerp(HORIZON.day, day).lerp(HORIZON.dusk, dusk * 0.55);
+      zen.lerp(grey, cloud * 0.85).lerp(FLASH, flash_ * 0.25);
+      hor.lerp(grey, cloud * 0.8).lerp(FLASH, flash_ * 0.25);
+      if (sky_.snow > 0) hor.lerp(tmp.setRGB(0.62, 0.66, 0.7).multiplyScalar(0.12 + 0.88 * day), sky_.snow * 0.6);
+      skyUniforms.cloud.value = cloud;
+      skyUniforms.time.value = skyTime;
+      skyUniforms.cloudLit.value.copy(hor).lerp(FLASH, 0.5 * day * (1 - gloom)).multiplyScalar(1 + 0.15 * day);
+      skyUniforms.cloudDark.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.82 - 0.35 * gloom);
       skyUniforms.zenith.value.copy(zen);
       skyUniforms.horizon.value.copy(hor);
       skyUniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
@@ -349,7 +407,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyDome.scale.setScalar(far * 0.85);
       // Haze thins as the camera pulls back, so the whole valley still reads (0.00125 at the default 70 m and at eye level).
       // Nature look: clearer than before (0.6), so the range shows its woods and rock and isn't a flat pale wall.
-      (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220));
+      (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220)) * (1 + 1.6 * sky_.rain + 3.2 * sky_.snow); // 9h: rain and snow thicken it
       const half = Math.min(260, Math.max(80, dist * 0.8));
       if (half !== shadowHalf) {
         shadowHalf = half;

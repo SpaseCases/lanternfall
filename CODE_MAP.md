@@ -149,6 +149,10 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/ui/upgradeWords.ts` | 9g: what a step gives and what a home is, in words |
 | `src/render/city/homes.ts` | 9g: the huts and stone houses (`homeModels`), slate roofs (`slated`, `SLATES`), stone faces |
 | `src/render/city/bettered.ts` | 9g: built-up models: `stoneShop`, `greatTower`, `warehouse`, `greatBarracks`, the scaffold (`upScaffold`) |
+| `src/sim/weather.ts`, `test/weather.test.ts` | 9h: a day's weather from the seed (`spellOf`, `weatherNow`, `forecast`), what it does (`rangeIn`, `paceIn`, `raining`, `soaked`), lightning (`stepWeather`, `strike`), the sky for the drawing (`skyAt`); numbers in `WEATHER` |
+| `src/render/weatherView.ts` | 9h: rain, snow and lightning bolts drawn round the view; the sky, light and haze are in `scene.ts` `setWeather`, cloud shadows and wet ground in `veil.ts` `setGroundWeather` |
+| `src/render/city/roofSnow.ts` | 9h: snow lying on buildings: `openSky` (which faces see the sky), `snowy` (the shader), `setRoofSnow` |
+| `src/ui/weatherWords.ts` | 9h: the weather sign by the clock and its tooltip |
 | `src/sim/grand.ts` | 9c: a church or tavern into the grand one (`enlarge`, `areaOf`, `topOf`); numbers in `GRAND` |
 | `src/ui/happinessPanel.ts`, `src/ui/moodWords.ts` | 9c: the happiness panel; its words and tips (no DOM) |
 | `src/sim/yards.ts`, `src/sim/burials.ts`, `src/ui/burialWords.ts`, `test/burials.test.ts` | 9m: graveyards (dragging one out, which tile a grave is on, the pit, the porch's tile); the dead, the morgue's worker and his cart, who weighs on happiness; the panels' words; tests |

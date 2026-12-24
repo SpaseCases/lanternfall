@@ -2,7 +2,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1527; font: 14px/1.3 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #f4ecd8; user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
-#hud button, #hud .panel.raid, .over { pointer-events: auto; }
+#hud button, #hud .panel.raid, #hud .panel.weather, .over { pointer-events: auto; }
 .hud-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; }
 .panel { background: rgb(28 22 16 / 0.78); border: 1px solid rgb(255 220 160 / 0.18); border-radius: 6px; padding: 6px 10px; white-space: pre; }
 .clock { margin-left: auto; }
