@@ -6,6 +6,7 @@ import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
 import { at, blob, box, C, cone, cyl, lanternPost, rng, roof, shade, thing } from './kit.ts';
 import { ashlar, centred, courseRoof, disc, onDrum, type Hole } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { litPanes } from './moving.ts';
 import { brace, gables } from './timber.ts';
 
@@ -127,8 +128,8 @@ function westTower(seed: number, out: 1 | -1): Part[] {
   const S = TOP + 0.13;
   const H = 5.1;
   const R = 0.86;
-  p.push(cyl(0, S, 0, R + 0.03, 0.2, TRIM, 8), cone(0, S + 0.15, 0, R, H, SLATE, 8));
-  for (const f of [0.2, 0.42, 0.62]) p.push(cyl(0, S + 0.15 + H * f, 0, R * (1 - f) + 0.035, 0.09, shade(SLATE, 1.3), 8, 0.93));
+  p.push(cyl(0, S, 0, R + 0.03, 0.2, TRIM, 8), ...pointCover(S + 0.15, R, H, 8, SLATE, 1410));
+  for (const f of [0.2, 0.42, 0.62]) p.push(cyl(0, S + 0.15 + H * f, 0, R * (1 - f) + 0.075, 0.09, shade(SLATE, 1.3), 8, 0.93));
   for (let k = 0; k < 4; k++) p.push(...at([box(0, S + 0.3, 0.68, 0.3, 0.52, 0.24, TRIM), box(0, S + 0.36, 0.79, 0.16, 0.36, 0.05, DARK), roof(0, S + 0.82, 0.62, 0.5, 0.34, 0.42, shade(SLATE, 0.85), Math.PI / 2)], 0, 0, (k * Math.PI) / 2));
   p.push(cyl(0, S + H - 0.05, 0, 0.04, 0.85, C.GOLD, 5), blob(0, S + H + 0.05, 0, 0.18, 0.18, 0.18, C.GOLD), box(0, S + H + 0.5, 0, 0.36, 0.06, 0.06, C.GOLD));
   return p;
@@ -182,7 +183,7 @@ export function gothicChurch(): Model {
   const R = 1.62;
   const HP = 5.0;
   const face = (f: number): boolean => f >= 2 && f <= 5;
-  p.push(cyl(0, 0, Z0, R + 0.16, 0.42, DEEP, 8), cyl(0, 0.42, Z0, R + 0.08, 0.08, TRIM, 8), cyl(0, 0.5, Z0, R, HP - 0.5, shade(WALL, 0.98), 8), cyl(0, HP - 0.06, Z0, R + 0.1, 0.13, TRIM, 8), cone(0, HP + 0.06, Z0, R + 0.16, 2.3, shade(SLATE, 0.96), 8), cyl(0, HP + 2.2, Z0, 0.03, 0.4, C.GOLD, 5), blob(0, HP + 2.42, Z0, 0.15, 0.15, 0.15, C.GOLD));
+  p.push(cyl(0, 0, Z0, R + 0.16, 0.42, DEEP, 8), cyl(0, 0.42, Z0, R + 0.08, 0.08, TRIM, 8), cyl(0, 0.5, Z0, R, HP - 0.5, shade(WALL, 0.98), 8), cyl(0, HP - 0.06, Z0, R + 0.1, 0.13, TRIM, 8), ...at(pointCover(HP + 0.06, R + 0.18, 2.3, 8, shade(SLATE, 0.96), 1460), 0, Z0), cyl(0, HP + 2.2, Z0, 0.03, 0.4, C.GOLD, 5), blob(0, HP + 2.42, Z0, 0.15, 0.15, 0.15, C.GOLD));
   for (let f = 0; f < 8; f++) if (face(f)) p.push(...onDrum(lancet(0, 1.3, 0, 0.6, 2.15), 0, Z0, R, 8, f));
   for (const f of [3, 4, 5]) {
     const a = (f / 8) * Math.PI * 2;

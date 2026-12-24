@@ -125,7 +125,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/render/city/keep.ts`, `gatehouse.ts`, `seats.ts`, `rocks.ts` | Buildings pass: the keep, the stone gate, the camp, hall, manor and raise scaffold, and the stone and ore piles (`stonePile` stays under 464 triangles: a map draws hundreds) |
 | `src/render/city/roofing.ts` | 11: roofs laid piece by piece: `gableCover` (behind `courseRoof`), `pointCover` (pyramids, round huts), `laid` (one slope as one mesh, with pieces that slip with wear), `coverOf` (tile, slate, shake, thatch or turf, by the colour) |
 | `src/render/city/masonry.ts`, `timber.ts` | Buildings pass: shared stone parts (ashlar blocks, corner stones, arched windows, string courses) and timber parts used by those models |
-| `src/render/city/horseYard.ts` | 7h: the stable (`STALLS`: where unitView.ts stands its horses) |
+| `src/render/city/horseYard.ts` | 7h: the stable, its `yard` (11e) (`STALLS`: where unitView.ts stands its horses) |
 | `src/render/riderActs.ts` | 7h: a horseman's gait and pace from his speed (`rideGait`); drawn in `unitView.ts` |
 | `src/render/city/forges.ts` | 9e: the forge (brick bottle kiln, stone mouth, trip-hammer shed; always smoking, `fx`), the coppersmith and the mint; `FORGE_MAN`, where the smith stands |
 | `src/sim/market.ts`, `test/ores.test.ts` | 9f: the market: `STALLS`, `openStalls`, rent and the dawn pedlars (`marketDay`); the tests for 9e's ores, forges, mint, steel and wares |
@@ -142,7 +142,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/ui/parleyCard.ts`, `parleyCard.css`, `lordWords.ts`, `test/lord-words.test.ts` | 9s: the tag, the parley card (pauses the game), your ruler's answer, the note when a warlord speaks; every line they say |
 | `src/ui/paperFaces.ts`, `src/ui/paper.ts` | 9s: the ten cut-paper faces (four warlords, six rulers) as SVG; the yellow paper, inked border and buttons that M10 carries on |
 | `src/ui/tradePanel.ts`, `tradeWords.ts` | 9f: the trading post's card and orders; its words (pure) |
-| `src/render/city/trading.ts` | 9f: the weaver's, the market square, its eight stalls (`PITCHES`) and the trading post; `WEAVER_MAN` |
+| `src/render/city/trading.ts` | 9f: the weaver's, the market square (11e: roofed cross, worn flags), its eight stalls (`PITCHES`) and the trading post; `WEAVER_MAN` |
 | `src/render/wagon.ts`, `caravanView.ts` | 9f: the covered wagon as data; the caravan drawn on its road (horse and trader go through `UnitView.train`) |
 | `src/render/city/houses.ts`, `worksites.ts` | Buildings pass, round 2: the four houses; the woodcutter, smithy, smelter, bandit camp and other work buildings |
 | `src/render/city/huts.ts`, `src/render/jetty.ts` | 9d-b: the hunting hut, fishing hut and smokehouse models, their catch spots (`CATCH_SPOT`, for 9n) and shake roofs; the jetty as a floor (`deckAt`) |
@@ -163,7 +163,9 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/ui/upgradeWords.ts` | 9g: what a step gives and what a home is, in words |
 | `src/render/city/homes.ts` | 9g: the huts and stone houses (`homeModels`), slate roofs (`slated`, `SLATES`), stone faces |
 | `src/render/city/rising.ts`, `test/rising.test.ts` | 9i: a building going up: `siteModels` (three stages for each size), `siteStage` and `siteModel` (which one, from the work left) |
-| `src/render/city/bettered.ts` | 9g: built-up models: `stoneShop`, `greatTower`, `warehouse`, `greatBarracks`, the scaffold (`upScaffold`) |
+| `src/render/city/bettered.ts` | 9g: built-up models: `greatTower`, `warehouse`, `greatBarracks`, the scaffold (`upScaffold`) |
+| `src/render/city/greatShops.ts` | 11e: the ten workshops built up: `greatShops` (each trade's roof, accent and pattern), `stoneShop` (stone, roof and flagged yard laid over a shop); the bigger feature is in each trade's own function (`great`) |
+| `src/render/city/paving.ts` | 11e: worn ground as one flat mesh: `flagstones`, `straw`, `flat` |
 | `src/sim/weather.ts`, `test/weather.test.ts` | 9h: a day's weather from the seed (`spellOf`, `weatherNow`, `forecast`), what it does (`rangeIn`, `paceIn`, `raining`, `soaked`), lightning (`stepWeather`, `strike`), the sky for the drawing (`skyAt`); numbers in `WEATHER` |
 | `src/render/weatherView.ts` | 9h: rain, snow and lightning bolts drawn round the view; the sky, light and haze are in `scene.ts` `setWeather`, cloud shadows and wet ground in `veil.ts` `setGroundWeather` |
 | `src/render/city/roofSnow.ts` | 9h: snow lying on buildings: `openSky` (which faces see the sky), `snowy` (the shader), `setRoofSnow` |

@@ -103,8 +103,9 @@ export function woodcutter(): Model {
   return { parts: litPanes(p) };
 }
 
+/** `great` (9g, 11e): a broad stack with two flues and a smoke vent along the ridge. */
 /** The smithy: a stone forge open to the front, a hooded hearth with bellows, an anvil, a sign over the street. */
-export function smithy(): Model {
+export function smithy(great = false): Model {
   const r = rng(51);
   const T = C.TIMBER;
   const ST = C.STONE_L;
@@ -135,7 +136,15 @@ export function smithy(): Model {
   for (const [x, z] of [[-0.3, 0.12], [0.24, 0.14], [0.08, -0.12], [-0.16, -0.1]] as const) p.push(blob(hx + x, 0.8, hz + z, 0.16, 0.1, 0.14, 0x2c2522));
   p.push(...[0, 1, 2].map((i) => box(hx, 1.42 + i * 0.2, hz - 0.03 - i * 0.05, 1.16 - i * 0.24, 0.2, 0.66 - i * 0.1, shade(C.STONE, 1 - i * 0.05))));
   for (const s of [-1, 1]) p.push(box(hx + s * 0.52, 0.79, hz - 0.2, 0.09, 0.64, 0.09, C.IRON));
-  p.push(...stack(hx, hz - 0.13, 2.02, 4.05, 0.52, 0.46, C.STONE, 1));
+  const top = great ? 4.6 : 4.05;
+  p.push(...stack(hx, hz - 0.13, 2.02, top, great ? 0.86 : 0.52, great ? 0.68 : 0.46, C.STONE, great ? 2 : 1));
+  if (great) {
+    p.push(...at(ashlar(58, -0.4, 0.4, 3.0, top - 0.44, 0.34, [], 0.7, 0.24, C.STONE), hx, hz - 0.13), ...at(ashlar(59, -0.4, 0.4, 3.0, top - 0.44, 0.34, [], 0.7, 0.24, C.STONE), hx, hz - 0.13, Math.PI));
+    // The vent: louvres either side under a little roof of its own.
+    const [vx, vy] = [0.86, H + 0.12 + 1.15 - 0.24];
+    p.push(box(vx, vy, zm, 0.94, 0.6, 0.5, 0x2a2320), ...[-1, 1].map((s) => box(vx + s * 0.47, vy, zm, 0.09, 0.62, 0.56, T)), ...[0, 1, 2].map((i) => box(vx, vy + 0.26 + i * 0.12, zm, 0.98, 0.04, 0.57, shade(T, 1.3))));
+    p.push(...at(gabled(vy + 0.6, 0, 1.3, 0.4, 0.96, 2, C.TILE_D, T), vx, zm));
+  }
   // Bellows on a frame beside it, breathing while the smith works.
   const bx = 0.42;
   p.push(box(bx, 0.55, hz, 0.62, 0.05, 0.46, T), box(bx, 0.09, hz, 0.1, 0.46, 0.3, T), rod([bx - 0.28, 0.64, hz], [hx + 0.5, 0.8, hz], 0.035, C.IRON, 6), box(bx, 0.6, hz, 0.56, 0.12, 0.4, 0x6b3d28));
@@ -161,11 +170,12 @@ export function smithy(): Model {
   const sx = W / 2 - 0.35;
   p.push(box(sx, 2.06, zf + 0.42, 0.045, 0.045, 0.68, C.IRON));
   p.push(...swinging([box(sx, 1.95, zf + 0.44, 0.02, 0.11, 0.3, C.IRON), box(sx, 1.51, zf + 0.44, 0.05, 0.45, 0.42, 0x3a2a20), box(sx, 1.83, zf + 0.44, 0.07, 0.05, 0.2, C.GOLD), box(sx, 1.61, zf + 0.35, 0.07, 0.23, 0.05, C.GOLD), box(sx, 1.61, zf + 0.53, 0.07, 0.23, 0.05, C.GOLD)], 2.06, 0.55, 0.06, 'x'));
-  return { parts: p, lights: [[hx, 1.0, hz + 0.45]], fx: [{ k: 'smoke', p: [hx, 4.48, hz - 0.13], dark: true, size: 1.1, when: 'work' }, { k: 'sparks', p: [0, 0.75, -0.12], when: 'work' }] };
+  return { parts: p, lights: [[hx, 1.0, hz + 0.45]], fx: [{ k: 'smoke', p: [hx, top + 0.43, hz - 0.13], dark: true, size: 1.1, when: 'work' }, { k: 'sparks', p: [0, 0.75, -0.12], when: 'work' }] };
 }
 
+/** `great` (9g, 11e): two stacks on the furnace, one of them half as tall again. */
 /** The smelter: a stepped stone furnace with an arched, glowing mouth, bellows under a lean roof, ore, charcoal and iron. */
-export function smelter(): Model {
+export function smelter(great = false): Model {
   const r = rng(41);
   const T = C.TIMBER;
   const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.SOIL, 0.85))];
@@ -177,8 +187,12 @@ export function smelter(): Model {
   p.push(box(fx, 0, fz, B, 1.35, B, S), box(fx, 1.35, fz, B + 0.1, 0.1, B + 0.1, C.STONE), box(fx, 1.45, fz, 1.5, 0.55, 1.5, shade(S, 1.06)), box(fx, 2.0, fz, 1.6, 0.09, 1.6, C.STONE));
   for (let k = 0; k < 4; k++) p.push(...at([...ashlar(43 + k, -B / 2 + 0.36, B / 2 - 0.36, 0.06, 1.3, B / 2, k === 0 ? [[-0.52, 0.52, 0, 1.08]] : [], 0.75, 0.32, C.STONE), ...ashlar(143 + k, -0.7, 0.7, 1.48, 1.98, 0.75, [], 0.6, 0.25, C.STONE)], fx, fz, (k * Math.PI) / 2));
   p.push(...at(quoins(B, B, 0.05, 1.33, shade(C.STONE_L, 0.92), 0.42), fx, fz));
-  p.push(cyl(fx, 2.09, fz, 0.6, 1.6, shade(C.STONE, 0.94), 10, 0.74), ...drumStones(47, fx, fz, 0.555, 10, 2.2, 2.55, 0.6, undefined, C.STONE_L), ...[2.75, 3.3].map((y) => cyl(fx, y, fz, 0.6 * (1 - 0.26 * ((y - 2.09) / 1.6)) + 0.025, 0.08, C.IRON, 10)));
-  p.push(cyl(fx, 3.69, fz, 0.54, 0.16, C.STONE, 10), cyl(fx, 3.85, fz, 0.36, 0.02, 0x1d1a18, 10));
+  const stacks: [number, number, number][] = great ? [[fx - 0.37, 0.45, 2.45], [fx + 0.43, 0.37, 1.35]] : [[fx, 0.6, 1.6]]; // where, how wide, how tall
+  for (const [x, rad, h] of stacks) {
+    const k = rad / 0.6;
+    p.push(cyl(x, 2.09, fz, rad, h, shade(C.STONE, 0.94), 10, 0.74), ...drumStones(47, x, fz, rad * 0.925, 10, 2.2, 2.55, 0.6, undefined, C.STONE_L), ...[0.41, 0.756].map((f) => cyl(x, 2.09 + f * h, fz, rad * (1 - 0.26 * f) + 0.025, 0.08, C.IRON, 10)));
+    p.push(cyl(x, 2.09 + h, fz, 0.54 * k, 0.16, great ? C.STONE_L : C.STONE, 10), cyl(x, 2.25 + h, fz, 0.36 * k, 0.02, 0x1d1a18, 10));
+  }
   // The mouth: a stone arch, the fire in it, a clay lip and a runner of hot iron to the pigs in the sand.
   const mz = fz + B / 2;
   p.push(box(fx, 0.04, mz + 0.03, 0.62, 0.78, 0.1, 0xff8a2a), box(fx, 0.04, mz + 0.045, 0.36, 0.52, 0.1, 0xffc558));
@@ -203,7 +217,7 @@ export function smelter(): Model {
   for (let i = 0; i < 8; i++) p.push(blob(0.62 + (i % 3) * 0.24 + r() * 0.08, (i > 5 ? 0.13 : 0), 1.42 + Math.floor((i % 6) / 3) * 0.24, 0.32, 0.24, 0.3, shade(0x8a4b2e, 0.8 + r() * 0.35)));
   p.push(...thing([box(1.52, 0.04, 0.88, 0.62, 0.3, 0.7, C.TIMBER_L), box(1.52, 0.2, 0.88, 0.5, 0.16, 0.58, 0x26221f), blob(1.52, 0.24, 0.88, 0.46, 0.3, 0.52, 0x2c2724, 0)]));
   for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) p.push(k % 2 ? box(-1.62, 0.04 + k * 0.08, 0.82 + i * 0.18, 0.5, 0.08, 0.13, shade(0x74777c, 0.9 + r() * 0.2)) : box(-1.79 + i * 0.17, 0.04 + k * 0.08, 1.0, 0.13, 0.08, 0.5, shade(0x74777c, 0.9 + r() * 0.2)));
-  return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [{ k: 'smoke', p: [fx, 3.95, fz], dark: true, size: 1.6, when: 'work' }, { k: 'sparks', p: [fx, 3.9, fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.24], size: 0.5, when: 'work' }] };
+  return { parts: p, lights: [[fx, 0.45, mz + 0.35]], fx: [...stacks.map(([x, , h]) => ({ k: 'smoke' as const, p: [x, (great ? 2.5 : 2.35) + h, fz] as [number, number, number], dark: true, size: great ? 1.25 : 1.6, when: 'work' as const })), { k: 'sparks', p: [stacks[0]![0], 2.3 + stacks[0]![2], fz], size: 1.2, when: 'work' }, { k: 'fire', p: [fx, 0.3, mz + 0.24], size: 0.5, when: 'work' }] };
 }
 
 /** A hide tent of poles, its mouth toward +z: dark inside, flaps drawn back, poles crossed over the top, a patch or two. */

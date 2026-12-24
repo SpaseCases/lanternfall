@@ -9,6 +9,7 @@ import type { Part } from '../props.ts';
 import { at, barrel, box, C, cone, crate, cyl, lanternPost, roof, shade } from './kit.ts';
 import { flag, hung } from './moving.ts';
 import { archHole, archWindow, ashlar, centred, courseRoof, disc, drumStones, loop, loopHole, merlons, onDrum, type Hole } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 
 const B = 2.2; // the body's half width
 const T = 2.24; // turret centres
@@ -50,12 +51,9 @@ function turret(sx: number, sz: number, seed: number, head: number): Part[] {
     return Math.abs(px) < B + 0.12 && Math.abs(pz) < B + 0.12;
   };
   p.push(...drumStones(seed, x, z, TR, N, 1.0, head - 0.5, 0.2, (f, y) => inward(f) || (y > 2.75 && y < 3.35) || (y > 5.45 && y < 6.05) || lit.some(([g, ly]) => g === f && y + 0.34 > ly - 0.08 && y < ly + 0.72)));
-  // The cone, in three courses, and a finial.
+  // The cone, slate by slate, and a finial.
   const y = head + 1.17;
-  for (let k = 0; k < 3; k++) {
-    const f = k * 0.3;
-    p.push(cone(x, y + f * 2.3 + k * 0.03, z, 0.98 * (1 - f) + 0.02 * k, 2.3 * (1 - f), shade(C.SLATE, [1, 0.9, 1.1][k]!), N));
-  }
+  p.push(...at(pointCover(y, 1.0, 2.32, N, C.SLATE, seed + 40), x, z));
   p.push(cyl(x, y + 2.2, z, 0.035, 0.5, C.IRON, 4), cone(x, y + 2.66, z, 0.08, 0.2, C.GOLD, 5));
   return p;
 }

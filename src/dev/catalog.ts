@@ -15,6 +15,8 @@ import { FARM_BODIES } from '../data/farmAnimals.ts';
 import { FISH_BODIES } from '../data/fish.ts';
 import { HORSE_COATS, horseBody } from '../data/horseCoats.ts';
 import { MODELS, type Model } from '../render/city/buildings.ts';
+import { at } from '../render/city/kit.ts';
+import { PITCHES } from '../render/city/trading.ts';
 import * as N from '../render/city/nature.ts';
 import { ARMED, OUTFITS } from '../data/armyClips.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
@@ -138,6 +140,8 @@ const NATURE: Record<string, () => Source> = {
 
 function entries(): Entry[] {
   const out: Entry[] = [];
+  // 11e: the market as the game lays it, every stall on its pitch.
+  out.push({ id: 'market+stalls', group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: [...MODELS.market.parts, ...PITCHES.flatMap(([x, z, face], i) => at(MODELS[`stall${i}` as 'stall0'].parts, x, z, face))] }] }) });
   for (const [k, m] of Object.entries(MODELS) as [string, Model][]) out.push({ id: k, group: 'building', build: () => ({ kind: 'parts', pieces: [{ parts: m.parts, worn: m.worn }], lights: m.lights }) });
   // 7n: the engines, loaded, and the shots they throw.
   for (const kind of ['ballista', 'catapult'] as const) out.push({ id: `engine:${kind}`, group: 'prop', build: () => parts(...enginePieces({ kind, draw: 1, armed: true, winding: false, drum: 0, slope: 0 }).map(({ piece, m }) => ({ parts: ENGINE_PARTS[piece](), at: m }))) });

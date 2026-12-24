@@ -3,9 +3,10 @@
 
 import type { Part } from '../props.ts';
 import type { Model } from './buildings.ts';
+import { finial } from './homes.ts';
 import { door, foot, frame, stack, storey, win } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, rng, shade, thing } from './kit.ts';
-import { archHole, archWindow, ashlar, centred, disc, quoins } from './masonry.ts';
+import { archHole, archWindow, ashlar, centred, disc, drumStones, loop, onDrum, quoins } from './masonry.ts';
 import { pointCover } from './roofing.ts';
 import { flames, flag, litPanes, swinging, working } from './moving.ts';
 import { gableFrame, gables, rod } from './timber.ts';
@@ -29,7 +30,7 @@ const ANVIL = [0.17, -0.53] as const;
  * (owner: "I liked the original design just refine it. Don't worry about the animated fire but keep
  * the smoke"). It smokes all the time, thicker and darker while the smith works.
  */
-export function forge(): Model {
+export function forge(great = false): Model {
   const r = rng(91);
   const T = C.TIMBER;
   const p: Part[] = [box(0, 0, 0, 3.8, 0.04, 3.8, shade(C.STONE_D, 0.72))];
@@ -42,7 +43,8 @@ export function forge(): Model {
   p.push(cyl(kx, 0, kz, R, 0.62, C.STONE_D, 14), cyl(kx, 0.62, kz, R + 0.05, 0.1, C.STONE_L, 14));
   // Dressed blocks round the drum, one to a face, save behind the mouth.
   for (let i = 1; i < 13; i++) for (let k = 0; k < 2; k++) p.push(...at([box(0, 0.05 + k * 0.285, R * Math.cos(Math.PI / 14), 0.41, 0.265, 0.05, shade(C.STONE_L, 0.8 + r() * 0.24))], kx, kz, ((i + 0.5) * Math.PI) / 7));
-  const rings: [number, number, number, number][] = [[0.72, 1.0, 0.94, 0.9], [1.72, 0.7, 0.9, 0.7], [2.42, 0.7, 0.7, 0.46], [3.12, 0.85, 0.46, 0.38]];
+  const up = great ? 0.6 : 0; // 9g, 11e: a taller neck, and a second kiln where the coal was
+  const rings: [number, number, number, number][] = [[0.72, 1.0, 0.94, 0.9], [1.72, 0.7, 0.9, 0.7], [2.42, 0.7, 0.7, 0.46], [3.12, 0.85 + up, 0.46, 0.38]];
   for (const [i, [y, h, r0, r1]] of rings.entries()) {
     const n = Math.round(h / 0.17);
     // Courses of brick, each a hair in from the one below, alternating in tone.
@@ -57,7 +59,7 @@ export function forge(): Model {
   for (const [y, rad] of [[1.16, 0.935], [1.98, 0.84], [2.66, 0.64]] as const) for (const a of [-0.67, 0.67]) p.push(...at([box(0, y - 0.025, rad - 0.01, 0.1, 0.12, 0.07, shade(C.IRON, 1.35))], kx, kz, a));
   for (const a of [-0.67, 0.67]) p.push(...at([box(0, 1.4, 0.87, 0.26, 0.26, 0.1, C.STONE_L), box(0, 1.46, 0.885, 0.13, 0.14, 0.1, 0xff8a2c)], kx, kz, a));
   // The top: courses stepped out to a stone rim.
-  p.push(cyl(kx, 3.79, kz, 0.43, 0.09, shade(BRICK, 1.12), 14), cyl(kx, 3.88, kz, 0.47, 0.09, shade(BRICK, 0.84), 14), cyl(kx, 3.97, kz, 0.52, 0.12, C.STONE_L, 14), cyl(kx, 4.09, kz, 0.36, 0.015, 0x15110f, 12));
+  p.push(cyl(kx, 3.79 + up, kz, 0.43, 0.09, shade(BRICK, 1.12), 14), cyl(kx, 3.88 + up, kz, 0.47, 0.09, shade(BRICK, 0.84), 14), cyl(kx, 3.97 + up, kz, 0.52, 0.12, C.STONE_L, 14), cyl(kx, 4.09 + up, kz, 0.36, 0.015, 0x15110f, 12));
   // The mouth: a deep arch of dressed stone, dark inside, a banked bed of coals behind an iron grate.
   const mz = kz + R;
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) p.push(box(kx + s * 0.39, 0.04 + k * 0.3, mz + 0.1, k % 2 ? 0.2 : 0.24, 0.3, 0.52, shade(C.STONE_L, k % 2 ? 0.9 : 1.04)));
@@ -100,25 +102,35 @@ export function forge(): Model {
   p.push(...thing([box(1.66, 0.04, 1.2, 0.36, 0.34, 0.9, C.TIMBER_L), box(1.66, 0.3, 1.2, 0.26, 0.09, 0.78, 0x4d6a78)]));
   // Coal in a boarded bay, and steel stacked crosswise, blue beside the smelter's iron.
   const cz = 1.32;
-  p.push(box(-1.34, 0.04, cz + 0.42, 0.98, 0.32, 0.07, C.TIMBER_L), box(-1.8, 0.04, cz + 0.02, 0.07, 0.38, 0.8, C.TIMBER_L), box(-0.84, 0.04, cz + 0.12, 0.07, 0.26, 0.6, C.TIMBER_L));
-  for (let i = 0; i < 9; i++) p.push(blob(-1.58 + (i % 3) * 0.23 + r() * 0.05, i > 5 ? 0.18 : 0.0, cz - 0.16 + Math.floor((i % 6) / 3) * 0.27, 0.34, 0.28, 0.32, shade(COAL, 0.8 + r() * 0.9)));
+  if (great) {
+    const [x, z] = [-1.34, 1.36];
+    p.push(cyl(x, 0, z, 0.52, 0.34, C.STONE_D, 12), cyl(x, 0.34, z, 0.55, 0.07, C.STONE_L, 12));
+    for (const [y, h, r0, r1, n] of [[0.41, 0.75, 0.49, 0.44, 3], [1.16, 0.6, 0.44, 0.25, 3], [1.76, 0.6, 0.25, 0.2, 2]] as const) for (let k = 0; k < n; k++) {
+      const [a, b] = [r0 + ((r1 - r0) * k) / n, r0 + ((r1 - r0) * (k + 1)) / n];
+      p.push(cyl(x, y + (k * h) / n, z, a + (k % 2 ? 0 : 0.012), h / n, shade(BRICK, k % 2 ? 0.86 : 1.06), 12, b / a));
+    }
+    p.push(cyl(x, 0.9, z, 0.485, 0.06, C.IRON, 12), cyl(x, 1.7, z, 0.31, 0.06, C.IRON, 12), cyl(x, 2.36, z, 0.28, 0.1, C.STONE_L, 12), cyl(x, 2.46, z, 0.19, 0.015, 0x15110f, 10));
+    p.push(box(x, 0.04, z + 0.47, 0.5, 0.6, 0.16, C.STONE_L), box(x, 0.12, z + 0.53, 0.3, 0.38, 0.06, 0x1d1613), box(x, 0.13, z + 0.55, 0.24, 0.14, 0.05, 0xff8a2c));
+  } else p.push(box(-1.34, 0.04, cz + 0.42, 0.98, 0.32, 0.07, C.TIMBER_L), box(-1.8, 0.04, cz + 0.02, 0.07, 0.38, 0.8, C.TIMBER_L), box(-0.84, 0.04, cz + 0.12, 0.07, 0.26, 0.6, C.TIMBER_L));
+  if (!great) for (let i = 0; i < 9; i++) p.push(blob(-1.58 + (i % 3) * 0.23 + r() * 0.05, i > 5 ? 0.18 : 0.0, cz - 0.16 + Math.floor((i % 6) / 3) * 0.27, 0.34, 0.28, 0.32, shade(COAL, 0.8 + r() * 0.9)));
   for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) {
     const c = shade(STEEL, 0.86 + r() * 0.2);
     p.push(k % 2 ? box(-0.28, 0.04 + k * 0.08, 1.26 + i * 0.18, 0.52, 0.08, 0.13, c) : box(-0.46 + i * 0.18, 0.04 + k * 0.08, 1.44, 0.13, 0.08, 0.52, c));
   }
-  const smoke: [number, number, number] = [kx, 4.2, kz];
+  const smoke: [number, number, number] = [kx, 4.2 + up, kz];
   return {
     parts: p,
     lights: [[kx, 0.55, mz + 0.2]],
-    fx: [{ k: 'smoke', p: smoke, size: 1.7 }, { k: 'smoke', p: smoke, dark: true, size: 2.4, when: 'work' }, { k: 'sparks', p: [ax - 0.1, 0.76, az], when: 'work' }],
+    fx: [{ k: 'smoke', p: smoke, size: 1.7 }, { k: 'smoke', p: smoke, dark: true, size: 2.4, when: 'work' }, ...(great ? [{ k: 'smoke' as const, p: [-1.34, 2.6, 1.36] as [number, number, number], size: 1.1, when: 'work' as const }] : []), { k: 'sparks', p: [ax - 0.1, 0.76, az], when: 'work' }],
   };
 }
 
 /** A round pot or pan of beaten copper standing at y: its belly, a rolled rim, the dark inside. */
 const pot = (x: number, y: number, z: number, r: number, h: number, c: number = COPPER): Part[] => [cyl(x, y, z, r * 0.82, h, c, 10, 1.22), cyl(x, y + h, z, r * 1.06, 0.03, shade(c, 1.2), 10), cyl(x, y + h + 0.03, z, r * 0.88, 0.008, 0x4a2b1c, 10)];
 
+/** `great` (9g, 11e): a cupola twice the size, in bright copper. */
 /** The coppersmith's: a framed shop with a counter of bright pots under an awning, a copper cupola gone green, a great cauldron on its fire. */
-export function coppersmith(): Model {
+export function coppersmith(great = false): Model {
   const r = rng(97);
   const T = C.TIMBER;
   const W = 3.0;
@@ -144,9 +156,12 @@ export function coppersmith(): Model {
   p.push(...gabled(H, cz, W + 0.5, 1.35, D + 0.62, 6, C.TILE, T), ...gables(H + 0.01, cz, W + 0.36, 1.33, D + 0.5, C.PLASTER));
   for (const s of [-1, 1]) p.push(...at(gableFrame(H + 0.05, (W + 0.36) / 2 + 0.03, 1.0, 1.9, T), 0, cz, (s * Math.PI) / 2));
   const ux = 0.62;
-  p.push(box(ux, H + 0.95, cz, 0.6, 0.94, 0.6, C.TIMBER_L));
-  for (let f = 0; f < 4; f++) p.push(...at([0, 1, 2].map((i) => box(0, H + 1.55 + i * 0.09, 0.305, 0.44, 0.05, 0.05, shade(T, 0.8))), ux, cz, (f * Math.PI) / 2));
-  p.push(box(ux, H + 1.88, cz, 0.78, 0.07, 0.78, shade(VERDIGRIS, 0.8)), cone(ux, H + 1.95, cz, 0.5, 0.74, VERDIGRIS, 8), cyl(ux, H + 1.93, cz, 0.54, 0.07, shade(VERDIGRIS, 1.2), 8, 0.96), blob(ux, H + 2.63, cz, 0.17, 0.17, 0.17, C.GOLD, 1));
+  const [uw, uh, cap] = great ? [0.94, 1.28, COPPER] : [0.6, 0.94, VERDIGRIS]; // how wide, how tall, its sheet copper
+  const uy = H + 0.95 + uh;
+  p.push(box(ux, H + 0.95, cz, uw, uh, uw, C.TIMBER_L));
+  for (let f = 0; f < 4; f++) p.push(...at(Array.from({ length: great ? 6 : 3 }, (_, i) => box(0, uy - 0.16 - i * 0.09, uw / 2 + 0.005, uw - 0.16, 0.05, 0.05, shade(T, 0.8))), ux, cz, (f * Math.PI) / 2));
+  if (great) p.push(box(ux, uy - 0.01, cz, 1.14, 0.08, 1.14, shade(COPPER, 0.7)), cyl(ux, uy + 0.06, cz, 0.72, 0.08, COPPER_L, 8), cyl(ux, uy + 0.13, cz, 0.68, 0.34, cap, 8, 0.8), cyl(ux, uy + 0.46, cz, 0.55, 0.05, COPPER_L, 8), cone(ux, uy + 0.5, cz, 0.52, 0.85, shade(cap, 0.9), 8), blob(ux, uy + 1.27, cz, 0.22, 0.22, 0.22, C.GOLD, 1));
+  else p.push(box(ux, H + 1.88, cz, 0.78, 0.07, 0.78, shade(VERDIGRIS, 0.8)), cone(ux, H + 1.95, cz, 0.5, 0.74, cap, 8), cyl(ux, H + 1.93, cz, 0.54, 0.07, shade(VERDIGRIS, 1.2), 8, 0.96), blob(ux, H + 2.63, cz, 0.17, 0.17, 0.17, C.GOLD, 1));
   p.push(...stack(-1.05, cz - 0.45, H + 0.3, H + 1.75, 0.48, 0.44, BRICK, 2));
   // In the yard: the great cauldron over its fire on three iron legs, sheets of copper, green ore in a crate.
   const qx = -1.02;
@@ -162,8 +177,9 @@ export function coppersmith(): Model {
   return { parts: litPanes(p), lights: [[qx, 0.5, qz + 0.5]], fx: [{ k: 'smoke', p: [-1.05, H + 2.2, cz - 0.45], when: 'work' }] };
 }
 
+/** `great` (9g, 11e): a round strongroom tower on its back corner, and gilt hips to the roof. */
 /** The mint: a strong stone house with barred windows, an iron-bound door under a great gilt coin, a corner turret and the town's flag. */
-export function mint(): Model {
+export function mint(great = false): Model {
   const p: Part[] = [];
   const W = 2.7;
   const D = 2.7;
@@ -176,7 +192,7 @@ export function mint(): Model {
   const front: [number, number, number, number][] = [[door0 - 0.62, door0 + 0.62, 0, 2.5], [0.48, 1.12, wy - 0.2, wy + 1.1]];
   b.push(...ashlar(201, -W / 2 + 0.4, W / 2 - 0.4, 0.44, H - 0.1, D / 2, front, 0.8, 0.34, ST));
   for (const [f, len, out] of [[1, D, W / 2], [2, W, D / 2], [3, D, W / 2]] as const) {
-    const xs = [-0.55, 0.55];
+    const xs = great && f === 1 ? [-0.55] : [-0.55, 0.55];
     b.push(...at([...ashlar(202 + f, -len / 2 + 0.4, len / 2 - 0.4, 0.44, H - 0.1, out, xs.map((x) => archHole(x, wy, 0.4, 0.62)), 0.8, 0.34, ST), ...xs.flatMap((x) => barred(x, wy, out))], 0, 0, (f * Math.PI) / 2));
   }
   b.push(...quoins(W, D, 0.42, H - 0.05, shade(ST, 1.12), 0.4));
@@ -200,6 +216,14 @@ export function mint(): Model {
   const eave = W / 2 + 0.2;
   const N = 6;
   b.push(...pointCover(H + 0.14, (eave + 0.03) * Math.SQRT2, (N * 0.23) / 0.82, 4, C.SLATE, 1170, { cut: 0.82 }));
+  if (great) {
+    const [tx, tz, R, TH] = [1.32, -0.98, 0.5, 4.35];
+    const e = eave * 0.98;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (sx < 0 || sz > 0) b.push(rod([sx * e, H + 0.24, sz * e], [sx * e * 0.2, H + 1.56, sz * e * 0.2], 0.05, C.GOLD, 5));
+    b.push(cyl(tx, 0, tz, R + 0.1, 0.4, C.STONE_D, 12), cyl(tx, 0.4, tz, R, TH - 0.4, ST, 12), cyl(tx, H, tz, R + 0.06, 0.14, shade(ST, 1.1), 12), cyl(tx, TH - 0.2, tz, R + 0.1, 0.22, shade(ST, 1.12), 12), ...drumStones(207, tx, tz, R, 12, 0.5, TH - 0.3, 0.42, (_f, y) => Math.abs(y - H) < 0.4, ST));
+    for (const [f, y] of [[2, 1.2], [3, 3.2], [0, 3.25], [5, 2.0]] as const) b.push(...onDrum(loop(0, y, 0, 0.55, shade(ST, 1.14)), tx, tz, R, 12, f));
+    b.push(...at(pointCover(TH + 0.02, R + 0.24, 1.35, 12, C.SLATE, 1190), tx, tz), ...finial(tx, TH + 1.28, tz, 1.1));
+  }
   p.push(...at(b, 0, cz));
   const top = H + 0.14 + N * 0.23;
   p.push(box(0, top - 0.02, cz, 0.62, 0.1, 0.56, C.STONE), cyl(0, top + 0.08, cz, 0.04, 1.15, C.IRON, 6), blob(0, top + 1.2, cz, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(0.04, top + 0.66, cz, 0.72, 0.44));

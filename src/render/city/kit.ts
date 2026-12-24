@@ -63,6 +63,17 @@ export function shade(c: number, k: number): number {
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
 }
 
+export const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+/** How much lighter or darker `c` is than `base`, if it is a shade of it; else 0. */
+export function shadeOf(c: number, base: number): number {
+  const a = rgb(c);
+  const b = rgb(base);
+  const k = (a[0] + a[1] + a[2]) / (b[0] + b[1] + b[2]);
+  return a.every((v, i) => Math.abs(v - Math.min(255, b[i]! * k)) < 5) ? k : 0;
+}
+/** A colour's red, green and blue together. */
+export const bright = (c: number): number => rgb(c).reduce((a, b) => a + b, 1);
+
 export const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, ry = 0): Part => ({ s: 'box', x, y, z, w, h, d, c, ry });
 export const cyl = (x: number, y: number, z: number, r: number, h: number, c: number, n = 8, t = 1): Part => ({ s: 'cyl', x, y, z, w: r * 2, h, d: r * 2, c, n, t });
 export const cone = (x: number, y: number, z: number, r: number, h: number, c: number, n = 8, ry = 0): Part => ({ s: 'cone', x, y, z, w: r * 2, h, d: r * 2, c, n, ry });

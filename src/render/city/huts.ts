@@ -239,8 +239,9 @@ export function fisher(): Model {
   return { parts: litPanes(p), lights: [[-0.24, 1.75, 1.6], [-0.38, 1.8, -5.9]] };
 }
 
+/** `great` (9g, 11e): a tall smoke tower of louvres along the ridge, a gilt fish over it. */
 /** The smokehouse: squat stone under a shingled roof, smoke seeping from the louvre along its ridge while it works. */
-export function smokehouse(): Model {
+export function smokehouse(great = false): Model {
   const T = C.TIMBER;
   const [W, D, H] = [2.5, 2.2, 1.55];
   const b: Part[] = [box(0, 0, 0, W + 0.2, 0.24, D + 0.2, C.WARM_D), box(0, 0.2, 0, W, H - 0.2, D, C.WARM)];
@@ -260,10 +261,16 @@ export function smokehouse(): Model {
   for (const [x, z, k] of [[-0.9, 0.9, 1], [0.95, 1.05, 0.8], [-0.4, -1.0, 0.9], [0.8, -0.7, 0.7]] as const) b.push(centred({ s: 'ico', x, z, w: 0.7 * k, h: 0.12, d: 0.5 * k, c: shade(MOSS, 0.7 + k * 0.15), n: 1, rx: Math.sign(z) * Math.atan2(RH, RD / 2) }, H - 0.06 + RH * (1 - Math.abs(z) / (RD / 2)) + 0.1));
   // The louvre along the ridge: dark slats under a little roof of its own.
   const ly = H + RH - 0.26;
-  b.push(box(0, ly, 0, 1.3, 0.52, 0.36, 0x2a2320), ...[0, 1, 2].map((i) => box(0, ly + 0.2 + i * 0.105, 0, 1.34, 0.035, 0.43, shade(T, 1.2))));
-  for (const s of [-1, 1]) b.push(box(s * 0.65, ly, 0, 0.09, 0.54, 0.42, T));
-  const cap = (): Part[] => shakes(rng(933), -0.84, 0.84, [ly + 0.82, 0], [ly + 0.53, 0.44], 2, 0x6b5c4c, 0.26);
-  b.push(roof(0, ly + 0.5, 0, 1.56, 0.34, 0.82, 0x3b332c), ...cap(), ...at(cap(), 0, 0, Math.PI), log(0, ly + 0.81, 0, 0.055, 1.8, C.TIMBER_L, 0, 6));
+  const [ll, lh, ld] = great ? [1.7, 1.14, 0.62] : [1.3, 0.52, 0.36]; // its length, height and depth
+  b.push(box(0, ly, 0, ll, lh, ld, 0x2a2320), ...Array.from({ length: Math.round((lh - 0.2) / 0.105) }, (_, i) => box(0, ly + 0.2 + i * 0.105, 0, ll + 0.04, 0.035, ld + 0.07, shade(T, 1.2))));
+  for (const s of [-1, 1]) b.push(box(s * (ll / 2), ly, 0, 0.09, lh + 0.02, ld + 0.06, T));
+  if (great) for (const s of [-1, 1]) b.push(box(0, ly + 0.05, s * (ld / 2 + 0.02), 0.1, lh - 0.04, 0.06, T));
+  const cap = (): Part[] => shakes(rng(933), -ll / 2 - 0.19, ll / 2 + 0.19, [ly + lh + 0.3, 0], [ly + lh + 0.01, ld / 2 + 0.26], great ? 3 : 2, 0x6b5c4c, 0.26);
+  b.push(roof(0, ly + lh - 0.02, 0, ll + 0.26, 0.34, ld + 0.46, 0x3b332c), ...cap(), ...at(cap(), 0, 0, Math.PI), log(0, ly + lh + 0.29, 0, 0.055, ll + 0.5, C.TIMBER_L, 0, 6));
+  if (great) {
+    const y = ly + lh + 0.3;
+    b.push(cyl(0, y, 0, 0.03, 0.62, C.IRON, 5), blob(0.02, y + 0.5, 0, 0.62, 0.24, 0.1, C.GOLD, 1), box(-0.32, y + 0.48, 0, 0.12, 0.28, 0.05, C.GOLD));
+  }
   const p = at(b, -0.4, -0.55);
   // The lean-to over them, from the gable out to the posts.
   p.push(...at(shakes(rng(934), -0.78, 1.72, [2.04, 0.93], [1.7, 1.94], 3, 0x6b5c4c), 0, 0, Math.PI / 2));
@@ -283,7 +290,7 @@ export function smokehouse(): Model {
   const [tx, ty, tz] = CATCH_SPOT.smokehouse;
   p.push(...thing([box(tx, ty - 0.12, tz, 0.98, 0.12, 0.62, C.STONE_L), box(tx - 0.3, 0, tz, 0.2, ty - 0.12, 0.48, C.WARM_D), box(tx + 0.3, 0, tz, 0.2, ty - 0.12, 0.48, C.WARM_D)]));
   p.push(...barrel(-1.62, 1.62, 0.6));
-  return { parts: p, lights: [[-0.4, 1.0, 0.75]], fx: [-0.42, 0.42].map((x) => ({ k: 'smoke' as const, p: [x - 0.4, ly + 0.86, -0.55] as [number, number, number], when: 'work' as const, size: 1.15 })) };
+  return { parts: p, lights: [[-0.4, 1.0, 0.75]], fx: (great ? [-0.74, 0.74] : [-0.42, 0.42]).map((x) => ({ k: 'smoke' as const, p: [x - 0.4, ly + lh + 0.34, -0.55] as [number, number, number], when: 'work' as const, size: 1.15 })) };
 }
 
 export const hutModels = { hunter: hunter(), fisher: fisher(), smokehouse: smokehouse() } satisfies Record<string, Model>;

@@ -23,12 +23,13 @@ import { gothicChurch } from './church.ts';
 import { morgueModels } from './morgue.ts';
 import { civicModels } from './civic.ts';
 import { coachingInn } from './inn.ts';
-import { greatBarracks, greatTower, stoneShop, upScaffold, warehouse } from './bettered.ts';
+import { greatBarracks, greatTower, upScaffold, warehouse } from './bettered.ts';
 import { homeModels } from './homes.ts';
 import { flag, licking, litPanes, type Fx } from './moving.ts';
 import { raiseScaffold, seatCamp, seatHall, seatManor } from './seats.ts';
 import { cropModels } from './crops.ts';
 import { penModels } from './pens.ts';
+import { greatShops } from './greatShops.ts';
 import { stable } from './horseYard.ts';
 import { farmsteadModels } from './farmstead.ts';
 import { hutModels } from './huts.ts';
@@ -418,16 +419,7 @@ export const MODELS = {
   ...homeModels, // 9g
   storehouseGreat: warehouse(),
   barracksGreat: greatBarracks(),
-  windmillGreat: stoneShop(farmsteadModels.windmill, 2),
-  bakeryGreat: stoneShop(farmsteadModels.bakery, 2),
-  smokehouseGreat: stoneShop(hutModels.smokehouse, 2, true),
-  breweryGreat: stoneShop(breweryModels.brewery, 2),
-  smelterGreat: stoneShop(smelter(), 2),
-  smithyGreat: stoneShop(smithy(), 2),
-  forgeGreat: stoneShop(forge(), 2),
-  coppersmithGreat: stoneShop(coppersmith(), 2),
-  mintGreat: stoneShop(mint(), 2),
-  weaverGreat: stoneShop(tradeModels.weaver, 2),
+  ...greatShops,
   ...greatTowers(plainWalls),
   upScaffold1: upScaffold(1),
   upScaffold2: upScaffold(2),
