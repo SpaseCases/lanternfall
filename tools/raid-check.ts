@@ -3,7 +3,7 @@
 //   year's biggest raid at each level (with tactics). Prints per level what it cost, and PASS if a harder
 //   level costs more. Split the seeds over several processes and add the lines up with --sum=<file,file>.
 //   --level=normal: only that level.
-//   --live=42: the bot mayor plays a real town for that many days with the raids on, at each level.
+//   --live=48: the bot mayor plays a real town for that many days with the raids on, at each level.
 import { readFileSync } from 'node:fs';
 import { BUILDINGS, LEVELS, TICK_HZ, bandMix, raidPlan, type Level } from '../src/sim/config.ts';
 import { spawnSquad } from '../src/sim/army.ts';

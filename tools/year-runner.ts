@@ -21,7 +21,7 @@ import { seatLevel, seatName } from '../src/sim/seat.ts';
 const args = process.argv.slice(2);
 const nums = args.filter((a) => !a.startsWith('--')).map(Number);
 const seeds = nums[0] ?? 20;
-const years = nums[1] ?? 5;
+const years = nums[1] ?? 4; // 9a: the Great Siege is in year 4
 const only = Number(args.find((a) => a.startsWith('--seed='))?.slice(7) ?? 0);
 const YEAR = DAY_TICKS * DAYS_PER_SEASON * 4;
 

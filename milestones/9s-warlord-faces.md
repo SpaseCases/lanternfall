@@ -1,6 +1,6 @@
 # Milestone 9s: warlord faces and parleys
 
-Row: `GAME_DESIGN.md`, 9s. Branch `m9s-warlord-faces`, built beside 9k with the owner's OK; **it merges only after 9k is in main.**
+Row: `GAME_DESIGN.md`, 9s. Branch `m9s-warlord-faces`, built beside 9k with the owner's OK; merged after 9k.
 
 ## Owner's answers (2026-12-23)
 - **Style,** after three rounds of samples: cruder scissor-cut faces with no box round them, in the corner of the card with a small shape behind the head ("especially with the sun"), an inked border and inked buttons, on plain yellower paper with no stains. "I choose the layout from the last round with the sun in the background", "With the yellow paper". Milestone 10 carries this to the whole UI.
@@ -33,17 +33,7 @@ Everything in the row is in, plus the six rulers' faces. Save version 42, so old
 - The odds and prices are first guesses; 9l tunes them. No bot-town or balance runs.
 - The town-event card keeps its old look until 10.
 - Not checked: frame time at 4x slowdown, first person on screen (`B`), a real raid's words played out on screen (tests only). No sound.
-- `src/sim/bot.ts` (`choosing`) and `GAME_DESIGN.md` may conflict with 9k's branch: merge 9k's main in, and run the full tests again, before merging this.
 
 **Owner playtest:** do you know the four apart, and does an answer matter?
 
-## For 9l: 9k didn't test this (owner, 2026-12-23)
-9k ran on a game without parleys, so its results say nothing about them. Check:
-- Whole bot games with parleys on, each difficulty: how many come a year, which answers the bot takes, and whether raids skipped by paying or a truce make the game too easy (`stats.town` counts them as `demand 0`, `truce 1` and so on).
-- Prices (`PARLEY.each`) against what a town has in years 1, 3 and 5; the odds in `bluffs` and `breaks`; `smaller` and `bigger`.
-- Paying for demands and truces one after another: can a rich town go a year with no raid?
-- Parleys and town events together: too many cards?
-- On screen in a real raid: his note when the band is seen, after a win and a loss, when a truce is kept or broken, when he falls. `B` in first person. Frame time at 4x CPU slowdown with a card and a note up.
-
-## Merging with 9k
-Only once 9k is in main, and with the owner's OK: `git fetch`, merge `origin/main` into this branch, run `npm test`, typecheck and build, then merge. Tribute is no longer a town event (`'tribute'` and `town.angry` are gone), so anything new in 9k that names them must use `parley.ts`.
+**For 9l:** 9k didn't test this; what to check is in `milestones/9l-fix-and-balance.md`.

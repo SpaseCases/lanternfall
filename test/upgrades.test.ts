@@ -1,7 +1,7 @@
 // 9g: houses, workshops, storehouses, barracks and towers built up in place.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { botCommands } from '../src/sim/bot.ts';
+import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
 import { costOf } from '../src/sim/seat.ts';
 import { BETTER, BUILDINGS, DAY_TICKS, GRID, HOUSE, MOOD, REFUND, STORE_ADD, STORE_KEEP, TAXES, TOWER, UPGRADES, WORKSHOPS, type BuildingKind } from '../src/sim/config.ts';
@@ -176,9 +176,10 @@ test('the bot mayor builds up a full house once there is stone to spare', () => 
   const s = createState(3);
   keepOf(s)!.grade = 2;
   let asked = false;
-  for (let i = 0; i < DAY_TICKS * 4 && !asked; i++) {
+  for (let i = 0; i < DAY_TICKS * 10 && !asked; i++) { // 9k: its towers, quarry and stores come first
     for (const r of ['wood', 'stone', 'veg'] as const) s[r] = 380;
-    const cmds = botCommands(s);
+    s.wood = 600; // 9k: it keeps the keep's wood back before it builds anything up
+    const cmds = i % BOT_EVERY === 0 ? botCommands(s) : [];
     asked = cmds.some((c) => c.t === 'upgrade' && !!UPGRADES[buildingAt(s, c.x, c.y)!.kind]);
     step(s, cmds);
   }
