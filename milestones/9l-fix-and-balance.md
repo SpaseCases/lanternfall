@@ -39,6 +39,12 @@ Also ask which of findings 5 to 17 to fix. Recommended: all the bugs (10 to 12 a
 - `tools/whole-game.ts`, one process a game, 8 at once: 148 games took about 45 minutes. Try a change on 8 seeds first; run 48 a level only at the end.
 - Run again: `collision-check` 1 to 4, `lord-check --town=open`, `siege-check`, `squad-check`, `raid-check`, and `tack-check` only if the armour is touched.
 
+## Balance 9v's tactics here (owner, 2026-12-23)
+9v was first planned to end with its own balance check, because it was to come after 9l. It now comes before, so 9v builds the tactics with first-guess numbers and 9l tunes them, in the raids and sieges session:
+- `squad-check` and a short `headless-raid` per tactic: is one useless, or does one win on its own?
+- Whole bot games with the bot using them: do squads with tactics beat squads without, and beat towers alone?
+- Tune them together with the manned towers, since both change what soldiers are worth.
+
 ## Check 9s first: 9k didn't test it (owner, 2026-12-23)
 9k ran on a game without parleys, so its results say nothing about them. Check:
 - Whole bot games with parleys on, each difficulty: how many come a year, which answers the bot takes, and whether raids skipped by paying or a truce make the game too easy (`stats.town` counts them as `demand 0`, `truce 1` and so on).
