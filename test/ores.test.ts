@@ -2,13 +2,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, FORGE, GRID, MOOD, NODES, ORES, RECIPES, SOLDIER, STEEL, TICK_HZ } from '../src/sim/config.ts';
+import { ALE, BUILDINGS, FORGE, GRID, MOOD, NODES, ORES, RECIPES, SOLDIER, STEEL, TICK_HZ } from '../src/sim/config.ts';
 import { fullHp, kitOf, steelProblem } from '../src/sim/army.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { buildProblem } from '../src/sim/build.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { homesOf, moodShares, waresNeed } from '../src/sim/happiness.ts';
-import { recipeOf } from '../src/sim/larder.ts';
+import { enoughAle, recipeOf } from '../src/sim/larder.ts';
 import { addDeposit, clearDeposits, depositsAt, placeNodes } from '../src/sim/nodes.ts';
 import { lockedBy } from '../src/sim/seat.ts';
 import { step } from '../src/sim/sim.ts';
@@ -186,4 +186,18 @@ test('9e: the bot builds the forge, the coppersmith and the mint once it mines f
     step(s);
   }
   for (const k of ['mine', 'forge', 'coppersmith', 'mint']) assert.ok(built.has(k), `no ${k}: ${[...built].join(', ')}`);
+});
+
+test('9l: the brewery stops at enough ale and leaves the barley, unless ale is ordered sold', () => {
+  const s = town();
+  addBuilding(s, 'brewery', MID + 6, MID + 6, true);
+  s.barley = 200;
+  run(s, 200);
+  assert.ok(enoughAle(s) && s.ale < ALE.enough + 40, `ale ${s.ale}`);
+  const kept = s.barley;
+  assert.ok(kept > 100, `barley ${kept}`);
+  s.trade.orders.push({ good: 'ale', above: ALE.enough, below: null });
+  assert.equal(enoughAle(s), false);
+  s.ale = ALE.enough + ALE.load;
+  assert.equal(enoughAle(s), true);
 });

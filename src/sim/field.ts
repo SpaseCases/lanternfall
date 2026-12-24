@@ -14,7 +14,7 @@
 // earlier build happened to go (or on a save and load clearing the cache).
 
 import { fenceCuts } from './fields.ts';
-import { FIELD, BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, STEP_COST, TICK_HZ, TILE } from './config.ts';
+import { FIELD, BUILDINGS, GRID, PATH_REFRESH_TICKS, RAIDER, RAM, ROAD, STEP_COST, TICK_HZ, TILE } from './config.ts';
 import { roadMask, roadStep } from './roads.ts';
 import { tileIndex } from './grid.ts';
 import type { Building, SimState } from './types.ts';
@@ -46,6 +46,8 @@ export interface FlowField {
   next: Int32Array;
   /** 6c: every tile with dist <= limit is final; Infinity when the whole grid was searched. */
   limit: number;
+  /** 9l: the farthest a unit reading it was (any that covers() let read), for how far to search next time. */
+  asked: { d: number };
 }
 
 /** A tile's distance in a field (UNREACHABLE outside its window). */
@@ -65,12 +67,12 @@ export function nextAt(f: FlowField, t: number): number {
 }
 
 /** 6c: room past the walker that asked, so its neighbours and walkers just behind it are covered too. */
-const LIMIT_GROW = 1.25;
-const LIMIT_SLACK = 20 * STEP_COST;
+const LIMIT_GROW = 1.1;
+const LIMIT_SLACK = 6 * STEP_COST;
 
 /**
  * 6c: can a unit on tile t read this field? Its tile and every neighbour it may look at
- * (pickAtWall, bestNeighbour) must be final: a neighbour it could step from onto t is at most
+ * (pickAtWall) must be final: a neighbour it could step from onto t is at most
  * dist[t] + cost[t] × 1.4 away. A unit on a blocked tile (a villager at work inside a
  * building) reads only its open neighbours, so those must be final.
  */
@@ -78,7 +80,12 @@ export function covers(f: FlowField, t: number): boolean {
   if (f.limit === Infinity) return true;
   if (t < 0) return false;
   const c = f.cost[t]!;
-  if (c >= 0) return distAt(f, t) + 1.5 * c <= f.limit;
+  if (c >= 0) {
+    const d = distAt(f, t) + 1.5 * c;
+    if (d > f.limit) return false;
+    if (d > f.asked.d) f.asked.d = d;
+    return true;
+  }
   const open = openAround(f.w, t, f.cost);
   return open.length > 0 && open.every((nb) => distAt(f, nb) <= f.limit);
 }
@@ -105,6 +112,8 @@ export const NEIGHBOURS: ReadonlyArray<readonly [number, number, number]> = [
 const NDX = NEIGHBOURS.map((n) => n[0]);
 const NDY = NEIGHBOURS.map((n) => n[1]);
 const NMUL = NEIGHBOURS.map((n) => n[2] / 10);
+/** The way back: the index of the opposite neighbour. */
+const BACK = [1, 0, 3, 2, 7, 6, 5, 4];
 
 /**
  * Builds a flow field on a w×w grid from a cost layer and goal tiles.
@@ -113,15 +122,17 @@ const NMUL = NEIGHBOURS.map((n) => n[2] / 10);
 export function buildFlow(w: number, goals: readonly number[], cost: Float64Array, solid: Uint8Array, from = -1, atLeast = 0, cut: Uint8Array | null = null): FlowField {
   const n = w * w;
   // 6c: the search runs on a scratch grid; the field keeps only the window it reached.
-  const dist = scratchFor(n);
+  const pad = scratchFor(w);
+  const { dist, dir } = pad;
   let x0 = w;
   let y0 = w;
   let x1 = -1;
   let y1 = -1;
-  const heap = heapFor(n, goals.length);
+  // 9l: tiles wait in buckets no wider than the cheapest step, so whatever is taken from one is final, in any order.
+  const queue = queueFor(n * 8 + goals.length);
   for (const g of goals) {
     dist[g] = 0;
-    heap.push(g, 0);
+    queue.push(g, 0);
   }
   // 6c: with a walker's tile (from), stop once it (or, on a blocked tile, its open
   // neighbours) is settled, plus some room (covers()).
@@ -130,11 +141,15 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
   let left = need.length;
   let far = 0;
   let limit = Infinity;
+  let past = false;
   // Integration: walking from a neighbour onto t costs cost[t] × step length.
-  while (heap.size > 0) {
-    if (limit !== Infinity && heap.peekKey() > limit) break;
-    const t = heap.popIndex();
-    const d = heap.lastKey;
+  for (let t = queue.pop(); t >= 0; t = queue.pop()) {
+    const d = queue.lastKey;
+    if (d > limit) {
+      past = true;
+      if (queue.floor > limit) break;
+      continue;
+    }
     if (d > dist[t]!) continue;
     if (left > 0 && need.includes(t)) {
       far = Math.max(far, d);
@@ -148,64 +163,54 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
     if (ty > y1) y1 = ty;
     const c = cost[t]!;
     if (c < 0) continue;
+    const cuts = cut === null ? 0 : cut[t]!;
     for (let k = 0; k < 8; k++) {
       const nx = tx + NDX[k]!;
       const ny = ty + NDY[k]!;
       if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
       if (k >= 4 && (solid[ny * w + tx] || solid[ty * w + nx])) continue;
       const nb = ny * w + nx;
-      const nd = d + c * NMUL[k]! + (cut !== null && (cut[t]! >> k) & 1 ? FIELD.fence : 0);
-      if (nd < dist[nb]!) {
+      const nd = d + c * NMUL[k]! + ((cuts >> k) & 1 ? FIELD.fence : 0);
+      const was = dist[nb]!;
+      if (nd < was) {
         dist[nb] = nd;
-        heap.push(nb, nd);
-      }
+        dir[nb] = BACK[k]!;
+        queue.push(nb, nd);
+      } else if (nd === was && BACK[k]! < dir[nb]!) dir[nb] = BACK[k]!;
     }
   }
-  if (heap.size === 0) limit = Infinity;
+  // What to clear next time: the tiles taken out and those beside them (goals too, if it stopped before them).
+  pad.y0 = Math.max(0, y0 - 1);
+  pad.y1 = Math.min(w - 1, y1 + 1);
+  for (const g of goals) {
+    const y = (g - (g % w)) / w;
+    if (y < pad.y0) pad.y0 = y;
+    if (y > pad.y1) pad.y1 = y;
+  }
+  if (!past) limit = Infinity;
   if (limit === Infinity || x1 < 0) {
     x0 = 0;
     y0 = 0;
     x1 = w - 1;
     y1 = w - 1;
   }
-  // Directions: the neighbour with the lowest (step cost + its distance), within the limit.
+  // Directions (9l: noted as each tile was reached): the neighbour with the lowest step cost plus
+  // its distance, ties to the first in NEIGHBOURS.
   const ww = x1 - x0 + 1;
   const wh = y1 - y0 + 1;
   const next = new Int32Array(ww * wh).fill(-1);
   const keep = new Float64Array(ww * wh);
   for (let y = 0; y < wh; y++) {
+    const row = (y + y0) * w + x0;
+    keep.set(dist.subarray(row, row + ww), y * ww);
     for (let x = 0; x < ww; x++) {
-      const t = (y + y0) * w + x + x0;
-      const d = dist[t]!;
-      keep[y * ww + x] = d;
-      if (d === 0 || d > limit) continue;
-      next[y * ww + x] = bestNeighbour(w, t, cost, dist, solid, cut);
+      const d = keep[y * ww + x]!;
+      if (d === 0 || d > limit || d >= UNREACHABLE) continue;
+      const k = dir[row + x]!;
+      next[y * ww + x] = row + x + NDY[k]! * w + NDX[k]!;
     }
   }
-  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit };
-}
-
-/** The cheapest neighbour to step to from tile t, or -1 (ties go to NEIGHBOURS order). */
-export function bestNeighbour(w: number, t: number, cost: Float64Array, dist: Float64Array, solid: Uint8Array, cut: Uint8Array | null = null): number {
-  const tx = t % w;
-  const ty = (t - tx) / w;
-  let best = -1;
-  let bestCost = UNREACHABLE;
-  for (let k = 0; k < 8; k++) {
-    const nx = tx + NDX[k]!;
-    const ny = ty + NDY[k]!;
-    if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
-    if (k >= 4 && (solid[ny * w + tx] || solid[ty * w + nx])) continue;
-    const nb = ny * w + nx;
-    const e = cost[nb]!;
-    if (e < 0 || dist[nb]! >= UNREACHABLE) continue;
-    const c = (e * NMUL[k]!) + dist[nb]! + (cut !== null && (cut[t]! >> k) & 1 ? FIELD.fence : 0);
-    if (c < bestCost) {
-      bestCost = c;
-      best = nb;
-    }
-  }
-  return best;
+  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit, asked: { d: 0 } };
 }
 
 /** Tiles of a building's footprint. */
@@ -316,23 +321,21 @@ interface Cache {
 }
 const caches = new WeakMap<SimState, Cache>();
 /**
- * 6c: how far each field last had to reach, kept across cache clears, so a rebuild covers its
- * walkers at once instead of growing in steps. Only a speed hint: covered tiles are exact anyway.
+ * 6c: how far each field's walkers were from its goal, kept across cache clears, so a rebuild covers
+ * them at once instead of growing in steps. Only a speed hint: covered tiles are exact anyway.
+ * 9l: the farthest that read the last one, not the farthest ever: a band at the walls is near.
  */
-const reach = new WeakMap<SimState, Map<string, number>>();
-function hintOf(s: SimState, key: string): number {
-  return reach.get(s)?.get(key) ?? 0;
-}
+const reach = new WeakMap<SimState, Map<string, { d: number }>>();
 function remember(s: SimState, key: string, f: FlowField): void {
-  if (f.limit === Infinity) return;
   let m = reach.get(s);
   if (!m) reach.set(s, (m = new Map()));
   if (m.size > 4096) m.clear();
-  m.set(key, f.limit);
+  m.set(key, f.asked);
 }
-/** The atLeast for a rebuild: the hint, or twice a field that fell short. */
+/** The atLeast for a rebuild: a little past the last one's walkers, and twice a field that fell short. */
 function atLeastFor(s: SimState, key: string, old: FlowField | null | undefined): number {
-  return Math.max(hintOf(s, key), old && old.limit !== Infinity ? old.limit * 2 : 0);
+  const last = reach.get(s)?.get(key)?.d ?? 0;
+  return Math.max(last && last * LIMIT_GROW + LIMIT_SLACK, old && old.limit !== Infinity ? old.limit * 2 : 0);
 }
 /** Field builds since load, for tools that time them. */
 export const fieldBuilds = { count: 0 };
@@ -352,7 +355,6 @@ function cacheOf(s: SimState): Cache {
     c.raider = null;
     c.ram = null;
     c.raiderTo = new Map();
-    c.leave = null;
   }
   if (c.roadRev !== s.roadRev) {
     c.roadRev = s.roadRev;
@@ -401,26 +403,30 @@ export function raiderField(s: SimState, goal = -1, from = -1): FlowField | null
   return f;
 }
 
-function raiderCosts(s: SimState, c: Cache): Float64Array {
+/** `sound`: buildings as strong as their kind starts out, whatever has happened to them. */
+function raiderCosts(s: SimState, c: Cache, sound = false): Float64Array {
   const cost = new Float64Array(GRID * GRID);
   const land = landBlocked(s);
   for (let t = 0; t < cost.length; t++) {
     const id = s.grid[t]!;
     const b = id ? c.byId.get(id) : undefined;
-    cost[t] = land[t] ? -1 : b && !isOpenGate(b) ? STEP_COST + breakCost(b.pathHp, RAIDER) : STEP_COST;
+    cost[t] = land[t] ? -1 : b && !isOpenGate(b) ? STEP_COST + breakCost(sound ? BUILDINGS[b.kind].hp : b.pathHp, RAIDER) : STEP_COST;
   }
   fieldBuilds.count++;
   return cost;
 }
 
-/** M6: raiders whose target fell head back out: the goal is every wild edge tile (south, east, west, the pass). */
+/**
+ * M6: raiders whose target fell head back out: the goal is every wild edge tile (south, east, west, the pass).
+ * 9l: it always covers the whole map, so it leaves out what each building has suffered and is searched again only when one comes or goes.
+ */
 export function leaveField(s: SimState, from = -1): FlowField {
   const c = cacheOf(s);
   if (c.leave && covers(c.leave, from)) return c.leave;
   const v = valleyFor(s.seed);
   const goals: number[] = [];
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if ((x === 0 || y === 0 || x === GRID - 1 || y === GRID - 1) && isWildEdge(v, x, y)) goals.push(tileIndex(x, y));
-  c.leave = buildFlow(GRID, goals, raiderCosts(s, c), c.solid, from, atLeastFor(s, 'l', c.leave));
+  c.leave = buildFlow(GRID, goals, raiderCosts(s, c, true), c.solid, from, atLeastFor(s, 'l', c.leave));
   remember(s, 'l', c.leave);
   return c.leave;
 }
@@ -528,11 +534,7 @@ function trimVillager(c: Cache): void {
   while (c.villager.size >= VILLAGER_FIELDS) c.villager.delete(c.villager.keys().next().value!);
 }
 
-/**
- * Binary min-heap of tile indices keyed by distance, on typed arrays that
- * are kept between builds (a rebuild allocates only the field it returns).
- * Each relaxation pushes once, so 8 per tile plus the goals is enough.
- */
+/** Binary min-heap of tile indices keyed by distance, on typed arrays (the land generator's; paths use Buckets). */
 export class MinHeap {
   private idx: Int32Array;
   private key: Float64Array;
@@ -585,22 +587,85 @@ export class MinHeap {
   }
 }
 
-/** 6c: one scratch distance grid per size, reset for each build. */
-const scratch = new Map<number, Float64Array>();
-function scratchFor(n: number): Float64Array {
-  let a = scratch.get(n);
-  if (!a) scratch.set(n, (a = new Float64Array(n)));
-  return a.fill(UNREACHABLE);
+/**
+ * 9l: tile indices waiting in buckets by distance (a list in each, newest first), on typed arrays that
+ * are kept between builds. A bucket is `width` wide; what's in one comes out in any order. Each
+ * relaxation pushes once, so 8 per tile plus the goals is enough.
+ */
+class Buckets {
+  private tile: Int32Array;
+  private key: Float64Array;
+  private after: Int32Array;
+  private head = new Int32Array(4096).fill(-1);
+  private size = 0;
+  private at = 0;
+  private top = -1;
+  private width = 1;
+  lastKey = 0;
+  readonly cap: number;
+  constructor(cap: number) {
+    this.cap = cap;
+    this.tile = new Int32Array(cap);
+    this.key = new Float64Array(cap);
+    this.after = new Int32Array(cap);
+  }
+  reset(width: number): void {
+    this.head.fill(-1, 0, this.top + 1);
+    this.size = this.at = 0;
+    this.top = -1;
+    this.width = width;
+  }
+  /** Where the bucket being emptied begins. */
+  get floor(): number {
+    return this.at * this.width;
+  }
+  push(t: number, key: number): void {
+    const b = Math.floor(key / this.width), i = this.size++;
+    if (b >= this.head.length) {
+      const more = new Int32Array(Math.max(b + 1, this.head.length * 2)).fill(-1);
+      more.set(this.head);
+      this.head = more;
+    }
+    this.tile[i] = t;
+    this.key[i] = key;
+    this.after[i] = this.head[b]!;
+    this.head[b] = i;
+    if (b > this.top) this.top = b;
+  }
+  /** The next tile, its distance in lastKey; -1 when none is left. */
+  pop(): number {
+    while (this.at <= this.top) {
+      const i = this.head[this.at]!;
+      if (i < 0) {
+        this.at++;
+        continue;
+      }
+      this.head[this.at] = this.after[i]!;
+      this.lastKey = this.key[i]!;
+      return this.tile[i]!;
+    }
+    return -1;
+  }
 }
 
-const heaps = new Map<number, MinHeap>();
-function heapFor(n: number, goals: number): MinHeap {
-  const cap = n * 8 + goals;
-  let h = heaps.get(cap);
-  if (!h) {
-    h = new MinHeap(cap);
-    heaps.set(cap, h);
-  }
-  h.size = 0;
-  return h;
+/** 6c: one scratch grid of distances (and 9l: ways back) per size; before each build the rows y0 to y1 the last one touched are reset. */
+interface Scratch { dist: Float64Array; dir: Uint8Array; y0: number; y1: number }
+const scratch = new Map<number, Scratch>();
+function scratchFor(w: number): Scratch {
+  let a = scratch.get(w);
+  if (!a) scratch.set(w, (a = { dist: new Float64Array(w * w), dir: new Uint8Array(w * w), y0: 0, y1: w - 1 }));
+  a.dist.fill(UNREACHABLE, a.y0 * w, (a.y1 + 1) * w);
+  // Until this build says what it touched, all of it.
+  a.y0 = 0;
+  a.y1 = w - 1;
+  return a;
+}
+
+/** 9l: the cheapest step in the game, and so how wide a bucket may be (a hair less, for rounding). */
+const BUCKET = Math.min(STEP_COST, ROAD.stepCost, ROAD.cobbleStepCost) * 0.99;
+let buckets: Buckets | null = null;
+function queueFor(cap: number): Buckets {
+  if (!buckets || buckets.cap < cap) buckets = new Buckets(cap);
+  buckets.reset(BUCKET);
+  return buckets;
 }

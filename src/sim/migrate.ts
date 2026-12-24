@@ -11,8 +11,8 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale; 9m: the dead and graveyards; 9d: ponds, deer, fish, meat; 9p: livestock, pastures, hay; 9n: what the general carries and has in hand; 9e: coal, copper and gold seams, steel, wares; 9f: flax, cloth, prices, orders and caravans; 9t: town events; 9g: upgrades; 9h: weather; 9j: the noble house and its crest); 9v: squad tactics). */
-export const OLDEST = 43;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale; 9m: the dead and graveyards; 9d: ponds, deer, fish, meat; 9p: livestock, pastures, hay; 9n: what the general carries and has in hand; 9e: coal, copper and gold seams, steel, wares; 9f: flax, cloth, prices, orders and caravans; 9t: town events; 9g: upgrades; 9h: weather; 9j: the noble house and its crest); 9v: squad tactics; 9l: villagers called up to the towers, squads that defend the town). */
+export const OLDEST = 44;
 
 /** STEPS[v] turns a version-v state into version v + 1 (none since OLDEST: see the git history of this file for the old ones). */
 const STEPS: Record<number, Step> = {};

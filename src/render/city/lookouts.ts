@@ -102,9 +102,9 @@ export function scoutPost(): Model {
   q.push(rod([-1.3, f1 + 2.3, -1.0], [1.3, f1 + 2.3, -1.0], 0.05, T, 5), rod([-1.3, f1 + 1.76, 0.06], [1.3, f1 + 1.76, 0.06], 0.05, T, 5));
   // The signal mast through the open corner: cross-trees with stays, a pitch basket and the town's flag.
   const [mx, mz] = [-0.62, 0.62];
-  q.push(cyl(mx, F, mz, 0.075, 3.3, BARK, 7, 0.7), rod([mx - 0.62, F + 2.35, mz], [mx + 0.62, F + 2.35, mz], 0.04, T, 5), ...flag(mx + 0.05, F + 2.62, mz, 0.9, 0.52), cone(mx, F + 3.28, mz, 0.075, 0.2, C.GOLD, 5));
-  for (const s of [-1, 1]) q.push(rod([mx + s * 0.58, F + 2.36, mz], [mx + s * 0.08, F + 0.95, mz + 0.05], 0.012, C.ROPE, 3));
-  q.push(...swinging([box(mx + 0.56, F + 2.04, mz, 0.02, 0.32, 0.02, C.ROPE), cone(mx + 0.56, F + 1.8, mz, 0.1, 0.26, 0xd9cdb0, 6)], F + 2.36, 0.6, 0.04, 'x'));
+  q.push(cyl(mx, F, mz, 0.075, 3.3, BARK, 7, 0.7), rod([mx - 0.62, F + 2.0, mz], [mx + 0.62, F + 2.0, mz], 0.04, T, 5), ...flag(mx + 0.05, F + 2.7, mz, 0.9, 0.52), cone(mx, F + 3.28, mz, 0.075, 0.2, C.GOLD, 5));
+  for (const s of [-1, 1]) q.push(rod([mx + s * 0.58, F + 2.01, mz], [mx + s * 0.08, F + 0.95, mz + 0.05], 0.012, C.ROPE, 3));
+  q.push(...swinging([box(mx + 0.56, F + 1.69, mz, 0.02, 0.32, 0.02, C.ROPE), cone(mx + 0.56, F + 1.45, mz, 0.1, 0.26, 0xd9cdb0, 6)], F + 2.01, 0.6, 0.04, 'x'));
   p.push(...at(q, cx, cz));
   // A ladder up to the gap in the rail.
   p.push(...at(ladder(0.33, 1.5, F + 0.75, 0.36, 0.4, L), cx, cz, Math.PI / 2));

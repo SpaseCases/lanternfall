@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { FOOD_PER_DAY, SOLDIER, SQUAD, TICK_HZ, TILE } from '../src/sim/config.ts';
 import { fillSlots, formation, slotPos } from '../src/sim/army.ts';
 import { upkeep } from '../src/sim/economy.ts';
+import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addRaider, addVillager } from '../src/sim/state.ts';
@@ -20,6 +21,7 @@ const villagers = (s: SimState): number => s.units.filter((u) => u.kind === 'vil
 
 test('M7 recruit: a finished barracks raises a squad from villagers, pays the kit, keeps the reserve', () => {
   const s = field(1);
+  keepOf(s)!.grade = 0; // 9l: from the hall on it trains a squad of its own
   s.weapons = 3;
   s.iron = 8;
   s.veg = 500;

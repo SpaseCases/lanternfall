@@ -613,3 +613,35 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **A volley's arrows fall where they were sent,** not at a man: good at a crowd, poor at men spread out, and only loosed while somebody stands in the ring.
 - **Circles under each man, orders by squad** (owner: "small circles around each individual unit instead of the whole squat, but you only have squad movements still"). Clicking one man still picks his squad.
 - **Tactic keys are Shift + a letter,** because every plain letter is a building or the camera.
+
+## 2026-12-23 · 9l: tower crews, the hall's squad, mercenaries
+- **An archer tower shoots only with people in it.** When raiders come, up to half the town climbs, two to a tower, the towers nearest the raiders first; nobody has to click. Archers sent up with Walls take over, shoot twice as fast as two villagers and a fifth further (as fast as two villagers since session 3: they have their own bows as well).
+- **The hall trains one squad of six** and comes with six old weapons, so a town has soldiers before its first siege; the barracks stays at the manor (owner).
+- **A squad with no order defends the town and walks back** (owner). Hold, or a line drawn for them, keeps them where they are. A small squad doesn't walk out to a band that outnumbers it by far; it fights at the main building.
+- **Gold hires mercenaries, not townsmen** (owner: "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"). Four companies, one for each kind of soldier. They eat nothing of the town's, aren't refilled, take no steel or horse armour, and leave the first dawn they aren't paid.
+- **They march in by the caravans' road** (owner: "should march into town and take a second to get there"), from 40 tiles out, about half a minute.
+- **Whose crest a man wears rides on his skin colour's number** (`withCoat`, `src/render/crowd.ts`), so no crowd needs another attribute, and all companies are drawn in the same draw calls.
+
+## 2026-12-24 · 9l: the economy
+- **Loads, not prices, held the town back.** Stone, wood and ore lie 35 tiles or more from the main building, and a man who carried 4 stone spent 3 to 4% of his day digging. Quarrymen and miners now carry twice as much and woodcutters 8 instead of 5, each for a longer spell of work. With that the manor comes in year 2 instead of year 3, and the mines, smithy and barracks behind it get used.
+- **No level starts with less than 50 stone,** because the hall costs 40 and the quarry needs the hall (Hard had 35 and could never be won). **A beaten raid also leaves 2 stone a raider,** so a town that spent its first stone on something else isn't stuck for good.
+- **The keep costs 300 wood, 250 stone and 150 gold** (400, 400 and 50 before): less of what's scarce, more of what lay idle.
+- **The brewery stops at enough ale** and leaves the barley, which keeps; an order to sell ale keeps it brewing. Homes drink more (one ale a day for every 3 homes, 5 before).
+- **Builders camp at a far site** (owner: "Yes, have builders camp at the site"): over 80 m from home they sleep in a tent beside it, so nobody walks home past midnight. A tent goes up from 18:30, only for a real night out, and stays till the building is done. It isn't a shelter: a night raid sends campers running. Kept out of the saved state (it follows from what they're doing).
+- **The iron chain stays at the manor.** Opened at the hall, 5 of 6 bot towns fell within two years, against 2 of 6 without it: small towns were spread too thin.
+
+## 2026-12-24 · 9l: raids and sieges
+- **Hard's first year is Normal's; it pulls away from the second on.** A town has 7 to 14 people in its first autumn whatever the level, so bigger bands then only decided the game before it began.
+- **Archers in a tower don't speed it up beyond two villagers.** They shoot their own bows from up there, so at full speed each man counted twice. They still add their bows and a fifth more range.
+- **The charge and the volley are a little weaker, not cheaper or dearer:** each still beats plain orders at what it's for.
+- **The Great Siege keeps its size and is announced in spring.** The warlords' men were 30 of its 80 on Normal and nobody was told that beating one keeps his away.
+- **Parley prices stay.** Paying helps about as much as it should (9 of 12 games won against 8 of 12 refusing), and the days between cards stop a town from buying off everything.
+
+## 2026-12-24 · 9l: the three difficulties
+- **The first year is small on every level** (bands of 4 and 7, a siege of 9). Most Normal towns that lost fell to that first siege with 4 to 12 people; it decided the game before it began.
+- **Normal's raids grow faster from year 2 on** (sieges of 23, 38 and 60 men; 20, 32 and 50 before). With the kinder first year the test mayor won 79% of 72 games; the target is 65%. The last step was the owner's: "Make normal slightly harder", set by hand and not measured.
+- **Easy and Hard keep the raids they were measured with;** only their multipliers changed, because Normal's numbers under them did. Easy at 96% is left above its 90%.
+- **Tune on some seeds, measure on others.** Normal looked right at 67% on the 24 seeds it was tuned on and won 85% on 48 fresh ones.
+
+## 2026-12-24 · 9q and 9w: two new milestones, both shelved
+- **Work clothes for certain jobs (9q) and cats (9w, first written as 9s) are planned and shelved** (owner: "shelve them like the dogs milestones"). Nobody starts them until the owner asks.

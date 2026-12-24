@@ -353,6 +353,8 @@ export interface Unit {
   /** 7m: the stair tower he's inside (its id), or -1; and his height over its ground floor (m). */
   tw: number;
   h: number;
+  /** 9l: the archer tower a villager is called up to while raiders are about (its id), or -1. */
+  post: number;
 }
 
 /** One tick's intent for a unit. Brains and the player produce the same shape. */
@@ -659,6 +661,14 @@ export interface Squad {
   group: number;
   /** 7d: it was moved to where it stands, so archers stay put instead of stepping behind a friendly line. */
   placed: boolean;
+  /** 9l: told to stand where it is (Hold, or a line the player drew): it doesn't go out to defend the town. */
+  stay: boolean;
+  /** 9l: out defending the town by itself; and the place it walks back to (metres). */
+  out: boolean;
+  hx: number;
+  hz: number;
+  /** 9l: a company of mercenaries (mercs.ts). */
+  hired: boolean;
   /** 9v: its tactic, until the next order. */
   stance: Stance;
   /** 9v: pikemen who braced by themselves: they stop when the horsemen are gone. */
@@ -806,6 +816,8 @@ export interface SimState {
   scouting: number[];
   /** Index of the next scheduled raid (config raidPlan). */
   nextRaid: number;
+  /** 9l: the tick from which each kind's company of mercenaries is for hire (again). */
+  mercs: Record<SquadType, number>;
   /** 8: the raid the horn has warned of, or null; and how hard this town is. */
   coming: Coming | null;
   level: Level;
@@ -978,6 +990,8 @@ export type Command =
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */
   | { t: 'order'; squad: number; /** 9v: or a stance (TACTICS says who can); 'volley' wants its spot in x, z. */ order: SquadCall; x?: number; z?: number; fx?: number; fz?: number; target?: number; /** 7d: men abreast (move). */ cols?: number; /** 7d: a squad id; squads ordered with the same group march to arrive together. */ group?: number }
+  /** 9l: hire this kind's company of mercenaries. */
+  | { t: 'hire'; type: SquadType }
   /** M7: a squad's wanted size. */
   | { t: 'resize'; squad: number; size: number }
   /** M7: send a squad home: its men become villagers again and their kit goes back to the stores. */

@@ -10,9 +10,16 @@ import type { Raid, SimState, Unit } from '../src/sim/types.ts';
 
 export interface Piece { name: string; ok: boolean; say: string }
 
+/** 9l: the set pieces' own armies by year, so tuning the sieges doesn't restage them. */
+const PIECE_MEN = [9, 20, 32, 50];
+
 /** A siege army at the fort's `edge` with only these engines and ladders; axes only, unless `all`. */
 export function besiege(s: SimState, edge: number, engines: SiegeEngine[], ladders: number, year = 3, all = false): Raid {
+  const table = SIEGE as { men: readonly number[] };
+  const men = table.men;
+  table.men = PIECE_MEN;
   step(s, [{ t: 'raid', size: 1, edge, siege: year, ...(all ? {} : { mix: [] }) }]);
+  table.men = men;
   const r = s.raids[s.raids.length - 1]!;
   r.engines = engines;
   r.ladders = ladders;

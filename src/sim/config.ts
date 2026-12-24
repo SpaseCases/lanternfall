@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 43;
+export const SIM_VERSION = 44;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -180,7 +180,7 @@ export const SEAT = {
     { wood: 0, stone: 0, gold: 0, build: 0 },
     { wood: 80, stone: 40, gold: 0, build: 120 },
     { wood: 200, stone: 150, gold: 0, build: 300 },
-    { wood: 400, stone: 400, gold: 50, build: 900 },
+    { wood: 300, stone: 250, gold: 150, build: 700 }, // 9l: was 400, 400 and 50 gold: one town in 40 ever raised it, with 800 gold lying idle
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
   unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2, weaver: 1, market: 1, tradepost: 1 } as Record<BuildableKind, number>,
@@ -221,7 +221,8 @@ export const LIGHT = {
 /**
  * 7f: spoils (owner: "make spoils of battle from camps and such be a thing"). A cleared bandit
  * camp pays gold and food, more the farther out it lies (by its ring from the home region); a
- * beaten raid pays gold for each raider and a weapon for every fifth.
+ * beaten raid pays gold and (9l) stone for each raider and a weapon for every fifth. The stone is from what they
+ * leave behind; it means a town that spent its first stone before the hall can still get one.
  */
 export const SPOILS = {
   campGold: [30, 80] as const,
@@ -229,6 +230,7 @@ export const SPOILS = {
   /** Rings out from the home region at which a camp pays the most. */
   farRing: 4,
   raidGold: 3,
+  raidStone: 2,
   raidWeaponEvery: 5,
 };
 
@@ -371,12 +373,12 @@ export const HOUSE = { room: [VILLAGERS_PER_HOUSE, 3, 4], tax: [0, 1, 2], mood: 
 /**
  * 9a: nights (hours of the day). home: when they're home, each at their own moment; earliest: nobody
  * leaves before this, however far; hoursPerMetre: how early they set off (a bit more than the straight
- * way at a walk); far: with work further than this from home (m) they sleep there; finishBy: till then they first finish what they carry or work at; up: when they rise.
+ * way at a walk); far: with work further than this from home (m) they sleep there; pitch: from when builders' tents go up (9l); roof: how far they look for one when dusk finds them far out (m); finishBy: till then they first finish what they carry or work at; up: when they rise.
  * crowd: a house hides this many times its folk in a raid (owner: "Twice its own limit").
  * watch: villagers in town for one watchman and for two (owner); they walk the streets within `round`
  * tiles of the main building all night, stopping `pause` ticks at each place, and sleep till `watchUp`.
  */
-export const BED = { home: [20, 21] as const, earliest: 16.5, hoursPerMetre: 0.06, far: 80, finishBy: 22, up: [5, 6] as const, crowd: 2, watch: [6, 20] as const, round: 30, pause: 3 * TICK_HZ, watchUp: 11 };
+export const BED = { home: [20, 21] as const, earliest: 16.5, hoursPerMetre: 0.06, far: 80, pitch: 18.5, roof: 40, finishBy: 22, up: [5, 6] as const, crowd: 2, watch: [6, 20] as const, round: 30, pause: 3 * TICK_HZ, watchUp: 11 };
 /** Ticks between new villagers while there's housing and food. */
 export const VILLAGER_SPAWN_TICKS = 10 * TICK_HZ;
 /** New villagers only move in while the stores hold at least this much food per villager. */
@@ -515,9 +517,11 @@ export const DIG_RING = 1;
  * Smelters and smithies fetch their inputs from a store first.
  */
 export const JOBS = {
-  woodcutter: { res: 'wood', amount: 5, workTicks: Math.round(5 * 0.8 * TICK_HZ) },
-  quarry: { res: 'stone', amount: 4, workTicks: Math.round(7 * 0.8 * TICK_HZ) },
-  mine: { res: 'ore', amount: 3, workTicks: Math.round(8 * 0.8 * TICK_HZ) },
+  /** 9l: 8 a trip (5 before) for a longer stand at the tree: most of his day is the walk. */
+  woodcutter: { res: 'wood', amount: 8, workTicks: Math.round(7 * 0.8 * TICK_HZ) },
+  /** 9l: twice the load of before, for half as long again at the face: the stone lies 35 tiles out, and two men walked all day for 12 stone. */
+  quarry: { res: 'stone', amount: 8, workTicks: Math.round(11 * 0.8 * TICK_HZ) },
+  mine: { res: 'ore', amount: 6, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
   /** The farm's `res` is its field's own crop. */
   farm: { res: 'veg', amount: 16, workTicks: Math.round(4 * 0.8 * TICK_HZ) },
   gatherer: { res: 'berries', amount: 8, workTicks: Math.round(5 * 0.8 * TICK_HZ) },
@@ -677,7 +681,7 @@ export const AREA = { well: 10, church: 16, tavern: 13, guard: 16, street: 4 };
 /** 9c: bakeries and breweries with a well in reach work this much faster; a bucket filled at a well whose area holds the fire puts out this many times as much. */
 export const WELL = { work: 1.25, bucket: 2, /** 9p: herds breed this much faster with a well in reach of their building. */ animals: 1.25 };
 /** 9c: a tavern pours an ale a day for every `homes` homes; its keeper keeps a cask (`cask` ale) more than tomorrow's in hand. */
-export const ALE = { homes: 5, cask: 4 };
+export const ALE = { homes: 3, cask: 4, /** 9l: the brewery stops once the stores hold `enough` and `days` of what the homes drink; with an order to sell ale, once they hold `load` more than the order leaves. */ enough: 40, days: 9, load: 60 };
 
 /** 9e: copper wares: the homes use one a day for every `homes` homes. 9f: the rest is for the market's pedlars and the caravans. */
 export const WARES = { homes: 4 };
@@ -936,6 +940,12 @@ export const ARROW_STOP_HEIGHT: Record<BuildingKind, number> = { coop: 2.5, pigp
 
 // ---- Towers ----
 export const TOWER = { range: 20, reloadTicks: Math.round(1.2 * TICK_HZ), damage: 12, arrowSpeed: 28, height: 6 };
+/**
+ * 9l (owner, 2026-12-23): a tower shoots only with people up in it. men: villagers called up to each when raiders
+ * come, `share` of the town at most, from within `far` (m); villager, archer: how much of its full speed each one up
+ * there gives (archers less, for they loose their own bows as well: at 0.5 each counted twice); range: how much further archers make it shoot; every: how often places are filled (ticks).
+ */
+export const TOWER_CREW = { men: 2, share: 0.5, far: 90, villager: 0.25, archer: 0.17, range: 1.2, every: Math.round(0.5 * TICK_HZ) };
 
 /**
  * 7n: engines on engine towers. cost: from the stores; ammo: for one shot, taken as it's loaded. range and
@@ -1006,20 +1016,22 @@ export const WALK = {
 // ---- Raids ----
 /** 7f: the first raid comes on the first day of the first autumn (spring and summer of year 1 are safe). */
 export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
-export const FIRST_RAID_SIZE = 5;
+export const FIRST_RAID_SIZE = 4;
 /** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching. */
 export const RAID_APPROACH = 60;
 
 /**
- * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size; growth: how much
+ * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size (first: in the first
+ * year: Hard's is Normal's, because towns have only 7 to 14 people then, 9l); growth: how much
  * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
- * (SPOIL). Normal is the baseline.
+ * (SPOIL). Normal is the baseline. 9l: no level starts with less stone than START's: the hall takes 40 of it, and the
+ * quarry needs the hall (Hard had 35, and never got one).
  */
 export type Level = 'easy' | 'normal' | 'hard';
-export const LEVELS: Record<Level, { raid: number; growth: number; start: number; spoil: number }> = {
-  easy: { raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
-  normal: { raid: 1, growth: 1, start: 1, spoil: 1 },
-  hard: { raid: 1.35, growth: 1.35, start: 0.7, spoil: 1.4 },
+export const LEVELS: Record<Level, { first: number; raid: number; growth: number; start: number; spoil: number }> = {
+  easy: { first: 0.8, raid: 0.62, growth: 0.59, start: 1.5, spoil: 0.6 },
+  normal: { first: 1, raid: 1, growth: 1, start: 1, spoil: 1 },
+  hard: { first: 1, raid: 1.19, growth: 1.28, start: 0.85, spoil: 1.4 },
 };
 
 /**
@@ -1029,10 +1041,10 @@ export const LEVELS: Record<Level, { raid: number; growth: number; start: number
  */
 export const RAID_YEAR = {
   first: [{ day: 0, hour: 11, share: 0 }, { day: 2, hour: 22, share: 0 }],
-  second: 8,
+  second: 7,
   later: [{ day: DAYS_PER_SEASON, hour: 13, share: 0.6 }, { day: 2 * DAYS_PER_SEASON, hour: 10, share: 0.85 }, { day: 3 * DAYS_PER_SEASON - 1, hour: 2, share: 1 }],
   spring: 4, springRaid: { day: 1, hour: 21, share: 0.6 },
-  year2: 15, more: 7,
+  year2: 17, more: 8,
 } as const;
 
 /** 8: raid i of a town: `day` (0 = the town's first), the hour, how many men, and the year (1 on). 8a: the last of each year is the winter's siege. */
@@ -1048,7 +1060,7 @@ export function raidPlan(i: number, level: Level = 'normal'): { day: number; hou
   if (k === count(year) - 1) return { day: from + SIEGE.day, hour: SIEGE.hour, size: siegeForce(year, level).men, year, siege: true };
   if (year === 1) {
     const r = RAID_YEAR.first[k]!;
-    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((k === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.raid)), year, siege: false };
+    return { day: FIRST_RAID_DAY + r.day, hour: r.hour, size: Math.max(3, Math.round((k === 0 ? FIRST_RAID_SIZE : RAID_YEAR.second) * L.first)), year, siege: false };
   }
   const r = year < RAID_YEAR.spring ? RAID_YEAR.later[k]! : k === 0 ? RAID_YEAR.springRaid : RAID_YEAR.later[k - 1]!;
   const men = (RAID_YEAR.year2 + RAID_YEAR.more * (year - 2) * L.growth) * L.raid * r.share;
@@ -1070,7 +1082,7 @@ export const GREAT_SIEGE_YEAR = 4;
 export const SIEGE = {
   day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: 225 * TICK_HZ,
   breaks: 0.3, greatBreaks: 0.2, guard: 14,
-  men: [10, 20, 32, 50], more: 8,
+  men: [9, 23, 38, 60], more: 8,
   /** Ladders and engines by year (the last row for every later year). */
   kit: [
     { ladders: 2, ram: 0, tower: 0, catapult: 0, trebuchet: 0 },
@@ -1108,7 +1120,7 @@ export function siegeForce(year: number, level: Level = 'normal'): { men: number
   const L = LEVELS[level];
   const n = SIEGE.men.length;
   const base = year <= n ? SIEGE.men[Math.max(1, year) - 1]! : SIEGE.men[n - 1]! + SIEGE.more * (year - n);
-  const men = Math.max(4, Math.round((SIEGE.men[0]! + (base - SIEGE.men[0]!) * L.growth) * L.raid));
+  const men = Math.max(4, Math.round((SIEGE.men[0]! + (base - SIEGE.men[0]!) * L.growth) * (year <= 1 ? L.first : L.raid)));
   const kit = SIEGE.kit[Math.min(n, Math.max(1, year)) - 1]!;
   const engines = (['ram', 'tower', 'catapult', 'trebuchet'] as const).flatMap((e) => new Array<SiegeEngine>(kit[e]).fill(e));
   return { men, ladders: kit.ladders, engines, great: year === GREAT_SIEGE_YEAR };
@@ -1333,6 +1345,8 @@ export const SQUAD = {
   size: [6, 20] as const,
   defaultSize: 10,
   perBarracks: 2,
+  /** 9l: the most men in the hall's own squad (owner, 2026-12-23: "Hall trains one squad"), and the old weapons a new hall has for them. */
+  hall: 6, hallArms: 6,
   trainTicks: Math.round(4 * TICK_HZ),
   engage: 3.5,
   leash: 2.5,
@@ -1358,6 +1372,30 @@ export const SQUAD = {
   cohesion: 2.2,
 };
 
+/**
+ * 9l (owner, 2026-12-23: "Defend the town"): what a squad with no order does when raiders come. It goes for those within
+ * `near` (m) of its place that it can walk straight to, for those within `touch` of a building of the town within `far`,
+ * and for those within `seat` of the main building, then walks back. It won't go out to a band of more than `odds` times
+ * the soldiers within `help` of it unless they are at the main building or within `close` of its place. Archers stop
+ * `shoot` short. `every`: how often it looks (ticks). Hold keeps a squad where it is.
+ */
+export const GUARD = { near: 18, touch: 4, far: 60, seat: 9, odds: 2, help: 40, close: 8, shoot: 13, every: Math.round(0.5 * TICK_HZ) };
+/**
+ * 9l: mercenary companies (owner, 2026-12-23: "Make the hiring for gold be mercenaries that have their own crest and cost
+ * gold to hire and upkeep"). One company of each kind (names and crests in mercs.ts), hired whole from the hall on:
+ * men, hire: gold at once, keep: gold a man each dawn. They come armed, aren't your villagers, feed themselves and
+ * are never refilled. Unpaid, they leave; gone, fallen or sent off, a company can't be hired again for `rest` ticks.
+ */
+export const MERCS: Record<SquadType, { men: number; hire: number; keep: number }> = {
+  pike: { men: 10, hire: 100, keep: 1 },
+  archer: { men: 8, hire: 100, keep: 1 },
+  knight: { men: 8, hire: 180, keep: 2 },
+  cavalry: { men: 8, hire: 220, keep: 2 },
+};
+export const MERC_REST = 4 * DAY_TICKS;
+/** 9l: they come marching in from this many tiles down the road (owner: they "should march into town and take a second to get there"): about 40 s on foot. */
+export const MERC_MARCH = 40;
+
 /** 9v: what the player can tell a squad to do besides the plain orders, by who can really do it. */
 export type Tactic = 'shields' | 'volley' | 'charge' | 'brace';
 export const TACTICS: Record<SquadType, readonly Tactic[]> = { pike: ['brace'], knight: ['shields', 'charge'], archer: ['volley'], cavalry: ['charge'] };
@@ -1377,16 +1415,16 @@ export const BRACE = { horse: 2, foot: 0.6, ridden: 0.5, see: 28, near: 8, crowd
  * 9v: a volley. r: the ring the arrows come down in (m); range from the archer (m); reload (ticks) for the whole squad; an
  * arrow hits the nearest enemy within `hit` (m) of where it lands, for `damage`. speed (m/s) over the ground; g: how it falls (m/s²).
  */
-export const VOLLEY = { r: 3.5, range: 28, reload: Math.round(2.4 * TICK_HZ), hit: 0.9, damage: 16, speed: 20, g: 9.8 };
+export const VOLLEY = { r: 3.5, range: 28, reload: Math.round(2.9 * TICK_HZ), hit: 0.9, damage: 16, speed: 20, g: 9.8 };
 /**
  * 9v: a charge. speed (m/s) once an enemy is within SQUAD.chargeR; after `runUp` ticks of it the first blow does `blow`, and
  * enemies within `shock` (m) of the man struck are thrown back `push` (m) and can't strike for `stun` ticks. The squad
  * fights on as if told to attack `after` ticks from its first blow.
  */
 export const CHARGE = {
-  knight: { speed: 3.6, runUp: Math.round(1 * TICK_HZ), blow: 24 },
+  knight: { speed: 3.6, runUp: Math.round(1 * TICK_HZ), blow: 18 },
   cavalry: { speed: 6.5, runUp: Math.round(1.2 * TICK_HZ), blow: 45 },
-  shock: 1.3, push: 0.6, stun: Math.round(2 * TICK_HZ), after: Math.round(2 * TICK_HZ),
+  shock: 1.3, push: 0.6, stun: Math.round(1.5 * TICK_HZ), after: Math.round(2 * TICK_HZ),
 };
 
 /** Raiders fight a soldier within this (m) when nothing blocks the line (the general keeps RAIDER_MELEE.aggro). */

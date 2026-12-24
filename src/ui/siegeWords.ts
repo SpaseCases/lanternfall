@@ -62,7 +62,7 @@ export function campWords(s: SimState, r: number): string {
   // 9: the captured general is here.
   const general = s.general.captive?.region === r && !s.general.captive.way ? '. Your general is held here' : '';
   const own = s.warlords.find((w) => w.region === r);
-  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it and ${LORDS[own.id].their} raids end${general}`;
+  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it, ${LORDS[own.id].their} raids end and ${LORDS[own.id].their} men stay away from the Great Siege${general}`;
   const lord = campLord(s, r);
   return (lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first') + general;
 }

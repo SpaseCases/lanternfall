@@ -19,7 +19,8 @@ import { valleyFor } from '../sim/valley.ts';
 import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
-import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint } from './crowd.ts';
+import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint, withCoat } from './crowd.ts';
+import { coatOf } from './crest.ts';
 import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
 import { ACLIP, isFall, ARMED, OUTFITS, STREAMER, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
@@ -28,6 +29,7 @@ import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { ARROW_SPEED, createLife, yardAt, type Life } from './villagerLife.ts';
 import { createHearth } from './hearth.ts';
 import { createEngineView, ladderAt } from './engineView.ts';
+import { towerPose } from './towerPeople.ts';
 import { climbOn } from './siegeClimb.ts';
 import { createSiegeView } from './siegeView.ts';
 import { createBannerView } from './bannerView.ts';
@@ -218,11 +220,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** Who carries each foot squad's banner: its longest-serving man still up, so the next takes it up when he falls. */
   const bearers = new Map<number, number>();
   const standards = new Map<number, { body: string; size: number; tints: number[] }>();
-  const bearerLook = (id: number, type: keyof typeof STREAMER): { body: string; size: number; tints: number[] } => {
+  const bearerLook = (id: number, type: keyof typeof STREAMER, coat: number): { body: string; size: number; tints: number[] } => {
     let l = standards.get(id);
     if (!l) {
       const body = outfitOf('knight-bearer', id), tints = tintFor(body, id);
       tints[1] = packTint(STREAMER[type]);
+      tints[3] = withCoat(tints[3]!, coat); // 9l
       standards.set(id, (l = { body, size: sizeOf(body, id), tints }));
     }
     return l;
@@ -230,24 +233,28 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   /** An armed unit's outfit, size and colours (worked out once). */
   const looks = new Map<number, { body: string; size: number; tints: number[] }>();
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
-    if (u.kind === 'soldier' && bearers.get(u.squad) === u.id) return bearerLook(u.id, squadById.get(u.squad)!.type as keyof typeof STREAMER);
-    return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '');
+    if (u.kind === 'soldier' && bearers.get(u.squad) === u.id) return bearerLook(u.id, squadById.get(u.squad)!.type as keyof typeof STREAMER, coatOf(squadById.get(u.squad)));
+    return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '', u.kind === 'soldier' ? coatOf(squadById.get(u.squad)) : 0);
   };
   /** The same from a raider's role, or (null) a soldier's squad type. */
-  const armedLook = (id: number, role: Unit['role'] | null, type: string): { body: string; size: number; tints: number[] } => {
+  const armedLook = (id: number, role: Unit['role'] | null, type: string, coat = 0): { body: string; size: number; tints: number[] } => {
     let l = looks.get(id);
     if (!l) {
       const body = role !== null ? raiderFor(id, role) : type === 'knight' ? bodyFor('knight', id) : outfitOf(type === 'pike' ? 'knight-spear' : 'knight-archer', id);
       looks.set(id, (l = { body, size: sizeOf(body, id), tints: tintFor(body, id) }));
+      l.tints[3] = withCoat(l.tints[3]!, coat); // 9l
     }
     return l;
   };
   /** 7h: a horseman's outfit, colours and horse (worked out once); in armour he wears the same outfit's war body. */
   const rides = new Map<number, { outfit: number; coat: string; tints: number[] }>();
-  const rideOf = (id: number, raider = false): { outfit: number; coat: string; tints: number[] } => {
+  const rideOf = (id: number, raider = false, crest = 0): { outfit: number; coat: string; tints: number[] } => {
     let l = rides.get(id);
     const list = raider ? RAIDER_RIDERS : LANCERS;
-    if (!l) rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * list.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(list[0]!, id) }));
+    if (!l) {
+      rides.set(id, (l = { outfit: Math.floor(unitRandom(id, 8) * list.length), coat: horseBody(coatFor(unitRandom(id, 12))), tints: tintFor(list[0]!, id) }));
+      l.tints[3] = withCoat(l.tints[3]!, crest); // 9l
+    }
     return l;
   };
   /** 9: the post the captive general is tied to. */
@@ -424,7 +431,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     const squad = squadById.get(u.squad);
     const raider = u.role === 'rider';
     if (raider || (u.kind === 'soldier' && squad?.type === 'cavalry')) {
-      const look = rideOf(u.id, raider);
+      const look = rideOf(u.id, raider, coatOf(squadById.get(u.squad)));
       return { ...at, body: (raider ? RAIDER_RIDERS : squad!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!, coat: look.coat, size: 1, tints: look.tints, low: b.clip >= HORSE_SLOTS.length, horseFrame: b.horseFrame ?? -1 };
     }
     return { ...at, ...lookOf(u) };
@@ -591,6 +598,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (!b) continue;
         // 7n: an engine's crew at their places: a step in to its windlass, back out to watch.
         const crew = u.task === 'crew' ? engines.crew(state, u) : null;
+        const up = u.post >= 0 && u.kind === 'villager' ? towerPose(state, u, foes) : null; // 9l
         const x = b.x + (crew?.dx ?? 0);
         const z = b.z + (crew?.dz ?? 0);
         // Round 2: feet on the land. 7j: up top, on the floor (over the building's footing).
@@ -642,6 +650,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (crew && speed < 0.4) {
             motion.play(b, VCLIP[CREW_CLIP[crew.act]], 1, true, animTime, false, animTime - phase(u.id));
             b.yaw = Number.isNaN(b.yaw) ? crew.face : b.yaw + wrap(crew.face - b.yaw) * ease(dt, 0.18);
+          } else if (up && speed < 0.4) {
+            // 9l: up in an archer tower: a bow, or eyes on the land.
+            if (up.shot >= 0) motion.play(b, VCLIP.shoot, 1, true, animTime, false, animTime - up.shot);
+            else motion.play(b, VCLIP.idle, 1, true, animTime, false, animTime - phase(u.id));
+            b.yaw = Number.isNaN(b.yaw) ? up.face : b.yaw + wrap(up.face - b.yaw) * ease(dt, 0.18);
           } else if (u.climbTo >= 0) {
             // On the ladder: hands on the rungs.
             motion.play(b, VCLIP.climb, 1, true, animTime, false, animTime - phase(u.id));
@@ -698,7 +711,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (speed < 0.6 && now === SLOT.rear && animTime - b.start < REAR_SECONDS) motion.play(b, b.clip, 1, false, animTime, false);
           else if (speed < 0.6 && ((hit && hash2(u.id, state.tick) < 0.3) || (cheers && hash2(u.id, Math.floor(animTime)) < 0.15))) motion.play(b, riderClip(SLOT.rear, low), 1, false, animTime, true);
           else {
-            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id, !sq).coat)?.data.clips[slot]?.speed || 1);
+            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id, !sq, coatOf(sq)).coat)?.data.clips[slot]?.speed || 1);
             // Raising or lowering the lance keeps the horse in step.
             const step = g.slot === now ? animTime - ((animTime - b.start) * b.rate) / g.rate : animTime - phase(u.id);
             motion.play(b, riderClip(g.slot, low), g.rate, true, animTime, false, step);
@@ -878,7 +891,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           drawBody(b, body, b.clip, animTime, who.tints);
         } else if (u.role === 'rider' || (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry')) {
           const raider = u.role === 'rider';
-          const look = rideOf(u.id, raider);
+          const look = rideOf(u.id, raider, coatOf(squadById.get(u.squad)));
           const body = (raider ? RAIDER_RIDERS : squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
           const both = [ready(body), ready(look.coat)];
           if (!both[0] || !both[1]) continue;

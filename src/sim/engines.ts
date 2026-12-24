@@ -9,7 +9,7 @@ import { BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type E
 import { isNight } from './clock.ts';
 import { setAlight } from './fire.ts';
 import { seatLevel } from './seat.ts';
-import { buildingById, nextAt, tileField } from './field.ts';
+import { buildingById } from './field.ts';
 import { buildingAt, buildingCentre, findBuilding, tileIndex, tileOfMetres } from './grid.ts';
 import { canSee } from './lights.ts';
 import { emit } from './state.ts';
@@ -17,9 +17,9 @@ import { ROOF } from './stairTower.ts';
 import { behindSlot, laddersAt } from './stairs.ts';
 import { stoneLands } from './siege.ts';
 import { addToStores, takeRecipe } from './stores.ts';
+import { manPlace } from './towerCrew.ts';
 import type { Building, Engine, General, Shot, SimState, Unit, UnitInput } from './types.ts';
-import { towards } from './units.ts';
-import { deckAt, engineTowerAt, goUp, nodeOf, offGround, onTop, standAt, walkTop, wayUp } from './walks.ts';
+import { deckAt, engineTowerAt, nodeOf, onTop, standAt } from './walks.ts';
 
 export const ENGINE_NAME: Record<EngineKind, string> = { ballista: 'A ballista', catapult: 'A catapult' };
 /** What it throws, as the player reads it. */
@@ -145,26 +145,14 @@ export function crewBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput | nu
   const b = raidOn && u.job >= 0 ? findBuilding(s, u.job) : null;
   const i = b?.engine ? b.workers.indexOf(u.id) : -1;
   const node = i >= 0 ? crewTile(s, b!, i) : -1;
-  const [x, z] = i >= 0 ? standAt(s, node) : [0, 0];
-  const way = i >= 0 && !offGround(u) ? wayUp(s, node, u.x, u.z) : null;
-  if (i < 0 || (!offGround(u) && !way)) {
+  const go = i >= 0 ? manPlace(s, u, node, ...standAt(s, node)) : null;
+  if (!go) {
     // No way up, or it's over: whatever comes next, they aren't at it any more.
     if (i >= 0) b!.note = 'No way up: leave open ground at its foot.';
     if (u.task === 'crew') u.task = 'idle';
     return null;
   }
-  if (u.task !== 'crew') {
-    u.task = 'crew';
-    u.node = u.plant = u.dest = -1;
-    u.timer = 0;
-  }
-  if (offGround(u)) return walkTop(s, u, node, x, z);
-  const [fx, fz] = [((way!.foot % GRID) + 0.5) * TILE, (Math.floor(way!.foot / GRID) + 0.5) * TILE];
-  const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
-  if ((u.x - fx) ** 2 + (u.z - fz) ** 2 < 0.8 * 0.8) return goUp(s, u, way!.high);
-  const next = here === way!.foot ? -1 : nextAt(tileField(s, way!.foot, here), here);
-  if (next < 0) return towards(u, fx, fz);
-  return towards(u, ((next % GRID) + 0.5 + u.ox * 0.3) * TILE, (Math.floor(next / GRID) + 0.5 + u.oz * 0.3) * TILE);
+  return go;
 }
 
 // ---------- aiming ----------

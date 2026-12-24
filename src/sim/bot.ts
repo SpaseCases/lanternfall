@@ -22,7 +22,7 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { STONE_GRADE, AREA, BERRY, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
 import { buildProblem } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
@@ -50,7 +50,8 @@ import { scoutBound } from './scouts.ts';
 import { areaOf, canGrow, grandProblem, type GrandKind } from './grand.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind, SquadType } from './config.ts';
-import { roomIn, squadsAt, stepProblem } from './upgrades.ts';
+import { roomIn, squadsAt, squadsFree, stepProblem } from './upgrades.ts';
+import { hireProblem, menIn, payOf } from './mercs.ts';
 
 /** How often the year-runner asks the bot (ticks). */
 export const BOT_EVERY = 150;
@@ -210,6 +211,12 @@ const TILES_EACH = 2.5;
 const SPARE = 1.35;
 const tilesWanted = (villagers: number): number => Math.ceil((villagers + (villagers < 10 ? 5 : 8)) * TILES_EACH);
 
+/** 9l: berries are ripe, or will be in a day (so the hut stands by then). */
+function berriesOut(s: SimState): boolean {
+  const day = (s.tick / DAY_TICKS) % (4 * DAYS_PER_SEASON);
+  return day >= BERRY.from - 1 && day < BERRY.to;
+}
+
 /** 9b: the food in store, and what the grain will make once there's a mill and a bakery for it. */
 function larderWorth(s: SimState): number {
   const bakes = (['windmill', 'bakery'] as const).every((k) => s.buildings.some((b) => b.kind === k && b.work === 0));
@@ -270,7 +277,7 @@ function tillage(s: SimState): Command[] {
   const season = seasonOf(s.tick);
   if (season === 'winter' || season === 'spring') {
     // 9c: a field in six for the brewery.
-    if (s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && s.fields.length >= 3 && s.fields.filter((f) => f.crop === 'barley').length < Math.ceil(s.fields.length / 6)) {
+    if (s.barley < 60 /* 9l: a year's brewing and more */ && s.buildings.some((b) => b.kind === 'brewery' && b.work === 0) && s.fields.length >= 3 && s.fields.filter((f) => f.crop === 'barley').length < Math.ceil(s.fields.length / 6)) {
       const f = s.fields.find((o) => o.grown === 0 && o.crop !== 'barley' && o.crop !== 'flax');
       if (f) return [{ t: 'crop', id: f.id, crop: 'barley' }];
     }
@@ -279,6 +286,8 @@ function tillage(s: SimState): Command[] {
       const f = s.fields.find((o) => o.grown === 0 && o.crop === 'veg');
       if (f) return [{ t: 'crop', id: f.id, crop: 'flax' }];
     }
+    const idle = s.barley >= 120 && s.fields.find((o) => o.crop === 'barley' && o.grown === 0);
+    if (idle) return [{ t: 'crop', id: idle.id, crop: 'veg' }];
     const wheat = s.fields.filter((f) => f.crop === 'wheat').length;
     if (bakes && wheat < Math.floor(s.fields.length / 2)) {
       const f = s.fields.find((o) => o.crop === 'veg' && o.grown === 0);
@@ -354,6 +363,9 @@ function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
   return buildAt(s, 'outpost', (x, y, _cx, _cy, d) => (regionAt(s, x, y) === pick ? -d - Math.abs(x - reg.hx) * 0.01 : -Infinity));
 }
 
+/** 9l: ore in store at which the mayor sends no more men down that seam. */
+const ORE_READY = 60;
+
 /**
  * 9k: who works where. The game fills every farm and woodcutter to the last hand before it sends anyone
  * to the stone, so the mayor asks each workplace for only the hands the town needs there now: the fields
@@ -391,7 +403,9 @@ function staffing(s: SimState, reserve: number): Command[] {
   const stoneShort = s.stone < Math.min(capacity(s, 'stone') * 0.9, (level < 3 ? next.stone : 150) + 80);
   const woodShort = s.wood < Math.min(capacity(s, 'wood') * 0.9, next.wood + firewoodNeed(s, villagers) + 120);
   const forage = [...of('hunter', 'fisher', 'coop'), ...(winter ? [] : of('gatherer'))];
-  if (!winter && !full) give(of('farm'), 2);
+  // 9l: a town of four puts one man on the fields, one on the wood and one after deer or berries: two farmers and two cutters left nobody to feed newcomers.
+  if (!winter && !full) give(of('farm'), villagers < 6 ? 1 : 2);
+  if (villagers < 14) (give(cutters, 1, 1), give(of('hunter'), 1, 1), berriesOut(s) && give(of('gatherer'), 1));
   give(cutters, 2, 2);
   if (hungry) give(forage, 1);
   // Whichever is further from what the next level costs comes first.
@@ -405,16 +419,17 @@ function staffing(s: SimState, reserve: number): Command[] {
   give(forage, 1);
   if (stoneShort) give(quarries, 2);
   // Iron and weapons, then the comforts, then the other ores.
-  if (s.ore < capacity(s, 'ore') * 0.8) give(seams('ore'), 2);
-  if (s.ore > 0) give(of('smelter'), 1);
+  // 9l: whoever works a thing comes before whoever digs more of it, and the seams rest once a few days' work lies ready.
   if (s.iron > 0) give(of('smithy'), 1);
+  if (s.ore > 0) give(of('smelter'), 1);
+  if (s.ore < ORE_READY) give(seams('ore'), 2);
   give(of('byre'), winter ? 1 : 2);
   if (s.barley > 0) give(of('brewery'), 1);
   give(of('tavern', 'church', 'smokehouse', 'pigpen'), 1);
   if (s.wool > 0 || s.flax > 0) give(of('weaver'), 1);
   for (const [res, shop] of [['coal', 'forge'], ['copper', 'coppersmith'], ['goldore', 'mint']] as const) {
-    if (s[res] < capacity(s, res) * 0.8) give(seams(res), 2);
     if (s[res] > 0) give(of(shop), 1);
+    if (s[res] < ORE_READY) give(seams(res), 2);
   }
   if (s.wood < capacity(s, 'wood') * 0.95) give(cutters, 2);
   if (s.stone < capacity(s, 'stone') * 0.9) give(quarries, 2);
@@ -426,11 +441,13 @@ function staffing(s: SimState, reserve: number): Command[] {
 export function botCommands(s: SimState): Command[] {
   if (s.outcome !== 'playing') return [];
   // 8a: a small town under raids can't spare anyone: one hand free.
-  const free = raidsOn(s) && villagerCount(s) < 14 ? 1 : RESERVE;
+  // 9l: with wood to spare and sites waiting, a hand in six more builds.
+  const more = s.wood >= 200 && s.buildings.some((b) => b.work > 0 && b.kind !== 'lamp') ? Math.floor(villagerCount(s) / 6) : 0;
+  const free = (raidsOn(s) && villagerCount(s) < 14 ? 1 : RESERVE) + more;
   const hands: Command[] = s.reserve === free ? [] : [{ t: 'reserve', n: free }];
   // Four times a day is often enough (a man moved about all day only walks), or when a new workplace opens.
   if (s.tick % (DAY_TICKS / 4) < BOT_EVERY || s.buildings.some((b) => b.work <= 0 && b.staff > 0 && !b.workers.length)) hands.push(...staffing(s, free));
-  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...spending(s), ...buildNext(s)];
+  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...spending(s), ...facing(s), ...buildNext(s)];
 }
 
 /** 9t: the first answer to a town event (9s: or to a warlord) that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
@@ -452,7 +469,7 @@ function trading(s: SimState): Command[] {
   const need = Math.ceil((villagers * FOOD_PER_DAY * 3) / 20) * 20;
   const hungry = larderWorth(s) < need * 2;
   const spare = Math.floor((capacity(s, 'wood') * 0.8) / 20) * 20;
-  const want: [Tradable, number | null, number | null][] = [['cloth', 0, null], ['wares', 10, null], ['wood', spare, null], ['stone', spare, null], ['veg', null, hungry ? need : null], ['bread', null, hungry ? need : null]];
+  const want: [Tradable, number | null, number | null][] = [['cloth', 0, null], ['wares', 10, null], ['ale', 60, null] /* 9l */, ['wood', spare, null], ['stone', spare, null], ['veg', null, hungry ? need : null], ['bread', null, hungry ? need : null]];
   for (const [good, above, below] of want) {
     const o = s.trade.orders.find((q) => q.good === good);
     if ((o?.above ?? null) !== above || (o?.below ?? null) !== below) return [{ t: 'tradeOrder', good, above, below }];
@@ -480,7 +497,8 @@ function towersNext(s: SimState): (() => Command[]) | null {
   if (!raidsOn(s)) return null;
   const towers = s.buildings.filter((b) => b.kind === 'tower');
   // 9k: one tower comes before the hall takes the stone; the first band finds a bare camp otherwise.
-  const want = Math.max(1, Math.min(14, Math.ceil(threat(s) / 2.6)));
+  // 9l: and no more than the town can crew: half of it climbs, two to a tower.
+  const want = Math.max(1, Math.min(14, Math.ceil(threat(s) / 2.6), 1 + Math.ceil(villagerCount(s) / 4)));
   if (towers.length >= want || s.wood < BUILDINGS.tower.wood || s.stone < BUILDINGS.tower.stone) return null;
   // Apart from each other, near enough that they cover the keep's doors.
   return () => buildAt(s, 'tower', (_x, _y, cx, cy, d) => {
@@ -525,6 +543,22 @@ function ringNext(s: SimState): Command[] {
   return [{ t: 'wall', x0, y0, x1, y1: y0 }, { t: 'wall', x0: x1, y0, x1, y1 }, { t: 'wall', x0: x1, y0: y1, x1: x0, y1 }, { t: 'wall', x0, y0: y1, x1: x0, y1: y0 }];
 }
 
+/** 9l: stone to spare (over what the next level costs) faces the palisade: the gates, then the walls, a few at a time and never with raiders about. */
+function facing(s: SimState): Command[] {
+  if (!raidsOn(s) || s.raids.some((r) => !r.done) || seatLevel(s) < 2) return [];
+  const works = s.buildings.filter((b) => b.kind === 'wall' || b.kind === 'gate');
+  let n = 4 - works.filter((b) => b.work > 0).length;
+  let left = s.stone - (seatLevel(s) < 3 ? SEAT.raise[3]!.stone : 60) - 40;
+  const out: Command[] = [];
+  for (const kind of ['gate', 'wall'] as const) for (const b of works) {
+    if (b.kind !== kind || b.grade === 1 || b.work > 0) continue;
+    if (n <= 0 || left < STONE_GRADE[kind].stone) return out;
+    out.push({ t: 'upgrade', x: b.x, y: b.y });
+    (left -= STONE_GRADE[kind].stone), n--;
+  }
+  return out;
+}
+
 /** 9k: what gold and iron buy the squads: horses, steel arms, armour for the horses; and the day's tax by how people feel. */
 function spending(s: SimState): Command[] {
   const out: Command[] = [];
@@ -539,15 +573,27 @@ function spending(s: SimState): Command[] {
   return out;
 }
 
+/** 9l: gold at which the mayor hires whoever will come, however many soldiers there are. */
+const RICH = 350;
+
 /** 8a: squads: archers, then pikemen, while there are weapons and hands; they stand by the main building and go for raiders who come near it (9v: with their tactics, `fightOrder`). */
 function muster(s: SimState): Command[] {
   const keep = keepOf(s);
   if (!raidsOn(s) || !keep) return [];
   const out: Command[] = [];
   const men = s.units.filter((u) => u.kind === 'soldier').length;
-  const room = s.buildings.reduce((n, b) => n + (b.kind === 'barracks' && b.work <= 0 ? squadsAt(b) : 0), 0);
-  const wanted = s.squads.reduce((a, q) => a + q.want, 0);
-  if (s.squads.length < room && s.weapons >= 4 && wanted + 8 <= (villagerCount(s) + men) * 0.45) out.push({ t: 'recruit', barracks: -1, type: nextSquad(s), size: 8 });
+  const free = squadsFree(s);
+  const own = s.squads.filter((q) => !q.hired);
+  const hired = s.squads.filter((q) => q.hired).reduce((n, q) => n + menIn(s, q), 0);
+  const wanted = own.reduce((a, q) => a + q.want, 0);
+  // 9l: the hall's six as soon as there is a hall; the barracks' squads as before.
+  const size = free.barracks ? 8 : SQUAD.hall;
+  if ((free.barracks || free.hall) && s.weapons >= 4 && wanted + size <= (villagerCount(s) + men - hired) * 0.45) out.push({ t: 'recruit', barracks: -1, type: nextSquad(s), size });
+  // 9l: mercenaries, when a band is due that outnumbers the soldiers and there's gold for them and for four mornings.
+  if (threat(s) > men || (threat(s) > 0 && s.gold >= RICH)) {
+    const type = (['pike', 'archer', 'knight', 'cavalry'] as const).find((t) => hireProblem(s, t) === null && s.gold >= MERCS[t].hire + 4 * MERCS[t].men * MERCS[t].keep + s.squads.reduce((n, q) => n + (q.hired ? 4 * payOf(s, q) : 0), 0));
+    if (type) out.push({ t: 'hire', type });
+  }
   const [kx, kz] = [(keep.x + 1.5) * TILE, (keep.y + 1.5) * TILE];
   let foe: { x: number; z: number } | null = null;
   let bd = 40 ** 2;
@@ -559,7 +605,7 @@ function muster(s: SimState): Command[] {
   for (const q of s.squads) {
     if (q.state === 'broken') continue;
     if (foe) out.push(...fightOrder(s, q, foe));
-    else if ( (q.order === 'attack' || q.order === 'charge')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
+    else if (q.order === 'attack' || q.order === 'charge' || (q.stay && q.stance === '')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
     else if (q.stance !== '' && !q.own) out.push({ t: 'order', squad: q.id, order: 'hold' });
   }
   return out;
@@ -604,11 +650,12 @@ function fightOrder(s: SimState, q: Squad, foe: { x: number; z: number }): Comma
 
 /** 9k: archers and pikemen in turn; every third squad rides if there are horses for it, or is knights if there's iron. */
 function nextSquad(s: SimState): SquadType {
-  if (s.squads.length % 3 === 2) {
+  const n = s.squads.filter((q) => !q.hired).length;
+  if (n % 3 === 2) {
     if (s.horses >= 8 && s.iron >= 8) return 'cavalry';
     if (s.iron >= 20) return 'knight';
   }
-  return s.squads.length % 2 ? 'pike' : 'archer';
+  return n % 2 ? 'archer' : 'pike'; // 9l: pikemen first: the villagers in the towers do the shooting
 }
 
 /** 9g: what the mayor builds up next: a full barracks, a tower under raids, a storehouse when the stores are full, a workshop somebody works at, then the oldest full house. */
@@ -632,10 +679,17 @@ function toBuildUp(s: SimState, nearCap: boolean): Building | null {
   return best;
 }
 
+/** 9l: people before the bot saves for the keep (14 before: with stone to spare it stopped building houses there and never grew). */
+const KEEP_AT = 24;
+/** 9l: days of food in hand before another house while someone forages. */
+const FORAGE_DAYS = 2.5;
+/** 9l: how far out (tiles) its berry and hunting huts go: further, and their people are still walking home at midnight. */
+const FORAGE_FAR = 38;
 function buildNext(s: SimState): Command[] {
   const villagers = villagerCount(s);
   // 7i: the villagers' own lamp posts don't hold the mayor back.
-  const sites = s.buildings.filter((b) => b.work > 0 && b.kind !== 'lamp' && b.kind !== 'wall' && b.kind !== 'gate').length;
+  // 9l: nor do outposts and mines a day's walk off, or the town stops growing while they wait for a builder.
+  const sites = s.buildings.filter((b) => b.work > 0 && b.kind !== 'lamp' && b.kind !== 'wall' && b.kind !== 'gate' && b.kind !== 'outpost' && b.kind !== 'mine').length;
   const road = nextRoad(s);
   // 8a: towers before anything else once raiders are due, whatever else is going up.
   const tower = s.buildings.some((b) => b.kind === 'tower' && b.work > 0) ? null : towersNext(s);
@@ -651,6 +705,8 @@ function buildNext(s: SimState): Command[] {
   if (sites >= (villagers >= 10 ? 2 : 1)) return road;
   const wood = woodMap(s);
   const woodcutters = s.buildings.filter((b) => b.kind === 'woodcutter');
+  // 9l: not nearer (tried): the road through thick woods fells trees, and that wood pays for the first house.
+  const woods = (_x: number, _y: number, cx: number, cy: number, d: number): number => woodInReach(wood, cx, cy) - d * 8;
   const short = woodcutters.length > 0 && woodcutters.every((b) => b.note.startsWith('No trees'));
   const farms = count(s, 'farm');
   const working = (kind: 'quarry' | 'mine', res: Deposit): boolean =>
@@ -659,14 +715,14 @@ function buildNext(s: SimState): Command[] {
   const warm = s.wood >= firewoodNeed(s, villagers) + 40;
   const nearCap = (['wood', 'stone', 'veg', 'wheat', 'ore', 'coal', 'copper', 'iron', 'weapons', 'wares'] as const).some((r) => s[r] >= capacity(s, r) * 0.85);
   // 7f: raise the main building once the town is ready for the next level and can spare the cost
-  // (the winter's firewood kept back): a hall early, a manor at 8 villagers, the keep at 14.
+  // (the winter's firewood kept back): a hall early, a manor at 8 villagers, the keep at KEEP_AT.
   const level = seatLevel(s);
   const next = SEAT.raise[Math.min(3, level + 1)]!;
-  const raiseNow = raiseProblem(s) === null && (!raidsOn(s) || count(s, 'tower') > 0) && villagers >= [raidsOn(s) ? 6 : 0, 8, 14][level]! && s.wood >= next.wood + (level ? firewoodNeed(s, villagers) + 40 : 0) && farms > 0 && woodcutters.length > 0;
+  const raiseNow = raiseProblem(s) === null && (!raidsOn(s) || count(s, 'tower') > 0) && villagers >= [raidsOn(s) ? 6 : 0, 8, KEEP_AT][level]! && s.wood >= next.wood + (level ? firewoodNeed(s, villagers) + 40 : 0) && farms > 0 && woodcutters.length > 0;
   const open = (kind: BuildableKind): boolean => lockedBy(s, kind) === null;
   // Big enough for the next level: a second quarry digs for its stone; once the stone and gold
   // are half in hand, houses and stores wait for the wood and more woodcutters cut it.
-  const ready = level < 3 && villagers >= [0, 8, 14][level]!;
+  const ready = level < 3 && villagers >= [0, 8, KEEP_AT][level]!;
   const saving = ready && s.stone >= next.stone * (level === 2 ? 0.85 : 0.5) /* 9k: the keep takes years of stone: the town grows meanwhile */ && s.gold >= next.gold / 2;
   const spare = !saving || s.wood >= next.wood + firewoodNeed(s, villagers) + 60;
   // 9k: while the next level still wants stone, only the defences are built up; the houses and workshops wait.
@@ -686,7 +742,14 @@ function buildNext(s: SimState): Command[] {
   const farMine = s.buildings.find((b) => b.kind === 'mine' && b.work === 0 && depositsAt(s, b).length > 0 && !s.buildings.some((o) => (o.kind === 'keep' || o.kind === 'storehouse') && Math.hypot(o.x - b.x, o.y - b.y) < 30));
   const quarry = (): Command[] => buildAt(s, 'quarry', (x, y, _cx, _cy, d) => digTiles(s, 'stone', x, y, 2).length * 4 - d);
   const storeBy = (b: Building): Command[] => buildAt(s, 'storehouse', (_x, _y, cx, cy) => { const d = Math.hypot(cx - b.x - 1, cy - b.y - 1); return d < 12 ? -d : -Infinity; }, true);
+  const hunt = (): Command[] => buildAt(s, 'hunter', (x, y, _cx, _cy, d) => { const free = herdsNear(s, x, y).filter((i) => !s.buildings.some((b) => b.kind === 'hunter' && herdsNear(s, b.x, b.y).includes(i))).length; return free && d <= FORAGE_FAR ? free * 20 - d : -Infinity; });
+  const gather = (): Command[] => buildAt(s, 'gatherer', (x, y, _cx, _cy, d) => { const n = bushesNear(s, x, y).length; return n < 4 || d > FORAGE_FAR ? -Infinity : n * 4 - d; });
+  const farQuarry = s.buildings.find((b) => b.kind === 'quarry' && b.work === 0 && digTiles(s, 'stone', b.x, b.y, 2).length > 0 && !s.buildings.some((o) => (o.kind === 'keep' || o.kind === 'storehouse') && Math.hypot(o.x - b.x, o.y - b.y) < 14));
   const farCutter = woodcutters.find((b) => b.work === 0 && !b.note.startsWith('No trees') && !s.buildings.some((o) => (o.kind === 'keep' || o.kind === 'storehouse') && Math.hypot(o.x - b.x, o.y - b.y) < 20));
+  // A house once the stores hold food to the next harvest (9k: or all they can hold). 9l: with someone out foraging, a few days' food is enough.
+  const foraging = s.buildings.filter((b) => ((b.kind === 'gatherer' && berriesOut(s)) || b.kind === 'hunter' || b.kind === 'fisher') && b.work === 0 && b.workers.length > 0).length;
+  const until = (foraging > 0 || (villagers < 6 && count(s, 'hunter') > 0)) /* 9l: at four people nobody hunted, so it waited for the harvest to house anyone */ && villagers < 8 + foraging * 4 && seasonOf(s.tick) !== 'winter' ? Math.min(FORAGE_DAYS, daysToHarvest(s)) : daysToHarvest(s);
+  const crowded = villagers >= housingCap(s) && warm && (spare || (raidsOn(s) && villagers < 6)) /* 9l: the hall waits for six people, so four mustn't save for it first */ && larderWorth(s) >= Math.min(FOOD_PER_DAY * until * (villagers + VILLAGERS_PER_HOUSE) * SPARE, capacity(s, 'veg') * 0.75);
   const plan: Array<[boolean, () => Command[]]> = [
     [raiseNow, () => [{ t: 'raise' }]],
     // 9k: the first quarry comes straight after the hall: towers, and everything after them, wait for its stone.
@@ -694,18 +757,24 @@ function buildNext(s: SimState): Command[] {
     // M6: claim land for ore and stone the town has no claim on.
     [open('mine') && villagers >= 8 && !claimedDeposit(s, 'ore'), () => claimNext(s, 'ore')],
     [!claimedDeposit(s, 'stone') && s.stone < 150, () => claimNext(s, 'hills')],
-    [woodcutters.length === 0, () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [woodcutters.length === 0, () => buildAt(s, 'woodcutter', woods)],
     [farms === 0, () => buildAt(s, 'farm', near)],
+    // 9l: deer, then berries once they're ripe, before the first harvest: without them a town sat at six people until autumn. Then room for the next ones.
+    [count(s, 'hunter') === 0 && s.wood >= BUILDINGS.hunter.wood + 20, () => hunt()],
+    [count(s, 'gatherer') === 0 && s.wood >= BUILDINGS.gatherer.wood && berriesOut(s), () => gather()],
+    [crowded && villagers < 14, () => buildAt(s, 'house', inTown(s))],
     // 9k: the woods are a day's walk from the main building, so a storehouse goes up beside the cutters (with raids on, once the quarry pays for it).
     [!!farCutter && s.stone >= BUILDINGS.storehouse.stone && (!raidsOn(s) || working('quarry', 'stone')), () => storeBy(farCutter!)],
+    // 9l: a storehouse beside the quarry: its men walked all day with a few stones.
+    [!!farQuarry && s.stone >= BUILDINGS.storehouse.stone, () => storeBy(farQuarry!)],
     [farms * FARM_TILES < tilesWanted(villagers), () => buildAt(s, 'farm', openGround(s))],
     // 9b: grain keeps, so once there's a hall the town mills and bakes; a granary for the rest; berries in summer.
     [open('windmill') && villagers >= 14 && warm && spare && count(s, 'windmill') < Math.ceil(villagers / 60), () => buildAt(s, 'windmill', near)],
     [open('bakery') && villagers >= 14 && count(s, 'windmill') > 0 && count(s, 'bakery') < Math.ceil(villagers / 60), () => buildAt(s, 'bakery', inTown(s))],
     [open('granary') && villagers >= 14 && warm && spare && count(s, 'granary') < Math.ceil(villagers / 40), () => buildAt(s, 'granary', near)],
-    [villagers >= 8 && warm && count(s, 'gatherer') < Math.ceil(villagers / 40), () => buildAt(s, 'gatherer', (x, y, _cx, _cy, d) => { const n = bushesNear(s, x, y).length; return n < 4 ? -Infinity : n * 4 - d; })],
+    [villagers >= 8 && warm && count(s, 'gatherer') < Math.ceil(villagers / 40), () => gather()],
     // 9d: a hunter where the deer are, a fisher on the nearest water, and a smokehouse for what they bring.
-    [villagers >= 7 && warm && count(s, 'hunter') < Math.ceil(villagers / 40), () => buildAt(s, 'hunter', (x, y, _cx, _cy, d) => { const free = herdsNear(s, x, y).filter((i) => !s.buildings.some((b) => b.kind === 'hunter' && herdsNear(s, b.x, b.y).includes(i))).length; return free ? free * 20 - d : -Infinity; })],
+    [villagers >= 6 && warm && count(s, 'hunter') < Math.ceil(villagers / 40), () => hunt()],
     [villagers >= 9 && warm && count(s, 'fisher') < Math.ceil(villagers / 40), () => buildAt(s, 'fisher', (x, y, _cx, _cy, d) => { const w = waterAt(s, x, y, jettyTurn(s, x, y)); return w && !s.buildings.some((b) => b.kind === 'fisher' && waterAt(s, b.x, b.y, b.turn) === w) ? -d : -Infinity; })],
     [villagers >= 12 && warm && spare && s.buildings.some((b) => (b.kind === 'hunter' || b.kind === 'fisher') && b.work === 0) && count(s, 'smokehouse') < Math.ceil(villagers / 60), () => buildAt(s, 'smokehouse', inTown(s))],
     // 9p: hens first, then pigs, and a byre on open ground once there's a hall.
@@ -730,12 +799,12 @@ function buildNext(s: SimState): Command[] {
     // 9g: one thing at a time is built up, when its stone and wood can be spared.
     [better !== null && villagers >= 10 && warm && spare, () => [{ t: 'upgrade', x: better!.x, y: better!.y }]],
     // 8a: a town under raids lives on wood (towers, and what's burnt or broken), and needs its walls mended early.
-    [raidsOn(s) && woodcutters.length < Math.min(6, Math.floor(villagers / 3)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [raidsOn(s) && woodcutters.length < Math.min(6, Math.floor(villagers / 3)), () => buildAt(s, 'woodcutter', woods)],
     [raidsOn(s) && villagers >= 9 && s.raids.length > 0 && count(s, 'builder') === 0, () => buildAt(s, 'builder', inTown(s))],
-    [villagers >= housingCap(s) && warm && spare && larderWorth(s) >= Math.min(FOOD_PER_DAY * daysToHarvest(s) * (villagers + VILLAGERS_PER_HOUSE) * SPARE, capacity(s, 'veg') * 0.75), () => buildAt(s, 'house', inTown(s))], // 9k: no more than the stores can hold
+    [crowded, () => buildAt(s, 'house', inTown(s))],
     [nearCap && warm && spare && count(s, 'storehouse') < 1 + villagers / 12, () => buildAt(s, 'storehouse', inTown(s))],
     [open('quarry') && (!working('quarry', 'stone') || (ready && s.stone < next.stone && count(s, 'quarry') < (level === 2 ? 4 : 2))) && s.stone < Math.max(150, next.stone), quarry],
-    [woodcutters.length < 1 + Math.floor(villagers / 10) || short || (!warm && woodcutters.length < 2 + Math.floor(villagers / 8)) || (saving && woodcutters.length < 2 + Math.floor(villagers / 6)), () => buildAt(s, 'woodcutter', (_x, _y, cx, cy, d) => woodInReach(wood, cx, cy) - d * 8)],
+    [woodcutters.length < 1 + Math.floor(villagers / 10) || short || (!warm && woodcutters.length < 2 + Math.floor(villagers / 8)) || (saving && woodcutters.length < 2 + Math.floor(villagers / 6)), () => buildAt(s, 'woodcutter', woods)],
     // 7p: a builder's hut once there are hands for it, another where enough buildings have none in reach.
     [villagers >= 14 && warm && spare && uncared.length >= (count(s, 'builder') ? 8 : 1) && !s.buildings.some((b) => b.kind === 'builder' && b.work > 0), () => buildAt(s, 'builder', (_x, _y, cx, cy, d) => uncared.filter((b) => (b.x + 1 - cx) ** 2 + (b.y + 1 - cy) ** 2 < (REPAIR.reach - 2) ** 2).length * 4 - d)],
     [villagers >= 14 && warm && spare && count(s, 'builder') > 0 && count(s, 'builder') < Math.floor(cared / 30), () => buildAt(s, 'builder', inTown(s))],

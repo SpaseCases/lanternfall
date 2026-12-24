@@ -2,7 +2,7 @@
 // grow, what taking a stronghold does, and the Great Siege with none to three of them left.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMP, DAYS_PER_SEASON, GRID, HOLD, LORD, LORD_IDS, LORDS, TICK_HZ, TILE, raidPlan, siegeForce, type LordId } from '../src/sim/config.ts';
+import { CAMP, DAYS_PER_SEASON, GRID, GREAT_SIEGE_YEAR, HOLD, LORD, LORD_IDS, LORDS, START_HOUR, TICK_HZ, TILE, raidPlan, siegeForce, type LordId } from '../src/sim/config.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { landBlocked } from '../src/sim/field.ts';
 import { keepOf } from '../src/sim/grid.ts';
@@ -166,6 +166,20 @@ test('the Great Siege: each warlord left brings his own men and engines; with no
   const s = createState(5);
   step(s, [{ t: 'raid', size: 1, siege: 2 }]);
   assert.equal(s.raids.at(-1)!.hosts.length, 0);
+});
+
+test('9l: the spring before the Great Siege says how many come and which warlords would join in; the beaten ones are left out', () => {
+  const told = (beaten: number): string => {
+    const s = createState(5);
+    s.nextRaid = 12;
+    s.warlords.slice(0, beaten).forEach((w) => (w.beaten = true));
+    s.tick = tickAt((GREAT_SIEGE_YEAR - 1) * DAYS_PER_SEASON * 4, START_HOUR);
+    step(s);
+    return s.events.find((e) => /Great Siege/.test(e.msg))?.msg ?? '';
+  };
+  assert.match(told(0), new RegExp(`about ${siegeForce(4).men} men, and ${3 * LORD.siege} more from .+, .+ and `));
+  assert.match(told(2), new RegExp(`and ${LORD.siege} more from the`));
+  assert.match(told(3), new RegExp(`about ${siegeForce(4).men} men\\.$`));
 });
 
 test('same seed, same game: a squad sent at a stronghold, a save in the middle', () => {

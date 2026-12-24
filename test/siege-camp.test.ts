@@ -1,6 +1,7 @@
 // 8a: a siege army stays in its camp, all of it, until the assault.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { siegeForce } from '../src/sim/config.ts';
 import { step } from '../src/sim/sim.ts';
 import { siegeFort } from '../src/sim/town.ts';
 
@@ -14,7 +15,7 @@ test("the Great Siege's whole army makes camp, and nobody storms the town before
     const since = s.tick;
     while (s.tick < since + 1300 && s.outcome === 'playing') step(s, []);
     const men = s.units.filter((u) => u.kind === 'raider' && u.raid === raid.id);
-    assert.equal(men.length, 50);
+    assert.equal(men.length, siegeForce(4).men);
     const astray = men.filter((u) => Math.hypot(u.x - raid.gx, u.z - raid.gz) > 25).length;
     assert.equal(astray, 0, `edge ${edge}: ${astray} men away from the camp`);
   }

@@ -57,7 +57,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     walkRev: 0,
     lightsOut: false,
     wood: Math.round(START.wood * start),
-    stone: Math.round(START.stone * start),
+    stone: Math.round(START.stone * Math.max(1, start)),
     bread: 0,
     veg: Math.round(START.food * start),
     berries: 0,
@@ -123,6 +123,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     foal: 0,
     scouting: [],
     nextRaid: 0,
+    mercs: { pike: 0, knight: 0, archer: 0, cavalry: 0 },
     coming: null,
     level,
     spawnTimer: 0,
@@ -224,7 +225,7 @@ function blankUnit(s: SimState, kind: Unit['kind'], x: number, z: number, hp: nu
   return {
     id: s.nextId++, kind, ctrl: 'ai', x, z, hp,
     ox: randRange(s, -0.5, 0.5), oz: randRange(s, -0.5, 0.5),
-    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, prey: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0,
+    attackCd: 0, job: -1, task: 'idle', timer: 0, carryRes: null, carry: 0, node: -1, plant: -1, prey: -1, dest: -1, home: -1, hunger: 0, role: '', engine: '', raid: -1, camp: -1, squad: -1, slot: -1, up: false, climb: 0, climbTo: -1, tw: -1, h: 0, post: -1,
   };
 }
 

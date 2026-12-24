@@ -22,16 +22,69 @@ export const indoors = (u: Unit): boolean => u.task === 'sheltered' || u.task ==
 const sound = (b: Building | null): b is Building => !!b && b.work === 0 && b.fire === 0;
 
 /**
+ * 9l (owner, 2026-12-24: "have builders camp at the site"): the building site `u` camps at tonight, or null. Whoever
+ * builds more than `far` metres from `bed` sleeps in a tent beside it; on the way there, only if it's nearer than bed.
+ * Once they've turned in they stay till morning, also when the others finish it meanwhile.
+ */
+function campAt(s: SimState, u: Unit, bed: Building): Building | null {
+  const inBed = u.task === 'toBed' || u.task === 'asleep';
+  if (!inBed && u.task !== 'build' && u.task !== 'toSite') return null;
+  const b = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+  if (!b || b.id === bed.id || b.fire > 0 || !(inBed || b.work > 0 || b.up > 0)) return null;
+  const half = BUILDINGS[b.kind].size / 2;
+  if (distToBuilding(bed, (b.x + half) * TILE, (b.y + half) * TILE) <= BED.far) return null;
+  return u.task === 'toSite' && distToBuilding(b, u.x, u.z) > distToBuilding(bed, u.x, u.z) ? null : b;
+}
+
+/** 9l: buildings with a roof for the night. */
+const roofed = (b: Building): boolean => sound(b) && (BUILDINGS[b.kind].workers > 0 || b.kind === 'house' || b.kind === 'storehouse' || b.kind === 'outpost' || b.kind === 'scoutpost');
+
+/** 9l: evening finds them more than `far` metres from `bed`, say because the site was done at dusk: the nearest roof within `roof` metres that's just as far out, or null. */
+function roofNear(s: SimState, u: Unit, bed: Building): Building | null {
+  const h = hourOf(s.tick);
+  if ((h >= BED.up[0] && h < BED.earliest) || distToBuilding(bed, u.x, u.z) <= BED.far) return null;
+  let best: Building | null = null;
+  let d: number = BED.roof;
+  for (const b of s.buildings) {
+    const e = distToBuilding(b, u.x, u.z);
+    if (e > d || !roofed(b)) continue;
+    const half = BUILDINGS[b.kind].size / 2;
+    if (distToBuilding(bed, (b.x + half) * TILE, (b.y + half) * TILE) > BED.far) (best = b), (d = e);
+  }
+  return best;
+}
+
+/** 9l: the unfinished buildings somebody camps at, or will tonight (known from `BED.pitch`): a tent goes up by each. */
+export function siteCamps(s: SimState): Set<number> {
+  const out = new Set<number>();
+  const late = hourOf(s.tick) >= BED.pitch;
+  for (const u of s.units) {
+    if (u.kind !== 'villager' || u.hp <= 0 || (!late && u.task !== 'toBed' && u.task !== 'asleep')) continue;
+    const b = u.dest >= 0 && !out.has(u.dest) ? bedOf(s, u) : null;
+    if (b && b.id === u.dest && b.work > 0 && b.kind !== 'keep') out.add(b.id);
+  }
+  return out;
+}
+
+/** 9l: asleep in a tent by a building site: out in the open, so a raid sends them running like by day. */
+export const camping = (s: SimState, u: Unit): boolean => u.task === 'asleep' && (findBuilding(s, u.dest)?.work ?? 0) > 0;
+
+/**
  * Where they sleep: their house, or the main building with no house or while it burns. With a job more
- * than `far` metres from there they sleep at their work, or they'd be walking all day.
+ * than `far` metres from there they sleep at their work, or they'd be walking all day; 9l: builders at their site, and whoever is far out at dusk under the nearest roof.
  */
 export function bedOf(s: SimState, u: Unit): Building | null {
   const h = u.home >= 0 ? findBuilding(s, u.home) : null;
   const bed = sound(h) ? h : keepOf(s);
+  const camp = bed && campAt(s, u, bed);
+  if (camp) return camp;
   const job = u.job >= 0 ? findBuilding(s, u.job) : null;
-  if (!bed || !sound(job)) return bed;
-  const half = BUILDINGS[job.kind].size / 2;
-  return distToBuilding(bed, (job.x + half) * TILE, (job.y + half) * TILE) > BED.far ? job : bed;
+  if (!bed) return bed;
+  if (sound(job)) {
+    const half = BUILDINGS[job.kind].size / 2;
+    if (distToBuilding(bed, (job.x + half) * TILE, (job.y + half) * TILE) > BED.far) return job;
+  }
+  return roofNear(s, u, bed) ?? bed;
 }
 
 /** Whether they should be in bed or on the way there: each leaves in time to be home at their own moment. */
@@ -42,8 +95,10 @@ export function bedtime(s: SimState, u: Unit): boolean {
   const day = dayIndex(s.tick);
   if (h < 12) return h < BED.up[0] + (BED.up[1] - BED.up[0]) * mix(u.id, day);
   if (h < BED.earliest) return false;
+  if (u.task === 'toBed' || u.task === 'asleep') return true; // 9l: no second thoughts as they get nearer
   const bed = bedOf(s, u);
-  const far = bed ? distToBuilding(bed, u.x, u.z) : 0;
+  // 9l: on the way to the site they'll camp at, they go on, and build till their own moment.
+  const far = bed && !(u.task === 'toSite' && u.dest === bed.id) ? distToBuilding(bed, u.x, u.z) : 0;
   return h >= BED.home[0] + (BED.home[1] - BED.home[0]) * mix(u.id, day + 1000) - far * BED.hoursPerMetre;
 }
 

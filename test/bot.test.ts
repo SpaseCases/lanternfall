@@ -3,10 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
-import { DAY_TICKS } from '../src/sim/config.ts';
+import { DAY_TICKS, SEAT } from '../src/sim/config.ts';
 import { villagerCount } from '../src/sim/economy.ts';
+import { spawnRaid } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
+import { siegeTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
 
 function play(seed: number, days: number, raids: boolean, each?: (s: SimState) => void): SimState {
@@ -48,4 +50,20 @@ test('9k: the bot asks for no more hands than the town has', () => {
   step(s, botCommands(s));
   const asked = s.buildings.filter((b) => b.work <= 0 && !b.engine).reduce((a, b) => a + b.staff, 0);
   assert.ok(asked <= Math.max(0, villagerCount(s) - s.reserve), `${asked} asked of ${villagerCount(s)}`);
+});
+
+test('9l: spare stone faces the palisade, gates first, a few at a time; not while the next level needs it, nor with raiders about', () => {
+  const s = siegeTown('closed', 1);
+  s.buildings.find((b) => b.kind === 'keep')!.grade = 2;
+  s.nextRaid = 0;
+  const faced = (stone: number): string[] => {
+    s.stone = stone;
+    return botCommands(s).flatMap((c) => (c.t === 'upgrade' ? [s.buildings.find((b) => b.x === c.x && b.y === c.y)!.kind] : [])).filter((k) => k === 'wall' || k === 'gate');
+  };
+  assert.deepEqual(faced(SEAT.raise[3]!.stone), [], 'the keep comes first');
+  const some = faced(1000);
+  assert.ok(some.length > 0 && some.length <= 4, `${some.length} at once`);
+  assert.equal(some[0], 'gate');
+  spawnRaid(s, 6);
+  assert.deepEqual(faced(1000), [], 'nobody works on the wall in a raid');
 });

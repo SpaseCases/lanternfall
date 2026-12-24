@@ -11,6 +11,8 @@ import { hashState } from '../src/sim/hash.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addRaider, createState } from '../src/sim/state.ts';
+import { stepTowers } from '../src/sim/combat.ts';
+import { manned } from './crew.ts';
 import type { Building, Field, SimState, Weather } from '../src/sim/types.ts';
 import { applyInput } from '../src/sim/units.ts';
 import { fallingAt, forecast, skyAt, soaked, spellOf, weatherNow } from '../src/sim/weather.ts';
@@ -128,11 +130,13 @@ test('rain puts out a house fire that would burn it down in the dry', () => {
 test('a storm takes a fifth off a tower\'s range', () => {
   const shoots = (w: Weather, share: number, busy = false): boolean => {
     const s = town(w);
-    const c = buildingCentre(put(s, 'tower', 10, 0));
+    const t = put(s, 'tower', 10, 0);
+    const c = buildingCentre(t);
+    manned(s, t);
     const u = addRaider(s, c.x + TOWER.range * share, c.z, 50, -1);
     if (busy) u.attackCd = 20;
     s.tick = tickAt(0, 12);
-    step(s);
+    stepTowers(s);
     return s.arrows.length > 0;
   };
   assert.ok(shoots('clear', 0.9) && !shoots('storm', 0.9) && shoots('storm', 0.7));

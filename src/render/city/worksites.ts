@@ -239,6 +239,35 @@ export function hideTent(h: number, R: number, c: number, r: () => number): Part
   return p;
 }
 
+/** 9l: builders' camp beside a far site (4 m square): a patched canvas tent, its mouth toward +z, and a cooking fire before it. */
+export function siteTent(): Model {
+  const r = rng(83);
+  const T = C.TIMBER;
+  const p: Part[] = [cyl(0, 0, 0, 1.75, 0.03, shade(C.SOIL, 0.85), 12)];
+  // Four lengths of canvas over a ridge pole, the front dark inside with its flaps drawn back.
+  for (let i = 0; i < 4; i++) p.push(roof(0, 0, -1.3 + i * 0.46, 0.455, 1.35 + (i % 2) * 0.025, 1.7, shade(i === 1 ? 0xb39c74 : 0xc9b68f, 0.94 + r() * 0.12), Math.PI / 2));
+  p.push(roof(0, 0, 0.325, 0.05, 1.08, 1.05, 0x1c1713, Math.PI / 2));
+  for (const s of [-1, 1]) p.push(rod([s * 0.62, 0.02, 0.36], [s * 0.1, 1.12, 0.36], 0.05, 0xdac9a2, 5));
+  p.push(rod([0, 1.36, -1.68], [0, 1.36, 0.42], 0.035, T, 5));
+  for (const z of [-1.6, 0.38]) p.push(rod([0, 0, z], [0, 1.55, z], 0.04, T, 5));
+  for (const s of [-1, 1]) for (const z of [-1.2, -0.2]) p.push(rod([s * 0.52, 0.55, z], [s * 1.2, 0.03, z], 0.013, C.ROPE, 4), cone(s * 1.2, 0, z, 0.035, 0.16, T, 4));
+  // The fire: stones, two logs, a pot hung from three poles.
+  const fz = 1.2;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    p.push(blob(Math.cos(a) * 0.32, -0.03, fz + Math.sin(a) * 0.32, 0.17, 0.16, 0.16, shade(C.STONE_D, 0.85 + r() * 0.3)));
+  }
+  p.push(log(0, 0.03, fz + 0.03, 0.045, 0.42, C.LOG, 0.5, 5), log(0, 0.05, fz - 0.03, 0.045, 0.42, 0x3a2a20, -0.7, 5), ...flames(0, 0.07, fz, 0.13, 0.28));
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + 0.5;
+    p.push(rod([Math.cos(a) * 0.45, 0, fz + Math.sin(a) * 0.45], [-Math.cos(a) * 0.04, 1.12, fz - Math.sin(a) * 0.04], 0.022, T, 4));
+  }
+  p.push(rod([0, 0.68, fz], [0, 1.06, fz], 0.01, C.IRON, 4), cyl(0, 0.46, fz, 0.13, 0.22, C.IRON, 8, 1.15));
+  // A log to sit on, a bedroll airing, the axe in its block.
+  p.push(log(-0.95, 0.02, 1.0, 0.12, 0.8, C.LOG, Math.PI / 2 - 0.3), log(1.0, 0.02, 0.62, 0.11, 0.6, 0x7a4b3a, 0.35, 7), ...axe(1.05, 0, 1.15));
+  return { parts: p, lights: [[0, 0.35, fz]], fx: [{ k: 'smoke', p: [0, 1.25, fz], size: 0.5 }, { k: 'fire', p: [0, 0.12, fz], size: 0.2 }] };
+}
+
 /** A bandit camp (about 7 m across): a chief's shelter and two hide tents round a roasting fire, stakes, a skull totem, loot. */
 export function camp(): Model {
   const r = rng(81);

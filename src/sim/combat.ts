@@ -1,9 +1,9 @@
 // Damage to buildings, archer towers and their arrows.
 
-import { DT, SEAT, SHOT, TOWER } from './config.ts';
+import { DT, SEAT, SHOT, TOWER, TOWER_CREW } from './config.ts';
 import { isNight } from './clock.ts';
 import { canSee } from './lights.ts';
-import { buildingCentre } from './grid.ts';
+import { buildingCentre, tileIndex } from './grid.ts';
 import { setAlight } from './fire.ts';
 import { shotAtGeneral } from './general.ts';
 import { shotSpeed } from './raiderTactics.ts';
@@ -12,6 +12,7 @@ import { towerRange } from './upgrades.ts';
 import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
 import { flyVolley, shotShare } from './tactics.ts';
+import { towerHands, towerPace } from './towerCrew.ts';
 import type { Building, SimState, Unit } from './types.ts';
 import { heightOf } from './walks.ts';
 import { inPlainSight, rangeIn } from './weather.ts';
@@ -43,20 +44,25 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
 /**
  * Towers pick the nearest attacker (raider or ram; never the general or a soldier) in range (ties
  * go to the lower id) and loose an arrow. 7i: at night only one they can see (`canSee`: close by,
- * on lit ground or carrying a torch).
+ * on lit ground or carrying a torch). 9l: only with people up in it, and as fast as they can (towerCrew.ts).
  */
 export function stepTowers(s: SimState): void {
   const night = isNight(s.tick);
   const weather = rangeIn(s); // 9h: a storm
+  const hands = towerHands(s); // 9l
   for (const b of s.buildings) {
     if (b.kind !== 'tower' || b.work > 0) continue; // M5: a tower site shoots once it's built
     if (b.cooldown > 0) {
       b.cooldown--;
       continue;
     }
+    const h = hands.get(tileIndex(b.x, b.y));
+    const pace = towerPace(h);
+    if (pace <= 0) continue;
+    const range = towerRange(b) * (h!.archers ? TOWER_CREW.range : 1);
     const c = buildingCentre(b);
     let best: Unit | null = null;
-    let bestD = towerRange(b) ** 2;
+    let bestD = range ** 2;
     const short = bestD * weather * weather;
     for (const u of s.units) {
       if ((u.kind !== 'raider' && u.kind !== 'ram') || u.hp <= 0) continue;
@@ -70,8 +76,8 @@ export function stepTowers(s: SimState): void {
       }
     }
     if (!best) continue;
-    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((towerRange(b) * 2) / TOWER.arrowSpeed / DT), dmg: TOWER.damage });
-    b.cooldown = TOWER.reloadTicks;
+    s.arrows.push({ id: s.nextId++, x: c.x, y: TOWER.height, z: c.z, target: best.id, ttl: Math.ceil((range * 2) / TOWER.arrowSpeed / DT), dmg: TOWER.damage });
+    b.cooldown = Math.round(TOWER.reloadTicks / pace);
   }
 }
 

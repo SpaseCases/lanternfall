@@ -70,7 +70,7 @@ test('9j: the shield frame is the bake’s, and every shield-bearer (and nobody 
   for (const file of readdirSync('public/units').filter((n) => /^(knight|raider|lancer|general|villager).*\.bin$/.test(n))) {
     const b = readFileSync(`public/units/${file}`);
     const n = shown(readCrowdFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, bones).geometry);
-    const bears = /^(knight|lancer)/.test(file) && !file.includes('archer') || /^general(-rider|-rider-lance)?\.bin$/.test(file);
+    const bears = /bearer/.test(file) || /^(knight|lancer)/.test(file) && !file.includes('archer') || /^general(-rider|-rider-lance)?\.bin$/.test(file); // 11: a bearer's flag shows it
     assert.equal(n > 15, bears, `${file}: ${n} corners`);
   }
   assert.ok(ownShieldArms(gearGeometry('shield')) > 60);

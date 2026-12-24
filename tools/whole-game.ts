@@ -2,8 +2,8 @@
 //   node tools/whole-game.ts --seed=3 [--level=normal|easy|hard] [--house=vale] [--no-raids] [--days=48] [--stone=50] --out=<dir>
 //     plays one game and writes <dir>/<level>-<house>-<seed>.json (one process a game: run them side by side);
 //     --stone: start with that much stone instead (Hard's own 35 can't pay for a hall, so nothing else can be measured)
-//   node tools/whole-game.ts --sum=<dir> [--charts=<dir>] [--verbose]
-//     adds the games up per level and house, and draws each level's curves
+//   node tools/whole-game.ts --sum=<dir> [--charts=<dir>] [--verbose] [--goods] [--parleys]
+//     adds the games up per level and house, and draws each level's curves; --goods: the stores at each year's end, and who built what
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DAY_TICKS, DAYS_PER_SEASON, GREAT_SIEGE_YEAR, LEVELS, RESOURCES, type Level } from '../src/sim/config.ts';
@@ -116,6 +116,24 @@ function sum(dir: string): void {
     console.log(`   lost on day: ${l.filter((g) => g.outcome === 'lost').map((g) => Math.floor(g.day) + 1).sort((a, b) => a - b).join(' ') || 'none'}; not over: ${l.filter((g) => g.outcome === 'playing').length}`);
     console.log(`   people at the end of years 1 to 4: ${[1, 2, 3, 4].map((y) => at(Math.min(y * YEAR, GAME_DAYS - (y === 4 ? 3 : 0)), 1).toFixed(0)).join(' / ')}; happiness ${[1, 2, 3].map((y) => at(y * YEAR, 4).toFixed(0)).join(' / ')}; soldiers ${[1, 2, 3].map((y) => at(y * YEAR, 2).toFixed(0)).join(' / ')}; hungry mornings ${mean(l.map((g) => g.stats.hungryMornings)).toFixed(0)}, left ${mean(l.map((g) => g.stats.villagersLeft)).toFixed(1)}`);
     console.log(`   hall / manor / keep: ${[1, 2, 3].map((v) => { const d = l.map((g) => g.seat[v]!).filter((x) => x >= 0); return d.length ? `${d.length} by day ${mean(d).toFixed(0)}` : 'never'; }).join(', ')}; regions ${mean(l.map((g) => g.regions)).toFixed(1)}`);
+    if (has('parleys') && l[0]!.raidsOn) {
+      // 9l: warlords' cards a game by answer (0 is the first, usually paying), and the bands that came (not the sieges) with what each cost.
+      const tally: Record<string, number> = {};
+      for (const g of l) for (const [k2, n] of Object.entries(g.stats.town)) if (/^(demand|threat|truce) /.test(k2)) tally[k2] = (tally[k2] ?? 0) + n / l.length;
+      console.log(`   parleys a game: ${Object.keys(tally).sort().map((k2) => `${k2}: ${tally[k2]!.toFixed(1)}`).join(', ') || 'none'}`);
+      for (const y of [1, 2, 3, 4]) {
+        const r = l.flatMap((g) => g.raids.filter((q) => Math.floor(q.day / YEAR) === y - 1));
+        const part = (list: typeof r): string => (list.length ? `${(list.length / l.length).toFixed(1)} a game of ${mean(list.map((q) => q.men)).toFixed(0)} men, costing ${mean(list.map((q) => q.lost)).toFixed(1)} buildings and ${mean(list.map((q) => q.people)).toFixed(1)} people` : 'none');
+        console.log(`   year ${y}: raids ${part(r.filter((q) => !q.siege))}; sieges ${part(r.filter((q) => q.siege))}`);
+      }
+    }
+    if (has('goods')) {
+      // 9l: what lies in the stores at the end of each year (games still going), and in how many towns each building ever stood.
+      const rows = ['wood', 'stone', 'gold', 'ale', 'barley', 'ore', 'coal', 'copper', 'goldore', 'iron', 'steel', 'weapons', 'steelarms', 'wares', 'cloth'];
+      console.log(`   in store, years 1 to 4: ${rows.map((r) => `${r} ${[1, 2, 3, 4].map((y) => at(Math.min(y * YEAR, GAME_DAYS - (y === 4 ? 3 : 0)), COLS.indexOf(r) + 1).toFixed(0)).join('/')}`).join(', ')}`);
+      const kinds = ['quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'brewery', 'tavern', 'market', 'tradepost', 'barracks', 'stable', 'builder', 'church'];
+      console.log(`   towns that had one: ${kinds.map((k2) => `${k2} ${l.filter((g) => g.built[k2]).length}`).join(', ')}; hired ${mean(l.map((g) => g.orders.hire ?? 0)).toFixed(1)}, squads raised ${mean(l.map((g) => g.orders.recruit ?? 0)).toFixed(1)}`);
+    }
     if (has('verbose')) for (const g of l) console.log(`   seed ${g.seed}: ${g.outcome} day ${Math.floor(g.day) + 1}, ${g.villagers} people, seat ${g.seat.slice(1).join('/')}, raids ${g.raids.map((r) => `${r.siege ? 'S' : ''}${r.men}${r.lost ? `-${r.lost}b` : ''}${r.people ? `-${r.people}p` : ''}`).join(' ')} (${g.secs} s)`);
   }
   if (arg('charts')) {

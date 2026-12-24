@@ -21,24 +21,26 @@ import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berri
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
-import { eat, enoughBread, foodOf, GOOD_WORD, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
+import { eat, enoughAle, enoughBread, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
 import { buildPace, withBonus } from './noble.ts';
 import { stepParley } from './parley.ts';
 import { resting, stepTown } from './townEvents.ts';
-import { atRound, bedOf, bedtime, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
+import { atRound, bedOf, bedtime, camping, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
 import { roomFor } from './engines.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
+import { armsHint } from './army.ts';
+import { payCompanies } from './mercs.ts';
 import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { pickPlantTile, plantProblem } from './forester.ts';
 import { depositsAt, dig, digTiles, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
-import { addToStores, capacity, full, nearestStore, takeRecipe } from './stores.ts';
+import { addToStores, capacity, full, isStore, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
 import { onFinished } from './territory.ts';
 import { marketDay } from './market.ts';
@@ -185,8 +187,9 @@ export function upkeep(s: SimState): void {
   if (leaving.length) emit(s, 'villagerLeft', `${leaving.length === 1 ? 'A villager has' : `${leaving.length} villagers have`} left the town after two hungry mornings.`);
   // M7: soldiers eat from the stores after the villagers (no tax); two hungry mornings and one deserts.
   const deserting: Unit[] = [];
+  const hired = hiredSquads(s);
   for (const u of s.units) {
-    if (u.kind !== 'soldier' && u.kind !== 'scout') continue;
+    if ((u.kind !== 'soldier' || hired.has(u.squad)) && u.kind !== 'scout') continue;
     if (foodOf(s) >= FOOD_PER_DAY) {
       eat(s, FOOD_PER_DAY, ++turn);
       u.hunger = 0;
@@ -196,6 +199,8 @@ export function upkeep(s: SimState): void {
     s.units = s.units.filter((u) => !deserting.includes(u));
     emit(s, 'deserted', `${deserting.length === 1 ? 'A soldier has' : `${deserting.length} soldiers have`} deserted after two hungry mornings.`);
   }
+  payCompanies(s); // 9l
+  armsHint(s);
 }
 
 /** 9c: happiness has been very low for days: the newest villager leaves the town. */
@@ -308,7 +313,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
   if (!keep) return IDLE;
   if (u.task === 'bucket') return bucketBrain(s, u) ?? idle(u); // 7r: also in a raid, out of the raiders' way
   if (raidOn) {
-    if (u.task === 'asleep') u.task = 'sheltered'; // woken, and already safe
+    if (u.task === 'asleep' && !camping(s, u)) u.task = 'sheltered'; // woken, and already safe
     else if (u.task !== 'shelter' && u.task !== 'sheltered') head(u, 'shelter', pickShelter(s, u));
   } else if (onWatch(s, u) && !resting(s, u)) {
     if (u.task !== 'watch') head(u, 'watch', null);
@@ -377,7 +382,10 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     case 'work':
       return doWork(s, u);
     case 'toKeep': {
-      const store = nearestStore(s, u.x, u.z, u.carryRes) ?? keep;
+      // 9l: picked once: between two stores the nearest changed at every step, and they paced there for good.
+      const had = u.dest >= 0 ? findBuilding(s, u.dest) : null;
+      const store = had && isStore(had, u.carryRes) ? had : (nearestStore(s, u.x, u.z, u.carryRes) ?? keep);
+      u.dest = store.id;
       if (onFootprint(u, store)) {
         storeLoad(s, u);
         u.task = 'idle';
@@ -653,6 +661,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
         if (s.steel >= FORGE.enough) return setNote(s, b, 'Steel enough for now.'), false;
         if (s.iron >= recipe.iron! && s.iron < recipe.iron! + FORGE.iron) return setNote(s, b, 'Leaving the last iron for the smithy.'), false;
       }
+      if (b.kind === 'brewery' && b.held < 1 && enoughAle(s)) return setNote(s, b, 'Ale enough for now: the barley keeps.'), false; // 9l
       if (b.kind === 'bakery' && b.held < 1 && enoughBread(s)) return setNote(s, b, 'Bread enough for now: the rest keeps better as flour.'), false;
       if (b.held >= 1 && headedTo(s, b.id, ['toWork', 'work']) === 0) {
         setNote(s, b, '');
@@ -718,7 +727,8 @@ function planBuild(s: SimState, u: Unit): boolean {
   for (const upgrades of [false, true]) {
     for (const b of s.buildings) {
       if (upgrades ? b.up <= 0 || b.fire > 0 : b.work === 0) continue;
-      if (headedTo(s, b.id, ['toSite', 'build']) >= BUILDERS_PER_SITE) continue;
+      // 9l: whoever camps at a site keeps their place there overnight, or people from town take it at dawn.
+      if (headedTo(s, b.id, upgrades ? ['toSite', 'build'] : ['toSite', 'build', 'toBed', 'asleep']) >= BUILDERS_PER_SITE) continue;
       u.task = 'toSite';
       u.dest = b.id;
       return true;
@@ -989,7 +999,8 @@ function doFetch(s: SimState, u: Unit): UnitInput {
   const dest = u.dest >= 0 ? findBuilding(s, u.dest) : null;
   if (!dest) return idle(u);
   const need = dest.kind === 'house' ? u.carryRes : loadOf(dest.kind);
-  const store = nearestStore(s, u.x, u.z, need);
+  const half = BUILDINGS[dest.kind].size / 2;
+  const store = nearestStore(s, (dest.x + half) * TILE, (dest.y + half) * TILE, need); // 9l: nearest to where it goes, so it stays the same one on the way
   if (!store) return idle(u);
   if (!onFootprint(u, store)) return walkTo(s, u, store);
   if (dest.kind === 'house') {

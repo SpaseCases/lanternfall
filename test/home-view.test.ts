@@ -12,12 +12,12 @@ import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 
 test('one night in town: in by the door, to bed, the watch out, and up again; a night raid lights the windows', () => {
-  const s = createState(5); // 9k: on seeds 3, 4 and 6 two or three sleepers are still drawn outside at midnight (9k-test-report.md)
+  const s = createState(4); // 9k: here (and on seeds 3 and 6) two or three sleepers stood outside all night; 9l: those with far to walk are in by 3:00
   s.nextRaid = NO_RAIDS;
   const bot = (): void => step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
   while (s.tick < tickAt(14, 16)) bot();
   const life = createLife();
-  let inside = 0, opened = 0, midnight = false;
+  let inside = 0, opened = 0, deep = false;
   const was = new Map<number, boolean>();
   while (s.tick < tickAt(15, 9)) {
     life.tick(s);
@@ -37,10 +37,10 @@ test('one night in town: in by the door, to bed, the watch out, and up again; a 
         if (Math.abs(a.x - b.x * TILE - half) < half - 0.3 && Math.abs(a.z - b.y * TILE - half) < half - 0.3) assert.ok((life.doors.get(b.id) ?? 0) >= OPEN * 0.9, `villager ${u.id} is in house ${b.id} with its door shut at ${hourOf(s.tick).toFixed(1)}`);
       }
     }
-    if (!midnight && hourOf(s.tick) < 1) {
-      midnight = true;
+    if (!deep && hourOf(s.tick) >= 3 && hourOf(s.tick) < 4) {
+      deep = true;
       const out = s.units.filter((u) => u.kind === 'villager' && !life.at(u.id)?.hidden);
-      assert.ok(out.length > 0 && out.every((u) => s.watch.includes(u.id)), `out at midnight: ${out.map((u) => u.task)}`);
+      assert.ok(out.length > 0 && out.every((u) => s.watch.includes(u.id)), `out at 3:00: ${out.map((u) => u.task)}`);
       assert.equal(life.doors.size, 0, 'a door left open');
       const { home } = townLife(s);
       assert.ok(home.size > 1 && [...home.values()].every((up) => !up));

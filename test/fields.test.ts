@@ -135,6 +135,11 @@ test('farmers step over a fence only at its gaps', () => {
   const north = NEIGHBOURS.findIndex((d) => d[0] === 0 && d[1] === -1);
   for (let i = 0; i < f.w; i++) assert.equal((cut[tileIndex(f.x + i, f.y)]! >> north) & 1, gapAt(i, f.w) ? 0 : 1);
   assert.equal(cut[tileIndex(f.x + 2, f.y + 2)], 0, 'no fence inside');
+  // 9l: nor diagonally past its corners from outside, where walkers slipped onto the corner tile and went in circles.
+  for (const [x, y, dx, dy] of [[f.x - 1, f.y, 1, -1], [f.x + f.w, f.y, -1, -1], [f.x - 1, f.y + f.h - 1, 1, 1], [f.x + f.w, f.y + f.h - 1, -1, 1]] as const) {
+    const k = NEIGHBOURS.findIndex((d) => d[0] === dx && d[1] === dy), back = NEIGHBOURS.findIndex((d) => d[0] === -dx && d[1] === -dy);
+    assert.deepEqual([(cut[tileIndex(x, y)]! >> k) & 1, (cut[tileIndex(x + dx, y + dy)]! >> back) & 1], [1, 1]);
+  }
   // Watch them for a day.
   let crossed = 0;
   const was = new Map<number, number>();

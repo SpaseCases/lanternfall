@@ -307,6 +307,10 @@ export function fenceCuts(s: SimState, dirs: ReadonlyArray<readonly [number, num
       }
     }
   }
+  // 9l: nor diagonally past a fence's corner, outside it: walkers drifted onto the corner tile, whose own way led back round, and circled there for days.
+  for (const f of [...s.fields, ...s.yards, ...s.pastures]) {
+    for (const dx of [-1, 1] as const) for (const dy of [-1, 1] as const) mark(dx < 0 ? f.x - 1 : f.x + f.w, dy < 0 ? f.y : f.y + f.h - 1, -dx, dy);
+  }
   cuts.set(s, { rev: s.gridRev, cut });
   return cut;
 }

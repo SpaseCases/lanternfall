@@ -6,7 +6,8 @@
 // raids.ts asks nextPlan and siegeHosts; territory.ts calls growCamps' men and holdFell; sim.ts asks
 // holdBrain for a stronghold's men.
 
-import { CAMP, DAY_TICKS, GRID, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { CAMP, DAY_TICKS, GRID, GREAT_SIEGE_YEAR, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { tickAt } from './clock.ts';
 import { clearLine, raiderVsSoldier, soldiersOut } from './army.ts';
 import { tileIndex } from './grid.ts';
 import { campHold, holdIn, holdsOf, type Hold } from './holds.ts';
@@ -104,6 +105,16 @@ export function addHoldMen(s: SimState, h: Hold, from: number, n: number): void 
     u.camp = h.region;
     u.slot = k;
   }
+}
+
+/** 9l: at the start of the Great Siege's year the town is told what is coming, and that every warlord it beats first brings nobody. */
+export function siegeNews(s: SimState): void {
+  if (s.nextRaid >= 1e5 || s.tick !== tickAt((GREAT_SIEGE_YEAR - 1) * DAYS_PER_SEASON * 4, START_HOUR)) return;
+  const hosts = siegeHosts(s, GREAT_SIEGE_YEAR);
+  const names = hosts.map((h) => LORDS[h.lord].name);
+  const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}` : names[0];
+  const own = siegeForce(GREAT_SIEGE_YEAR, s.level).men;
+  emit(s, 'town', `This winter the Great Siege comes, with about ${own} men${who ? `, and ${hosts.reduce((a, h) => a + h.mix.length, 0)} more from ${who}. Take a warlord’s stronghold before then and their men stay away` : ''}.`);
 }
 
 /** At the start of each season every held camp gains a man, up to its limit; not while anyone of yours is near it. */

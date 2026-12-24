@@ -14,6 +14,8 @@ import { clearTrees } from '../src/sim/nodes.ts';
 import { ruinPrice } from '../src/sim/repairs.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
+import { stepTowers } from '../src/sim/combat.ts';
+import { manned } from './crew.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { nextStep, roomIn, squadsAt, stepProblem, towerRange } from '../src/sim/upgrades.ts';
@@ -136,11 +138,12 @@ test('a great tower shoots at a raider a plain one cannot reach', () => {
     t.grade = grade;
     const c = buildingCentre(t);
     step(s, []);
+    manned(s, t);
     const d = (TOWER.range + BETTER.range) / 2;
     const r = addVillager(s);
     Object.assign(r, { kind: 'raider', x: c.x + d, z: c.z, hp: 30 });
     s.tick = Math.round(DAY_TICKS / 4); // daylight
-    step(s, []);
+    stepTowers(s);
     assert.equal(s.arrows.length, grade, `range ${towerRange(t)}`);
   }
 });
@@ -176,7 +179,7 @@ test('the bot mayor builds up a full house once there is stone to spare', () => 
   const s = createState(3);
   keepOf(s)!.grade = 2;
   let asked = false;
-  for (let i = 0; i < DAY_TICKS * 10 && !asked; i++) { // 9k: its towers, quarry and stores come first
+  for (let i = 0; i < DAY_TICKS * 12 && !asked; i++) { // 9k: its towers, quarry and stores come first; 9l: and a hunter and houses
     for (const r of ['wood', 'stone', 'veg'] as const) s[r] = 380;
     s.wood = 600; // 9k: it keeps the keep's wood back before it builds anything up
     const cmds = i % BOT_EVERY === 0 ? botCommands(s) : [];

@@ -1,5 +1,6 @@
 // 7p: what the panel says about a building's condition, its repairs and rubble. No DOM here, so tests can read it.
 
+import { handsIn } from '../sim/towerCrew.ts';
 import { REPAIR, type BuildingKind } from '../sim/config.ts';
 import { grandOf } from '../sim/grand.ts';
 import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
@@ -105,6 +106,14 @@ export function hutSays(s: SimState, hut: Building): string {
     if (at && (u.task === 'toSite' || u.task === 'build')) return `Building: ${low(nameOf(s, at))}.`;
   }
   return 'All is in good repair.';
+}
+
+/** 9l: who is up in an archer tower. */
+export function crewSays(s: SimState, b: Building): string {
+  const h = handsIn(s, b);
+  if (h.archers) return `${h.archers} archer${h.archers > 1 ? 's' : ''} up: it shoots further, and they shoot their own bows.`;
+  if (h.villagers) return `${h.villagers} villager${h.villagers > 1 ? 's' : ''} up: it shoots, slowly.`;
+  return s.units.some((u) => u.post === b.id) ? 'Villagers are on their way up.' : 'Nobody is up: it shoots nothing. Two villagers climb it when raiders come.';
 }
 
 export function ruinSays(s: SimState, r: Ruin): string {

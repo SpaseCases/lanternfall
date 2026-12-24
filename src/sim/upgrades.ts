@@ -33,6 +33,17 @@ export const roomIn = (b: Graded): number => HOUSE.room[b.grade] ?? HOUSE.room[0
 export const storeRoom = (b: Graded): number => STORE_ADD * (b.grade ? BETTER.store : 1);
 /** Squads a barracks trains. */
 export const squadsAt = (b: Graded): number => SQUAD.perBarracks + (b.grade ? BETTER.squads : 0);
+/** 9l: squads a building of the town trains now: a finished barracks its two or three, the main building one from the hall on. */
+export const squadRoom = (s: SimState, b: Building): number => (b.kind === 'barracks' ? (b.work > 0 ? 0 : squadsAt(b)) : b.kind === 'keep' && seatLevel(s) >= 1 ? 1 : 0);
+/** 9l: how many more squads the town can raise: at the barracks, and at the hall. */
+export function squadsFree(s: SimState): { barracks: number; hall: number } {
+  const out = { barracks: 0, hall: 0 };
+  for (const b of s.buildings) {
+    const room = squadRoom(s, b);
+    if (room) out[b.kind === 'keep' ? 'hall' : 'barracks'] += Math.max(0, room - s.squads.filter((q) => q.barracks === b.id).length);
+  }
+  return out;
+}
 /** How far an archer tower shoots (m). */
 export const towerRange = (b: Graded): number => (b.grade ? BETTER.range : TOWER.range);
 /** How fast a workshop works for being a better one. */
