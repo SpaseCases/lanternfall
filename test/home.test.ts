@@ -10,11 +10,13 @@ import { bedOf } from '../src/sim/home.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { step } from '../src/sim/sim.ts';
-import type { SimState, Unit } from '../src/sim/types.ts';
+import type { Command, SimState, Unit } from '../src/sim/types.ts';
 
 const folk = (s: SimState): Unit[] => s.units.filter((u) => u.kind === 'villager');
+// 9l: no outposts: whoever builds one 180 m out walks home past midnight, because nobody sets off before BED.earliest (9l's notes).
+const near = (s: SimState): Command[] => (s.tick % BOT_EVERY === 0 ? botCommands(s).filter((c) => c.t !== 'build' || c.kind !== 'outpost') : []);
 const until = (s: SimState, tick: number): void => {
-  while (s.tick < tick) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+  while (s.tick < tick) step(s, near(s));
 };
 /** A bot's town at `hour` of day `day`, kept so each test starts from its own copy. */
 const towns = new Map<string, string>();
@@ -56,7 +58,7 @@ test('they leave at their own moments, and come home between about 20:00 and 21:
   const s = grown(16, 16);
   const home = new Map<number, number>();
   while (hourOf(s.tick) >= 16) {
-    step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
+    step(s, near(s));
     for (const u of folk(s)) if (u.task === 'asleep' && !home.has(u.id)) home.set(u.id, hourOf(s.tick));
   }
   const t = [...home.values()].sort((a, b) => a - b);

@@ -621,3 +621,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Gold hires mercenaries, not townsmen** (owner: "Make the hiring for gold be mercenaries that have their own crest and cost gold to hire and upkeep"). Four companies, one for each kind of soldier. They eat nothing of the town's, aren't refilled, take no steel or horse armour, and leave the first dawn they aren't paid.
 - **They march in by the caravans' road** (owner: "should march into town and take a second to get there"), from 40 tiles out, about half a minute.
 - **Whose crest a man wears rides on his skin colour's number** (`withCoat`, `src/render/crowd.ts`), so no crowd needs another attribute, and all companies are drawn in the same draw calls.
+
+## 2026-12-24 · 9l: the economy
+- **Loads, not prices, held the town back.** Stone, wood and ore lie 35 tiles or more from the main building, and a man who carried 4 stone spent 3 to 4% of his day digging. Quarrymen and miners now carry twice as much and woodcutters 8 instead of 5, each for a longer spell of work. With that the manor comes in year 2 instead of year 3, and the mines, smithy and barracks behind it get used.
+- **No level starts with less than 50 stone,** because the hall costs 40 and the quarry needs the hall (Hard had 35 and could never be won). **A beaten raid also leaves 2 stone a raider,** so a town that spent its first stone on something else isn't stuck for good.
+- **The keep costs 300 wood, 250 stone and 150 gold** (400, 400 and 50 before): less of what's scarce, more of what lay idle.
+- **The brewery stops at enough ale** and leaves the barley, which keeps; an order to sell ale keeps it brewing. Homes drink more (one ale a day for every 3 homes, 5 before).
+- **The iron chain stays at the manor.** Opened at the hall, 5 of 6 bot towns fell within two years, against 2 of 6 without it: small towns were spread too thin.

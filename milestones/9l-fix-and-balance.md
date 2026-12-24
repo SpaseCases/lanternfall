@@ -46,7 +46,34 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 
 **What's left of the stutter:** when a wall falls, 20 to 30 people find new ways in one tick (up to about 20 ms on the PC). If it shows on a real MacBook, spread those over a few ticks (11a or 13).
 
-**Session 2, the economy: next.** Hard's stone (finding 1), the keep's price, gold, ale and ores (5 to 7).
+**Session 2, the economy: done** (2026-12-24). No save change. Why each number: `DECISIONS.md`, 9l: the economy.
+
+8 whole bot games a level, before (8d43900) and after:
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Won (target 90 / 65 / 35%) | 8 of 8, now 7 | 7 of 8, now 5 | 0, still 0 |
+| Manor on day, average | 32, now 14 | 34, now 15 | never |
+| Towns that raised a keep | 1, now 4 | 0, now 2 | 0 |
+| Towns with a mine / smithy / barracks | 3 / 3 / 1, now 5 / 6 / 4 | 2 / 2 / 1, now 4 / 4 / 5 | none |
+| Stone in store, end of years 1 / 2 / 3 | 57 / 68 / 176, now 140 / 424 / 558 | 38 / 57 / 91, now 139 / 330 / 372 | |
+| Gold, end of years 3 / 4 | 276 / 400, now 199 / 278 | 143 / 203, now 121 / 176 | |
+| Ale, end of years 3 / 4 | 245 / 422, now 64 / 51 | 147 / 339, now 59 / 58 | |
+| People, end of years 1 to 4 | 13 / 25 / 43 / 53, now 16 / 23 / 32 / 41 | 11 / 19 / 30 / 42, now 13 / 19 / 23 / 38 | |
+
+8 games are good to about 30 points either way: the same rules with one small change to the bot won 6 of 8 on Normal.
+
+- **The bot learned** to hunt from the first day and pick berries when they're ripe, to put a storehouse by the quarry, to free more builders when wood is plentiful, to save for the keep from 24 people on (at 14 it had stopped building houses), and to build no more towers than the town can crew.
+- **Part of the change is the bot's and part the game's.** They weren't measured apart at the end.
+
+**Not solved, for later sessions:**
+- **Hard, first year (session 3).** 6 of 8 towns now get a hall by day 3, but 7 men on day 7 and 14 at the first siege meet 4 to 10 people. Smaller first bands alone (Normal's 5 and 8, two-year games) let 2 of 8 through. The first siege's 14 men is the number to try first.
+- **Steel, coal and gold ore are still never seen:** no forge or mint in any of 24 games. The towns hold about 2 regions, and gold lies far out. Look at claiming (bot, or the price of an outpost) before the ores.
+- **Stone now piles up** in years 2 and 3 (330 to 560). Perhaps too generous; the walls of session 3 may use it.
+- **Fewer people in years 3 and 4 than before.** Not looked into.
+- **Builders at a far outpost walk home past midnight.** Nobody sets off before 16:30 (`BED.earliest`), so a site more than about 125 m from home costs them the evening; in one town 7 of 18 people were out at such a site at 19:00. A fix would be a new rule (they camp at the site): ask the owner. `home.test.ts` uses a town without outposts because of it.
+
+**Checked:** all 82 test files, typecheck, build. **Not checked:** the new numbers on screen or by hand in the browser; the year runner.
 
 **For session 3:** in `lord-check`, four towers with six archers each beat 46 of the Hammer's men almost unhurt (0.2 harm). Archers in towers may be too strong.
 
@@ -62,6 +89,7 @@ Before, on the same seeds: Easy 8 of 8 won, Hard 0 of 8 (no Hard town ever built
 - `src/sim/towerCrew.ts`: `callUp` (who goes up), `towerPace`, `postBrain`. Its shots: `combat.ts` `stepTowers`. Drawn: `src/render/towerPeople.ts`.
 - `src/sim/mercs.ts`: the companies. `src/sim/army.ts`: `recruit`, `mostMen`, `guards` (idle squads go out and back), `orderSquad` (`stay`), `soldierBrain`.
 - `src/sim/config.ts`: `TOWER_CREW`, `GUARD`, `MERCS`, `MERC_REST`, `MERC_MARCH`, `SQUAD.hall`, `SQUAD.hallArms`; `SEAT.unlock`, `LEVELS.start`, `START`, `SPOILS`, `siegeForce`. `src/sim/warlords.ts` `siegeHosts`: the warlords' bands in the Great Siege.
+- Economy (session 2): `config.ts` `JOBS`, `SEAT.raise`, `SPOILS.raidStone`, `ALE`, `LEVELS.hard`; `larder.ts` `enoughAle`; `bot.ts` `buildNext`, `staffing`, `KEEP_AT`, `FORAGE_DAYS`, `FORAGE_FAR`. Compare runs with `whole-game --sum=<dir> --goods`.
 - `src/sim/bot.ts`: `towersNext`, `nextSquad`, `muster` (hires companies too), `staffing`, `buildNext`.
 - `src/ui/armyPanel.ts`: raising, hiring, orders. `src/ui/repairWords.ts` `crewSays`: who is up in a tower.
 - `src/sim/field.ts`: `buildFlow`, `Buckets`, `leaveField`, `atLeastFor`. Time real raids with `tools/tick-times.ts` (alone, nothing beside it).

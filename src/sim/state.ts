@@ -57,7 +57,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     walkRev: 0,
     lightsOut: false,
     wood: Math.round(START.wood * start),
-    stone: Math.round(START.stone * start),
+    stone: Math.round(START.stone * Math.max(1, start)),
     bread: 0,
     veg: Math.round(START.food * start),
     berries: 0,

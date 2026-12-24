@@ -179,7 +179,7 @@ test('the bot mayor builds up a full house once there is stone to spare', () => 
   const s = createState(3);
   keepOf(s)!.grade = 2;
   let asked = false;
-  for (let i = 0; i < DAY_TICKS * 10 && !asked; i++) { // 9k: its towers, quarry and stores come first
+  for (let i = 0; i < DAY_TICKS * 12 && !asked; i++) { // 9k: its towers, quarry and stores come first; 9l: and a hunter and houses
     for (const r of ['wood', 'stone', 'veg'] as const) s[r] = 380;
     s.wood = 600; // 9k: it keeps the keep's wood back before it builds anything up
     const cmds = i % BOT_EVERY === 0 ? botCommands(s) : [];

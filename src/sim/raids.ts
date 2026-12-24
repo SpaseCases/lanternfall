@@ -413,7 +413,8 @@ export function endRaid(s: SimState, raid: Raid): void {
   }
   const sp = raidSpoils(killed);
   const gold = addToStores(s, 'gold', sp.gold);
+  const stone = addToStores(s, 'stone', sp.stone);
   const weapons = addToStores(s, 'weapons', sp.weapons);
   const how = raid.siege ? `The siege is beaten: ${killed} down${raid.fled ? `, ${raid.fled} ran` : ''}.` : raid.fled ? `Raid beaten off: ${killed} down, ${raid.fled} ran.` : `Raid survived: all ${raid.size} raiders are down.`;
-  emit(s, 'raidSurvived', `${how} Spoils: ${gold} gold${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
+  emit(s, 'raidSurvived', `${how} Spoils: ${gold} gold${stone ? `, ${stone} stone` : ''}${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
 }

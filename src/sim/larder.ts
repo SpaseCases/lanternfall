@@ -2,7 +2,7 @@
 // vegetables and berries beside the grain; each house keeps a pantry of the same kinds. Wheat and
 // flour can't be eaten: they're the food that keeps, until the bakery makes bread of them.
 
-import { FOOD_KINDS, FOOD_PER_DAY, FORGE, JOBS, LEVELS, PERISHABLE, RECIPES, SPOIL, WEAVER, type BuildingKind, type JobKind, type Perishable, type Resource } from './config.ts';
+import { ALE, FOOD_KINDS, FOOD_PER_DAY, FORGE, JOBS, LEVELS, PERISHABLE, RECIPES, SPOIL, WEAVER, type BuildingKind, type JobKind, type Perishable, type Resource } from './config.ts';
 import { seasonOf } from './clock.ts';
 import { full } from './stores.ts';
 import type { Larder, SimState } from './types.ts';
@@ -69,6 +69,15 @@ export function eaters(s: SimState): number {
 
 /** Bread for the next few days is in hand: the bakery leaves the rest as flour, which keeps. */
 export const enoughBread = (s: SimState): boolean => s.bread >= eaters(s) * FOOD_PER_DAY * SPOIL.breadDays;
+
+/** 9l: ale enough in hand: the brewery leaves the rest as barley (one brewer makes 50 times what a town drinks). */
+export function enoughAle(s: SimState): boolean {
+  const sold = s.trade.orders.find((o) => o.good === 'ale' && o.above !== null);
+  if (sold) return s.ale >= sold.above! + ALE.load;
+  let homes = 0;
+  for (const b of s.buildings) if (b.kind === 'house' && b.work <= 0) homes++;
+  return s.ale >= ALE.enough + ALE.days * Math.ceil(homes / ALE.homes);
+}
 
 /** The share of a kind lost at a dawn outside a granary, for this town's difficulty and season. */
 export const spoilRate = (s: SimState, k: Perishable): number => SPOIL.perDay[k] * LEVELS[s.level].spoil * (seasonOf(s.tick) === 'winter' ? SPOIL.winter : 1);

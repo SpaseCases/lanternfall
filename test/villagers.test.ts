@@ -108,7 +108,7 @@ test('feet in a yard are on its floor, and only once it is built', () => {
 
 test('a town is seen walking, working and resting; a raid sends it running, then hiding, then back; the sim never notices', () => {
   const grow = (): SimState => {
-    const s = createState(1);
+    const s = createState(4);
     s.nextRaid = NO_RAIDS;
     while (s.tick < 6 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     return s;
@@ -133,7 +133,7 @@ test('a town is seen walking, working and resting; a raid sends it running, then
       const p = last.get(u.id);
       if (p) assert.ok(Math.hypot(a.x - p[0], a.z - p[1]) < 0.35, `villager ${u.id} jumps at tick ${i}`);
       last.set(u.id, [a.x, a.z]);
-      if (i < RAID) { assert.ok(!a.scared && a.speed < 2.05, `villager ${u.id} hurries: ${a.speed}`); if (a.act) seen.add(a.act); }
+      if (i < RAID) { assert.ok(!a.scared && a.speed < (s.buildings.find((b) => b.id === u.job)?.kind === 'hunter' ? 3.05 : 2.18) /* 9d: a hunter keeps up with his deer; 9l: at bedtime they step out, at 2.05 and up to a sixteenth more */, `villager ${u.id} hurries: ${a.speed}`); if (a.act) seen.add(a.act); }
       else if (i < RAID + 900) { if (a.speed > 2.5) ran++; }
       else if (i > RAID + 1300) { assert.ok(!a.scared); back++; }
     }

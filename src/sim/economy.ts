@@ -21,7 +21,7 @@ import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berri
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
-import { eat, enoughBread, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
+import { eat, enoughAle, enoughBread, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
 import { hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
@@ -658,6 +658,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
         if (s.steel >= FORGE.enough) return setNote(s, b, 'Steel enough for now.'), false;
         if (s.iron >= recipe.iron! && s.iron < recipe.iron! + FORGE.iron) return setNote(s, b, 'Leaving the last iron for the smithy.'), false;
       }
+      if (b.kind === 'brewery' && b.held < 1 && enoughAle(s)) return setNote(s, b, 'Ale enough for now: the barley keeps.'), false; // 9l
       if (b.kind === 'bakery' && b.held < 1 && enoughBread(s)) return setNote(s, b, 'Bread enough for now: the rest keeps better as flour.'), false;
       if (b.held >= 1 && headedTo(s, b.id, ['toWork', 'work']) === 0) {
         setNote(s, b, '');

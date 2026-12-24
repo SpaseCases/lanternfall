@@ -180,7 +180,7 @@ export const SEAT = {
     { wood: 0, stone: 0, gold: 0, build: 0 },
     { wood: 80, stone: 40, gold: 0, build: 120 },
     { wood: 200, stone: 150, gold: 0, build: 300 },
-    { wood: 400, stone: 400, gold: 50, build: 900 },
+    { wood: 300, stone: 250, gold: 150, build: 700 }, // 9l: was 400, 400 and 50 gold: one town in 40 ever raised it, with 800 gold lying idle
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
   unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2, weaver: 1, market: 1, tradepost: 1 } as Record<BuildableKind, number>,
@@ -221,7 +221,8 @@ export const LIGHT = {
 /**
  * 7f: spoils (owner: "make spoils of battle from camps and such be a thing"). A cleared bandit
  * camp pays gold and food, more the farther out it lies (by its ring from the home region); a
- * beaten raid pays gold for each raider and a weapon for every fifth.
+ * beaten raid pays gold and (9l) stone for each raider and a weapon for every fifth. The stone is from what they
+ * leave behind; it means a town that spent its first stone before the hall can still get one.
  */
 export const SPOILS = {
   campGold: [30, 80] as const,
@@ -229,6 +230,7 @@ export const SPOILS = {
   /** Rings out from the home region at which a camp pays the most. */
   farRing: 4,
   raidGold: 3,
+  raidStone: 2,
   raidWeaponEvery: 5,
 };
 
@@ -515,9 +517,11 @@ export const DIG_RING = 1;
  * Smelters and smithies fetch their inputs from a store first.
  */
 export const JOBS = {
-  woodcutter: { res: 'wood', amount: 5, workTicks: Math.round(5 * 0.8 * TICK_HZ) },
-  quarry: { res: 'stone', amount: 4, workTicks: Math.round(7 * 0.8 * TICK_HZ) },
-  mine: { res: 'ore', amount: 3, workTicks: Math.round(8 * 0.8 * TICK_HZ) },
+  /** 9l: 8 a trip (5 before) for a longer stand at the tree: most of his day is the walk. */
+  woodcutter: { res: 'wood', amount: 8, workTicks: Math.round(7 * 0.8 * TICK_HZ) },
+  /** 9l: twice the load of before, for half as long again at the face: the stone lies 35 tiles out, and two men walked all day for 12 stone. */
+  quarry: { res: 'stone', amount: 8, workTicks: Math.round(11 * 0.8 * TICK_HZ) },
+  mine: { res: 'ore', amount: 6, workTicks: Math.round(12 * 0.8 * TICK_HZ) },
   /** The farm's `res` is its field's own crop. */
   farm: { res: 'veg', amount: 16, workTicks: Math.round(4 * 0.8 * TICK_HZ) },
   gatherer: { res: 'berries', amount: 8, workTicks: Math.round(5 * 0.8 * TICK_HZ) },
@@ -677,7 +681,7 @@ export const AREA = { well: 10, church: 16, tavern: 13, guard: 16, street: 4 };
 /** 9c: bakeries and breweries with a well in reach work this much faster; a bucket filled at a well whose area holds the fire puts out this many times as much. */
 export const WELL = { work: 1.25, bucket: 2, /** 9p: herds breed this much faster with a well in reach of their building. */ animals: 1.25 };
 /** 9c: a tavern pours an ale a day for every `homes` homes; its keeper keeps a cask (`cask` ale) more than tomorrow's in hand. */
-export const ALE = { homes: 5, cask: 4 };
+export const ALE = { homes: 3, cask: 4, /** 9l: the brewery stops once the stores hold `enough` and `days` of what the homes drink; with an order to sell ale, once they hold `load` more than the order leaves. */ enough: 40, days: 9, load: 60 };
 
 /** 9e: copper wares: the homes use one a day for every `homes` homes. 9f: the rest is for the market's pedlars and the caravans. */
 export const WARES = { homes: 4 };
@@ -1019,13 +1023,14 @@ export const RAID_APPROACH = 60;
 /**
  * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size; growth: how much
  * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
- * (SPOIL). Normal is the baseline.
+ * (SPOIL). Normal is the baseline. 9l: no level starts with less stone than START's: the hall takes 40 of it, and the
+ * quarry needs the hall (Hard had 35, and never got one).
  */
 export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: Record<Level, { raid: number; growth: number; start: number; spoil: number }> = {
   easy: { raid: 0.7, growth: 0.6, start: 1.5, spoil: 0.6 },
   normal: { raid: 1, growth: 1, start: 1, spoil: 1 },
-  hard: { raid: 1.35, growth: 1.35, start: 0.7, spoil: 1.4 },
+  hard: { raid: 1.35, growth: 1.35, start: 0.85, spoil: 1.4 },
 };
 
 /**

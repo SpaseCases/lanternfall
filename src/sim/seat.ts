@@ -145,6 +145,6 @@ export function campSpoils(s: SimState, r: number): { gold: number; food: number
 }
 
 /** Spoils of a beaten raid of `size` raiders. */
-export function raidSpoils(size: number): { gold: number; weapons: number } {
-  return { gold: SPOILS.raidGold * size, weapons: Math.floor(size / SPOILS.raidWeaponEvery) };
+export function raidSpoils(size: number): { gold: number; stone: number; weapons: number } {
+  return { gold: SPOILS.raidGold * size, stone: SPOILS.raidStone * size, weapons: Math.floor(size / SPOILS.raidWeaponEvery) };
 }

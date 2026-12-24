@@ -3,7 +3,7 @@
 // spoils from camps and raids, and the first raid in the first autumn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, DAYS_PER_SEASON, FIRST_RAID_DAY, FIRST_RAID_SIZE, SEAT, SPOILS, TICK_HZ, raidPlan, type BuildableKind } from '../src/sim/config.ts';
+import { BUILDINGS, DAYS_PER_SEASON, FIRST_RAID_DAY, FIRST_RAID_SIZE, LEVELS, SEAT, SPOILS, TICK_HZ, raidPlan, type BuildableKind, type Level } from '../src/sim/config.ts';
 import { buildProblem } from '../src/sim/build.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
@@ -194,7 +194,7 @@ test('7f losing: the main building falling loses the game at every level', () =>
   }
 });
 
-test('7f spoils: a camp pays gold and food (outer camps more); a beaten raid pays gold and weapons', () => {
+test('7f spoils: a camp pays gold and food (outer camps more); a beaten raid pays gold, stone and weapons', () => {
   const s = createState(9);
   const v = valleyOf(s);
   const near = v.regions[0]!.neighbours[0]!;
@@ -208,8 +208,8 @@ test('7f spoils: a camp pays gold and food (outer camps more); a beaten raid pay
     if (sp.gold > most.gold) most = sp;
   }
   assert.ok(most.gold > a.gold, 'some camp further out pays more');
-  assert.deepEqual(raidSpoils(5), { gold: 5 * SPOILS.raidGold, weapons: 1 });
-  assert.deepEqual(raidSpoils(12), { gold: 12 * SPOILS.raidGold, weapons: 2 });
+  assert.deepEqual(raidSpoils(5), { gold: 5 * SPOILS.raidGold, stone: 5 * SPOILS.raidStone, weapons: 1 });
+  assert.deepEqual(raidSpoils(12), { gold: 12 * SPOILS.raidGold, stone: 12 * SPOILS.raidStone, weapons: 2 });
 
   // Clearing a camp puts its spoils in the stores.
   const t = richTown(9);
@@ -242,10 +242,16 @@ test('7f raids: the first comes on the first day of the first autumn, small and 
   assert.equal(s.raids[0]!.night, false);
   assert.equal(s.raids[0]!.size, FIRST_RAID_SIZE);
   assert.equal(s.raids[0]!.target, keepOf(s)!.id);
-  // Beaten: the stores get its spoils.
+  // Beaten: the stores get its spoils (9l: stone too, so a town that spent its first stone can still raise a hall).
   const g0 = s.gold;
+  s.stone = 0;
   for (const u of s.units) if (u.raid === s.raids[0]!.id) u.hp = 0;
   run(s, TICK_HZ);
   assert.ok(s.raids[0]!.done);
   assert.equal(s.gold - g0 >= raidSpoils(FIRST_RAID_SIZE).gold, true);
+  assert.equal(s.stone, raidSpoils(FIRST_RAID_SIZE).stone);
+});
+
+test('9l: every level starts with the stone for a hall (the quarry needs one)', () => {
+  for (const level of Object.keys(LEVELS) as Level[]) assert.ok(createState(9, { level }).stone >= SEAT.raise[1].stone, level);
 });
