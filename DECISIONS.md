@@ -569,3 +569,13 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Stages are shared by footprint size,** not made for each building: 15 models cover them all.
 - **Crafts bring their own trough, tub or stump in the motion,** so hands always meet it and no building model had to change. They work a step out from the front, where nothing else is drawn.
 - **Indoors: the priest and the minter,** because a church and a strongroom are where that work happens. The rest stay in view, so the town looks busy.
+
+## 2026-12-23 · 9j: heraldry
+- **Owner's answers:** the six houses and bonuses as proposed; the full crest maker; "One screen before start. Also make it so you can make your own flag and it flies on all of the buildings instead of the default one". So the flag has its own cut (square, swallowtail, pointed, three tongues), and it replaces the red and gold flag, arms and hung cloth wherever a building had them. Buildings that never had a flag didn't gain one.
+- **The house and crest are asked before `main.ts` loads,** because walls, flags and dyes are baked into the models. "Start a new town" therefore reloads the page.
+- **One drawing for everything:** crestArt.ts makes the pixels for the menu, the flags and the shields. No body was baked again: the shield's painted face is found from its paint.
+- **Symbols are counterchanged** (they take the other dye where the pattern does), so every pair of dyes and patterns reads.
+- **Every squad flies the crest,** with a thin streamer over it in the colour that tells its kind.
+- **15% of small loads is carried over in hundredths** (`Noble.due`), so stores stay whole numbers.
+- **A town made without a house (tests, tools, the bot) has no bonus,** so 9k can compare houses with a plain town.
+- **A crest is never stretched** (owner, 2026-12-23: "looks stretched across the shield"): on a flag or shield of another shape the drawing is cropped round its symbol (`armsAttribute`; a test checks every one in the town).
