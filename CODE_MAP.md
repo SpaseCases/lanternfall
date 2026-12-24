@@ -121,6 +121,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `tools/jitter-probe.ts` | Round 5: per-tick raider direction reversals and sharp turns (why they jittered) |
 | `src/render/quality.ts` | Round 4: Low/Medium/High graphics levels (grass, flowers, ferns, forest floor, far trees, yard props, wind, lite crowns, shadow map); `DEFAULT_QUALITY`; 6d `treeNear` (90/130/180 m: full trees inside, far meshes beyond); `treeFine` (20/35/55 m: leaf sprays) |
 | `src/render/city/keep.ts`, `gatehouse.ts`, `seats.ts`, `rocks.ts` | Buildings pass: the keep, the stone gate, the camp, hall, manor and raise scaffold, and the stone and ore piles (`stonePile` stays under 464 triangles: a map draws hundreds) |
+| `src/render/city/roofing.ts` | 11: roofs laid piece by piece: `gableCover` (behind `courseRoof`), `pointCover` (pyramids, round huts), `laid` (one slope as one mesh, with pieces that slip with wear), `coverOf` (tile, slate, shake, thatch or turf, by the colour) |
 | `src/render/city/masonry.ts`, `timber.ts` | Buildings pass: shared stone parts (ashlar blocks, corner stones, arched windows, string courses) and timber parts used by those models |
 | `src/render/city/horseYard.ts` | 7h: the stable (`STALLS`: where unitView.ts stands its horses) and the scout post |
 | `src/render/riderActs.ts` | 7h: a horseman's gait and pace from his speed (`rideGait`); drawn in `unitView.ts` |

@@ -44,6 +44,10 @@ export interface Part {
   /** 7p: there only from this much wear on, or only until it (city/wearing.ts). */
   worn?: number;
   gone?: number;
+  /** 11: a roof's pieces laid on the part under it (city/roofing.ts): the clip check looks at that part instead. */
+  skin?: boolean;
+  /** 11: the core under such pieces: they lie up to 5 cm over it, so a corner that stands out of it less than 3 cm doesn't show. */
+  laid?: boolean;
   /** 9j: a box that shows the town's crest on its +z and -z faces: a flag (cut to the crest's own shape, from its `mv`'s fixed edge), a shield, or hung cloth. */
   arms?: 'flag' | 'shield' | 'cloth';
 }
@@ -74,9 +78,17 @@ export interface Motion {
 
 const tmpC = new THREE.Color();
 
-/** A `mesh` part: its triangles as given, each its own colour. */
+/** A `mesh` part: its triangles as given, turned by `ry`, each its own colour. */
 function meshGeometry(p: Part): THREE.BufferGeometry {
   const pos = new Float32Array(p.v!);
+  if (p.ry) {
+    const [c, s] = [Math.cos(p.ry), Math.sin(p.ry)];
+    for (let i = 0; i < pos.length; i += 3) {
+      const [x, z] = [pos[i]!, pos[i + 2]!];
+      pos[i] = x * c + z * s;
+      pos[i + 2] = z * c - x * s;
+    }
+  }
   const col = new Float32Array(pos.length);
   for (let i = 0; i < pos.length; i += 3) {
     pos[i]! += p.x;

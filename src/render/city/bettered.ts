@@ -24,6 +24,7 @@ function shadeOf(c: number, base: number): number {
   const k = (a[0] + a[1] + a[2]) / (b[0] + b[1] + b[2]);
   return a.every((v, i) => Math.abs(v - Math.min(255, b[i]! * k)) < 5) ? k : 0;
 }
+const bright = (c: number): number => rgb(c).reduce((a, b) => a + b, 1);
 const ROOFS = [C.TILE, C.TILE_D, C.THATCH, C.THATCH_D, 0x6d5a45] as const;
 
 /** A workshop built up: what was plaster is stone, what was tile, thatch or shakes is slate, and its yard is paved. */
@@ -43,11 +44,13 @@ export function stoneShop(m: Model, size: number, shakes = false): Model {
     }
     const wall = shadeOf(p.c, C.PLASTER);
     if (wall) return { ...p, c: shade(LIME, wall) };
-    if (p.s === 'roof' || p.s === 'cone' || (p.s === 'cyl' && (p.t ?? 1) < 0.9) || (p.s === 'box' && Math.abs(p.rx ?? 0) > 0.2)) {
+    if (p.s === 'roof' || p.skin || p.s === 'cone' || (p.s === 'cyl' && (p.t ?? 1) < 0.9) || (p.s === 'box' && Math.abs(p.rx ?? 0) > 0.2)) {
       for (const base of ROOFS) {
         const k = shadeOf(p.c, base);
         if (!k) continue;
         if (p.s === 'roof' && (!top || p.y + p.h > top.y + top.h)) top = p;
+        const slate = shade(SLATES, k * (base === C.TILE_D || base === C.THATCH_D ? 0.72 : 1));
+        if (p.s === 'mesh') return { ...p, c: slate, vc: p.vc!.map((v) => shade(slate, bright(v) / bright(p.c))) };
         return { ...p, c: shade(SLATES, k * (base === C.TILE_D || base === C.THATCH_D ? 0.72 : 1)) };
       }
     }

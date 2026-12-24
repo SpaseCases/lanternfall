@@ -11,16 +11,21 @@ Goal and done-when: `GAME_DESIGN.md` row 11. Started 2026-12-24, beside 9l (its 
 6. **Roofs** ("Yes, all of them"): every flat striped roof gets separate, slightly uneven tiles, slates, shingles or thatch, each keeping its colour. One frame-time reading after.
 
 ## Order of work
-- [ ] Roofs (shared) · [ ] 12 rebuilds · [ ] walls crumble in steps · [ ] flags sharp and moved by the weather, squad banners too · [ ] doors on the main building and work huts · [ ] 30 cm skips in a raid · [ ] last look at engines · [ ] merge `main` (9l), checks, pictures
+- [x] Roofs (shared) · [ ] 12 rebuilds · [ ] walls crumble in steps · [ ] flags sharp and moved by the weather, squad banners too · [ ] doors on the main building and work huts · [ ] 30 cm skips in a raid · [ ] last look at engines · [ ] merge `main` (9l), checks, pictures
 
 ## Where things are
 - `tools/model-sheet.ts`: many models on one labelled sheet (new; `--mark`, `--cols`).
-- `src/render/city/masonry.ts` `courseRoof`: every striped roof; `houses.ts` `thatch`; `wearing.ts` `wornRoof`: what shows as it wears; `huts.ts` `shakes`, `shakeRoof`: 9d-b's shingles.
+- `src/render/city/roofing.ts` (new): `courseRoof` (`masonry.ts`) and `thatch` (`houses.ts`) go through its `gableCover`; `pointCover(y, r, h, n, c, seed)` covers a pyramid (n 4) or a round hut (n 8 to 12); the holes and boards of a worn roof come with them. `wornRoof` is gone. `huts.ts` `shakes`, `shakeRoof`: 9d-b's shingles (boxes, 3 times the triangles).
 - The model `tower` (`buildings.ts`) isn't drawn in the game: a tower is `towerWall`, `towerTimber` or `towerLookout` (`towerLook` in `wallRuns.ts`). Leave it for 12a.
 
 ## Split (owner, 2026-12-24: "Split into separate sessions if you need to, this is a lot of work")
 Each part commits to its own branch off `m11-art-pass` with its own notes file; they come together here.
-- **A, this branch:** roofs and the 12 rebuilds (`masonry.ts`, `wearing.ts` `wornRoof`/`wornHip`, `buildings.ts`, `worksites.ts`, `houses.ts`, `homes.ts`, `gatehouse.ts`, `builderHut.ts`, `horseYard.ts`, `civic.ts`).
+- **A:** roofs (done on `m11-art-pass`) and the 12 rebuilds (own session, `milestones/11d-buildings.md`) (`masonry.ts`, `wearing.ts` `wornRoof`/`wornHip`, `buildings.ts`, `worksites.ts`, `houses.ts`, `homes.ts`, `gatehouse.ts`, `builderHut.ts`, `horseYard.ts`, `civic.ts`).
 - **B, flags:** `milestones/11b-flags.md`.
 - **C, walls crumbling and the engines' last look:** `milestones/11c-walls.md`.
 - **D, doors and the 30 cm skips:** after A, because it needs the rebuilt fronts.
+
+## Done so far
+- **Roofs:** all gable roofs and the mint's. Triangles up 20 to 45% a building (houseB 2,372 to 3,469; tavernGrand 10,417 to 14,412). Clip check clean. Left plain: cones on round towers and spires, the brewery's kiln.
+- `Part.skin` (pieces: the clip check skips them) and `Part.laid` (the core under them), in `props.ts`.
+- `test/crest.test.ts` and `test/viewModel.test.ts` each have one failure that `main` has too; the flags part fixes them.

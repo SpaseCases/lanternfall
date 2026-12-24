@@ -6,6 +6,7 @@ import type { Model } from './buildings.ts';
 import { door, foot, frame, stack, storey, win } from './houses.ts';
 import { at, barrel, blob, box, C, cone, crate, cyl, rng, shade, thing } from './kit.ts';
 import { archHole, archWindow, ashlar, centred, disc, quoins } from './masonry.ts';
+import { pointCover } from './roofing.ts';
 import { flames, flag, litPanes, swinging, working } from './moving.ts';
 import { gableFrame, gables, rod } from './timber.ts';
 import { gabled, planks } from './worksites.ts';
@@ -195,16 +196,10 @@ export function mint(): Model {
   b.push(box(door0, 1.72, z + 0.09, 1.28, 0.2, 0.26, shade(ST, 1.16)));
   b.push(box(door0, 0, z + 0.36, 1.1, 0.28, 0.5, C.STONE), box(door0, 0, z + 0.7, 1.2, 0.14, 0.3, C.STONE));
   b.push(disc(door0, 2.24, z + 0.07, 0.36, 0.12, shade(C.GOLD, 0.7), 18), disc(door0, 2.24, z + 0.09, 0.315, 0.12, C.GOLD, 18), box(door0, 2.12, z + 0.155, 0.3, 0.07, 0.03, shade(C.GOLD, 0.66)), ...[-0.11, 0, 0.11].map((x) => box(door0 + x, 2.19, z + 0.155, 0.055, 0.15, 0.03, shade(C.GOLD, 0.66))));
-  // A hipped slate roof in two pitches, laid in courses, its lead ridge gilt at the top.
-  const S = Math.SQRT1_2;
-  const hip = (y: number, half: number, h: number, t: number, c: number): Part => ({ s: 'cyl', x: 0, y, z: 0, w: half / S * 2, h, d: (half / S) * 2, c, n: 4, t, ry: Math.PI / 4 });
+  // A hipped slate roof in two pitches, laid slate by slate, its lead ridge gilt at the top.
   const eave = W / 2 + 0.2;
   const N = 6;
-  for (let k = 0; k < N; k++) {
-    const a = eave * (1 - (k / N) * 0.82);
-    const e = eave * (1 - ((k + 1) / N) * 0.82);
-    b.push(hip(H + 0.14 + k * 0.23, a + 0.03, 0.23, e / (a + 0.03), shade(C.SLATE, [1, 0.88, 1.1][k % 3]!)));
-  }
+  b.push(...pointCover(H + 0.14, (eave + 0.03) * Math.SQRT2, (N * 0.23) / 0.82, 4, C.SLATE, 1170, { cut: 0.82 }));
   p.push(...at(b, 0, cz));
   const top = H + 0.14 + N * 0.23;
   p.push(box(0, top - 0.02, cz, 0.62, 0.1, 0.56, C.STONE), cyl(0, top + 0.08, cz, 0.04, 1.15, C.IRON, 6), blob(0, top + 1.2, cz, 0.15, 0.15, 0.15, C.GOLD, 1), ...flag(0.04, top + 0.66, cz, 0.72, 0.44));

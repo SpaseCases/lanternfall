@@ -138,7 +138,7 @@ export function coachingInn(): Model {
   const sl = 3.24;
   const sz = 1.08;
   const SF = sz + sl / 2;
-  p.push(...at(range(971, sl, 1.84, [1.98, 3.16], 1.1, [
+  p.push(...at(range(971, sl, 1.84, [1.98, 3.16], 1.18, [
     { up: [[[0.7, 'x'], [0.8, '-'], [0.7, 'x'], [0.8, '-'], [0.7, 'x']]] },
     { ground: [0.35], up: [[[0.5, '/'], [0.8, 'x'], [0.7, '-'], [0.8, 'x'], [0.9, '-']]] },
     undefined,

@@ -82,7 +82,7 @@ export function solidOf(p: Part, i: number, m?: THREE.Matrix4, cut?: [number, nu
   return { p, i, verts, faces, edges, box };
 }
 
-export const solidsOf = (parts: Part[], m?: THREE.Matrix4, cut?: [number, number]): Solid[] => parts.map((p, i) => solidOf(p, i, m, cut));
+export const solidsOf = (parts: Part[], m?: THREE.Matrix4, cut?: [number, number]): Solid[] => parts.map((p, i) => solidOf(p, i, m, cut)).filter((s) => !s.p.skin);
 
 const boxGap = (a: THREE.Box3, b: THREE.Box3): number =>
   Math.max(a.min.x - b.max.x, b.min.x - a.max.x, a.min.y - b.max.y, b.min.y - a.max.y, a.min.z - b.max.z, b.min.z - a.max.z);
@@ -302,7 +302,7 @@ function roofPoke(a: Solid, b: Solid, all: Solid[]): number {
     let d = -Infinity;
     let n = slopes[0]!.n;
     for (const f of slopes) if (f.n.dot(v) - f.d > d) (d = f.n.dot(v) - f.d), (n = f.n);
-    if (d > 0.003) {
+    if (d > (b.p.laid ? 0.03 : 0.003)) {
       if (seen(all, v, n)) out = Math.max(out, d);
     }
     else if (d < -0.02) below++;
