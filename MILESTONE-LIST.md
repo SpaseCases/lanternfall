@@ -75,7 +75,7 @@
 | 12 ✅ | (Built and merged 2026-12-24, the owner likes it) Sound and music | 🖥 PC | Sonnet 5.6 medium |
 | 12a | GitHub clean-up and smaller files | 🖥 PC | Sonnet 5.6 medium |
 | 13 | Optimization (first the stutter while raiders hit a wall) | 🖥 PC | Opus 5.6 medium |
-| 14 | Release: credits screen, Firebase | 🖥 PC | Opus 5.6 medium |
+| 14 ✅ | (Live 2026-12-24: playlanternfall.web.app, and on Basecamp) Release: credits screen, Firebase | 🖥 PC | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
 **Totals:** 23 on either, 12 only on the PC. When to raise the effort: "Models and effort" in GAME_DESIGN.md.

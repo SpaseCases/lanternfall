@@ -137,3 +137,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "If we can't get the natural sounds right we should use outside sound generators, but try here first" | | 12: decided after the listening pass |
 | 2026-12-24 | Owner | "Get some crickets and songbird songs to add. The menu music, town music, and raid all needs to be redone" · "Def use kings feast for the menu music" | Drawn music and fighting didn't hold up | 12 (redone from recordings) |
 | 2026-12-24 | Owner | "Like it" (the second version) · "credit this guy" (RandomMind, the music) | | 12: credited on the title screen |
+| 2026-12-24 | Owner | "Make a note somewhere on the screen that this version 0.9 beta" · "Don't be overzealous with the credits" · "let's not rename the full thing right now" | Another Lanternfall exists | 14 ✅ (a new name: undecided) |

@@ -11,14 +11,15 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 
 ## Stack
 - TypeScript, Vite, Three.js. Node tests (set up in M1).
-- Hosting: Firebase Hosting (set up in M14). Every asset is bundled locally; the school network blocks GitHub and many CDNs.
+- Hosting: Firebase Hosting, https://playlanternfall.web.app (project `playlanternfall`, free plan: 10 GB of downloads a month). Deploy by hand: `npm run build`, then `firebase deploy --only hosting`. GitHub Pages stays as a spare and updates itself. The owner's game site, Basecamp (`SpaseCases/site-games`, `launcher/`), links to the Firebase address. Every asset is bundled locally; the school network blocks GitHub and many CDNs.
 
 ## Hard limits
 - **60 fps on a MacBook Neo** (A18 Pro, 5-core GPU, 8 GB, 2408×1506). Until real ones arrive, measure on the **production build** (`npm run preview`) in Chrome at 4× CPU slowdown, 1280×800, pixel ratio 2.
 - **The simulation is pure and seeded:** a fixed tick, plain-JSON state, no `Math.random`, `Date.now`, `performance.now` or DOM under `src/sim/`. A test enforces this. Rendering reads the sim state and never writes it.
 - **The general is a normal sim unit** driven by player input commands. Switching between overhead and first person changes only the camera and the input routing, never the sim.
-- **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. **For now (owner, 2026-12-14: "no one has played yet"):** a bump may drop older saves instead; `migrate` refuses them cleanly and the game starts a new town (test that). Back to migrations once people play.
-- **No players (owner, 2026-12-22):** no one has played the game and no one will until the owner says so. Don't worry about save formats, or about an update interrupting or changing the live game: a save change still bumps the version so old saves are refused cleanly, with no migration.
+- **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. The live beta (0.9, state version 44) is where people start: `OLDEST` in `migrate.ts` never goes past 44 (a test holds it).
+- **People play now (owner, 2026-12-24, milestone 14):** saved towns must keep opening. Every change to the state's shape needs a migration and its test.
+- **The version** shows in the bottom right corner: change it in `src/ui/version.ts` and `package.json` together.
 - Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized or cut from CC0 recordings (owner, 2026-12-24). No accounts and no online play in v1.
 
 ## Which checks, when (owner, 2026-12-22: too many checks were slowing development)

@@ -2,8 +2,9 @@
 //
 // 6c (owner, 2026-12-14: "Don't worry about it, no one has played yet. Make that rule for a
 // while"): the move to the 768 m land dropped the old steps. A save older than OLDEST is refused
-// with a clear message and the game starts a new town. Once people play, every change to the
-// state's shape adds a step here and a test again.
+// with a clear message and the game starts a new town. 14 (owner, 2026-12-24): people play from the
+// 0.9 beta (version 44) on, so OLDEST stays at 44, and every change to the state's shape adds a step
+// here and a test.
 
 import { SIM_VERSION } from './config.ts';
 import type { SimState } from './types.ts';

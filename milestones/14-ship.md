@@ -1,15 +1,27 @@
-# 14: ship
+# 14: ship ✅ (2026-12-24)
 
-Row in `GAME_DESIGN.md`: a credits screen with every row of `CREDITS.md`, and the game live on Firebase, fetching nothing from another host. Opus 5.6, medium effort, PC only.
+Row in `GAME_DESIGN.md`. Built on the PC, Opus 5.6.
 
-## Open questions for the owner (ask in one round, before any code)
-1. Which Firebase project: a new one for Lanternfall, or one you already have? What should the address be?
-2. Does the GitHub Pages site stay up beside it, move over, or close?
-3. Where do the credits open from: the title menu, the pause menu, or both?
-4. Whose name goes on the credits as the maker, and how should it be written? (It's public.)
-5. Is this the point where people start playing? If so, saves need migrations again from here on.
+## The owner's answers
+- Address: asked which is easiest to find, floated "lanternfalls", no rename now. Built: **playlanternfall.web.app** (own Firebase project; lanternfall.web.app is another game).
+- GitHub Pages stays. People start playing, so saves are kept from version 44 on. Publish everything, Basecamp included.
+- Credits: only the music, the rigging, Case and Claude. "0.9 beta" on the screen.
 
-## To check on the way
-- `CREDITS.md` against what is really in `public/` (sounds and music came in milestone 12).
-- The built game with the network blocked for every other host.
-- Auto graphics on a real school Mac: Medium or better in an ordinary town (13 was measured on a stand-in only).
+## Where things are
+- `src/ui/credits.ts`: `creditsPage`; `src/ui/version.ts`: `VERSION`, `mountVersion` (called in `start.ts`); `title.ts`: the Credits button.
+- `firebase.json`, `.firebaserc`; `src/sim/migrate.ts`: `OLDEST` stays 44 (`test/saves.test.ts`).
+- Basecamp: `C:\Users\Casec\Documents\site-games\launcher`: `games.config.mjs`, `patch-notes.mjs` (`EXTERNAL_NOTES.lanternfall`), the `lantern` tent and its run in `src/mountain.js`, art in `public/art/lanternfall/`.
+
+## Result
+- Tests, typecheck and build pass. On the live site, in a clean browser with every other host blocked: a town founded through the menus in 7 s, still there after a reload, no request to another host, no errors.
+- Pictures: `14-shots/`.
+
+## Not checked
+- The school network, and a real school Mac (Auto graphics: Medium or better in an ordinary town?).
+- The sound on the live site was not listened to.
+
+## Owner playtest
+Classmates on school Macs: does playlanternfall.web.app open, does it stay smooth, does a town come back the next day?
+
+## Open
+- A new name, since another Lanternfall exists. If it changes: the address, Basecamp's entry, the title and the save store's name (keep reading the old one).

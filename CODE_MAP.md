@@ -189,6 +189,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/data/unitPack.ts`, `tools/unitFile.ts`, `test/size.test.ts` | 12a: `public/units/*.bin` are stored packed (gzip, smaller numbers); `readUnit`/`writeUnit`/`writeFrames` under Node, `loadCrowd` in the game; the size limits |
 | `src/data/tools.ts` | M10: every build tool: name, key, build-bar tab (`TOOLS`, `TABS`, `tabOf`) |
 | `src/game/binds.ts`, `test/binds.test.ts` | M10: key binds, pure: `ACTIONS`, `rebind`, `toGame`, `key(id)` for labels |
+| `src/ui/credits.ts`, `version.ts` | 14: the short credits page on the title menu; the version in the corner of every screen (`package.json` has the same number) |
 | `src/ui/title.ts`, `titleScene.ts`, `pauseMenu.ts`, `settingsPages.ts` | M10: title menu and its cut-paper scene, pause menu, the settings and controls pages both use (saved by `src/core/settings.ts`) |
 | `src/ui/hintWords.ts`, `hints.ts` | M10: first-time hints and one per main building level: the words and when (pure), the card |
 | `src/ui/tooltip.ts`, `tipWords.ts`, `orderWords.ts`, `test/help-words.test.ts` | 10a: paper tooltips for anything with a `title` (`mountTooltips`); the words of tools (cost, needs), goods, panels and squad orders, numbers from `config.ts` |

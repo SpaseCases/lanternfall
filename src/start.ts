@@ -12,11 +12,13 @@ import { showTitle } from './ui/title.ts';
 import { mountTooltips } from './ui/tooltip.ts';
 import { sceneUrl } from './ui/titleScene.ts';
 import { pickTown } from './ui/townList.ts';
+import { mountVersion } from './ui/version.ts';
 
 const address = new URLSearchParams(window.location.search);
 
 dressPage();
 mountTooltips();
+mountVersion(document.body);
 
 async function ask(): Promise<Play> {
   sound.title(); // M12: heard from the first click or key on

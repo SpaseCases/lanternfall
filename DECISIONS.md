@@ -694,3 +694,10 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Nothing looks simpler.** Owner: "Far things first, then ask me again on whatever it takes". Everything gained came from not doing work twice.
 - **The ground is patched, not repainted.** Only the season, the roads and the keep mark it, so another building changes just the grass on its tiles. The next season's ground and hills are painted a row at a time while this one lasts.
 - **Work after a change is spread:** the woods follow a building 6 frames later, the yard props 12, never in neighbouring frames.
+
+## 2026-12-24 · 14: ship
+- **The credits are short, on purpose** (owner: "Don't be overzealous with the credits"): Case and Claude, RandomMind (music), Quaternius (rigging and animals). Everything is CC0, so none has to be shown; `CREDITS.md` has every row. A CC-BY asset would need a line here.
+- **"0.9 beta" is in the bottom right corner of every screen** (owner).
+- **playlanternfall.web.app,** in its own Firebase project: lanternfall.web.app is someone else's game of the same name. The owner floated "lanternfalls"; that is one letter from the other game, so "play" was chosen. The game keeps its name for now (owner: "let's not rename the full thing right now").
+- **People play from here on,** so saves are migrated again. GitHub Pages stays up as a spare; towns don't move between the two addresses.
+- **Nothing but `/assets/` is cached without asking:** the other files keep their names between versions, and new code with old sounds or models would break.

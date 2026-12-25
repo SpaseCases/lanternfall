@@ -51,6 +51,11 @@ test('M10: an old, newer or damaged save is refused with its reason', () => {
   assert.equal(refusal(SIM_VERSION), null);
 });
 
+test('14: towns from the 0.9 beta (version 44) always open: a new version adds a step to migrate, never a later OLDEST', () => {
+  assert.ok(OLDEST <= 44);
+  assert.equal(refusal(44), null);
+});
+
 test('M10: a town’s card and name, and the address’s rules', () => {
   const s = createState(3, { level: 'easy', noble: 'highland' });
   const c = cardOf(s, 2, '  Stone   bridge ', 99);
