@@ -42,8 +42,11 @@ Owner, 2026-12-21: "Add a milestone for GitHub pruning and cleaning, along with 
 ## Progress (branch `m12a-cleanup`, from main 5081f2b)
 - Done: `fix-great-windmill-sails` merged (6470805; typecheck, `farmstead` and `townLife` tests pass; sails not yet looked at in a browser).
 - Measured: repo files 311.7 MB (pictures 198, character files 75, sound 16, reference 15). History on disk by kind: pictures 201.6, characters 49.2, sound 16.2, reference 5.6, code and docs 4.5 MB. `dist` 72 MB.
-- **Waiting on the owner's OK:** the delete list (pictures not named in a document; merged branches; every worktree but the main folder and `plan-split`; the stash of old 9k edits).
-- Next: delete what's okayed, convert kept pictures to JPG (Python PIL is installed), dead code (check importers first: the old bakers are still imported), long docs, Part B, then the history rewrite (`git filter-repo` needs installing: ask).
+- Owner, 2026-12-24: "Do everything besides the rewrite, too much work." **No history rewrite.**
+- Done: all branches but `main`, this one and `origin/fix-great-windmill-sails` deleted (backup of every ref: `../lanternfall-before-12a.bundle`); extra worktrees and the old stash removed (four m11 folders and `m9q-work-clothes` are left as plain folders, held open by idle sessions; delete when they close); screenshots not named in a document deleted, the rest JPG (198 -> 17 MB); KayKit baker, ten unused tools, four unused exports removed.
+- Done: `public/units` stored packed (`src/data/unitPack.ts`, `tools/unitFile.ts`), 75.2 -> 24.5 MB, positions within 0.05 mm, frames exact. All tests pass, every bake tool runs and a second bake changes nothing, `army-motion check` output identical to main's, `villager-check` passes.
+- Next: `tack-check`, build, browser look, measure the first load (target under 8 MB), size test, long docs (optional, saves no size), then ask before pushing to `main`; delete the windmill remote branch after.
+- Not reachable: repo files under 55 MB (music 16 MB, bake sources 15 MB and characters 24.5 MB alone are 55).
 
 ## Where things are
 - `public/units/`: `frames-*.bin` (29 MB, all used) and character `.bin` files (46 MB); writers in `tools/bake-*.ts`, `tools/bake/crowdFile.ts`; loader `src/render/crowd.ts`.
