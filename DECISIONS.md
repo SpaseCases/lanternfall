@@ -688,3 +688,9 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **One composer for all the music** (RandomMind), so the pieces belong together: King's Feast on the menu (owner's pick); The Bard's Tale in spring, Market Day and Minstrel Dance in summer, Harvest Season in autumn, The Old Tower Inn and Exploration in winter, Battle in raids.
 - **Steel is kept dull:** two knife packs were left out (97% of them is above 3 kHz), and the importer keeps the blows that ring least.
 - **Music streams** from its own files and is fetched only when it plays; the other recordings are one 1.9 MB file.
+
+## 2026-12-24 · 13: optimization
+- **Auto graphics is the default** (owner). It judges 4 s at a time, steps a level down when 15% of frames come late, and tries a level up after 24 clean seconds with no raid on. A level that failed is tried again after 5 minutes, then 10. Picking a level by hand turns it off.
+- **Nothing looks simpler.** Owner: "Far things first, then ask me again on whatever it takes". Everything gained came from not doing work twice.
+- **The ground is patched, not repainted.** Only the season, the roads and the keep mark it, so another building changes just the grass on its tiles. The next season's ground and hills are painted a row at a time while this one lasts.
+- **Work after a change is spread:** the woods follow a building a frame later, the yard props two.
