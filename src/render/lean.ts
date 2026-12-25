@@ -18,6 +18,8 @@ const seen = new WeakMap<THREE.InstancedBufferAttribute, { version: number; n: n
 /** Meshes skipped out of view that haven't been drawn yet: each is drawn once wherever it is, so it reaches the card while loading and not when the camera first turns to it. */
 const fresh = new WeakSet<THREE.Object3D>();
 let drawnOnce: THREE.Object3D[] = [];
+/** Empty meshes being drawn this frame with one instance of no size (`warm`). */
+let warmed: THREE.InstancedMesh[] = [];
 /** Metres round a mesh's instances that parts moved by their shader (flags, sails) may reach. */
 const REACH = 4;
 
@@ -81,9 +83,9 @@ const SECTION = 160;
  * the mesh it knows; whenever that changes its instances are dealt out again. For meshes that throw no shadow.
  */
 export function inSections(mesh: THREE.InstancedMesh): void {
-  mesh.userData.sections = { at: -1, parts: new Map<number, THREE.InstancedMesh>() } satisfies Sections;
+  mesh.userData.sections = { at: -1, n: -1, parts: new Map<number, THREE.InstancedMesh>() } satisfies Sections;
 }
-interface Sections { at: number; parts: Map<number, THREE.InstancedMesh> }
+interface Sections { at: number; n: number; parts: Map<number, THREE.InstancedMesh> }
 
 function deal(mesh: THREE.InstancedMesh, s: Sections): void {
   const src = mesh.instanceMatrix.array as Float32Array, tint = mesh.instanceColor?.array as Float32Array | undefined;
@@ -124,7 +126,19 @@ function deal(mesh: THREE.InstancedMesh, s: Sections): void {
   }
 }
 
+/**
+ * Has an empty mesh drawn once, unseen (one instance of no size), soon after it's made: its shader and buffers are
+ * then ready before the first one of it shows. Without it, the first look through the general's eyes stopped the game.
+ */
+export function warm(mesh: THREE.InstancedMesh): void {
+  mesh.userData.warm = true;
+  mesh.instanceMatrix.array.fill(0, 0, 16);
+}
+
 export function leanScene(scene: THREE.Object3D): void {
+  // (A real first instance has a 1 in its matrix's corner.)
+  for (const m of warmed) if (m.count === 1 && m.instanceMatrix.array[15] === 0) m.count = 0;
+  warmed = [];
   for (const o of drawnOnce) o.frustumCulled = true;
   drawnOnce = [];
   scene.traverseVisible(visit);
@@ -138,9 +152,10 @@ function visit(o: THREE.Object3D): void {
   if (mesh.isInstancedMesh) {
     const s = mesh.userData.sections as Sections | undefined;
     if (s) {
-      const at = (mesh.instanceMatrix.version + (mesh.instanceColor?.version ?? 0)) * 65536 + mesh.count;
-      if (s.at !== at) {
+      const at = mesh.instanceMatrix.version + (mesh.instanceColor?.version ?? 0);
+      if (s.at !== at || s.n !== mesh.count) {
         s.at = at;
+        s.n = mesh.count;
         deal(mesh, s);
       }
       // The builder may have swapped the model (another look or quality).
@@ -148,6 +163,11 @@ function visit(o: THREE.Object3D): void {
       mesh.layers.mask = 0;
       return;
     }
+    if (mesh.count === 0 && mesh.userData.warm && warmed.length < 3 && mesh.instanceMatrix.array[15] === 0) {
+      mesh.count = 1;
+      warmed.push(mesh);
+    }
+    if (mesh.count > 0) mesh.userData.warm = false;
     if (mesh.count === 0) {
       if (mesh.layers.mask !== 0) {
         emptied.set(mesh, mesh.layers.mask);

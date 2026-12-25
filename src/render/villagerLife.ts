@@ -30,7 +30,7 @@ import { goodsOf, type Goods } from './haulModels.ts';
 import { MODELS, modelOf } from './city/buildings.ts';
 import { FORGE_MAN } from './city/forges.ts';
 import { WEAVER_GAP, WEAVER_MAN } from './city/trading.ts';
-import { dressed, personOf, stiffApron } from './villagerLooks.ts';
+import { dressed, personOf, stiffApron, type Person } from './villagerLooks.ts';
 import { inHand } from '../sim/upgrades.ts';
 import { tentPlace } from './siteTents.ts';
 
@@ -706,8 +706,12 @@ export function createLife(clear: (x: number, z: number, r: number) => boolean =
       }
     }
   };
+  /** Who each villager is, worked out once (13: it was made anew for everyone, every frame). */
+  const faces = new Map<number, Person>();
   const speedOf = (f: Folk): number => {
-    const who = personOf(f.id), own = 0.94 + hash2(f.id, 17) * 0.12;
+    let who = faces.get(f.id);
+    if (!who) faces.set(f.id, (who = personOf(f.id)));
+    const own = 0.94 + hash2(f.id, 17) * 0.12;
     if (f.fear) return Math.min(f.load ? FLIGHT.loaded : 9, who.old ? FLIGHT.old : who.woman ? FLIGHT.woman : FLIGHT.man) * own;
     const behind = f.s - (f.pts[f.i]?.s ?? f.s);
     // 9d: a hunter keeps up with the sim one, or he'd loose at a herd long gone.

@@ -16,6 +16,7 @@ import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import { flower, rock, tuft, turfTuft } from './nature.ts';
+import { warm } from '../lean.ts';
 import { grown, roadsMoved, seasonAhead, within, type TileBox } from '../ahead.ts';
 import type { PathView } from './pathView.ts';
 import { sway } from './wind.ts';
@@ -81,15 +82,15 @@ export interface Ground {
   bareRev: number;
   /** Stage 4: the painted colour round a spot of the valley (sRGB 0..1 and grassiness), a couple of metres' mean: the land outside takes it along the edge. */
   colourAt(x: number, z: number, out: [number, number, number, number]): void;
-  /** Repaints when the state, its grid or the season changed. */
-  update(state: SimState, season: Season): void;
+  /** Repaints when the state, its grid or the season changed. `spare`: this frame may also do a row of the next season's (13). */
+  update(state: SimState, season: Season, spare?: boolean): void;
   setKit(kit: Kit): void;
   /** Round 4: thins grass and flowers by the quality setting. */
   setQuality(q: QualityDef): void;
   /** Worn paths: places the plants of these cells (pathView.ts) again. */
   rewear(cells: Set<number>): void;
-  /** 6d: grass and flowers follow the camera's look-at point; short grass the eye (and its height over the ground). */
-  setView(x: number, z: number, eyeX: number, eyeZ: number, eyeUp: number): void;
+  /** 6d: grass and flowers follow the camera's look-at point; short grass the eye (and its height over the ground). True when the tall grass was laid out again. */
+  setView(x: number, z: number, eyeX: number, eyeZ: number, eyeUp: number): boolean;
 }
 
 export function createGround(scene: THREE.Scene, paths: PathView): Ground {
@@ -222,6 +223,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   turfs.frustumCulled = false;
   turfs.renderOrder = 1;
   turfs.count = 0;
+  warm(turfs);
   // Round 4: tufts and flowers are placed in hash order, so drawing the first share of them
   // thins the meadow evenly.
   let quality: QualityDef = QUALITY.high;
@@ -721,8 +723,8 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   };
   const placeTurf = (force: boolean): void => {
     const on = eye.up < TURF_UP && quality.grass > 0;
-    turfs.visible = on;
     if (!on) {
+      turfs.count = 0;
       // Placed afresh when the eye comes back down: a repaint (a new season) may have passed it by.
       eye.cx = -1e9;
       return;
@@ -811,9 +813,9 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     texture,
     bare,
     bareRev: 0,
-    update(state, season) {
+    update(state, season, spare = true) {
       if (restandIn > 0 && --restandIn === 0) restand(state);
-      if (state === lastState && season === lastSeason) paintAhead(state, season);
+      if (spare && state === lastState && season === lastSeason) paintAhead(state, season);
       // Repaint only when the season, the land or the keep changed (nothing else built marks the ground), and
       // round the roads that changed. Buildings come and go in a siege (every breach bumps gridRev): only
       // the grass on their tiles is placed again (restand).
@@ -871,8 +873,9 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       eye.z = ez;
       eye.up = up;
       if (lastState) placeTurf(false);
-      if ((x - view.x) ** 2 + (z - view.z) ** 2 < 16 * 16 || !lastState) return;
+      if ((x - view.x) ** 2 + (z - view.z) ** 2 < 16 * 16 || !lastState) return false;
       placeGrass(x, z);
+      return true;
     },
     setKit(kit) {
       tufts.geometry.dispose();

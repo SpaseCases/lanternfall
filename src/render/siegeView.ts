@@ -8,6 +8,7 @@ import { tileIndex } from '../sim/grid.ts';
 import type { Ladder, Raid, SimState, Unit } from '../sim/types.ts';
 import { groundAt } from './city/terrain.ts';
 import { hearthFlame, hearthParts } from './haulModels.ts';
+import { warm } from './lean.ts';
 import { smoothGeometry } from './props.ts';
 import { dockAt, ladderFoot, ladderTilt } from './siegeClimb.ts';
 import type { BannerSpot } from './holdModels.ts';
@@ -44,22 +45,24 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
   const mesh = (name: Name, geo: THREE.BufferGeometry, m: THREE.Material, shadow = true): void => {
     const o = new THREE.InstancedMesh(geo, m, CAP[name] ?? 12);
     o.frustumCulled = false;
-    o.castShadow = o.receiveShadow = shadow;
+    o.castShadow = shadow && shadows;
+    o.receiveShadow = shadow;
     o.count = 0;
-    o.visible = false;
+    warm(o);
     scene.add(o);
     meshes.set(name, o);
   };
-  // Built the first time a siege army comes: most of a game has none.
-  let ready = false;
+  // 13: built a piece a frame from the start of the game (all of them when the first engine came was a stop of a quarter of a second).
   let shadows = true;
+  const toBuild: (() => void)[] = [
+    ...(Object.keys(SIEGE_PARTS) as SiegePiece[]).map((k) => () => mesh(k, smoothGeometry(SIEGE_PARTS[k]()), mat)),
+    () => mesh('fire', smoothGeometry(hearthParts()), mat),
+    () => mesh('flame', smoothGeometry(hearthFlame()), new THREE.MeshBasicMaterial({ vertexColors: true }), false),
+    () => mesh('dust', new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xc9b896, transparent: true, opacity: 0.6, depthWrite: false }), false),
+  ];
+  /** Whatever isn't built yet, at once: a siege is here. */
   const build = (): void => {
-    ready = true;
-    for (const k of Object.keys(SIEGE_PARTS) as SiegePiece[]) mesh(k, smoothGeometry(SIEGE_PARTS[k]()), mat);
-    mesh('fire', smoothGeometry(hearthParts()), mat);
-    mesh('flame', smoothGeometry(hearthFlame()), new THREE.MeshBasicMaterial({ vertexColors: true }), false);
-    mesh('dust', new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xc9b896, transparent: true, opacity: 0.6, depthWrite: false }), false);
-    if (!shadows) for (const o of meshes.values()) o.castShadow = false;
+    for (const make of toBuild.splice(0)) make();
   };
   const col = new THREE.Color();
   /** `tint`: given for every one of a piece, or none. */
@@ -146,11 +149,12 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
       stamp++;
       raids.clear();
       for (const r of state.raids) if (!r.done) raids.set(r.id, r);
+      toBuild.shift()?.();
       for (const o of meshes.values()) o.count = 0;
       lights.length = banners.length = 0;
     },
     engine(u, x, z, vx, vz, out) {
-      if (!ready) build();
+      if (toBuild.length) build();
       const engine = u.engine || 'ram';
       const raid = raids.get(u.raid);
       let o = seen.get(u.id);
@@ -241,7 +245,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
         // Flat, it lies on the land, not through it.
         put('ladder', m.compose(pos.set(f.x, f.y + 0.06 - sunk, f.z), q.setFromEuler(e.set(-tilt, f.yaw, 0, 'YXZ')), size.set(1, 1, 1)));
       };
-      if (st.ladders.length && !ready) build();
+      if (st.ladders.length && toBuild.length) build();
       for (const l of st.ladders) if (l.tower < 0) {
         ladders.set(l.id, l);
         lay(l, ladderTilt(l, ladderFoot(l.t, l.g).lean, alpha - 1));
@@ -257,7 +261,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
       }
       // The camp stands until its army is gone.
       for (const r of raids.values()) if (r.siege && r.phase !== 'march' && r.gx >= 0 && !camps.some((c) => c.raid === r.id)) {
-        if (!ready) build();
+        if (toBuild.length) build();
         camps.push(pitch(st, r, clear));
       }
       for (let i = camps.length - 1; i >= 0; i--) {
@@ -281,7 +285,6 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
         }
       }
       for (const o of meshes.values()) {
-        o.visible = o.count > 0;
         if (!o.count) continue;
         o.instanceMatrix.needsUpdate = true;
         if (o.instanceColor) o.instanceColor.needsUpdate = true;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { packedBody, unpack } from '../data/unitPack.ts';
 import { COATS, crestedCrowd, crestUniforms } from './crest.ts';
 import { shieldArms } from './shieldArms.ts';
+import { warm } from './lean.ts';
 import { FLY_GLSL, flyBanner } from './bearerFlag.ts';
 import { windUniforms } from './city/wind.ts';
 
@@ -302,6 +303,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
   mesh.customDepthMaterial = depth;
+  warm(mesh);
   scene.add(mesh);
   const a = anim.array as Float32Array;
   // 13: a buffer goes to the graphics card only when something in it changed (men standing still cost nothing).
@@ -355,7 +357,7 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
     finish(count) {
       mesh.count = count;
       // An empty crowd draws nothing (no state changes or shadow pass for it).
-      mesh.visible = count > 0;
+      // (Left visible when empty: `leanScene` skips it, and makes a new one ready.)
       // Upload only the live part of the buffers that changed.
       if (moved) send(mesh.instanceMatrix, count);
       if (acted) send(anim, count);

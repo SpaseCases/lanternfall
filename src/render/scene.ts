@@ -158,13 +158,23 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // of it twice more, and without its lanterns: every material in town was then set up anew for the other set of lights.
   const viewScene = new THREE.Scene();
   viewScene.matrixWorldAutoUpdate = false; // the town's pass has just placed them all
+  let handsReady = false;
   const viewPass = (): void => {
-    if (!world.viewModel?.visible) return;
+    const hands = world.viewModel;
+    if (!hands || (!hands.visible && handsReady)) return;
+    // 13: drawn once with no size while the game loads, so their shaders are ready before the first look through his eyes.
+    const seen = hands.visible;
+    if (!seen) {
+      hands.visible = true;
+      hands.traverse((o) => void o.matrixWorld.makeScale(0, 0, 0));
+      leanScene(hands); // Their materials as they'll be drawn.
+    }
+    handsReady = true;
     const auto = renderer.autoClear;
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.autoClear = false;
     renderer.shadowMap.autoUpdate = false;
-    viewScene.children = [hemi, sun, world.viewModel];
+    viewScene.children = [hemi, sun, hands];
     viewScene.environment = scene.environment;
     camera.layers.set(1);
     viewScene.overrideMaterial = depthReset;
@@ -172,6 +182,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     viewScene.overrideMaterial = null;
     renderer.render(viewScene, camera);
     camera.layers.set(0);
+    hands.visible = seen;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.autoClear = auto;
   };
@@ -272,6 +283,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let townRev = '';
   /** Frames until the props have caught up with a change of buildings or roads (the woods: one less). */
   let follow = 0;
+  let beat = 0;
   let offRev = 0;
   let floor!: ReturnType<typeof createGround>;
   let floorObjs = added(scene, () => (floor = createGround(scene, paths)));
@@ -486,8 +498,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const cx = camera.position.x;
       const cz = camera.position.z;
       const above = Math.max(0, camera.position.y - terrainHeight(cx, cz));
-      forest.setView(cx, cz, above, fx, fz, half * 1.45);
-      floor.setView(x, z, cx, cz, above);
+      // 13: the grass and the trees round the view aren't both laid out in one frame; the trees go in the next.
+      if (!floor.setView(x, z, cx, cz, above)) forest.setView(cx, cz, above, fx, fz, half * 1.45);
     },
     obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
@@ -504,11 +516,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       else if (rev !== townRev) follow = 2;
       townSeen = state;
       townRev = rev;
-      if (seasonOf(state.tick) === season_) {
+      // (Every fourth frame, and the ground's rows between, so it costs next to nothing.)
+      beat = (beat + 1) % 4;
+      if (beat === 0 && seasonOf(state.tick) === season_) {
         const { next, due } = seasonAhead(state.tick);
         terrain.prepare(next, due);
       }
-      floor.update(state, season_);
+      floor.update(state, season_, beat === 2);
       if (edgeOpen) {
         edgeOpen = false;
         terrain.matchEdge(floor.colourAt);

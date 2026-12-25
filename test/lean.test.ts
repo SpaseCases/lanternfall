@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { inSections, keepInView, leanScene, splitLand, trim } from '../src/render/lean.ts';
+import { inSections, keepInView, leanScene, splitLand, trim, warm } from '../src/render/lean.ts';
 
 const mesh = (cap: number): THREE.InstancedMesh => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), cap);
 
@@ -71,4 +71,24 @@ test('13: land in squares keeps every triangle once, and a mesh in sections ever
     leanScene(scene);
     assert.deepEqual(drawn(), want);
   }
+});
+
+test('13: a mesh to be made ready is drawn once with nothing to see, then not until it has instances', () => {
+  const scene = new THREE.Scene();
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 4);
+  mesh.count = 0;
+  warm(mesh);
+  scene.add(mesh);
+  leanScene(scene);
+  assert.equal(mesh.count, 1);
+  assert.notEqual(mesh.layers.mask, 0);
+  leanScene(scene);
+  assert.equal(mesh.count, 0);
+  assert.equal(mesh.layers.mask, 0);
+  mesh.setMatrixAt(0, new THREE.Matrix4());
+  mesh.count = 1;
+  leanScene(scene);
+  leanScene(scene);
+  assert.equal(mesh.count, 1, 'a real one stays');
+  assert.notEqual(mesh.layers.mask, 0);
 });

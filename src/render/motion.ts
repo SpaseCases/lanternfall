@@ -123,6 +123,12 @@ export function createObstacles(): Obstacles {
     const d = Math.min(CELLS - 1, Math.floor(z1 / CELL));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) cb(j * CELLS + i);
   };
+  /** Adds a circle to `found` if it reaches into the box. */
+  const take = (x: number, z: number, r: number, x0: number, z0: number, x1: number, z1: number): void => {
+    if (x + r < x0 || x - r > x1 || z + r < z0 || z - r > z1) return;
+    for (let k = 0; k < found.length; k += 3) if (found[k] === x && found[k + 1] === z) return; // in two cells
+    found.push(x, z, r);
+  };
   const around = (i: number, cb: (c: number) => void): void => {
     const x = circles[i * 3]!, z = circles[i * 3 + 1]!, r = circles[i * 3 + 2]! + 0.5;
     cellsOf(x - r, z - r, x + r, z + r, cb);
@@ -258,16 +264,17 @@ export function createObstacles(): Obstacles {
       return ok;
     },
     near(x0, z0, x1, z1) {
+      // (Asked for everyone, every frame: no functions made here, or they pile up as garbage.)
       found.length = 0;
-      const take = (x: number, z: number, r: number): void => {
-        if (x + r < x0 || x - r > x1 || z + r < z0 || z - r > z1) return;
-        for (let k = 0; k < found.length; k += 3) if (found[k] === x && found[k + 1] === z) return; // in two cells
-        found.push(x, z, r);
-      };
-      cellsOf(x0, z0, x1, z1, (c) => {
-        for (const i of grid[c] ?? []) take(circles[i * 3]!, circles[i * 3 + 1]!, circles[i * 3 + 2]!);
-      });
-      if (this.fire) take(this.fire.x, this.fire.z, FIRE_R);
+      const i1 = Math.min(CELLS - 1, Math.floor(x1 / CELL));
+      const j1 = Math.min(CELLS - 1, Math.floor(z1 / CELL));
+      for (let j = Math.max(0, Math.floor(z0 / CELL)); j <= j1; j++) {
+        for (let i = Math.max(0, Math.floor(x0 / CELL)); i <= i1; i++) {
+          const cell = grid[j * CELLS + i];
+          if (cell) for (let k = 0; k < cell.length; k++) take(circles[cell[k]! * 3]!, circles[cell[k]! * 3 + 1]!, circles[cell[k]! * 3 + 2]!, x0, z0, x1, z1);
+        }
+      }
+      if (this.fire) take(this.fire.x, this.fire.z, FIRE_R, x0, z0, x1, z1);
       return found;
     },
   };
