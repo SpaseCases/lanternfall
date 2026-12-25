@@ -131,6 +131,8 @@ const ARMY = ARMED.flatMap((b) => OUTFITS.map((o) => b + o));
 /** Loaded only when asked for (`wantBody`): the animals, and the captive general. */
 const LATE = new Set<string>([...LAZY, 'general-held']);
 const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
+/** 12a: raiders and soldiers aren't needed to start playing: fetched behind the game once it's up. */
+const AFTER = new Set<string>([...ARMY, ...ARMY.map((v) => `${v}-far`)]);
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
 const REQUIRED = new Set<string>(['raider', 'knight', VILLAGER_FALLBACK, 'general', 'general-axe', 'general-bow']);
 const ROLES = new Set<string>(['raider', 'knight', 'villager']);
@@ -364,10 +366,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   let loading: Promise<void> | null = null;
   /** Loads every character file (4c: the same files in every look) and makes its crowd. */
   const wanted = new Set<string>();
-  const loadCast = async (): Promise<void> => {
+  const loadCast = async (files: string[]): Promise<void> => {
     const base = import.meta.env.BASE_URL;
     const datas = await Promise.all(
-      FILES.map(async (ch) => {
+      files.map(async (ch) => {
         if (LATE.has(ch) && !wanted.has(ch)) return null;
         const url = `${base}units/${ch}.bin`;
         let d = cache.get(url);
@@ -383,7 +385,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         return d;
       }),
     );
-    FILES.forEach((ch, i) => {
+    files.forEach((ch, i) => {
       const d = datas[i];
       // A lazy body asked for (and there) while these were loading stays: nobody would ask for it again.
       if (!d && LATE.has(ch) && wanted.has(ch)) return;
@@ -504,10 +506,16 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     setKit(_kit) {
       // 4c (owner: the voxel people were "too voxeled"): one set of character files for every
       // look, so they load once and a look change keeps the crowds as they are.
-      loading ??= loadCast().catch((err: unknown) => {
-        loading = null;
-        throw err;
-      });
+      loading ??= loadCast(FILES.filter((ch) => !AFTER.has(ch))).then(
+        () => {
+          // Until they're in, a raider or soldier in a loaded game simply isn't drawn yet.
+          void loadCast([...AFTER]).catch((err: unknown) => console.error(err));
+        },
+        (err: unknown) => {
+          loading = null;
+          throw err;
+        },
+      );
       return loading;
     },
     beforeStep(state) {

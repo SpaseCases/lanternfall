@@ -183,6 +183,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/dev/clipChecks.ts`, `tools/clip-check.ts`, `test/clip.test.ts` | Buildings pass: the clip check's maths (parts as convex solids: `poke`, `flicker`, `gap`, `doorRoom`, `clipProblems`), its runner over models, sets and towns, and the test that keeps every model and the test town clean |
 | `src/render/city/townProps.ts` | Round 4: render-only yard props (woodpiles, gardens, laundry, wells, carts, stalls, log piles, stone blocks, hay; 7i: no more road lantern posts) placed by hash on free tiles near buildings and roads; buildings pass: they keep off doors, trees, piles and each other |
 | `src/ui/hud.ts`, `fps.ts` | HUD and build bar; frame-time meter; M10: goods strip and Stores sheet, tabbed build bar, clock and Menu; `goodIcons.ts` draws the goods |
+| `src/data/unitPack.ts`, `tools/unitFile.ts`, `test/size.test.ts` | 12a: `public/units/*.bin` are stored packed (gzip, smaller numbers); `readUnit`/`writeUnit`/`writeFrames` under Node, `loadCrowd` in the game; the size limits |
 | `src/data/tools.ts` | M10: every build tool: name, key, build-bar tab (`TOOLS`, `TABS`, `tabOf`) |
 | `src/game/binds.ts`, `test/binds.test.ts` | M10: key binds, pure: `ACTIONS`, `rebind`, `toGame`, `key(id)` for labels |
 | `src/ui/title.ts`, `titleScene.ts`, `pauseMenu.ts`, `settingsPages.ts` | M10: title menu and its cut-paper scene, pause menu, the settings and controls pages both use (saved by `src/core/settings.ts`) |

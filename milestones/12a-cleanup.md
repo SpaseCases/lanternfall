@@ -45,8 +45,19 @@ Owner, 2026-12-21: "Add a milestone for GitHub pruning and cleaning, along with 
 - Owner, 2026-12-24: "Do everything besides the rewrite, too much work." **No history rewrite.**
 - Done: all branches but `main`, this one and `origin/fix-great-windmill-sails` deleted (backup of every ref: `../lanternfall-before-12a.bundle`); extra worktrees and the old stash removed (four m11 folders and `m9q-work-clothes` are left as plain folders, held open by idle sessions; delete when they close); screenshots not named in a document deleted, the rest JPG (198 -> 17 MB); KayKit baker, ten unused tools, four unused exports removed.
 - Done: `public/units` stored packed (`src/data/unitPack.ts`, `tools/unitFile.ts`), 75.2 -> 24.5 MB, positions within 0.05 mm, frames exact. All tests pass, every bake tool runs and a second bake changes nothing, `army-motion check` output identical to main's, `villager-check` passes.
-- Next: `tack-check`, build, browser look, measure the first load (target under 8 MB), size test, long docs (optional, saves no size), then ask before pushing to `main`; delete the windmill remote branch after.
-- Not reachable: repo files under 55 MB (music 16 MB, bake sources 15 MB and characters 24.5 MB alone are 55).
+- Done: raiders and soldiers load behind the game (`AFTER` in `unitView.ts`); size test `test/size.test.ts`. Long documents left as they are (no size gain).
+- Next: ask before pushing to `main`; then delete `origin/fix-great-windmill-sails`.
+
+## Result (2026-12-24)
+| | Before | After |
+|---|---|---|
+| Repo files | 311.7 MB | about 80 MB (target 55 not reachable: music 16, bake sources 15, characters 24.5) |
+| History | about 277 MB | unchanged (no rewrite, owner) |
+| Built game | 72 MB | 43 MB |
+| Character files | 75.2 MB | 24.5 MB |
+| Before you can play | all character files at once | 7.2 MB, sound aside (10.6 with the music and sounds, which don't block) |
+
+Not checked: the windmill sails in a browser, a raid in a browser, load time on a school computer (owner playtest).
 
 ## Where things are
 - `public/units/`: `frames-*.bin` (29 MB, all used) and character `.bin` files (46 MB); writers in `tools/bake-*.ts`, `tools/bake/crowdFile.ts`; loader `src/render/crowd.ts`.
