@@ -46,7 +46,8 @@ function choice<K extends keyof Settings>(h: SettingsHooks, what: K, name: strin
 }
 const ON_OFF = [[true, 'On'], [false, 'Off']] as const;
 
-const QUALITY_SAYS: Record<Quality, string> = {
+const QUALITY_SAYS: Record<Quality | 'auto', string> = {
+  auto: 'Picks the level by how smoothly the game runs, and changes it when that changes.',
   low: 'Fastest: no grass, flowers or forest floor, simpler trees that stand still.',
   medium: 'Less grass and fewer flowers than High.',
   high: 'Everything: full grass, flowers, ferns and the forest floor.',
@@ -72,7 +73,7 @@ function slider(h: SettingsHooks, what: 'cameraSpeed' | 'music' | 'effects' | 'n
 export function settingsPage(h: SettingsHooks): HTMLElement {
   return el('div', 'scroll', '',
     el('h2', '', 'Graphics'),
-    choice(h, 'quality', 'Detail', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (q) => QUALITY_SAYS[q]),
+    choice(h, 'quality', 'Detail', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (q) => QUALITY_SAYS[q]),
     choice(h, 'pixels', 'Pixel look', ON_OFF, (on) => (on ? 'The world is drawn in big pixels.' : 'The plain models, sharp. The graphics chip draws four times the pixels: turn this back on if the game stutters.')),
     choice(h, 'weather', 'Weather', ON_OFF, (on) => (on ? '' : 'Clear skies. Rain and snow still count; the sign by the clock tells you.')),
     choice(h, 'alwaysDay', 'Always daylight', ON_OFF, (on) => (on ? 'Night still counts: towers and archers need light.' : '')),

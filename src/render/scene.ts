@@ -152,24 +152,24 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     colorWrite: false,
     depthFunc: THREE.AlwaysDepth,
   });
+  // 13: they are drawn from a scene of their own, borrowing the lights. Drawing the town's scene again for them walked all
+  // of it twice more, and without its lanterns: every material in town was then set up anew for the other set of lights.
+  const viewScene = new THREE.Scene();
+  viewScene.matrixWorldAutoUpdate = false; // the town's pass has just placed them all
   const viewPass = (): void => {
     if (!world.viewModel?.visible) return;
     const auto = renderer.autoClear;
     const shadows = renderer.shadowMap.autoUpdate;
-    const bg = scene.background;
-    const fog = scene.fog;
     renderer.autoClear = false;
     renderer.shadowMap.autoUpdate = false;
-    scene.background = null;
-    scene.fog = null;
+    viewScene.children = [hemi, sun, world.viewModel];
+    viewScene.environment = scene.environment;
     camera.layers.set(1);
-    scene.overrideMaterial = depthReset;
-    renderer.render(scene, camera);
-    scene.overrideMaterial = null;
-    renderer.render(scene, camera);
+    viewScene.overrideMaterial = depthReset;
+    renderer.render(viewScene, camera);
+    viewScene.overrideMaterial = null;
+    renderer.render(viewScene, camera);
     camera.layers.set(0);
-    scene.background = bg;
-    scene.fog = fog;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.autoClear = auto;
   };

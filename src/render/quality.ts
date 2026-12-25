@@ -45,7 +45,7 @@ export const QUALITY: Record<Quality, QualityDef> = {
   high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 4096, lights: 12, treeNear: 180, treeFine: 55, puffs: 10, drops: 1, air: { contact: true, glow: true, mist: true, mirror: true, shafts: true } },
 };
 
-/** Medium until the MacBook Neo bench shows High holds 60 fps (then High can be the default). */
+/** Where Auto (13, autoQuality.ts) starts on a first visit. */
 export const DEFAULT_QUALITY: Quality = 'medium';
 
 export function isQuality(v: unknown): v is Quality {

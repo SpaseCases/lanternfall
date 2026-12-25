@@ -6,6 +6,7 @@ import { sound } from './audio/index.ts';
 import { above, inHisEyes } from './audio/ears.ts';
 import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
+import { AutoQuality } from './render/autoQuality.ts';
 import { isQuality, QUALITY, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
 import { treadPaths, unpackPaths } from './render/paths.ts';
@@ -131,7 +132,11 @@ const weather = createWeatherView(world.scene, window.matchMedia('(prefers-reduc
 const gpu = createGpuTimer(world.renderer.getContext() as WebGL2RenderingContext);
 world.setKit(LOOKS[look].kit);
 /** Graphics quality (round 4): saved in the settings; `?quality=low|medium|high` overrides it for one visit. */
-let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality;
+let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality') as Quality) : settings.quality === 'auto' ? settings.autoAt : settings.quality;
+/** 13: finds the level by itself; null when the player (or the address) picked one. */
+let auto = settings.quality === 'auto' && !isQuality(params.get('quality')) ? new AutoQuality(quality) : null;
+/** What Auto was judging: from his eyes or above, and which town. */
+let autoOn = '';
 world.setQuality(quality);
 town.setPuffs(QUALITY[quality].puffs);
 fires.setPuffs(QUALITY[quality].puffs);
@@ -144,7 +149,25 @@ function setQuality(q: Quality): void {
   fires.setPuffs(QUALITY[q].puffs);
   weather.setShare(QUALITY[q].drops);
   nightLights.setCount(QUALITY[q].lights);
+}
+/** The settings menu's pick. */
+function pickQuality(q: Quality | 'auto'): void {
   settings.quality = q;
+  saveSettings(settings);
+  auto = q === 'auto' ? new AutoQuality(quality) : null;
+  if (q !== 'auto') setQuality(q);
+}
+function runAuto(dt: number): void {
+  if (!auto) return;
+  const on = `${fp.active}|${state.seed}|${look}`;
+  if (on !== autoOn) {
+    autoOn = on;
+    auto.hold();
+  }
+  const calm = !fp.active && !state.units.some((u) => (u.kind === 'raider' || u.kind === 'ram') && u.camp < 0);
+  if (!auto.frame(dt, !paused && state.outcome === 'playing', calm)) return;
+  setQuality(auto.level);
+  settings.autoAt = auto.level;
   saveSettings(settings);
 }
 void units.setKit(LOOKS[look].kit);
@@ -537,7 +560,7 @@ const menu = mountPauseMenu(document.body, {
   changed: (what) => {
     saveSettings(settings);
     if (what === 'music' || what === 'effects' || what === 'nature') sound.volumes(settings);
-    else if (what === 'quality') setQuality(settings.quality);
+    else if (what === 'quality') pickQuality(settings.quality);
     else if (what === 'pixels') look = settings.pixels ? 'pixel-fine' : 'lowpoly';
     else if (what === 'blood') blood.on = settings.blood;
     else if (what === 'showFps') fps.setVisible(settings.showFps);
@@ -557,6 +580,7 @@ startLoop(
     autosave?.frame();
     const now = performance.now();
     const dt = Math.min(0.1, frameTime);
+    runAuto((now - lastFrame) / 1000);
     // The general fell (or the town did) while we were in his eyes: back overhead.
     const gu = generalUnit(state);
     // (Just called out, he's only there from the next tick on: wait for it, or F does nothing on a fast screen.)
@@ -769,7 +793,7 @@ window.__lanternfall = {
   /** Render-only: draw the general from outside even in first person (model checks). */
   showGeneral: (on: boolean) => (showGen = on),
   /** Round 4: graphics quality, saved like the settings menu does. */
-  setQuality: (q: Quality) => (setQuality(q), quality),
+  setQuality: (q: Quality | 'auto') => (pickQuality(q), quality),
   /** Round 5: point lights lit and ground pools drawn. */
   nightLights: () => nightLights.stats(),
   // 7i: the sim's lights: sources, the paid ones (lamp posts, wall torches), out for want of firewood, lit tiles.

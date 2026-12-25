@@ -33,12 +33,17 @@ const ways = new Map<string, Way | null>();
 const turnOf = (b: Building): number => (b.kind === 'keep' ? 0 : (b.turn * Math.PI) / 2);
 const halfOf = (b: Building): number => (BUILDINGS[b.kind].size * TILE) / 2;
 
-/** What stands in somebody's way at (x, z) in a model, their feet `y` up: not a sill, not a lintel, nor the wall itself. */
-const blocks = (parts: readonly Part[], leaf: Part, x: number, z: number, y: number): boolean => parts.some((q) => {
-  if (q.door || q.skin || q.v || q.rx || q.rz || q.z < leaf.z || q.y > y + 1.25 || q.y + q.h < y + 0.3) return false;
+/** 13: the parts that can stand in the way (not the wall itself), with their reach along x and z worked out once: this ran for 55 ms on a slow Mac. */
+interface Block { x: number; z: number; y: number; top: number; rx: number; rz: number }
+const blocksOf = (parts: readonly Part[], leaf: Part): Block[] => parts.filter((q) => !(q.door || q.skin || q.v || q.rx || q.rz || q.z < leaf.z)).map((q) => {
   const c = Math.abs(Math.cos(q.ry ?? 0)), s = Math.abs(Math.sin(q.ry ?? 0));
-  return Math.abs(q.x - x) < (q.w * c + q.d * s) / 2 + 0.14 && Math.abs(q.z - z) < (q.d * c + q.w * s) / 2 + 0.1;
+  return { x: q.x, z: q.z, y: q.y, top: q.y + q.h, rx: (q.w * c + q.d * s) / 2 + 0.14, rz: (q.d * c + q.w * s) / 2 + 0.1 };
 });
+/** What stands in somebody's way at (x, z) in a model, their feet `y` up: not a sill, not a lintel. */
+const blocks = (parts: readonly Block[], x: number, z: number, y: number): boolean => {
+  for (const q of parts) if (Math.abs(q.x - x) < q.rx && Math.abs(q.z - z) < q.rz && q.y <= y + 1.25 && q.top >= y + 0.3) return true;
+  return false;
+};
 
 /** 11: the shortest clear way from a model's front edge to its door, with one bend in it; null if its yard is too full for one. */
 export function wayIn(name: ModelName, half: number): Way | null {
@@ -48,12 +53,13 @@ export function wayIn(name: ModelName, half: number): Way | null {
   let best: Way | null = null;
   if (leaf) {
     const near = parts.filter((q) => Math.abs(q.x - leaf.x) < 3 + q.w / 2 && q.z + (q.d + q.w) / 2 > leaf.z);
+    const way = blocksOf(near, leaf);
     const z0 = Math.max(half + 0.15, leaf.z + FRONT), z1 = leaf.z + 0.45, deep = z0 - z1;
     const clear = (ax: number, az: number, bx: number, bz: number): boolean => {
       const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.08);
       for (let k = 0; k <= n; k++) {
         const z = az + ((bz - az) * k) / n;
-        if (blocks(near, leaf, ax + ((bx - ax) * k) / n, z, leaf.y * Math.min(1, 1.6 * (1 - (z - z1) / deep)))) return false;
+        if (blocks(way, ax + ((bx - ax) * k) / n, z, leaf.y * Math.min(1, 1.6 * (1 - (z - z1) / deep)))) return false;
       }
       return true;
     };

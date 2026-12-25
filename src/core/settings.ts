@@ -16,8 +16,10 @@ export interface Settings {
   cameraSpeed: number;
   /** Turn the camera the other way on a right-drag. */
   invertOrbit: boolean;
-  /** Graphics quality (round 4): low, medium or high. */
-  quality: Quality;
+  /** Graphics quality (round 4): low, medium or high, or 13: auto, which finds the level by the frame times. */
+  quality: Quality | 'auto';
+  /** 13: the level Auto was at last (it starts there next time). */
+  autoAt: Quality;
   /** 7d: what two-finger scrolling / the wheel does: auto (pan once a trackpad shows itself), pan, or zoom. */
   scrollMode: ScrollMode;
   /** 7d: draw the day's light at every hour (night still counts in the game). */
@@ -43,7 +45,7 @@ export interface Settings {
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
+  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: 'auto', autoAt: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
 }
 
 export function loadSettings(): Settings {
@@ -59,7 +61,11 @@ export function loadSettings(): Settings {
   if (typeof saved.showFps === 'boolean') out.showFps = saved.showFps;
   if (typeof saved.cameraSpeed === 'number' && Number.isFinite(saved.cameraSpeed)) out.cameraSpeed = Math.min(3, Math.max(0.25, saved.cameraSpeed));
   if (typeof saved.invertOrbit === 'boolean') out.invertOrbit = saved.invertOrbit;
-  if (isQuality(saved.quality)) out.quality = saved.quality;
+  // 13: settings from before Auto always held a level, picked or not: those start on Auto.
+  if (isQuality(saved.autoAt)) {
+    out.autoAt = saved.autoAt;
+    if (isQuality(saved.quality)) out.quality = saved.quality;
+  }
   if (isScrollMode(saved.scrollMode)) out.scrollMode = saved.scrollMode;
   if (typeof saved.alwaysDay === 'boolean') out.alwaysDay = saved.alwaysDay;
   if (typeof saved.weather === 'boolean') out.weather = saved.weather;

@@ -7,7 +7,7 @@ import type { SimState } from './types.ts';
 
 const RING = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 const NONE = new Uint8Array(GRID * GRID);
-const cache = new WeakMap<SimState, { key: string; mask: Uint8Array }>();
+const cache = new WeakMap<SimState, { key: string; ring: string; land: Uint8Array; mask: Uint8Array }>();
 /** The ground reached from the edge with no walls at all, per land mask. */
 const bare = new WeakMap<Uint8Array, Uint8Array>();
 
@@ -40,6 +40,12 @@ export function walledIn(s: SimState): Uint8Array {
   const had = cache.get(s);
   if (had?.key === key) return had.mask;
   const ring = s.buildings.filter((b) => b.work === 0 && RING.has(b.kind));
+  // 13: a house going up changes no wall: the same ring holds the same ground.
+  const same = ring.map((b) => `${b.kind},${b.x},${b.y}`).join('|');
+  if (had && had.land === land && had.ring === same) {
+    had.key = key;
+    return had.mask;
+  }
   let mask = NONE;
   if (ring.length >= 4) {
     let open = bare.get(land);
@@ -50,6 +56,6 @@ export function walledIn(s: SimState): Uint8Array {
     mask = new Uint8Array(GRID * GRID);
     for (let t = 0; t < mask.length; t++) mask[t] = open[t] && !now[t] ? 1 : 0;
   }
-  cache.set(s, { key, mask });
+  cache.set(s, { key, ring: same, land, mask });
   return mask;
 }
