@@ -726,11 +726,15 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     placeTurf(true);
   };
 
+  /** 13: frames until the grass is placed again round walls that came or went: not in the frame that has the walls and paths to do. */
+  let restandIn = 0;
+
   const ground: Ground = {
     texture,
     bare,
     bareRev: 0,
     update(state, season) {
+      if (restandIn > 0 && --restandIn === 0) restand(state);
       // Repaint only when a path's end (home, work site, gate, keep) or the season changed.
       // Walls and towers come and go in a siege (every breach bumps gridRev): only the grass on
       // their tiles is placed again (restand).
@@ -744,7 +748,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       let key = `${season}|${state.roadRev}|${state.seed}`;
       for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower' && b.kind !== 'stairtower' && b.kind !== 'enginetower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
       if (key === lastKey) {
-        restand(state);
+        restandIn = 2;
         return;
       }
       lastKey = key;

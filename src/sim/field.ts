@@ -574,11 +574,18 @@ function walkBase(s: SimState, c: Cache): NonNullable<Cache['walk']> {
   const solid = new Uint8Array(GRID * GRID);
   const road = roadMask(s);
   const land = landBlocked(s);
+  const grid = s.grid;
   for (let t = 0; t < cost.length; t++) {
-    const id = s.grid[t]!;
+    const id = grid[t]!;
+    if (id === 0) {
+      // 13: open country, nearly all of it.
+      if (land[t]) (cost[t] = -1), (solid[t] = 1);
+      else cost[t] = road[t] ? roadStep(road[t]!) : STEP_COST;
+      continue;
+    }
     // 7i: villagers walk round a lamp post's foot, so its tile doesn't block their way.
-    const kind = id === 0 ? null : c.byId.get(id)?.kind;
-    const pass = !land[t] && (id === 0 || kind === 'gate' || kind === 'lamp');
+    const kind = c.byId.get(id)?.kind;
+    const pass = !land[t] && (kind === 'gate' || kind === 'lamp');
     cost[t] = pass ? (road[t] ? roadStep(road[t]!) : STEP_COST) : -1;
     solid[t] = pass ? 0 : 1;
   }
@@ -588,6 +595,7 @@ function walkBase(s: SimState, c: Cache): NonNullable<Cache['walk']> {
   return c.walk;
 }
 
+const NO_CUTS = new Uint8Array(GRID * GRID);
 /** 13: past this many changed tiles (a new land, a stronghold down), every field is searched again. */
 const CARRY_MOST = 600;
 /**
@@ -600,8 +608,10 @@ function carryOver(s: SimState, c: Cache, walk: NonNullable<Cache['walk']>, befo
   const { cost, solid, cut } = walk;
   const touched = new Set<number>();
   let changed = 0;
+  const c0 = old.cost, k1 = cut ?? NO_CUTS, k0 = old.cut ?? NO_CUTS;
   for (let t = 0; t < cost.length; t++) {
-    if (cost[t] === old.cost[t] && solid[t] === old.solid[t] && (cut === old.cut || (cut ? cut[t]! : 0) === (old.cut ? old.cut[t]! : 0))) continue;
+    // (`solid` goes with the cost: 1 where it is below 0.)
+    if (cost[t] === c0[t] && k1[t] === k0[t]) continue;
     if (++changed > CARRY_MOST) return;
     const tx = t % GRID;
     const ty = (t - tx) / GRID;

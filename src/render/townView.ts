@@ -289,6 +289,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   let bushKey = '';
   let lastTime = 0;
   let depositRev = -1;
+  /** 13: the rock piles make room for a new building one frame after it is drawn, to share out the work. */
+  let depositsLate = false;
   let lights: THREE.Vector3[] = [];
   /** 7i: the lamp posts' and wall torches' lights, lit only on nights the town paid for. */
   let paidLights: THREE.Vector3[] = [];
@@ -1037,7 +1039,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64);
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
-      if (state !== lastState || state.nodeRev !== depositRev || rev !== lastRev || fog !== fogKey) layoutDeposits(state);
+      if (state !== lastState || state.nodeRev !== depositRev || fog !== fogKey || depositsLate) {
+        layoutDeposits(state);
+        depositsLate = false;
+      } else depositsLate = rev !== lastRev;
       fogKey = fog;
       layoutRuins(state);
       // 9l: a tent goes up when somebody is to camp at a site, and stays till it's built.
