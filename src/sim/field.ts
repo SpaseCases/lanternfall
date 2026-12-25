@@ -46,8 +46,20 @@ export interface FlowField {
   next: Int32Array;
   /** 6c: every tile with dist <= limit is final; Infinity when the whole grid was searched. */
   limit: number;
-  /** 9l: the farthest a unit reading it was (any that covers() let read), for how far to search next time. */
-  asked: { d: number };
+  /** 9l: the farthest a unit reading it was (any that covers() let read), for how far to search next time; 13: in tick `at`, and in the last tick before that it was read. */
+  asked: Asked;
+}
+interface Asked { d: number; was: number; at: number }
+
+/** 13: the tick being worked out, set by cacheOf (every field is asked for through it). Only a speed hint hangs on it. */
+let now = 0;
+function note(a: Asked, d: number): void {
+  if (a.at !== now) {
+    a.was = a.d;
+    a.d = 0;
+    a.at = now;
+  }
+  if (d > a.d) a.d = d;
 }
 
 /** A tile's distance in a field (UNREACHABLE outside its window). */
@@ -83,7 +95,7 @@ export function covers(f: FlowField, t: number): boolean {
   if (c >= 0) {
     const d = distAt(f, t) + 1.5 * c;
     if (d > f.limit) return false;
-    if (d > f.asked.d) f.asked.d = d;
+    note(f.asked, d);
     return true;
   }
   const open = openAround(f.w, t, f.cost);
@@ -210,7 +222,7 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
       next[y * ww + x] = row + x + NDY[k]! * w + NDX[k]!;
     }
   }
-  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit, asked: { d: 0 } };
+  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit, asked: { d: 0, was: 0, at: now } };
 }
 
 /** Tiles of a building's footprint. */
@@ -325,7 +337,7 @@ const caches = new WeakMap<SimState, Cache>();
  * them at once instead of growing in steps. Only a speed hint: covered tiles are exact anyway.
  * 9l: the farthest that read the last one, not the farthest ever: a band at the walls is near.
  */
-const reach = new WeakMap<SimState, Map<string, { d: number }>>();
+const reach = new WeakMap<SimState, Map<string, Asked>>();
 function remember(s: SimState, key: string, f: FlowField): void {
   let m = reach.get(s);
   if (!m) reach.set(s, (m = new Map()));
@@ -334,20 +346,23 @@ function remember(s: SimState, key: string, f: FlowField): void {
 }
 /** The atLeast for a rebuild: a little past the last one's walkers, and twice a field that fell short. */
 function atLeastFor(s: SimState, key: string, old: FlowField | null | undefined): number {
-  const last = reach.get(s)?.get(key)?.d ?? 0;
+  const a = reach.get(s)?.get(key);
+  // 13: where its walkers are now, not the farthest one since it was built.
+  const last = a ? Math.max(a.d, a.was) : 0;
   return Math.max(last && last * LIMIT_GROW + LIMIT_SLACK, old && old.limit !== Infinity ? old.limit * 2 : 0);
 }
 /** Field builds since load, for tools that time them. */
 export const fieldBuilds = { count: 0 };
 
 function cacheOf(s: SimState): Cache {
+  now = s.tick;
   let c = caches.get(s);
   if (!c || c.gridRev !== s.gridRev) {
-    const solid = new Uint8Array(GRID * GRID);
-    const land = landBlocked(s);
+    const solid = landBlocked(s).slice();
     const byId = new Map(s.buildings.map((b) => [b.id, b]));
     // 7c: an open gate is open ground to everyone.
-    for (let t = 0; t < solid.length; t++) solid[t] = (s.grid[t]! !== 0 && !isOpenGate(byId.get(s.grid[t]!))) || land[t] ? 1 : 0;
+    const grid = s.grid;
+    for (let t = 0; t < solid.length; t++) if (grid[t] !== 0 && !isOpenGate(byId.get(grid[t]!))) solid[t] = 1;
     c = { gridRev: s.gridRev, pathRev: s.pathRev, byId, solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), walk: null, roadRev: s.roadRev };
     caches.set(s, c);
   } else if (c.pathRev !== s.pathRev) {
@@ -407,10 +422,19 @@ export function raiderField(s: SimState, goal = -1, from = -1): FlowField | null
 function raiderCosts(s: SimState, c: Cache, sound = false): Float64Array {
   const cost = new Float64Array(GRID * GRID);
   const land = landBlocked(s);
+  const grid = s.grid;
   for (let t = 0; t < cost.length; t++) {
-    const id = s.grid[t]!;
-    const b = id ? c.byId.get(id) : undefined;
-    cost[t] = land[t] ? -1 : b && !isOpenGate(b) ? STEP_COST + breakCost(sound ? BUILDINGS[b.kind].hp : b.pathHp, RAIDER) : STEP_COST;
+    if (land[t]) {
+      cost[t] = -1;
+      continue;
+    }
+    const id = grid[t]!;
+    if (id === 0) {
+      cost[t] = STEP_COST;
+      continue;
+    }
+    const b = c.byId.get(id);
+    cost[t] = b && !isOpenGate(b) ? STEP_COST + breakCost(sound ? BUILDINGS[b.kind].hp : b.pathHp, RAIDER) : STEP_COST;
   }
   fieldBuilds.count++;
   return cost;

@@ -274,6 +274,19 @@ export function digTiles(s: SimState, kind: Deposit | 'seam', x: number, y: numb
   return out;
 }
 
+/** 13: whether a quarry or mine there has anything to dig (asked of each one every tick). */
+export function canDig(s: SimState, kind: Deposit | 'seam', x: number, y: number, size: number): boolean {
+  const c = cacheOf(s);
+  for (let ty = y - DIG_RING; ty < y + size + DIG_RING; ty++) {
+    for (let tx = x - DIG_RING; tx < x + size + DIG_RING; tx++) {
+      if (!inGrid(tx, ty)) continue;
+      const k = c.deposit[tileIndex(tx, ty)]!;
+      if (k >= 0 && (s.nodes[k]!.kind === kind || (kind === 'seam' && s.nodes[k]!.kind !== 'stone'))) return true;
+    }
+  }
+  return false;
+}
+
 /** 9e: the kinds a quarry or mine has left to dig, in order of ORES. */
 export function depositsAt(s: SimState, b: Pick<Building, 'kind' | 'x' | 'y'>): Deposit[] {
   const there = new Set(digTiles(s, b.kind === 'quarry' ? 'stone' : 'seam', b.x, b.y, BUILDINGS[b.kind].size).map((k) => s.nodes[k]!.kind));

@@ -893,6 +893,12 @@ window.__lanternfall = {
   strike: (no = state.tick) => strike(state, no),
   camPose: (p: 'overhead' | 'street' | Partial<{ tx: number; tz: number; yaw: number; pitch: number; dist: number }>) =>
     camera.setPose(p === 'overhead' ? { tx: SPAN / 2, tz: SPAN / 2 + 4, yaw: 0.55, pitch: 0.92, dist: 62 } : p === 'street' ? { tx: SPAN / 2 + 1, tz: SPAN / 2 + 14, yaw: 0.35, pitch: 0.12, dist: 15 } : p),
+  /** 13: swaps in a saved sim state (a `tick-times --grow` file served beside the page), for frame-time checks. */
+  async openTown(url: string) {
+    state = (await (await fetch(url)).json()) as SimState;
+    pending.length = 0;
+    return state.tick;
+  },
   /** Replaces the sim with a scripted town (test town or an M2 siege layout). */
   loadTown(kind: 'test' | 'fort' | SiegeLayout = 'test', seed = 1) {
     state = kind === 'test' ? testTown(seed) : kind === 'fort' ? siegeFort(seed, 2) : siegeTown(kind, seed); // 8a: the fort of `siege-check`'s set pieces, two ballistas on it

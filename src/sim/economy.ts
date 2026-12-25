@@ -38,7 +38,7 @@ import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { pickPlantTile, plantProblem } from './forester.ts';
-import { depositsAt, dig, digTiles, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
+import { depositsAt, dig, canDig, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, isStore, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -225,6 +225,8 @@ export function removeVillager(s: SimState, u: Unit): void {
 /** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
 export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'brewery', 'tavern', 'church'];
 
+const JOB_PLACE = new Map(JOB_ORDER.map((k, i) => [k, i]));
+
 /** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
 const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
 
@@ -239,9 +241,14 @@ export function assignJobs(s: SimState): void {
   let left = Math.max(0, villagers - Math.min(s.reserve, villagers));
   const want = new Map<number, number>();
   const first = s.buildings.find((b) => b.kind === 'woodcutter' && slots(s, b) > 0)?.id ?? -1;
-  for (const kind of JOB_ORDER) {
-    for (const b of s.buildings) {
-      if (jobAt(b, first) !== kind) continue;
+  // 13: the workplaces in the order their jobs are filled (by kind, then as built), sorted once a tick.
+  const places: Building[][] = JOB_ORDER.map(() => []);
+  for (const b of s.buildings) {
+    const at = JOB_PLACE.get(jobAt(b, first));
+    if (at !== undefined) places[at]!.push(b);
+  }
+  for (const list of places) {
+    for (const b of list) {
       const n = Math.min(slots(s, b), left);
       want.set(b.id, n);
       left -= n;
@@ -253,9 +260,8 @@ export function assignJobs(s: SimState): void {
   }
   let i = 0;
   const units = s.units;
-  for (const kind of JOB_ORDER) {
-    for (const b of s.buildings) {
-      if (jobAt(b, first) !== kind) continue;
+  for (const list of places) {
+    for (const b of list) {
       const w = want.get(b.id)!;
       while (b.workers.length < w) {
         while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
@@ -274,8 +280,8 @@ function slots(s: SimState, b: Building): number {
   const room = roomFor(b);
   if (room === 0) return 0;
   if (b.work > 0 || b.fire > 0) return 0; // 7r: nobody works in a burning building
-  if (b.kind === 'quarry' && digTiles(s, 'stone', b.x, b.y, def.size).length === 0) return 0;
-  if (b.kind === 'mine' && digTiles(s, 'seam', b.x, b.y, def.size).length === 0) return 0;
+  if (b.kind === 'quarry' && !canDig(s, 'stone', b.x, b.y, def.size)) return 0;
+  if (b.kind === 'mine' && !canDig(s, 'seam', b.x, b.y, def.size)) return 0;
   return Math.min(b.staff, room);
 }
 
