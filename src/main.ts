@@ -112,7 +112,7 @@ let look: LookName = LOOK_NAMES.includes(params.get('look') as LookName) ? (para
 // changed in play (owner): start.ts has asked.
 wearClan(newTown().house);
 setCrest(newTown().crest);
-const town = createTownView(world.scene, LOOKS[look].kit, world.ground.material);
+const town = createTownView(world.scene, LOOKS[look].kit, world.groundMat);
 /** M6: region borders on the land (hidden in first person). */
 const territory = createTerritoryView(world.scene);
 /** M6: the land is built for this seed's valley; a town with another seed rebuilds it. */
@@ -546,6 +546,8 @@ const menu = mountPauseMenu(document.body, {
 });
 
 let lastFrame = performance.now();
+/** 13, dev: draws each frame this many times, so the graphics card runs at full speed while it is timed. */
+let drawTimes = 1;
 startLoop(
   { stepHz: TICK_HZ, maxFrameTime: 0.25, paused: () => paused || state.outcome !== 'playing', speed: () => speed },
   simStep,
@@ -651,6 +653,7 @@ startLoop(
     }
     gpu.begin();
     lastPixels = world.draw(look);
+    for (let i = 1; i < drawTimes; i++) world.draw(look);
     gpu.end();
     hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
@@ -935,6 +938,8 @@ window.__lanternfall = {
   crowdShadows: (on: boolean) => units.setShadows(on),
   /** 13: the three.js scene, to count what is drawn and why. */
   scene: world.scene,
+  /** 13: each frame drawn n times over; `stats().gpuMs` / n is then the card's time at full speed (a card with little to do slows itself down). */
+  drawTimes: (n: number) => (drawTimes = n),
   gpuName: () => {
     const gl = world.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');

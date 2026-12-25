@@ -9,6 +9,7 @@
 // Render-only: placement is a stateless hash, never the sim's random; the sim knows no trees.
 
 import * as THREE from 'three';
+import { inSections } from '../lean.ts';
 import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { charredTrees } from '../../sim/fire.ts';
 import { hash2 } from '../../sim/rng.ts';
@@ -41,6 +42,8 @@ const GIANT_DEEP = 0.22;
 const FINE_CAP = 1500;
 /** Light bouncing about inside leaves: shaded foliage takes this much more of the sky's light than a wall would. */
 const LEAF_LIFT = 1.8;
+/** 13: the far trees' meshes (`kinds`), drawn in squares. */
+const SECTIONED = [10, 11, 12, 29, 30];
 
 const SPAN = GRID * TILE;
 /** Near woods reach this far (m) past the valley edge; far woods from there to FAR_REACH. */
@@ -357,6 +360,8 @@ export function createForest(scene: THREE.Scene): Forest {
     scene.add(mesh);
     return mesh;
   });
+  // 13: the far woods cover the whole land: drawn a square at a time.
+  for (const k of SECTIONED) inSections(meshes[k]!);
   /** How many of each mesh's instances stand where their shadow can show: the shadow map draws only those. */
   const casting = meshes.map(() => 0);
   meshes.forEach((mesh, k) => {
@@ -633,8 +638,12 @@ export function createForest(scene: THREE.Scene): Forest {
 
   let season: Season = 'spring';
   const col = new THREE.Color();
+  let colouredFor = '';
   /** Season colours per fixed instance, picked by where it stands. */
   const recolour = (): void => {
+    // 13: what stands outside the valley keeps its colours until the season or the quality changes.
+    const key = `${season}|${quality.farTrees}`, all = key !== colouredFor;
+    colouredFor = key;
     for (const [ks, kind] of Object.entries(TINT)) {
       const k = Number(ks);
       const mesh = meshes[k]!;
@@ -642,7 +651,9 @@ export function createForest(scene: THREE.Scene): Forest {
       // Far woods may be thinned by quality: colour all of them, so raising it shows the right colours.
       // 6d: the camera-split trees colour themselves (placeTrees); this does the fixed instances.
       const n = k >= 10 && k <= 12 ? Math.floor(base[k]! * quality.farTrees) : fixed[k]!;
-      for (let i = 0; i < n; i++) {
+      const from = all ? 0 : base[k]!;
+      if (from >= n) continue;
+      for (let i = from; i < n; i++) {
         const x = arr[i * 16 + 12]!;
         const z = arr[i * 16 + 14]!;
         const h = hash2(Math.round(x * 8) + 7919, Math.round(z * 8) - 104729);
@@ -785,11 +796,120 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     return lod;
   };
+  /** 13: the meshes only trees are in: left as they are while the same trees stand. */
+  const TREES = new Set([...Object.values(PARTS).flat(), ...Object.values(FAR), ...Object.values(FINE), ...Object.values(TWIGGY), ...Object.values(FAR_BARE), ...SNOW.map((s) => s[0])]);
+  const reset = (k: number): void => {
+    meshes[k]!.count = base[k]!;
+    (meshes[k]!.instanceMatrix.array as Float32Array).set(outside[k]!);
+  };
+  /** 13: how each sim tree is drawn: 0 not at all, 1 standing, 2 a stump, 3 a sapling; as of the last layout or patch. */
+  let drawnAs: Uint8Array = new Uint8Array(0);
+  const looksOf = (nodes: SimState['nodes'], burnt: Set<number>): Uint8Array => {
+    const out = new Uint8Array(nodes.length);
+    for (let k = 0; k < out.length; k++) {
+      const n = nodes[k]!;
+      if (n.kind === 'tree') out[k] = n.sap ? 3 : n.left > 0 ? 1 : n.grow > 0 && !burnt.has(k) ? 2 : 0;
+    }
+    return out;
+  };
+  /** The valley trees by placement index. */
+  const itemOf = new Map<number, ValleyItem>();
+  for (const it of items) if (it.tree !== undefined) itemOf.set(it.tree, it);
+  /** What the trees laid out last were laid out for. */
+  let splitFor = '';
+  /** A sapling grows from half to full size over its season; turned and leaned by its tile. */
+  const putSapling = (n: SimState['nodes'][number], lod: LodTree): void => {
+    const f = Math.min(1, Math.max(0, 1 - n.grow / FORESTER.growTicks));
+    const sz = (0.45 + 0.55 * f) * (0.85 + hash2(n.t, 731) * 0.3);
+    pose(n.t, lod.x, lod.z, sz, 733);
+    meshes[SAPLING]!.setMatrixAt(meshes[SAPLING]!.count++, m);
+    saplings++;
+  };
+  /** 13: takes whatever of these meshes stands exactly at (x, z) out of the picture (its instance shrinks to nothing until the next layout). */
+  const hide = (ks: Iterable<number>, x: number, z: number): void => {
+    const fx = Math.fround(x), fz = Math.fround(z);
+    for (const k of ks) {
+      const im = meshes[k]!.instanceMatrix, a = im.array;
+      for (let i = base[k]!; i < meshes[k]!.count; i++) {
+        if (a[i * 16 + 12] !== fx || a[i * 16 + 14] !== fz) continue;
+        (a as Float32Array).fill(0, i * 16, i * 16 + 16);
+        im.addUpdateRange(i * 16, 16);
+        im.needsUpdate = true;
+      }
+    }
+  };
+  const appended = (k: number): void => {
+    const mesh = meshes[k]!, i = mesh.count - 1;
+    fixed[k] = casting[k] = mesh.count;
+    mesh.castShadow = kinds[k]![3];
+    mesh.instanceMatrix.addUpdateRange(i * 16, 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  /**
+   * 13: only sim trees changed since the last layout: draws those few anew and leaves the rest (a full
+   * layout for every tree felled was a 60 ms frame on a slow Mac). False when a full layout is needed.
+   */
+  const patchTrees = (state: SimState): boolean => {
+    const now = looksOf(state.nodes, charredTrees(state));
+    const changed: number[] = [];
+    for (let k = 0; k < now.length; k++) {
+      if (now[k] === (drawnAs[k] ?? 0)) continue;
+      changed.push(k);
+      if (changed.length > 12) return false;
+    }
+    if (!changed.length) return true;
+    if (planted.length >= PLANTED) return false;
+    let split = false;
+    const gone: number[] = [], come: number[] = [];
+    for (const k of changed) {
+      const n = state.nodes[k]!, it = n.i >= 0 ? itemOf.get(n.i) : undefined;
+      if (n.i >= 0 && !it) continue;
+      const lod = it?.lod ?? plantedTree(k, n.t), block = it ? it.block : [lod.x, lod.z, 0.26 * TREE_GROW * plantSpot(n.t).size];
+      const was = drawnAs[k] ?? 0, near = lod.near.elements, far = lod.far.elements;
+      if (was === 1) {
+        const at = standing.indexOf(lod);
+        if (at >= 0) standing.splice(at, 1);
+        hide(TREES, near[12]!, near[14]!);
+        if (far[12] !== near[12] || far[14] !== near[14]) hide(TREES, far[12]!, far[14]!);
+        gone.push(...block);
+      } else if (was === 2) hide([STUMP], near[12]!, near[14]!);
+      else if (was === 3) {
+        hide([SAPLING], lod.x, lod.z);
+        saplings--;
+      }
+      if (now[k] === 1) {
+        standing.push(lod);
+        come.push(...block);
+        split = true;
+      } else if (now[k] === 2) {
+        meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, lod.near);
+        appended(STUMP);
+      } else if (now[k] === 3) {
+        putSapling(n, lod);
+        appended(SAPLING);
+      }
+    }
+    drawnAs = now;
+    if (split) placeTrees(false);
+    if (gone.length || come.length) {
+      // A trunk that's gone keeps its place in the list, off the map, so the rest needn't move.
+      const next = new Float32Array(obstacles.length + come.length);
+      next.set(obstacles);
+      next.set(come, obstacles.length);
+      for (let g = 0; g < gone.length; g += 3) {
+        const x = Math.fround(gone[g]!), z = Math.fround(gone[g + 1]!);
+        for (let i = 0; i < obstacles.length; i += 3) if (next[i] === x && next[i + 1] === z) next.fill(-1e4, i, i + 2), (next[i + 2] = 0);
+      }
+      obstacles = next;
+      obstacleRev++;
+    }
+    return true;
+  };
   const layoutValley = (): void => {
+    const before = standing;
     standing = [];
-    meshes.forEach((mesh, k) => {
-      mesh.count = base[k]!;
-      (mesh.instanceMatrix.array as Float32Array).set(outside[k]!);
+    meshes.forEach((_, k) => {
+      if (!TREES.has(k)) reset(k);
     });
     const nodes = lastState?.nodes;
     const block: number[] = [];
@@ -824,12 +944,7 @@ export function createForest(scene: THREE.Scene): Forest {
       if (drawn >= PLANTED) break;
       const lod = plantedTree(k, n.t);
       if (n.sap) {
-        // Grows from half to full size over its season; turned and leaned by its tile.
-        const f = Math.min(1, Math.max(0, 1 - n.grow / FORESTER.growTicks));
-        const sz = (0.45 + 0.55 * f) * (0.85 + hash2(n.t, 731) * 0.3);
-        pose(n.t, lod.x, lod.z, sz, 733);
-        meshes[SAPLING]!.setMatrixAt(meshes[SAPLING]!.count++, m);
-        saplings++;
+        putSapling(n, lod);
         drawn++;
       } else if (n.left > 0) {
         standing.push(lod);
@@ -842,9 +957,25 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     obstacles = new Float32Array(block);
     obstacleRev++;
-    meshes.forEach((mesh, k) => (fixed[k] = mesh.count));
-    recolour();
-    placeTrees();
+    drawnAs = nodes ? looksOf(nodes, burnt) : new Uint8Array(0);
+    meshes.forEach((mesh, k) => (fixed[k] = TREES.has(k) ? base[k]! : mesh.count));
+    // 13: the same trees in the same season stay as they are drawn.
+    const key = `${season}|${quality.treeNear}|${quality.treeFine}|${quality.farTrees}`;
+    if (key === splitFor && before.length === standing.length && before.every((l, i) => l === standing[i])) {
+      recolour();
+      meshes.forEach((mesh, k) => {
+        if (TREES.has(k)) return;
+        casting[k] = mesh.count;
+        mesh.castShadow = kinds[k]![3] && mesh.count > 0;
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    } else {
+      splitFor = key;
+      for (const k of TREES) reset(k);
+      recolour();
+      placeTrees();
+    }
     applyQuality();
   };
   layoutValley();
@@ -891,7 +1022,7 @@ export function createForest(scene: THREE.Scene): Forest {
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));
       lastKey = key;
       if (nodesOnly) {
-        layoutValley();
+        if (!patchTrees(state)) layoutValley();
         return;
       }
       const road = roadMask(state);

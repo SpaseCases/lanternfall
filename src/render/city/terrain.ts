@@ -9,6 +9,7 @@
 // tools/terrain-preview.ts. M5: the pure land functions moved to src/sim/land.ts, so the sim places its trees and stone on the same land; this file re-exports them and builds the mesh.
 
 import * as THREE from 'three';
+import { splitLand } from '../lean.ts';
 import { turf } from './turf.ts';
 import { GRID, TILE, type Season } from '../../sim/config.ts';
 import { currentValley, edgeDistance, mountainShape, RING_CELL, ringHeight, ringSnowLine, FLAT_BAND, FLAT_Y, forestDensity, landSurface, meadowDry, riverPast, rockiness, smooth, splitAD, TERRAIN_REACH, terrainHeight, valleyRelief, valueNoise, fbm } from '../../sim/land.ts';
@@ -130,7 +131,7 @@ function axisLines(from: number, step: number, out: number[]): number[] {
 }
 
 export interface Terrain {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   /** Stage 4: along the valley's edge the land takes the floor's painted colours (`from`), easing into its own over a few metres, so no line shows there. After every `setSeason`. */
   matchEdge(from: (x: number, z: number, out: [number, number, number, number]) => void): void;
   setSeason(season: Season): void;
@@ -221,8 +222,7 @@ export function createTerrain(): Terrain {
   geo.computeBoundingSphere();
 
   const mat = turf(new THREE.MeshLambertMaterial({ vertexColors: true }));
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
+  const mesh = splitLand(geo, mat, 400);
   const c = new THREE.Color();
   const rgb: RGB = [0, 0, 0];
   return {

@@ -5,7 +5,7 @@ import { BOW, BUILDINGS, FIELD, GENERAL, GRID, MELEE, PATH_REFRESH_TICKS, RAIDER
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { buildFlow, covers, distAt, nextAt, leaveField, NEIGHBOURS, raiderField, ramField, UNREACHABLE } from '../src/sim/field.ts';
+import { buildFlow, covers, distAt, nextAt, leaveField, NEIGHBOURS, raiderField, holdsTo, ramField, UNREACHABLE } from '../src/sim/field.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
 import { migrate, OldSaveError } from '../src/sim/migrate.ts';
 import { step } from '../src/sim/sim.ts';
@@ -260,6 +260,62 @@ test('flow fields (9l): the quick search gives what the plain definition does: s
       assert.equal(nextAt(f, t), t === goal ? -1 : best, `round ${round}: the way on from tile ${t}`);
     }
   }
+});
+
+test('13: a field kept over a change of ground reads the same as one searched again', () => {
+  const w = 60;
+  const n = w * w;
+  let r = 4242;
+  const rnd = (): number => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let kept = 0, cutBack = 0;
+  for (let round = 0; round < 400; round++) {
+    const cost = Float64Array.from({ length: n }, () => (rnd() < 0.15 ? -1 : rnd() < 0.1 ? 6 : 10));
+    const solid = Uint8Array.from(cost, (c) => (c < 0 ? 1 : 0));
+    const cut = round % 2 ? new Uint8Array(n) : null;
+    const goal = 30 * w + 30;
+    // The goal's own tile is blocked, and open only while the field is searched, as a building's are.
+    const search = (from: number): ReturnType<typeof buildFlow> => {
+      const c = cost.slice(), q = solid.slice();
+      c[goal] = 10;
+      q[goal] = 0;
+      return buildFlow(w, [goal], c, q, from, 0, cut);
+    };
+    cost[goal] = -1;
+    solid[goal] = 1;
+    const f = search(round % 4 < 2 ? 30 * w + 38 : -1);
+    const touched = new Set<number>();
+    const mark = (t: number): void => {
+      const x = t % w, y = (t - x) / w;
+      for (let j = Math.max(0, y - 1); j <= Math.min(w - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) touched.add(j * w + i);
+    };
+    for (let i = 0; i < 1 + (round % 3); i++) {
+      const x = 20 + Math.floor(rnd() * 20), y = 20 + Math.floor(rnd() * 20), t = y * w + x;
+      if (t === goal) continue;
+      const what = rnd();
+      if (cut && what < 0.3) {
+        const k = Math.floor(rnd() * 8), [dx, dy] = NEIGHBOURS[k]!, u = (y + dy) * w + x + dx;
+        cut[t]! |= 1 << k;
+        cut[u]! |= 1 << NEIGHBOURS.findIndex((o) => o[0] === -dx && o[1] === -dy);
+        mark(u);
+      } else {
+        cost[t] = what < 0.6 ? (cost[t]! < 0 ? 10 : -1) : 6;
+        solid[t] = cost[t]! < 0 ? 1 : 0;
+      }
+      mark(t);
+    }
+    const fresh = search(-1);
+    const to = holdsTo(f, cost, solid, cut, touched, () => 10);
+    let same = true;
+    for (let t = 0; t < n; t++) {
+      const was = distAt(f, t), is = distAt(fresh, t), ok = was === is && nextAt(f, t) === nextAt(fresh, t);
+      if (!ok && Math.min(was, is) <= f.limit) same = false;
+      if (Math.min(was, is) <= to) assert.ok(ok, `round ${round}: tile ${t}, ${was} then ${is}, said to hold to ${to}`);
+    }
+    assert.equal(to === f.limit, same, `round ${round}`);
+    if (same) kept++;
+    else if (to > 20) cutBack++;
+  }
+  assert.ok(kept > 20 && cutBack > 100, `${kept} kept whole, ${cutBack} in part`);
 });
 
 test('9l: a scratched wall has the way in searched again, but not the way home', () => {

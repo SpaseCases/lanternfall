@@ -48,6 +48,8 @@ export interface FlowField {
   limit: number;
   /** 9l: the farthest a unit reading it was (any that covers() let read), for how far to search next time; 13: in tick `at`, and in the last tick before that it was read. */
   asked: Asked;
+  /** 13: the tiles it leads to. */
+  goals: readonly number[];
 }
 interface Asked { d: number; was: number; at: number }
 
@@ -222,7 +224,7 @@ export function buildFlow(w: number, goals: readonly number[], cost: Float64Arra
       next[y * ww + x] = row + x + NDY[k]! * w + NDX[k]!;
     }
   }
-  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit, asked: { d: 0, was: 0, at: now } };
+  return { w, cost, solid, x0, y0, ww, wh, dist: keep, next, limit, asked: { d: 0, was: 0, at: now }, goals };
 }
 
 /** Tiles of a building's footprint. */
@@ -312,6 +314,48 @@ export function walkableNear(s: SimState, t: number): number {
   return t;
 }
 
+/**
+ * 13: how far from its goal a field is still what a new search would find, after the ground
+ * changed: its limit if all of it is. `touched`: every changed tile and its eight neighbours (the
+ * only tiles with a step that changed); `cost`, `solid` and `cut` as they are now. Where a touched
+ * tile's distance or way on no longer follows from its neighbours', the field is wrong from there on
+ * out; nearer than the nearest of those nothing can have changed. `goalCost`: what its own tiles
+ * cost to cross while it is searched (they are open then), below 0 to leave them as they are.
+ */
+export function holdsTo(f: FlowField, cost: Float64Array, solid: Uint8Array, cut: Uint8Array | null, touched: Iterable<number>, goalCost: (t: number) => number): number {
+  const { w, limit } = f;
+  let to = limit;
+  const shut = (t: number): boolean => solid[t] === 1 && !(distAt(f, t) === 0 && goalCost(t) >= 0);
+  for (const t of touched) {
+    const d = distAt(f, t);
+    if (d === 0) continue;
+    const tx = t % w;
+    const ty = (t - tx) / w;
+    let best = UNREACHABLE;
+    let way = -1;
+    for (let k = 0; k < 8; k++) {
+      const x = tx + NDX[k]!;
+      const y = ty + NDY[k]!;
+      if (x < 0 || y < 0 || x >= w || y >= w) continue;
+      const p = y * w + x;
+      const dp = distAt(f, p);
+      if (dp > limit || dp >= UNREACHABLE) continue;
+      const own = dp === 0 ? goalCost(p) : -1;
+      const c = own >= 0 ? own : cost[p]!;
+      if (c < 0) continue;
+      if (k >= 4 && (shut(ty * w + x) || shut(y * w + tx))) continue;
+      const nd = dp + c * NMUL[k]! + (cut !== null && (cut[p]! >> BACK[k]!) & 1 ? FIELD.fence : 0);
+      if (nd < best) {
+        best = nd;
+        way = p;
+      }
+    }
+    if (d <= limit && d < UNREACHABLE) {
+      if (best !== d || nextAt(f, t) !== way) to = Math.min(to, Math.min(best, d) - 0.01);
+    } else if (best <= limit && best < UNREACHABLE) to = Math.min(to, best - 0.01);
+  }
+  return to;
+}
 // ---- Cached fields for a state ----
 
 interface Cache {
@@ -327,7 +371,9 @@ interface Cache {
   leave: FlowField | null;
   villager: Map<number, FlowField>;
   /** 6c: the villagers' cost layer, shared by all their fields (goal tiles opened only while one is searched). */
-  walk: { cost: Float64Array; solid: Uint8Array; road: Uint8Array; land: Uint8Array } | null;
+  walk: { cost: Float64Array; solid: Uint8Array; road: Uint8Array; land: Uint8Array; cut: Uint8Array | null } | null;
+  /** 13: the villager fields from before the ground last changed, and the layer they were searched on, until walkBase has sorted out which still hold. */
+  before: { villager: Map<number, FlowField>; walk: NonNullable<Cache['walk']> } | null;
   /** Villager fields read roads too; they're dropped when roadRev moves. */
   roadRev: number;
 }
@@ -354,6 +400,11 @@ function atLeastFor(s: SimState, key: string, old: FlowField | null | undefined)
 /** Field builds since load, for tools that time them. */
 export const fieldBuilds = { count: 0 };
 
+/** What a cache leaves to the next one, or, if nobody walked since it was made, what it was left itself. */
+function leftBy(c: Cache | undefined): Cache['before'] {
+  return !c ? null : c.walk ? { villager: c.villager, walk: c.walk } : c.before;
+}
+
 function cacheOf(s: SimState): Cache {
   now = s.tick;
   let c = caches.get(s);
@@ -363,7 +414,7 @@ function cacheOf(s: SimState): Cache {
     // 7c: an open gate is open ground to everyone.
     const grid = s.grid;
     for (let t = 0; t < solid.length; t++) if (grid[t] !== 0 && !isOpenGate(byId.get(grid[t]!))) solid[t] = 1;
-    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId, solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), walk: null, roadRev: s.roadRev };
+    c = { gridRev: s.gridRev, pathRev: s.pathRev, byId, solid, raider: null, ram: null, raiderTo: new Map(), leave: null, villager: new Map(), walk: null, before: leftBy(c), roadRev: s.roadRev };
     caches.set(s, c);
   } else if (c.pathRev !== s.pathRev) {
     c.pathRev = s.pathRev;
@@ -373,6 +424,7 @@ function cacheOf(s: SimState): Cache {
   }
   if (c.roadRev !== s.roadRev) {
     c.roadRev = s.roadRev;
+    c.before = leftBy(c);
     c.villager = new Map();
     c.walk = null;
   }
@@ -482,6 +534,7 @@ export function ramField(s: SimState, from = -1): FlowField | null {
 /** Villagers walk on open tiles and through gates to a target building, preferring roads. */
 export function villagerField(s: SimState, target: Building, from = -1): FlowField {
   const c = cacheOf(s);
+  walkBase(s, c);
   const hit = c.villager.get(target.id);
   if (hit && covers(hit, from)) return hit;
   const key = `v${target.id}`;
@@ -503,6 +556,7 @@ export function tileField(s: SimState, want: number, from = -1): FlowField {
   const key = -1 - want;
   // 6c: a goal on water or a mountain is moved to the nearest walkable tile.
   const goal = walkableNear(s, want);
+  walkBase(s, c);
   const hit = c.villager.get(key);
   if (hit && covers(hit, from)) return hit;
   c.villager.delete(key);
@@ -528,19 +582,58 @@ function walkBase(s: SimState, c: Cache): NonNullable<Cache['walk']> {
     cost[t] = pass ? (road[t] ? roadStep(road[t]!) : STEP_COST) : -1;
     solid[t] = pass ? 0 : 1;
   }
-  return (c.walk = { cost, solid, road, land });
+  c.walk = { cost, solid, road, land, cut: fenceCuts(s, NEIGHBOURS) };
+  if (c.before) carryOver(s, c, c.walk, c.before);
+  c.before = null;
+  return c.walk;
+}
+
+/** 13: past this many changed tiles (a new land, a stronghold down), every field is searched again. */
+const CARRY_MOST = 600;
+/**
+ * 13: when the ground changes, keeps the villager fields as far out as the change didn't touch them. They used to be
+ * dropped, and every walker's field was searched again in one tick (10-17 ms in a big town). A kept
+ * field reads the same as a new one, so nothing in the game changes.
+ */
+function carryOver(s: SimState, c: Cache, walk: NonNullable<Cache['walk']>, before: NonNullable<Cache['before']>): void {
+  const old = before.walk;
+  const { cost, solid, cut } = walk;
+  const touched = new Set<number>();
+  let changed = 0;
+  for (let t = 0; t < cost.length; t++) {
+    if (cost[t] === old.cost[t] && solid[t] === old.solid[t] && (cut === old.cut || (cut ? cut[t]! : 0) === (old.cut ? old.cut[t]! : 0))) continue;
+    if (++changed > CARRY_MOST) return;
+    const tx = t % GRID;
+    const ty = (t - tx) / GRID;
+    for (let y = Math.max(0, ty - 1); y <= Math.min(GRID - 1, ty + 1); y++) for (let x = Math.max(0, tx - 1); x <= Math.min(GRID - 1, tx + 1); x++) touched.add(y * GRID + x);
+  }
+  const goalCost = (t: number): number => (walk.land[t] ? -1 : walk.road[t] ? roadStep(walk.road[t]!) : STEP_COST);
+  for (const [key, f] of before.villager) {
+    if (key >= 0) {
+      // Gone, or standing on other tiles.
+      const b = c.byId.get(key);
+      if (!b) continue;
+      const fp = footprint(b);
+      if (fp.length !== f.goals.length || fp.some((t, i) => t !== f.goals[i])) continue;
+    } else if (walkableNear(s, -1 - key) !== f.goals[0]) continue;
+    f.limit = holdsTo(f, cost, solid, cut, touched, goalCost);
+    if (f.limit <= 0) continue;
+    f.cost = cost;
+    f.solid = solid;
+    c.villager.set(key, f);
+  }
 }
 
 /** A villager field to `goals`, with the `open` tiles (its own building) walkable while it is searched. */
 function walkField(s: SimState, c: Cache, goals: readonly number[], open: readonly number[], from: number, atLeast: number): FlowField {
-  const { cost, solid, road, land } = walkBase(s, c);
+  const { cost, solid, road, land, cut } = walkBase(s, c);
   const saved = open.map((t) => [cost[t]!, solid[t]!] as const);
   for (const t of open) {
     if (land[t]) continue;
     cost[t] = road[t] ? roadStep(road[t]!) : STEP_COST;
     solid[t] = 0;
   }
-  const f = buildFlow(GRID, goals, cost, solid, from, atLeast, fenceCuts(s, NEIGHBOURS));
+  const f = buildFlow(GRID, goals, cost, solid, from, atLeast, cut);
   open.forEach((t, i) => {
     cost[t] = saved[i]![0];
     solid[t] = saved[i]![1];

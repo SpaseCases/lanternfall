@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { keepInView, leanScene, trim } from '../src/render/lean.ts';
+import { inSections, keepInView, leanScene, splitLand, trim } from '../src/render/lean.ts';
 
 const mesh = (cap: number): THREE.InstancedMesh => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), cap);
 
@@ -20,7 +20,7 @@ test('13: only the instances in use are sent, and all that a mesh later shows', 
   trim(a, 3);
   assert.equal(a.version, v, 'nothing changed, nothing to send');
   trim(a, 50);
-  assert.ok(a.version > v && a.updateRanges[0]!.count === 800, 'more shown than were sent');
+  assert.ok(a.version > v && Number(a.updateRanges[0]!.count) === 800, 'more shown than were sent');
 });
 
 test('13: a mesh with no instances is not drawn until it has some; one kept in view knows where it stands', () => {
@@ -41,4 +41,34 @@ test('13: a mesh with no instances is not drawn until it has some; one kept in v
   m.instanceMatrix.needsUpdate = true;
   leanScene(scene);
   assert.ok(Math.abs(m.boundingSphere!.center.x + 20) < 0.01, 'it moved');
+});
+
+test('13: land in squares keeps every triangle once, and a mesh in sections every instance once', () => {
+  const geo = new THREE.PlaneGeometry(100, 100, 10, 10).rotateX(-Math.PI / 2);
+  const land = splitLand(geo, new THREE.MeshLambertMaterial(), 30);
+  const tris = (g: THREE.BufferGeometry): string[] => Array.from({ length: g.index!.count / 3 }, (_, i) => [0, 1, 2].map((k) => g.index!.getX(i * 3 + k)).join());
+  assert.ok(land.children.length > 4);
+  assert.deepEqual(land.children.flatMap((o) => tris((o as THREE.Mesh).geometry)).sort(), tris(geo).sort());
+
+  const scene = new THREE.Scene(), m = mesh(50), at = new THREE.Matrix4();
+  inSections(m);
+  scene.add(m);
+  const lay = (n: number): string[] => {
+    const want: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const x = (i * 137) % 700, z = (i * 311) % 700;
+      m.setMatrixAt(i, at.makeTranslation(x, 0, z));
+      m.setColorAt(i, new THREE.Color(i, 0, 0));
+      want.push(`${x},${z},${i}`);
+    }
+    m.count = n;
+    m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
+    return want.sort();
+  };
+  const drawn = (): string[] => (m.children as THREE.InstancedMesh[]).flatMap((p) => Array.from({ length: p.count }, (_, i) => `${p.instanceMatrix.array[i * 16 + 12]},${p.instanceMatrix.array[i * 16 + 14]},${p.instanceColor!.array[i * 3]}`)).sort();
+  for (const n of [10, 50, 3]) {
+    const want = lay(n);
+    leanScene(scene);
+    assert.deepEqual(drawn(), want);
+  }
 });

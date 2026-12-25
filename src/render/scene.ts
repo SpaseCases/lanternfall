@@ -18,7 +18,7 @@ import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } 
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { setRoofSnow } from './city/roofSnow.ts';
-import { leanScene } from './lean.ts';
+import { leanScene, splitLand } from './lean.ts';
 import { setGroundWeather } from './veil.ts';
 import type { Sky } from '../sim/weather.ts';
 
@@ -30,6 +30,8 @@ export const GRID_FAR = 13;
 
 /** Exposure for the ACES filmic curve: keeps mid-tones about where M3b had them, rolls highlights off. */
 const EXPOSURE = 0.9;
+/** 13: how wide (m) the squares are that the valley floor is drawn in. */
+const FLOOR_CELL = 128;
 /** Haze density (FogExp2): the town stays clear, hills a few hundred metres out fade blue-grey. */
 const HAZE = 0.0021;
 
@@ -37,7 +39,8 @@ export interface World {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
-  ground: THREE.Mesh;
+  /** The valley floor's material: what rises from it to meet the buildings wears it too. */
+  groundMat: THREE.Material;
   grid: THREE.LineSegments;
   /** 0 at full night, 1 at full day. */
   daylight: number;
@@ -268,8 +271,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let floorObjs = added(scene, () => (floor = createGround(scene, paths)));
   const groundMat = turf(new THREE.MeshLambertMaterial({ map: floor.texture }), paths.uniforms);
   // Round 2: the floor follows the land (1 m quads), so the build area has its knolls and dips.
-  const ground = new THREE.Mesh(valleyFloorGeometry(), groundMat);
-  ground.receiveShadow = true;
+  // 13: in squares, so what lies out of view isn't drawn.
+  let ground = splitLand(valleyFloorGeometry(), groundMat, FLOOR_CELL);
   scene.add(ground);
   // The land beyond: rolling hills to a ridged skyline (src/render/city/terrain.ts) and the
   // woods on them (src/render/city/forest.ts).
@@ -335,7 +338,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const FLASH = new THREE.Color(0xdfe8ff);
 
   const world: World = {
-    renderer, scene, camera, ground, grid, daylight: 1,
+    renderer, scene, camera, groundMat, grid, daylight: 1,
     viewModel: null,
     airOnly: null,
     propLights: props.lights,
@@ -506,8 +509,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     setLand() {
       resetGroundTable();
-      ground.geometry.dispose();
-      ground.geometry = valleyFloorGeometry();
+      scene.remove(ground);
+      for (const o of ground.children) (o as THREE.Mesh).geometry.dispose();
+      ground = splitLand(valleyFloorGeometry(), groundMat, FLOOR_CELL);
+      scene.add(ground);
       grid.geometry.dispose();
       grid.geometry = gridGeometry();
       freeAll(scene, [terrain.mesh]);

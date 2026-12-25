@@ -50,3 +50,40 @@ test('6e: saplings, planted trees and their stumps are drawn', () => {
   assert.equal(STUMP.count - stumps0, 5, 'felled planted trees leave stumps');
   useValley(null);
 });
+
+test('13: trees felled, planted and grown one at a time end up as a whole new layout would have them', () => {
+  const { s } = forestTown(1);
+  s.weather = 'clear';
+  useValley(valleyFor(s.seed));
+  const bare = new Uint8Array(GRID * GRID);
+  /** Every drawn instance (its mesh, place and size), and every trunk in the way, in no order. */
+  const picture = (scene: THREE.Scene, f: ReturnType<typeof createForest>): string[] => {
+    const out: string[] = [];
+    scene.children.forEach((o, k) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (!mesh.isInstancedMesh || !mesh.visible || (k >= 31 && k <= 34)) return; // (bank pieces under a felled tree wait for the next layout)
+      const a = mesh.instanceMatrix.array;
+      for (let i = 0; i < mesh.count; i++) if (a[i * 16 + 15] !== 0) out.push(`${k}:${Array.from(a.slice(i * 16, i * 16 + 16), (v) => v.toFixed(3)).join()}`);
+    });
+    for (let i = 0; i < f.obstacles.length; i += 3) if (f.obstacles[i]! > -1000) out.push(`o:${f.obstacles[i]!.toFixed(3)},${f.obstacles[i + 1]!.toFixed(3)}`);
+    return out.sort();
+  };
+  const sceneA = new THREE.Scene(), kept = createForest(sceneA);
+  kept.setView(384, 384, 40, 384, 384, 100);
+  kept.update(s, bare, 0);
+  // A day in the woods, looked at every tenth of a second, with some of the wild trees by the keep cut too.
+  const wild = s.nodes.map((n, k) => ({ n, k })).filter(({ n }) => n.kind === 'tree' && n.i >= 0 && n.left > 0).sort((a, b) => Math.hypot((a.n.t % GRID) - 192, a.n.t / GRID - 192) - Math.hypot((b.n.t % GRID) - 192, b.n.t / GRID - 192));
+  for (let i = 0; i < DAY_TICKS; i++) {
+    step(s);
+    if (i % 300 === 150) fell(s, wild[i / 150 | 0]!.k, 999);
+    if (i % 3 === 0) kept.update(s, bare, 0);
+  }
+  kept.update(s, bare, 0);
+  const sceneB = new THREE.Scene(), fresh = createForest(sceneB);
+  fresh.setView(384, 384, 40, 384, 384, 100);
+  fresh.update(s, bare, 0);
+  const a = picture(sceneA, kept), b = picture(sceneB, fresh);
+  const diff = [...a.filter((x) => !b.includes(x)).slice(0, 5), '|', ...b.filter((x) => !a.includes(x)).slice(0, 5)];
+  assert.ok(a.length > 5000 && a.length === b.length && a.every((x, i) => x === b[i]), `${a.length} and ${b.length}: ${diff.join(' ')}`);
+  useValley(null);
+});

@@ -123,17 +123,16 @@ export function createObstacles(): Obstacles {
     const d = Math.min(CELLS - 1, Math.floor(z1 / CELL));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) cb(j * CELLS + i);
   };
+  const around = (i: number, cb: (c: number) => void): void => {
+    const x = circles[i * 3]!, z = circles[i * 3 + 1]!, r = circles[i * 3 + 2]! + 0.5;
+    cellsOf(x - r, z - r, x + r, z + r, cb);
+  };
   const lay = (): void => {
     circles = new Float32Array(given.length + posts.length);
     circles.set(given);
     circles.set(posts, given.length);
     grid = new Array<number[] | undefined>(CELLS * CELLS);
-    for (let i = 0; i < circles.length / 3; i++) {
-      const x = circles[i * 3]!;
-      const z = circles[i * 3 + 1]!;
-      const r = circles[i * 3 + 2]!;
-      cellsOf(x - r - 0.5, z - r - 0.5, x + r + 0.5, z + r + 0.5, (c) => (grid[c] ??= []).push(i));
-    }
+    for (let i = 0; i < circles.length / 3; i++) around(i, (c) => (grid[c] ??= []).push(i));
   };
   return {
     rev: 0,
@@ -143,13 +142,27 @@ export function createObstacles(): Obstacles {
       this.rev++;
       let n = 0;
       for (const l of lists) n += l.length;
+      const was = given;
       given = new Float32Array(n);
       let o = 0;
       for (const l of lists) {
         given.set(l, o);
         o += l.length;
       }
-      lay();
+      // 13: a felled tree or a dug pile changes a few circles in place: only those move cells.
+      const moved: number[] = [];
+      if (was.length !== n || circles.length !== n + posts.length) return lay();
+      for (let i = 0; i < n && moved.length <= 64; i += 3) if (was[i] !== given[i] || was[i + 1] !== given[i + 1] || was[i + 2] !== given[i + 2]) moved.push(i / 3);
+      if (moved.length > 64) return lay();
+      for (const i of moved) {
+        around(i, (c) => (grid[c] = grid[c]?.filter((k) => k !== i)));
+        circles.set(given.subarray(i * 3, i * 3 + 3), i * 3);
+        around(i, (c) => {
+          const list = (grid[c] ??= []);
+          list.push(i);
+          list.sort((a, b) => a - b); // in the order `lay` leaves them
+        });
+      }
     },
     setBuildings(state) {
       rects = [];

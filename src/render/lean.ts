@@ -5,7 +5,8 @@ import { veil } from './veil.ts';
 // - a mesh with no instances still costs a full draw's setup, twice with its shadow: it's put on no layer;
 // - a changed instance buffer is sent whole, room for hundreds and all: only the instances in use are;
 // - shadows share one material, set up anew whenever instanced and plain meshes take turns: one of each kind instead;
-// - a mesh marked `keepInView` is skipped when none of its instances can be seen.
+// - a mesh marked `keepInView` is skipped when none of its instances can be seen;
+// - land and far woods are cut in squares (`splitLand`, `inSections`), and only the squares in view are drawn.
 // It also puts the fog of war's veil on anything new. Nothing here changes the picture.
 
 /** The shared shadow materials: plain, instanced, instanced with colours. */
@@ -43,6 +44,78 @@ export function keepInView(mesh: THREE.InstancedMesh): void {
   mesh.userData.at = -1;
 }
 
+/** A big land mesh as squares `cell` metres wide, sharing its vertices (a change to its colours shows in all). The mesh itself is only the parent. */
+export function splitLand(geo: THREE.BufferGeometry, mat: THREE.Material, cell: number): THREE.Group {
+  const pos = geo.getAttribute('position'), index = geo.index!.array;
+  const bins = new Map<string, number[]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i]!, b = index[i + 1]!, c = index[i + 2]!;
+    const key = `${Math.floor((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 / cell)},${Math.floor((pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 / cell)}`;
+    let list = bins.get(key);
+    if (!list) bins.set(key, (list = []));
+    list.push(a, b, c);
+  }
+  const group = new THREE.Group(), v = new THREE.Vector3(), box = new THREE.Box3();
+  for (const list of bins.values()) {
+    const g = new THREE.BufferGeometry();
+    for (const [name, at] of Object.entries(geo.attributes)) g.setAttribute(name, at);
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1));
+    box.makeEmpty();
+    for (const k of list) box.expandByPoint(v.fromBufferAttribute(pos, k));
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+const SECTION = 160;
+/**
+ * A mesh with thousands of instances all over the land, drawn as one mesh per square instead. The builder goes on filling
+ * the mesh it knows; whenever that changes its instances are dealt out again. For meshes that throw no shadow.
+ */
+export function inSections(mesh: THREE.InstancedMesh): void {
+  mesh.userData.sections = { at: -1, parts: new Map<number, THREE.InstancedMesh>() } satisfies Sections;
+}
+interface Sections { at: number; parts: Map<number, THREE.InstancedMesh> }
+
+function deal(mesh: THREE.InstancedMesh, s: Sections): void {
+  const src = mesh.instanceMatrix.array as Float32Array, tint = mesh.instanceColor?.array as Float32Array | undefined;
+  const bins = new Map<number, number[]>();
+  for (let i = 0; i < mesh.count; i++) {
+    if (src[i * 16 + 15] === 0) continue; // taken out in place
+    const key = Math.floor(src[i * 16 + 12]! / SECTION) * 1000 + Math.floor(src[i * 16 + 14]! / SECTION);
+    let list = bins.get(key);
+    if (!list) bins.set(key, (list = []));
+    list.push(i);
+  }
+  for (const [key, part] of s.parts) if (!bins.has(key)) part.count = 0;
+  for (const [key, list] of bins) {
+    let part = s.parts.get(key);
+    if (!part || part.instanceMatrix.count < list.length) {
+      if (part) {
+        mesh.remove(part);
+        part.dispose();
+      }
+      part = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.ceil(list.length * 1.3) + 8);
+      if (tint) part.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(part.instanceMatrix.count * 3), 3);
+      part.receiveShadow = mesh.receiveShadow;
+      keepInView(part);
+      s.parts.set(key, part);
+      mesh.add(part);
+    }
+    const m = part.instanceMatrix.array as Float32Array, c = part.instanceColor?.array as Float32Array | undefined;
+    list.forEach((i, n) => {
+      for (let k = 0; k < 16; k++) m[n * 16 + k] = src[i * 16 + k]!;
+      if (c && tint) for (let k = 0; k < 3; k++) c[n * 3 + k] = tint[i * 3 + k]!;
+    });
+    part.count = list.length;
+    part.instanceMatrix.needsUpdate = true;
+    if (part.instanceColor) part.instanceColor.needsUpdate = true;
+  }
+}
+
 export function leanScene(scene: THREE.Object3D): void {
   scene.traverseVisible(visit);
 }
@@ -53,6 +126,18 @@ function visit(o: THREE.Object3D): void {
   if (Array.isArray(mesh.material)) for (const m of mesh.material) veil(m);
   else veil(mesh.material);
   if (mesh.isInstancedMesh) {
+    const s = mesh.userData.sections as Sections | undefined;
+    if (s) {
+      const at = (mesh.instanceMatrix.version + (mesh.instanceColor?.version ?? 0)) * 65536 + mesh.count;
+      if (s.at !== at) {
+        s.at = at;
+        deal(mesh, s);
+      }
+      // The builder may have swapped the model (another look or quality).
+      for (const part of s.parts.values()) part.geometry = mesh.geometry;
+      mesh.layers.mask = 0;
+      return;
+    }
     if (mesh.count === 0) {
       if (mesh.layers.mask !== 0) {
         emptied.set(mesh, mesh.layers.mask);
