@@ -1,6 +1,6 @@
 # 13: optimization pass
 
-Branch `m13-optimization` (not pushed). **Status: nearly done; see "What's left".**
+Branch `m13-optimization` (not pushed). **Status: built and checked; waiting for the owner to say push and merge.**
 
 ## The owner's answers (2026-12-24)
 - What may look simpler: "Far things first, then ask me again on whatever it takes". Nothing has been made simpler so far. Ask before cutting anything nearer, or effects, shadows or grass.
@@ -14,33 +14,39 @@ Branch `m13-optimization` (not pushed). **Status: nearly done; see "What's left"
 - `src/render/lean.ts`: `leanScene` before each frame, `trim`, `keepInView`, `splitLand`, `inSections`, `deal`; new culled meshes are drawn once.
 - `src/render/city/forest.ts`: `patchTrees`, `addTree`, `drawTree`, `hide`. `src/render/motion.ts` `setCircles`.
 - `src/render/scene.ts` `viewPass`: the general's hands have a scene of their own (`viewScene`).
-- `src/render/city/ground.ts`: `paint` (whole ground, see below), `restand` (now two frames late). `src/render/townView.ts`: `banksFor`, `depositsLate`.
+- `src/render/city/ground.ts`: `paint` (whole ground: a new town, season or keep), `repave` (roads), `paintAhead`, `restand` (grass, three frames late). `src/render/townView.ts`: `banksFor`, `depositsLate`.
 - `src/render/autoQuality.ts` (rules in `AUTO`); `src/main.ts` `runAuto`, `pickQuality`, `setQuality`; `src/core/settings.ts` `quality: 'auto'`, `autoAt`.
 - Tools: `tools/frame-bench.js` (all the cases below), `tools/slow-ticks.ts`, `tools/slow-frames.mjs`. Dev hooks: `openTown`, `scene`, `drawTimes`.
 - Bot towns to measure: `town45.json` (day 45, Great Siege, 89 raiders, 64 buildings), `town36.json` (day 33, 38 raiders): in `C:/Users/Casec/AppData/Local/Temp/claude/s/245187597425/scratchpad/`, or grown again with `tick-times --grow`. Copy them into `dist/` after each build.
 
-## Results so far (4x slower CPU, 1280x800 at pixel ratio 2, Medium; ms a frame)
+## Results (4x slower CPU, 1280x800 at pixel ratio 2, Medium unless said; ms a frame, minified build)
 | Case | Before | Now |
 |---|---|---|
-| 40 raiders at a closed stone wall, 10 s | avg 12.4, worst 39, 0 over 50 | avg 6.8, worst 46, 0 over 50 |
-| Great Siege from above | avg 23.4, p99 52, worst 78, 5 over 50 in 10 s | avg 14.9, p99 26, worst 58, 1 over 50 in 20 s |
-| Panning over the siege, 8 s | not measured | avg 17.2, p95 32.5, worst 72, 2 over 50 |
-| The general's view, same town | avg 24.9 (after the first two commits) | avg 18.2, p95 26, one 221 ms frame |
-| High quality: siege / general's view | not measured | avg 16.1 / 18.9 |
-| Pulling down a house or storehouse | not measured | **a 2.6 to 2.7 s freeze each time** |
+| 40 raiders at a closed stone wall, 10 s | avg 12.4, worst 39 | avg 6.5, worst 43.6, 49.5 and 49.7 in three runs, 0 over 50 |
+| Great Siege from above, 20 s | avg 23.4, p99 52, worst 78, 5 over 50 in 10 s | avg 13.1 to 14.1, p99 25, worst 68, 1 over 50 |
+| Panning over the siege, 8 s | avg 17.2, worst 72 (part-way through 13) | avg 15.6 to 17.0, worst 62 to 69, 2 to 4 over 50 |
+| The general's view, same town, 8 s | avg 24.9 (after two commits of 13) | avg 15.7 to 16.8, worst 50 |
+| High: siege / general's view | avg 16.1 / 18.9 (part-way) | avg 13.6 / 15.8 |
+| Pulling down a building | 2,675 | 44 to 62 |
+| Placing a house / finishing it / laying a road | not measured | 94 to 106 / 50 / 56 to 75 |
+| The first siege engine of a game | 264 to 294 | 50 to 63 |
+| The season turns | about 2,300 | 459, once |
 
-The "Now" column is the minified build, but for the wall and house rows, which are an unminified one with the last changes (Shared-out wall work). The rest was measured just before those.
-Same-seed hashes unchanged throughout: town45 after 2 min `c1a513f5`, town36 after 4 min `01803f7c` (`node tools/tick-times.ts <file> --minutes=2` or `4`).
-Passed before the last change: all 92 test files, `siege-check.ts 1 --quick`, typecheck, build. After it: typecheck and the sim, town and forest tests.
+Same-seed hashes unchanged: town45 after 2 min `c1a513f5`, town36 after 4 min `01803f7c`. All 94 test files, typecheck, build and `siege-check.ts 1 --quick` pass.
+Auto graphics in the game: High to Medium after 12 s of a slow siege (one frame of 357 ms), Medium to Low at 20 s (145 ms), then held; in a quiet town at full speed Low to Medium at 28 s and High at 54 s.
 
-## What's left
-1. **The freeze when a house goes** (and probably when one is placed or finished): `frame-bench` plan `['raze']`. Not traced yet; the likely cause is `paint` in `ground.ts`, which repaints the whole ground when any building but a wall or tower changes. Repaint only round what changed, or spread it over frames; the picture must come out the same. It matters in a siege, when raiders burn houses.
-2. The general's view is still a little over 16.7 ms, with one 221 ms frame (once in two runs, not explained). Panning has frames of 45 to 72 ms.
-3. Some 50 to 60 ms frames are pauses outside the game's code (probably memory clean-up): look at what is thrown away each frame, if it's cheap to fix.
-4. Switching quality takes 65 to 85 ms, and 606 ms the first time to Low. Check Auto once in the game: that it holds a level, and what a step looks like.
-5. Then once: full `npm test` (in parallel parts), typecheck, build, `siege-check`, both hashes, all of `frame-bench` on the minified build, one look from above and one through his eyes.
-6. Docs: `GAME_DESIGN.md` row, `CODE_MAP.md` (`lean.ts`, `autoQuality.ts`, their tests), `TOOLS.md` (the three tools and the hooks), `DECISIONS.md` (Auto), open questions for milestone 14.
-7. Show the owner before and after numbers and ask to push and merge. After a merge bring local `main` up to date too.
+Measured in Playwright's Chrome with the CPU slowed the same way: the chrome-devtools one was in use. A page running the game in another browser adds about a third to every number; check for one first.
+
+## What caused the last hitches
+- **A building going or coming:** `paint` in `ground.ts` painted all 2.4 million texels again. Only the season, the roads and the keep mark the ground, so now nothing is painted for a building, and only the changed box for a road (`repave`).
+- **The season:** the next one's ground and hills are painted a row at a time ahead (`src/render/ahead.ts`). A save loaded in a season's last two minutes or so still has some of it to do at once.
+- **The one-off 221 ms frame:** all the siege engine models were built when the first engine came; now one a frame from the start.
+- **Pressing F:** seven shaders were set up then; now while loading (`warm` in `lean.ts`).
+- **A wall falling:** heavy frames next to each other show as one long one, so what follows is spread with quiet frames between (`FOLLOW` in `scene.ts`).
+
+## Still over the target
+- Single frames of 50 to 70 ms: about one in 20 s of siege, a few in the first second of a pan (one is the battle music being unpacked by the browser), and when a house is placed.
+- Changing quality by hand or by Auto: one frame of 145 to 357 ms at 4x.
 
 ## Not checked
 A real MacBook Neo, and a siege played start to finish.

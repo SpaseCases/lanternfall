@@ -833,7 +833,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       const key = `${season}|${markKey}`;
       if (key === lastKey && !fresh) {
         if (roads) repave(state, season);
-        else restandIn = 2;
+        else restandIn = 3;
         return;
       }
       lastKey = key;

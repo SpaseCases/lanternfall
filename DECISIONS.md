@@ -693,4 +693,4 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **Auto graphics is the default** (owner). It judges 4 s at a time, steps a level down when 15% of frames come late, and tries a level up after 24 clean seconds with no raid on. A level that failed is tried again after 5 minutes, then 10. Picking a level by hand turns it off.
 - **Nothing looks simpler.** Owner: "Far things first, then ask me again on whatever it takes". Everything gained came from not doing work twice.
 - **The ground is patched, not repainted.** Only the season, the roads and the keep mark it, so another building changes just the grass on its tiles. The next season's ground and hills are painted a row at a time while this one lasts.
-- **Work after a change is spread:** the woods follow a building a frame later, the yard props two.
+- **Work after a change is spread:** the woods follow a building 6 frames later, the yard props 12, never in neighbouring frames.

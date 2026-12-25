@@ -106,6 +106,8 @@ export function daylightAt(hour: number): number {
   return THREE.MathUtils.smoothstep(Math.sin(((hour - 6) / 12) * Math.PI), -0.12, 0.22);
 }
 
+/** 13: over how many frames the woods and props follow a change of buildings or roads. */
+const FOLLOW = 12;
 export function createWorld(canvas: HTMLCanvasElement): World {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -281,7 +283,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let offKey = '';
   let townSeen: SimState | null = null;
   let townRev = '';
-  /** Frames until the props have caught up with a change of buildings or roads (the woods: one less). */
+  /** Frames until the props have caught up with a change of buildings or roads (the woods: half as many). */
   let follow = 0;
   let beat = 0;
   let offRev = 0;
@@ -509,11 +511,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       props.setKit(kit);
     },
     setTown(state) {
-      // 13: after a change of buildings or roads the woods follow a frame later and the props one after that, so one frame hasn't all of it to do.
+      // 13: after a change of buildings or roads the woods follow a few frames later and the props a few after that. Not in frames next to each other: several heavy ones in a row show as one long one.
       const rev = `${state.gridRev}|${state.roadRev}`;
       if (state !== townSeen) follow = 0;
       else if (follow > 0) follow--;
-      else if (rev !== townRev) follow = 2;
+      else if (rev !== townRev) follow = FOLLOW;
       townSeen = state;
       townRev = rev;
       // (Every fourth frame, and the ground's rows between, so it costs next to nothing.)
@@ -529,7 +531,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       const worn = paths.update(state, season_);
       if (worn) floor.rewear(worn);
-      if (follow === 2) return;
+      if (follow > FOLLOW / 2) return;
       forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);
       const off = `${landRev}|${floor.bareRev}|${paths.troddenRev}`;
       if (off !== offKey) {
