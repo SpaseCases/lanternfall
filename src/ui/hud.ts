@@ -251,12 +251,19 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   };
   let seenSeq = 0;
   let lastState: SimState | null = null;
+  let lastAsked = '';
+  let lastWrite = -1000;
 
   return {
     root,
     left,
     say,
     update(s, ui) {
+      // 13: ten times a second, and at once when something was picked, paused or pointed at.
+      const now = performance.now(), asked = `${ui.paused}|${ui.speed}|${ui.tool}|${ui.problem}|${ui.hover}|${s.outcome}|${s.eventSeq}`;
+      if (s === lastState && asked === lastAsked && now - lastWrite < 100) return;
+      lastAsked = asked;
+      lastWrite = now;
       if (s !== lastState) {
         if (lastState) toasts.replaceChildren();
         lastState = s;

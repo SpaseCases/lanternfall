@@ -933,6 +933,8 @@ window.__lanternfall = {
   },
   extras: units.extras,
   crowdShadows: (on: boolean) => units.setShadows(on),
+  /** 13: the three.js scene, to count what is drawn and why. */
+  scene: world.scene,
   gpuName: () => {
     const gl = world.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');

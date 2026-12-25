@@ -116,16 +116,6 @@ export function veil<M extends THREE.Material>(mat: M): M {
   return mat;
 }
 
-/** Veils every material in the scene not yet veiled (cheap to call each frame: a walk over the scene's objects). */
-export function veilScene(scene: THREE.Object3D): void {
-  scene.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.material) return;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const mat of mats) veil(mat);
-  });
-}
-
 /** Per region: how veiled it's drawn now (fades toward 0 once revealed). */
 let shown = new Float32Array(0);
 let lastSeed = -1;

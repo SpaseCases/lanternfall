@@ -18,7 +18,8 @@ import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } 
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { setRoofSnow } from './city/roofSnow.ts';
-import { setGroundWeather, veilScene } from './veil.ts';
+import { leanScene } from './lean.ts';
+import { setGroundWeather } from './veil.ts';
 import type { Sky } from '../sim/weather.ts';
 
 export const SPAN = GRID * TILE;
@@ -532,8 +533,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     draw(look) {
       renderer.info.reset();
-      // 6d: the fog of war's veil on anything new in the scene (a no-op for what has it).
-      veilScene(scene);
+      // 6d: the fog of war's veil on anything new in the scene; 13: and nothing sent or set up that isn't drawn.
+      leanScene(scene);
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
       // 11a: the air effects go over the finished picture. The smooth look only has them on High: at full resolution they cost far more.

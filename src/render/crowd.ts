@@ -261,10 +261,26 @@ export interface Crowd {
   dispose(): void;
 }
 
+/** 13: bodies on the same skeleton frames share their materials, so drawing one after another sets up almost nothing. Kept for good: there are about a dozen. */
+const shared = new Map<string, { u: Uniforms; mat: THREE.Material; depth: THREE.Material }>();
+function sharedMaterials(data: CrowdData, smooth: boolean, fly: boolean, arms: boolean): { u: Uniforms; mat: THREE.Material; depth: THREE.Material } {
+  const key = [data.boneTex.uuid, data.fps, smooth, fly, arms].join('|');
+  let s = shared.get(key);
+  if (!s) {
+    const u: Uniforms = { crowdBones: { value: data.boneTex }, crowdTime: { value: 0 }, crowdFps: { value: data.fps } };
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    patch(mat, u, true, smooth, fly);
+    if (arms) crestedCrowd(mat);
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    patch(depth, u, false, smooth, fly);
+    shared.set(key, (s = { u, mat, depth }));
+  }
+  return s;
+}
+
 /** `smooth`: blend between frames and fade between clips (villagers), at twice the bone reads per vertex. */
 export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, shadows: boolean, opts: { smooth?: boolean } = {}): Crowd {
   const smooth = opts.smooth ?? false;
-  const u: Uniforms = { crowdBones: { value: data.boneTex }, crowdTime: { value: 0 }, crowdFps: { value: data.fps } };
   const geo = data.geometry.clone();
   const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
   anim.setUsage(THREE.DynamicDrawUsage);
@@ -278,38 +294,57 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
     fade.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('fade', fade);
   }
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const fly = !!geo.getAttribute('fly');
-  patch(mat, u, true, smooth, fly);
-  if (geo.getAttribute('arms')) crestedCrowd(mat);
+  const { u, mat, depth } = sharedMaterials(data, smooth, !!geo.getAttribute('fly'), !!geo.getAttribute('arms'));
   const mesh = new THREE.InstancedMesh(geo, mat, cap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
-  if (shadows) {
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    patch(depth, u, false, smooth, fly);
-    mesh.customDepthMaterial = depth;
-  }
+  mesh.customDepthMaterial = depth;
   scene.add(mesh);
   const a = anim.array as Float32Array;
+  // 13: a buffer goes to the graphics card only when something in it changed (men standing still cost nothing).
+  const M = mesh.instanceMatrix.array as Float32Array;
+  let moved = false, acted = false, dyed = false, faded = false;
+  const send = (b: THREE.InstancedBufferAttribute, count: number): void => {
+    // A range still here was never sent (the mesh was out of sight): keep what it covered.
+    const n = Math.max(b.updateRanges[0]?.count ?? 0, count * b.itemSize);
+    b.clearUpdateRanges();
+    if (n) b.addUpdateRange(0, n);
+    b.needsUpdate = true;
+  };
   return {
     mesh,
     data,
     set(i, m, clip, start, loop, rate = 1, tint, fadeFrom = -1, fadeAt = 0) {
-      if (tint) for (let k = 0; k < 4; k++) ta[i * 4 + k] = tint[k]!;
-      mesh.setMatrixAt(i, m);
+      if (tint) {
+        for (let k = 0; k < 4; k++) {
+          const v = Math.fround(tint[k]!);
+          if (ta[i * 4 + k] !== v) (ta[i * 4 + k] = v), (dyed = true);
+        }
+      }
+      const el = m.elements;
+      for (let k = 0, o = i * 16; k < 16; k++, o++) {
+        const v = Math.fround(el[k]!);
+        if (M[o] !== v) (M[o] = v), (moved = true);
+      }
       const c = data.clips[clip] ?? data.clips[CLIP.idle]!;
-      a[i * 4] = c.start;
-      a[i * 4 + 1] = c.count;
-      a[i * 4 + 2] = start;
-      const r = Math.max(0.05, rate);
-      a[i * 4 + 3] = loop ? r : -r;
+      const r = Math.fround(Math.max(0.05, rate)), way = loop ? r : -r, from = Math.fround(start), o = i * 4;
+      if (a[o] !== c.start || a[o + 1] !== c.count || a[o + 2] !== from || a[o + 3] !== way) {
+        a[o] = c.start;
+        a[o + 1] = c.count;
+        a[o + 2] = from;
+        a[o + 3] = way;
+        acted = true;
+      }
       if (fade) {
-        fade.array[i * 2] = fadeFrom;
-        fade.array[i * 2 + 1] = fadeAt;
+        const f = fade.array, at = Math.fround(fadeAt);
+        if (f[i * 2] !== fadeFrom || f[i * 2 + 1] !== at) {
+          f[i * 2] = fadeFrom;
+          f[i * 2 + 1] = at;
+          faded = true;
+        }
       }
     },
     frameAt(clip, start, loop, rate, t) {
@@ -321,21 +356,12 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
       mesh.count = count;
       // An empty crowd draws nothing (no state changes or shadow pass for it).
       mesh.visible = count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      anim.needsUpdate = true;
-      tints.needsUpdate = true;
-      if (fade) fade.needsUpdate = true;
-      // Upload only the live part of the buffers.
-      mesh.instanceMatrix.clearUpdateRanges();
-      anim.clearUpdateRanges();
-      tints.clearUpdateRanges();
-      fade?.clearUpdateRanges();
-      if (count) {
-        mesh.instanceMatrix.addUpdateRange(0, count * 16);
-        anim.addUpdateRange(0, count * 4);
-        tints.addUpdateRange(0, count * 4);
-        fade?.addUpdateRange(0, count * 2);
-      }
+      // Upload only the live part of the buffers that changed.
+      if (moved) send(mesh.instanceMatrix, count);
+      if (acted) send(anim, count);
+      if (dyed) send(tints, count);
+      if (fade && faded) send(fade, count);
+      moved = acted = dyed = faded = false;
     },
     setTime(t) {
       u.crowdTime.value = t;
@@ -343,8 +369,6 @@ export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, sh
     dispose() {
       scene.remove(mesh);
       geo.dispose();
-      mat.dispose();
-      mesh.customDepthMaterial?.dispose();
       mesh.dispose();
     },
   };

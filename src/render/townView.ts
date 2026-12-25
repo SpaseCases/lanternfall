@@ -19,6 +19,7 @@ import { indoors, siteCamps } from '../sim/home.ts';
 import { tentPlace } from './siteTents.ts';
 import { siteModel, siteStage } from './city/rising.ts';
 import * as THREE from 'three';
+import { keepInView } from './lean.ts';
 import { BUILDINGS, GRID, TILE, WEAR, type Deposit, type Season } from '../sim/config.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
@@ -243,7 +244,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     mesh.customDepthMaterial = depthOf(name, geo);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
+    keepInView(mesh);
     mesh.count = 0;
     mesh.name = name; // the clip check reads which model an instance is
     mesh.setColorAt(0, new THREE.Color(0xffffff));
@@ -1090,11 +1091,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         // 11c: stone shows what raiders did in its shape (city/breaking.ts), so it only darkens a little.
         const scorch = Math.max(0, Math.min(1, (WEAR.floor - hpFrac) * (STONEWORK.test(p.model) ? 0.35 : 1.8), p.building.fire * 0.9));
         c.lerp(CHARRED, scorch);
-        meshes.get(p.model)!.setColorAt(i, c);
-      }
-      for (const k of NAMES) {
-        const mesh = meshes.get(k)!;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        // 13: only colours that changed are sent.
+        const ic = meshes.get(p.model)!.instanceColor!, a = ic.array, o = i * 3;
+        const r = Math.fround(c.r), g = Math.fround(c.g), bl = Math.fround(c.b);
+        if (a[o] !== r || a[o + 1] !== g || a[o + 2] !== bl) {
+          a[o] = r;
+          a[o + 1] = g;
+          a[o + 2] = bl;
+          ic.needsUpdate = true;
+        }
       }
       // Lights show from dusk; the glow layer reads the points.
       const on = daylight < 0.7;

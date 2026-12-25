@@ -274,6 +274,8 @@ export function createForest(scene: THREE.Scene): Forest {
   const farPineMat = sway(leafMat(), 0, LEAF_LIFT);
   const snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f5f8, vertexColors: true, flatShading: true });
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** 13: the same for meshes with a colour per instance: one material for both had its shader looked up twice a frame. */
+  const wetMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const barkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'bark');
   const birchBarkMat = grain(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 'birch');
   // No depth: at a few centimetres each, the pixel looks' outlines would draw them all black (they're drawn after the ground).
@@ -320,7 +322,7 @@ export function createForest(scene: THREE.Scene): Forest {
     [farBareBirch, trunkMat, FAR_TREES + near, false, 0.5], // 30
     [reeds, reedMat, BANK_COUNTS.reeds, false, 0.12], // 31: stage 5, along the water
     [sedge, reedMat, BANK_COUNTS.sedge, false, 0.12], // 32
-    [riverStone, trunkMat, BANK_COUNTS.stone, true, 0.18], // 33
+    [riverStone, wetMat, BANK_COUNTS.stone, true, 0.18], // 33
     [pebbles, pebbleMat, BANK_COUNTS.pebbles, false, 0.08], // 34
   ];
   /** Which palette colours each mesh's instances (crowns, far trees, bushes). */
@@ -726,7 +728,8 @@ export function createForest(scene: THREE.Scene): Forest {
     const lists = [outTrees, standing];
     const shows = (t: LodTree): boolean => (t.x - view.sx) ** 2 + (t.z - view.sz) ** 2 < s2;
     for (const l of lists) for (const t of l) if (shows(t)) draw(t);
-    meshes.forEach((mesh, k) => (casting[k] = mesh.count));
+    // 13: and one with none there stays out of it.
+    meshes.forEach((mesh, k) => ((casting[k] = mesh.count), (mesh.castShadow = kinds[k]![3] && mesh.count > 0)));
     for (const l of lists) for (const t of l) if (!shows(t)) draw(t);
     view.r = quality.treeNear;
     // Snow follows the conifer crowns.
