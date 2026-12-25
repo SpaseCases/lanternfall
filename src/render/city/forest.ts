@@ -13,7 +13,7 @@ import { inSections } from '../lean.ts';
 import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { charredTrees } from '../../sim/fire.ts';
 import { hash2 } from '../../sim/rng.ts';
-import { isLaid } from '../../sim/yards.ts';
+import { isField } from '../../sim/fields.ts';
 import { bushTiles } from '../bushes.ts';
 import { roadMask } from '../../sim/roads.ts';
 import { keptTree, onCampGround, plantSpot, TREE_TRIES } from '../../sim/nodes.ts';
@@ -1050,9 +1050,11 @@ export function createForest(scene: THREE.Scene): Forest {
       }
       const road = roadMask(state);
       const berries = bushTiles(state);
+      const laid = new Uint8Array(GRID * GRID); // Graveyards and pastures: asked tile by tile over the whole map they were slow (13).
+      for (const g of [...state.yards, ...state.pastures]) for (let y = g.y; y < g.y + g.h; y++) laid.fill(1, y * GRID + g.x, y * GRID + g.x + g.w);
       let changed = false;
       for (let t = 0; t < cleared.length; t++) {
-        if (!cleared[t] && (state.grid[t] !== 0 || road[t] || bare[t] || berries[t] || isLaid(state, t))) {
+        if (!cleared[t] && (state.grid[t] !== 0 || road[t] || bare[t] || berries[t] || laid[t] || isField(state, t))) {
           cleared[t] = 1;
           changed = true;
         }

@@ -12,6 +12,7 @@ import { GRID, TILE, type Season } from '../../sim/config.ts';
 import { COBBLE, GRAVEL, roadMask } from '../../sim/roads.ts';
 import type { SimState } from '../../sim/types.ts';
 import { PATH_N, pathShape, pathsOf, type Paths } from '../paths.ts';
+import { grown, roadsMoved, within, type TileBox } from '../ahead.ts';
 import type { TurfPaths } from './turf.ts';
 
 /** Dry, flattened grass beside a path, and the earth of the path itself (sRGB). */
@@ -24,6 +25,8 @@ const SNOW: Record<Season, number> = { spring: 0, summer: 0, autumn: 0, winter: 
 /** Half the width of a road (m), and the metres from its edge that the map's 0..1 covers each way. */
 const ROAD_HALF = 1.15;
 const ROAD_REACH = 2;
+/** Tiles past its own that a road tile is drawn into. */
+const REACH_TILES = Math.ceil((TILE + ROAD_HALF + ROAD_REACH) / TILE);
 /** Bytes a cell of the map. */
 const CH = 4;
 /** A tile counts as trodden from the first level and stays so down to the second. */
@@ -43,15 +46,18 @@ export interface PathView {
   at(x: number, z: number): number;
 }
 
-/** The roads of one kind near each cell of the map: 0..255, 128 on the road's edge, more inside it. */
-export function roadField(state: SimState, want: number): Map<number, number> {
+/** The roads of one kind near each cell of the map: 0..255, 128 on the road's edge, more inside it. `only`: just the cells of these tiles. */
+export function roadField(state: SimState, want: number, only?: TileBox): Map<number, number> {
   const out = new Map<number, number>();
   const road = roadMask(state);
   const kind = (x: number, y: number): number => (x < 0 || y < 0 || x >= GRID || y >= GRID ? 0 : road[y * GRID + x]!);
+  const from = only && grown(only, REACH_TILES);
+  const [x0, z0, x1, z1] = only ? [only.x0 * TILE, only.y0 * TILE, (only.x1 + 1) * TILE, (only.y1 + 1) * TILE] : [0, 0, PATH_N, PATH_N];
   for (const t of state.roads) {
     if (road[t] !== want) continue;
     const tx = t % GRID;
     const ty = (t - tx) / GRID;
+    if (from && !within(from, tx, ty)) continue;
     const cx = (tx + 0.5) * TILE;
     const cz = (ty + 0.5) * TILE;
     // Strips from the tile's middle: all the way to a neighbour of its kind, half-way to one of the other.
@@ -66,8 +72,8 @@ export function roadField(state: SimState, want: number): Map<number, number> {
       }
     }
     const r = TILE + ROAD_HALF + ROAD_REACH;
-    for (let z = Math.max(0, Math.floor(cz - r)); z < Math.min(PATH_N, cz + r); z++) {
-      for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(PATH_N, cx + r); x++) {
+    for (let z = Math.max(z0, Math.floor(cz - r)); z < Math.min(z1, cz + r); z++) {
+      for (let x = Math.max(x0, Math.floor(cx - r)); x < Math.min(x1, cx + r); x++) {
         const px = x + 0.5 - cx;
         const pz = z + 0.5 - cz;
         let d = Infinity;
@@ -107,7 +113,7 @@ export function createPathView(): PathView {
   let drawn = new Map<number, number>();
   let laidOf: SimState | null = null;
   let laidRev = -1;
-  let laid: Map<number, number>[] = [new Map(), new Map()];
+  let laid: Uint8Array = new Uint8Array(GRID * GRID);
   const view: PathView = {
     uniforms,
     trodden: new Uint8Array(GRID * GRID),
@@ -121,13 +127,18 @@ export function createPathView(): PathView {
       if (state !== laidOf || state.roadRev !== laidRev) {
         laidOf = state;
         laidRev = state.roadRev;
-        const next = [roadField(state, COBBLE), roadField(state, GRAVEL)];
-        next.forEach((field, i) => {
-          for (const k of laid[i]!.keys()) data[k * CH + 1 + i] = 0;
-          for (const [k, v] of field) data[k * CH + 1 + i] = v;
-          if (field.size || laid[i]!.size) texture.needsUpdate = true;
-        });
-        laid = next;
+        // 13: only round the roads that came or went (a tile's strips also turn with its neighbours).
+        const road = roadMask(state);
+        const moved = roadsMoved(laid, road);
+        laid = road;
+        if (moved) {
+          const box = grown(moved, 1 + REACH_TILES);
+          for (let z = box.y0 * TILE; z < (box.y1 + 1) * TILE; z++) for (let x = box.x0 * TILE; x < (box.x1 + 1) * TILE; x++) data[(z * PATH_N + x) * CH + 1] = data[(z * PATH_N + x) * CH + 2] = 0;
+          [COBBLE, GRAVEL].forEach((kind, i) => {
+            for (const [k, v] of roadField(state, kind, box)) data[k * CH + 1 + i] = v;
+          });
+          texture.needsUpdate = true;
+        }
       }
       const p = pathsOf(state);
       if (p === last && p.rev === lastRev) return null;

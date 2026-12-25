@@ -135,6 +135,8 @@ export interface Terrain {
   /** Stage 4: along the valley's edge the land takes the floor's painted colours (`from`), easing into its own over a few metres, so no line shows there. After every `setSeason`. */
   matchEdge(from: (x: number, z: number, out: [number, number, number, number]) => void): void;
   setSeason(season: Season): void;
+  /** 13: works out a coming season's colours, a little at each call until `due` (0..1) of them are done, so `setSeason` only puts them in. */
+  prepare(next: Season, due: number): void;
 }
 
 /** The valley floor and the land round it are two meshes: along their seam both take the land's own normals, so no line of light shows there. */
@@ -225,6 +227,18 @@ export function createTerrain(): Terrain {
   const mesh = splitLand(geo, mat, 400);
   const c = new THREE.Color();
   const rgb: RGB = [0, 0, 0];
+  /** The land's own colours in a season, points a to b, into `out`. */
+  const colour = (out: Float32Array, season: Season, a: number, b: number): void => {
+    for (let k = a; k < b; k++) {
+      out[k * 4 + 3] = terrainColour(pos[k * 3]!, pos[k * 3 + 2]!, pos[k * 3 + 1]!, slope[k]!, season, rgb);
+      // Vertex colours are linear; the palette above is sRGB.
+      c.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
+      out[k * 4] = c.r;
+      out[k * 4 + 1] = c.g;
+      out[k * 4 + 2] = c.b;
+    }
+  };
+  let ready: { season: Season | null; n: number; col: Float32Array } = { season: null, n: 0, col: new Float32Array(0) };
   return {
     mesh,
     matchEdge(from) {
@@ -248,15 +262,18 @@ export function createTerrain(): Terrain {
       geo.getAttribute('color').needsUpdate = true;
     },
     setSeason(season) {
-      for (let k = 0; k < count; k++) {
-        col[k * 4 + 3] = terrainColour(pos[k * 3]!, pos[k * 3 + 2]!, pos[k * 3 + 1]!, slope[k]!, season, rgb);
-        // Vertex colours are linear; the palette above is sRGB.
-        c.setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
-        col[k * 4] = c.r;
-        col[k * 4 + 1] = c.g;
-        col[k * 4 + 2] = c.b;
-      }
+      const from = ready.season === season ? ready.n : 0;
+      col.set(ready.col.subarray(0, from * 4));
+      colour(col, season, from, count);
+      ready = { season: null, n: 0, col: ready.col };
       geo.getAttribute('color').needsUpdate = true;
+    },
+    prepare(next, due) {
+      if (ready.season !== next) ready = { season: next, n: 0, col: ready.col.length ? ready.col : new Float32Array(count * 4) };
+      if (ready.n >= count * due) return;
+      const to = Math.min(count, ready.n + Math.ceil(count / 1500));
+      colour(ready.col, next, ready.n, to);
+      ready.n = to;
     },
   };
 }

@@ -9,7 +9,9 @@ import { createTownProps } from './city/townProps.ts';
 import { QUALITY, type Quality } from './quality.ts';
 import { newAir, type AirDef } from './atmosphere.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
+import { seasonOf } from '../sim/clock.ts';
 import type { SimState } from '../sim/types.ts';
+import { seasonAhead } from './ahead.ts';
 import { createGround } from './city/ground.ts';
 import { createPathView } from './city/pathView.ts';
 import { turf } from './city/turf.ts';
@@ -266,6 +268,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   /** The painted bare tiles and the trodden ones: yard things keep off both. */
   const offLimits = new Uint8Array(GRID * GRID);
   let offKey = '';
+  let townSeen: SimState | null = null;
+  let townRev = '';
+  /** Frames until the props have caught up with a change of buildings or roads (the woods: one less). */
+  let follow = 0;
   let offRev = 0;
   let floor!: ReturnType<typeof createGround>;
   let floorObjs = added(scene, () => (floor = createGround(scene, paths)));
@@ -491,6 +497,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       props.setKit(kit);
     },
     setTown(state) {
+      // 13: after a change of buildings or roads the woods follow a frame later and the props one after that, so one frame hasn't all of it to do.
+      const rev = `${state.gridRev}|${state.roadRev}`;
+      if (state !== townSeen) follow = 0;
+      else if (follow > 0) follow--;
+      else if (rev !== townRev) follow = 2;
+      townSeen = state;
+      townRev = rev;
+      if (seasonOf(state.tick) === season_) {
+        const { next, due } = seasonAhead(state.tick);
+        terrain.prepare(next, due);
+      }
       floor.update(state, season_);
       if (edgeOpen) {
         edgeOpen = false;
@@ -498,6 +515,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       const worn = paths.update(state, season_);
       if (worn) floor.rewear(worn);
+      if (follow === 2) return;
       forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);
       const off = `${landRev}|${floor.bareRev}|${paths.troddenRev}`;
       if (off !== offKey) {
@@ -505,7 +523,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         offRev++;
         for (let t = 0; t < offLimits.length; t++) offLimits[t] = floor.bare[t] || paths.trodden[t] ? 1 : 0;
       }
-      props.update(state, offLimits, offRev);
+      if (follow === 0) props.update(state, offLimits, offRev);
     },
     setLand() {
       resetGroundTable();

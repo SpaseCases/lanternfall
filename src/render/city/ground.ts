@@ -11,10 +11,12 @@
 
 import * as THREE from 'three';
 import { BUILDINGS, GRID, TILE, type Season } from '../../sim/config.ts';
+import { seasonOf } from '../../sim/clock.ts';
 import { hash2 } from '../../sim/rng.ts';
 import type { SimState } from '../../sim/types.ts';
 import { buildGeometry, type Kit, type Part } from '../props.ts';
 import { flower, rock, tuft, turfTuft } from './nature.ts';
+import { grown, roadsMoved, seasonAhead, within, type TileBox } from '../ahead.ts';
 import type { PathView } from './pathView.ts';
 import { sway } from './wind.ts';
 import { QUALITY, type QualityDef } from '../quality.ts';
@@ -251,6 +253,9 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     }
   };
   let lastKey = '';
+  /** What the marks on the ground came from, but for the roads: now, and when it was last painted. */
+  let markKey = '';
+  let lastMark = '';
   let lastTerr = -1;
   let lastState: SimState | null = null;
   let lastRev = -1;
@@ -274,8 +279,18 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     return solid;
   };
 
-  const paint = (state: SimState, season: Season): void => {
-    const solid = solidTiles(state);
+  /** Marks what the player's town wears into the ground: the square at the keep's door, the roads and the bare tiles. `only`: just the roads, in these tiles. */
+  const mark = (state: SimState, road: Uint8Array, only?: TileBox): void => {
+    if (!only) markKeep(state);
+    markRoads(state, road, only ?? { x0: 0, y0: 0, x1: GRID - 1, y1: GRID - 1 });
+    // Bare tiles (roads and well-worn paths), for clearing the woods there.
+    bare.set(trod);
+    for (const t of state.roads) bare[t] = 1;
+    ground.bareRev++;
+  };
+  /** The tiles bare for the keep's door. */
+  const trod = new Uint8Array(GRID * GRID);
+  const markKeep = (state: SimState): void => {
     // 7c (owner's notes): no painted dirt paths any more, only the roads the player draws; just
     // a trodden square in front of the keep's door (its +z face).
     wear.fill(0);
@@ -286,23 +301,30 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
       const kz = keep.y * TILE + ks + 1.2;
       stamp((kx / TILE) * TEX, (kz / TILE) * TEX, TEX * 1.3, 1.2);
     }
-    // Roads: a soft disc on every road tile, joined to its road neighbours (diagonals too).
-    paved.fill(0);
-    const road = roadMask(state);
+    trod.fill(0);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (wear[y * N + x]! > 0.45) trod[(y >> 2) * GRID + (x >> 2)] = 1;
+  };
+  /** Roads: a soft disc on every road tile, joined to its road neighbours (diagonals too). */
+  const markRoads = (state: SimState, road: Uint8Array, box: TileBox): void => {
+    const lo = box.x0 * TEX;
+    const hi = (box.x1 + 1) * TEX;
+    for (let y = box.y0 * TEX; y < (box.y1 + 1) * TEX; y++) paved.fill(0, y * N + lo, y * N + hi);
     const pave = (u: number, v: number, r: number): void => {
       const r2 = r * r;
       for (let y = Math.floor(v - r); y <= Math.ceil(v + r); y++) {
         for (let x = Math.floor(u - r); x <= Math.ceil(u + r); x++) {
-          if (x < 0 || y < 0 || x >= N || y >= N) continue;
+          if (x < lo || y < box.y0 * TEX || x >= hi || y >= (box.y1 + 1) * TEX) continue;
           const d2 = (x + 0.5 - u) ** 2 + (y + 0.5 - v) ** 2;
           if (d2 > r2) continue;
           paved[y * N + x] = Math.max(paved[y * N + x]!, d2 < r2 * 0.55 ? 1 : 0.55);
         }
       }
     };
+    const from = grown(box, 2); // A road tile paves this far past its own.
     for (const t of state.roads) {
       const tx = t % GRID;
       const ty = (t - tx) / GRID;
+      if (!within(from, tx, ty)) continue;
       const u = (tx + 0.5) * TEX;
       const v = (ty + 0.5) * TEX;
       pave(u, v, TEX * 0.62);
@@ -315,12 +337,10 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
         for (let k = 1; k < 8; k++) pave(u + dx * TEX * (k / 8), v + dy * TEX * (k / 8), TEX * 0.62);
       }
     }
-    // Bare tiles (roads and well-worn paths), for clearing the woods there.
-    bare.fill(0);
-    for (const t of state.roads) bare[t] = 1;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (wear[y * N + x]! > 0.45) bare[(y >> 2) * GRID + (x >> 2)] = 1;
-    ground.bareRev++;
+  };
 
+  /** One row of the ground's picture, texels x0 to x1, into `out`. */
+  const shade = (out: Uint8Array, season: Season, land: ReturnType<typeof valleyFor> | null, y: number, x0: number, x1: number): void => {
     // Mixed straight in sRGB bytes (no colour conversions per texel: this runs on a build).
     const g = SEASON_GRASS[season];
     const dy = SEASON_DRY[season];
@@ -334,164 +354,191 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     const g0r = (g >> 16) & 255, g0g = (g >> 8) & 255, g0b = g & 255;
     const yr = (dy >> 16) & 255, yg = (dy >> 8) & 255, yb = dy & 255;
     const dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
-    const land = state.territory ? valleyFor(state.seed) : null;
-    for (let y = 0; y < N; y++) {
-      // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
-      let o = (N - 1 - y) * N * 4;
-      for (let x = 0; x < N; x++, o += 4) {
-        const i = y * N + x;
-        const w = wear[i]!;
-        const k = bright[i]!;
-        const t0 = dryness[i]!;
-        let gr = g0r + (yr - g0r) * t0;
-        let gg = g0g + (yg - g0g) * t0;
-        let gb = g0b + (yb - g0b) * t0;
-        const tl = litter[i]!;
-        gr += (lr - gr) * tl;
-        gg += (lg - gg) * tl;
-        gb += (lb - gb) * tl;
-        const ts = stony[i]!;
-        gr += (sr - gr) * ts;
-        gg += (sg - gg) * ts;
-        gb += (sb - gb) * ts;
-        /** How much of this spot is grass (the texture's alpha; turf.ts reads it). */
-        let grassy = 1 - ts * 0.8;
-        let r = gr * k;
-        let gch = gg * k;
-        let b = gb * k;
-        if (w > 0) {
-          const t = Math.min(1, w * 1.4) * grit[i]!;
-          r += (dr - r) * t;
-          gch += (dg - gch) * t;
-          b += (db - b) * t;
-          grassy *= 1 - t;
-        }
-        const pv = paved[i]!;
-        if (pv > 0) {
-          // Gravel: the road colour with grit, a darker rut along its edge.
-          const kk = (pv < 1 ? 0.86 : 1) * (0.9 + (grit[i]! - 0.85) * 1.3);
-          r += (rr * kk - r) * pv;
-          gch += (rg * kk - gch) * pv;
-          b += (rb * kk - b) * pv;
-          grassy *= 1 - pv;
-        }
-        // 6d: the land: rock on steep faces and mountain cores (strata by height), scree at
-        // their feet, snow above the season's line, mud and sand on the banks, gravel fords,
-        // the dark bed under the water. (The fog of war is drawn by src/render/veil.ts.)
-        if (land) {
-          const lt = (y >> 2) * GRID + (x >> 2);
-          const h = texH[i]!;
-          // Between tile centres (stage 4: read per tile, the snow and the rock ended in steps).
-          const sx = Math.min(GRID - 1.001, Math.max(0, (x + 0.5) / TEX - 0.5));
-          const sy = Math.min(GRID - 1.001, Math.max(0, (y + 0.5) / TEX - 0.5));
-          const st = Math.floor(sy) * GRID + Math.floor(sx);
-          const su = sx - Math.floor(sx);
-          const sv = sy - Math.floor(sy);
-          const sl = (tileSlope[st]! * (1 - su) + tileSlope[st + 1]! * su) * (1 - sv) + (tileSlope[st + GRID]! * (1 - su) + tileSlope[st + GRID + 1]! * su) * sv;
-          const mtn = land.mountain[lt]!;
-          const wx = ((x + 0.5) / TEX) * TILE;
-          const wz = ((y + 0.5) / TEX) * TILE;
-          // Nature look, stage 5: beds and banks by the distance to the drawn shore (`shores.ts`), so
-          // they follow its curve. The bed: gravel in the shallows and on fords, silt where it is deep.
-          // The bank: a bar of sand and stones on the inside of a bend, bare earth where the stream
-          // cuts, and grass down to the water in between.
-          const sd = surf ? shoreAt(surf.shores.dist, wx, wz) : 99;
-          const inWater = sd < 0;
-          if (inWater) {
+    // The ground plane's v runs from world z = SPAN down to 0, so rows go in flipped.
+    let o = ((N - 1 - y) * N + x0) * 4;
+    for (let x = x0; x <= x1; x++, o += 4) {
+      const i = y * N + x;
+      const w = wear[i]!;
+      const k = bright[i]!;
+      const t0 = dryness[i]!;
+      let gr = g0r + (yr - g0r) * t0;
+      let gg = g0g + (yg - g0g) * t0;
+      let gb = g0b + (yb - g0b) * t0;
+      const tl = litter[i]!;
+      gr += (lr - gr) * tl;
+      gg += (lg - gg) * tl;
+      gb += (lb - gb) * tl;
+      const ts = stony[i]!;
+      gr += (sr - gr) * ts;
+      gg += (sg - gg) * ts;
+      gb += (sb - gb) * ts;
+      /** How much of this spot is grass (the texture's alpha; turf.ts reads it). */
+      let grassy = 1 - ts * 0.8;
+      let r = gr * k;
+      let gch = gg * k;
+      let b = gb * k;
+      if (w > 0) {
+        const t = Math.min(1, w * 1.4) * grit[i]!;
+        r += (dr - r) * t;
+        gch += (dg - gch) * t;
+        b += (db - b) * t;
+        grassy *= 1 - t;
+      }
+      const pv = paved[i]!;
+      if (pv > 0) {
+        // Gravel: the road colour with grit, a darker rut along its edge.
+        const kk = (pv < 1 ? 0.86 : 1) * (0.9 + (grit[i]! - 0.85) * 1.3);
+        r += (rr * kk - r) * pv;
+        gch += (rg * kk - gch) * pv;
+        b += (rb * kk - b) * pv;
+        grassy *= 1 - pv;
+      }
+      // 6d: the land: rock on steep faces and mountain cores (strata by height), scree at
+      // their feet, snow above the season's line, mud and sand on the banks, gravel fords,
+      // the dark bed under the water. (The fog of war is drawn by src/render/veil.ts.)
+      if (land) {
+        const lt = (y >> 2) * GRID + (x >> 2);
+        const h = texH[i]!;
+        // Between tile centres (stage 4: read per tile, the snow and the rock ended in steps).
+        const sx = Math.min(GRID - 1.001, Math.max(0, (x + 0.5) / TEX - 0.5));
+        const sy = Math.min(GRID - 1.001, Math.max(0, (y + 0.5) / TEX - 0.5));
+        const st = Math.floor(sy) * GRID + Math.floor(sx);
+        const su = sx - Math.floor(sx);
+        const sv = sy - Math.floor(sy);
+        const sl = (tileSlope[st]! * (1 - su) + tileSlope[st + 1]! * su) * (1 - sv) + (tileSlope[st + GRID]! * (1 - su) + tileSlope[st + GRID + 1]! * su) * sv;
+        const mtn = land.mountain[lt]!;
+        const wx = ((x + 0.5) / TEX) * TILE;
+        const wz = ((y + 0.5) / TEX) * TILE;
+        // Nature look, stage 5: beds and banks by the distance to the drawn shore (`shores.ts`), so
+        // they follow its curve. The bed: gravel in the shallows and on fords, silt where it is deep.
+        // The bank: a bar of sand and stones on the inside of a bend, bare earth where the stream
+        // cuts, and grass down to the water in between.
+        const sd = surf ? shoreAt(surf.shores.dist, wx, wz) : 99;
+        const inWater = sd < 0;
+        if (inWater) {
+          const fd = shoreAt(surf!.shores.ford, wx, wz);
+          const peb = valueNoise(wx / 0.7, wz / 0.7, 61) * 0.6 + grit[i]! * 6.67 * 0.4 - 2.27;
+          const silt = smoothB(0.4, 2.6, -sd + (valueNoise(wx / 2.4, wz / 2.4, 67) - 0.5) * 1.4) * (1 - fd * 0.85);
+          const kk = 0.78 + peb * 0.4;
+          const mc = GRAVEL_C;
+          r = (((mc >> 16) & 255) * 0.82 + (((BED_C >> 16) & 255) - ((mc >> 16) & 255) * 0.82) * silt) * kk;
+          gch = (((mc >> 8) & 255) * 0.82 + (((BED_C >> 8) & 255) - ((mc >> 8) & 255) * 0.82) * silt) * kk;
+          b = ((mc & 255) * 0.82 + ((BED_C & 255) - (mc & 255) * 0.82) * silt) * kk;
+          grassy = 0;
+        } else {
+          if (sd < 9 && pv === 0) {
+            const bend = shoreAt(surf!.shores.bend, wx, wz);
             const fd = shoreAt(surf!.shores.ford, wx, wz);
+            const own = surf!.shores.owner[Math.round(wz / TILE) * (GRID + 1) + Math.round(wx / TILE)]!;
+            const creek = own >= 0 && !surf!.shores.streams[own]!.river;
+            const patch = smoothB(0.5, 0.75, valueNoise(wx / 13, wz / 13, 69));
+            const torn = (valueNoise(wx / 1.7, wz / 1.7, 71) - 0.5) * 1.5;
             const peb = valueNoise(wx / 0.7, wz / 0.7, 61) * 0.6 + grit[i]! * 6.67 * 0.4 - 2.27;
-            const silt = smoothB(0.4, 2.6, -sd + (valueNoise(wx / 2.4, wz / 2.4, 67) - 0.5) * 1.4) * (1 - fd * 0.85);
-            const kk = 0.78 + peb * 0.4;
-            const mc = GRAVEL_C;
-            r = (((mc >> 16) & 255) * 0.82 + (((BED_C >> 16) & 255) - ((mc >> 16) & 255) * 0.82) * silt) * kk;
-            gch = (((mc >> 8) & 255) * 0.82 + (((BED_C >> 8) & 255) - ((mc >> 8) & 255) * 0.82) * silt) * kk;
-            b = ((mc & 255) * 0.82 + ((BED_C & 255) - (mc & 255) * 0.82) * silt) * kk;
-            grassy = 0;
-          } else {
-            if (sd < 9 && pv === 0) {
-              const bend = shoreAt(surf!.shores.bend, wx, wz);
-              const fd = shoreAt(surf!.shores.ford, wx, wz);
-              const own = surf!.shores.owner[Math.round(wz / TILE) * (GRID + 1) + Math.round(wx / TILE)]!;
-              const creek = own >= 0 && !surf!.shores.streams[own]!.river;
-              const patch = smoothB(0.5, 0.75, valueNoise(wx / 13, wz / 13, 69));
-              const torn = (valueNoise(wx / 1.7, wz / 1.7, 71) - 0.5) * 1.5;
-              const peb = valueNoise(wx / 0.7, wz / 0.7, 61) * 0.6 + grit[i]! * 6.67 * 0.4 - 2.27;
-              // How wide the bar is here (m); under about half a metre only the wet lip shows.
-              const wide = -0.9 + (creek ? 2 : 4.4) * Math.max(0, bend - 0.1) * (0.5 + patch) + (creek ? 0.9 : 1.6) * patch + 2.6 * fd;
-              const bar = 1 - smoothB(wide - 0.5, wide + 0.9, sd + torn);
-              const sandy = smoothB(0.35, 0.65, valueNoise(wx / 6, wz / 6, 73));
-              const kk = 0.78 + peb * 0.42;
-              const sc2 = SAND_C[season];
-              const gc = season === 'winter' ? 0xa9a59e : GRAVEL_C;
-              r += ((((gc >> 16) & 255) + (((sc2 >> 16) & 255) - ((gc >> 16) & 255)) * sandy) * kk - r) * bar * 0.92;
-              gch += ((((gc >> 8) & 255) + (((sc2 >> 8) & 255) - ((gc >> 8) & 255)) * sandy) * kk - gch) * bar * 0.92;
-              b += (((gc & 255) + ((sc2 & 255) - (gc & 255)) * sandy) * kk - b) * bar * 0.92;
-              // Bare earth where the stream cuts its bank, and a dark, wet lip all along.
-              const mc = MUD_C[season];
-              const mud = Math.max((1 - smoothB(0.3, 1.5, sd + torn * 0.5)) * smoothB(0.1, 0.45, -bend), (1 - smoothB(0.0, 0.5, sd + torn * 0.45)) * (0.15 + 0.5 * smoothB(0.35, 0.65, valueNoise(wx / 5, wz / 5, 77)))) * (1 - bar * 0.6);
-              r += (((mc >> 16) & 255) * kk - r) * mud;
-              gch += (((mc >> 8) & 255) * kk - gch) * mud;
-              b += ((mc & 255) * kk - b) * mud;
-              const damp = 1 - 0.3 * (1 - smoothB(0.1, 0.7, sd + torn * 0.15));
-              // Greener for a few metres back from the water.
-              const lush = (1 - smoothB(2, 8, sd + torn)) * (season === 'winter' ? 0 : 0.16) * (1 - bar) * (1 - mud);
-              r *= damp * (1 - lush);
-              gch *= damp;
-              b *= damp * (1 - lush * 0.6);
-              grassy *= (1 - mud) * (1 - bar);
-            }
-            const n1 = valueNoise(wx / 5, wz / 5, 63);
-            // Nature look: bare rock above a ragged treeline and on the steepest faces; below it the
-            // mountain is rough pasture broken by scree, so it grows out of the land instead of
-            // standing on it in a hard brown outline. Its feet stay stony: that's where building stops.
-            const n2 = valueNoise(wx / 17, wz / 17, 65);
-            const inM = smoothB(0.2, 0.55, mtn + (n1 - 0.5) * 0.3);
-            // Stage 4: ribs of bare rock, scree lying in the gullies between them and fanning out below.
-            const rib = mtn > 0.08 ? mountainShape(wx, wz) : 0;
-            const bare = mountainBare(wx, wz, h + rib * 9, sl);
-            const wRock = Math.min(1, Math.max(smoothB(0.62, 1.0, sl + (n1 - 0.5) * 0.5) * (0.35 + 0.65 * bare), inM * bare, (1 - inM) * smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25)));
-            const wScree = mountainScree(wx, wz, mtn, rib, wRock);
-            if (wScree > 0) {
-              const c = SCREE[season];
-              const kk = 0.86 + (grit[i]! - 0.85) * 2;
-              r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
-              gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
-              b += ((c & 255) * kk - b) * wScree * 0.8;
-              grassy *= 1 - wScree * 0.8;
-            }
-            if (wRock > 0) {
-              const c = ROCK_C[season];
-              // Strata: bands across the face, broken up by noise. The steepest rock is paler: a shaded cliff
-              // only gets the sky's fill light and read near-black at eye level (6d QA).
-              const band = 0.93 + (n2 - 0.5) * 0.16 + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.5;
-              // (Side session: × 0.25, was 0.6: on the Sawtooth faces 0.6 bleached whole peaks near white.)
-              const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.2 + rib * 0.16);
-              r += (((c >> 16) & 255) * kk - r) * wRock;
-              gch += (((c >> 8) & 255) * kk - gch) * wRock;
-              b += ((c & 255) * kk - b) * wRock;
-              grassy *= 1 - wRock;
-            }
-            // It reaches far down the gullies and lies thin on the ribs.
-            const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 8 + snowShift(rib);
-            // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
-            // noise, so it breaks into couloirs and patches), more of it lower down in winter.
-            const ledge = 1 - smoothB(0.62, 1.05, sl + rib * 0.3 + (valueNoise(wx / 4, wz / 4, 73) - 0.5) * 0.7 - (season === 'winter' ? 0.1 : 0.45) * smoothB(line + 2, line + 16, h)) * (season === 'winter' ? 0.85 : 1);
-            const wSnow = smoothB(line, line + 6, h) * ledge * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
-            if (wSnow > 0) {
-              const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
-              r += (((SNOW_C >> 16) & 255) * kk - r) * wSnow;
-              gch += (((SNOW_C >> 8) & 255) * kk - gch) * wSnow;
-              b += ((SNOW_C & 255) * kk - b) * wSnow;
-              grassy *= 1 - wSnow;
-            }
+            // How wide the bar is here (m); under about half a metre only the wet lip shows.
+            const wide = -0.9 + (creek ? 2 : 4.4) * Math.max(0, bend - 0.1) * (0.5 + patch) + (creek ? 0.9 : 1.6) * patch + 2.6 * fd;
+            const bar = 1 - smoothB(wide - 0.5, wide + 0.9, sd + torn);
+            const sandy = smoothB(0.35, 0.65, valueNoise(wx / 6, wz / 6, 73));
+            const kk = 0.78 + peb * 0.42;
+            const sc2 = SAND_C[season];
+            const gc = season === 'winter' ? 0xa9a59e : GRAVEL_C;
+            r += ((((gc >> 16) & 255) + (((sc2 >> 16) & 255) - ((gc >> 16) & 255)) * sandy) * kk - r) * bar * 0.92;
+            gch += ((((gc >> 8) & 255) + (((sc2 >> 8) & 255) - ((gc >> 8) & 255)) * sandy) * kk - gch) * bar * 0.92;
+            b += (((gc & 255) + ((sc2 & 255) - (gc & 255)) * sandy) * kk - b) * bar * 0.92;
+            // Bare earth where the stream cuts its bank, and a dark, wet lip all along.
+            const mc = MUD_C[season];
+            const mud = Math.max((1 - smoothB(0.3, 1.5, sd + torn * 0.5)) * smoothB(0.1, 0.45, -bend), (1 - smoothB(0.0, 0.5, sd + torn * 0.45)) * (0.15 + 0.5 * smoothB(0.35, 0.65, valueNoise(wx / 5, wz / 5, 77)))) * (1 - bar * 0.6);
+            r += (((mc >> 16) & 255) * kk - r) * mud;
+            gch += (((mc >> 8) & 255) * kk - gch) * mud;
+            b += ((mc & 255) * kk - b) * mud;
+            const damp = 1 - 0.3 * (1 - smoothB(0.1, 0.7, sd + torn * 0.15));
+            // Greener for a few metres back from the water.
+            const lush = (1 - smoothB(2, 8, sd + torn)) * (season === 'winter' ? 0 : 0.16) * (1 - bar) * (1 - mud);
+            r *= damp * (1 - lush);
+            gch *= damp;
+            b *= damp * (1 - lush * 0.6);
+            grassy *= (1 - mud) * (1 - bar);
+          }
+          const n1 = valueNoise(wx / 5, wz / 5, 63);
+          // Nature look: bare rock above a ragged treeline and on the steepest faces; below it the
+          // mountain is rough pasture broken by scree, so it grows out of the land instead of
+          // standing on it in a hard brown outline. Its feet stay stony: that's where building stops.
+          const n2 = valueNoise(wx / 17, wz / 17, 65);
+          const inM = smoothB(0.2, 0.55, mtn + (n1 - 0.5) * 0.3);
+          // Stage 4: ribs of bare rock, scree lying in the gullies between them and fanning out below.
+          const rib = mtn > 0.08 ? mountainShape(wx, wz) : 0;
+          const bare = mountainBare(wx, wz, h + rib * 9, sl);
+          const wRock = Math.min(1, Math.max(smoothB(0.62, 1.0, sl + (n1 - 0.5) * 0.5) * (0.35 + 0.65 * bare), inM * bare, (1 - inM) * smoothB(0.42, 0.9, sl + (n1 - 0.5) * 0.25)));
+          const wScree = mountainScree(wx, wz, mtn, rib, wRock);
+          if (wScree > 0) {
+            const c = SCREE[season];
+            const kk = 0.86 + (grit[i]! - 0.85) * 2;
+            r += (((c >> 16) & 255) * kk - r) * wScree * 0.8;
+            gch += (((c >> 8) & 255) * kk - gch) * wScree * 0.8;
+            b += ((c & 255) * kk - b) * wScree * 0.8;
+            grassy *= 1 - wScree * 0.8;
+          }
+          if (wRock > 0) {
+            const c = ROCK_C[season];
+            // Strata: bands across the face, broken up by noise. The steepest rock is paler: a shaded cliff
+            // only gets the sky's fill light and read near-black at eye level (6d QA).
+            const band = 0.93 + (n2 - 0.5) * 0.16 + (valueNoise(wx / 2, wz / 2, 71) - 0.5) * 0.14 + (grit[i]! - 0.85) * 0.5;
+            // (Side session: × 0.25, was 0.6: on the Sawtooth faces 0.6 bleached whole peaks near white.)
+            const kk = band * (1 + smoothB(0.9, 2.2, sl) * 0.2 + rib * 0.16);
+            r += (((c >> 16) & 255) * kk - r) * wRock;
+            gch += (((c >> 8) & 255) * kk - gch) * wRock;
+            b += ((c & 255) * kk - b) * wRock;
+            grassy *= 1 - wRock;
+          }
+          // It reaches far down the gullies and lies thin on the ribs.
+          const line = SNOW_LINE[season] + (valueNoise(wx / 14, wz / 14, 69) - 0.5) * 8 + snowShift(rib);
+          // Snow lies on the ledges and in the gullies, not on the steep faces: thinned by slope (with
+          // noise, so it breaks into couloirs and patches), more of it lower down in winter.
+          const ledge = 1 - smoothB(0.62, 1.05, sl + rib * 0.3 + (valueNoise(wx / 4, wz / 4, 73) - 0.5) * 0.7 - (season === 'winter' ? 0.1 : 0.45) * smoothB(line + 2, line + 16, h)) * (season === 'winter' ? 0.85 : 1);
+          const wSnow = smoothB(line, line + 6, h) * ledge * (season === 'winter' ? 1 : smoothB(0.3, 0.6, mtn));
+          if (wSnow > 0) {
+            const kk = 0.93 + (grit[i]! - 0.85) * 0.5;
+            r += (((SNOW_C >> 16) & 255) * kk - r) * wSnow;
+            gch += (((SNOW_C >> 8) & 255) * kk - gch) * wSnow;
+            b += ((SNOW_C & 255) * kk - b) * wSnow;
+            grassy *= 1 - wSnow;
           }
         }
-        data[o] = Math.min(255, r);
-        data[o + 1] = Math.min(255, gch);
-        data[o + 2] = Math.min(255, b);
-        data[o + 3] = Math.round((season === 'winter' ? grassy * 0.45 : grassy) * 255);
       }
+      out[o] = Math.min(255, r);
+      out[o + 1] = Math.min(255, gch);
+      out[o + 2] = Math.min(255, b);
+      out[o + 3] = Math.round((season === 'winter' ? grassy * 0.45 : grassy) * 255);
     }
+  };
+
+  /**
+   * 13: the next season's picture, painted a row at a time while this one lasts: all at once is over two
+   * seconds on the target laptop. `y` is the rows done; the swap is made in the frame the season turns.
+   */
+  let ahead: { season: Season; land: ReturnType<typeof valleyFor> | null; y: number; data: Uint8Array } | null = null;
+  const paintAhead = (state: SimState, season: Season): void => {
+    if (seasonOf(state.tick) !== season) return; // Another season is only being shown (screenshots).
+    const { next, due } = seasonAhead(state.tick);
+    if (!ahead || ahead.season !== next || ahead.land !== paintLand) ahead = { season: next, land: paintLand, y: 0, data: ahead?.data ?? new Uint8Array(N * N * 4) };
+    if (ahead.y < N * due) shade(ahead.data, next, paintLand, ahead.y++, 0, N - 1);
+  };
+  /** True until the whole picture is sent: only then may a part be sent alone. */
+  let unsent = true;
+  texture.onUpdate = () => void (unsent = false);
+
+  const paint = (state: SimState, season: Season, asPainted: boolean): void => {
+    const solid = solidTiles(state);
+    const road = roadMask(state);
+    mark(state, road);
+    const land = state.territory ? valleyFor(state.seed) : null;
+    // What was painted ahead holds only with the same marks as now (`repave` keeps it up with the roads).
+    const from = asPainted && ahead && ahead.season === season && ahead.land === land && markKey === lastMark ? ahead.y : 0;
+    if (from) data.set(ahead!.data);
+    for (let y = from; y < N; y++) shade(data, season, land, y, 0, N - 1);
+    if (ahead) ahead.y = 0;
+    lastMark = markKey;
+    texture.clearUpdateRanges();
+    unsent = true;
     texture.needsUpdate = true;
 
     // 6d: grass is placed round the camera (placeGrass); a repaint drops the cached cells.
@@ -708,10 +755,41 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     turfs.instanceColor!.needsUpdate = true;
   };
 
-  /** Walls and towers come and go without a repaint: grass must not stand up through a new one. */
-  const restand = (state: SimState): void => {
+  /** 13: a road laid or taken up: only the texels it changed are painted, here and in the picture for the next season. */
+  const was = new Float32Array(N * N);
+  const repave = (state: SimState, season: Season): void => {
+    const road = roadMask(state);
+    const moved = roadsMoved(paintRoad, road);
+    paintRoad = road;
+    if (!moved) return restand(state, true);
+    const box = grown(moved, 2);
+    for (let y = box.y0 * TEX; y < (box.y1 + 1) * TEX; y++) was.set(paved.subarray(y * N + box.x0 * TEX, y * N + (box.x1 + 1) * TEX), y * N + box.x0 * TEX);
+    mark(state, road, box);
+    for (let y = box.y0 * TEX; y < (box.y1 + 1) * TEX; y++) {
+      let x0 = -1;
+      let x1 = -1;
+      for (let x = box.x0 * TEX, i = y * N + x; x < (box.x1 + 1) * TEX; x++, i++) {
+        if (paved[i] === was[i]) continue;
+        if (x0 < 0) x0 = x;
+        x1 = x;
+        const wx = (x / TEX) * TILE;
+        const wz = (y / TEX) * TILE;
+        cells.delete(Math.floor(wz / CELL) * 1024 + Math.floor(wx / CELL));
+        turfCells.delete(Math.floor(wz / TURF_CELL) * 4096 + Math.floor(wx / TURF_CELL));
+      }
+      if (x0 < 0) continue;
+      shade(data, season, paintLand, y, x0, x1);
+      if (ahead && y < ahead.y) shade(ahead.data, ahead.season, ahead.land, y, x0, x1);
+      if (!unsent) texture.addUpdateRange(((N - 1 - y) * N + x0) * 4, (x1 - x0 + 1) * 4);
+    }
+    texture.needsUpdate = true;
+    restand(state, true);
+  };
+
+  /** Buildings come and go without a repaint (none but the keep marks the ground): grass must not stand up through a new one. */
+  const restand = (state: SimState, force = false): void => {
     const solid = solidTiles(state);
-    let moved = false;
+    let moved = force;
     for (let t = 0; t < solid.length; t++) {
       if (solid[t] === paintSolid[t]) continue;
       moved = true;
@@ -735,24 +813,29 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     bareRev: 0,
     update(state, season) {
       if (restandIn > 0 && --restandIn === 0) restand(state);
-      // Repaint only when a path's end (home, work site, gate, keep) or the season changed.
-      // Walls and towers come and go in a siege (every breach bumps gridRev): only the grass on
-      // their tiles is placed again (restand).
+      if (state === lastState && season === lastSeason) paintAhead(state, season);
+      // Repaint only when the season, the land or the keep changed (nothing else built marks the ground), and
+      // round the roads that changed. Buildings come and go in a siege (every breach bumps gridRev): only
+      // the grass on their tiles is placed again (restand).
       if (state === lastState && state.gridRev === lastRev && state.roadRev === lastRoadRev && season === lastSeason && state.territoryRev === lastTerr) return;
+      const fresh = state !== lastState;
+      const roads = state.roadRev !== lastRoadRev;
       lastState = state;
       lastRev = state.gridRev;
       lastRoadRev = state.roadRev;
       lastSeason = season;
       lastTerr = state.territoryRev;
       // 6d: the fog is the veil now (src/render/veil.ts), so revealing a region needs no repaint.
-      let key = `${season}|${state.roadRev}|${state.seed}`;
-      for (const b of state.buildings) if (b.kind !== 'wall' && b.kind !== 'tower' && b.kind !== 'stairtower' && b.kind !== 'enginetower') key += `|${b.id}:${b.kind}:${b.x},${b.y}`;
-      if (key === lastKey) {
-        restandIn = 2;
+      const keep = state.buildings.find((b) => b.kind === 'keep');
+      markKey = `${state.seed}|${!!state.territory}|${keep ? `${keep.x},${keep.y}` : ''}`;
+      const key = `${season}|${markKey}`;
+      if (key === lastKey && !fresh) {
+        if (roads) repave(state, season);
+        else restandIn = 2;
         return;
       }
       lastKey = key;
-      paint(state, season);
+      paint(state, season, !fresh && !roads);
     },
     colourAt(x, z, out) {
       const u = Math.round((x / TILE) * TEX);
