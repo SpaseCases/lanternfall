@@ -698,50 +698,72 @@ export function createForest(scene: THREE.Scene): Forest {
    * 6d (owner's pick: full near, cheap far): every tree within `treeNear` of the camera is its
    * full model; the rest are far models. Outside far woods first (thinned by quality), then the split.
    */
+  type Add = (k: number, at: THREE.Matrix4, t: LodTree, c: number) => void;
+  /** Hands `add` each instance a tree is drawn with from where the camera is: which mesh, and where its colour starts in the tree's (or -1). */
+  const drawTree = (t: LodTree, add: Add): void => {
+    if (t.colSeason !== season) treeColours(t);
+    const winter = season === 'winter';
+    const dx = t.x - view.x;
+    const dz = t.z - view.z;
+    const d2 = dx * dx + dz * dz;
+    const twigs = TWIGGY[t.sp];
+    const leafless = twigs !== undefined && (winter || t.bare);
+    if (d2 >= quality.treeNear * quality.treeNear && t.sp !== 'snag') {
+      if (leafless) add(FAR_BARE[t.sp]!, t.far, t, -1);
+      else add(FAR[t.sp], t.far, t, 3);
+      return;
+    }
+    const parts = PARTS[t.sp];
+    const fine = FINE[t.sp];
+    if (parts.length === 1) add(parts[0]!, t.near, t, -1);
+    else {
+      // A crown in the tree's colour (or its bare branches), and its trunk.
+      if (leafless) add(twigs, t.near, t, -1);
+      else add(parts[0]!, t.near, t, 0);
+      add(parts[1]!, t.near, t, -1);
+    }
+    if (d2 < quality.treeFine * quality.treeFine - view.up * view.up && fine !== undefined && !leafless && meshes[fine]!.count < FINE_CAP) add(fine, t.near, t, 0);
+  };
+  /** Trees whose shadows show come first, so the shadow map can stop after them. */
+  const shows = (t: LodTree): boolean => (t.x - view.sx) ** 2 + (t.z - view.sz) ** 2 < view.sr * view.sr;
+  /** 13: one more tree among the ones placed; if its shadow shows, the first tree without one makes room for it. Not in winter (the snow lies in the crowns' order). */
+  const addTree = (t: LodTree): void => {
+    drawTree(t, (k, at, _, c) => {
+      const mesh = meshes[k]!, last = mesh.count++;
+      let i = last;
+      const im = mesh.instanceMatrix, a = im.array as Float32Array, tint = mesh.instanceColor;
+      if (shows(t)) {
+        i = casting[k]!++;
+        mesh.castShadow = kinds[k]![3];
+        a.copyWithin(last * 16, i * 16, i * 16 + 16);
+        if (tint) (tint.array as Float32Array).copyWithin(last * 3, i * 3, i * 3 + 3);
+      }
+      mesh.setMatrixAt(i, at);
+      if (c >= 0) (tint!.array as Float32Array).set(t.col.subarray(c, c + 3), i * 3);
+      for (const j of i === last ? [i] : [i, last]) {
+        im.addUpdateRange(j * 16, 16);
+        tint?.addUpdateRange(j * 3, 3);
+      }
+      im.needsUpdate = true;
+      if (tint) tint.needsUpdate = true;
+    });
+  };
   const placeTrees = (full = true): void => {
     meshes.forEach((mesh, k) => (mesh.count = fixed[k]!));
     // The fixed far woods: with leaves, or in winter their bare models.
     const winter = season === 'winter';
     for (const [k, inWinter] of FAR_FIXED) meshes[k]!.count = k === 10 || inWinter === winter ? Math.floor(base[k]! * quality.farTrees) : 0;
     const start = meshes.map((mesh) => mesh.count);
-    const r2 = quality.treeNear * quality.treeNear;
-    const fine2 = quality.treeFine * quality.treeFine - view.up * view.up;
-    const s2 = view.sr * view.sr;
-    const add = (k: number, at: THREE.Matrix4, t: LodTree, c: number): void => {
+    const add: Add = (k, at, t, c) => {
       const mesh = meshes[k]!;
       if (c >= 0) (mesh.instanceColor!.array as Float32Array).set(t.col.subarray(c, c + 3), mesh.count * 3);
       mesh.setMatrixAt(mesh.count++, at);
     };
-    const draw = (t: LodTree): void => {
-      if (t.colSeason !== season) treeColours(t);
-      const dx = t.x - view.x;
-      const dz = t.z - view.z;
-      const d2 = dx * dx + dz * dz;
-      const twigs = TWIGGY[t.sp];
-      const leafless = twigs !== undefined && (winter || t.bare);
-      if (d2 >= r2 && t.sp !== 'snag') {
-        if (leafless) add(FAR_BARE[t.sp]!, t.far, t, -1);
-        else add(FAR[t.sp], t.far, t, 3);
-        return;
-      }
-      const parts = PARTS[t.sp];
-      const fine = FINE[t.sp];
-      if (parts.length === 1) add(parts[0]!, t.near, t, -1);
-      else {
-        // A crown in the tree's colour (or its bare branches), and its trunk.
-        if (leafless) add(twigs, t.near, t, -1);
-        else add(parts[0]!, t.near, t, 0);
-        add(parts[1]!, t.near, t, -1);
-      }
-      if (d2 < fine2 && fine !== undefined && !leafless && meshes[fine]!.count < FINE_CAP) add(fine, t.near, t, 0);
-    };
-    // Trees whose shadows show come first, so the shadow map can stop after them.
     const lists = [outTrees, standing];
-    const shows = (t: LodTree): boolean => (t.x - view.sx) ** 2 + (t.z - view.sz) ** 2 < s2;
-    for (const l of lists) for (const t of l) if (shows(t)) draw(t);
+    for (const l of lists) for (const t of l) if (shows(t)) drawTree(t, add);
     // 13: and one with none there stays out of it.
     meshes.forEach((mesh, k) => ((casting[k] = mesh.count), (mesh.castShadow = kinds[k]![3] && mesh.count > 0)));
-    for (const l of lists) for (const t of l) if (!shows(t)) draw(t);
+    for (const l of lists) for (const t of l) if (!shows(t)) drawTree(t, add);
     view.r = quality.treeNear;
     // Snow follows the conifer crowns.
     for (const [ks, kc] of SNOW) {
@@ -880,7 +902,8 @@ export function createForest(scene: THREE.Scene): Forest {
       if (now[k] === 1) {
         standing.push(lod);
         come.push(...block);
-        split = true;
+        if (season === 'winter') split = true;
+        else addTree(lod);
       } else if (now[k] === 2) {
         meshes[STUMP]!.setMatrixAt(meshes[STUMP]!.count++, lod.near);
         appended(STUMP);

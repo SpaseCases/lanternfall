@@ -15,6 +15,9 @@ const depths = [0, 1, 2].map(() => new THREE.MeshDepthMaterial());
 const emptied = new WeakMap<THREE.Object3D, number>();
 /** Per buffer: the version last looked at, and how many of its instances the card has as they are now. */
 const seen = new WeakMap<THREE.InstancedBufferAttribute, { version: number; n: number }>();
+/** Meshes skipped out of view that haven't been drawn yet: each is drawn once wherever it is, so it reaches the card while loading and not when the camera first turns to it. */
+const fresh = new WeakSet<THREE.Object3D>();
+let drawnOnce: THREE.Object3D[] = [];
 /** Metres round a mesh's instances that parts moved by their shader (flags, sails) may reach. */
 const REACH = 4;
 
@@ -42,6 +45,7 @@ export function trim(a: THREE.InstancedBufferAttribute, n: number): void {
 export function keepInView(mesh: THREE.InstancedMesh): void {
   mesh.frustumCulled = true;
   mesh.userData.at = -1;
+  fresh.add(mesh);
 }
 
 /** A big land mesh as squares `cell` metres wide, sharing its vertices (a change to its colours shows in all). The mesh itself is only the parent. */
@@ -65,6 +69,7 @@ export function splitLand(geo: THREE.BufferGeometry, mat: THREE.Material, cell: 
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const mesh = new THREE.Mesh(g, mat);
     mesh.receiveShadow = true;
+    fresh.add(mesh);
     group.add(mesh);
   }
   return group;
@@ -106,17 +111,22 @@ function deal(mesh: THREE.InstancedMesh, s: Sections): void {
       mesh.add(part);
     }
     const m = part.instanceMatrix.array as Float32Array, c = part.instanceColor?.array as Float32Array | undefined;
-    list.forEach((i, n) => {
-      for (let k = 0; k < 16; k++) m[n * 16 + k] = src[i * 16 + k]!;
-      if (c && tint) for (let k = 0; k < 3; k++) c[n * 3 + k] = tint[i * 3 + k]!;
-    });
+    // Most squares hold what they held: those aren't sent or measured again.
+    let moved = part.count !== list.length, dyed = false;
+    for (let n = 0; n < list.length; n++) {
+      const i = list[n]!;
+      for (let k = 0; k < 16; k++) if (m[n * 16 + k] !== src[i * 16 + k]) (m[n * 16 + k] = src[i * 16 + k]!), (moved = true);
+      if (c && tint) for (let k = 0; k < 3; k++) if (c[n * 3 + k] !== tint[i * 3 + k]) (c[n * 3 + k] = tint[i * 3 + k]!), (dyed = true);
+    }
     part.count = list.length;
-    part.instanceMatrix.needsUpdate = true;
-    if (part.instanceColor) part.instanceColor.needsUpdate = true;
+    if (moved) part.instanceMatrix.needsUpdate = true;
+    if (dyed) part.instanceColor!.needsUpdate = true;
   }
 }
 
 export function leanScene(scene: THREE.Object3D): void {
+  for (const o of drawnOnce) o.frustumCulled = true;
+  drawnOnce = [];
   scene.traverseVisible(visit);
 }
 
@@ -159,6 +169,10 @@ function visit(o: THREE.Object3D): void {
     }
     trim(mesh.instanceMatrix, mesh.count);
     if (mesh.instanceColor) trim(mesh.instanceColor, mesh.count);
+  }
+  if (fresh.delete(mesh)) {
+    mesh.frustumCulled = false;
+    drawnOnce.push(mesh);
   }
   if (mesh.castShadow && !mesh.customDepthMaterial) mesh.customDepthMaterial = depths[!mesh.isInstancedMesh ? 0 : mesh.instanceColor ? 2 : 1]!;
 }

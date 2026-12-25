@@ -542,14 +542,21 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       mesh.instanceMatrix.needsUpdate = true;
     }
     footings.count = nf;
-    banks.geometry.dispose();
-    banks.geometry = banksGeometry(plots);
+    // 13: only for other plots: a site's next stage lays everything out again on the same ones.
+    const plotKey = plots.map((p) => `${p.x},${p.z},${p.size},${p.y}`).join('|');
+    if (plotKey !== banksFor) {
+      banksFor = plotKey;
+      banks.geometry.dispose();
+      banks.geometry = banksGeometry(plots);
+    }
     footings.instanceMatrix.needsUpdate = true;
     const lm = new THREE.Matrix4();
     lanterns.count = Math.min(lights.length, 1024);
     for (let i = 0; i < lanterns.count; i++) lanterns.setMatrixAt(i, lm.makeTranslation(lights[i]!.x, lights[i]!.y, lights[i]!.z));
     lanterns.instanceMatrix.needsUpdate = true;
   };
+
+  let banksFor = '';
 
   /** 7p: the rubble of what raiders knocked down, turned by its place. */
   let ruinKey = '';
