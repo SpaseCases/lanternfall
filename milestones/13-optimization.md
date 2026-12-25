@@ -1,6 +1,6 @@
 # 13: optimization pass
 
-Branch `m13-optimization` (not pushed). **Status: built and checked; waiting for the owner to say push and merge.**
+Branch `m13-optimization`. **Status: built, checked and merged (owner: "Push to main"); playtest left. What could still be done: `13b-more-optimization.md`.**
 
 ## The owner's answers (2026-12-24)
 - What may look simpler: "Far things first, then ask me again on whatever it takes". Nothing has been made simpler so far. Ask before cutting anything nearer, or effects, shadows or grass.
