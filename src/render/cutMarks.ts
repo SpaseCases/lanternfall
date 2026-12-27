@@ -11,9 +11,9 @@ import { groundAt } from './city/terrain.ts';
 
 const CAP = 256;
 /** Half its width on the screen, as a share of how far off it is, and the least and most that may be (m). */
-const SIZE = 0.017;
-const LEAST = 0.55;
-const MOST = 3;
+const SIZE = 0.021;
+const LEAST = 0.6;
+const MOST = 3.6;
 /** Zoomed out further than this (m) they go, as the names of small things do. */
 const MARKS_TO = 260;
 
@@ -32,12 +32,9 @@ function markGeometry(): THREE.BufferGeometry {
   /** A slanted piece of road from u0 to u1 along it, w wide. */
   const strip = (u0: number, u1: number, w: number): THREE.BufferGeometry => new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(u0 - w * 0.25, -w), new THREE.Vector2(u1 - w * 0.25, -w), new THREE.Vector2(u1 + w * 0.25, w), new THREE.Vector2(u0 + w * 0.25, w)])).rotateZ(0.5);
   layer(0x1d130c, new THREE.CircleGeometry(1, 28));
-  layer(0xb9432c, new THREE.CircleGeometry(0.91, 28));
-  layer(0xecdcb4, new THREE.CircleGeometry(0.73, 28));
-  for (const [a, b] of [[-0.62, -0.16], [0.16, 0.62]] as const) {
-    layer(0x1d130c, strip(a, b, 0.25));
-    layer(0xa98a5c, strip(a + 0.06, b - 0.06, 0.18));
-  }
+  layer(0xa8301f, new THREE.CircleGeometry(0.91, 28));
+  layer(0xc9b07c, new THREE.CircleGeometry(0.76, 28));
+  for (const [a, b] of [[-0.68, -0.2], [0.2, 0.68]] as const) layer(0x3a2413, strip(a, b, 0.27));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

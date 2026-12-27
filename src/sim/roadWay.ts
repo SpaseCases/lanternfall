@@ -310,10 +310,14 @@ export function besideJoined(s: SimState, x: number, y: number, size: number): b
 export function reachesTown(s: SimState, path: readonly Tile[]): boolean {
   const j = joined(s);
   const k = keepOf(s);
+  const mask = roadMask(s);
   const size = BUILDINGS.keep.size;
   return path.some(([x, y]) => {
     if (k && x >= k.x - 1 && x <= k.x + size && y >= k.y - 1 && y <= k.y + size) return true;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (inGrid(x + dx, y + dy) && j[tileIndex(x + dx, y + dy)]) return true;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const t = inGrid(x + dx, y + dy) ? tileIndex(x + dx, y + dy) : -1;
+      if (t >= 0 && j[t] && (!dx || !dy || mask[t])) return true; // a gate has no corners
+    }
     return false;
   });
 }

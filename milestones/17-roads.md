@@ -1,6 +1,6 @@
 # 17: Roads
 
-Row in `GAME_DESIGN.md`. Branch `m17-roads`. Opus 5.6, medium effort. Either Duet or the PC. Planned 2026-12-27 while building 16; no code yet.
+Row in `GAME_DESIGN.md`. Branch `m17-roads`. Opus 5.6, medium effort. Either Duet or the PC. Built by Duet 2026-12-27 on `m17-roads-j32std` (the only branch its session could push to).
 
 ## The owner asked for
 - "Make it so the roads are like nodes, where you click on one spot then another and it builds in between"
@@ -15,21 +15,19 @@ Row in `GAME_DESIGN.md`. Branch `m17-roads`. Opus 5.6, medium effort. Either Due
 - Only gates and walls go over a road. Today any building may be put on one and takes its tiles away.
 
 ## Where things are
-Read with `tools/outline.ts`.
-- **The rules:** `src/sim/roads.ts`: `roadMask` (cached per `roadRev`), `besideRoad` (a road along one side; a corner doesn't count), `roadPlan` (the tiles a line would lay), `buildRoad`, `clearRoads`. What needs no road: `ROADLESS` in `config.ts` (walls, gates, towers, lamp posts, outposts, wells).
-- **Placing:** `src/sim/build.ts`: `buildProblem` (`noRoad` is asked last, and the bot counts on that), `PROBLEM_SAY`, `build`, `buildRoadAcross` (a road over a wall leaves a gate for 8 wood). `addBuilding` in `state.ts` calls `clearRoads`.
-- **The line:** `lineTiles` in `src/sim/grid.ts` is a straight line, slanted too, that ignores what is in its way; `roadPlan` then drops the tiles that can't take road, so a road can have holes in it.
-- **The mouse:** `src/game/buildTool.ts`: `LINE_TOOLS`, `dragStart` (press, drag, let go), `updateLine` (the road shown first), `rotate` (Z), `turns`. The trackpad's drag for lines goes the same way.
-- **Doors:** a building's `turn` (0 to 3). `defaultTurn` in `state.ts` picks one from the id when nobody chose. The player's own is `BuildTool.turn`. The jetty and stair tower find their own (`jettyTurn`, `planAt`): leave them.
-- **The bot mayor:** `src/sim/bot.ts`: `roadTo` lays two straight lines from the main building's south door. It builds from `buildProblem === 'noRoad'`.
-- **Words that say "drag":** `hintWords.ts` (`house`), `helpWords.ts`, `tipWords.ts` (`road`, `cobble`), `PROBLEM_SAY.noRoad`.
-- **Tests that hold today's rules:** `test/roadside.test.ts`, `test/cobbles.test.ts`, and the road over a wall in `test/walls.test.ts`.
+- **The way and what counts:** `src/sim/roadWay.ts` (new): `roadWay` (shortest way), `joined`, `besideJoined`, `reachesTown`, `cutOff`, `missingPiece`, `doorTurn`.
+- **The road itself:** `src/sim/roads.ts`: `roadMask`, `layRoad`, `besideRoad` (any road, joined or not).
+- **Placing:** `src/sim/build.ts`: `buildProblem` (`noRoad`, `looseRoad`, `onRoad`), `lacksRoad`, `build` (lays the missing piece, turns the door), `roadTrip`, `buildRoadAcross`, `closeRoad`. Rubble: `ruinBlocked` in `repairs.ts`.
+- **The mouse:** `src/game/buildTool.ts`: `roadClick`, `updateRoad`, `wayTo`, `endRoad`, `facesRoad`, `rotate`. Esc is in `src/main.ts`.
+- **The mark:** `src/render/cutMarks.ts` (new); the words are `CUT_SAYS` in `src/ui/buildingPanel.ts`.
+- **The bot mayor:** `src/sim/bot.ts`: `place`, `buildAt`, `roadTo`, `nextRoad`.
+- **Tests:** `test/roadside.test.ts` (the rules), `test/road-clicks.test.ts` (the mouse), `cobbles`, `walls`.
 
-## Open questions (ask at the start, multiple choice; the first answer is the recommended one)
-1. **Which way does the road go between two clicks?** The shortest way round buildings, water and cliffs · one straight line, as today, stopping at the first thing in its way · two straight pieces with one corner.
-2. **What does the second click do?** It lays that piece, and the next one starts there, until you right-click or press Esc · it lays the road and you start again.
-3. **How far may the missing piece be that a building lays by itself?** Up to 6 tiles (12 m), shown before you click · up to 15 tiles · any distance.
-4. **Can you still turn a building yourself?** Yes: its door faces the road at first, and Z turns it · no: the door always faces the road.
+## The owner's answers (2026-12-27: "A for all four")
+1. The road takes the **shortest way round** buildings, water and cliffs.
+2. The second click lays that piece and **the next one starts there**, until a right-click or Esc.
+3. A building lays its missing piece by itself **up to 6 tiles**, shown before you click.
+4. **You can still turn it:** the door faces the road at first, and Z turns it.
 
 ## Notes
 - The missing piece is gravel (free), also beside a cobbled street.
@@ -52,4 +50,27 @@ Placing what you can't afford and graying it (18), dust and sound when a road is
 - **Owner playtest:** lay out a street.
 
 ## Result
-(filled in at the end)
+**What you asked for**
+- **Click, click:** with a road picked, the first click sets where it starts and the road to the mouse shows in green. Each click lays it, and the next piece starts there. A right-click or Esc ends the road; Esc again puts the tool down. Two clicks on one spot lay one tile. Press, drag and let go still lays one piece.
+- **Through a wall** it goes only where round is more than 6 tiles longer: a gate for 8 wood, as before. It uses a gate that is already there.
+- **A road counts only if it reaches the main building.** By a loose one, a building is refused and the note says why. The road tool says "Not joined to your main building yet" before you click.
+- **The missing piece lays itself:** a building within 6 tiles of a road that counts (or of the main building) shows the gravel it will lay, and lays it, free.
+- **Nothing goes on a road** but walls and gates.
+- **Doors face the road.** Z turns the one in hand; the next faces its own road again.
+- **A road cut later:** a small round mark with a broken road stands over each building it cut off, and its panel says so. The building keeps working.
+
+**Older towns**
+- They open as before: nothing new is saved, so `SIM_VERSION` didn't change.
+- Slanted roads still count, since a corner joins two tiles.
+- Buildings on a road that never reached the main building get the mark and keep working. Join the road up and the mark goes. No building is turned round.
+
+**The rules' small print:** rubble on a cut road can still be rebuilt. A gate carries the road even when fallen, and taking a gate off a road puts the road back.
+
+**Checks:** typecheck and build pass. `npm test`: everything passes but one, which is `main`'s own, as in 15 and 16: `test/viewModel.test.ts` says `src/data/generalGear.ts` is out of date with its builder (that computer runs Node 22, not 24). The bot mayor still builds a town.
+
+**Not checked**
+- **No real browser:** Duet's has no 3D. The clicks were tested by driving the real build tool with a made-up mouse, not by hand, so the feel of it, the right-click on a trackpad and the tooltip texts want a try.
+- **Frame time** wasn't measured (this row doesn't ask). Working out a road took 1 to 3 ms on Duet's computer, the longest ones (100 tiles or more) about 25 ms, once each time the mouse reaches another tile. If it drags on a MacBook Neo, look at `wayTo` first.
+- **How bot towns grow over years** with these rules: the run at the end of 18.
+
+📷 `17-shots/`: `road-before-click`, `house-missing-piece`, `cut-road-mark`, `street-doors`. The game's own drawing code on a computer without a graphics card (High detail, no villagers and no panels), so they are close to the game but not taken from it.
