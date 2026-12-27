@@ -1,10 +1,16 @@
 // 9n: what the prompt under the crosshair says of the general's hands (pure: no DOM).
-import { HANDWORK } from '../sim/config.ts';
+import { HANDWORK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
+import { canHold } from '../sim/gear.ts';
 import { biting, reachOf, workBy } from '../sim/handwork.ts';
 import { mendShort } from '../sim/repairs.ts';
-import type { Building, SimState, Unit } from '../sim/types.ts';
+import type { Building, General, SimState, Unit } from '../sim/types.ts';
 import { nameOf } from './repairWords.ts';
 import { inHand } from '../sim/upgrades.ts';
+
+/** 16: a weapon's slot on the general's HUD: none when it isn't his; `off` (gray) when it is, but not usable where he is, like the axe in the saddle. */
+export const slotOf = (g: General, w: WeaponName): 'none' | 'off' | 'ready' => (!g.owned.includes(w) ? 'none' : canHold(g, w) ? 'ready' : 'off');
+/** 16: the number keys of the weapons he has. Each keeps its own number, so the bow is always 4. */
+export const slotKeys = (g: General): string => WEAPON_ORDER.flatMap((w, i) => (g.owned.includes(w) ? [String(i + 1)] : [])).join(', ');
 
 const fishes = (n: number): string => (n === 1 ? 'the fish' : `the ${n} fish`);
 

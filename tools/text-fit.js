@@ -1,6 +1,7 @@
 // M21. Playwright MCP snippet (browser_run_code_unsafe filename=tools/text-fit.js): text that is cut off or runs
 // out of its box, on every menu page and in a bot town with its panels open, on the preview build
 // (`npm run preview`, port 4180) at 1280×800. In a browser context of its own, so no saved town is touched.
+// 16: also panels lying on each other in the town (written without a browser to try it in; first run: on the PC).
 // Returns { screen: [text, what is wrong, by how many pixels] }; `clean`: nothing wrong; `unopened`: buildings whose panel a click didn't open. About a minute.
 // Pictures go to `window.__textFit.out` (an absolute folder, set in the page first), if any.
 async (page0) => {
@@ -31,6 +32,18 @@ async (page0) => {
             if (boxed && over > 1.5) { out.push([words.slice(0, 50), `out of ${p.tagName.toLowerCase()}.${p.className}`, Math.round(over)]); break; }
           }
           if (!scrolls && (t.right > innerWidth + 1 || t.left < -1 || t.bottom > innerHeight + 1 || t.top < -1)) out.push([words.slice(0, 50), 'off the screen', 0]);
+        }
+        // 16: panels that cover each other. A menu, a card or a new town's page is meant to lie over the town.
+        const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        if (![...document.querySelectorAll('.menu-back, .newtown, .town-card, .parley')].some(seen)) {
+          const boxes = [...document.querySelectorAll('.panel, .toast, .build-why, .town-tag, .lord-tag, .gen-take, .gen-help, .gen-slots span, .version')].filter((e) => seen(e) && !e.parentElement.closest('.panel'));
+          boxes.forEach((a, i) => {
+            for (const b of boxes.slice(i + 1)) {
+              const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+              const over = Math.min(p.right, q.right) - Math.max(p.left, q.left), down = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+              if (over > 2 && down > 2) out.push([a.className, `lies on ${b.className}`, Math.round(Math.min(over, down))]);
+            }
+          });
         }
         return out;
       });

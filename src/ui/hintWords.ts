@@ -49,7 +49,7 @@ export const HINTS: readonly Hint[] = [
     done: (_s, looked) => looked,
   },
   { id: 'house', title: 'Homes for your people', text: () => 'Drag a road from the Roads tab, then put a house beside it from Homes. Each house has room for two more villagers.', done: has('house') },
-  { id: 'food', title: 'Something to eat', text: () => 'A gatherer’s hut near berry bushes, from the Animals tab, feeds a few. A farmhouse, from Farming, brings in the harvest that lasts the winter.', done: has('gatherer', 'farm', 'hunter', 'fisher') },
+  { id: 'food', title: 'Something to eat', text: () => 'A gatherer’s hut near berry bushes, from the Food tab, feeds a few. A farmhouse, from Farming, brings in the harvest that lasts the winter.', done: has('gatherer', 'farm', 'hunter', 'fisher') },
   { id: 'wood', title: 'Wood for everything', text: () => 'Put a woodcutter from the Work tab beside trees. The storehouse, once you have one, gives it more room.', done: has('woodcutter') },
   { id: 'defend', title: 'Raiders will come', text: () => 'The horn blows a day before a raid. Villagers climb an archer tower and shoot, and a palisade slows raiders down. Both are under Walls.', done: has('tower', 'wall') },
   { id: 'general', title: 'Be the general', text: () => `Press ${key('general')} to see the town through your general’s eyes and fight beside your men. ${key('general')} again brings you back up.`, when: has('tower', 'wall'), done: (s) => s.general.driven },

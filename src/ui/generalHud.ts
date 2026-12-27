@@ -5,12 +5,12 @@
 import { BOW, CROSSBOW, ENGINE, GENERAL, HORSEBACK, LANCE, ONE_HANDED, WEAPON_ORDER } from '../sim/config.ts';
 import { ransomPrice, ransomProblem } from '../sim/capture.ts';
 import { engineInReach, handEngine } from '../sim/engines.ts';
-import { canHold, handsFull } from '../sim/gear.ts';
+import { handsFull } from '../sim/gear.ts';
 import { canMount } from '../sim/ride.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { bindsRev, key } from '../game/binds.ts';
-import { handSays } from './handWords.ts';
+import { handSays, slotKeys, slotOf } from './handWords.ts';
 
 const LABEL = { sword: 'Sword', mace: 'Mace', axe: 'Axe', bow: 'Bow', crossbow: 'Crossbow', lance: 'Lance' } as const;
 /** 8b: what the mouse does with what he holds. */
@@ -85,7 +85,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const price = ransomPrice(s);
       const why = cap ? ransomProblem(s) : null;
       set('held', cap ? `${cap.region}|${cap.way ? (cap.way.up ? 'up' : 'down') : ''}|${price.gold}|${price.food}|${why ?? ''}` : '', () => {
-        held.style.display = cap ? '' : 'none';
+        held.hidden = !cap; // style.css moves the side panels up while it shows
         if (!cap) return;
         const reg = valleyFor(s.seed).regions[cap.region];
         const way = cap.way;
@@ -112,12 +112,12 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       set('stOut', String(g.stamina < 1), () => st.parentElement!.classList.toggle('out', g.stamina < 1));
       const hands = handsFull(g);
       set('w', `${g.weapon}|${hands}`, () => slots.forEach((sl) => sl.classList.toggle('on', !hands && sl.dataset.w === g.weapon)));
-      // 8b: what isn't his, or not where he is, is greyed out; the torch goes with a one-handed weapon.
+      // 8b, 16: what isn't his has no slot, and what he can't use where he is (on foot, in the saddle) is grayed out; the torch goes with a one-handed weapon.
       set('owned', `${g.owned.join()}|${g.mounted}`, () =>
         slots.forEach((sl) => {
-          const w = sl.dataset.w as (typeof WEAPON_ORDER)[number];
-          sl.classList.toggle('off', !canHold(g, w));
-          sl.title = '';
+          const slot = slotOf(g, sl.dataset.w as (typeof WEAPON_ORDER)[number]);
+          sl.hidden = slot === 'none';
+          sl.classList.toggle('off', slot === 'off');
         }),
       );
       set('torch', `${g.torch}|${g.weapon}|${hands}`, () => {
@@ -134,14 +134,14 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
       set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^E ·/, `${key('use')} ·`)));
       const load = g.deer >= 0 || g.fish > 0;
-      set('help', `${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${bindsRev()}|${ui.trackpad}`, () => {
+      set('help', `${g.owned.join()}|${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${bindsRev()}|${ui.trackpad}`, () => {
         const out = `${key('general')} overhead`;
         if (engine) return void (help.textContent = `look to aim · ${ui.trackpad ? `click or ${key('strike')}` : 'left button'} shoots · ${key('use')} let go of it · ${out}`);
         const move = `${key('up')}${key('left')}${key('down')}${key('right')}`;
         help.textContent = [
           ...(s.squads.length ? [`squads: ${key('follow')} follow, ${key('charge')} charge, ${key('hold')} hold`] : []),
           g.mounted ? `${key('up')} ${key('down')} pace · Shift gallop · the horse turns where you look · ${key('use')} get off` : `${move} move · Shift sprint`,
-          hands ? `1-6 ${load ? 'drop it and ' : ''}draw a weapon` : `${useSays(g.weapon, ui.trackpad)} · 1-6 or ${key('swap')} weapons`,
+          hands ? `${slotKeys(g)} ${load ? 'drop it and ' : ''}draw a weapon` : `${useSays(g.weapon, ui.trackpad)} · ${slotKeys(g)} or ${key('swap')} weapons`,
           out,
         ].join(' · ');
       });

@@ -94,7 +94,7 @@ export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; s
         const card = button('', () => { house = id; mark(); }, 'house');
         card.append(
           el('span', 'who', '', ruler(id), shieldPicture(crests[id], 62)),
-          el('span', 'words', '', el('strong', '', w.name), el('em', '', w.ruler), el('span', 'story', w.story), el('span', 'bonus', w.bonus), el('span', 'walls', `Walls: ${w.walls[0]!.toLowerCase()}${w.walls.slice(1)}`)),
+          el('span', 'words', '', el('strong', '', w.name), el('em', '', w.ruler), el('span', 'story', w.story), el('span', 'bonus', w.bonus), el('span', 'walls', '', el('b', '', 'Walls'), new Text(w.walls))),
         );
         grid.append(card);
         return card;

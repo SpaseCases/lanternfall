@@ -30,30 +30,37 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2.5p
 button:hover:enabled { filter: brightness(1.06) saturate(1.15); }
 button.on, button[aria-pressed='true'] { border-image-source: var(--paper-red); }
 button.main { border-image-source: var(--paper-gold); font-weight: 700; }
-.buildbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 16px 12px; display: flex; flex-direction: column; gap: 9px; pointer-events: auto; }
+/* 16: 19px up, clear of the version in the corner. */
+.buildbar { position: absolute; bottom: 19px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 16px 12px; display: flex; flex-direction: column; gap: 9px; pointer-events: auto; }
 .build-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .build-tabs button { padding: 4px 13px; font-weight: 700; }
 .build-tabs button[aria-expanded='true'] { border-image-source: var(--paper-gold); }
 .build-tabs .demolish { margin-left: auto; }
 .build-tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.build-tools button { position: relative; text-align: left; padding: 6px 10px; width: 109px; min-height: 58px; display: flex; flex-direction: column; font-size: 14px; line-height: 1.15; }
+.build-tools button { text-align: left; padding: 6px 10px; width: 109px; min-height: 58px; display: flex; flex-direction: column; font-size: 14px; line-height: 1.15; }
 /* M5: the goods bar, and why the hovered spot won't take a building. */
-.res { display: flex; align-items: center; gap: 15px; white-space: nowrap; padding: 7px 16px; }
+.res { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px; white-space: nowrap; padding: 7px 16px; }
 .res .good { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .res .good small { font-size: 12.5px; font-weight: 400; color: var(--soft); }
 .res svg { width: 21px; height: 21px; flex: none; }
-.stores { position: absolute; left: 530px; top: 56px; z-index: 1; width: 330px; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
+/* 16: right under the main building's line, so it covers neither that line's button nor the raid warning. */
+.stores-at { position: relative; height: 0; margin-top: -9px; }
+.stores { position: absolute; left: min(468px, calc(100vw - 370px)); top: 9px; z-index: 1; width: 330px; pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
 .stores .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; font-variant-numeric: lining-nums tabular-nums; }
 .stores .grid div { display: flex; justify-content: space-between; border-bottom: 1px dotted rgb(33 22 12 / 0.35); }
 .stores .hands { display: flex; align-items: center; gap: 7px; }
 .hud-left { align-items: flex-start; }
-.good.full, .good.full small { color: var(--warn); }
+.good.full, .good.full small, .good .homeless { color: var(--warn); }
 .spoiled { color: var(--warn); }
-.build-why { position: absolute; bottom: calc(var(--bar-h, 0px) + 26px); left: 50%; transform: translateX(-50%); border-image-source: var(--paper-alarm); color: var(--light); padding: 6px 15px; }
+/* 16: it is the bottom slip of the toasts' stack; it used to lie on top of them. */
+.toast-list { display: contents; }
+.build-why { border-image-source: var(--paper-alarm); color: var(--light); padding: 6px 15px; }
 .land { white-space: pre-line; font-size: 13px; padding: 6px 14px; max-width: 470px; }
 #hud.fp .land { display: none; }
-.build-tools .key { position: absolute; right: 8px; top: 5px; font-size: 12px; color: var(--soft); }
-.build-tools .name { font-weight: 700; padding-right: 12px; }
+/* 16: the key floats in the name's corner, so a long name wraps beside it and never runs under it. */
+.build-tools .key { float: right; margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.build-tools .key:empty { display: none; }
+.build-tools .name { font-weight: 700; }
 .build-tools .cost { font-size: 12.5px; margin-top: 2px; }
 /* 7f: a building the main building is too low for, and the main building's line. */
 .build-tools .locked { filter: grayscale(0.8); }
@@ -99,12 +106,12 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 .gen-slots span.off { opacity: 0.35; }
 .gen-prompt { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); font-size: 17px; font-weight: 700; color: var(--light); text-shadow: 0 1px 3px #000, 0 0 2px #000; }
 .gen-slots span.on { opacity: 1; border-image-source: var(--paper-gold); font-weight: 700; }
-.gen-help { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); font-size: 13px; color: var(--light); text-shadow: 0 1px 2px #000, 0 0 2px #000; white-space: nowrap; }
+.gen-help { position: absolute; bottom: 54px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 500px); text-align: center; line-height: 1.3; font-size: 13px; color: var(--light); text-shadow: 0 1px 2px #000, 0 0 2px #000; }
 .gen-click { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); font-size: 18px; white-space: nowrap; }
 .gen-held { position: absolute; bottom: calc(var(--bar-h, 0px) + 28px); right: 14px; width: 260px; pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; }
 .gen-held div { flex-basis: 100%; }
 .gen-take { position: absolute; bottom: calc(var(--bar-h, 0px) + 28px); right: 14px; padding: 7px 14px; font-weight: 700; pointer-events: auto; }
-#hud.fp .toasts { bottom: 84px; }
+#hud.fp .toasts { bottom: 100px; }
 #hud.fp .buildbar, #hud.fp .speed, #hud.fp .hint, #hud.fp .stores, #hud.fp .more { display: none; }
 
 /* M7: the army panel */
@@ -125,9 +132,14 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 .hud-top:has(.hint:not([hidden])) ~ .army { max-height: calc(100vh - var(--bar-h, 0px) - 365px); }
 #hud.fp .army { display: none; }
 /* 7c: the gate panel */
-.side-panels { position: absolute; right: 14px; bottom: calc(var(--bar-h, 0px) + 78px); max-height: calc(100vh - var(--bar-h, 0px) - 200px); display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+.side-panels { --under: 78px; --tags: 0px; position: absolute; right: 14px; bottom: calc(var(--bar-h, 0px) + var(--under)); max-height: calc(100vh - var(--bar-h, 0px) - 122px - var(--under) - var(--tags)); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; gap: 9px; }
+/* 16: they leave room for a town event's tag and a warlord's above them, and for the captive general's card below. */
+#hud:has(.town-tag:not([hidden])) .side-panels { --tags: 70px; }
+#hud:has(.lord-tag:not([hidden])) .side-panels { --tags: 96px; }
+#hud:has(.town-tag:not([hidden])):has(.lord-tag:not([hidden])) .side-panels { --tags: 180px; }
+#hud:has(.gen-held:not([hidden])) .side-panels { --under: 178px; }
 .side-panels > * { flex: none; }
-.side-panels > .trade-panel, .side-panels > .mood-panel { flex: 0 1 auto; min-height: 120px; }
+.side-panels > .trade-panel, .side-panels > .mood-panel { flex: 0 1 auto; min-height: 108px; }
 .gate-panel { width: 270px; pointer-events: auto; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; }
 /* 7p: a building's condition */
 .cond { height: 7px; background: rgb(33 22 12 / 0.22); outline: 1.2px solid var(--ink); overflow: hidden; }
@@ -229,7 +241,9 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 .version { position: fixed; right: 7px; bottom: 2px; z-index: 9; pointer-events: none; font-size: 13px; font-weight: 700; color: var(--light); text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 @media (min-width: 900px) { .menu-back.title .menu:not(.wide) { justify-self: start; margin-left: 8vw; } }
 @media (max-width: 700px) { .keys, .set { grid-template-columns: 1fr; } .set .why { grid-column: 1; } }
-@media (max-width: 1100px) { .res { gap: 10px; } .hud-top { flex-wrap: wrap; } }
+@media (max-width: 1100px) { .res { gap: 4px 10px; } }
+/* 16: not before 900: the clock came to lie on the army panel, and the goods bar folds by itself. */
+@media (max-width: 900px) { .hud-top { flex-wrap: wrap; } }
 
 /* M10a: the tooltip, a slip of paper over everything. */
 .tip { position: fixed; z-index: 20; max-width: 300px; padding: 8px 13px; font-size: 14px; line-height: 1.35; pointer-events: none; border: 1px solid transparent; border-image: var(--paper-panel) 34 fill / 34px / 14px stretch; }
@@ -242,3 +256,6 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 .menu .help p { margin: 6px 0; font-size: 15px; line-height: 1.4; }
 .help .ways { margin-top: 4px; }
 @media (max-width: 700px) { .menu .topics { grid-template-columns: 1fr; } }
+/* 16: the game couldn't start (startFailed.ts): over the founding page. */
+.menu-back.failed { z-index: 11; }
+.failed .menu { width: min(460px, calc(100% - 40px)); align-items: center; }

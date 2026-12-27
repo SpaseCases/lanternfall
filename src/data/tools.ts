@@ -21,7 +21,7 @@ export const TOOL_KEYS: Partial<Record<Tool, string>> = {
 export const TABS: { name: string; tools: Tool[] }[] = [
   { name: 'Homes', tools: ['house', 'well', 'church', 'tavern', 'storehouse', 'morgue', 'yard'] },
   { name: 'Farming', tools: ['farm', 'field', 'wheat', 'barley', 'flax', 'windmill', 'bakery', 'granary', 'brewery'] },
-  { name: 'Animals', tools: ['gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow'] },
+  { name: 'Food', tools: ['gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow'] },
   { name: 'Work', tools: ['woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'builder'] },
   { name: 'Crafts', tools: ['smithy', 'forge', 'coppersmith', 'weaver', 'mint', 'market', 'tradepost'] },
   { name: 'Walls', tools: ['wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'torch', 'brazier'] },

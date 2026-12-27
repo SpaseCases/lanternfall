@@ -20,7 +20,9 @@
 .house em { font-size: 14px; }
 .house .story { font-size: 14px; line-height: 1.45; }
 .house .bonus { font-weight: 700; color: var(--warn); }
-.house .walls { font-size: 13.5px; }
+/* 16: how its walls look, under a line of its own, so it doesn't read as more of the story. */
+.house .walls { margin-top: 4px; padding-top: 6px; border-top: 1.5px dotted var(--soft); font-size: 13.5px; color: var(--soft); }
+.house .walls b { margin-right: 7px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
 
 .maker { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 34px; align-items: start; }
 .maker .view { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 30px 22px; position: sticky; top: 0; }
@@ -29,7 +31,8 @@
 .maker .tools { display: flex; flex-direction: column; gap: 11px; padding: 18px 26px; }
 .maker h2 { margin: 0 0 7px; font-size: 17px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.newtown .choices button { padding: 8px; line-height: 0; }
+/* 5px at the sides fits all 12 symbols in one row on a MacBook (16). */
+.newtown .choices button { padding: 8px 5px; line-height: 0; }
 .newtown .choices.field button, .newtown .choices.charge button { width: 40px; height: 40px; padding: 0; border: 2.5px solid var(--ink); border-image: none; }
 .newtown .choices.field button[aria-pressed='true'], .newtown .choices.charge button[aria-pressed='true'] { outline: 3.5px solid #a8301c; outline-offset: 2px; }
 @media (max-width: 760px) {

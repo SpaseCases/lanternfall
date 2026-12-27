@@ -10,7 +10,7 @@ import { raiseProblem, regionCap, regionsHeld, seatLevel, seatName } from '../si
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { GOOD_NAME, goodTip, PANEL_SAYS, toolCost, toolTip } from './tipWords.ts';
 import { keepOf } from '../sim/grid.ts';
-import { villagerCount } from '../sim/economy.ts';
+import { homeless, villagerCount } from '../sim/economy.ts';
 import { capacity } from '../sim/stores.ts';
 import { weatherSign } from './weatherWords.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
@@ -90,7 +90,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const stone = cell('stone', goodTip('stone'));
   const foodCell = cell('food', '');
   const gold = cell('gold', goodTip('gold'));
-  const people = cell('people', 'Villagers / room in houses (and the keep)');
+  const people = cell('people', '');
+  const noBed = document.createElement('b'); // 16: only while somebody has none
+  noBed.className = 'homeless';
+  people.box.append(noBed);
   const mood = cell('mood', 'How happy the town is, 0 to 100. Click to see why');
   mood.box.addEventListener('click', () => h.openMood());
   const more = document.createElement('button');
@@ -98,7 +101,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   more.title = 'Everything in store, and how many hands stay free';
   more.className = 'more';
   res.append(more);
-  const stores = div('panel stores', left);
+  const storesAt = div('stores-at', left);
+  const stores = div('panel stores', storesAt);
   stores.hidden = true;
   more.addEventListener('click', () => more.setAttribute('aria-pressed', String(!(stores.hidden = !stores.hidden))));
   // 7f: the main building's level, what it holds, and the button that raises it.
@@ -113,6 +117,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   arms.className = 'arms';
   arms.title = `${HOUSES[house].name}, ${HOUSES[house].ruler}. ${HOUSES[house].bonus}`;
   seat.append(arms, seatText, raiseBtn);
+  seat.after(storesAt); // 16: the stores sheet hangs from this line
   // M6: your land, and the region under the mouse.
   const land = div('panel land', left);
   land.title = PANEL_SAYS.land;
@@ -172,8 +177,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
 
   // M10: the build bar: a tab for each kind of tool, one row of tools at a time.
   const bar = div('panel buildbar', root);
-  // 7h: what sits above the bar (style.css) moves up with it.
-  new ResizeObserver(() => root.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
+  // 7h: what sits above the bar (style.css) moves up with it. 7 px more than its height, since 16 set it higher.
+  new ResizeObserver(() => root.style.setProperty('--bar-h', `${bar.offsetHeight && bar.offsetHeight + 7}px`)).observe(bar);
   const tabs = div('build-tabs', bar);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   const costCells = new Map<Tool, HTMLSpanElement>();
@@ -186,7 +191,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     const row = div('build-tools', bar);
     for (const t of tools) {
       const c = document.createElement('button');
-      c.innerHTML = `<span class="name">${TOOL_NAMES[t]}</span><span class="cost">&nbsp;</span><span class="key"></span>`;
+      c.innerHTML = `<span class="name"><span class="key"></span>${TOOL_NAMES[t]}</span><span class="cost">&nbsp;</span>`;
       c.addEventListener('click', () => h.pickTool(t));
       row.append(c);
       toolBtns.set(t, c);
@@ -220,8 +225,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   };
   let lastTool: Tool | null = null;
 
-  const why = div('build-why', root);
-  const toasts = div('toasts', root);
+  const slips = div('toasts', root);
+  const toasts = div('toast-list', slips);
+  const why = div('build-why', slips); // under the toasts, never on them (16)
   const say = (msg: string, type = '', seconds = 5): void => {
     const t = div(`toast ${type}`, toasts, msg);
     setTimeout(() => t.classList.add('fade'), seconds * 1000);
@@ -294,6 +300,11 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       set(gold.n, `${s.gold}`);
       set(people.n, `${villagers}`);
       set(people.of, `/${housingCap(s)} · ${free} free`);
+      const out = homeless(s);
+      noBed.hidden = out === 0;
+      set(noBed, `${out} homeless`);
+      const beds = `People\nVillagers, and the beds in your houses and the main building. Free: no job, so they build and haul${out ? `\n${out === 1 ? '1 has' : `${out} have`} no bed: build a house, or click one to build it up` : ''}`;
+      if (people.box.title !== beds) people.box.title = beds;
       set(mood.n, `${s.mood.score}`);
       mood.box.classList.toggle('low', s.mood.score < MOOD.low);
       mood.box.classList.toggle('high', s.mood.score > MOOD.high);

@@ -50,7 +50,7 @@ export const TOPICS: readonly Topic[] = [
     parts: (pad) => [
       { head: 'Looking and fighting', rows: [['Look around', pad ? 'Move on the trackpad' : 'Move the mouse'], ways(pad)[5]!] },
       { head: 'Keys', rows: keys((a) => a.group === 'Both views' || a.group === 'As the general') },
-      { head: 'Fixed keys', lines: ['1 to 6 pick the sword, mace, axe, bow, crossbow or lance. Esc lets go of the mouse.'] },
+      { head: 'Fixed keys', lines: ['1 to 6 pick the sword, mace, axe, bow, crossbow or lance, if he has it. Esc lets go of the mouse.'] },
     ],
   },
   {

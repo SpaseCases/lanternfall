@@ -68,6 +68,9 @@ export function villagerCount(s: SimState): number {
   return n;
 }
 
+/** 16: villagers there is no bed for, in the houses or the main building. */
+export const homeless = (s: SimState): number => Math.max(0, villagerCount(s) - housingCap(s));
+
 /** The economy's once-a-tick work, before the units move. */
 export function stepEconomy(s: SimState): void {
   regrowTrees(s);

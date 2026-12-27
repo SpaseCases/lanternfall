@@ -727,6 +727,13 @@ Question round: the owner answered "A for all three".
 - **Glows are laid over the land, not tilted to it.** Each was one flat disc at the height of its middle, so a slope buried half and left half in the air. A tilted disc still cuts through a bend or a building's bank. A grid of the land's own tiles, lifted in the shader, lies on it everywhere.
 - **The questions come first, on Duet too** (owner). This replaces "Duet uses the recommended answers": multiple choice, the recommended answer first, wait, then build without stopping.
 
+## 2026-12-27 · 16: UI fixes
+Question round: the owner answered "A for all four".
+- **Homeless means no bed,** in the houses or the main building, so a new camp shows nobody. In red in the people line, only while there are some.
+- **A weapon he doesn't own has no slot, and its number stays free:** the bow is always 4, so the keys don't move when he buys a mace. Gray now means only "yours, but not usable here".
+- **A ruler's story is one sentence,** and the walls stand under a line of their own.
+- **Panels make room for each other in CSS (`:has`),** not in code: the side panels move for an event's tag, a warlord's and the captive general's card.
+
 ## 2026-12-27 · 21: the look of the menus
 - **Owner's picks, from pictures:** Grenze Gotisch with Grenze (over Almendra, IM Fell English with Alegreya, and the old Palatino), the crest in fine pixels (over cut paper), a lantern on an inked line for the sliders (over a wax seal and a shield on a sword), a paper town going up while the land is made (over the flag on its pole and a string of lanterns).
 - **The fonts are bundled** (three files, 121 KB, Open Font License, not CC0: the licence ships in `public/licenses/`). Before, the page used whatever the computer had, so a Mac and a PC showed different fonts and text widths.
