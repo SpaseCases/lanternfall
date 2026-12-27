@@ -11,7 +11,7 @@ import { newAir, type AirDef } from './atmosphere.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import { seasonOf } from '../sim/clock.ts';
 import type { SimState } from '../sim/types.ts';
-import { seasonAhead } from './ahead.ts';
+import { createTurn, seasonAhead } from './ahead.ts';
 import { createGround } from './city/ground.ts';
 import { createPathView } from './city/pathView.ts';
 import { turf } from './city/turf.ts';
@@ -368,6 +368,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const tmp = new THREE.Color();
   let lastSeason: Season | null = null;
   let season_: Season = 'spring';
+  const turn = createTurn((step, season) => {
+    if (step === 'land') terrain.setSeason(season);
+    else if (step === 'floor') season_ = season; // `setTown` paints it
+    else if (step === 'edge') edgeOpen = true;
+    else forest.setSeason(season);
+  });
   /** 6d: the sun and its shadow box follow the view (snapped to 8 m so shadows don't crawl as it pans). */
   const focus = new THREE.Vector3(SPAN / 2, 0, SPAN / 2);
   const gaze = new THREE.Vector3();
@@ -487,11 +493,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       air.horizon.copy(hor);
       air.zenith.copy(zen);
       if (season !== lastSeason) {
+        turn.start(season);
+        if (lastSeason === null) turn.finish();
         lastSeason = season;
-        season_ = season;
-        forest.setSeason(season);
-        terrain.setSeason(season);
-        edgeOpen = true;
       }
     },
     setGridFocus(p) {
@@ -552,6 +556,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (state !== townSeen) follow = 0;
       else if (follow > 0) follow--;
       else if (rev !== townRev) follow = FOLLOW;
+      if (state !== townSeen) turn.finish();
+      else if (follow === 0) turn.frame();
       townSeen = state;
       townRev = rev;
       // (Every fourth frame, and the ground's rows between, so it costs next to nothing.)

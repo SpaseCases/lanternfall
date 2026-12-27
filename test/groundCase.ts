@@ -48,7 +48,7 @@ export function groundCase(): GroundCase {
     check(season, picture(fresh), what);
   };
   const check = (season: Season, b: Buffer[], what: string): void => {
-    for (let k = 0; k < 4; k++) kept.g.update(s, season);
+    for (let k = 0; k < 9; k++) kept.g.update(s, season); // (13b: a new season grows its grass over seven frames)
     const a = picture(kept);
     assert.equal(a.length, b.length);
     a.forEach((x, k) => assert.ok(x.equals(b[k]!), `${what}: part ${k} differs from a fresh painting`));
