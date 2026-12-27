@@ -8,7 +8,7 @@
 
 ## Next: after the beta
 
-Build in this order, one at a time, each in a fresh session.
+Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Duet + PC), and both are merged before the next step:** 24 + 27, then 25 + 30, then 26, then 28 + 31, then 29, 32, 33, 34, 35.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
