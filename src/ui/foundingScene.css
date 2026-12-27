@@ -1,0 +1,24 @@
+/* M21: the town going up while the game is made. Only `transform` and `opacity` may move here: the page's script
+   is held up meanwhile, and those two go on without it (foundingScene.ts). */
+.founding { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #182238; }
+/* As large as covers the window, its foot at the window's foot, like the title's picture. */
+.founding .stage { position: absolute; bottom: 0; left: 50%; width: max(100vw, 177.78vh); aspect-ratio: 16 / 9; transform: translateX(-50%); }
+.founding .stage > * { position: absolute; }
+.founding .valley { inset: 0; width: 100%; height: 100%; }
+.founding .goes-up, .founding .light, .founding .flies, .founding .smoke { opacity: 0; will-change: transform, opacity; }
+.founding .goes-up { transform-origin: 50% 100%; }
+.founding .on .goes-up { animation: goes-up 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) var(--after) both; }
+.founding .on .light { transform-origin: 50% 30%; animation: comes 0.4s ease-out var(--after) both, sways 2.6s ease-in-out var(--after) infinite alternate; }
+.founding .flies { transform-origin: 0 50%; }
+.founding .on .flies { animation: comes 0.4s ease-out var(--after) both, waves 1.1s ease-in-out var(--after) infinite alternate; }
+.founding .smoke { background: radial-gradient(closest-side, #c9cfd3, transparent); }
+.founding .on .smoke { animation: rises 3.2s linear var(--after) infinite; }
+@keyframes goes-up { from { opacity: 0; transform: translateY(26%) rotate(-7deg) scale(0.7); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes comes { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sways { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@keyframes waves { from { transform: skewY(-5deg) scaleX(1); } to { transform: skewY(6deg) scaleX(0.92); } }
+@keyframes rises { from { opacity: 0; transform: translate(0, 0) scale(0.5); } 20% { opacity: 0.6; } to { opacity: 0; transform: translate(70%, -420%) scale(2); } }
+@media (prefers-reduced-motion: reduce) {
+  .founding .on .goes-up, .founding .on .light, .founding .on .flies { animation: comes 0.6s ease-out var(--after) both; }
+  .founding .on .smoke { animation: none; }
+}

@@ -29,10 +29,11 @@ Read with `tools/outline.ts`; line numbers are from 2026-12-27.
 ## Notes
 - Nothing here changes the rules or the saved state: no new `SIM_VERSION`. The homeless count is worked out from the state, in one pure function with a test.
 - The glitch hunt needs a real browser. Look at every screen at 1280×800 and two other window sizes: title, house picker, town, each panel, each build tab, the general's view, pause menu, settings, help, town list. List each glitch here with its fix. With no browser, say so in the PR and leave the hunt to the PC.
-- Don't restyle: fonts, sliders and the flag maker are 21.
+- Don't restyle: the fonts, sliders and flag maker are done (21).
+- `tools/text-fit.js` (21) finds text cut off or outside its box in a browser. 21 ran it at 1280×800 and found nothing, before 15's longer raise button. It doesn't look for panels that cover each other, and 21's notes list the screens it didn't open.
 
 ## Out of scope
-Roads (17), placing what you can't afford and graying it (18), the look of the menus (21).
+Roads (17), placing what you can't afford and graying it (18).
 
 ## Done when
 - Every screen looked at in three window sizes, the glitches found listed with their fix.

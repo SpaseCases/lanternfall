@@ -60,6 +60,8 @@ const KINDS: Record<string, () => string> = {
   slip: () => strip(PALE),
   gold: () => strip(GOLD),
   red: () => strip(RED),
+  // M21: the lantern that slides along a setting's line.
+  lantern: () => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="26" height="34"><g stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"><path d="M9 6Q13 0 17 6" fill="none" stroke-width="2"/><path d="M5 12H21L19 29H7Z" fill="#f0b33c"/><path d="M3 12L13 5L23 12Z" fill="#8f3a1c"/><path d="M5 29H21V32H5Z" fill="#8f3a1c"/></g><path d="M13 15.5Q17.500 22 13 26Q8.500 22 13 15.500" fill="#fff1b8"/></svg>`)}")`,
 };
 /** Sets the pictures as `--paper-…` on the page. Called once, by the page's first script. */
 export function dressPage(): void {

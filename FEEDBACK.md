@@ -138,13 +138,13 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "Get some crickets and songbird songs to add. The menu music, town music, and raid all needs to be redone" · "Def use kings feast for the menu music" | Drawn music and fighting didn't hold up | 12 (redone from recordings) |
 | 2026-12-24 | Owner | "Like it" (the second version) · "credit this guy" (RandomMind, the music) | | 12: credited on the title screen |
 | 2026-12-24 | Owner | "Make a note somewhere on the screen that this version 0.9 beta" · "Don't be overzealous with the credits" · "let's not rename the full thing right now" | Another Lanternfall exists | 14 ✅ (a new name: undecided) |
-| 2026-12-24 | Owner | "maybe choose a new font that fits the theme better" | Owner: show 3 samples, today's font stays an option | 21 |
-| 2026-12-24 | Owner | "make the sliders in the settings fit the theme more" | | 21 |
+| 2026-12-24 | Owner | "maybe choose a new font that fits the theme better" | Owner: show 3 samples, today's font stays an option | 21 ✅ |
+| 2026-12-24 | Owner | "make the sliders in the settings fit the theme more" | | 21 ✅ |
 | 2026-12-24 | Owner | "updates don't have to preserve saves until version 1.0" | Replaces milestone 14's "saved towns must keep opening" | Rule, now (`CLAUDE.md`, "Hard limits") |
 | 2026-12-24 | Owner | "add more graphics settings" | Owner picked: shadows, grass and trees, light effects | 22 |
 | 2026-12-24 | Owner | "make the ruler descriptions shorter and differentiate the walls note" | Read as: the house picker's stories (`src/data/houses.ts`), and its "Walls: …" line looking different from the text around it (`src/ui/housePicker.ts`) | 16 |
-| 2026-12-24 | Owner | "make the flat maker pixilated (finely) to match the game style or paper" | Read as: the flag (crest) maker, either finely pixelated or cut paper. Owner: show both first | 21 |
-| 2026-12-24 | Owner | "add a loading animation when making a town" | | 21 |
+| 2026-12-24 | Owner | "make the flat maker pixilated (finely) to match the game style or paper" | Read as: the flag (crest) maker, either finely pixelated or cut paper. Owner: show both first | 21 ✅ |
+| 2026-12-24 | Owner | "add a loading animation when making a town" | | 21 ✅ |
 | 2026-12-24 | Owner | "make it so the weapons you don't have aren't grayed out but instead aren't there at all" | | 16 |
 | 2026-12-24 | Owner | "have it so you start with the bow" | Changes 8b's starting kit (sword, shield and torch). Owner: added to the kit, not instead of the sword | 15 ✅ |
 | 2026-12-24 | Owner | "when you have a building that has nodes, when you select it, all of those nodes in your screen show up so you know where to place it" | Read as: picking a building that needs a resource spot (ore, stone, fish and so on) in the build bar marks every such spot in view | 18 |

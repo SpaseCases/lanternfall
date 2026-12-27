@@ -726,3 +726,9 @@ Question round: the owner answered "A for all three".
 - **Saves from before 15 are dropped** (`OLDEST` 45): those towns have no bow and could no longer buy one. Allowed until 1.0.
 - **Glows are laid over the land, not tilted to it.** Each was one flat disc at the height of its middle, so a slope buried half and left half in the air. A tilted disc still cuts through a bend or a building's bank. A grid of the land's own tiles, lifted in the shader, lies on it everywhere.
 - **The questions come first, on Duet too** (owner). This replaces "Duet uses the recommended answers": multiple choice, the recommended answer first, wait, then build without stopping.
+
+## 2026-12-27 · 21: the look of the menus
+- **Owner's picks, from pictures:** Grenze Gotisch with Grenze (over Almendra, IM Fell English with Alegreya, and the old Palatino), the crest in fine pixels (over cut paper), a lantern on an inked line for the sliders (over a wax seal and a shield on a sword), a paper town going up while the land is made (over the flag on its pole and a string of lanterns).
+- **The fonts are bundled** (three files, 121 KB, Open Font License, not CC0: the licence ships in `public/licenses/`). Before, the page used whatever the computer had, so a Mac and a PC showed different fonts and text widths.
+- **Every crest in the menus is pixelated,** not only the flag maker's, since one function draws them all. The crest in the town is unchanged.
+- **The loading scene moves by CSS `transform` and `opacity` only,** because making the land holds up the page's script in one go (about 5 s here, 27 s at 4× slowdown). It also shows when a saved town opens, which waits as long.

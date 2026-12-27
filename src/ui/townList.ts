@@ -6,6 +6,7 @@ import type { Play } from '../game/newTown.ts';
 import { cleanName, NAME_MAX, openTown, refusal, SLOTS, type TownCard } from '../game/saves.ts';
 import { deleteTown, readTown, writeCard } from '../core/saveStore.ts';
 import { shieldPicture } from './crestPicture.ts';
+import { foundingScene } from './foundingScene.ts';
 import { el } from './housePicker.ts';
 
 const cap = (s: string): string => s[0]!.toUpperCase() + s.slice(1);
@@ -36,12 +37,12 @@ export function pickTown(root: HTMLElement, towns: TownCard[], go?: TownCard): P
 
     async function open(t: TownCard): Promise<void> {
       const h = el('h1', '', `Opening ${t.name}…`);
-      page.replaceChildren(el('header', '', '', h), el('div', 'wait', '', shieldPicture(t.crest, 210)));
+      const scene = foundingScene(t.crest);
+      page.replaceChildren(el('header', '', '', h), scene.view);
       try {
         const text = await readTown(t.slot);
         if (text === undefined) throw new Error('This town’s save is missing.');
-        // The words reach the screen before the game's own building holds it up.
-        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        await scene.up; // on the screen, and moving, before the game's own building holds the page up
         const town = openTown(text);
         const { noble, level, townEvents } = { noble: town.state.noble, level: town.state.level, townEvents: town.state.town.on };
         done({ town: { house: noble.id ?? 'frontier', crest: noble.crest, name: t.name, level, townEvents }, slot: t.slot, open: town });
