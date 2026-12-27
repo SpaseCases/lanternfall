@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createAutosave } from '../src/game/autosave.ts';
 import { rulesInAddress } from '../src/game/newTown.ts';
 import { cardOf, cleanName, NAME_MAX, openTown, packTown, refusal, type TownCard } from '../src/game/saves.ts';
@@ -11,11 +12,13 @@ import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { DAY_TICKS, DAYS_PER_SEASON, SIM_VERSION } from '../src/sim/config.ts';
 import { tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
+import { terrainHeight, useValley } from '../src/sim/land.ts';
 import { OLDEST, OldSaveError } from '../src/sim/migrate.ts';
 import { HOUSE_CREST } from '../src/sim/noble.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
+import { valleyFor } from '../src/sim/valley.ts';
 
 const live = (s: SimState, ticks: number): void => {
   for (let i = 0; i < ticks; i++) {
@@ -102,4 +105,20 @@ test('M10: a town saves itself when founded, each season and at its end, and say
   a.frame();
   assert.equal(await a.save(), false);
   assert.equal(told, 1);
+});
+
+test('17: an opened town stands on its own land, set before the world is built', () => {
+  const at = [[40, 60], [300, 90], [220, 400], [500, 500]] as const;
+  const heights = (): number[] => at.map(([x, z]) => terrainHeight(x, z));
+  const text = packTown(createState(7));
+  const own = heights();
+  useValley(null); // a page that has only just loaded
+  const { state } = openTown(text);
+  assert.notDeepEqual(heights(), own, 'opening a town alone doesn\'t set its land');
+  useValley(valleyFor(state.seed));
+  assert.deepEqual(heights(), own);
+  // main.ts needs a browser, so its order is read from its text.
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const set = main.indexOf('if (opened) useValley(valleyFor(state.seed));');
+  assert.ok(set > 0 && set < main.indexOf('createWorld(canvas)'), 'main.ts builds the world before an opened town\'s land is set');
 });

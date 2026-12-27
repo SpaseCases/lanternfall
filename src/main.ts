@@ -103,6 +103,7 @@ const { slot, open: opened } = play();
 const { level: LEVEL, townEvents } = newTown();
 let state: SimState = opened?.state ?? createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
 if (opened) unpackPaths(state, opened.paths);
+if (opened) useValley(valleyFor(state.seed)); // createState sets a new town's land; a saved one needs its own before the world is built
 /** The player's own town: the dev hook can swap `state` for another, which is never saved. */
 const home = state;
 

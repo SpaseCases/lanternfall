@@ -68,9 +68,11 @@ Placing what you can't afford and graying it (18), dust and sound when a road is
 
 **Checks:** typecheck and build pass. `npm test`: everything passes but one, which is `main`'s own, as in 15 and 16: `test/viewModel.test.ts` says `src/data/generalGear.ts` is out of date with its builder (that computer runs Node 22, not 24). The bot mayor still builds a town.
 
+**Also fixed here (older than 17):** a saved town opened from the title was drawn on a plain land, without its own woods, ponds and streams, since Milestone 10. Only `createState` set the land, and an opened town skips it. `src/main.ts` now sets it before the world is built (test in `saves.test.ts`). The saves themselves were always right.
+
 **Not checked**
 - **No real browser:** Duet's has no 3D. The clicks were tested by driving the real build tool with a made-up mouse, not by hand, so the feel of it, the right-click on a trackpad and the tooltip texts want a try.
 - **Frame time** wasn't measured (this row doesn't ask). Working out a road took 1 to 3 ms on Duet's computer, the longest ones (100 tiles or more) about 25 ms, once each time the mouse reaches another tile. If it drags on a MacBook Neo, look at `wayTo` first.
 - **How bot towns grow over years** with these rules: the run at the end of 18.
 
-📷 `17-shots/`: `road-before-click`, `house-missing-piece`, `cut-road-mark`, `street-doors`. The game's own drawing code on a computer without a graphics card (High detail, no villagers and no panels), so they are close to the game but not taken from it.
+📷 `17-shots/`: `road-before-click`, `house-missing-piece`, `cut-road-mark`, `street-doors`. The game's own drawing code on a computer without a graphics card (High detail, no villagers and no panels), so they are close to the game but not taken from it. Retaken the same day: the first ones were drawn on the wrong ground (the picture script set the town's land after building the world), which buried some gardens' soil.
