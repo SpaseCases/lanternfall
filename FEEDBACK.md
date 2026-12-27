@@ -179,3 +179,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-27 | Owner | "Before writing any code, ask me its open questions as multiple choice, with the recommended answer first, and wait for my answers. This replaces the 'Duet uses the recommended answers' rule in GAME_DESIGN.md. After that, work without stopping." | For every milestone, on Duet and on the PC | 15 ✅ (`GAME_DESIGN.md`, "Who builds") |
 | 2026-12-27 | Owner | "what is going on with the gardens in the last photo?" | Only the picture: its script drew the wrong ground, over the soil. Checking it showed that an opened town was drawn on a plain land (`src/main.ts` never set its valley) | 17 ✅ (pictures retaken, land set, a test) |
 | 2026-12-27 | Owner | "Not never for runners, just I don't like the flickering" (moving shadows every other frame) | Skipping them saved at most 0.6 ms on Low | 13b ✅ (left out; shadows drawn every frame) |
+| 2026-12-27 | Owner | "for your first town it shows a cutscene of a town burning in the great siege and the general sneaking out with refugees to found the new one" | New | 27 |
+| 2026-12-27 | Owner | "maybe for F7 have the story idea" | Winning ends in a box with two sentences | 35 |
+| 2026-12-27 | Owner | "Q4 second click" | One click takes down a finished building (`demolish` in `src/sim/build.ts`) | 25 |
+| 2026-12-27 | Owner | Picked from the reviewers' lists: Q1 to Q8, F1, F2, F5, A1 to A7 and two siege camps | `milestones/23-three-reviewers.md` | 24 to 34 |

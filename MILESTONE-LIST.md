@@ -17,16 +17,28 @@ Build in this order, one at a time, each in a fresh session.
 | 17 ✅ | Roads: two clicks, must reach the main building, nothing built on them, missing pieces laid, doors face them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 18 ✅ | Placing and waiting: place now and pay later, gray for "will wait", resource spots marked | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 19 ✅ | Placing and destruction animations with dust and sound, roads too; falling trees | 🖥 PC | Opus 5.6 medium |
-| 20 | The general's hatchet, carrying logs to a store | 🖥 PC | Opus 5.6 medium |
-| 21 | Look of the menus: font, flag maker, sliders, loading animation | 🖥 PC | Opus 5.6 medium |
-| 22 | More graphics settings: shadows, grass and trees, light effects | 🖥 PC | Sonnet 5.6 medium |
-| 13b | Aggressive optimization | 🖥 PC | Opus 5.6 medium |
-| 23 | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
+| 20 ✅ | The general's hatchet, carrying logs to a store | 🖥 PC | Opus 5.6 medium |
+| 21 ✅ | Look of the menus: font, flag maker, sliders, loading animation | 🖥 PC | Opus 5.6 medium |
+| 22 ✅ | More graphics settings: shadows, grass and trees, light effects | 🖥 PC | Sonnet 5.6 medium |
+| 13b ✅ | Aggressive optimization | 🖥 PC | Opus 5.6 medium |
+| 23 ✅ | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
+| 24 | Warnings and quick fixes: main building alarm, demolished outposts, day of the season, steady tabs, a key home | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 25 | Workers per building, what is stuck, second click to demolish, upgrade many houses | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 26 | Message history, safer saves, towns as files | ☁🖥 Either 📷 | Sonnet 5.6 medium |
+| 27 | The opening: a cut-paper cutscene, a brighter first look | 🖥 PC 📷 | Opus 5.6 medium |
+| 28 | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
+| 29 | Plunder and captives, then a small raid check | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 30 | The general's compass, stepping out at a squad | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 31 | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |
+| 32 | Two siege camps, then a small siege check | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 33 | Warlords in person: the rules | ☁🖥 Either | Opus 5.6 medium |
+| 34 | Warlords in person: bodies and the duel | 🖥 PC 📷 | Opus 5.6 medium |
+| 35 | The town's story after the Great Siege | 🖥 PC 📷 | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**To start on the PC:** `Start Milestone 20 from milestones/20-generals-hatchet.md`
+**To start on the PC:** `Start Milestone 24 from milestones/24-warnings-quick-fixes.md` (Opus 5.6, medium effort)
 
-What is left of this list is for the PC only.
+27, 31, 34 and 35 are for the PC only. The rest can go to Duet.
 
 Everything below is the plan up to the 0.9 beta, kept as a record.
 

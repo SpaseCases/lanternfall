@@ -790,3 +790,14 @@ Question round: the owner answered "A for all four".
 - **A graphics level changes a moment after the click,** when its shaders are ready, instead of freezing the game for 3 seconds.
 - **The sim's cost of placing a house stays:** it is spread thin, and doing it early would only slow loading.
 - **Simpler far buildings, more culling and mesh quantization were not built:** they mostly help the graphics chip, so they wait for a real MacBook Neo.
+
+## 2026-12-27 · Planning after the reviewers: 24 to 35
+The owner picked from the three reviewers' lists (`milestones/23-three-reviewers.md`), then: "Do your picks and write the milestones". Order: warnings and comfort, the opening, land and raids, sieges, warlords, the ending.
+- **The opening is a cutscene, not a playable last stand** (owner's idea), in cut paper: lighter on a weak laptop than a 3D siege, and in the founding animation's style.
+- **Demolishing asks for a second click** (owner), without an undo.
+- **Of the varied sieges only the two camps:** they balance the night sortie, which makes sieges easier.
+- **Left out: house bonuses that change a rule.** Hard to balance, and they would replace the bonuses the owner accepted.
+- **Left out for now: one special thing per region.** Big; it waits until lost land and plunder make land matter more.
+- **No after-battle report,** as on 2026-12-21. The town's story comes once, at the end.
+- **Warlords' bands will start outside held land** (28). This changes the 60-tile start from 7f and 8c, which was made for a camp with one region.
+- **Two small balance checks,** at the end of 29 and of 32, are exceptions to "no bot-town runs in ordinary milestones": 28 and 29 change what a raid costs, 31 and 32 how hard a siege is.
