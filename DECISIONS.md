@@ -739,3 +739,8 @@ Question round: the owner answered "A for all four".
 - **The fonts are bundled** (three files, 121 KB, Open Font License, not CC0: the licence ships in `public/licenses/`). Before, the page used whatever the computer had, so a Mac and a PC showed different fonts and text widths.
 - **Every crest in the menus is pixelated,** not only the flag maker's, since one function draws them all. The crest in the town is unchanged.
 - **The loading scene moves by CSS `transform` and `opacity` only,** because making the land holds up the page's script in one go (about 5 s here, 27 s at 4× slowdown). It also shows when a saved town opens, which waits as long.
+
+## 2026-12-27 · 22: more graphics settings
+- **Shadows, Grass and trees, and Light effects sit beside Detail, each starting on "Same as Detail"** (owner). One the player sets stays put while Auto moves the rest. Adds to "One Low/Medium/High setting, not many sliders" (2026-12-14): the levels stay, the three are mixed over them (`mixQuality`).
+- **Shadows can be off** (owner). It is the one setting with a clear gain here: about a third less time a draw at 4x CPU slowdown.
+- **No Off for plants and no Low for light effects:** the woods are part of the game, and Low Detail has no light effects, so Low would be Off twice.
