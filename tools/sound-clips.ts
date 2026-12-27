@@ -5,6 +5,7 @@ import { LOOP, make, PIECE, RATE, RECORDED, RECORDED_LOOP, SHOT, TRACK_LEVEL, ty
 import { SOUND_CUTS } from '../src/data/soundCuts.ts';
 import { decode, type Sound } from './audio-browser.ts';
 import { db, rng, type Buf } from '../src/audio/dsp.ts';
+import { Falling } from '../src/render/falling.ts';
 import { above, beds, BLOWS, Ears, place, type Around, type Cue, type Listener } from '../src/audio/ears.ts';
 import { VCLIP } from '../src/data/villagerClips.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
@@ -91,13 +92,14 @@ class Tape {
 const around = (s: SimState): Around => ({ sky: skyAt(s), season: seasonOf(s.tick), hour: hourOf(s.tick), valley: valleyFor(s.seed) });
 /** Runs the sim for `seconds` onto the tape, listening from where `from` says. */
 function listen(t: Tape, s: SimState, seconds: number, from: () => Listener, each?: (tick: number) => void): void {
-  const ears = new Ears(), levels = {} as Record<LoopId, number[]>;
+  const ears = new Ears(), falling = new Falling(), levels = {} as Record<LoopId, number[]>;
   for (const id of [...Object.keys(LOOP), ...Object.keys(RECORDED_LOOP)] as LoopId[]) levels[id] = [];
   for (let i = 0; i < seconds * TICK_HZ; i++) {
     each?.(i);
     step(s, []);
     const l = from();
-    for (const c of ears.hear(s, l, { time: i / TICK_HZ })) t.cue(i / TICK_HZ, c, l);
+    falling.look(s, { dt: 1 / TICK_HZ, paused: false, speed: 1 });
+    for (const c of ears.hear(s, l, { time: i / TICK_HZ, falling: falling.cues })) t.cue(i / TICK_HZ, c, l);
     if (i % 8 === 0) for (const [id, v] of Object.entries(beds(s, l, around(s), true))) levels[id as LoopId].push(v);
   }
   console.log('  heard:', JSON.stringify(t.tally), 'beds at most:', JSON.stringify(Object.fromEntries(Object.entries(levels).map(([k, v]) => [k, +Math.max(...v).toFixed(2)]))));

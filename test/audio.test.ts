@@ -87,17 +87,15 @@ test('listening changes nothing in the game, and the first look is silent', () =
   assert.equal(hashState(s), hashState(quiet));
 });
 
-test('news, a building knocked down and a hammer’s blow are each heard once', () => {
+test('news, what falls and a hammer’s blow are each heard once', () => {
   const s = testTown(1), ears = new Ears(), l = above(200, 200, 60, 1, 0);
   const ids = (c: Cue[]): string[] => c.map((x) => x.id);
   ears.hear(s, l, { time: 0 });
   emit(s, 'raidWarning', '');
   assert.ok(ids(ears.hear(s, l, { time: 0 })).includes('hornTown'));
   assert.ok(!ids(ears.hear(s, l, { time: 0 })).includes('hornTown'));
-  const wall = s.buildings.findIndex((b) => b.kind === 'wall');
-  s.buildings.splice(wall, 1);
-  emit(s, 'destroyed', '');
-  assert.ok(ids(ears.hear(s, l, { time: 0 })).includes('collapse'));
+  assert.ok(ids(ears.hear(s, l, { time: 0, falling: [{ id: 'collapse', x: 200, z: 200 }] })).includes('collapse')); // 19: found by render/falling.ts (falling.test.ts)
+  assert.ok(!ids(ears.hear(s, l, { time: 0 })).includes('collapse'));
   const man = s.units.find((u) => u.kind === 'villager')!, near = above(man.x, man.z, 30, 1, 0);
   const at = (time: number): string[] => ids(ears.hear(s, near, { time, body: (id) => (id === man.id ? { shown: VCLIP.pick, start: 0, rate: 1 } : undefined) }));
   let n = 0;

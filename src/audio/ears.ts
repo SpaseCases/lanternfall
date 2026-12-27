@@ -2,6 +2,7 @@
 // sounds that makes and where; `beds` says how loud the sounds that go on are (wind, water, a crowd, a fight).
 // It only reads the state, so sound can't change the game; no WebAudio, so tools and tests run it too.
 
+import { isStone } from '../render/falling.ts';
 import { BUILDINGS, GRID, TICK_HZ, TILE, type Season } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -51,8 +52,6 @@ export const BLOWS: Readonly<Record<number, { seconds: number; at: readonly numb
   [VCLIP.beat]: { seconds: 1.4, at: [0.27, 0.54], id: 'anvil', gain: 0.5, rate: 1.12 },
 };
 
-const STONY = new Set<Building['kind']>(['stairtower', 'enginetower', 'church', 'quarry', 'well', 'forge', 'smelter', 'mint']);
-export const isStone = (b: Pick<Building, 'kind' | 'grade'>): boolean => STONY.has(b.kind) || ((b.kind === 'wall' || b.kind === 'gate' || b.kind === 'keep') && b.grade > 0);
 const middle = (b: Pick<Building, 'kind' | 'x' | 'y'>): [number, number] => [(b.x + BUILDINGS[b.kind].size / 2) * TILE, (b.y + BUILDINGS[b.kind].size / 2) * TILE];
 const mounted = (s: SimState, u: Unit): boolean => u.role === 'rider' || (u.kind === 'general' && s.general.mounted) || (u.kind === 'soldier' && s.squads.some((q) => q.id === u.squad && q.type === 'cavalry'));
 
@@ -61,6 +60,8 @@ export interface Seen {
   /** Seconds of animation, as the bodies' clips count them. */
   time: number;
   body?(id: number): Doing | undefined;
+  /** 19: what was put down or fell since the last call, each as it lands (render/falling.ts). */
+  falling?: readonly Cue[];
   /** Who has just gone down, oldest first. */
   fallen?: readonly { id: number; x: number; z: number }[];
 }
@@ -94,6 +95,7 @@ export class Ears {
     if (fresh || s.tick !== this.tick || s.eventSeq !== this.seq || s.buildings.length !== this.walls.size) this.compare(s, fresh, out);
     this.tick = s.tick;
     this.work(s, l, seen, out);
+    out.push(...(seen.falling ?? []));
     for (const f of seen.fallen ?? []) if (!this.down.has(f.id)) {
       this.down.add(f.id);
       if (!fresh) out.push({ id: 'fall', x: f.x, z: f.z });
@@ -111,7 +113,6 @@ export class Ears {
       if (cue && (last === undefined || s.tick - last >= (HUSH[e.type] ?? 2) * TICK_HZ)) out.push(cue);
       this.news.set(e.type, s.tick);
     }
-    const ruined = s.events.some((e) => e.seq > this.seq && (e.type === 'destroyed' || e.type === 'burnt' || e.type === 'keepFallen'));
     this.seq = s.eventSeq;
 
     // Shots in the air, and coming down.
@@ -149,12 +150,12 @@ export class Ears {
     }
     this.hp = hp;
 
-    // Buildings: hacked at, brought down, begun and finished.
+    // Buildings: hacked at and finished. (Put down and brought down: `seen.falling`.)
     const walls: typeof this.walls = new Map();
     for (const b of s.buildings) {
       const was = this.walls.get(b.id), [x, z] = was ? [was.x, was.z] : middle(b);
       walls.set(b.id, { b, hp: b.hp, x, z, work: b.work, up: b.up });
-      if (!was) { if (!fresh) out.push({ id: isStone(b) ? 'placeStone' : 'place', x, z }); continue; }
+      if (!was) continue;
       const lost = was.hp - b.hp;
       if (lost >= 1 && b.fire === 0) {
         const rammed = s.units.some((u) => u.kind === 'ram' && u.engine === 'ram' && Math.hypot(u.x - x, u.z - z) < 7);
@@ -162,7 +163,6 @@ export class Ears {
       }
       if ((was.work > 0 && b.work === 0) || (was.up > 0 && b.up === 0)) out.push({ id: 'hammer', x, z, gain: 1.4, rate: 0.8 });
     }
-    for (const [id, w] of this.walls) if (!walls.has(id)) out.push({ id: ruined ? 'collapse' : 'knockDown', x: w.x, z: w.z });
     this.walls = walls;
 
     // The general.

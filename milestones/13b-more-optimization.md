@@ -34,6 +34,8 @@ Changes the look, so **ask the owner first, except what they OK'd on 2026-12-27 
 7. Shadows drawn every other frame, or only near things casting them. This would save the most for the least work.
 8. Simpler far buildings and props.
 
+From 19 (2026-12-27): **ten buildings taken down in one frame take about 65 ms** (one alone 45 to 52), the same before 19. About half is the sim's ways for deer and villagers (`tileField`, `walkBase` in one tick, `stepDeer`), the rest `layout` and `banksGeometry` in `townView.ts`. `tools/falling-bench.js` measures it.
+
 ## Before starting
 - Get real numbers from a MacBook Neo: the graphics chip's share has only ever been estimated. If the Neo holds 60 already, most of this isn't worth doing.
 - Measure with `tools/frame-bench.js` and nothing else running the game: another open page added about a third to every number in 13.

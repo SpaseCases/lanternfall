@@ -92,19 +92,50 @@ export const SHOTS = {
     thud(o, sr, r, 0, 170, 0.5);
   } },
   /** Something set down on the land: a building begun. */
-  place: { seconds: 0.5, draw(o, sr, r) {
-    thud(o, sr, r, 0, 85, 1);
-    strike(o, sr, 0.004, scaled(WOOD, between(r, 0.7, 0.9)), 0.002, 0.6);
-    strike(o, sr, between(r, 0.1, 0.15), scaled(WOOD, between(r, 0.9, 1.1)), 0.002, 0.3);
+  /** 19: put down from a man's height: a heavy thud in earth, then its timbers settle. */
+  place: { seconds: 0.7, draw(o, sr, r) {
+    thud(o, sr, r, 0, between(r, 58, 66), 1);
+    strike(o, sr, 0.006, scaled(LOG, between(r, 0.75, 0.95)), 0.0025, 0.5);
+    strike(o, sr, between(r, 0.1, 0.16), scaled(WOOD, between(r, 0.8, 1)), 0.002, 0.28);
+    puff(o, sr, r, { at: 0.02, attack: 0.03, fall: 0.22, low: 650, high: 120, gain: 0.35 });
   } },
-  placeStone: { seconds: 0.5, draw(o, sr, r) {
-    thud(o, sr, r, 0, 80, 1);
-    strike(o, sr, 0.003, scaled(STONE, 0.6), 0.0018, 0.6);
-    puff(o, sr, r, { at: 0.02, attack: 0.04, fall: 0.15, band: 900, q: 0.8, gain: 0.4 });
+  placeStone: { seconds: 0.7, draw(o, sr, r) {
+    thud(o, sr, r, 0, between(r, 54, 62), 1);
+    strike(o, sr, 0.004, scaled(STONE, between(r, 0.5, 0.62)), 0.002, 0.5);
+    strike(o, sr, between(r, 0.09, 0.15), scaled(STONE, between(r, 0.6, 0.8)), 0.0018, 0.22);
+    puff(o, sr, r, { at: 0.02, attack: 0.04, fall: 0.24, band: 700, q: 0.7, gain: 0.4 });
   } },
-  knockDown: { seconds: 1, draw(o, sr, r) {
-    for (let i = 0; i < 4; i++) strike(o, sr, i * between(r, 0.08, 0.16), scaled(LOG, between(r, 0.9, 1.4)), 0.002, 1 - i * 0.18);
-    rubble(o, sr, r, 0.15, 0.9, 12, WOOD, 0.25);
+  /** Taken down: posts knocked out one by one, and the whole of it settles into the ground with a long low rush. */
+  knockDown: { seconds: 2.4, draw(o, sr, r) {
+    for (let i = 0; i < 4; i++) strike(o, sr, i * between(r, 0.1, 0.17), scaled(LOG, between(r, 0.75, 1.15)), 0.002, 0.8 - i * 0.13);
+    puff(o, sr, r, { at: 0.15, attack: 0.5, fall: 0.9, low: 420, high: 60, gain: 0.8 });
+    rubble(o, sr, r, 0.3, 1.9, 22, WOOD, 0.22);
+    for (const at of [0.7, 1.15]) thud(o, sr, r, at * between(r, 0.9, 1.1), between(r, 48, 58), 0.5);
+  } },
+  /** A load of gravel tipped on the ground, and one dug up. */
+  gravel: { seconds: 0.8, draw(o, sr, r) {
+    thud(o, sr, r, 0, 72, 0.55);
+    puff(o, sr, r, { at: 0.005, attack: 0.02, fall: 0.2, low: 1700, high: 250, gain: 0.5 });
+    rubble(o, sr, r, 0, 0.55, 26, STONE, 0.16);
+  } },
+  gravelUp: { seconds: 0.8, draw(o, sr, r) {
+    puff(o, sr, r, { attack: 0.07, fall: 0.16, low: 1500, high: 250, gain: 0.6 });
+    rubble(o, sr, r, 0.05, 0.6, 22, STONE, 0.18);
+    thud(o, sr, r, 0.3, 80, 0.3);
+  } },
+  /** A trunk gives way: fibres part one after another, faster and faster, then the snap. The thud comes when it lands. */
+  treeCrack: { seconds: 1.2, draw(o, sr, r) {
+    for (let i = 0; i < 11; i++) strike(o, sr, 0.62 * (1 - (1 - i / 11) ** 1.8) + between(r, 0, 0.03), scaled(WOOD, between(r, 0.6, 0.95)), between(r, 0.0008, 0.002), 0.16 + 0.035 * i);
+    strike(o, sr, 0.66, scaled(LOG, between(r, 1.1, 1.3)), 0.0014, 1);
+    puff(o, sr, r, { at: 0.7, attack: 0.3, fall: 0.12, low: 1300, high: 300, gain: 0.25 });
+  } },
+  treeDown: { seconds: 1.5, draw(o, sr, r) {
+    // The crown brushes down just before the trunk.
+    puff(o, sr, r, { attack: 0.06, fall: 0.35, low: 2100, high: 400, gain: 0.45 });
+    thud(o, sr, r, 0.05, between(r, 46, 54), 1);
+    strike(o, sr, 0.055, scaled(LOG, between(r, 0.6, 0.8)), 0.003, 0.55);
+    thud(o, sr, r, 0.36, between(r, 56, 66), 0.3);
+    rubble(o, sr, r, 0.1, 1.1, 12, WOOD, 0.12);
   } },
   /** Good news: a slow strum across a lute's low strings. */
   strum: { seconds: 2.6, draw(o, sr, r) {
