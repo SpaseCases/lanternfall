@@ -240,14 +240,15 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   if (g.weapon === 'crossbow' && g.load > 0) speed = Math.min(speed, CROSSBOW.pace);
   // 9n: a load slows him, and he can't run with it.
   if (g.deer >= 0) speed = Math.min(speed, HANDWORK.deer.pace);
+  else if (g.logs > 0) speed = Math.min(speed, HANDWORK.logs.pace); // 20
   else if (g.fish > 0) speed = Math.min(speed, HANDWORK.fish.pace);
-  if (!busy && inp.sprint && g.deer < 0 && g.fish === 0 && len > 0.1 && g.stamina > 0) {
+  if (!busy && inp.sprint && g.deer < 0 && g.fish === 0 && g.logs === 0 && len > 0.1 && g.stamina > 0) {
     speed = GENERAL.sprint;
     spend(g, GENERAL.sprintCost * DT);
   }
   // 7j: walking into a small tower's ladder from its foot climbs up; walking off its floor on the
   // keep's side climbs down. Every other edge up top is a parapet. 7m: a stair tower he just walks into.
-  if (u.climbTo < 0 && len > 0.3 && g.deer < 0) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
+  if (u.climbTo < 0 && len > 0.3 && g.deer < 0 && g.logs === 0) climbFor(s, u, mx / Math.max(len, 1e-6), mz / Math.max(len, 1e-6));
   speed *= paceIn(s); // 9h: heavy snow
   moveBy(s, u, mx * speed * DT, mz * speed * DT);
   carryLoad(s, u); // 9n

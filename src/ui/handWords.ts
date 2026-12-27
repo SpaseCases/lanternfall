@@ -1,7 +1,7 @@
 // 9n: what the prompt under the crosshair says of the general's hands (pure: no DOM).
 import { HANDWORK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
 import { canHold } from '../sim/gear.ts';
-import { biting, reachOf, workBy } from '../sim/handwork.ts';
+import { biting, reachOf, treeBy, workBy } from '../sim/handwork.ts';
 import { mendShort } from '../sim/repairs.ts';
 import type { Building, General, SimState, Unit } from '../sim/types.ts';
 import { nameOf } from './repairWords.ts';
@@ -30,6 +30,7 @@ export function handSays(s: SimState, u: Unit): string {
     if (!inHand(b) && mendShort(s, b)) return 'Not enough wood or stone to mend it · E put the hammer away';
     return `Hold left to ${inHand(b) ? 'build' : 'mend'} the ${name(b)} · E put the hammer away`;
   }
+  if (g.tool === 'hatchet' && r?.do !== 'shoulder') return treeBy(s, u, g.tree) >= 0 ? 'Hold left to fell the tree · E put the hatchet away' : 'E · Put the hatchet away';
   if (!r) return '';
   switch (r.do) {
     case 'lift': return 'E · Pick up the deer';
@@ -43,6 +44,10 @@ export function handSays(s: SimState, u: Unit): string {
     case 'build': return `E · Help build the ${name(r.b)}`;
     case 'mend': return `E · Mend the ${name(r.b)}`;
     case 'fish': return 'E · Fish';
+    case 'chop': return 'E · Take out the hatchet';
+    case 'shoulder': return 'E · Shoulder the logs';
+    case 'store': return `E · Put down ${g.logs} wood`;
+    case 'unload': return `E · Set down the logs (${r.full ? 'the stores are full of wood' : { yes: 'a woodcutter will fetch them', far: 'too far out for a woodcutter to fetch', none: 'no woodcutter to fetch them' }[r.fetched]})`;
     case 'no': return 'Fished out: they come back in about a year';
     default: return '';
   }

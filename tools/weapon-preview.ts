@@ -5,7 +5,7 @@
 // public/units/general*.bin files skinned like the GPU does. It shows shapes, grips and overlaps;
 // it is not the game's look (no pixel pass, sky, shadows or tone mapping).
 //
-//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|mace|crossbow|lance|torch|hammer|rod|fish|deer|grips|arrow|third|army]
+//   node tools/weapon-preview.ts [outDir=weapon-preview] [--only=sword|axe|bow|mace|crossbow|lance|torch|hammer|rod|fish|deer|hatchet|logs|grips|arrow|third|army]
 //   (army, M7: the spearman's, archer's and swordsman's crowd bodies)
 //
 // Writes one sheet per weapon (first person: rest, block or draw, then the swing's frames) and
@@ -263,7 +263,7 @@ export function firstPersonFrames(create: typeof createViewModel, weapon: 'sword
 }
 
 /** 8b: every pose of one weapon through his eyes, then its hands from outside in some of them. */
-export function poseFrames(create: typeof createViewModel, id: 'mace' | 'crossbow' | 'lance' | 'torch' | 'hammer' | 'rod' | 'fish' | 'deer'): { w: number; h: number; px: Uint8Array }[] {
+export function poseFrames(create: typeof createViewModel, id: 'mace' | 'crossbow' | 'lance' | 'torch' | 'hammer' | 'rod' | 'fish' | 'deer' | 'hatchet' | 'logs'): { w: number; h: number; px: Uint8Array }[] {
   const shot = (pose: string, view: View | null, fist = '', from: [number, number, number] = [0, 0, 0], dist = 0.6): { w: number; h: number; px: Uint8Array } => {
     const vm = create();
     poseFp(vm, id, pose);
@@ -288,6 +288,9 @@ export function poseFrames(create: typeof createViewModel, id: 'mace' | 'crossbo
     rod: [['rest', 'fist-lance', [0.8, 0.3, -0.5]]],
     fish: [['rest', 'fist-torch', [-0.5, 0, -0.8]]],
     deer: [['rest', 'fist-mace', [0.4, 0.5, -0.8]]],
+    // 20
+    hatchet: [['rest', 'fist-mace', [0.55, 0.25, -0.8]], ['hit', 'fist-mace', [0.9, 0.4, 0]]],
+    logs: [['rest', 'fist-mace', [-0.7, 0.2, -0.7]], ['rest', 'fist-mace', [0.8, 0.3, -0.6]]],
   };
   for (const [pose, fist, from] of close[id]) out.push(shot(pose, null, fist, from, 0.75));
   return out;
@@ -476,7 +479,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     writePng(path.join(out, `fp-${w}.png`), s.w, s.h, s.px);
     console.log(`fp-${w}.png`);
   }
-  for (const w of ['mace', 'crossbow', 'lance', 'torch', 'hammer', 'rod', 'fish', 'deer'] as const) {
+  for (const w of ['mace', 'crossbow', 'lance', 'torch', 'hammer', 'rod', 'fish', 'deer', 'hatchet', 'logs'] as const) {
     if (only && only !== w) continue;
     const s = sheet(poseFrames(createViewModel, w), 3);
     writePng(path.join(out, `fp-${w}.png`), s.w, s.h, s.px);

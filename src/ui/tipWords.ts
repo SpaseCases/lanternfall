@@ -44,7 +44,7 @@ export const TOOL_SAYS: Record<Tool, string> = {
   windmill: `Turns ${turns('windmill')}`,
   bakery: `Turns ${turns('bakery')}, only as much as is soon eaten: bread spoils fast, flour keeps`,
   granary: 'Holds more of each food, grain and ale, and halves what spoils of the fastest goods',
-  woodcutter: 'Fells nearby trees; stumps grow back in time',
+  woodcutter: 'Fells nearby trees and fetches logs your general left; stumps grow back in time',
   forester: 'Plants saplings on your free ground nearby, which grow into trees',
   builder: 'Repairs worn and damaged buildings near it, walls first, and puts fallen walls and towers up again. When free they build twice as fast',
   quarry: 'Digs stone until it runs out',

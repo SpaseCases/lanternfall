@@ -3,7 +3,7 @@
 // It only reads the state, so sound can't change the game; no WebAudio, so tools and tests run it too.
 
 import { isStone } from '../render/falling.ts';
-import { BUILDINGS, GRID, TICK_HZ, TILE, type Season } from '../sim/config.ts';
+import { BUILDINGS, GRID, HANDWORK, TICK_HZ, TILE, type Season } from '../sim/config.ts';
 import { seasonOf } from '../sim/clock.ts';
 import { hash2 } from '../sim/rng.ts';
 import type { Sky } from '../sim/weather.ts';
@@ -80,7 +80,7 @@ export class Ears {
   private down = new Set<number>();
   private blows = new Map<number, number>();
   private news = new Map<EventType, number>();
-  private gen = { swing: 0, hit: 0, hurt: 0, block: 0, blow: -1, x: 0, z: 0, went: 0 };
+  private gen = { swing: 0, hit: 0, hurt: 0, block: 0, blow: -1, logs: 0, x: 0, z: 0, went: 0 };
 
   /** The sounds since the last call. The first look at a town is silent: nothing has just happened in it. */
   hear(s: SimState, l: Listener, seen: Seen): Cue[] {
@@ -174,6 +174,10 @@ export class Ears {
       if (g.blockTick !== was.block) out.push({ id: 'shield', ...here, gain: 1.4 });
       if (g.hurtTick !== was.hurt) out.push({ id: 'hurt', ...here });
       if (g.tool === 'hammer' && g.blow >= 0 && g.blow !== was.blow && Math.floor((g.blow + 1) / TICK_HZ) !== Math.floor((was.blow + 1) / TICK_HZ)) out.push({ id: 'hammer', ...here, gain: 1.3 });
+      // 20: his hatchet, as each blow lands.
+      if (g.tool === 'hatchet' && g.blow !== was.blow && g.blow % HANDWORK.blow === Math.round(HANDWORK.blow * HANDWORK.logs.lands)) out.push({ id: 'axe', ...here, gain: 1.3 });
+      // Logs put down (shouldered, they make no sound of their own).
+      if (was.logs > g.logs) out.push({ id: 'place', ...here, gain: 0.7, rate: 1.25 });
       const d = Math.hypot(u.x - was.x, u.z - was.z);
       const went = d < 3 ? was.went + d : 0, stride = g.mounted ? 1.5 : 1.05;
       if (went >= stride) {
@@ -181,8 +185,8 @@ export class Ears {
         const hard = u.up || u.tw >= 0 || s.cobbles.includes(t);
         out.push({ id: g.mounted ? 'hoof' : hard ? 'stepStone' : seasonOf(s.tick) === 'winter' ? 'stepSnow' : 'step', ...here });
       }
-      this.gen = { swing: g.swingTick, hit: g.hitTick, hurt: g.hurtTick, block: g.blockTick, blow: g.blow, x: u.x, z: u.z, went: went >= stride ? went % stride : went };
-    } else this.gen = { swing: g.swingTick, hit: g.hitTick, hurt: g.hurtTick, block: g.blockTick, blow: g.blow, x: u?.x ?? 0, z: u?.z ?? 0, went: 0 };
+      this.gen = { swing: g.swingTick, hit: g.hitTick, hurt: g.hurtTick, block: g.blockTick, blow: g.blow, logs: g.logs, x: u.x, z: u.z, went: went >= stride ? went % stride : went };
+    } else this.gen = { swing: g.swingTick, hit: g.hitTick, hurt: g.hurtTick, block: g.blockTick, blow: g.blow, logs: g.logs, x: u?.x ?? 0, z: u?.z ?? 0, went: 0 };
   }
 
   /** Hammers, axes and picks, as each blow is seen to land. */

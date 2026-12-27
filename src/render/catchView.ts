@@ -1,5 +1,5 @@
 // 9n: what the general catches, out in the world: fish lying where he set them down and on a fishing
-// hut's deck, and his float and line. (Deer: deerLife.ts and unitView.ts. What's in his hands: general/viewModel.ts.)
+// hut's deck, his float and line, and (20) logs lying about. (Deer: deerLife.ts and unitView.ts. What's in his hands: general/viewModel.ts.)
 
 import * as THREE from 'three';
 import { CATCH_SPOT, HANDWORK, TICK_HZ, TILE } from '../sim/config.ts';
@@ -61,6 +61,42 @@ export function laidFish(s: SimState): LaidFish[] {
   return out;
 }
 
+const LOG_CAP = 160;
+/** 20: logs as they lie, one drawn for about 3 wood: up to three side by side, the rest on top. `turn`: round their own length. */
+export function laidLogs(s: SimState): { x: number; y: number; z: number; yaw: number; turn: number }[] {
+  const out: ReturnType<typeof laidLogs> = [];
+  for (const l of s.logs) {
+    if (s.tick < l.from) continue; // its tree is still falling
+    const n = Math.max(1, Math.min(6, Math.round(l.n / 3)));
+    const low = n < 3 ? n : n < 6 ? Math.ceil((n + 1) / 2) : 3;
+    const yaw = hash2(l.id, 5) * Math.PI;
+    for (let k = 0; k < n; k++) {
+      const top = k >= low;
+      const row = top ? n - low : low;
+      const o = ((top ? k - low : k) - (row - 1) / 2) * LOG.r * 2.06;
+      const along = (hash2(l.id, 20 + k) - 0.5) * 0.2;
+      // A log lies along x before its yaw.
+      const x = l.x + Math.sin(yaw) * o + Math.cos(yaw) * along;
+      const z = l.z + Math.cos(yaw) * o - Math.sin(yaw) * along;
+      out.push({ x, z, y: groundAt(l.x, l.z) + LOG.r * (top ? 2.7 : 0.95), yaw: yaw + (hash2(l.id, 40 + k) - 0.5) * 0.08, turn: hash2(l.id, 60 + k) * 6.28 });
+    }
+  }
+  return out;
+}
+/** A log's radius and length (m), a little bigger than life like the fish. */
+const LOG = { r: 0.15, long: 1.7 };
+function logGeometry(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(LOG.r, LOG.r * 1.06, LOG.long, 9).toNonIndexed().rotateZ(Math.PI / 2);
+  const at = g.attributes.position!, col = new Float32Array(at.count * 3), c = new THREE.Color();
+  for (let i = 0; i < at.count; i += 3) {
+    // Bark along it, pale wood at both ends.
+    const end = Math.abs(at.getX(i)) + Math.abs(at.getX(i + 1)) + Math.abs(at.getX(i + 2)) > LOG.long * 1.49 && Math.sign(at.getX(i)) === Math.sign(at.getX(i + 1)) && Math.sign(at.getX(i)) === Math.sign(at.getX(i + 2));
+    c.set(end ? 0xc49c68 : 0x6b5138).multiplyScalar(end ? 1 : 0.86 + 0.28 * hash2(Math.floor(i / 6), 8));
+    for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3);
+  }
+  return g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
 export interface CatchView {
   /** Once a frame. `tip`: the rod's tip in the world, or null with no rod in view. */
   update(state: SimState, dt: number, t: number, tip: THREE.Vector3 | null): void;
@@ -75,6 +111,13 @@ export function createCatchView(scene: THREE.Scene): CatchView {
   fish.count = 0;
   fish.visible = false;
   fish.castShadow = true;
+  // 20
+  const log = new THREE.InstancedMesh(logGeometry(), mat, LOG_CAP);
+  log.frustumCulled = false;
+  log.count = 0;
+  log.visible = false;
+  log.castShadow = log.receiveShadow = true;
+  const roll = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
   // A cork with a red cap and a quill through it.
   const float = new THREE.Group();
   const part = (g: THREE.BufferGeometry, c: number, y: number): void => {
@@ -94,7 +137,7 @@ export function createCatchView(scene: THREE.Scene): CatchView {
   ring.renderOrder = 2;
   hole.renderOrder = float.renderOrder = 1;
   float.visible = line.visible = ring.visible = hole.visible = false;
-  scene.add(fish, float, line, ring, hole);
+  scene.add(fish, log, float, line, ring, hole);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
   let under = 0;
   let ringT = 9;
@@ -109,6 +152,14 @@ export function createCatchView(scene: THREE.Scene): CatchView {
         fish.setMatrixAt(k, m.compose(p.set(f.x, f.y, f.z), q.setFromAxisAngle(Y, f.yaw), one));
       }
       if (fish.count) fish.instanceMatrix.needsUpdate = true;
+      const lying = laidLogs(state);
+      log.count = Math.min(LOG_CAP, lying.length);
+      log.visible = log.count > 0;
+      for (let k = 0; k < log.count; k++) {
+        const o = lying[k]!;
+        log.setMatrixAt(k, m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(Y, o.yaw).multiply(roll.setFromAxisAngle(X, o.turn)), one));
+      }
+      if (log.count) log.instanceMatrix.needsUpdate = true;
 
       const l = state.general.line;
       const s = l ? l.t / TICK_HZ : 0;

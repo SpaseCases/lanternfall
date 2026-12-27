@@ -10,7 +10,7 @@
 import { add, dot, lerp, mul, norm, plain, shade, sub, type Col, type Frame, type V3 } from '../mesh.ts';
 import { MAIL, MAIL_D, ringmail } from './figure.ts';
 import { buildHand, gripFrame } from './hand.ts';
-import { hammer, legs, rod, trout, withy } from './handTools.ts';
+import { hammer, hatchet, legs, logRope, logs, rod, trout, withy } from './handTools.ts';
 import { UPRIGHT } from './piece.ts';
 import { finishRig, joint, RigMesh, RIDE, type Rigged } from './skin.ts';
 import { ARROW_LEN, buildHeld, buildShield, DRAWN, FAR, type Held } from './weapons.ts';
@@ -231,6 +231,10 @@ export function ownEyes(hold: (shieldWrist: V3) => Hold): { pieces: Record<strin
   pieces.trout = thing(trout);
   pieces['deer-fore'] = thing((m) => legs(m, false));
   pieces['deer-hind'] = thing((m) => legs(m, true));
+  // 20
+  pieces.hatchet = thing(hatchet);
+  pieces['log-rope'] = thing(logRope);
+  pieces.logs = alone((m) => { m.kind = 'gear'; logs(m); }, undefined, asIs);
   pieces.forearm = alone(forearm, undefined, asIs);
   pieces.elbow = alone(elbow, undefined, asIs);
   pieces.upper = alone(upper, undefined, asIs);

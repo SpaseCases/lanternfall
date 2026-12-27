@@ -5,7 +5,9 @@ import { CATCH_SPOT, DAY_TICKS, GRID, HANDWORK, HUNT, TICK_HZ, TILE } from '../s
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { biting, catchSpot, reachOf } from '../src/sim/handwork.ts';
 import { hashState } from '../src/sim/hash.ts';
-import { clearTrees } from '../src/sim/nodes.ts';
+import { layLogs } from '../src/sim/logs.ts';
+import { clearTrees, treePos } from '../src/sim/nodes.ts';
+import { capacity } from '../src/sim/stores.ts';
 import { maxHp } from '../src/sim/walls.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
@@ -331,4 +333,177 @@ test('the same inputs give the same town, and a save in the middle changes nothi
   };
   assert.equal(play(false), play(false));
   assert.equal(play(false), play(true));
+});
+
+// ---- 20: the hatchet and the logs.
+
+/** Him beside a lone tree well away from the town, looking at it. */
+function atTree(seed = 5): { s: SimState; u: Unit; k: number; wood: number } {
+  const { s, u } = out(seed);
+  const keep = s.buildings[0]!;
+  let k = -1, best = Infinity;
+  for (const [i, n] of s.nodes.entries()) {
+    if (n.kind !== 'tree' || n.left <= 0 || n.t % GRID < 5) continue;
+    const p = treePos(n), d = Math.hypot(p.x - keep.x * TILE, p.z - keep.y * TILE);
+    if (d > 50 && d < best && !treeNear2(s, i)) (best = d), (k = i);
+  }
+  const p = treePos(s.nodes[k]!);
+  put(u, p.x, p.z - 1);
+  s.deer = [];
+  go(s, 1);
+  return { s, u, k, wood: s.nodes[k]!.left };
+}
+const treeNear2 = (s: SimState, i: number): boolean => {
+  const p = treePos(s.nodes[i]!);
+  return s.nodes.some((o, j) => j !== i && o.kind === 'tree' && o.left > 0 && Math.hypot(treePos(o).x - p.x, treePos(o).z - p.z) < 4);
+};
+/** Every bit of wood there is: standing, lying, on shoulders and in the stores. */
+const allWood = (s: SimState): number =>
+  s.nodes.reduce((n, o) => n + (o.kind === 'tree' ? o.left : 0), 0) + s.logs.reduce((n, l) => n + l.n, 0) + s.general.logs + s.wood + s.units.reduce((n, u) => n + (u.carryRes === 'wood' ? u.carry : 0), 0);
+function fellIt(s: SimState): void {
+  go(s, 1, { use: true });
+  assert.equal(s.general.tool, 'hatchet');
+  go(s, HANDWORK.blow * HANDWORK.logs.blows, { hold: true });
+}
+
+test('hatchet: E takes it out, six blows in about 5 seconds fell the tree, and its logs lie there', () => {
+  const { s, u, k, wood } = atTree();
+  assert.match(handSays(s, u), /hatchet/);
+  const total = allWood(s);
+  go(s, 1, { use: true });
+  assert.match(handSays(s, u), /fell the tree/);
+  let n = 0;
+  while (s.nodes[k]!.left > 0 && n < 400) go(s, 1, { hold: true }), n++;
+  assert.ok(n > 4 * TICK_HZ && n < 5 * TICK_HZ, `${n} ticks`);
+  assert.equal(s.logs.length, 1);
+  assert.equal(s.logs[0]!.n, wood);
+  assert.equal(allWood(s), total);
+  assert.notEqual(reachOf(s, u)?.do, 'shoulder', 'not while it falls');
+  go(s, HANDWORK.logs.falls + 1);
+  assert.equal(reachOf(s, u)?.do, 'shoulder');
+});
+
+test('hatchet: a click is one blow, the cuts stay in the tree, and only a tree takes them', () => {
+  const { s, u, k, wood } = atTree();
+  go(s, 1, { use: true });
+  for (let i = 0; i < HANDWORK.logs.blows - 1; i++) go(s, 1, { click: true }), go(s, HANDWORK.blow + 5);
+  assert.equal(s.general.cuts, HANDWORK.logs.blows - 1);
+  assert.equal(s.nodes[k]!.left, wood);
+  go(s, 1, { click: true }), go(s, HANDWORK.blow);
+  assert.equal(s.nodes[k]!.left, 0);
+  // Nothing in front of him: no blow.
+  s.logs = [];
+  go(s, 60, { hold: true });
+  assert.equal(s.general.blow, -1);
+  assert.match(handSays(s, u), /Put the hatchet away/);
+  go(s, 1, { use: true });
+  assert.equal(s.general.tool, null);
+});
+
+/** With the whole tree on his shoulder. */
+function logged(): ReturnType<typeof atTree> {
+  const o = atTree();
+  fellIt(o.s);
+  go(o.s, HANDWORK.logs.falls + 1);
+  go(o.s, 1, { use: true });
+  assert.equal(o.s.general.logs, o.wood);
+  assert.equal(o.s.general.tool, null);
+  assert.equal(o.s.logs.length, 0);
+  return o;
+}
+
+test('logs: slow and unarmed under them; a weapon key, leaving him or his fall drops them; they never spoil', () => {
+  for (const how of ['key', 'leave', 'fall']) {
+    const { s, u, wood } = logged();
+    const [x, z] = [u.x, u.z];
+    go(s, 15, { mz: -1, sprint: true, hold: true });
+    assert.ok(Math.abs(Math.hypot(u.x - x, u.z - z) - HANDWORK.logs.pace / 2) < 0.1);
+    assert.ok(s.general.swing < 0);
+    if (how === 'key') go(s, 1, { weapon: 'sword' });
+    else if (how === 'leave') step(s, [{ t: 'general', on: false }]);
+    else (u.hp = 0), step(s);
+    assert.equal(s.general.logs, 0, how);
+    assert.equal(s.logs[0]!.n, wood, how);
+    if (how !== 'key') continue;
+    s.tick += 3 * DAY_TICKS;
+    go(s, 1);
+    assert.equal(s.logs[0]!.n, wood);
+    go(s, 1, { use: true });
+    assert.equal(s.general.logs, wood, 'and up again');
+  }
+});
+
+test('logs: put down at a storehouse, a woodcutter or the keep, once; full stores leave the rest on his shoulder', () => {
+  for (const kind of ['storehouse', 'woodcutter'] as const) {
+    const { s, u, wood } = logged();
+    clearTrees(s, 40, 40, 2, 2);
+    s.wood = 0;
+    const b = addBuilding(s, kind, 40, 40, true);
+    put(u, b.x * TILE - 1, b.y * TILE + 1);
+    const total = allWood(s);
+    assert.equal(reachOf(s, u)?.do, 'store');
+    go(s, 1, { use: true });
+    assert.equal(s.wood, wood);
+    assert.equal(s.general.logs, 0);
+    assert.equal(allWood(s), total);
+  }
+  const { s, u, wood } = logged();
+  const keep = s.buildings[0]!;
+  put(u, keep.x * TILE - 1, keep.y * TILE + 1);
+  s.wood = capacity(s, 'wood') - 3;
+  go(s, 1, { use: true });
+  assert.equal(s.general.logs, wood - 3);
+  assert.match(handSays(s, u), /stores are full of wood/);
+});
+
+test('logs: a woodcutter fetches what lies near his hut, before any tree, and none of it twice', () => {
+  const s = createState(5, { territory: false });
+  s.nextRaid = 1e9;
+  s.wood = 0;
+  const keep = s.buildings[0]!;
+  const [x, y] = [keep.x + 8, keep.y + 6];
+  clearTrees(s, x, y, 2, 2);
+  const b = addBuilding(s, 'woodcutter', x, y, true);
+  layLogs(s, (x + 6) * TILE, (y + 6) * TILE, 14);
+  layLogs(s, (x + HANDWORK.logs.fetch + 8) * TILE, y * TILE, 9); // too far out
+  const trees = s.nodes.reduce((n, o) => n + (o.kind === 'tree' ? o.left : 0), 0);
+  let went = 0;
+  for (let i = 0; i < 90 * TICK_HZ && s.logs.length > 1; i++) {
+    step(s);
+    went = Math.max(went, s.units.filter((u) => u.task === 'toLogs').length);
+  }
+  assert.ok(b.workers.length > 0);
+  assert.equal(s.logs.length, 1, 'only the far ones still lie there');
+  assert.equal(s.logs[0]!.n, 9);
+  assert.ok(went > 0 && went <= 2, `${went} men for 14 wood`);
+  for (let i = 0; i < 2 && !s.units.some((u) => u.node >= 0); i++) go(s, 1);
+  const cut = trees - s.nodes.reduce((n, o) => n + (o.kind === 'tree' ? o.left : 0), 0);
+  assert.equal(s.wood + s.units.reduce((n, u) => n + (u.carryRes === 'wood' ? u.carry : 0), 0), 14 + cut);
+});
+
+test('logs: a building put on them moves them beside it', () => {
+  const { s, u } = logged();
+  go(s, 1, { use: true });
+  const l = s.logs[0]!;
+  const [tx, ty] = [Math.floor(l.x / TILE), Math.floor(l.z / TILE)];
+  put(u, 60, 60);
+  addBuilding(s, 'storehouse', tx, ty, true);
+  go(s, 1);
+  assert.equal(s.grid[Math.floor(l.z / TILE) * GRID + Math.floor(l.x / TILE)], 0);
+});
+
+test('hatchet: the same inputs give the same state, through a save half-way', () => {
+  const run = (save: boolean): string => {
+    let { s } = atTree();
+    go(s, 1, { use: true });
+    go(s, 70, { hold: true });
+    if (save) s = JSON.parse(JSON.stringify(s)) as SimState;
+    go(s, 90, { hold: true });
+    go(s, 30);
+    go(s, 1, { use: true });
+    go(s, 40, { mx: 1 });
+    assert.ok(s.general.logs > 0);
+    return hashState(s);
+  };
+  assert.equal(run(false), run(true));
 });

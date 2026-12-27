@@ -133,7 +133,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const engine = handEngine(s, g)?.engine;
       const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
       set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^E ·/, `${key('use')} ·`)));
-      const load = g.deer >= 0 || g.fish > 0;
+      const load = g.deer >= 0 || g.fish > 0 || g.logs > 0;
       set('help', `${g.owned.join()}|${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${bindsRev()}|${ui.trackpad}`, () => {
         const out = `${key('general')} overhead`;
         if (engine) return void (help.textContent = `look to aim · ${ui.trackpad ? `click or ${key('strike')}` : 'left button'} shoots · ${key('use')} let go of it · ${out}`);

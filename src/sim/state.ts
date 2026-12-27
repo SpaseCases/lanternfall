@@ -101,6 +101,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     ...placeHerds(seed, valley, nodes),
     waters: placeFish(valley),
     catches: [],
+    logs: [],
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     waiting: [],
@@ -159,7 +160,7 @@ export function freshGeneral(): General {
     stamina: GENERAL.stamina, rest: 0, swing: -1, combo: 0, queued: false, blocking: false,
     stagger: 0, draw: 0, calm: 0, swingTick: -1, hitTick: -1, blockTick: -1, hurtTick: -1, kills: 0,
     owned: ['sword', 'bow'], torch: false, load: 0, horse: null, mounted: false, couch: 0,
-    tool: null, deer: -1, fish: 0, fishAt: 0, blow: -1, line: null,
+    tool: null, deer: -1, fish: 0, fishAt: 0, blow: -1, logs: 0, tree: -1, cuts: 0, line: null,
   };
 }
 
@@ -209,7 +210,7 @@ export function removeBuilding(s: SimState, b: Building): void {
       u.node = -1;
       u.plant = -1;
       u.prey = -1;
-      if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
+      if (u.task === 'toWork' || u.task === 'work' || u.task === 'toLogs' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
     }
     if (u.dest === b.id) {
       u.dest = -1;

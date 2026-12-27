@@ -1,7 +1,7 @@
 // 9d: the hunt, the fisher, the deer and the pond fish as they're drawn (nothing here changes the sim).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { laidFish } from '../src/render/catchView.ts';
+import { laidFish, laidLogs } from '../src/render/catchView.ts';
 import { createDeerLife } from '../src/render/deerLife.ts';
 import { fishGeometry } from '../src/render/fishView.ts';
 import { CATCH_SPOT, DECK, DECK_WAY, hutModels } from '../src/render/city/huts.ts';
@@ -130,6 +130,17 @@ test('9n: fish lie where they were set down and on a finished fishing hut\'s dec
   assert.equal(laidFish(s).length, 3 + HANDWORK.rack.fisher);
   hut.work = 10;
   assert.equal(laidFish(s).length, 3);
+});
+
+test('20: logs lie on the ground once their tree is down, more of them for more wood', () => {
+  const s = town(5, true);
+  s.logs = [{ id: 900, x: 100, z: 100, n: 9, from: s.tick }];
+  assert.equal(laidLogs(s).length, 3);
+  s.logs[0]!.n = 16;
+  assert.equal(laidLogs(s).length, 5);
+  for (const o of laidLogs(s)) assert.ok(Math.hypot(o.x - 100, o.z - 100) < 0.6);
+  s.logs[0]!.from = s.tick + 1;
+  assert.equal(laidLogs(s).length, 0, 'the tree is still falling');
 });
 
 test('pond fish: more for a fuller pond, none in an empty one, always in the water, and one leaps now and then', () => {

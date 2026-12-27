@@ -526,6 +526,11 @@ const HAMMER: Record<'rest' | 'up' | 'hit', Key> = { rest: { p: [0.25, -0.34, -0
 const ROD: Record<'rest' | 'back' | 'out' | 'dip', Key> = { rest: { p: [0.28, -0.39, -0.69], b: [-0.1, 0.62, -0.78] }, back: { p: [0.28, -0.31, -0.58], b: [0.03, 1, 0.1] }, out: { p: [0.26, -0.37, -0.73], b: [-0.12, 0.4, -0.91] }, dip: { p: [0.27, -0.425, -0.72], b: [-0.13, 0.5, -0.86] } };
 /** The rod's tip in the hand's space (as handTools.ts builds it). */
 const ROD_TIP = new THREE.Vector3(0, 2.3, -0.1);
+/** 20: the hatchet bites into a trunk ahead of him, down and across from his right shoulder. */
+const HATCHET: typeof HAMMER = { rest: { p: [0.25, -0.34, -0.6], b: [-0.05, 1, -0.12] }, up: { p: [0.33, -0.17, -0.52], b: [0.36, 0.9, 0.24] }, hit: { p: [0.13, -0.24, -0.74], b: [-0.42, 0.42, -0.8] } };
+/** 20: his fist on the logs' rope, and the logs on his shoulder over it (their middle). */
+const LOGS_AT: Key = { p: [0.4, -0.35, -0.6], b: [0.06, 1, 0] };
+const LOGS_LIE = new THREE.Vector3(0.44, -0.13, -0.3);
 const FISH_AT: Key = { p: [-0.33, -0.07, -0.64], b: [-0.08, 1, -0.05] };
 /** The tool arm's elbow: down, a little out and back, so the knuckles (and the hammer's face) lead ahead. */
 const TOOL_POLE = new THREE.Vector3(0.3, -1, 0.25).normalize();
@@ -602,6 +607,10 @@ export function createViewModel(): ViewModel {
   // 9n
   const hammer = piece('hammer');
   const rod = piece('rod');
+  const hatchet = piece('hatchet'); // 20
+  const logRope = piece('log-rope');
+  const logs = piece('logs');
+  group.add(logs);
   const fore = piece('deer-fore');
   const hind = piece('deer-hind');
   const withy = piece('withy');
@@ -612,7 +621,7 @@ export function createViewModel(): ViewModel {
     return f;
   });
   withy.add(...caught);
-  rHand.add(hammer, rod, fore);
+  rHand.add(hammer, rod, fore, hatchet, logRope);
   rHand.add(...Object.values(rFist), sword, axe, mace, lance, crossbow);
 
   // Left hand: the shield (sword only), the axe's lower hand, or the bow.
@@ -834,9 +843,11 @@ export function createViewModel(): ViewModel {
   const runOn = (t: number, sim: number, dt: number): number => (sim < 0 ? -1 : Math.abs(t + dt * TICK_HZ - sim) > 1.6 || t < 0 ? sim : t + dt * TICK_HZ);
   /** 9n: a tool, fish or a deer. */
   const poseHands = (g: General, dt: number, move: number, dip: number, bx: number, by: number): void => {
-    const right = !!g.tool || g.deer >= 0;
+    const right = !!g.tool || g.deer >= 0 || g.logs > 0;
     const left = g.deer >= 0 || g.fish > 0;
     hammer.visible = g.tool === 'hammer';
+    hatchet.visible = g.tool === 'hatchet';
+    logs.visible = logRope.visible = g.logs > 0;
     rod.visible = g.tool === 'rod';
     fore.visible = hind.visible = g.deer >= 0; // (owner: its head stays out of his view)
     withy.visible = g.fish > 0 && g.deer < 0;
@@ -846,7 +857,7 @@ export function createViewModel(): ViewModel {
     lFist.torch.visible = left;
     arms.r.visible = uppers.r.visible = elbows.r.visible = right;
     arms.l.visible = uppers.l.visible = elbows.l.visible = left;
-    blowT = runOn(blowT, g.tool === 'hammer' ? g.blow : -1, dt);
+    blowT = runOn(blowT, g.tool === 'hammer' || g.tool === 'hatchet' ? g.blow : -1, dt);
     lineT = runOn(lineT, g.line ? g.line.t : -1, dt);
     if (g.deer >= 0) {
       // The whole beast rides his shoulders: it rocks as he walks.
@@ -861,14 +872,29 @@ export function createViewModel(): ViewModel {
       }
       return;
     }
-    if (g.tool === 'hammer') {
-      if (blowT < 0) blend(HAMMER.rest, HAMMER.rest, 0, p, b);
+    if (g.logs > 0) {
+      // 20: they lie on his shoulder and rock with it, his fist on the rope.
+      p.set(...LOGS_AT.p);
+      p.x += bx;
+      p.y += by - dip;
+      logs.position.copy(LOGS_LIE);
+      logs.position.x += bx;
+      logs.position.y += by - dip;
+      logs.rotation.set(0.05, 0.03, bx * 1.5);
+      holdAt('r', rHand, p, b.set(...LOGS_AT.b).normalize(), POLE.r);
+      elbowBehind('r', rHand, POLE.r);
+      placeArm('r', rHand, 'mace', elbowAt.r);
+      return;
+    }
+    if (g.tool === 'hammer' || g.tool === 'hatchet') {
+      const T = g.tool === 'hammer' ? HAMMER : HATCHET;
+      if (blowT < 0) blend(T.rest, T.rest, 0, p, b);
       else {
         const k = (blowT % HANDWORK.blow) / HANDWORK.blow;
-        if (k < 0.42) blend(blowT < HANDWORK.blow ? HAMMER.rest : HAMMER.hit, HAMMER.up, ease(k / 0.42), p, b);
-        else if (k < 0.58) blend(HAMMER.up, HAMMER.hit, ((k - 0.42) / 0.16) ** 2, p, b);
+        if (k < 0.42) blend(blowT < HANDWORK.blow ? T.rest : T.hit, T.up, ease(k / 0.42), p, b);
+        else if (k < 0.58) blend(T.up, T.hit, ((k - 0.42) / 0.16) ** 2, p, b);
         // It bounces a hair, and rests on the work before it goes up again.
-        else blend(HAMMER.hit, HAMMER.up, 0.09 * Math.sin(Math.min(1, (k - 0.58) / 0.2) * Math.PI), p, b);
+        else blend(T.hit, T.up, 0.09 * Math.sin(Math.min(1, (k - 0.58) / 0.2) * Math.PI), p, b);
       }
     } else if (g.tool === 'rod') {
       if (g.fish > hadFish) pull = 1;
@@ -1001,7 +1027,7 @@ export function createViewModel(): ViewModel {
       const bx = Math.sin(bob) * 0.01;
       // A quick dip when the weapon changes.
       const hands = handsFull(g);
-      const now = hands ? `${g.tool ?? ''}${g.deer >= 0 ? 'deer' : ''}` : g.weapon;
+      const now = hands ? `${g.tool ?? ''}${g.deer >= 0 ? 'deer' : g.logs > 0 ? 'logs' : ''}` : g.weapon;
       if (now !== lastWeapon) {
         lastWeapon = now;
         swap = 0;
@@ -1043,7 +1069,7 @@ export function createViewModel(): ViewModel {
       arms.l.visible = uppers.l.visible = elbows.l.visible = w !== 'lance' && (!reins || shield.visible);
 
       if (w === 'hands') return poseHands(g, dt, move, dip, bx, by);
-      hammer.visible = rod.visible = fore.visible = hind.visible = withy.visible = false;
+      hammer.visible = rod.visible = fore.visible = hind.visible = withy.visible = hatchet.visible = logRope.visible = logs.visible = false;
       arms.r.visible = uppers.r.visible = elbows.r.visible = true;
       hadFish = 0;
       if (w === 'crossbow') poseCrossbow(g, dt, dip, bx, by);
