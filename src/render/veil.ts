@@ -9,6 +9,7 @@
 // shader's `fog_fragment`, so it reaches every material that takes the haze.
 
 import * as THREE from 'three';
+import { seenFoes } from '../game/raidBands.ts';
 import { GRID, TILE } from '../sim/config.ts';
 import type { SimState } from '../sim/types.ts';
 import { hash2 } from '../sim/rng.ts';
@@ -122,6 +123,49 @@ let lastSeed = -1;
 /** Per tile: for a mountain core, a bit per region round it (worked out once a seed); 0 elsewhere. */
 let coreMask = new Uint32Array(0);
 
+/** 30: the fog as the regions have it (0..255), and how far it is lifted round raiders somebody has seen (0..1, eased). */
+const base = new Uint8Array(GRID * GRID);
+const lift = new Float32Array(GRID * GRID);
+const liftGoal = new Float32Array(GRID * GRID);
+/** Clear to CLEAR_M metres round a raider, fogged again at FOG_M. */
+const CLEAR_M = 16;
+const FOG_M = 40;
+const LIFT_EVERY = 0.1;
+let liftClock = 0;
+let lifted = false;
+
+/** 30: drawing only; the land stays undiscovered. Returns whether the fog changed. */
+function liftFog(state: SimState, dt: number): boolean {
+  liftClock += dt;
+  if (liftClock < LIFT_EVERY) return false;
+  const step = Math.min(1, liftClock / FADE);
+  liftClock = 0;
+  const foes = state.raids.some((r) => !r.done && r.seen) ? seenFoes(state.units, state.raids) : [];
+  if (!foes.length && !lifted) return false;
+  liftGoal.fill(0);
+  const done = new Set<number>();
+  const R = Math.ceil(FOG_M / TILE);
+  for (const u of foes) {
+    // One circle for all who share a patch of 4 x 4 tiles.
+    const cx = Math.floor(u.x / TILE / 4) * 4 + 2;
+    const cy = Math.floor(u.z / TILE / 4) * 4 + 2;
+    if (done.has(cy * GRID + cx)) continue;
+    done.add(cy * GRID + cx);
+    for (let y = Math.max(0, cy - R); y <= Math.min(GRID - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(GRID - 1, cx + R); x++) {
+      const k = Math.min(1, (FOG_M - Math.hypot(x - cx, y - cy) * TILE) / (FOG_M - CLEAR_M));
+      if (k > 0) liftGoal[y * GRID + x] = Math.max(liftGoal[y * GRID + x]!, k * k * (3 - 2 * k));
+    }
+  }
+  lifted = false;
+  for (let t = 0; t < lift.length; t++) {
+    const v = lift[t]!;
+    const goal = liftGoal[t]!;
+    if (v !== goal) lift[t] = goal > v ? Math.min(goal, v + step) : Math.max(goal, v - step);
+    if (lift[t]! > 0) lifted = true;
+  }
+  return true;
+}
+
 /** Follows the fog of war: call once a frame with the frame's seconds. */
 export function updateVeil(state: SimState, dt: number): void {
   if (!state.territory || !state.regions.length) {
@@ -135,6 +179,8 @@ export function updateVeil(state: SimState, dt: number): void {
   if (state.seed !== lastSeed || shown.length !== n) {
     lastSeed = state.seed;
     shown = new Float32Array(n);
+    lift.fill(0);
+    lifted = false;
     for (let r = 0; r < n; r++) shown[r] = state.regions[r]!.revealed ? 0 : 1;
     coreMask = new Uint32Array(GRID * GRID);
     for (let t = 0; t < GRID * GRID; t++) if (land.regionOf[t] === NO_REGION) coreMask[t] = coreRegions(land.regionOf, t);
@@ -147,7 +193,10 @@ export function updateVeil(state: SimState, dt: number): void {
     shown[r] = goal > v ? Math.min(goal, v + dt / FADE) : Math.max(goal, v - dt / FADE);
     changed = true;
   }
-  if (!changed) return;
+  if (!changed) {
+    if (liftFog(state, dt)) drawFog();
+    return;
+  }
   for (let t = 0; t < GRID * GRID; t++) {
     const r = land.regionOf[t]!;
     // Mountain cores take the veil of the regions round them, the least veiled one: a peak beside your land shows.
@@ -162,7 +211,13 @@ export function updateVeil(state: SimState, dt: number): void {
   // Soften the region edges: two box passes each way (running sums), so a border fades over ~16 m.
   blur(raw, tmp, SOFT);
   blur(raw, tmp, SOFT);
-  for (let t = 0; t < GRID * GRID; t++) data[t] = Math.round(raw[t]! * 255);
+  for (let t = 0; t < GRID * GRID; t++) base[t] = Math.round(raw[t]! * 255);
+  liftFog(state, dt);
+  drawFog();
+}
+
+function drawFog(): void {
+  for (let t = 0; t < GRID * GRID; t++) data[t] = Math.round(base[t]! * (1 - lift[t]!));
   map.needsUpdate = true;
 }
 

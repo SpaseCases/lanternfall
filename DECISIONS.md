@@ -809,3 +809,10 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **The first morning's light runs from 09:00 to 11:00 while the clock goes from 06:00 to 11:00,** so it meets the real hour without a jump. The sim's clock, work and sounds are untouched.
 - **The first view pulls back from 24 m to 40 m in 12 seconds,** and any touch of the camera ends it. With "reduce motion" on, the camera and the pictures stay still.
 - **No narrator** (owner, 2026-12-27): the words on the screen, music and sounds carry it.
+
+## 2026-12-27 · 30: the general finds the fight
+- **He steps out at once at a chosen squad or a manned gate** (owner), raiders near or not. Only when he was inside: walking home, he is taken up where he is, so F can't lift him out of a fight.
+- **The compass marks only the nearest band, with metres, and stands where the goods were** (owner): in first person the goods bar is hidden.
+- **N turns his head to the nearest band** (owner). It is a key of its own in the settings ("Turn to the raiders").
+- **A band nobody has seen is never marked, faced or cleared of fog;** a farther one that was seen is shown instead, which gives nothing away.
+- **The lifted fog is drawing only:** the land stays undiscovered.

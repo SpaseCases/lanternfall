@@ -15,10 +15,14 @@ export interface Band {
 /** Raiders within this of one another (m) are one band. */
 export const BAND_LINK = 18;
 
-/** `raids`: 8: bands nobody has seen yet are left out. */
-export function raidBands(units: readonly Unit[], keepX: number, keepZ: number, raids: readonly Raid[] = []): Band[] {
+/** The raiders and rams that count, less (8) the bands nobody has seen yet. */
+export function seenFoes(units: readonly Unit[], raids: readonly Raid[]): Unit[] {
   const unseen = new Set(raids.filter((r) => !r.done && !r.seen).map((r) => r.id));
-  const foes = units.filter((u) => !unseen.has(u.raid) && (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && u.camp < 0);
+  return units.filter((u) => !unseen.has(u.raid) && (u.kind === 'raider' || u.kind === 'ram') && u.hp > 0 && u.camp < 0);
+}
+
+export function raidBands(units: readonly Unit[], keepX: number, keepZ: number, raids: readonly Raid[] = []): Band[] {
+  const foes = seenFoes(units, raids);
   const band = new Int32Array(foes.length).fill(-1);
   const out: Band[] = [];
   for (let i = 0; i < foes.length; i++) {

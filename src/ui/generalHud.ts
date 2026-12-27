@@ -10,6 +10,7 @@ import { canMount } from '../sim/ride.ts';
 import type { SimState } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { bindsRev, key } from '../game/binds.ts';
+import { mountCompass } from './compassStrip.ts';
 import { handSays, slotKeys, slotOf } from './handWords.ts';
 
 const LABEL = { sword: 'Sword', mace: 'Mace', axe: 'Axe', bow: 'Bow', crossbow: 'Crossbow', lance: 'Lance' } as const;
@@ -23,7 +24,7 @@ const useSays = (w: (typeof WEAPON_ORDER)[number], pad: boolean): string => {
 };
 
 export interface GeneralHud {
-  update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean; trackpad: boolean }): void;
+  update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean; trackpad: boolean; /** Where he looks. */ yaw: number; /** 30: the squad or gate F puts him at, or ''. */ place: string }): void;
 }
 
 export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom: () => void; look: () => void }): GeneralHud {
@@ -54,6 +55,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
   look.addEventListener('click', h.look);
   root.append(el, takeBtn, held);
   const q = <T extends HTMLElement>(sel: string): T => el.querySelector(sel) as T;
+  const compass = mountCompass(el);
   const hurt = q('.gen-hurt');
   const blockFx = q('.gen-block');
   const hp = q('.gen-bar.hp b');
@@ -97,7 +99,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
         look.textContent = way ? 'Show him' : 'Show the camp';
         look.style.display = reg || way ? '' : 'none';
       });
-      const label = g.unit >= 0 && !g.driven ? `${key('general')} · General (going home)` : `${key('general')} · Take the general`;
+      const label = g.unit >= 0 && !g.driven ? `${key('general')} · General (going home)` : `${key('general')} · Take the general${ui.place && ` ${ui.place}`}`;
       set('take', `${ui.firstPerson || !!cap}|${label}`, () => {
         takeBtn.style.display = ui.firstPerson || cap ? 'none' : '';
         takeBtn.textContent = label;
@@ -105,6 +107,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       if (!ui.firstPerson) return;
       set('click', String(ui.locked), () => (click.style.display = ui.locked ? 'none' : ''));
       const unit = g.unit >= 0 ? s.units.find((u) => u.id === g.unit) : undefined;
+      if (unit) compass.update(s, unit.x, unit.z, ui.yaw);
       const hpK = unit ? Math.max(0, unit.hp) / GENERAL.hp : 0;
       set('hp', hpK.toFixed(3), () => (hp.style.width = `${hpK * 100}%`));
       const stK = g.stamina / GENERAL.stamina;
@@ -134,7 +137,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
       set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^E ·/, `${key('use')} ·`)));
       const load = g.deer >= 0 || g.fish > 0 || g.logs > 0;
-      set('help', `${g.owned.join()}|${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${bindsRev()}|${ui.trackpad}`, () => {
+      set('help', `${g.owned.join()}|${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${s.raids.some((r) => !r.done && r.seen)}|${bindsRev()}|${ui.trackpad}`, () => {
         const out = `${key('general')} overhead`;
         if (engine) return void (help.textContent = `look to aim · ${ui.trackpad ? `click or ${key('strike')}` : 'left button'} shoots · ${key('use')} let go of it · ${out}`);
         const move = `${key('up')}${key('left')}${key('down')}${key('right')}`;
@@ -142,6 +145,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
           ...(s.squads.length ? [`squads: ${key('follow')} follow, ${key('charge')} charge, ${key('hold')} hold`] : []),
           g.mounted ? `${key('up')} ${key('down')} pace · Shift gallop · the horse turns where you look · ${key('use')} get off` : `${move} move · Shift sprint`,
           hands ? `${slotKeys(g)} ${load ? 'drop it and ' : ''}draw a weapon` : `${useSays(g.weapon, ui.trackpad)} · ${slotKeys(g)} or ${key('swap')} weapons`,
+          ...(s.raids.some((r) => !r.done && r.seen) ? [`${key('face')} look to the raiders`] : []),
           out,
         ].join(' · ');
       });

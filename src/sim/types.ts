@@ -1008,7 +1008,7 @@ export type Command =
   | { t: 'playOn' }
   | { t: 'unit'; id: number; input: UnitInput }
   /** Take (on) or let go of (off) the general. Let go, he walks back into the keep. */
-  | { t: 'general'; on: boolean }
+  | { t: 'general'; on: boolean; /** 30: the squad or the gate he steps out at (stepOut.ts); else the keep's door. */ squad?: number; gate?: number }
   /** M6: clear a region's bandit camp at once (bot, tests, dev hook; M7's squads later). */
   | { t: 'clearCamp'; region: number }
   /** The general's input for this tick (only while driven). */
