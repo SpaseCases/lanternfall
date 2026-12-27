@@ -31,8 +31,8 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 30 | The general's compass, stepping out at a squad | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 31 | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |
 | 32 | Two siege camps, then a small siege check | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 33 | Warlords in person: the rules | ☁🖥 Either | Opus 5.6 medium |
-| 34 | Warlords in person: bodies and the duel | 🖥 PC 📷 | Opus 5.6 medium |
+| 33 | Warlords in person: the rules, held warlords escape, then a small raid check | ☁🖥 Either | Opus 5.6 medium |
+| 34 | Warlords in person: bodies, the duel, the paper dungeon (likely two sessions) | 🖥 PC 📷 | Opus 5.6 medium |
 | 35 | The town's story after the Great Siege | 🖥 PC 📷 | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
