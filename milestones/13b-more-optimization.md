@@ -1,6 +1,6 @@
 # 13b: more optimization
 
-Branch `m13b-optimization`, from `main` at f5b8aeb. **Status: built 2026-12-27 (both parts), PR open, playtest to come. Two hitches are still over 50 ms: "Part 2" below.**
+Branch `m13b-optimization`, from `main` at f5b8aeb. **Status: built 2026-12-27 (both parts), merged, playtest to come. Two hitches are still over 50 ms: "Part 2" below.**
 
 ## The owner's answers (2026-12-27)
 - **No MacBook Neo yet:** measure on this PC with the CPU slowed 4x; the real Neo stays on the playtest list.
