@@ -5,11 +5,12 @@
 // saves; a changed meaning gets a new key (settings.v2) and a migration.
 
 import { readStored, writeStored } from './storage.ts';
-import { DEFAULT_QUALITY, isQuality, type Quality } from '../render/quality.ts';
+import { AS_DETAIL, DEFAULT_QUALITY, isQuality, LIGHT_PICKS, PLANT_PICKS, SHADOW_PICKS, type Picks, type Quality } from '../render/quality.ts';
 import { readBinds, type Binds } from '../game/binds.ts';
 import { isScrollMode, type ScrollMode } from '../game/wheel.ts';
 
-export interface Settings {
+/** 22: `shadows`, `plants` and `lights` (Picks) go beside `quality`. */
+export interface Settings extends Picks {
   /** The frame-rate readout in the corner. */
   showFps: boolean;
   /** Camera pan and orbit speed, 0.25..3. */
@@ -45,7 +46,7 @@ export interface Settings {
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: 'auto', autoAt: DEFAULT_QUALITY, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
+  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: 'auto', autoAt: DEFAULT_QUALITY, ...AS_DETAIL, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
 }
 
 export function loadSettings(): Settings {
@@ -66,6 +67,9 @@ export function loadSettings(): Settings {
     out.autoAt = saved.autoAt;
     if (isQuality(saved.quality)) out.quality = saved.quality;
   }
+  out.shadows = SHADOW_PICKS.find((p) => p === saved.shadows) ?? out.shadows;
+  out.plants = PLANT_PICKS.find((p) => p === saved.plants) ?? out.plants;
+  out.lights = LIGHT_PICKS.find((p) => p === saved.lights) ?? out.lights;
   if (isScrollMode(saved.scrollMode)) out.scrollMode = saved.scrollMode;
   if (typeof saved.alwaysDay === 'boolean') out.alwaysDay = saved.alwaysDay;
   if (typeof saved.weather === 'boolean') out.weather = saved.weather;

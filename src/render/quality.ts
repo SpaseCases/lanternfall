@@ -23,7 +23,7 @@ export interface QualityDef {
   wind: boolean;
   /** Simpler oak and birch crowns (fewer lumps, none faceted). */
   liteCrowns: boolean;
-  /** Sun shadow map size (px). */
+  /** Sun shadow map size (px); 0 (22: shadows off): the sun throws none. */
   shadowMap: number;
   /** Round 5: real point lights at the nearest lanterns and torches at night (the rest get a light pool on the ground). */
   lights: number;
@@ -44,6 +44,36 @@ export const QUALITY: Record<Quality, QualityDef> = {
   medium: { grass: 0.55, flowers: 0.5, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 2048, lights: 6, treeNear: 130, treeFine: 35, puffs: 7, drops: 0.7, air: { contact: true, glow: true, mist: true, mirror: false, shafts: false } },
   high: { grass: 1, flowers: 1, ferns: true, floor: true, farTrees: 1, townProps: 1, wind: true, liteCrowns: false, shadowMap: 4096, lights: 12, treeNear: 180, treeFine: 55, puffs: 10, drops: 1, air: { contact: true, glow: true, mist: true, mirror: true, shafts: true } },
 };
+
+/** 22: the settings beside Detail. 'detail' takes that part from Detail's level; anything else stays put, also while Auto moves. */
+export interface Picks {
+  shadows: Quality | 'off' | 'detail';
+  /** Grass, flowers, ferns, the forest floor, trees and the breeze. */
+  plants: Quality | 'detail';
+  /** Lamps' real light at night and the air effects. */
+  lights: Quality | 'off' | 'detail';
+}
+export const AS_DETAIL: Picks = { shadows: 'detail', plants: 'detail', lights: 'detail' };
+export const SHADOW_PICKS: Picks['shadows'][] = ['detail', 'off', 'low', 'medium', 'high'];
+export const PLANT_PICKS: Picks['plants'][] = ['detail', 'low', 'medium', 'high'];
+/** No 'low': Low's light effects are none, so it would be the same as 'off'. */
+export const LIGHT_PICKS: Picks['lights'][] = ['detail', 'off', 'medium', 'high'];
+
+/** The fields each pick decides; the rest are Detail's. */
+export const PLANT_FIELDS = ['grass', 'flowers', 'ferns', 'floor', 'farTrees', 'wind', 'liteCrowns', 'treeNear', 'treeFine'] as const satisfies readonly (keyof QualityDef)[];
+
+/** What to draw: Detail's level with the player's own picks over it. */
+export function mixQuality(detail: Quality, picks: Picks): QualityDef {
+  const { shadows, plants, lights } = picks;
+  const out = { ...QUALITY[detail] };
+  if (plants !== 'detail') Object.assign(out, Object.fromEntries(PLANT_FIELDS.map((k) => [k, QUALITY[plants][k]])));
+  if (shadows !== 'detail') out.shadowMap = shadows === 'off' ? 0 : QUALITY[shadows].shadowMap;
+  if (lights !== 'detail') {
+    out.lights = lights === 'off' ? 0 : QUALITY[lights].lights;
+    out.air = lights === 'off' ? null : QUALITY[lights].air;
+  }
+  return out;
+}
 
 /** Where Auto (13, autoQuality.ts) starts on a first visit. */
 export const DEFAULT_QUALITY: Quality = 'medium';

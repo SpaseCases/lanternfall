@@ -7,7 +7,7 @@ import { above, inHisEyes } from './audio/ears.ts';
 import { startLoop, loopTiming } from './core/loop.ts';
 import { loadSettings, saveSettings } from './core/settings.ts';
 import { AutoQuality } from './render/autoQuality.ts';
-import { isQuality, QUALITY, type Quality } from './render/quality.ts';
+import { AS_DETAIL, isQuality, mixQuality, type Picks, type Quality } from './render/quality.ts';
 import { createNightLights } from './render/nightLights.ts';
 import { treadPaths, unpackPaths } from './render/paths.ts';
 import { key, toolForKey, useBinds } from './game/binds.ts';
@@ -137,18 +137,23 @@ let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality')
 let auto = settings.quality === 'auto' && !isQuality(params.get('quality')) ? new AutoQuality(quality) : null;
 /** What Auto was judging: from his eyes or above, and which town. */
 let autoOn = '';
-world.setQuality(quality);
-town.setPuffs(QUALITY[quality].puffs);
-fires.setPuffs(QUALITY[quality].puffs);
-weather.setShare(QUALITY[quality].drops);
-nightLights.setCount(QUALITY[quality].lights);
+/** 22: the settings beside Detail; a level from the address is drawn whole until the player changes one. */
+let picks: Picks = isQuality(params.get('quality')) ? AS_DETAIL : settings;
+setQuality(quality);
 function setQuality(q: Quality): void {
   quality = q;
-  world.setQuality(q);
-  town.setPuffs(QUALITY[q].puffs);
-  fires.setPuffs(QUALITY[q].puffs);
-  weather.setShare(QUALITY[q].drops);
-  nightLights.setCount(QUALITY[q].lights);
+  const def = mixQuality(q, picks);
+  world.setQuality(def);
+  town.setPuffs(def.puffs);
+  fires.setPuffs(def.puffs);
+  weather.setShare(def.drops);
+  nightLights.setCount(def.lights);
+}
+/** 22: shadows, grass and trees, or light effects changed. */
+function pickParts(): void {
+  picks = settings;
+  setQuality(quality);
+  auto?.hold();
 }
 /** The settings menu's pick. */
 function pickQuality(q: Quality | 'auto'): void {
@@ -561,6 +566,7 @@ const menu = mountPauseMenu(document.body, {
     saveSettings(settings);
     if (what === 'music' || what === 'effects' || what === 'nature') sound.volumes(settings);
     else if (what === 'quality') pickQuality(settings.quality);
+    else if (what === 'shadows' || what === 'plants' || what === 'lights') pickParts();
     else if (what === 'pixels') look = settings.pixels ? 'pixel-fine' : 'lowpoly';
     else if (what === 'blood') blood.on = settings.blood;
     else if (what === 'showFps') fps.setVisible(settings.showFps);
@@ -794,6 +800,8 @@ window.__lanternfall = {
   showGeneral: (on: boolean) => (showGen = on),
   /** Round 4: graphics quality, saved like the settings menu does. */
   setQuality: (q: Quality | 'auto') => (pickQuality(q), quality),
+  /** 22: the settings beside Detail (`{ shadows: 'off' }`), not saved; returns all three. */
+  setParts: (p: Partial<Picks>) => (Object.assign(settings, p), pickParts(), { shadows: settings.shadows, plants: settings.plants, lights: settings.lights }),
   /** Round 5: point lights lit and ground pools drawn. */
   nightLights: () => nightLights.stats(),
   // 7i: the sim's lights: sources, the paid ones (lamp posts, wall torches), out for want of firewood, lit tiles.
