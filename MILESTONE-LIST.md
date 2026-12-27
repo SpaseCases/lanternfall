@@ -1,10 +1,32 @@
-# Lanternfall: build order (2026-12-21)
+# Lanternfall: build order (2026-12-27)
 
 **Where:**
 - ☁ **Duet:** Duet builds it, checks its own work, and you merge the pull request on GitHub.
 - 📷 **Duet sends screenshots:** Duet sends the screenshots its row lists when it's done.
 - 🖥 **PC:** only this PC can build it.
 - ☁🖥 **Either:** Duet or the PC, whichever has usage left. The PC shows you its pictures in the chat.
+
+## Next: after the beta
+
+Build in this order, one at a time, each in a fresh session.
+
+| # | What | Where | Model and effort |
+|---|---|---|---|
+| 15 | Rules and bugs: forester, torch light, quarry at the camp, bow from the start, people needed per level, berries all year, herds stay put | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 16 | UI fixes: glitches, key letters, Food tab, homeless count, ruler stories, hidden weapons | ☁🖥 Either 📷 | Sonnet 5.6 medium |
+| 17 | Roads: two clicks, must reach the main building, nothing built on them, missing pieces laid, doors face them | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 18 | Placing and waiting: place now and pay later, gray for "will wait", resource spots marked | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 19 | Placing and destruction animations with dust and sound, roads too; falling trees | 🖥 PC | Opus 5.6 medium |
+| 20 | The general's hatchet, carrying logs to a store | 🖥 PC | Opus 5.6 medium |
+| 21 | Look of the menus: font, flag maker, sliders, loading animation | 🖥 PC | Opus 5.6 medium |
+| 22 | More graphics settings: shadows, grass and trees, light effects | 🖥 PC | Sonnet 5.6 medium |
+| 13b | Aggressive optimization | 🖥 PC | Opus 5.6 medium |
+| 23 | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
+| Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
+
+**To start:** `Start Milestone 15 from milestones/15-rules-and-bugs.md`
+
+Everything below is the plan up to the 0.9 beta, kept as a record.
 
 ## Done
 

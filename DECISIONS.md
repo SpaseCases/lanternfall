@@ -701,3 +701,17 @@ Owner: "Split milestone 9k into two, a testing milestone and a fixing milestone"
 - **playlanternfall.web.app,** in its own Firebase project: lanternfall.web.app is someone else's game of the same name. The owner floated "lanternfalls"; that is one letter from the other game, so "play" was chosen. The game keeps its name for now (owner: "let's not rename the full thing right now").
 - **People play from here on,** so saves are migrated again. GitHub Pages stays up as a spare; towns don't move between the two addresses.
 - **Nothing but `/assets/` is cached without asking:** the other files keep their names between versions, and new code with old sounds or models would break.
+
+## 2026-12-27 · Planning after the beta: 15 to 23 and 13b
+The owner's list since 2026-12-24, sorted by the code it touches. Order (owner): bugs and quick wins, roads and building, animations, looks, optimization, then the reviewers.
+- **The forester plants on any land you own,** not only in forest regions. A camp's one region is never forest, so he could never work early.
+- **People needed: hall 8, manor 16, keep 30.** 12, 30 and 60 were picked first and dropped: Normal bot towns had about 13 to 16 people after year 1 and 40 after year 4 (`milestones/9l-fix-and-balance.md`).
+- **A road must reach the main building** before anything can be placed on it. One cut later only warns: buildings keep working, so a raid can't stop a town by breaking a road.
+- **Only gates and walls go over a road.** This replaces "Dropping a building onto a road still replaces those tiles" (2026-12-21).
+- **Unpaid sites wait in a line, oldest first,** each paid in full. Not bit by bit: one big site could starve the rest.
+- **The bow joins the starting kit;** the smithy stops selling it.
+- **The hatchet is new work for the general,** and he carries the logs, as with deer and fish.
+- **Font and flag maker:** pictures first, then the owner picks.
+- **13b may change the look in three ways** (owner): shadows of still things kept and reused, shadows only near the camera, simpler far buildings and props.
+- **The reviewers come after the fixes,** so they don't list what is already planned.
+- **One small bot-town run, at the end of 18,** is an exception to "no year-runner in ordinary milestones": three milestones change what a town needs to grow.

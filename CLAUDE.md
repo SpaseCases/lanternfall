@@ -17,8 +17,8 @@ A medieval frontier city builder with siege defence: build and claim regions in 
 - **60 fps on a MacBook Neo** (A18 Pro, 5-core GPU, 8 GB, 2408×1506). Until real ones arrive, measure on the **production build** (`npm run preview`) in Chrome at 4× CPU slowdown, 1280×800, pixel ratio 2.
 - **The simulation is pure and seeded:** a fixed tick, plain-JSON state, no `Math.random`, `Date.now`, `performance.now` or DOM under `src/sim/`. A test enforces this. Rendering reads the sim state and never writes it.
 - **The general is a normal sim unit** driven by player input commands. Switching between overhead and first person changes only the camera and the input routing, never the sim.
-- **Saves are the versioned sim state.** Any change to the state shape bumps the version and adds a migration with a test. The live beta (0.9, state version 44) is where people start: `OLDEST` in `migrate.ts` never goes past 44 (a test holds it).
-- **People play now (owner, 2026-12-24, milestone 14):** saved towns must keep opening. Every change to the state's shape needs a migration and its test.
+- **Saves are the versioned sim state.** Any change to the state shape bumps the version.
+- **Old saves may break until version 1.0 (owner, 2026-12-24, replaces milestone 14's rule):** no migration is needed before then. From 1.0 on, saved towns must keep opening, each change with a migration and its test. A test still holds `OLDEST` in `migrate.ts` at 44 or lower; the first update that drops older saves changes it.
 - **The version** shows in the bottom right corner: change it in `src/ui/version.ts` and `package.json` together.
 - Art is built in code or comes from CC0 sources (every row goes in `CREDITS.md`). Sound is synthesized or cut from CC0 recordings (owner, 2026-12-24). No accounts and no online play in v1.
 
