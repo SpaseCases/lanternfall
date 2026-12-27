@@ -60,7 +60,10 @@ function slider(h: SettingsHooks, what: 'cameraSpeed' | 'music' | 'effects' | 'n
   Object.assign(bar, { min: String(min), max: String(max), step: '0.05', value: String(h.settings[what]) });
   bar.setAttribute('aria-label', name);
   const now = el('span', '', '');
-  const says = (): void => { now.textContent = `${Math.round(h.settings[what] * 100)}%`; };
+  const says = (): void => {
+    now.textContent = `${Math.round(h.settings[what] * 100)}%`;
+    bar.style.setProperty('--lit', String((h.settings[what] - min) / (max - min))); // M21: the lit part of the line
+  };
   bar.addEventListener('input', () => {
     h.settings[what] = Number(bar.value);
     says();

@@ -715,3 +715,9 @@ The owner's list since 2026-12-24, sorted by the code it touches. Order (owner):
 - **13b may change the look in three ways** (owner): shadows of still things kept and reused, shadows only near the camera, simpler far buildings and props.
 - **The reviewers come after the fixes,** so they don't list what is already planned.
 - **One small bot-town run, at the end of 18,** is an exception to "no year-runner in ordinary milestones": three milestones change what a town needs to grow.
+
+## 2026-12-27 · 21: the look of the menus
+- **Owner's picks, from pictures:** Grenze Gotisch with Grenze (over Almendra, IM Fell English with Alegreya, and the old Palatino), the crest in fine pixels (over cut paper), a lantern on an inked line for the sliders (over a wax seal and a shield on a sword), a paper town going up while the land is made (over the flag on its pole and a string of lanterns).
+- **The fonts are bundled** (three files, 121 KB, Open Font License, not CC0: the licence ships in `public/licenses/`). Before, the page used whatever the computer had, so a Mac and a PC showed different fonts and text widths.
+- **Every crest in the menus is pixelated,** not only the flag maker's, since one function draws them all. The crest in the town is unchanged.
+- **The loading scene moves by CSS `transform` and `opacity` only,** because making the land holds up the page's script in one go (about 5 s here, 27 s at 4× slowdown). It also shows when a saved town opens, which waits as long.

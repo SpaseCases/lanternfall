@@ -32,7 +32,6 @@
 .newtown .choices button { padding: 8px; line-height: 0; }
 .newtown .choices.field button, .newtown .choices.charge button { width: 40px; height: 40px; padding: 0; border: 2.5px solid var(--ink); border-image: none; }
 .newtown .choices.field button[aria-pressed='true'], .newtown .choices.charge button[aria-pressed='true'] { outline: 3.5px solid #a8301c; outline-offset: 2px; }
-.newtown .wait { flex: 1; display: grid; place-items: center; }
 @media (max-width: 760px) {
   .newtown { padding: 18px 14px; }
   .newtown footer { flex-wrap: wrap; }

@@ -24,6 +24,7 @@ Every third-party asset, font, model or sound gets a row. Prefer CC0. CC-BY also
 | Bird chirping sounds | OpenGameArt | syncopika | CC0 | https://opengameart.org/content/bird-chirping-sounds | 12: songbirds |
 | Crickets Ambient Noise | OpenGameArt | Wolfgang_ | CC0 | https://opengameart.org/content/crickets-ambient-noise-loopable | 12: summer nights |
 | Common Nightingale's song 2 | Wikimedia Commons | Digweed1 | CC0 | https://commons.wikimedia.org/wiki/File:Common_Nightingale%27s_song_2.ogg | 12: spring nights |
+| Grenze (roman and italic), Grenze Gotisch: Latin subsets | Google Fonts | The Grenze Project Authors, The Grenze Gotisch Project Authors (Omnibus-Type) | SIL Open Font License 1.1 (licence in `public/licenses/fonts-OFL.txt`) | https://github.com/Omnibus-Type/Grenze, https://github.com/Omnibus-Type/Grenze-Gotisch | 21: all text, `src/ui/fonts/` |
 
 The two source files the bake reads (`UAL1_Standard.glb`; `Male_Ranger.gltf` and `.bin`) are committed in `reference/quaternius/` with their CC0 licence files, so any checkout can bake. The sound packs (450 MB) are not: they go in `reference/packs/audio/<page name>/`, each archive unpacked beside itself into `x-<archive name>/`, and `tools/sound-import.ts` cuts them.
 

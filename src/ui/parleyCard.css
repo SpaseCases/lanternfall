@@ -2,7 +2,7 @@
 .lord-tag { position: absolute; right: 14px; top: 116px; width: 252px; min-height: 84px; padding: 14px 18px 14px 92px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; color: #21160c; background: none; border: 0; border-image: none; }
 .town-tag:not([hidden]) ~ .lord-tag { top: 200px; }
 .lord-tag::before, .lord-note::before, .parley::before { content: ''; position: absolute; inset: -24px; z-index: -1; background: var(--sheet) center / 100% 100% no-repeat; pointer-events: none; }
-.lord-tag, .lord-note, .parley { isolation: isolate; font-family: 'Iowan Old Style', Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+.lord-tag, .lord-note, .parley { isolation: isolate; font-family: var(--serif); }
 .lord-tag img { position: absolute; left: -2px; bottom: 3px; width: 92px; }
 .lord-tag b { font-size: 17px; line-height: 1.15; }
 .lord-tag span { font-size: 13px; }

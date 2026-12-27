@@ -9,6 +9,7 @@ import { NAME_MAX, cleanName } from '../game/saves.ts';
 import { LEVELS, type Level } from '../sim/config.ts';
 import { DYES, FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS, type Crest, type Dye, type NobleId } from '../sim/noble.ts';
 import { flagPicture, shieldPicture } from './crestPicture.ts';
+import { foundingScene } from './foundingScene.ts';
 import { faceUrl } from './paperFaces.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
@@ -145,9 +146,11 @@ export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; s
       for (const p of paints) p();
       show(`The crest of ${HOUSES[house].name}`, 'It flies on your buildings and rides on your soldiers’ shields.', el('div', 'maker', '', view, tools),
         button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', () => {
-          show('Founding your town…', HOUSES[house].bonus, el('div', 'wait', '', shieldPicture(mine(), 210)));
-          // The words reach the screen before the game's own building holds it up.
-          requestAnimationFrame(() => setTimeout(() => done({ house, crest: mine(), name: cleanName(name), level, townEvents }), 0));
+          const called = cleanName(name);
+          const scene = foundingScene(mine());
+          show(`Founding ${called}…`, HOUSES[house].bonus, scene.view);
+          // The scene is on the screen, and moving, before the game's own building holds the page up.
+          void scene.up.then(() => done({ house, crest: mine(), name: called, level, townEvents }));
         }, 'main'));
     }
     houses();

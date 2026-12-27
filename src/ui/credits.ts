@@ -1,5 +1,5 @@
-// 14: the credits, opened from the title screen: a short list, by the owner's choice (2026-12-24). Every asset
-// in the game is CC0 and asks for no credit; `CREDITS.md` has them all.
+// 14: the credits, opened from the title screen: a short list, by the owner's choice (2026-12-24). No asset
+// in the game asks for a credit here (CC0, and the fonts' OFL: `public/licenses/`); `CREDITS.md` has them all.
 
 import { el } from './housePicker.ts';
 import { VERSION } from './version.ts';
