@@ -279,6 +279,25 @@ function sharedMaterials(data: CrowdData, smooth: boolean, fly: boolean, arms: b
   return s;
 }
 
+/**
+ * 13b: draws one empty body of every kind of crowd shader while the game loads. They were set up as the first banner bearer or
+ * the first body of a kind came near: 100 to 200 ms each on a slow Mac.
+ */
+export function warmCrowds(scene: THREE.Scene, data: CrowdData): void {
+  // A bearer's flag, and the coat of arms on shields and flags (bearerFlag.ts, shieldArms.ts): numbers a corner.
+  const extras = { fly: 1, arms: 3 };
+  for (const smooth of [false, true]) {
+    for (const has of [[], ['fly'], ['arms'], ['fly', 'arms']]) {
+      const geometry = data.geometry.clone();
+      for (const [name, size] of Object.entries(extras)) {
+        geometry.deleteAttribute(name);
+        if (has.includes(name)) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * size), size));
+      }
+      createCrowd(scene, { ...data, geometry }, 1, true, { smooth });
+    }
+  }
+}
+
 /** `smooth`: blend between frames and fade between clips (villagers), at twice the bone reads per vertex. */
 export function createCrowd(scene: THREE.Scene, data: CrowdData, cap: number, shadows: boolean, opts: { smooth?: boolean } = {}): Crowd {
   const smooth = opts.smooth ?? false;

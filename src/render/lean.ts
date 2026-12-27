@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Casters } from './stillShadows.ts';
 import { veil } from './veil.ts';
 
 // 13: one walk over the scene before each frame, for what three.js would otherwise do the long way:
@@ -7,10 +8,15 @@ import { veil } from './veil.ts';
 // - shadows share one material, set up anew whenever instanced and plain meshes take turns: one of each kind instead;
 // - a mesh marked `keepInView` is skipped when none of its instances can be seen;
 // - land and far woods are cut in squares (`splitLand`, `inSections`), and only the squares in view are drawn.
+// - 13b: things are placed (`placeScene`) in the same walk, and only those that moved: three.js works every one out anew.
 // It also puts the fog of war's veil on anything new. Nothing here changes the picture.
 
 /** The shared shadow materials: plain, instanced, instanced with colours. */
-const depths = [0, 1, 2].map(() => new THREE.MeshDepthMaterial());
+const depths = [0, 1, 2].map(() => {
+  const m = new THREE.MeshDepthMaterial();
+  m.userData.still = true;
+  return m;
+});
 /** Meshes that were taken off their layer for having no instances. */
 const emptied = new WeakMap<THREE.Object3D, number>();
 /** Per buffer: the version last looked at, and how many of its instances the card has as they are now. */
@@ -19,9 +25,11 @@ const seen = new WeakMap<THREE.InstancedBufferAttribute, { version: number; n: n
 const fresh = new WeakSet<THREE.Object3D>();
 let drawnOnce: THREE.Object3D[] = [];
 /** Empty meshes being drawn this frame with one instance of no size (`warm`). */
-let warmed: THREE.InstancedMesh[] = [];
+let warmed: { mesh: THREE.InstancedMesh; was: Float32Array }[] = [];
 /** Metres round a mesh's instances that parts moved by their shader (flags, sails) may reach. */
 const REACH = 4;
+/** 13b: the kinds of empty mesh (`visit`) that have been drawn once, or have shown by themselves. */
+const met = new WeakMap<THREE.Material, number>();
 
 /** Only the first `n` instances of a buffer waiting to be sent go to the graphics card. Exported for its test. */
 export function trim(a: THREE.InstancedBufferAttribute, n: number): void {
@@ -135,18 +143,91 @@ export function warm(mesh: THREE.InstancedMesh): void {
   mesh.instanceMatrix.array.fill(0, 0, 16);
 }
 
-export function leanScene(scene: THREE.Object3D): void {
-  // (A real first instance has a 1 in its matrix's corner.)
-  for (const m of warmed) if (m.count === 1 && m.instanceMatrix.array[15] === 0) m.count = 0;
+/** 13b: empties the meshes that were drawn unseen this frame again: right after the drawing, so no builder ever finds the one in them. */
+export function unwarm(): void {
+  for (const { mesh, was } of warmed) {
+    // (A real first instance has a 1 in its matrix's corner.)
+    if (mesh.instanceMatrix.array[15] !== 0) continue;
+    if (mesh.count === 1) mesh.count = 0;
+    mesh.instanceMatrix.array.set(was);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
   warmed = [];
+}
+
+/** 13b: where this frame's shadow throwers go (stillShadows.ts), if anyone asked. */
+let casting: Casters | undefined;
+
+export function leanScene(scene: THREE.Object3D, casters?: Casters): void {
+  unwarm();
   for (const o of drawnOnce) o.frustumCulled = true;
   drawnOnce = [];
+  casting = casters;
+  casters?.start();
   scene.traverseVisible(visit);
+  casters?.end();
+  casting = undefined;
+}
+
+/** 13b: `leanScene` for the town's scene, placing everything on the way. Gives back the scene's children with anything to draw: most of the others are empty meshes. */
+export function placeScene(scene: THREE.Scene, casters?: Casters): THREE.Object3D[] {
+  unwarm();
+  for (const o of drawnOnce) o.frustumCulled = true;
+  drawnOnce = [];
+  casting = casters;
+  casters?.start();
+  place(scene, false);
+  casters?.end();
+  casting = undefined;
+  return scene.children.filter((o) => o.visible && (o.layers.mask !== 0 || o.children.length > 0));
+}
+
+/** Where a thing stood when it was last placed: position, turn and size. */
+type Placed = THREE.Object3D & { placedAt?: Float64Array; placedIn?: THREE.Object3D | null };
+const plain = THREE.Object3D.prototype.updateMatrixWorld;
+
+/** Empty, off its layer and with nothing left to make ready. */
+const settled = (o: THREE.Object3D): boolean => (o as THREE.InstancedMesh).count === 0 && o.layers.mask === 0 && o.userData.warm === false;
+
+function place(o: Placed, force: boolean): void {
+  if (o.children.length === 0 && settled(o)) {
+    if (force) o.matrixWorldNeedsUpdate = true;
+    return;
+  }
+  if (o.updateMatrixWorld !== plain) o.updateMatrixWorld(force); // (one that does more than be placed, such as a camera)
+  else {
+    if (!o.matrixAutoUpdate) force = true; // whoever sets its matrix by hand needn't say so
+    else if (moved(o)) o.updateMatrix();
+    if (o.matrixWorldNeedsUpdate || force) {
+      if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+      else o.matrixWorld.copy(o.matrix);
+      o.matrixWorldNeedsUpdate = false;
+      force = true;
+    }
+  }
+  visit(o);
+  const list = o.children;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i]!;
+    if (c.visible) place(c, force);
+    else if (force) c.matrixWorldNeedsUpdate = true; // for when it shows
+  }
+}
+
+function moved(o: Placed): boolean {
+  const p = o.position, q = o.quaternion, s = o.scale;
+  let a = o.placedAt;
+  if (!a) a = o.placedAt = new Float64Array(10).fill(NaN);
+  if (o.placedIn === o.parent && a[0] === p.x && a[1] === p.y && a[2] === p.z && a[3] === q.x && a[4] === q.y && a[5] === q.z && a[6] === q.w && a[7] === s.x && a[8] === s.y && a[9] === s.z) return false;
+  o.placedIn = o.parent;
+  a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = q.x; a[4] = q.y; a[5] = q.z; a[6] = q.w; a[7] = s.x; a[8] = s.y; a[9] = s.z;
+  return true;
 }
 
 function visit(o: THREE.Object3D): void {
   const mesh = o as THREE.InstancedMesh;
   if (!mesh.isMesh || !mesh.material) return;
+  if (settled(mesh)) return;
   if (Array.isArray(mesh.material)) for (const m of mesh.material) veil(m);
   else veil(mesh.material);
   if (mesh.isInstancedMesh) {
@@ -163,9 +244,19 @@ function visit(o: THREE.Object3D): void {
       mesh.layers.mask = 0;
       return;
     }
-    if (mesh.count === 0 && mesh.userData.warm && warmed.length < 3 && mesh.instanceMatrix.array[15] === 0) {
+    // 13b: the first empty mesh of each material is drawn so too: otherwise its shader is set up when the first one shows
+    // (a damaged house in a siege), a frame of 50 to 200 ms.
+    if (mesh.count === 0 && mesh.userData.warm === undefined && !Array.isArray(mesh.material)) {
+      const as = 1 << ((mesh.instanceColor ? 2 : 0) + (mesh.castShadow ? 1 : 0)), had = met.get(mesh.material) ?? 0;
+      mesh.userData.warm = !(had & as);
+      met.set(mesh.material, had | as);
+    }
+    if (mesh.count === 0 && mesh.userData.warm && warmed.length < 3) {
+      const a = mesh.instanceMatrix;
+      warmed.push({ mesh, was: a.array.slice(0, 16) as Float32Array });
+      a.array.fill(0, 0, 16);
+      a.needsUpdate = true;
       mesh.count = 1;
-      warmed.push(mesh);
     }
     if (mesh.count > 0) mesh.userData.warm = false;
     if (mesh.count === 0) {
@@ -195,4 +286,6 @@ function visit(o: THREE.Object3D): void {
     drawnOnce.push(mesh);
   }
   if (mesh.castShadow && !mesh.customDepthMaterial) mesh.customDepthMaterial = depths[!mesh.isInstancedMesh ? 0 : mesh.instanceColor ? 2 : 1]!;
+  // Shadow materials of their own mean a shape that moves (people, sails), except those marked as still (cut walls, worn houses).
+  if (casting && mesh.castShadow && mesh.layers.mask & 1) casting.add(mesh, !(mesh.customDepthMaterial as THREE.Material).userData.still);
 }

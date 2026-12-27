@@ -836,6 +836,8 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     return out;
   };
+  /** 13b: the worn tiles as the woods last saw them. */
+  const trodWas = new Uint8Array(GRID * GRID);
   /** The valley trees by placement index. */
   const itemOf = new Map<number, ValleyItem>();
   for (const it of items) if (it.tree !== undefined) itemOf.set(it.tree, it);
@@ -916,18 +918,47 @@ export function createForest(scene: THREE.Scene): Forest {
     }
     drawnAs = now;
     if (split) placeTrees(false);
-    if (gone.length || come.length) {
-      // A trunk that's gone keeps its place in the list, off the map, so the rest needn't move.
-      const next = new Float32Array(obstacles.length + come.length);
-      next.set(obstacles);
-      next.set(come, obstacles.length);
-      for (let g = 0; g < gone.length; g += 3) {
-        const x = Math.fround(gone[g]!), z = Math.fround(gone[g + 1]!);
-        for (let i = 0; i < obstacles.length; i += 3) if (next[i] === x && next[i + 1] === z) next.fill(-1e4, i, i + 2), (next[i + 2] = 0);
-      }
-      obstacles = next;
-      obstacleRev++;
+    reblock(gone, come);
+    return true;
+  };
+  const reblock = (gone: readonly number[], come: readonly number[]): void => {
+    if (!gone.length && !come.length) return;
+    // A trunk that's gone keeps its place in the list, off the map, so the rest needn't move.
+    const next = new Float32Array(obstacles.length + come.length);
+    next.set(obstacles);
+    next.set(come, obstacles.length);
+    for (let g = 0; g < gone.length; g += 3) {
+      const x = Math.fround(gone[g]!), z = Math.fround(gone[g + 1]!);
+      for (let i = 0; i < obstacles.length; i += 3) if (next[i] === x && next[i + 1] === z) next.fill(-1e4, i, i + 2), (next[i + 2] = 0);
     }
+    obstacles = next;
+    obstacleRev++;
+  };
+  /**
+   * 13b: takes away what grew on these newly cleared tiles and leaves the rest as it is (laying all the woods out for one
+   * house's plot was a 40 ms frame on a slow Mac). False when that is too much to do piece by piece.
+   */
+  const clearTiles = (tiles: ReadonlySet<number>): boolean => {
+    const off: ValleyItem[] = [];
+    for (const it of items) {
+      // The sim says when its own trees go.
+      if (it.tree !== undefined && treeNode.has(it.tree)) continue;
+      if (!it.tiles.some((t) => tiles.has(t))) continue;
+      off.push(it);
+      if (off.length > 60) return false;
+    }
+    const gone: number[] = [];
+    for (const it of off) {
+      if (it.lod) {
+        const at = standing.indexOf(it.lod), near = it.lod.near.elements, far = it.lod.far.elements;
+        if (at < 0) continue;
+        standing.splice(at, 1);
+        hide(TREES, near[12]!, near[14]!);
+        if (far[12] !== near[12] || far[14] !== near[14]) hide(TREES, far[12]!, far[14]!);
+      } else hide(it.parts, it.matrix.elements[12]!, it.matrix.elements[14]!);
+      gone.push(...it.block);
+    }
+    reblock(gone, []);
     return true;
   };
   const layoutValley = (): void => {
@@ -1063,12 +1094,25 @@ export function createForest(scene: THREE.Scene): Forest {
       // Saplings get a little bigger each day.
       const day = Math.floor(state.tick / DAY_TICKS);
       trodden = trod ?? null;
-      const worn = trodRev !== trodSeen;
-      trodSeen = trodRev;
-      if ((worn || (saplings > 0 && day !== sapDay)) && lastKey !== '') layoutValley();
+      if (trodRev !== trodSeen) {
+        trodSeen = trodRev;
+        // 13b: where only new tiles were worn down, just what grew on them goes.
+        const down = new Set<number>();
+        let back = false;
+        for (let t = 0; t < trodWas.length; t++) {
+          const on = trodden?.[t] ? 1 : 0;
+          if (on === trodWas[t]) continue;
+          trodWas[t] = on;
+          if (on) down.add(t);
+          else back = true;
+        }
+        if (lastKey !== '' && (back || !clearTiles(down))) layoutValley();
+      }
+      if (saplings > 0 && day !== sapDay && lastKey !== '') layoutValley();
       const key = `${state.gridRev}|${state.roadRev}|${bareRev}|${state.nodeRev}:${state.ash.length ? charredTrees(state).size : 0}`;
       if (key === lastKey) return;
       const nodesOnly = lastKey !== '' && lastKey.slice(0, lastKey.lastIndexOf('|')) === key.slice(0, key.lastIndexOf('|'));
+      const first = lastKey === '';
       lastKey = key;
       if (nodesOnly) {
         if (!patchTrees(state)) layoutValley();
@@ -1078,14 +1122,15 @@ export function createForest(scene: THREE.Scene): Forest {
       const berries = bushTiles(state);
       const laid = new Uint8Array(GRID * GRID); // Graveyards and pastures: asked tile by tile over the whole map they were slow (13).
       for (const g of [...state.yards, ...state.pastures]) for (let y = g.y; y < g.y + g.h; y++) laid.fill(1, y * GRID + g.x, y * GRID + g.x + g.w);
-      let changed = false;
+      const fresh = new Set<number>();
       for (let t = 0; t < cleared.length; t++) {
         if (!cleared[t] && (state.grid[t] !== 0 || road[t] || bare[t] || berries[t] || laid[t] || isField(state, t))) {
           cleared[t] = 1;
-          changed = true;
+          fresh.add(t);
         }
       }
-      if (changed) layoutValley();
+      if (!fresh.size && first) return;
+      if (first || !clearTiles(fresh) || !patchTrees(state)) layoutValley();
     },
     setSeason(next) {
       season = next;

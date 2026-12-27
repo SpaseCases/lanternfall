@@ -232,6 +232,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   const wears = new Map<ModelName, THREE.InstancedBufferAttribute | null>();
   const liveShadow = movingShadow();
   const wornLiveShadow = wearing(movingShadow(), 'MovingShadow');
+  // 13b: these change when a building does. A flag's or a hung sign's shadow moves with the kept ones, about five times a second by day.
+  for (const m of [spanShadow, wornShadow, wornSpanShadow, liveShadow, wornLiveShadow]) m.userData.still = true;
   const depthOf = (name: ModelName, g: THREE.BufferGeometry): THREE.Material | undefined => {
     const worn = !!g.getAttribute('wr');
     if (isSpan(name)) return worn ? wornSpanShadow : spanShadow;
@@ -566,9 +568,15 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     const plotKey = plots.map((p) => `${p.x},${p.z},${p.size},${p.y}`).join('|');
     if (plotKey !== banksFor) {
       banksFor = plotKey;
-      banks.geometry.dispose();
-      banks.geometry = banksGeometry(plots);
-      drapeOver(plots);
+      // 13b: a new town's at once; else two frames later, so it isn't in the same frame as the rest of this.
+      bank = () => {
+        banks.geometry.dispose();
+        banks.geometry = banksGeometry(plots);
+        drapeOver(plots);
+        bank = null;
+      };
+      if (state !== lastState) bank();
+      else bankWait = 2;
     }
     footings.instanceMatrix.needsUpdate = true;
     const lm = new THREE.Matrix4();
@@ -578,6 +586,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   };
 
   let banksFor = '';
+  let bank: (() => void) | null = null;
+  let bankWait = 0;
+  /** 13b: frames a change has waited to be laid out: the sim's own work on it (new ways for everyone) is in the frame it came in. */
+  let held = 0;
 
   /** 7p: the rubble of what raiders knocked down, turned by its place. */
   let ruinKey = '';
@@ -1078,7 +1090,12 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         const now = openStalls(state);
         if (now.join() !== stallsNow.join()) (stallsNow = now), (lastRev = -1);
       }
-      const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64) + (state.outcome === 'lost' ? 0.5 : 0);
+      let rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64) + (state.outcome === 'lost' ? 0.5 : 0);
+      if (state === lastState && lastRev !== -1 && rev !== lastRev && held < 2) {
+        held++;
+        rev = lastRev;
+      } else held = 0;
+      if (bank && --bankWait <= 0) bank();
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || fog !== fogKey || depositsLate === 1) {

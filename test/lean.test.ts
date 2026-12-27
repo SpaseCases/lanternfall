@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { inSections, keepInView, leanScene, splitLand, trim, warm } from '../src/render/lean.ts';
+import { inSections, keepInView, leanScene, placeScene, splitLand, trim, unwarm, warm } from '../src/render/lean.ts';
 
 const mesh = (cap: number): THREE.InstancedMesh => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), cap);
 
@@ -29,6 +29,14 @@ test('13: a mesh with no instances is not drawn until it has some; one kept in v
   keepInView(m);
   m.count = 0;
   scene.add(m);
+  // 13b: drawn once unseen, for its shader; then it is as it was.
+  const was = Array.from(m.instanceMatrix.array);
+  leanScene(scene);
+  assert.equal(m.count, 1);
+  assert.equal(m.instanceMatrix.array[15], 0);
+  unwarm();
+  assert.equal(m.count, 0);
+  assert.deepEqual(Array.from(m.instanceMatrix.array), was);
   leanScene(scene);
   assert.equal(m.layers.mask, 0);
   m.count = 1;
@@ -91,4 +99,39 @@ test('13: a mesh to be made ready is drawn once with nothing to see, then not un
   leanScene(scene);
   assert.equal(mesh.count, 1, 'a real one stays');
   assert.notEqual(mesh.layers.mask, 0);
+});
+
+test('13b: placing the scene leaves every world matrix as three.js would, whatever moved, hid or changed parents', () => {
+  const build = () => {
+    const scene = new THREE.Scene(), group = new THREE.Group(), inner = new THREE.Mesh(new THREE.BoxGeometry()), own = new THREE.Mesh(new THREE.BoxGeometry()), empty = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+    own.matrixAutoUpdate = false;
+    empty.count = 0;
+    empty.userData.warm = false;
+    group.add(inner);
+    scene.add(group, own, empty);
+    return { scene, group, inner, own, empty };
+  };
+  type Town = ReturnType<typeof build>;
+  const a = build(), b = build();
+  const steps: ((t: Town) => void)[] = [
+    () => {},
+    (t) => void t.group.position.set(3, 1, 2),
+    (t) => void t.inner.rotation.set(0.2, 1, 0),
+    (t) => void t.own.matrix.makeTranslation(5, 6, 7),
+    (t) => ((t.inner.visible = false), void t.group.scale.setScalar(2)),
+    (t) => void (t.inner.visible = true),
+    (t) => void t.scene.attach(t.inner),
+    (t) => void t.group.add(t.inner),
+    (t) => void t.inner.position.set(1, 0, 0),
+  ];
+  for (const [i, step] of steps.entries()) {
+    step(a);
+    step(b);
+    const drawn = placeScene(a.scene);
+    b.scene.updateMatrixWorld();
+    for (const k of ['group', 'inner', 'own'] as const) if (a[k].visible) a[k].matrixWorld.elements.forEach((n, e) => assert.ok(Math.abs(n - b[k].matrixWorld.elements[e]!) < 1e-9, `step ${i}, ${k}`));
+    assert.ok(drawn.includes(a.group) && drawn.includes(a.own) && !drawn.includes(a.empty));
+  }
+  a.empty.count = 1;
+  assert.ok(placeScene(a.scene).includes(a.empty), 'back as soon as it has one');
 });

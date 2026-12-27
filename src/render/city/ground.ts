@@ -528,6 +528,30 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   let unsent = true;
   texture.onUpdate = () => void (unsent = false);
 
+  /** 13b: after a season's turn its grass is worked out over the next frames, a part of the window (`GROW` of them) in each, and then placed at once. */
+  const GROW = 5;
+  let regrowIn = 0, growing = new Map<number, CellGrass>();
+  const growOn = (): void => {
+    if (--regrowIn === 0) {
+      cells = growing;
+      turfCells.clear();
+      placeGrass(view.x, view.z);
+      return placeTurf(true);
+    }
+    if (regrowIn > GROW) return;
+    const was = cells, c0x = Math.floor(view.x / CELL) - WIN / 2, c0z = Math.floor(view.z / CELL) - WIN / 2;
+    cells = growing;
+    for (let j = Math.floor(((GROW - regrowIn) * WIN) / GROW); j < ((GROW - regrowIn + 1) * WIN) / GROW; j++) for (let i = 0; i < WIN; i++) if (c0x + i >= 0 && c0z + j >= 0 && (c0x + i) * CELL < SPAN && (c0z + j) * CELL < SPAN) cellGrass(c0x + i, c0z + j);
+    cells = was;
+  };
+  const regrow = (): void => {
+    regrowIn = 0;
+    cells.clear();
+    turfCells.clear();
+    placeGrass(view.x, view.z);
+    placeTurf(true);
+  };
+
   const paint = (state: SimState, season: Season, asPainted: boolean): void => {
     const solid = solidTiles(state);
     const road = roadMask(state);
@@ -548,10 +572,8 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     paintRoad = road;
     paintSeason = season;
     paintLand = land;
-    cells.clear();
-    turfCells.clear();
-    placeGrass(view.x, view.z);
-    placeTurf(true);
+    if (asPainted) (regrowIn = GROW + 2), (growing = new Map());
+    else regrow();
 
     // Rocks just outside the valley, among the trees (the valley's own boulders are in forest.ts).
     let n = 0;
@@ -581,7 +603,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
   const WIN = 30;
   const PER_CELL = 14;
   interface CellGrass { tm: Float32Array; tc: Float32Array; n: number; fm: Float32Array; fc: Float32Array; nf: number }
-  const cells = new Map<number, CellGrass>();
+  let cells = new Map<number, CellGrass>();
   let paintSolid: Uint8Array = new Uint8Array(0);
   let paintRoad: Uint8Array = new Uint8Array(0);
   let paintSeason: Season = 'spring';
@@ -814,12 +836,14 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     bare,
     bareRev: 0,
     update(state, season, spare = true) {
+      if (regrowIn > 0) growOn();
       if (restandIn > 0 && --restandIn === 0) restand(state);
       if (spare && state === lastState && season === lastSeason) paintAhead(state, season);
       // Repaint only when the season, the land or the keep changed (nothing else built marks the ground), and
       // round the roads that changed. Buildings come and go in a siege (every breach bumps gridRev): only
       // the grass on their tiles is placed again (restand).
       if (state === lastState && state.gridRev === lastRev && state.roadRev === lastRoadRev && season === lastSeason && state.territoryRev === lastTerr) return;
+      if (regrowIn > 0) regrow(); // (something changed while it grew)
       const fresh = state !== lastState;
       const roads = state.roadRev !== lastRoadRev;
       lastState = state;
@@ -852,6 +876,7 @@ export function createGround(scene: THREE.Scene, paths: PathView): Ground {
     },
     rewear(worn) {
       if (!lastState) return;
+      if (regrowIn > 0) regrow();
       let tall = false;
       let short = false;
       for (const k of worn) {

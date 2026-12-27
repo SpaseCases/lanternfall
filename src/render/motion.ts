@@ -7,6 +7,7 @@
 // - faces units along where they're really going (or at what they're hitting), turning smoothly,
 // - picks the clip and its playback rate from the ground speed, so feet don't slide.
 
+import type { Matrix4, Vector3 } from 'three';
 import { indoors } from '../sim/home.ts';
 import { atEngine, ladderAt } from './engineView.ts';
 import { climbOn } from './siegeClimb.ts';
@@ -73,6 +74,25 @@ export interface Body {
   round: number;
   /** How much of its own width it keeps clear of things (m): little on leaving a place right up against a wall, then all of it. */
   room: number;
+  /** 13b: far enough from the eye to be brought up to date every other frame only (`mayWait`); set by `place`. */
+  far: boolean;
+  /** 13b: left as he was this frame; the seconds of the frames he's been left; and the seconds this frame's step covers. */
+  skip: boolean;
+  wait: number;
+  step: number;
+  /** 13b: what was drawn of him last, to draw again when he's left as he was; `ok` once it's all there is to draw of him. */
+  again?: Again;
+}
+export interface Again { ok: boolean; m: Matrix4; pos: Vector3; yaw: number; body: string; clip: number; tints: number[] | undefined; torch: Vector3 | null }
+
+/** 13b: where the picture is looked at from, and the general, if he's about: nobody near him waits. */
+export interface Eye { x: number; y: number; z: number; general: { x: number; z: number } | undefined }
+/** 13b (owner, 2026-12-27: "Far people" may update their steps every other frame): past this far from the eye (m), this far from the general (m), and moving less than a pixel a frame (800 high, a view of 50 degrees). */
+export const WAIT = { eye: 50, general: 30, pixel: 1 / 858 } as const;
+export function mayWait(b: Pick<Body, 'x' | 'z' | 'vx' | 'vz'>, y: number, eye: Eye, dt: number): boolean {
+  const d2 = (b.x - eye.x) ** 2 + (b.z - eye.z) ** 2 + (y - eye.y) ** 2;
+  if (d2 < WAIT.eye ** 2 || (b.vx * b.vx + b.vz * b.vz) * dt * dt > d2 * WAIT.pixel ** 2) return false;
+  return !eye.general || (b.x - eye.general.x) ** 2 + (b.z - eye.general.z) ** 2 > WAIT.general ** 2;
 }
 
 export interface Obstacles {
@@ -412,8 +432,8 @@ export interface Walker { x: number; z: number; hidden: boolean; fixed: boolean 
 export interface Motion {
   /** Once a tick, before the sim steps: the unit's velocity over the last ticks. */
   tick(state: SimState): void;
-  /** Once a frame: where each unit is drawn and how it faces. `dt` is game seconds since the last frame. */
-  place(state: SimState, lerp: (u: Unit) => [number, number], dt: number, folk?: (id: number) => Walker | undefined): void;
+  /** Once a frame: where each unit is drawn and how it faces. `dt` is game seconds since the last frame. With an `eye`, half of those far from it are left as they were (13b). */
+  place(state: SimState, lerp: (u: Unit) => [number, number], dt: number, folk?: (id: number) => Walker | undefined, eye?: Eye): void;
   body(id: number): Body | undefined;
   /** Sets a body's clip, keeping its phase when only the rate changes. */
   play(b: Body, clip: number, rate: number, loop: boolean, t: number, restart: boolean, sync?: number): void;
@@ -422,13 +442,17 @@ export interface Motion {
   obstacles: Obstacles;
 }
 
+/** 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too). 13b: nor are they worked out: often more than half of all raiders. */
+export const unseen = (s: SimState, u: Unit): boolean => u.camp >= 0 && s.regions[u.camp]?.revealed === false;
+
 export function createMotion(): Motion {
   const bodies = new Map<number, Body>();
   const obstacles = createObstacles();
   const out: [number, number] = [0, 0];
   const last = new Map<number, [number, number]>();
   /** Neighbour hash for separation: 2 m cells over last frame's drawn positions. */
-  const near = new Map<number, number[]>();
+  const near = new Map<number, Body[]>();
+  let frame = 0;
   const key = (x: number, z: number): number => Math.floor(z / 2) * 1000 + Math.floor(x / 2);
   const attackRate = ATTACK.seconds / (RAIDER.attackTicks / TICK_HZ);
 
@@ -501,30 +525,47 @@ export function createMotion(): Motion {
         for (const id of [...last.keys()]) if (!live.has(id)) last.delete(id);
       }
     },
-    place(state, lerp, dt, folk) {
+    place(state, lerp, since, folk, eye) {
+      frame++;
       near.clear();
-      for (const [id, b] of bodies) {
+      for (const b of bodies.values()) {
         const k = key(b.x, b.z);
         const l = near.get(k);
-        if (l) l.push(id);
-        else near.set(k, [id]);
+        if (l) l.push(b);
+        else near.set(k, [b]);
       }
       const stamp = state.tick;
       // 8: raiders ride too.
       const mounted = new Set(state.squads.filter((q) => q.type === 'cavalry').map((q) => q.id));
       const radius = (u: Unit): number => (u.role === 'rider' || (u.kind === 'general' && state.general.mounted) || (u.kind === 'soldier' && mounted.has(u.squad)) ? HORSE_R : u.kind === 'ram' ? ENGINE_ROOM[u.engine || 'ram'] : RADIUS[u.kind]);
-      const kSmooth = ease(dt, 0.07);
-      const kOff = ease(dt, 0.12);
-      const relax = Math.exp(-dt / 0.6);
+      // (For the seconds a step covers: this frame's, or two frames' for someone who was left as he was in the last.)
+      const spanOf = (secs: number) => ({ secs, smooth: ease(secs, 0.07), off: ease(secs, 0.12), relax: Math.exp(-secs / 0.6), pace: ease(secs, 0.15) });
+      const one = spanOf(since);
+      let two = one;
       for (const u of state.units) {
         const own = u.kind === 'villager' ? folk?.(u.id) : undefined;
         if (own ? own.hidden : u.kind === 'villager' && indoors(u)) continue;
+        if (unseen(state, u)) continue;
+        let b = bodies.get(u.id);
+        if (b) {
+          b.far = !!eye && u.kind !== 'general' && mayWait(b, b.again?.pos.y ?? eye.y, eye, since);
+          b.skip = b.far && b.wait === 0 && !!b.again?.ok && ((u.id + frame) & 1) === 0 && (u.kind !== 'raider' || u.timer === 0) && u.climbTo < 0 && !u.up && u.tw < 0 && stamp - b.seen < 8;
+          if (b.skip) {
+            b.seen = stamp;
+            b.wait = since;
+            continue;
+          }
+          b.step = since + b.wait;
+          b.wait = 0;
+        }
+        const dt = b ? b.step : since;
+        if (dt !== one.secs && dt !== two.secs) two = spanOf(dt);
+        const { smooth: kSmooth, off: kOff, relax, pace } = dt === one.secs ? one : two;
         // 7n: on an engine tower's ladder, on its rungs; just off it, where the sim has them (it moved them in one tick).
         const rung = u.climbTo >= 0 ? (ladderAt(state, u) ?? climbOn(state, u)) : null; // 8a: a raider on a ladder, too
         const [bx, bz] = own ? [own.x, own.z] : rung ? [rung.x, rung.z] : u.climb < 0 && u.task === 'crew' ? [u.x, u.z] : lerp(u);
-        let b = bodies.get(u.id);
         if (!b) {
-          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: radius(u), hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: radius(u) };
+          b = { sx: bx, sz: bz, ox: 0, oz: 0, x: bx, z: bz, vx: 0, vz: 0, yaw: NaN, clip: -1, start: 0, rate: 1, loop: true, cd: 0, seen: stamp, r: radius(u), hi: false, shown: -1, frame: -1, fadeFrom: -1, fadeAt: 0, near: false, round: 0, room: radius(u), far: false, skip: false, wait: 0, step: since };
           bodies.set(u.id, b);
         }
         b.seen = stamp;
@@ -540,9 +581,8 @@ export function createMotion(): Motion {
           b.sz += (bz - b.sz) * kSmooth;
         }
         if (own && dt > 0) {
-          const k = ease(dt, 0.15);
-          b.vx += ((b.sx - px) / dt - b.vx) * k;
-          b.vz += ((b.sz - pz) / dt - b.vz) * k;
+          b.vx += ((b.sx - px) / dt - b.vx) * pace;
+          b.vz += ((b.sz - pz) / dt - b.vz) * pace;
         }
         if (own?.fixed) {
           // At work or at rest: exactly there, their tool on what it strikes.
@@ -578,16 +618,14 @@ export function createMotion(): Motion {
           for (let di = -1; di <= 1; di++) {
             const l = near.get((cj + dj) * 1000 + ci + di);
             if (!l) continue;
-            for (const id of l) {
-              if (id === u.id) continue;
-              const o = bodies.get(id)!;
-              if (stamp - o.seen > 1 || o.hi) continue;
+            for (const o of l) {
+              // (The distance first: in a raid most are out of reach.)
               const orad = o.r;
               const rr = r + orad;
               const dx = cx - o.x;
               const dz = cz - o.z;
               const d2 = dx * dx + dz * dz;
-              if (d2 >= rr * rr) continue;
+              if (d2 >= rr * rr || o === b || stamp - o.seen > 1 || o.hi) continue;
               const d = Math.sqrt(d2);
               const share = orad > 1 ? 1 : 0.5;
               if (d < 1e-4) {

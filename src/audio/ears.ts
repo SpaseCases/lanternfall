@@ -213,13 +213,18 @@ let water: { d: Uint16Array; to: Int32Array } | null = null;
 export function nearestWater(v: Valley, x: number, z: number): { d: number; x: number; z: number } | null {
   if (waterFor !== v) {
     const d = new Uint16Array(GRID * GRID).fill(65535), to = new Int32Array(GRID * GRID).fill(-1);
-    const list: number[] = [];
-    const wet = (t: number): void => { if (d[t]) { d[t] = 0; to[t] = t; list.push(t); } };
+    // 13b: plain numbers in a fixed list: this was a 30 ms frame on a slow Mac.
+    const list = new Int32Array(GRID * GRID);
+    let n = 0;
+    const wet = (t: number): void => { if (d[t]) { d[t] = 0; to[t] = t; list[n++] = t; } };
     v.riverOf.forEach((r, t) => { if (r) wet(t); });
     for (const c of v.creeks) c.forEach(wet);
-    for (let i = 0; i < list.length; i++) {
-      const t = list[i]!, tx = t % GRID;
-      for (const [n, ok] of [[t - 1, tx > 0], [t + 1, tx < GRID - 1], [t - GRID, t >= GRID], [t + GRID, t < GRID * (GRID - 1)]] as const) if (ok && d[n] === 65535) { d[n] = d[t]! + 1; to[n] = to[t]!; list.push(n); }
+    for (let i = 0; i < n; i++) {
+      const t = list[i]!, tx = t % GRID, far = d[t]! + 1, near = to[t]!;
+      if (tx > 0 && d[t - 1] === 65535) (d[t - 1] = far), (to[t - 1] = near), (list[n++] = t - 1);
+      if (tx < GRID - 1 && d[t + 1] === 65535) (d[t + 1] = far), (to[t + 1] = near), (list[n++] = t + 1);
+      if (t >= GRID && d[t - GRID] === 65535) (d[t - GRID] = far), (to[t - GRID] = near), (list[n++] = t - GRID);
+      if (t < GRID * (GRID - 1) && d[t + GRID] === 65535) (d[t + GRID] = far), (to[t + GRID] = near), (list[n++] = t + GRID);
     }
     waterFor = v;
     water = { d, to };

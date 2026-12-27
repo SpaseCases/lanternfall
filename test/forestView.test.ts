@@ -51,23 +51,24 @@ test('6e: saplings, planted trees and their stumps are drawn', () => {
   useValley(null);
 });
 
+/** Every drawn instance (its mesh, place and size), and every trunk in the way, in no order. */
+const picture = (scene: THREE.Scene, f: ReturnType<typeof createForest>): string[] => {
+  const out: string[] = [];
+  scene.children.forEach((o, k) => {
+    const mesh = o as THREE.InstancedMesh;
+    if (!mesh.isInstancedMesh || !mesh.visible || (k >= 31 && k <= 34)) return; // (bank pieces under a felled tree wait for the next layout)
+    const a = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) if (a[i * 16 + 15] !== 0) out.push(`${k}:${Array.from(a.slice(i * 16, i * 16 + 16), (v) => v.toFixed(3)).join()}`);
+  });
+  for (let i = 0; i < f.obstacles.length; i += 3) if (f.obstacles[i]! > -1000) out.push(`o:${f.obstacles[i]!.toFixed(3)},${f.obstacles[i + 1]!.toFixed(3)}`);
+  return out.sort();
+};
+
 test('13: trees felled, planted and grown one at a time end up as a whole new layout would have them', () => {
   const { s } = forestTown(1);
   s.weather = 'clear';
   useValley(valleyFor(s.seed));
   const bare = new Uint8Array(GRID * GRID);
-  /** Every drawn instance (its mesh, place and size), and every trunk in the way, in no order. */
-  const picture = (scene: THREE.Scene, f: ReturnType<typeof createForest>): string[] => {
-    const out: string[] = [];
-    scene.children.forEach((o, k) => {
-      const mesh = o as THREE.InstancedMesh;
-      if (!mesh.isInstancedMesh || !mesh.visible || (k >= 31 && k <= 34)) return; // (bank pieces under a felled tree wait for the next layout)
-      const a = mesh.instanceMatrix.array;
-      for (let i = 0; i < mesh.count; i++) if (a[i * 16 + 15] !== 0) out.push(`${k}:${Array.from(a.slice(i * 16, i * 16 + 16), (v) => v.toFixed(3)).join()}`);
-    });
-    for (let i = 0; i < f.obstacles.length; i += 3) if (f.obstacles[i]! > -1000) out.push(`o:${f.obstacles[i]!.toFixed(3)},${f.obstacles[i + 1]!.toFixed(3)}`);
-    return out.sort();
-  };
   const sceneA = new THREE.Scene(), kept = createForest(sceneA);
   kept.setView(384, 384, 40, 384, 384, 100);
   kept.update(s, bare, 0);
@@ -84,6 +85,31 @@ test('13: trees felled, planted and grown one at a time end up as a whole new la
   fresh.update(s, bare, 0);
   const a = picture(sceneA, kept), b = picture(sceneB, fresh);
   const diff = [...a.filter((x) => !b.includes(x)).slice(0, 5), '|', ...b.filter((x) => !a.includes(x)).slice(0, 5)];
+  assert.ok(a.length > 5000 && a.length === b.length && a.every((x, i) => x === b[i]), `${a.length} and ${b.length}: ${diff.join(' ')}`);
+  useValley(null);
+});
+
+test('13b: plots cleared and paths worn one at a time end up as a whole new layout would have them', () => {
+  const { s } = forestTown(1);
+  s.weather = 'clear';
+  useValley(valleyFor(s.seed));
+  const bare = new Uint8Array(GRID * GRID), trod = new Uint8Array(GRID * GRID);
+  const sceneA = new THREE.Scene(), kept = createForest(sceneA);
+  kept.setView(384, 384, 40, 384, 384, 100);
+  kept.update(s, bare, 0, trod, 0);
+  const rev = kept.obstacleRev;
+  for (let i = 1; i <= 40; i++) {
+    const x = 120 + ((i * 37) % 140), y = 120 + ((i * 53) % 140);
+    for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) (i % 4 ? bare : trod)[(y + dy) * GRID + x + dx] = 1;
+    kept.update(s, bare, i, trod, i);
+  }
+  assert.ok(kept.obstacleRev > rev, 'nothing stood on any of those tiles');
+  const sceneB = new THREE.Scene(), fresh = createForest(sceneB);
+  fresh.setView(384, 384, 40, 384, 384, 100);
+  fresh.update(s, bare, 40, trod, 40);
+  const a = picture(sceneA, kept), b = picture(sceneB, fresh);
+  const inA = new Set(a), inB = new Set(b);
+  const diff = [...a.filter((x) => !inB.has(x)).slice(0, 5), '|', ...b.filter((x) => !inA.has(x)).slice(0, 5)];
   assert.ok(a.length > 5000 && a.length === b.length && a.every((x, i) => x === b[i]), `${a.length} and ${b.length}: ${diff.join(' ')}`);
   useValley(null);
 });

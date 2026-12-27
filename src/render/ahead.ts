@@ -12,6 +12,28 @@ export function seasonAhead(tick: number): { next: Season; due: number } {
   return { next: seasonOf(tick + DAY_TICKS * DAYS_PER_SEASON), due: Math.min(1, gone / READY_BY) };
 }
 
+/** What is done when a season turns, in this order. */
+export type TurnStep = 'land' | 'floor' | 'edge' | 'woods';
+/** 13b: the frame of the turn each is done in. In one frame they took 220 ms; side by side they would still show as one long one. (The floor's grass grows in the frames between: ground.ts `growOn`.) */
+const TURN: Record<number, TurnStep> = { 0: 'land', 2: 'floor', 11: 'edge', 14: 'woods' };
+
+/** 13b: a season's turn, spread over frames. */
+export function createTurn(doIt: (step: TurnStep, season: Season) => void): { start(season: Season): void; frame(): void; finish(): void } {
+  let to: Season | null = null, n = 0;
+  const steps = (): void => {
+    const what = TURN[n++];
+    if (what && to) doIt(what, to);
+    if (what === 'woods') to = null;
+  };
+  return {
+    /** (Another turn on the way there starts over, to the new season.) */
+    start: (season) => void ((to = season), (n = 0)),
+    frame: () => void (to && steps()),
+    /** All that's left at once: a town being opened. */
+    finish: () => { while (to) steps(); },
+  };
+}
+
 /** Tiles x0..x1, y0..y1, both ends in. */
 export interface TileBox {
   x0: number;
