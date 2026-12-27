@@ -10,6 +10,7 @@ import { buildingAt, inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { COBBLE, layRoad, roadMask } from './roads.ts';
 import type { Building, SimState } from './types.ts';
 import { DEFENCE } from './walls.ts';
+import { keptFromRoad } from './waiting.ts';
 import { isLaid } from './yards.ts';
 
 export type Tile = [number, number];
@@ -22,7 +23,7 @@ const DY = [0, 1, 0, -1] as const;
 function roadable(s: SimState, land: Uint8Array, t: number): boolean {
   if (land[t]) return false;
   if (s.grid[t] !== 0 && lampAt(s, t % GRID, Math.floor(t / GRID)) === null) return false;
-  return !isLaid(s, t);
+  return !isLaid(s, t) && !keptFromRoad(s, t); // 18: nor where a site waits
 }
 
 // ---- Between two clicks ----

@@ -135,7 +135,7 @@ function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof plac
   if (!at) return [];
   const [x, y] = at;
   const road = lacksRoad(buildProblem(s, kind, x, y)) ? roadTo(s, x, y, BUILDINGS[kind].size) : [];
-  return [...road, { t: 'build', kind, x, y }];
+  return [...road, { t: 'build', kind, x, y, now: true }];
 }
 
 const near = (_x: number, _y: number, _cx: number, _cy: number, d: number): number => -d;
@@ -526,7 +526,7 @@ function ringNext(s: SimState): Command[] {
   }
   if (s.wood < best * 8 * BUILDINGS.wall.wood + 4 * BUILDINGS.gate.wood + firewoodNeed(s, villagerCount(s)) + 60) return [];
   const [x0, y0, x1, y1] = [keep.x + 1 - best, keep.y + 1 - best, keep.x + 1 + best, keep.y + 1 + best];
-  return [{ t: 'wall', x0, y0, x1, y1: y0 }, { t: 'wall', x0: x1, y0, x1, y1 }, { t: 'wall', x0: x1, y0: y1, x1: x0, y1 }, { t: 'wall', x0, y0: y1, x1: x0, y1: y0 }];
+  return [{ t: 'wall', x0, y0, x1, y1: y0, now: true }, { t: 'wall', x0: x1, y0, x1, y1, now: true }, { t: 'wall', x0: x1, y0: y1, x1: x0, y1, now: true }, { t: 'wall', x0, y0: y1, x1: x0, y1: y0, now: true }];
 }
 
 /** 9l: stone to spare (over what the next level costs) faces the palisade: the gates, then the walls, a few at a time and never with raiders about. */

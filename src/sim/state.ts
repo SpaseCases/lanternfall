@@ -103,6 +103,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     catches: [],
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
+    waiting: [],
     watch: [],
     owed: { wood: 0, stone: 0 },
     units: [],
@@ -175,9 +176,8 @@ export function defaultTurn(id: number): number {
 
  * finish, unless `finished` (the keep, scripted towns).
  */
-export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number, finished = false, turn?: number): Building {
+export function addBuilding(s: SimState, kind: BuildingKind, x: number, y: number, finished = false, turn?: number, id = s.nextId++): Building {
   const def = BUILDINGS[kind];
-  const id = s.nextId++;
   const b: Building = {
     id, kind, x, y, hp: def.hp, workers: [], cooldown: 0, pathHp: def.hp,
     work: finished ? 0 : Math.max(1, Math.round(def.build * TICK_HZ)), staff: def.workers, held: 0, larder: kind === 'house' ? emptyLarder() : null, fuel: 0, note: '',

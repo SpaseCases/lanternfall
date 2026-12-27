@@ -66,6 +66,9 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 .build-tools .locked { filter: grayscale(0.8); }
 .build-tools .locked .name { opacity: 0.6; }
 .build-tools .locked .cost { color: var(--warn); }
+/* 18: what would have to wait its turn: gray, darker than a locked one's pale, but as ready to be picked as the rest. */
+.build-tools .waits:not(.on) { filter: grayscale(1) brightness(0.84); }
+.build-tools .waits:not(.on) .name, .build-tools .waits:not(.on) .cost { opacity: 0.68; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 6px 14px; }
 .seat button { font-size: 13px; padding: 3px 9px; }
 .seat button:disabled { opacity: 0.55; cursor: default; }

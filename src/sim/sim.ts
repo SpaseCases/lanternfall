@@ -6,7 +6,7 @@ import { layDead } from './burials.ts';
 import { layField, layPasture, layYard } from './build.ts';
 import { setCrop } from './fields.ts';
 import { RAIDERS, SIEGE } from './config.ts';
-import { build, buildRoadAcross, buildWall, demolish } from './build.ts';
+import { build, buildRoadAcross, buildWall, demolish, payLine, placeSite, placeWall } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
 import { hire } from './mercs.ts';
@@ -60,9 +60,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
   if (s.outcome !== 'playing') return playerInputs;
   for (const c of commands) {
     switch (c.t) {
-      case 'build': build(s, c.kind, c.x, c.y, c.turn); break;
-
-      case 'wall': buildWall(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
+      case 'build': (c.now ? build : placeSite)(s, c.kind, c.x, c.y, c.turn); break;
+      case 'wall': (c.now ? buildWall : placeWall)(s, c.x0, c.y0, c.x1, c.y1, c.grade ?? 0); break;
       case 'road': buildRoadAcross(s, c.x0, c.y0, c.x1, c.y1, c.cobble === true); break;
       case 'upgrade': upgrade(s, c.x, c.y); break;
       case 'raise': raise(s); break;
@@ -116,6 +115,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       }
     }
   }
+  payLine(s); // 18
   return playerInputs;
 }
 
