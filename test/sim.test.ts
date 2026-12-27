@@ -7,7 +7,7 @@ import { isNight, tickAt } from '../src/sim/clock.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { buildFlow, covers, distAt, nextAt, leaveField, NEIGHBOURS, raiderField, holdsTo, ramField, UNREACHABLE } from '../src/sim/field.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
-import { migrate, OldSaveError } from '../src/sim/migrate.ts';
+import { migrate, OLDEST, OldSaveError } from '../src/sim/migrate.ts';
 import { PROBLEM_SAY } from '../src/sim/build.ts';
 import { step } from '../src/sim/sim.ts';
 import { isRoad } from '../src/sim/roads.ts';
@@ -89,7 +89,7 @@ test('saves: one from before the valley (version < 8) or from an older version o
   run(a, 30);
   const old = { ...JSON.parse(JSON.stringify(a)), version: 7 };
   assert.throws(() => migrate(old), (e: unknown) => e instanceof OldSaveError && /before the big valley/.test((e as Error).message));
-  for (let version = 8; version < SIM_VERSION; version++) assert.throws(() => migrate({ ...old, version }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message), `version ${version}`);
+  for (let version = 8; version < OLDEST; version++) assert.throws(() => migrate({ ...old, version }), (e: unknown) => e instanceof OldSaveError && /older version/.test((e as Error).message), `version ${version}`);
   assert.throws(() => migrate({ version: SIM_VERSION + 1 }), /newer version/);
   const b = migrate(JSON.parse(JSON.stringify(a)));
   assert.equal(b.version, SIM_VERSION);

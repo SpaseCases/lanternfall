@@ -754,3 +754,14 @@ Question round: the owner answered "A for all four".
 - **Dragging still lays one piece of road:** on a trackpad press, drag and let go is one movement, and it costs nothing to keep.
 - **Z holds for one building.** The next faces its own road again. What needs no road (gates, lamps, wells) keeps its last turn, as before.
 - Replaces "Dropping a building onto a road still replaces those tiles" (2026-12-21).
+
+## 2026-12-27 · 18: placing and waiting
+- **Owner, "A for all five":** the line of waiting sites holds back only other new sites; a waiting site is its see-through shape in gray with its place in the line over it; as many as you like may wait; a dragged wall waits too, as one place, paid piece by piece; every resource spot in view lights up, fainter on land you don't own.
+- **While anything waits, a new site joins the end of the line,** even one the stores could pay for. Else cheap ones would keep passing a dear one, and it would never be paid.
+- **No site can block the line for good:** a camp's stores hold more than any building costs. One whose ground is lost is dropped when its turn comes.
+- **A waiting site is not a building:** it has a list of its own in the state, so the 18 files that ask about buildings never meet one. It keeps its ground from other sites; people walk over it, and raiders ignore it.
+- **Its road is laid when it is placed** (gravel is free), and its door is settled then.
+- **What can't wait:** engines, torches, braziers, lamps, fields, pastures, cobbles. They are small, or grow with use, and the owner asked for buildings.
+- **Gray is darker for "will wait" than for "locked",** so the two aren't mixed up; the tool in hand stays red.
+- **The bot mayor doesn't wait:** it builds what it can pay for, as before, so its towns compare with older runs.
+- **The people numbers stay** (hall 8, manor 16, keep 30): 7 of 8 bot towns reached the keep within 4 years, with 15's, 17's and 18's rules together.

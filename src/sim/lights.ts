@@ -322,6 +322,7 @@ export function lampSpot(s: SimState): [number, number] | null {
 /** Every LIGHT.planEvery ticks: once the town is a hall with a few houses, if it wants another lamp post and has wood to spare, the villagers put one up (a build site, like any other). */
 export function planLamps(s: SimState): void {
   if (!s.territory || s.tick % LIGHT.planEvery !== 0) return;
+  if (s.waiting.length) return; // 18: no new site jumps the line
   // Not in the camp, and not while the main building is being raised: wood goes there first.
   const k = keepOf(s);
   if (!k || k.work > 0 || seatLevel(s) < 1) return;

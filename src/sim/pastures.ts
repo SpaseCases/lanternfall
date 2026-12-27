@@ -28,7 +28,7 @@ export type PastureProblem = Exclude<FieldProblem, 'noFarm'> | 'noByre';
 
 export const PASTURE_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'noByre' | 'full' | 'wood', string> = {
   outside: 'That is outside the valley.',
-  blocked: 'Something is standing there.',
+  blocked: 'Something stands there, or waits its turn to.',
   road: 'A road runs there: pastures go beside roads.',
   field: 'A field is there: take it up first.',
   yard: 'There is a graveyard there.',

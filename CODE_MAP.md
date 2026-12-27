@@ -10,7 +10,8 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/sim/types.ts` | The state shape (`SimState`, `Building`, `Unit`, `UnitInput`, `Command`) |
 | `src/sim/state.ts` | `createState(seed)`, add/remove buildings and units, `emit` events |
 | `src/sim/sim.ts` | `step(state, commands)`: one tick; `applyCommands` (also used while paused) |
-| `src/sim/build.ts` | Place, drag-wall, gate, demolish; `buildProblem`, `wallPlan` (the ghost reads these) |
+| `src/sim/build.ts` | Place, drag-wall, gate, demolish; `buildProblem`, `wallPlan` (the ghost reads these); 18: `siteProblem` (the ground alone), `mustWait`, `placeSite` and `placeWall` (the player's commands), `payLine` (the oldest waiting site first) |
+| `src/sim/waiting.ts`, `test/waiting.test.ts` | 18: the line of sites that wait to be paid for (`s.waiting`): `joinLine`, `leaveLine`, `waitingAt`, the ground they keep (`keptFrom`, `keptFromRoad`) |
 | `src/sim/units.ts` | Raider and ram brains (the villager brain moved to `economy.ts` in M5) (raiders spread along a wall by `BREACH_SPREAD`), `applyInput` (the one move/attack step; attackers can't step onto buildings) |
 | `src/sim/field.ts` | Flow fields (cost → integration → direction per tile) for raiders, rams and villagers, cached per `gridRev`/`pathRev`; `breakCost`; `refreshPathCosts` (hp → `pathHp` every 0.5 s); 6c `landBlocked` (water off fords, mountain cores; all open when territory is off), `walkableNear`; villager/tile fields capped at 32; fields searched only as far as the asking unit (`limit`, `covers`: pass its tile as `from`); a field keeps only the window it reached: read it with `distAt`/`nextAt`; 9l: `Buckets` queue, reach from who read the last one (`asked`), `leaveField` rebuilt only on `gridRev`; timed by `tools/tick-times.ts` |
 | `src/sim/crowd.ts` | Spatial-hash crowding: raiders push apart, rams push raiders |
@@ -87,6 +88,8 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/ui/armyPanel.ts` | M7: the army panel (raise squads, squad cards, orders, men, disband; 7h: horses and their armour; 9v: tactics, `TACTIC_KEYS`) |
 | `src/sim/tactics.ts`, `test/tactics.test.ts` | 9v: squad tactics: who can do what (`canDo`, `tacticProblem`), the stances each tick (`stepStance`: pikemen brace by themselves), shots at a shield wall (`shotShare`), volleys (`looseVolley`, `flyVolley`), a charge's speed (`topSpeed`); the numbers are `SHIELDS`, `BRACE`, `VOLLEY`, `CHARGE` in `config.ts` |
 | `src/render/cutMarks.ts` | 17: the round mark over a building whose road was cut (`cutOff`), one draw |
+| `src/render/siteModels.ts`, `waitingSites.ts`, `test/waiting-view.test.ts` | 18: the models a building or a waiting wall will be made of (`sitePieces`, `wallSitePieces`; the ghost's `ghostModel` too); the waiting sites in gray with their place in line over them |
+| `src/render/nodeSpots.ts`, `spotView.ts` | 18: what a quarry, mine, gatherer, hunter or fisher can live off (`spotsFor`, pure), and its yellow glow on the ground while that tool is in hand |
 | `src/render/squadMarks.ts` | M7: render-only circle under every man of the chosen squads (9v), the squad's goal, the order cursor (banners: a bearer body, unitView.ts) |
 | `tools/squad-check.ts`, `tools/army-render.ts` | M7: headless squad fights over seeds; top-down frame strips |
 | `test/army.test.ts` | M7 army tests (recruit, formation, orders, morale, archers, flank, towers, disband, upkeep, v6 → v7, determinism) |
@@ -198,6 +201,7 @@ One row per file or group. **Search it, don't read it whole:** `grep -n "walls" 
 | `src/ui/credits.ts`, `version.ts` | 14: the short credits page on the title menu; the version in the corner of every screen (`package.json` has the same number) |
 | `src/ui/title.ts`, `titleScene.ts`, `pauseMenu.ts`, `settingsPages.ts` | M10: title menu and its cut-paper scene, pause menu, the settings and controls pages both use (saved by `src/core/settings.ts`) |
 | `src/ui/hintWords.ts`, `hints.ts` | M10: first-time hints and one per main building level: the words and when (pure), the card |
+| `src/ui/waitWords.ts` | 18: whether a tool would wait now (`toolWaits`: gray in the build bar) and the words for it, for the ghost and for the site under the pointer; no DOM |
 | `src/ui/tooltip.ts`, `tipWords.ts`, `orderWords.ts`, `test/help-words.test.ts` | 10a: paper tooltips for anything with a `title` (`mountTooltips`); the words of tools (cost, needs), goods, panels and squad orders, numbers from `config.ts` |
 | `src/ui/helpWords.ts`, `helpPage.ts` | 10a: the help pages (`TOPICS`, also `ways` for the controls page) and their sheet, opened from the title and pause menus |
 | `src/sim/general.ts` | M4: the general (unit 0): take/let go, `generalAct` (move, facing, sword/axe swings and combos, block, stamina, bow draw), `stepBolts` (his arrows), `raiderVsGeneral` (raiders leave the wall, wind up, hit), death, respawn, walk home |

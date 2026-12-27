@@ -83,6 +83,8 @@ import { canDo, volleyRange } from './sim/tactics.ts';
 import { rangeIn } from './sim/weather.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { createCutMarks } from './render/cutMarks.ts';
+import { createWaitingSites } from './render/waitingSites.ts';
+import { createSpotView } from './render/spotView.ts';
 import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
 import { raidBands } from './game/raidBands.ts';
@@ -289,6 +291,8 @@ function unpick(): void {
 }
 const marks = createSquadMarks(world.scene);
 const cutMarks = createCutMarks(world.scene); // 17
+const waitingSites = createWaitingSites(world.scene); // 18
+const spotView = createSpotView(world.scene); // 18
 const orders = new OrderInput({
   canvas,
   hud: hudEl,
@@ -642,6 +646,8 @@ startLoop(
     territory.update(state);
     territory.group.visible = !fp.active;
     cutMarks.update(state, world.camera, fp.active);
+    waitingSites.update(state, world.camera, fp.active);
+    spotView.update(state, fp.active ? null : tool.tool);
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots, drawn: drawnAt }, dt);

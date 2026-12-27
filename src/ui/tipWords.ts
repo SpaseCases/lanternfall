@@ -6,6 +6,7 @@ import { costOf, lockedBy, seatName, stoneLocked } from '../sim/seat.ts';
 import type { SimState } from '../sim/types.ts';
 import { TOOL_NAMES, type Tool } from '../data/tools.ts';
 import { key } from '../game/binds.ts';
+import { toolWaitLine } from './waitWords.ts';
 
 export const GOOD_NAME: Record<Resource, string> = { wood: 'Wood', stone: 'Stone', bread: 'Bread', veg: 'Vegetables', berries: 'Berries', meat: 'Meat', fish: 'Fish', smoked: 'Smoked food', eggs: 'Eggs', milk: 'Milk', hay: 'Hay', wool: 'Wool', flax: 'Flax', cloth: 'Cloth', wheat: 'Wheat', flour: 'Flour', barley: 'Barley', ale: 'Ale', ore: 'Iron ore', coal: 'Coal', copper: 'Copper ore', goldore: 'Gold ore', iron: 'Iron', steel: 'Steel', weapons: 'Weapons', steelarms: 'Steel weapons', wares: 'Copper wares', gold: 'Gold' };
 
@@ -141,7 +142,7 @@ export function toolTip(s: SimState, t: Tool): string {
   const k = key(`tool:${t}`);
   const cost = price(s, t);
   const needs = toolNeeds(t);
-  return [`${TOOL_NAMES[t]}${k ? ` (${k})` : ''}`, TOOL_SAYS[t], cost && `Costs: ${cost}`, needs.length ? `Needs: ${needs.join(', ')}` : ''].filter(Boolean).join('\n');
+  return [`${TOOL_NAMES[t]}${k ? ` (${k})` : ''}`, TOOL_SAYS[t], cost && `Costs: ${cost}`, needs.length ? `Needs: ${needs.join(', ')}` : '', toolCost(s, t).locked ? '' : toolWaitLine(s, t)].filter(Boolean).join('\n');
 }
 
 // ---- Goods ----

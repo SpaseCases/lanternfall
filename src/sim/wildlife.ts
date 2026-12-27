@@ -372,6 +372,23 @@ export function jettyEnd(b: Pick<Building, 'x' | 'y' | 'turn'>): { x: number; z:
   return { x: (b.x + 1 + dx * (1 + FISHING.jetty)) * TILE, z: (b.y + 1 + dy * (1 + FISHING.jetty)) * TILE };
 }
 
+const bankCache = new WeakMap<Valley, number[]>();
+/** 18: every tile of dry bank a fishing hut's jetty can leave from, over deep water. The land never changes, so it's worked out once a town. */
+export function bankTiles(v: Valley): number[] {
+  const had = bankCache.get(v);
+  if (had) return had;
+  const wet = ([x, y]: [number, number]): boolean => inGrid(x, y) && (v.flags[tileIndex(x, y)]! & (WATER | FORD)) === WATER;
+  const dry = ([x, y]: [number, number]): boolean => inGrid(x, y) && !(v.flags[tileIndex(x, y)]! & (WATER | FORD | CORE | STEEP | CREEK));
+  const out = new Set<number>();
+  for (let y = 0; y < GRID - 1; y++) for (let x = 0; x < GRID - 1; x++) {
+    if (![0, 1, 2, 3].every((k) => dry([x + (k & 1), y + (k >> 1)]))) continue;
+    for (let turn = 0; turn < 4; turn++) if (row(x, y, turn, 1).every(wet) && row(x, y, turn, 2).every(wet)) for (const [tx, ty] of row(x, y, turn, 0)) out.add(tileIndex(tx, ty));
+  }
+  const list = [...out].sort((a, b) => a - b);
+  bankCache.set(v, list);
+  return list;
+}
+
 /** The stock a fishing hut takes from: the water under its jetty. */
 export function waterAt(s: SimState, x: number, y: number, turn: number): Water | null {
   const { of } = watersOf(valleyFor(s.seed));

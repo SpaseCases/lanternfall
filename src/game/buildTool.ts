@@ -10,6 +10,8 @@
 // 17: a road goes from click to click: each click lays the piece shown and the next starts at its
 // end, until a right-click or Esc (a drag still lays one piece too). A building's ghost shows the
 // piece of road it will lay itself, and its door faces the road until Z turns it.
+// 18: a ghost is gray where the site would have to wait (the stores are short, or others wait before
+// it): the click still places it. Taking down a site that waits works as for a building.
 
 import { PASTURE_SAY, pasturePlan } from '../sim/pastures.ts';
 import { pastureGhostSays } from '../ui/herdWords.ts';
@@ -21,17 +23,21 @@ import { groundSays } from '../ui/foodWords.ts';
 import { LAND_SAY } from '../sim/landWords.ts';
 import * as THREE from 'three';
 import { AREA, BUILDINGS, GRID, LIGHT, ROADLESS, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
-import { buildProblem, PROBLEM_SAY, roadTrip, ROAD_SAY, stepCost, wallPlan } from '../sim/build.ts';
+import { mustWait, PROBLEM_SAY, roadTrip, ROAD_SAY, siteProblem, stepCost, wallPlan } from '../sim/build.ts';
 import { ruinAt } from '../sim/repairs.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
 import { isRoad } from '../sim/roads.ts';
 import { besideJoined, doorTurn, missingPiece, reachesTown, type Way } from '../sim/roadWay.ts';
 import { upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
-import { laddersAt, planAt, planSlot } from '../sim/stairs.ts';
-import { enginePanels, ladderSpot, panelFor } from '../render/city/stairTower.ts';
+import { planAt } from '../sim/stairs.ts';
+import { costOf } from '../sim/seat.ts';
+import { waitingAt } from '../sim/waiting.ts';
+import { waitSays } from '../ui/waitWords.ts';
+import { defenceAt, enginePieces, gateTurn, ghostModel, stairPieces, type SitePiece } from '../render/siteModels.ts';
+import { WAIT_GRAY } from '../render/waitingSites.ts';
 import { groundAt } from '../render/city/terrain.ts';
 import { footingSpan, townOf } from '../render/townView.ts';
-import { BRAZIER_LIFT, houseOf, MODELS, type ModelName } from '../render/city/buildings.ts';
+import { BRAZIER_LIFT, MODELS, type ModelName } from '../render/city/buildings.ts';
 import { visibleGeometry } from '../render/hidden.ts';
 import { towerLook, wallPieces, type RunTile } from '../render/wallRuns.ts';
 import { addCut, cutting, isSpan, pieceMatrix } from '../render/city/wallCut.ts';
@@ -63,15 +69,9 @@ const OK = new THREE.Color(0x58e06a);
 const BAD = new THREE.Color(0xff4a3d);
 /** A gate a line will leave (where a road and a wall cross). */
 const GATE_TINT = new THREE.Color(0xf2c14e);
+/** 18: what will have to wait. */
+const WAIT = new THREE.Color(WAIT_GRAY);
 const LINE_CAP = 512;
-
-/** The model a building's ghost shows. */
-function ghostModel(kind: BuildableKind, nextId: number): ModelName {
-  if (kind === 'house') return houseOf(nextId, 0);
-  if (kind === 'wall') return 'palisadeCore';
-  if (kind === 'gate') return 'gateTimber';
-  return kind as ModelName;
-}
 
 export class BuildTool {
   tool: Tool | null = null;
@@ -230,7 +230,7 @@ export class BuildTool {
       else {
         this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, ...(this.facesRoad && this.turned === null ? {} : { turn: this.turn }) });
         // 17: the next one faces its road again (kept if this one can't go there).
-        if (buildProblem(this.getState(), this.tool as BuildableKind, x, y) === null) this.turned = null;
+        if (siteProblem(this.getState(), this.tool as BuildableKind, x, y) === null) this.turned = null;
       }
     });
     el.addEventListener('pointerup', (e) => {
@@ -376,6 +376,14 @@ export class BuildTool {
     }
     if (ROAD_TOOLS.has(this.tool)) return this.updateRoad(s);
     if (this.tool === 'demolish') {
+      const w = waitingAt(s, this.hover[0], this.hover[1]);
+      if (w) {
+        // 18: a site that waits, all of it if it's a wall.
+        this.problem = 'It waits its turn and has cost nothing: click to call it off';
+        if (w.kind === 'wall') for (const t of w.tiles) this.putTile('slab', t % GRID, Math.floor(t / GRID), 0, BAD);
+        else this.placeBox(w.x, w.y, BUILDINGS[w.kind].size, 4, BAD, 0.35);
+        return this.flushLines();
+      }
       const b = buildingAt(s, this.hover[0], this.hover[1]);
       if (!b && !ruinAt(s, this.hover[0], this.hover[1]) && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
         this.placeBox(this.hover[0], this.hover[1], 1, 0.15, BAD, 0.45);
@@ -421,47 +429,50 @@ export class BuildTool {
     }
     if (isEngine(this.tool)) return this.updateEngine(s, this.tool, this.hover);
     const kind = this.tool as BuildableKind;
-    if (kind === 'stairtower') return this.updateStair(s);
-    if (kind === 'enginetower') return this.updateEngineTower(s);
+    if (kind === 'stairtower' || kind === 'enginetower') return this.updateTower(s, kind);
     // The gate tool on a timber gate: build it up into a stone gatehouse.
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
       const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
       this.problem = problem ? UPGRADE_SAY[problem] : `A gatehouse: ${STONE_GRADE.gate.stone} stone`;
-      this.placeModel('gate', this.hover[0], this.hover[1], 1, this.gateTurn(s, this.hover), problem === null ? OK : BAD);
+      this.placeModel('gate', this.hover[0], this.hover[1], 1, gateTurn(s, ...this.hover), problem === null ? OK : BAD);
       return;
     }
     const [x, y] = this.anchor(this.hover);
     const size = BUILDINGS[kind].size;
-    const problem = buildProblem(s, kind, x, y);
-    this.problem = problem ? PROBLEM_SAY[problem] : this.reaches(s, x, y);
+    const problem = siteProblem(s, kind, x, y);
+    const colour = problem ? BAD : this.waits(s, kind, x, y) ? WAIT : OK;
+    this.problem = problem ? PROBLEM_SAY[problem] : [this.waits(s, kind, x, y), this.reaches(s, x, y)].filter(Boolean).join('. ') || null;
     if (this.facesRoad) this.facing = doorTurn(s, x, y, size) ?? this.facing;
     // 17: the piece of road it lays itself.
     if (problem === null && s.territory && !ROADLESS.has(kind) && !besideJoined(s, x, y, size)) {
       for (const [tx, ty] of missingPiece(s, x, y, size)?.lay ?? []) this.putTile('slab', tx, ty, 0, OK);
       this.flushLines();
     }
-    const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : kind === 'fisher' && problem !== 'noWater' ? Math.max(0, jettyTurn(s, x, y, this.turn)) : this.turn; // 9d: a jetty goes over the water
+    const turn = kind === 'gate' ? gateTurn(s, ...this.hover) : kind === 'tower' ? 0 : kind === 'fisher' && problem !== 'noWater' ? Math.max(0, jettyTurn(s, x, y, this.turn)) : this.turn; // 9d: a jetty goes over the water
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
-    const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
-    this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, problem === null ? OK : BAD, look?.ry);
+    const look = kind === 'tower' ? towerLook((tx, ty) => defenceAt(s, tx, ty), x, y) : null;
+    this.placeModel(look ? look.model : ghostModel(kind, s.nextId), x, y, size, turn, colour, look?.ry);
   }
 
-  /** 7n: the engine tower as it will stand, with the ladders its crew will climb. */
-  private updateEngineTower(s: SimState): void {
+  /** 18: why a site placed here would have to wait, in words, or null if it's paid for at once. */
+  private waits(s: SimState, kind: BuildableKind, x: number, y: number): string | null {
+    const why = mustWait(s, kind, x, y);
+    return why && waitSays(why, s.waiting.length, costOf(s, kind, x, y));
+  }
+
+  /** 7m, 7n: a stair or engine tower as it will stand, model by model. */
+  private updateTower(s: SimState, kind: 'stairtower' | 'enginetower'): void {
     const [x, y] = this.anchor(this.hover!);
-    const problem = buildProblem(s, 'enginetower', x, y);
-    this.problem = problem ? PROBLEM_SAY[problem] : null;
-    const y0 = footingSpan(x * TILE, y * TILE, 2 * TILE)[0] + 0.02;
-    const m = new THREE.Matrix4();
-    const put = (name: ModelName, dx: number, dz: number, turn: number): void => {
-      const mesh = this.lineGhost(name);
-      m.makeRotationY(turn).setPosition((x + 1) * TILE + dx, y0, (y + 1) * TILE + dz);
-      mesh.setMatrixAt(mesh.count, m);
-      mesh.setColorAt(mesh.count++, problem === null ? OK : BAD);
-    };
-    put('engineCore', 0, 0, 0);
-    for (const q of enginePanels) put(q.model, 0, 0, q.ry);
-    for (const l of laddersAt(s, x, y).map(ladderSpot)) put('engineLadder', l.x, l.z, l.ry);
+    const problem = siteProblem(s, kind, x, y);
+    const waits = problem ? null : this.waits(s, kind, x, y);
+    const crowded = kind === 'stairtower' && !problem && planAt(s, x, y).crowded ? 'Too many walls meet here: one gets no doorway' : null;
+    this.problem = problem ? PROBLEM_SAY[problem] : crowded ?? waits;
+    const list: SitePiece[] = kind === 'stairtower' ? stairPieces(s, x, y) : enginePieces(s, x, y);
+    for (const p of list) {
+      const mesh = this.lineGhost(p.model);
+      mesh.setMatrixAt(mesh.count, p.m);
+      mesh.setColorAt(mesh.count++, problem ? BAD : waits ? WAIT : OK);
+    }
     this.flushLines();
   }
 
@@ -495,42 +506,6 @@ export class BuildTool {
     return `Reaches ${n} of ${homes.length} homes`;
   }
 
-  /** 7m: the stair tower as it will stand: its turn, door and doorways, by the plan the sim makes when it's built. */
-  private updateStair(s: SimState): void {
-    const [x, y] = this.anchor(this.hover!);
-    const problem = buildProblem(s, 'stairtower', x, y);
-    this.problem = problem ? PROBLEM_SAY[problem] : null;
-    const plan = planAt(s, x, y);
-    const own = (k: number): number => planSlot(k, plan.turn);
-    const ry = (-plan.turn * Math.PI) / 2;
-    const y0 = footingSpan(x * TILE, y * TILE, 2 * TILE)[0] + 0.02;
-    const m = new THREE.Matrix4();
-    const put = (name: ModelName, turn: number): void => {
-      const mesh = this.lineGhost(name);
-      m.makeRotationY(turn).setPosition((x + 1) * TILE, y0, (y + 1) * TILE);
-      mesh.setMatrixAt(mesh.count, m);
-      mesh.setColorAt(mesh.count++, problem === null ? OK : BAD);
-    };
-    put('stairCore', ry);
-    for (let k = 0; k < 8; k++) {
-      const q = panelFor(k, plan.door < 0 ? -1 : own(plan.door), plan.walks.map((j) => own(j.slot)));
-      put(q.model, ry + q.ry);
-    }
-    this.flushLines();
-    if (!problem && plan.crowded) this.problem = 'Too many walls meet here: one gets no doorway';
-  }
-
-  /** A gate lines up with the wall it sits in (as townView turns it). */
-  private gateTurn(s: SimState, [x, y]: [number, number]): number {
-    const wall = (tx: number, ty: number): boolean => {
-      const b = inGrid(tx, ty) ? buildingAt(s, tx, ty) : null;
-      return !!b && (b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower');
-    };
-    const ew = wall(x - 1, y) || wall(x + 1, y);
-    const ns = wall(x, y - 1) || wall(x, y + 1);
-    return !ew && ns ? 1 : 0;
-  }
-
   /** One tile of a line's ghost: a see-through model, or a slab of road or field. */
   private putTile = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
     const mesh = this.lineGhost(name);
@@ -555,7 +530,7 @@ export class BuildTool {
     }
     for (const [x, y] of way.lay) this.putTile('slab', x, y, 0, OK);
     // Each wall the road goes through becomes a timber gate, paid for in wood.
-    for (const [x, y] of way.gates) this.putTile('gateTimber', x, y, this.gateTurn(s, [x, y]) * (Math.PI / 2), GATE_TINT);
+    for (const [x, y] of way.gates) this.putTile('gateTimber', x, y, gateTurn(s, x, y) * (Math.PI / 2), GATE_TINT);
     if (!way.lay.length && !way.gates.length) this.putTile('slab', hover[0], hover[1], 0, way.short ? BAD : OK);
     if (way.short === 'wood') this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the road stops at the wall`;
     else if (way.short) this.problem = way.lay.length ? `Stone for ${way.lay.length} of ${way.want} tiles` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile`;
@@ -603,27 +578,21 @@ export class BuildTool {
     const plan = wallPlan(s, from[0], from[1], hover[0], hover[1], grade);
     let wood = s.wood;
     let stone = s.stone;
-    let gateShort = false;
+    let waits = s.waiting.length ? plan.length : 0;
     const run: RunTile[] = [];
     const colours = new Map<number, THREE.Color>();
-    for (const step of plan) {
-      let cost = stepCost(step, grade);
-      let what = step.what;
-      // A crossing the gate can't be paid for is built as wall (as buildWall does).
-      if (what === 'gate' && wood < cost.wood) {
-        gateShort = true;
-        what = 'wall';
-        cost = stepCost({ ...step, what }, grade);
-      }
-      const ok = wood >= cost.wood && stone >= cost.stone;
-      if (ok) {
+    for (const [i, step] of plan.entries()) {
+      // 18: paid piece by piece from its start: the first one the stores are too short for waits, and all after it.
+      const cost = stepCost(step, grade);
+      if (!waits && (wood < cost.wood || stone < cost.stone)) waits = plan.length - i;
+      if (!waits) {
         wood -= cost.wood;
         stone -= cost.stone;
       }
-      const col = ok ? (what === 'gate' ? GATE_TINT : OK) : BAD;
+      const col = waits ? WAIT : step.what === 'gate' ? GATE_TINT : OK;
       colours.set(step.x * 100000 + step.y, col);
-      if (what === 'gate') put('gateTimber', step.x, step.y, this.gateTurn(s, [step.x, step.y]) * (Math.PI / 2), col);
-      run.push({ x: step.x, y: step.y, kind: what === 'gate' ? 'gate' : 'wall', grade });
+      if (step.what === 'gate') put('gateTimber', step.x, step.y, gateTurn(s, step.x, step.y) * (Math.PI / 2), col);
+      run.push({ x: step.x, y: step.y, kind: step.what === 'gate' ? 'gate' : 'wall', grade });
     }
     // The wall as it will be drawn: straight runs of spans (each span takes its own tile's colour).
     for (const w of wallPieces(run, terrainHeight, townOf(s))) {
@@ -634,12 +603,10 @@ export class BuildTool {
       mesh.setColorAt(mesh.count++, colours.get(run[w.tile]!.x * 100000 + run[w.tile]!.y)!);
     }
     if (!plan.length) put(grade === 1 ? 'wallCore' : 'palisadeCore', hover[0], hover[1], 0, BAD);
-    if (gateShort) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood) where the wall crosses the road: it will be wall`;
-    const lacking = plan.length > 0 && plan.some((st) => {
-      const c = stepCost(st, grade);
-      return c.stone > s.stone || c.wood > s.wood;
-    });
-    if (!this.problem && lacking) this.problem = grade === 1 ? 'Not enough stone' : 'Not enough wood';
+    if (waits) {
+      const total = plan.map((st) => stepCost(st, grade)).reduce((a, c) => ({ wood: a.wood + c.wood, stone: a.stone + c.stone }));
+      this.problem = waits < plan.length ? `The stores can pay for ${plan.length - waits} of ${plan.length} pieces now: the rest wait` : waitSays(s.waiting.length ? 'line' : grade ? 'stone' : 'wood', s.waiting.length, total);
+    }
     this.flushLines();
   }
 

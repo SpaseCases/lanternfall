@@ -9,6 +9,7 @@ import { FOOD_KINDS, FOOD_PER_DAY, MOOD, SEAT, GRID, RESOURCES, type Forged, typ
 import { raiseProblem, regionCap, regionsHeld, seatLevel, seatName } from '../sim/seat.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { GOOD_NAME, goodTip, PANEL_SAYS, toolCost, toolTip } from './tipWords.ts';
+import { siteSays, toolWaits } from './waitWords.ts';
 import { keepOf } from '../sim/grid.ts';
 import { homeless, villagerCount } from '../sim/economy.ts';
 import { capacity } from '../sim/stores.ts';
@@ -345,6 +346,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         const c = toolCost(s, t);
         set(cell, c.text);
         toolBtns.get(t)!.classList.toggle('locked', c.locked);
+        toolBtns.get(t)!.classList.toggle('waits', !c.locked && toolWaits(s, t) !== null); // 18
       }
       for (const [t, b] of toolBtns) {
         const tip = toolTip(s, t);
@@ -426,6 +428,7 @@ function landLine(s: SimState, hover: [number, number] | null): string {
     const why = claimProblem(s, r);
     what = why === 'pending' ? 'outpost going up' : why === 'camp' ? campWords(s, r) : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
   }
-  out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}${ground}`;
+  const site = siteSays(s, hover); // 18
+  out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}${ground}${site ? `\n${site}` : ''}`;
   return out;
 }

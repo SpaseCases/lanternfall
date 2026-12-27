@@ -143,14 +143,14 @@ export interface WallStep {
  * Is road tile (x, y) one that a wall along `line` crosses (a road leaves it to a side the line
  * doesn't run along), rather than a road the wall is laid over lengthwise?
  */
-function roadCrossed(mask: Uint8Array, onLine: Set<number>, x: number, y: number): boolean {
+export function roadCrossed(mask: Uint8Array, onLine: (t: number) => boolean, x: number, y: number): boolean {
   if (!mask[tileIndex(x, y)]) return false;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     const nx = x + dx;
     const ny = y + dy;
     if (!inGrid(nx, ny)) continue;
     const n = tileIndex(nx, ny);
-    if (mask[n] && !onLine.has(n)) return true;
+    if (mask[n] && !onLine(n)) return true;
   }
   return false;
 }
@@ -163,7 +163,8 @@ function roadCrossed(mask: Uint8Array, onLine: Set<number>, x: number, y: number
  */
 export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: number, grade: number, ok: (x: number, y: number, kind: 'wall' | 'gate') => boolean): WallStep[] {
   const line = lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y));
-  const onLine = new Set(line.map(([x, y]) => tileIndex(x, y)));
+  const tiles = new Set(line.map(([x, y]) => tileIndex(x, y)));
+  const onLine = (t: number): boolean => tiles.has(t);
   const mask = roadMask(s);
   const out: WallStep[] = [];
   for (const [x, y] of line) {

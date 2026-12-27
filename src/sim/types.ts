@@ -693,6 +693,20 @@ export interface SimEvent {
   msg: string;
 }
 
+/** 18: a building site that waits for its turn to be paid for. Nothing stands there yet. */
+export interface Waiting {
+  id: number;
+  kind: BuildableKind;
+  x: number;
+  y: number;
+  /** Which way it will face, or null for what turns itself. */
+  turn: number | null;
+  /** A wall's grade: 1 stone. */
+  grade: number;
+  /** A wall's tiles still to be paid for, in the order they were dragged (empty for a building). */
+  tiles: number[];
+}
+
 export interface SimState {
   version: number;
   seed: number;
@@ -784,6 +798,8 @@ export interface SimState {
   spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
   ruins: Ruin[];
+  /** 18: sites waiting to be paid for, oldest first (waiting.ts). */
+  waiting: Waiting[];
   /** 7p: parts of a wood and a stone used in repairs and not yet taken from the stores (0 to 1). */
   owed: { wood: number; stone: number };
   units: Unit[];
@@ -926,7 +942,8 @@ export interface Caravan {
 }
 
 export type Command =
-  | { t: 'build'; kind: BuildableKind; x: number; y: number; turn?: number }
+  /** 18: what can't be paid for waits its turn; `now`: build it at once or not at all (the bot). */
+  | { t: 'build'; kind: BuildableKind; x: number; y: number; turn?: number; now?: boolean }
   /** 7c: a wall or gate to stone (a palisade to a stone wall, a gate to a gatehouse); 9c: a church or tavern to the grand one (sim/grand.ts). */
   | { t: 'upgrade'; x: number; y: number }
   /** 7f: raise the main building a level (camp → hall → manor → keep). */
@@ -935,7 +952,7 @@ export type Command =
   | { t: 'gate'; id: number; hold: number }
   /** 7p: have the builders repair this building first (on), or in its turn (off). */
   | { t: 'repairFirst'; id: number; on: boolean }
-  | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number }
+  | { t: 'wall'; x0: number; y0: number; x1: number; y1: number; grade?: number; now?: boolean }
   | { t: 'road'; x0: number; y0: number; x1: number; y1: number; /** Cobblestone: paves new ground and the gravel it passes over. */ cobble?: boolean }
   /** 9b: drag a field; the farmhouse in reach with room takes it. */
   | { t: 'field'; x0: number; y0: number; x1: number; y1: number; crop: Crop }

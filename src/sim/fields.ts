@@ -16,6 +16,7 @@ import { isPasture } from './pastures.ts';
 import { landProblem } from './territory.ts';
 import { valleyFor } from './valley.ts';
 import { soaked } from './weather.ts';
+import { isKept } from './waiting.ts';
 import type { LandProblem } from './landWords.ts';
 import type { Building, Field, SimState } from './types.ts';
 
@@ -98,7 +99,7 @@ export type FieldProblem = 'outside' | 'blocked' | 'road' | 'field' | 'yard' | '
 
 export const FIELD_SAY: Record<'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'noFarm' | 'full' | 'wood', string> = {
   outside: 'That is outside the valley.',
-  blocked: 'Something is standing there.',
+  blocked: 'Something stands there, or waits its turn to.',
   road: 'A road runs there: fields go beside roads.',
   field: 'There is a field there already.',
   yard: 'There is a graveyard there.',
@@ -133,7 +134,7 @@ function inReach(b: Building, x: number, y: number, w: number, h: number): boole
 export function tileTaken(s: SimState, x: number, y: number): FieldProblem {
   if (!inGrid(x, y)) return 'outside';
   const t = tileIndex(x, y);
-  if (s.grid[t] && !lampAt(s, x, y)) return 'blocked'; // 7i: a lamp post gives way
+  if ((s.grid[t] && !lampAt(s, x, y)) || isKept(s, t)) return 'blocked'; // 7i: a lamp post gives way; 18: a site that waits doesn't
   if (isRoad(s, t)) return 'road';
   if (isField(s, t)) return 'field';
   if (isYard(s, t)) return 'yard';

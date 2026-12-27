@@ -14,6 +14,7 @@ import { isPasture } from './pastures.ts';
 import { emit, removeBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
 import { landProblem } from './territory.ts';
+import { isKept } from './waiting.ts';
 import type { Graveyard, SimState } from './types.ts';
 
 /** The graveyard tile t belongs to, or null. */
@@ -54,7 +55,7 @@ export type YardProblem = 'locked' | 'outside' | 'blocked' | 'road' | 'field' | 
 export const YARD_SAY: Record<'locked' | 'outside' | 'blocked' | 'road' | 'field' | 'yard' | 'pasture' | 'deposit' | 'small' | 'full', string> = {
   locked: `A graveyard needs a ${SEAT.names[SEAT.unlock.morgue]}: raise your main building first.`,
   outside: 'That is outside the valley.',
-  blocked: 'Something is standing there.',
+  blocked: 'Something stands there, or waits its turn to.',
   road: 'A road runs there: graveyards go beside roads.',
   field: 'A field is there: take it up first.',
   yard: 'There is a graveyard there already.',
@@ -75,7 +76,7 @@ export interface YardPlan {
 function groundOf(s: SimState, x: number, y: number): YardProblem {
   if (!inGrid(x, y)) return 'outside';
   const t = tileIndex(x, y);
-  if (s.grid[t] && !lampAt(s, x, y)) return 'blocked';
+  if ((s.grid[t] && !lampAt(s, x, y)) || isKept(s, t)) return 'blocked';
   if (isRoad(s, t)) return 'road';
   if (isField(s, t)) return 'field';
   if (isYard(s, t)) return 'yard';
