@@ -1,10 +1,10 @@
 # 13b: more optimization
 
-Branch `m13b-optimization`, from `main` at f5b8aeb. **Status: part 1 built 2026-12-27 (kept shadows, hitches when building). Part 2 next: "Part 2" below.**
+Branch `m13b-optimization`, from `main` at f5b8aeb. **Status: built 2026-12-27 (both parts), PR open, playtest to come. Two hitches are still over 50 ms: "Part 2" below.**
 
 ## The owner's answers (2026-12-27)
 - **No MacBook Neo yet:** measure on this PC with the CPU slowed 4x; the real Neo stays on the playtest list.
-- **Moving shadows every other frame:** "Do it in things that won't show, so maybe not slow runners, and only on low". Built as: Low only, never for runners or anything else where it could be seen. Medium and High redraw moving shadows every frame.
+- **Moving shadows every other frame:** "Do it in things that won't show, so maybe not slow runners, and only on low". Built as: Low only, never for runners or anything else where it could be seen. Medium and High redraw moving shadows every frame. Later the same day: "Not never for runners, just I don't like the flickering". **Not built: it saved next to nothing** ("Part 2").
 - **Far people:** yes, those far from the camera may update their steps every other frame. Near ones, and everyone close to the general, stay as they are.
 - **At the end:** push the branch and open a PR with before and after numbers. The owner merges. No deploy.
 
@@ -29,21 +29,50 @@ Town: `town45.json` grown anew (day 45, 90 raiders, 40 buildings). 4x slower CPU
 - **Tried and taken out:** working out only the changed tiles in `walkBase` (`field.ts`): 13 ms before and after.
 
 ### Tools
-- `node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze]` against `npm run preview` (`town45.json` in `dist/`); `--profile` lists the longest frames and what each did (build with `npx vite build --minify false --outDir <dir>` for names, serve with `npx vite preview --outDir <dir> --port 4182`), `--draw` times one still frame (steady: use it for drawing changes), `--calls` counts draw calls by mesh.
+- `node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze,quality]` against `npm run preview` (`town45.json` in `dist/`); `--profile` lists the longest frames and what each did (build with `npx vite build --minify false --outDir <dir>` for names, serve with `npx vite preview --outDir <dir> --port 4182`), `--draw` times one still frame (steady: use it for drawing changes), `--calls` counts draw calls by mesh.
 - An untouched build of `main` (f5b8aeb) and the grown towns: `C:/Users/Casec/AppData/Local/Temp/claude/s/100767222463/scratchpad/` (`base/`, `town45.json`, `town36.json`). If gone, grow them with `tick-times --grow=<file> --day=45`.
 
 Checked: `npm test`, typecheck and build pass, nothing under `src/sim/` changed, and old and new pictures (8:00, 13:00, through the general's eyes) look the same. Not checked: a real Neo, a zoom or a sunset watched live, Low and High.
 
-## Part 2 (next session, same branch)
-1. **People and the sim first, since that is where the time is:** `unitView.ts` `update`, `motion.ts` `place`, `crowdPushes`, and `updateMatrixWorld` (4.7%: most meshes never move, so `matrixAutoUpdate` can be off). Far people's steps every other frame (owner's OK above).
-2. **Placing a house:** the sim's own tick is 51 ms: `placeSite` 16 (10 of it `missingPiece`'s search in `roadWay.ts`, which the building ghost has usually done already in play), `tileField` 17 (11 of it `walkBase`), `stepEconomy` 15. Same-seed hashes must hold.
-3. **The start of a pan:** one frame of 117 to 148 ms about 0.2 s in, not in the game's own frame code. The old build has it too. Perhaps the battle music being unpacked (`cut` in the sound code).
-4. **The season turn and changing graphics level:** not looked at yet (`season` in the bench).
-5. **Low only:** moving shadows every other frame where it can't be seen, never for runners.
-6. Simpler far buildings, frustum culling and mesh quantization: only if 1 to 5 leave it over budget.
-7. Then: before and after numbers here, `DECISIONS.md`, push and open the PR (owner's OK above). No deploy.
+## Part 2: built (2026-12-27)
+Same town and settings as part 1. "Before" is `main` (f5b8aeb), "now" is parts 1 and 2 together, two runs each on 2026-12-27. **Work** is the time spent in the game's own frame code: it is steadier than frame times, which snap to the screen's 6 ms steps.
 
-## Where a frame's time goes now
+| 4x slower CPU, Medium | Before | Now |
+|---|---|---|
+| Siege: average frame / work | 11.9, 11.8 / 11.1, 11.0 ms | 10.3, 10.4 / 9.4, 9.5 ms |
+| Pan: average frame / work | 14.9, 14.4 / 13.0, 12.5 | 12.1, 12.3 / 10.6, 10.7 |
+| General's view: average frame / work | 15.1, 14.9 / 14.1, 13.9 | 13.5, 13.8 / 12.6, 12.9 |
+| Frames over 16.7 ms: siege / pan / general's view | 4% / 24% / 28% | 2% / 12% / 17% |
+| Worst frame of a pan | 117, 137 | 33, 33 |
+| Worst frame in the siege / general's view | 46, 46 / 65, 65 | 46, 46 / 58, 65: **no change** |
+| Changing to High / Low for the first time, worst frame | 3480 / 2733 | 182 / 176 (137 to 143 in an earlier run) |
+| Season turn, worst frame | 195 | 72 (81 to 87 in earlier runs) |
+| Laying a road, worst frame | 78, 78 | 46, 46 |
+| Placing a house, worst frame | 98, 91 | 65, 59 |
+| Finishing / pulling one down, worst frame | 46, 39 / 39, 46 | 32, 53 / 33, 33: finishing **no clear change** |
+
+**"Done when" is not fully met:** on average the town is under budget, but 12 to 17% of frames in a pan and in the general's view still take over 16.7 ms, and placing a house (59 to 65) and the season turn (72 to 87) are still over 50 ms in one frame.
+
+What did it:
+- **People** (`motion.ts`, `unitView.ts`): raiders in camps not found yet were worked out in full although nobody sees them (125 of 215 in this town): now skipped (`unseen`). Far people take their steps every other frame (`mayWait`, `WAIT`): 50 m or more from the camera, 30 m from the general, and only when the slip is under a pixel. Riders, engine crews, carriers and the watch never wait.
+- **One walk through the scene** (`placeScene` in `lean.ts`) skips empty meshes, works out positions only for what moved, and hands three.js only what is drawn. From 10% of a frame to under 6%.
+- **The start of a pan:** not the music. Chrome set up its painting of the round stock marks the first time one showed; one is now painted unseen while loading (`stockTags.ts`).
+- **Graphics levels** (`readyLevel.ts`): the new level's shaders are made a few at a time while the town goes on with the old ones, then it switches. The change comes a moment after the click.
+- **The season turn** (`createTurn` in `ahead.ts`, `growOn` in `ground.ts`): land, grass, edge and woods each in frames of their own.
+
+Tried or looked at, and left out:
+- **Placing a house in the sim** (about 50 ms of that frame): nothing changed. The time is spread over `walkBase`, `carryOver`, `buildFlow`, `missingPiece` and the raiders' map, none over 2 ms at full speed. Rehearsing it at load would only move the cost to loading.
+- **Moving shadows every other frame on Low:** a test build that skipped all of them, runners too, saved 0.1 to 0.6 ms of about 8.4, close to the noise. Not worth a risk of flicker. The owner, 2026-12-27: "Not never for runners, just I don't like the flickering".
+- **Sorting by material:** already as few switches as there are materials.
+- **Simpler far buildings, more frustum culling, mesh quantization:** not built. Part 1 showed draw calls are cheap for the CPU, so they would mostly help the graphics chip, which only a real Neo can show.
+
+Left over: about 3 shaders are still made at the first change of level (the 137 to 182 ms); the woods are 46 ms of the season's worst frame.
+
+Checked: `npm test`, typecheck, build; old and new pictures at 8:00, 13:00 and through the general's eyes look the same; `src/sim/` is unchanged, so the hashes are too. Not checked: a real Neo, Firefox, far people or the season's turn watched live by a person.
+
+**Owner's playtest:** look at people in the distance (any stutter?), watch a season turn, and change the graphics level in play. Report anything that jumps or flickers.
+
+## Where a frame's time went in 13
 Great Siege (`town45.json`), 4x slower CPU, from a profile taken in 13. Shares of the game's own time in a frame:
 - Drawing (three.js handing work to the graphics card): about 63%. 360 draw calls from above, 440 to 480 in the general's view; a third or more of them only for shadows.
 - Placing and moving people (`unitView.ts` `update`, `motion.ts` `place`): about 21%.
