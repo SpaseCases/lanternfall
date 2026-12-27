@@ -808,3 +808,4 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **The general is the one red figure in every picture,** so he is found at a glance.
 - **The first morning's light runs from 09:00 to 11:00 while the clock goes from 06:00 to 11:00,** so it meets the real hour without a jump. The sim's clock, work and sounds are untouched.
 - **The first view pulls back from 24 m to 40 m in 12 seconds,** and any touch of the camera ends it. With "reduce motion" on, the camera and the pictures stay still.
+- **No narrator** (owner, 2026-12-27): the words on the screen, music and sounds carry it.
