@@ -1,8 +1,8 @@
 // 9u: the tags over the food on the land say what the sim holds.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bushesNear, ripenBushes } from '../src/sim/berries.ts';
-import { BERRY, DAY_TICKS, GRID, TILE } from '../src/sim/config.ts';
+import { bushesNear } from '../src/sim/berries.ts';
+import { GRID, TILE } from '../src/sim/config.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { createState } from '../src/sim/state.ts';
 import type { SimState } from '../src/sim/types.ts';
@@ -10,16 +10,11 @@ import { valleyFor } from '../src/sim/valley.ts';
 import { herdSize, herdsNear, killDeer, watersOf } from '../src/sim/wildlife.ts';
 import { foodSpots, patchesOf, spotsOf } from '../src/ui/foodSpots.ts';
 
-const summer = (territory = false): SimState => {
-  const s = createState(5, { territory });
-  s.tick = Math.ceil(BERRY.from * DAY_TICKS);
-  ripenBushes(s);
-  return s;
-};
+const fresh = (territory = false): SimState => createState(5, { territory });
 const total = (s: SimState, kind: string): number => foodSpots(s).filter((p) => p.kind === kind).reduce((a, p) => a + p.left, 0);
 
 test('9u: every berry, deer and fish is on one tag, before and after some are taken', () => {
-  const s = summer();
+  const s = fresh();
   const check = (): void => {
     assert.equal(total(s, 'berries'), s.bushes.reduce((a, b) => a + b.left, 0));
     assert.equal(total(s, 'fish'), s.waters.reduce((a, w) => a + w.fish, 0));
@@ -36,7 +31,7 @@ test('9u: every berry, deer and fish is on one tag, before and after some are ta
 });
 
 test('9u: a mark stands on a bush, a living deer or its own water, and is full until some is taken', () => {
-  const s = summer();
+  const s = fresh();
   const tile = (p: { x: number; z: number }): number => Math.floor(p.z / TILE) * GRID + Math.floor(p.x / TILE);
   const { of } = watersOf(valleyFor(s.seed));
   const bushes = new Set(s.bushes.map((b) => b.t));
@@ -58,7 +53,7 @@ test('9u: a mark stands on a bush, a living deer or its own water, and is full u
 });
 
 test('9u: a hut’s tags are the spots it lives off, and reading them changes nothing', () => {
-  const s = summer();
+  const s = fresh();
   const was = hashState(s);
   const herd = s.herds[0]!.home;
   const [x, y] = [herd % GRID, Math.floor(herd / GRID)];
@@ -73,7 +68,7 @@ test('9u: a hut’s tags are the spots it lives off, and reading them changes no
 });
 
 test('9u: no tag gives away food in land nobody has seen', () => {
-  const s = summer(true);
+  const s = fresh(true);
   const known = foodSpots(s).length;
   for (const r of s.regions) r.revealed = true;
   assert.ok(known < foodSpots(s).length, `${known} of ${foodSpots(s).length}`);

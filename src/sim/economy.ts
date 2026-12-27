@@ -17,7 +17,7 @@ import {
 } from './config.ts';
 import { planBurial, stepDead, undertaker } from './burials.ts';
 import { catchFish, dressDeer, killDeer, mayCatch, pickPrey, preyOf, stepWildlife, waterOf } from './wildlife.ts';
-import { berrySeason, bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
+import { bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
@@ -548,10 +548,10 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       return true;
     }
     case 'forester': {
-      // 6e: plant a sapling on the nearest free forest tile in reach (all year: the owner's default).
+      // 6e: plant a sapling on the nearest free tile of yours in reach (all year: the owner's default).
       const t = pickPlantTile(s, b, u);
       if (t === 'full') return setNote(s, b, 'The wood round it is full grown.'), false;
-      if (t < 0) return setNote(s, b, 'No free forest ground left in reach.', true), false;
+      if (t < 0) return setNote(s, b, 'No free ground left in reach.', true), false;
       setNote(s, b, '');
       u.plant = t;
       u.task = 'toWork';
@@ -584,10 +584,9 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       return true;
     }
     case 'gatherer': {
-      if (!berrySeason(s.tick)) return setNote(s, b, 'No berries are ripe until mid-summer.'), false;
       if (full(s, 'berries')) return setNote(s, b, 'The stores are full of berries.'), false;
       const t = pickBush(s, b, u);
-      if (t < 0) return setNote(s, b, 'The bushes in reach are picked bare.'), false;
+      if (t < 0) return setNote(s, b, 'The bushes in reach are picked bare: they fruit again in spring.'), false;
       setNote(s, b, '');
       u.plant = t;
       u.task = 'toWork';

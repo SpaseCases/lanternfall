@@ -13,7 +13,7 @@ import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { valleyFor } from '../src/sim/valley.ts';
-import { catchFish, growth, herdSize, herdsNear, jettyEnd, jettyTurn, killDeer, mayCatch, stockOf, waterAt, waterOf, watersOf } from '../src/sim/wildlife.ts';
+import { catchFish, growth, herdSize, herdsNear, jettyEnd, jettyTurn, killDeer, mayCatch, spook, stockOf, waterAt, waterOf, watersOf } from '../src/sim/wildlife.ts';
 import { stockSays } from '../src/ui/gameWords.ts';
 
 const MID = GRID / 2;
@@ -124,7 +124,7 @@ test('deer keep to dry open ground near their woods, and a herd bolts from a sho
     const t = Math.floor(d.z / TILE) * GRID + Math.floor(d.x / TILE);
     assert.ok(walkable(v, t), `deer ${d.id} stands on ground`);
     const h = s.herds[d.herd]!.home;
-    assert.ok(Math.hypot(d.x / TILE - (h % GRID), d.z / TILE - Math.floor(h / GRID)) < HUNT.roam * 1.5 + 14, `deer ${d.id} near home`);
+    assert.ok(Math.hypot(d.x / TILE - (h % GRID), d.z / TILE - Math.floor(h / GRID)) < HUNT.spread * 1.5 + 2, `deer ${d.id} at home`);
   }
   const shot = s.deer.find((d) => d.herd === 0)!;
   const from = { x: shot.x + 10, z: shot.z };
@@ -155,6 +155,66 @@ test('a hunter brings meat home and leaves half a herd, or all of it when told t
   assert.equal(stockOf(s, hut)!.now, 0, 'hunted out');
   run(s, 2, () => hut.note !== ''); // he brings the last one home first, and sleeps
   assert.match(hut.note, /No deer/);
+});
+
+test('15: a herd stays in one place; shot at, it bolts and comes back', () => {
+  const s = town(3, true);
+  const homes = s.herds.map((h) => h.home);
+  const off = (i: number): number => Math.max(...s.deer.filter((d) => d.herd === i && !d.down).map((d) => Math.hypot(d.x / TILE - (homes[i]! % GRID), d.z / TILE - Math.floor(homes[i]! / GRID))));
+  let far = 0;
+  for (let k = 0; k < 40; k++) {
+    for (let i = 0; i < DAY_TICKS / 10; i++) step(s);
+    far = Math.max(far, ...homes.map((_, i) => off(i)));
+  }
+  assert.deepEqual(s.herds.map((h) => h.home), homes);
+  assert.ok(far < HUNT.spread * 1.5 + 2, `${far.toFixed(1)} tiles from home in four days`);
+  const d = s.deer.find((o) => o.herd === 0)!;
+  spook(s, d.x + 4, d.z, 20);
+  let ran = 0;
+  for (let i = 0; i < HUNT.run; i++) step(s), (ran = Math.max(ran, off(0)));
+  assert.ok(ran > HUNT.spread * 1.5 + 2, `it ran ${ran.toFixed(1)} tiles off`);
+  for (let i = 0; i < 2 * HUNT.graze[1]; i++) step(s);
+  assert.equal(s.herds[0]!.home, homes[0]);
+  assert.ok(off(0) < HUNT.spread * 1.5 + 2, 'home again');
+  // Something is built on its place: it stays beside it.
+  const x = homes[0]! % GRID;
+  const y = Math.floor(homes[0]! / GRID);
+  clearTrees(s, x, y, 2, 2);
+  addBuilding(s, 'house', x, y, true);
+  for (let i = 0; i < 2 * HUNT.graze[1]; i++) step(s);
+  assert.notEqual(s.herds[0]!.home, homes[0]);
+  assert.ok(off(0) < HUNT.roam * 1.5 + HUNT.spread * 1.5 + 2);
+});
+
+test('15: hunted below half its size, a herd moves to other woods nearby and stays there', () => {
+  let moved = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = town(seed);
+    const h = s.herds[0]!;
+    const home = h.home;
+    const x = (home % GRID) + (home % GRID > MID ? -12 : 12);
+    const hut = addBuilding(s, 'hunter', x, Math.floor(home / GRID), true);
+    hut.staff = 0;
+    const shoot = (): void => {
+      const d = s.deer.find((o) => o.herd === 0 && !o.down)!;
+      killDeer(s, d, d.x + 10, d.z);
+    };
+    while (herdSize(s, 0) > Math.floor(h.cap * STOCK.keep)) {
+      shoot();
+      assert.equal(h.home, home, `seed ${seed}: at half it still comes back`);
+    }
+    shoot();
+    if (h.home === home) continue; // no other woods in reach of it
+    moved++;
+    const far = Math.hypot((h.home % GRID) - (home % GRID), Math.floor(h.home / GRID) - Math.floor(home / GRID));
+    assert.ok(far >= HUNT.move[0] && far <= HUNT.move[1], `seed ${seed}: ${far.toFixed(0)} tiles`);
+    assert.ok(s.events.some((e) => e.type === 'herd'));
+    const next = h.home;
+    run(s, 2);
+    assert.equal(h.home, next);
+    for (const d of s.deer) if (d.herd === 0 && !d.down) assert.ok(Math.hypot(d.x / TILE - (next % GRID), d.z / TILE - Math.floor(next / GRID)) < HUNT.spread * 1.5 + 2, `seed ${seed}: deer ${d.id} got there`);
+  }
+  assert.ok(moved >= 10, `${moved} of 12 found other woods`);
 });
 
 test('a fishing hut: its jetty over deep water, a pond gives more a catch, a river fills up sooner', () => {

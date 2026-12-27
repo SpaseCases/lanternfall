@@ -1,6 +1,6 @@
-# 15: rules and bugs
+# 15: rules and bugs ✅ (2026-12-27)
 
-Row in `GAME_DESIGN.md`. Branch `m15-rules-and-bugs`. Opus 5.6, medium effort. Either Duet or the PC. Planned 2026-12-27; no code yet.
+Row in `GAME_DESIGN.md`. Branch `m15-rules-and-bugs`. Opus 5.6, medium effort. Built by Duet on `m15-rules-and-bugs-a7fuuo` (the only branch its session could push to).
 
 ## The owner asked for
 - "The forester isn't working because it can't find any forest biome" · "fix the forest biomes" (only this problem, asked)
@@ -11,20 +11,18 @@ Row in `GAME_DESIGN.md`. Branch `m15-rules-and-bugs`. Opus 5.6, medium effort. E
 - "make berries year round as long as they are not depleted"
 - "make it so here's stay in one place unless over hunted" (herds)
 
-## Where things are
-Read with `tools/outline.ts`; line numbers are from 2026-12-27.
-- `src/sim/forester.ts`: `forestGround` refuses any region that isn't kind `forest`; `plantProblem`, `pickPlantTile`, `forestInReach` use it. `src/sim/build.ts`: `PROBLEM_SAY.noForest`. Measured on seeds 1 to 20: the first region is never forest, and 6 seeds have no forest region beside it.
-- `src/render/nightLights.ts`: each light's glow on the ground is one flat disc at `groundAt(middle) + 0.06`. Likely cause, not seen on screen yet: look first, at a torch and at the general's own.
-- `src/sim/config.ts`: `SEAT.unlock.quarry` (1, make it 0), `SEAT.raise`, `BERRY` (`from`, `to`), `HUNT` (`graze`, `roam`, `bolt`), `STOCK`, `GEAR`.
-- `src/sim/seat.ts`: `raiseProblem` (add people). Shown by `src/ui/hud.ts`; words in `hintWords.ts` and `helpWords.ts`. `src/sim/bot.ts`: `KEEP_AT` and `raiseNow` raise at 6, 8 and 24 people today.
-- `src/sim/berries.ts`: `berrySeason`, `ripenBushes` (fills every bush when the season opens, empties them when it ends).
-- `src/sim/wildlife.ts`: `moveHerd`, `stepWildlife`, `spook`.
-- `src/sim/gear.ts`: `owns`, `buyGear`; the starting kit in `src/sim/state.ts`, `freshGeneral` (`owned`). The smithy's buttons: `src/ui/buildingPanel.ts`.
+## The owner's answers (2026-12-27: "A for all three")
+1. A picked bush grows back **each spring**.
+2. An over-hunted herd, below half its size, **moves to other woods nearby**.
+3. When the general shoots at a herd it **bolts, then comes back to its place**.
 
-## Open questions (ask at the start; the first answer is the default)
-1. **When does a picked bush grow back?** Each spring · a few days after it was emptied, but not in winter · slowly all year.
-2. **What does an over-hunted herd do?** Below half its size it moves to other woods nearby · it leaves for good.
-3. **When the general shoots at a herd?** It bolts, then comes back to its place · it stays calm unless a deer is hit.
+## Where things are
+- `src/sim/forester.ts`: `plantGround` (any free ground of yours), `plantInReach`, `plantProblem`. `build.ts`: `noPlant`.
+- `src/render/drape.ts` (new): `groundPatch`, `landCorners`, `drape`, `drapeOver`. Used by `nightLights.ts` (`POOLS`) and `townView.ts` (the banks under buildings).
+- `src/sim/config.ts`: `SEAT.unlock.quarry` 0, `SEAT.raise[…].people`, `BERRY`, `HUNT.move`, `GEAR` (no bow). `state.ts`: `freshGeneral`.
+- `src/sim/seat.ts`: `raiseProblem` (`people`, asked last). Shown by `hud.ts`, `hintWords.ts`, `helpWords.ts`.
+- `src/sim/berries.ts`: `ripenBushes`. `src/sim/wildlife.ts`: `moveHerd`, `sendHerd`, `overHunted`, `otherWoods`, `killDeer`.
+- `src/sim/migrate.ts`: `OLDEST` 45.
 
 ## Notes
 - **Trees outside forest regions:** the forester keeps his rules on spacing, deposits, camps and roads.
@@ -42,4 +40,23 @@ UI fixes (16), roads (17), the hatchet (20).
 - **Owner playtest:** a first year with a forester from day one. Do the people numbers hold you back too much?
 
 ## Result
-(filled in at the end)
+- **Every rule has a test.** On seeds 1 to 20 a forester's hut at a new camp can be placed and plants a tree (`test/forester.test.ts`).
+- **Torches, the cause:** each glow was one flat disc at the height of its middle. On a slope the hill buried half of it and the rest hung in the air: from above a half moon, from eye level thin bright bars. Now the glow lies on the land's own tiles, and on the bank of earth under a building (`test/drape.test.ts`: within 1 cm of the ground).
+- The general's own torch has a real light, which already followed the ground. On Low, where no lamp has one, his glow was a disc too and washed over the whole view; that is fixed with the rest.
+- Checks: typecheck and build pass. `npm test`: @@TESTS@@
+- 📷 `15-shots/`: `torches-above`, `torches-general`, `torches-general-low`, each `-before` and `-after`. The game's own renderer and shaders, run in software with no browser, on seed 1's riverside slope with 30 torch-bearers and 4 lamp posts set out for the picture.
+
+## Tests whose town changed
+Five older tests watch a town the bot mayor grows, and it grows differently now (a gatherer in spring, a camp quarry, no raising before the people are there). No rule they test was changed; each was looked into:
+- `home.test.ts` (two: in bed by midnight, a night raid), seed 3 → 5. On seed 3 the bot gives two men a mine 200 m off at dusk; they set out for its tents and arrive about 4:00. **Not new:** over seeds 1 to 6 and nights 6 to 16, main has people still on their way at midnight on 11 of 66 nights (18 people), this branch on 10 of 66 (19 people).
+- `home-view.test.ts`: looks at 4:00, not 3:00. One cutter in the far woods is drawn walking steadily until about 3:50, then goes in.
+- `upgrades.test.ts`: the bot gets 16 days, not 12, to build something up: it does so on day 14 (day 11 before).
+- `villagers.test.ts`, seed 4 → 3: on seed 4 nobody was free to sit down.
+
+## Not checked
+- Nothing was seen in a real browser: not the torches, not the words on the raise button (longer now: it gives the people too).
+- Frame time. The glows are more triangles than before, drawn in two calls instead of one.
+- Food balance with berries in winter, and the people numbers: the bot-town run at the end of 18.
+
+## Seen, not changed
+- In the general's view with the torch, a dark slab with a yellow edge shows near his left arm in these pictures, before and after alike. Look at it in a real browser.

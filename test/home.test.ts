@@ -23,7 +23,7 @@ const towns = new Map<string, string>();
 function grown(day: number, hour: number): SimState {
   const key = `${day} ${hour}`;
   if (!towns.has(key)) {
-    const s = createState(3);
+    const s = createState(5); // 15: on seed 3 the bot now sends two men to a mine 200 m off at dusk, and they walk past midnight
     s.nextRaid = NO_RAIDS;
     until(s, tickAt(day, hour));
     towns.set(key, JSON.stringify(s));

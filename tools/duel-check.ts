@@ -27,7 +27,7 @@ export function duel(seed: number, n: number, weapon: WeaponName = 'sword'): Due
   const s = createState(seed, { territory: false });
   clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
   s.nextRaid = 1e6;
-  step(s, [{ t: 'general', on: true }, ...(weapon === 'sword' ? [] : [{ t: 'giveGear' as const, items: [weapon] }])]);
+  step(s, [{ t: 'general', on: true }, ...(weapon === 'sword' || weapon === 'bow' ? [] : [{ t: 'giveGear' as const, items: [weapon] }])]);
   const g = generalUnit(s)!;
   [g.x, g.z] = [60, 60];
   // The script's own dice (not the sim's).

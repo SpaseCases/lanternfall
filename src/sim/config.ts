@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 44;
+export const SIM_VERSION = 45;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -63,7 +63,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   keep: { size: 3, hp: 1000, wood: 0, stone: 0, workers: 0, build: 0 },
   house: { size: 2, hp: 120, wood: 20, stone: 0, workers: 0, build: 16 },
   woodcutter: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
-  /** 6e: plants saplings on free forest ground round it (FORESTER). */
+  /** 6e: plants saplings on free ground of yours round it (FORESTER). */
   forester: { size: 2, hp: 120, wood: 15, stone: 0, workers: 2, build: 12 },
   /** 7p: the builder's hut: its workers repair what's worn or damaged (REPAIR). */
   builder: { size: 2, hp: 150, wood: 30, stone: 0, workers: 2, build: 16 },
@@ -166,7 +166,8 @@ export const BETTER = { pace: 1.25, store: 2, squads: 1, range: 25 };
  * 3 keep (owner, 2026-12-16: "Start with something smaller ... maybe just a house or a camp").
  * It is raised in place: the next level's cost is paid, the builders put it up, and the old level
  * stands and works till it's done. A new town starts as a camp; the scripted test towns as a keep.
- * Its level caps the regions you may hold and unlocks buildings. Numbers are 7f's recommended
+ * Its level caps the regions you may hold and unlocks buildings. 15: raising it also needs
+ * `people` villagers in the town (owner, 2026-12-25), and the quarry can be built at the camp. Numbers are 7f's recommended
  * answers, all approved by the owner (2026-12-20); towers unlock at the camp so a palisade and one
  * tower can hold the first autumn raid.
  */
@@ -175,15 +176,15 @@ export const SEAT = {
   hp: [300, 500, 750, 1000] as const,
   /** Regions you may hold (claimed or being claimed) at each level. */
   regions: [1, 3, 7, Infinity] as const,
-  /** What raising to each level costs (index = the new level; 0 is never raised to); build in builder-seconds. */
+  /** What raising to each level costs, and the people it needs (index = the new level; 0 is never raised to); build in builder-seconds. */
   raise: [
-    { wood: 0, stone: 0, gold: 0, build: 0 },
-    { wood: 80, stone: 40, gold: 0, build: 120 },
-    { wood: 200, stone: 150, gold: 0, build: 300 },
-    { wood: 300, stone: 250, gold: 150, build: 700 }, // 9l: was 400, 400 and 50 gold: one town in 40 ever raised it, with 800 gold lying idle
+    { wood: 0, stone: 0, gold: 0, people: 0, build: 0 },
+    { wood: 80, stone: 40, gold: 0, people: 8, build: 120 },
+    { wood: 200, stone: 150, gold: 0, people: 16, build: 300 },
+    { wood: 300, stone: 250, gold: 150, people: 30, build: 700 }, // 9l: was 400, 400 and 50 gold: one town in 40 ever raised it, with 800 gold lying idle
   ] as const,
   /** The level each building needs (roads and palisades need none; a stone wall or gatehouse needs a hall). */
-  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 1, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2, weaver: 1, market: 1, tradepost: 1 } as Record<BuildableKind, number>,
+  unlock: { house: 0, woodcutter: 0, forester: 0, builder: 0, farm: 0, storehouse: 0, wall: 0, quarry: 0, gate: 1, tower: 0, stairtower: 2, enginetower: 2, outpost: 1, lamp: 0, mine: 2, smelter: 2, smithy: 2, barracks: 2, stable: 2, scoutpost: 0, windmill: 1, bakery: 1, granary: 1, gatherer: 0, hunter: 0, fisher: 0, smokehouse: 0, coop: 0, pigpen: 0, byre: 1, well: 0, church: 1, brewery: 1, tavern: 1, morgue: 2, forge: 2, coppersmith: 2, mint: 2, weaver: 1, market: 1, tradepost: 1 } as Record<BuildableKind, number>,
   stoneWall: 1,
   /** Each outpost after the first costs this much more of the base (40 wood, 20 stone): 40, 60, 80, ... */
   outpostRise: 0.5,
@@ -497,10 +498,10 @@ export const TREE_REGROW = 8 * DAY_TICKS;
 /** Woodcutters fell trees within this many tiles of their yard. */
 export const WOOD_REACH = 12;
 /**
- * 6e, the forester (owner, 2026-12-14: "plants new trees on empty nearby ground", "one season",
- * "only in forest bioms"): its workers plant a sapling on a free tile within `reach` tiles of the
- * hut (WOOD_REACH, so a woodcutter beside it fells what it grows), only in a forest region of
- * yours, never next to another tree or stump (`spacing`: tiles kept clear round each), and not
+ * 6e, the forester (owner, 2026-12-14: "plants new trees on empty nearby ground", "one season"):
+ * its workers plant a sapling on a free tile within `reach` tiles of the
+ * hut (WOOD_REACH, so a woodcutter beside it fells what it grows), on any land of yours (15; only
+ * in forest regions before, and it found none), never next to another tree or stump (`spacing`: tiles kept clear round each), and not
  * while `cap` trees and saplings already stand in that circle. Planting takes `plantTicks`; a
  * sapling can't be felled and is a tree after `growTicks` (two days: a season before 9a made them longer).
  */
@@ -582,29 +583,30 @@ export const FIELD = { reach: 10, least: 2, most: 48, free: 9, cheap: 24, dear: 
 
 /**
  * 9b: wild berries: `patch` bushes together in about `share` of the `cell`-tile squares, by the woods.
- * A hut's worker picks those within `reach` tiles from `from` to `to` (days into the year); a bush
- * bears `berries` and again next year.
+ * A hut's worker picks those within `reach` tiles; a bush bears `berries`, keeps them all year until
+ * they're picked, and is full again every spring (15).
  */
-export const BERRY = { cell: 12, share: 0.6, patch: [3, 6] as const, spread: 3, woods: 4, reach: 12, berries: 8, from: 1.5 * DAYS_PER_SEASON, to: 3 * DAYS_PER_SEASON };
+export const BERRY = { cell: 12, share: 0.6, patch: [3, 6] as const, spread: 3, woods: 4, reach: 12, berries: 8 };
 
 /**
  * 9d: how a stock of deer or fish grows back (`growth` in wildlife.ts): `base` of a year's worth a day
  * when it's empty, `hump` more at half, so an emptied one takes a year and half a one half a year.
- * `keep`: the share a hut leaves unless it's told to take all.
+ * `keep`: the share a hut leaves unless it's told to take all (and a herd thinned below it moves away).
  */
 export const STOCK = { base: 0.5, hump: 1, keep: 0.5 };
 /**
  * 9d: deer. Herds of `herd` in about `share` of the `cell`-tile squares, where `trees` trees stand
  * within `woods` tiles, `apart` tiles from the next and `heart` from a camp; the first in the woods
- * nearest the keep, `near` tiles off. A herd grazes `graze` ticks in a spot within `roam` tiles of its
- * home, spread over `spread` tiles; when one is shot the rest run (`runSpeed` m/s for up to `run`
- * ticks) to another within `bolt`. A hut's hunter takes herds whose home is within `reach` tiles: from
+ * nearest the keep, `near` tiles off. 15: a herd stays at its home, spread over `spread` tiles, and its deer
+ * shift about every `graze` ticks (within `roam` tiles of it once something is built there); shot at, they run
+ * (`runSpeed` m/s for up to `run` ticks) to a spot within `bolt`, and walk home after. Over-hunted (below
+ * STOCK.keep), the herd's home moves to other woods `move` tiles off. A hut's hunter takes herds whose home is within `reach` tiles: from
  * `shot` metres he aims `aim` ticks, then dresses it (`dress` ticks) for `meat`. One nobody fetches is
  * gone after `rot` ticks. Deer walk straight for the last `straight` tiles.
  */
 export const HUNT = {
   cell: 48, share: 0.45, herd: [6, 9] as const, trees: 14, woods: 5, apart: 34, heart: 20, near: [20, 64] as const,
-  graze: [40 * TICK_HZ, 110 * TICK_HZ] as const, roam: 8, spread: 3, bolt: 14, run: 14 * TICK_HZ, walkSpeed: 1.2, runSpeed: 7, straight: 4,
+  graze: [40 * TICK_HZ, 110 * TICK_HZ] as const, roam: 8, spread: 3, bolt: 14, move: [20, 60] as const, run: 14 * TICK_HZ, walkSpeed: 1.2, runSpeed: 7, straight: 4,
   reach: 26, shot: 15, aim: 2 * TICK_HZ, dress: 6 * TICK_HZ, meat: 12, rot: 2 * DAY_TICKS,
 };
 /**
@@ -873,12 +875,11 @@ export type WeaponName = 'sword' | 'mace' | 'axe' | 'bow' | 'crossbow' | 'lance'
 export const WEAPON_ORDER: readonly WeaponName[] = ['sword', 'mace', 'axe', 'bow', 'crossbow', 'lance'];
 export type MeleeName = 'sword' | 'mace' | 'axe';
 
-/** 8b: what he buys, one at a time, for good: where, and its price. He starts with sword, shield and torch. */
-export type GearItem = Exclude<WeaponName, 'sword'> | 'horse';
+/** 8b: what he buys, one at a time, for good: where, and its price. He starts with sword, shield, torch and bow (15). */
+export type GearItem = Exclude<WeaponName, 'sword' | 'bow'> | 'horse';
 export const GEAR: Record<GearItem, { at: 'smithy' | 'stable'; gold: number; iron: number }> = {
   mace: { at: 'smithy', gold: 40, iron: 4 },
   axe: { at: 'smithy', gold: 40, iron: 4 },
-  bow: { at: 'smithy', gold: 50, iron: 2 },
   crossbow: { at: 'smithy', gold: 90, iron: 6 },
   lance: { at: 'smithy', gold: 60, iron: 4 },
   horse: { at: 'stable', gold: 120, iron: 0 },
@@ -1025,7 +1026,7 @@ export const RAID_APPROACH = 60;
  * year: Hard's is Normal's, because towns have only 7 to 14 people then, 9l); growth: how much
  * bigger raids get each year; start: the goods a town starts with; spoil: how fast food spoils
  * (SPOIL). Normal is the baseline. 9l: no level starts with less stone than START's: the hall takes 40 of it, and the
- * quarry needs the hall (Hard had 35, and never got one).
+ * quarry needed the hall until 15 (Hard had 35, and never got one).
  */
 export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: Record<Level, { first: number; raid: number; growth: number; start: number; spoil: number }> = {

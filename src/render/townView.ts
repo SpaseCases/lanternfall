@@ -14,6 +14,7 @@
 // the villagers (who is at work where, who lives where) four times a second.
 
 import { banksGeometry, type Plot } from './city/plots.ts';
+import { drapeOver } from './drape.ts';
 import { cropMax, gapAt } from '../sim/fields.ts';
 import { indoors, siteCamps } from '../sim/home.ts';
 import { tentPlace } from './siteTents.ts';
@@ -550,6 +551,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       banksFor = plotKey;
       banks.geometry.dispose();
       banks.geometry = banksGeometry(plots);
+      drapeOver(plots);
     }
     footings.instanceMatrix.needsUpdate = true;
     const lm = new THREE.Matrix4();

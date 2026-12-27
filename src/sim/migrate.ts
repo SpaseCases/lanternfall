@@ -2,8 +2,9 @@
 //
 // 6c (owner, 2026-12-14: "Don't worry about it, no one has played yet. Make that rule for a
 // while"): the move to the 768 m land dropped the old steps. A save older than OLDEST is refused
-// with a clear message and the game starts a new town. 14 (owner, 2026-12-24): people play from the
-// 0.9 beta (version 44) on, so OLDEST stays at 44, and every change to the state's shape adds a step
+// with a clear message and the game starts a new town. Old saves may
+// break until version 1.0 (owner, 2026-12-24), so 15 moved OLDEST on from the 0.9 beta's 44: no steps
+// are needed before then. From 1.0 on OLDEST stays, and every change to the state's shape adds a step
 // here and a test.
 
 import { SIM_VERSION } from './config.ts';
@@ -12,8 +13,8 @@ import type { SimState } from './types.ts';
 type Obj = Record<string, unknown>;
 type Step = (s: Obj) => Obj;
 
-/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale; 9m: the dead and graveyards; 9d: ponds, deer, fish, meat; 9p: livestock, pastures, hay; 9n: what the general carries and has in hand; 9e: coal, copper and gold seams, steel, wares; 9f: flax, cloth, prices, orders and caravans; 9t: town events; 9g: upgrades; 9h: weather; 9j: the noble house and its crest); 9v: squad tactics; 9l: villagers called up to the towers, squads that defend the town). */
-export const OLDEST = 44;
+/** The oldest save this game still loads (6c: the 768 m land; 6e: planted trees; 7c: turns, wall kinds, gates; 7e: hills and creeks change every seed's land; 7f: a town starts as a camp with one region; same rule; 8c: the warlords' strongholds clear the trees round them on every seed's land, so older saves are dropped; 9: a captured general, and the two who carry him; 9b: fields, food by kind, berry bushes; 9c: happiness, taxes, barley and ale; 9m: the dead and graveyards; 9d: ponds, deer, fish, meat; 9p: livestock, pastures, hay; 9n: what the general carries and has in hand; 9e: coal, copper and gold seams, steel, wares; 9f: flax, cloth, prices, orders and caravans; 9t: town events; 9g: upgrades; 9h: weather; 9j: the noble house and its crest); 9v: squad tactics; 9l: villagers called up to the towers, squads that defend the town; 15: the general starts with the bow, which nobody sells now, and the bushes start full). */
+export const OLDEST = 45;
 
 /** STEPS[v] turns a version-v state into version v + 1 (none since OLDEST: see the git history of this file for the old ones). */
 const STEPS: Record<number, Step> = {};

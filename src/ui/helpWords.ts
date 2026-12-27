@@ -57,7 +57,7 @@ export const TOPICS: readonly Topic[] = [
     id: 'town', title: 'Your town',
     parts: () => [
       { head: 'People', lines: [`Drag a road, then put a house beside it: each has room for more villagers. New people come while there is room and food. They take jobs at your workplaces; those with none build and haul. The Stores sheet sets how many to keep free.`] },
-      { head: 'Raising your main building', lines: ['A higher level lets you hold more regions and build more. The button by the top bar raises it.'], rows: ([1, 2, 3] as const).map((l): [string, string] => [`To a ${seatName(l)}`, price(SEAT.raise[l])]) },
+      { head: 'Raising your main building', lines: ['A higher level lets you hold more regions and build more. The button by the top bar raises it.'], rows: ([1, 2, 3] as const).map((l): [string, string] => [`To a ${seatName(l)}`, `${price(SEAT.raise[l])}, with ${SEAT.raise[l].people} people in the town`]) },
       { head: 'Looking after it', lines: ['Buildings wear down and burn. A builder’s hut repairs them, and a well helps put fires out.'] },
     ],
   },
@@ -65,7 +65,7 @@ export const TOPICS: readonly Topic[] = [
     id: 'food', title: 'Food',
     parts: () => [
       { head: 'Where it comes from', lines: ['A farmhouse tends the fields you drag round it. Gatherers, hunters and fishers find food in the wild. Coops, pigpens and byres keep animals.'] },
-      { head: 'Keeping it', lines: ['Food spoils, some kinds much faster than others. Wheat and flour keep; a smokehouse makes meat and fish keep; a granary slows spoiling.', 'Nothing grows in winter, so store enough in summer and autumn.'] },
+      { head: 'Keeping it', lines: ['Food spoils, some kinds much faster than others. Wheat and flour keep; a smokehouse makes meat and fish keep; a granary slows spoiling.', 'Fields rest in winter, so store enough in summer and autumn. Berries stay on the bush all year, but a picked one fruits again only in spring.'] },
     ],
   },
   {

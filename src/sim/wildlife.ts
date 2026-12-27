@@ -1,11 +1,13 @@
 // Deer and fish (9d). Deer live in herds in the woods: every deer has a place of its own, grazes
-// round the herd's spot and is one of the stock a hunting hut takes from. When one is shot the rest
-// bolt and graze elsewhere in the same woods. Fish are a number per water: each pond, and each
+// round the herd's home and is one of the stock a hunting hut takes from. When one is shot the rest
+// bolt, then come back (15: a herd stays in one place); hunted below half, what's left of it moves to
+// other woods nearby. Fish are a number per water: each pond, and each
 // stretch of a river. Both grow back by themselves: half a stock is full again in half a year, an
 // emptied one takes about a year. Placed from the seed and moved by hashes, never by the sim's rng.
 
 import { BUILDINGS, DAYS_PER_SEASON, FISHING, GRID, HANDWORK, HUNT, STOCK, TICK_HZ, TILE } from './config.ts';
 import { isDawn } from './economy.ts';
+import { emit } from './state.ts';
 import { landBlocked, nextAt, tileField } from './field.ts';
 import { isLaid } from './yards.ts';
 import { inGrid, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
@@ -18,20 +20,23 @@ import { valleyFor, type Valley } from './valley.ts';
 const xOf = (t: number): number => t % GRID;
 const yOf = (t: number): number => (t - (t % GRID)) / GRID;
 
+/** Is (x, y) dry ground in thick woods, off the camps' land? `trees`: how many stand on a tile. */
+function woodsAt(v: Valley, x: number, y: number, trees: (t: number) => number): boolean {
+  if (!inGrid(x - HUNT.woods, y - HUNT.woods) || !inGrid(x + HUNT.woods, y + HUNT.woods)) return false;
+  if (v.flags[tileIndex(x, y)]! & (WATER | CORE | STEEP | CREEK) || onCampGround(v, x, y)) return false;
+  if (v.regions.some((r) => r.camp && (r.hx - x) ** 2 + (r.hy - y) ** 2 < HUNT.heart ** 2)) return false;
+  let n = 0;
+  for (let dy = -HUNT.woods; dy <= HUNT.woods; dy++) for (let dx = -HUNT.woods; dx <= HUNT.woods; dx++) n += trees(tileIndex(x + dx, y + dy));
+  return n >= HUNT.trees;
+}
+
 // ---------- where they are when the town is founded ----------
 
 /** The herds and their deer for a town founded on `seed` (pure). */
 export function placeHerds(seed: number, v: Valley, nodes: readonly ResourceNode[]): { herds: Herd[]; deer: Deer[] } {
   const trees = new Uint16Array(GRID * GRID);
   for (const n of nodes) if (n.kind === 'tree') trees[n.t] = trees[n.t]! + 1;
-  const wooded = (x: number, y: number): boolean => {
-    if (!inGrid(x - HUNT.woods, y - HUNT.woods) || !inGrid(x + HUNT.woods, y + HUNT.woods)) return false;
-    if (v.flags[tileIndex(x, y)]! & (WATER | CORE | STEEP | CREEK) || onCampGround(v, x, y)) return false;
-    if (v.regions.some((r) => r.camp && (r.hx - x) ** 2 + (r.hy - y) ** 2 < HUNT.heart ** 2)) return false;
-    let n = 0;
-    for (let dy = -HUNT.woods; dy <= HUNT.woods; dy++) for (let dx = -HUNT.woods; dx <= HUNT.woods; dx++) n += trees[tileIndex(x + dx, y + dy)]!;
-    return n >= HUNT.trees;
-  };
+  const wooded = (x: number, y: number): boolean => woodsAt(v, x, y, (t) => trees[t]!);
   const mid = GRID / 2;
   const homes: number[] = [];
   const far = (x: number, y: number): boolean => homes.every((t) => (xOf(t) - x) ** 2 + (yOf(t) - y) ** 2 >= HUNT.apart ** 2);
@@ -158,13 +163,14 @@ function growStocks(s: SimState): void {
 
 const open = (s: SimState, t: number): boolean => !landBlocked(s)[t] && s.grid[t] === 0 && !isLaid(s, t);
 
-/** Sends herd i to graze somewhere else in its woods; from (x, z) metres if it runs from there. */
+/** Herd i grazes on at its home, its deer shifting about; or it runs from (x, z) metres, and is home again the next time. */
 function moveHerd(s: SimState, i: number, from: { x: number; z: number } | null): void {
   const h = s.herds[i]!;
-  let best = -1;
+  // Home; once something is built there, its home is a spot beside it.
+  let best = !from && open(s, h.home) ? h.home : -1;
   let far = -1;
   const reach = from ? HUNT.bolt : HUNT.roam;
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 10 && (from || best < 0); k++) {
     const x = xOf(h.home) + Math.round((hash2(s.tick + i * 977, 70 + k * 2) - 0.5) * 2 * reach);
     const y = yOf(h.home) + Math.round((hash2(s.tick + i * 977, 71 + k * 2) - 0.5) * 2 * reach);
     if (!inGrid(x, y) || !open(s, tileIndex(x, y))) continue;
@@ -174,9 +180,45 @@ function moveHerd(s: SimState, i: number, from: { x: number; z: number } | null)
   h.next = s.tick + HUNT.graze[0] + Math.floor(hash2(s.tick, 90 + i) * (HUNT.graze[1] - HUNT.graze[0]));
   h.fled = from ? s.tick + HUNT.run : 0;
   if (best < 0) return;
-  h.at = best;
+  if (!from) h.home = best;
+  sendHerd(s, i, best);
+}
+
+/** Every living deer of herd i makes for a place of its own round tile t. */
+function sendHerd(s: SimState, i: number, t: number): void {
+  s.herds[i]!.at = t;
   const { flags } = valleyFor(s.seed);
-  for (const d of s.deer) if (d.herd === i && d.down === 0) d.to = spotNear(flags, best, d.id, s.tick);
+  for (const d of s.deer) if (d.herd === i && d.down === 0) d.to = spotNear(flags, t, d.id, s.tick);
+}
+
+/** 15: over-hunted, a herd is below the share a hut leaves it. */
+export const overHunted = (s: SimState, i: number): boolean => herdSize(s, i) < Math.floor(s.herds[i]!.cap * STOCK.keep);
+
+/**
+ * 15: other woods for what's left of herd i, HUNT.move tiles from its home: where it can walk to, away
+ * from the other herds, and out of every hunting hut's reach if there is such a place. -1: none, it stays.
+ */
+function otherWoods(s: SimState, i: number): number {
+  const h = s.herds[i]!;
+  const v = valleyFor(s.seed);
+  const trees = new Uint16Array(GRID * GRID);
+  for (const n of s.nodes) if (n.kind === 'tree' && n.left > 0) trees[n.t] = trees[n.t]! + 1;
+  const huts = s.buildings.filter((b) => b.kind === 'hunter');
+  let second = -1;
+  for (let k = 0; k < 160; k++) {
+    const x = xOf(h.home) + Math.round((hash2(s.tick + i * 977, 200 + k * 2) - 0.5) * 2 * HUNT.move[1]);
+    const y = yOf(h.home) + Math.round((hash2(s.tick + i * 977, 201 + k * 2) - 0.5) * 2 * HUNT.move[1]);
+    const off = (t: number): number => (xOf(t) - x) ** 2 + (yOf(t) - y) ** 2;
+    const d = off(h.home);
+    if (d < HUNT.move[0] ** 2 || d > HUNT.move[1] ** 2 || !woodsAt(v, x, y, (t) => trees[t]!)) continue;
+    const t = tileIndex(x, y);
+    if (!open(s, t) || s.herds.some((o, j) => j !== i && off(o.home) < (HUNT.apart / 2) ** 2)) continue;
+    const hunted = huts.some((b) => inReach(b.x, b.y, t));
+    if ((hunted && second >= 0) || nextAt(tileField(s, t, h.at), h.at) < 0) continue;
+    if (!hunted) return t;
+    second = t;
+  }
+  return second;
 }
 
 function stepDeer(s: SimState, d: Deer): void {
@@ -212,7 +254,7 @@ function stepDeer(s: SimState, d: Deer): void {
   d.z = z;
 }
 
-/** Once a tick: herds move on, deer walk to their places, and at dawn the stocks grow. */
+/** Once a tick: herds shift about at home, deer walk to their places, and at dawn the stocks grow. */
 export function stepWildlife(s: SimState): void {
   if (isDawn(s.tick)) growStocks(s);
   for (let i = 0; i < s.herds.length; i++) if (s.tick >= s.herds[i]!.next) moveHerd(s, i, null);
@@ -244,12 +286,19 @@ const inReach = (x: number, y: number, t: number): boolean => {
 /** The herds (indices) whose woods a hut at (x, y) reaches. */
 export const herdsNear = (s: SimState, x: number, y: number): number[] => s.herds.flatMap((h, i) => (inReach(x, y, h.home) ? [i] : []));
 
-/** Fells a deer: it lies where it stood, and the rest of its herd bolts from (x, z). (9n: the general's arrow too.) */
+/** Fells a deer: it lies where it stood, and the rest of its herd bolts from (x, z); over-hunted, it leaves for other woods. (9n: the general's arrow too.) */
 export function killDeer(s: SimState, d: Deer, x: number, z: number): void {
   if (d.down > 0) return;
   d.down = Math.max(1, s.tick);
   d.to = -1;
   moveHerd(s, d.herd, { x, z });
+  if (!overHunted(s, d.herd) || herdSize(s, d.herd) === 0) return;
+  const t = otherWoods(s, d.herd);
+  if (t < 0) return;
+  s.herds[d.herd]!.home = t;
+  sendHerd(s, d.herd, t);
+  const v = valleyFor(s.seed);
+  if (!s.territory || s.regions[v.regionOf[tileIndex(tileOfMetres(d.x), tileOfMetres(d.z))]!]?.revealed !== false) emit(s, 'herd', 'A herd of deer was hunted too hard: what is left of it moves to other woods.');
 }
 
 /** Takes a deer that was shot away; returns its meat (0 if somebody was quicker). */
@@ -282,12 +331,15 @@ export function pickPrey(s: SimState, b: Building, u: Unit): number | string {
     if (n > (b.takeAll ? 0 : s.herds[i]!.cap * STOCK.keep)) may.add(i);
   }
   for (const d of s.deer) {
-    if (!herds.includes(d.herd) || (d.down === 0 && !may.has(d.herd)) || notTheirs(s, d)) continue;
+    // One already down is fetched though its herd has left the hut's woods.
+    if (d.down === 0 ? !may.has(d.herd) : !herds.includes(d.herd) && !inReach(b.x, b.y, tileIndex(tileOfMetres(d.x), tileOfMetres(d.z)))) continue;
+    if (notTheirs(s, d)) continue;
     if (s.units.some((v) => v !== u && v.prey === d.id)) continue;
     const dist = (d.x - u.x) ** 2 + (d.z - u.z) ** 2 - (d.down > 0 ? 1e9 : 0);
     if (dist < bestD) (bestD = dist), (best = d.id);
   }
   if (best >= 0) return best;
+  if (!herds.length) return 'No deer live in reach: hunted too hard, a herd moves to other woods.';
   return left === 0 ? 'No deer are left in reach: they come back in about a year.' : may.size ? 'Others are after the last of the deer.' : 'The herd is down to half: he lets it grow.';
 }
 

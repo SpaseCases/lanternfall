@@ -10,6 +10,7 @@ import { raiseProblem, regionCap, regionsHeld, seatLevel, seatName } from '../si
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { GOOD_NAME, goodTip, PANEL_SAYS, toolCost, toolTip } from './tipWords.ts';
 import { keepOf } from '../sim/grid.ts';
+import { villagerCount } from '../sim/economy.ts';
 import { capacity } from '../sim/stores.ts';
 import { weatherSign } from './weatherWords.ts';
 import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
@@ -322,11 +323,11 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         raiseBtn.hidden = lv >= 3 && !raising;
         if (!raiseBtn.hidden) {
           const c = SEAT.raise[Math.min(3, (k?.grade ?? 0) + (raising ? 0 : 1))]!;
-          const price = [`${c.wood} wood`, `${c.stone} stone`, c.gold ? `${c.gold} gold` : ''].filter(Boolean).join(', ');
+          const price = [`${c.wood} wood`, `${c.stone} stone`, c.gold ? `${c.gold} gold` : '', `${c.people} people`].filter(Boolean).join(', ');
           const p = raiseProblem(s);
           set(raiseBtn, raising ? `Raising the ${seatName(k!.grade)}…` : `Raise to ${seatName(lv + 1)}: ${price}`);
           raiseBtn.disabled = p !== null;
-          raiseBtn.title = p === null ? 'Builders put up the next level round this one; it keeps working meanwhile' : p === 'raising' ? 'Builders are at work on it' : `Not enough ${p}`;
+          raiseBtn.title = p === null ? 'Builders put up the next level round this one; it keeps working meanwhile' : p === 'raising' ? 'Builders are at work on it' : p === 'people' ? `A ${seatName(lv + 1)} needs ${c.people} people in the town, and you have ${villagerCount(s)}: build houses and keep them fed` : `Not enough ${p}`;
         }
       }
       for (const [t, cell] of costCells) {

@@ -3,12 +3,14 @@
 // units round them. A small fixed pool of real point lights (by the quality setting: none, 6 or
 // 12) follows the sources nearest the camera, fading in and out as they change hands, so the
 // shader never recompiles; torches flicker. Every other source gets a cheap pool of warm light
-// on the ground (one instanced, additive disc each), so a far street still reads as lit.
+// on the ground (one instanced, additive patch each, 15: lying on the land), so a far street still reads as lit.
 // 7i: braziers are a third kind, bright with a long reach, and take the real lights first (PICK);
 // with more braziers in view than real lights, the rest get a wide ground pool and their glow.
 
 import * as THREE from 'three';
+import { GRID, TILE } from '../sim/config.ts';
 import { groundAt } from './city/terrain.ts';
+import { drape, groundPatch, landCorners, patchRadius } from './drape.ts';
 
 /** Which kind each source list is: lanterns burn steady, torches flicker; 7i braziers flicker and throw light far. */
 export type LightKind = 'lantern' | 'torch' | 'brazier' | 'fire' | 'hand'; // 7r: something burning
@@ -22,11 +24,14 @@ export interface NightLights {
   stats(): { lights: number; pools: number };
 }
 
+const SPAN = GRID * TILE;
 const MAX = 12;
 const COLOR = { lantern: new THREE.Color(0xffb35c), torch: new THREE.Color(0xff8a33), brazier: new THREE.Color(0xff7a28), fire: new THREE.Color(0xff6a1f), hand: new THREE.Color(0xff9440) };
 const POWER = { lantern: 9, torch: 14, brazier: 60, fire: 75, hand: 38 };
 const RANGE = { lantern: 11, torch: 13, brazier: 26, fire: 26, hand: 19 };
-const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15, fire: 13, hand: 8 };
+export const POOL_R = { lantern: 3.2, torch: 3.8, brazier: 15, fire: 13, hand: 8 };
+/** Tiles of ground drawn on every side of a pool's own, and how many such pools at most. */
+export const POOLS = [{ reach: 2, cap: 1024 }, { reach: 8, cap: 256 }];
 /** 7i: a brazier takes a real light first: its distance counts as this fraction of the true one when the pool picks. */
 const PICK = { lantern: 1, torch: 1, brazier: 0.25, fire: 0.2, hand: 0.01 };
 
@@ -62,7 +67,7 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
     }
   };
 
-  // Ground pools: a flat disc with a soft warm falloff, added on top of the lit ground.
+  // Ground pools: a disc with a soft warm falloff, laid over the land and added on top of the lit ground.
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -82,21 +87,23 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
-  const geo = new THREE.PlaneGeometry(1, 1);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff, vertexColors: false });
+  const mat = drape(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffffff, vertexColors: false }));
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -2;
   mat.polygonOffsetUnits = -2;
-  const CAP = 1024;
-  const pools = new THREE.InstancedMesh(geo, mat, CAP);
-  pools.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3);
-  pools.frustumCulled = false;
-  pools.renderOrder = 5;
-  pools.count = 0;
-  pools.receiveShadow = false;
-  pools.castShadow = false;
-  scene.add(pools);
+  /** The small patches of the many lanterns and torches, and the wide ones of braziers and fires: only as much ground as each needs. */
+  const pools = POOLS.map(({ reach, cap }) => {
+    const mesh = new THREE.InstancedMesh(groundPatch(reach), mat, cap);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    mesh.count = 0;
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    scene.add(mesh);
+    return mesh;
+  });
+  const wide = patchRadius(POOLS[0]!.reach);
 
   const cand: { p: THREE.Vector3; kind: LightKind; d: number; taken: boolean }[] = [];
   const camPos = new THREE.Vector3();
@@ -113,7 +120,7 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
       count = Math.min(MAX, Math.max(0, n));
       if (count !== slots.length) addSlots(count);
     },
-    stats: () => ({ lights: litNow, pools: pools.count }),
+    stats: () => ({ lights: litNow, pools: pools.reduce((n, p) => n + p.count, 0) }),
     update(lists, kinds, night, t) {
       const dt = Math.min(0.1, Math.max(0, t - last));
       last = t;
@@ -184,28 +191,32 @@ export function createNightLights(scene: THREE.Scene, camera: THREE.Camera): Nig
         if (L.intensity > 0.01) litNow++;
       }
       // Ground pools for every lit source a real light isn't on (fully), fading as one takes it.
-      let n = 0;
+      for (const p of pools) p.count = 0;
       if (night > 0.01) {
+        landCorners();
         for (const c of cand) {
-          if (n >= CAP) break;
+          const mesh = pools[POOL_R[c.kind] > wide ? 1 : 0]!;
+          if (mesh.count >= mesh.instanceMatrix.count) continue;
           let cover = 0;
           for (const s of slots) if (s.at && s.kind === c.kind && s.at.distanceToSquared(c.p) < 0.25) cover = Math.max(cover, s.w);
           const k = night * (1 - cover);
           if (k < 0.02) continue;
           const r = POOL_R[c.kind] * 2;
-          const y = groundAt(c.p.x, c.p.z) + 0.06;
-          m.makeScale(r, 1, r).setPosition(c.p.x, y, c.p.z);
-          pools.setMatrixAt(n, m);
-          const f = c.kind !== 'lantern' ? 1 + 0.2 * flick(t, c.p.x * 0.7 + c.p.z) : 1;
+          // Past the valley's edge the patch only knows the edge's height: lift it to where the light stands.
+          const { x, z } = c.p;
+          const out = x < 0 || z < 0 || x > SPAN || z > SPAN ? groundAt(x, z) - groundAt(Math.min(SPAN, Math.max(0, x)), Math.min(SPAN, Math.max(0, z))) : 0;
+          m.makeScale(r, 1, r).setPosition(x, out + 0.06, z);
+          mesh.setMatrixAt(mesh.count, m);
+          const f = c.kind !== 'lantern' ? 1 + 0.2 * flick(t, x * 0.7 + z) : 1;
           col.copy(COLOR[c.kind]).multiplyScalar(0.4 * k * f);
-          pools.setColorAt(n, col);
-          n++;
+          mesh.setColorAt(mesh.count++, col);
         }
       }
-      pools.count = n;
-      pools.visible = n > 0;
-      pools.instanceMatrix.needsUpdate = true;
-      if (pools.instanceColor) pools.instanceColor.needsUpdate = true;
+      for (const p of pools) {
+        p.visible = p.count > 0;
+        p.instanceMatrix.needsUpdate = true;
+        p.instanceColor!.needsUpdate = true;
+      }
     },
   };
 }

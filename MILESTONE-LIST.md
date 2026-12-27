@@ -12,7 +12,7 @@ Build in this order, one at a time, each in a fresh session.
 
 | # | What | Where | Model and effort |
 |---|---|---|---|
-| 15 | Rules and bugs: forester, torch light, quarry at the camp, bow from the start, people needed per level, berries all year, herds stay put | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 15 ✅ | Rules and bugs: forester, torch light, quarry at the camp, bow from the start, people needed per level, berries all year, herds stay put | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 16 | UI fixes: glitches, key letters, Food tab, homeless count, ruler stories, hidden weapons | ☁🖥 Either 📷 | Sonnet 5.6 medium |
 | 17 | Roads: two clicks, must reach the main building, nothing built on them, missing pieces laid, doors face them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 18 | Placing and waiting: place now and pay later, gray for "will wait", resource spots marked | ☁🖥 Either 📷 | Opus 5.6 medium |
@@ -24,7 +24,12 @@ Build in this order, one at a time, each in a fresh session.
 | 23 | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**To start:** `Start Milestone 15 from milestones/15-rules-and-bugs.md`
+**To start on the PC:** `Start Milestone 16 from milestones/16-ui-fixes.md`
+
+**To start on Duet (Sonnet 5.6 medium):**
+```text
+Build Milestone 16 of Lanternfall from milestones/16-ui-fixes.md. Ask me its questions first, then work without stopping. Work on branch m16-ui-fixes, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+```
 
 Everything below is the plan up to the 0.9 beta, kept as a record.
 
@@ -136,27 +141,27 @@ Change the number and file for the others: `7r-fire.md`, `9a-going-home.md`, `9b
 
 **Duet, for 7p (Opus 5.6 medium):**
 ```text
-Build Milestone 7p of Lanternfall from milestones/7p-builders-hut.md. Use the recommended answers to its questions. Work on branch m7p-builders-hut, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Build Milestone 7p of Lanternfall from milestones/7p-builders-hut.md. Ask me its questions first, then work without stopping. Work on branch m7p-builders-hut, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
 **Duet, for 7r (after 7p is merged, Opus 5.6 medium):**
 ```text
-Build Milestone 7r of Lanternfall from milestones/7r-fire.md. Use the recommended answers to its questions. Work on branch m7r-fire, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Build Milestone 7r of Lanternfall from milestones/7r-fire.md. Ask me its questions first, then work without stopping. Work on branch m7r-fire, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
 **Duet, for 9a (after 7r is merged, Opus 5.6 medium):**
 ```text
-Build Milestone 9a of Lanternfall from milestones/9a-going-home.md. Use the recommended answers to its questions. Work on branch m9a-going-home, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Build Milestone 9a of Lanternfall from milestones/9a-going-home.md. Ask me its questions first, then work without stopping. Work on branch m9a-going-home, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
 **Duet, for 9b (after 9a is merged, Opus 5.6 medium):**
 ```text
-Build Milestone 9b of Lanternfall from milestones/9b-fields.md. Use the recommended answers to its questions. Work on branch m9b-fields, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Build Milestone 9b of Lanternfall from milestones/9b-fields.md. Ask me its questions first, then work without stopping. Work on branch m9b-fields, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
 **Duet, for 9c (after 9b is merged, Opus 5.6 medium):**
 ```text
-Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Use the recommended answers to its questions. Work on branch m9c-water-happiness, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
+Build Milestone 9c of Lanternfall from milestones/9c-water-happiness.md. Ask me its questions first, then work without stopping. Work on branch m9c-water-happiness, open a PR to main, and follow "Who builds" in GAME_DESIGN.md.
 ```
 
 **PC, for the 7h look check (Opus 5.6 medium):**
@@ -169,7 +174,7 @@ Look check for Duet's milestone 7h: follow "Who builds" in GAME_DESIGN.md.
 Continue Milestone 7p from milestones/7p-builders-hut.md
 ```
 
-To answer a question differently, put your answer in the prompt in place of "Use the recommended answers".
+The questions come as multiple choice, the recommended answer first, and nothing is built until you answer (your rule, 2026-12-27).
 
 For a milestone about looks (7g, 7m, 7n, 7r, 8a, 8c, 9d, 9h, 9i, 9j, 9n, 9p, 9r, 11, 11a), add this line to the prompt. Opus 5.6 keeps visual work simple unless it's asked for more:
 ```text
