@@ -75,6 +75,11 @@ export function visibleGeometry(parts: Part[]): THREE.BufferGeometry {
     for (const [i, k] of keep.entries()) dst.set(src.subarray(k * n, (k + 1) * n), i * n);
     out.setAttribute(name, new THREE.BufferAttribute(dst, attr.itemSize));
   }
+  // 19: where each part's triangles end, for a building that breaks into its parts (fallingView.ts).
+  const ends = new Uint32Array(parts.length);
+  for (const k of keep) ends[owner[k]!]!++;
+  for (let i = 1; i < ends.length; i++) ends[i]! += ends[i - 1]!;
+  out.userData.ends = ends;
   g.dispose();
   return out;
 }

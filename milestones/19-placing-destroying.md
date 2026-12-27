@@ -23,12 +23,18 @@ Read with `tools/outline.ts`.
 - **Dust there is already:** the puffs of a catapult's stone (`src/render/engineView.ts`, `DUST`) and of the siege (`siegeView.ts`, `dust`). Use one shared set of puffs for this milestone.
 - **Something that falls and then sinks away:** `src/render/fallen.ts` (the dead: `makeRoom` finds a side with room, `REST_SECONDS`, `SINK_SECONDS`). A tree can pick its side the same way.
 
-## Open questions (ask at the start, multiple choice; the first answer is the recommended one)
-1. **A site that has to wait: when does it drop?** A small puff when you place it, the full drop and thud when it is paid for · the full drop when you place it, nothing when it is paid · only when it is paid.
-2. **Should taking a building down look different from raiders destroying it?** Yes: taken down, it sinks straight down in a cloud of dust; destroyed, it breaks up and topples, louder · no, the same collapse for both.
-3. **How long does a collapse take?** About 2 seconds, the dust hangs 2 more · under 1 second · 4 seconds or more.
-4. **What becomes of a felled tree?** It lies there while the woodcutter works on it, then turns into the logs he carries, about 5 seconds · it fades out as soon as it is down · it lies there until the end of the day.
-5. **Trees cleared to make room for a building: do they fall too?** Yes, all of them at once, away from the building · no, they vanish as now.
+## Answers (owner, 2026-12-27: the recommended one for all five)
+1. **A waiting site:** a small puff when it is placed, the full drop and thud when it is paid for.
+2. **Two kinds of collapse:** taken down, it sinks straight down in a cloud of dust; destroyed, it breaks up and topples, louder.
+3. **About 2 seconds,** the dust hangs 2 more.
+4. **A felled tree** tips over on the last blow, lies about 5 seconds, sinks away and leaves the stump. (The notes first said "while the woodcutter works on it". In the sim he takes his logs and leaves the moment it is cut, so the question was asked with what can be built.)
+5. **Trees cleared for a building or road** fall too, all at once, away from it, and leave no stump.
+
+## What is built where
+- `src/render/falling.ts` (no three.js): `Falling.look` compares the state with the last look and keeps every drop, collapse, tree, road stone and puff, their ages, and the sounds as they land; `layDown` finds where a tree has room.
+- `src/render/fallingView.ts`: draws them; `toppling` is the one shader for both collapses.
+- `src/render/townView.ts`: `piecesOf` (what a building was drawn with), `lifts` (a dropping building's height). `city/forest.ts`: `treeLook`. `hidden.ts`: `userData.ends`, where each part's triangles end.
+- `src/audio/ears.ts`: takes the cues from `Falling`, no longer finds placed and lost buildings itself.
 
 ## Notes
 - What starts an effect is a difference between two looks at the state (as `ears.ts` does), never a new event in the sim. The first look at an opened town starts nothing.
@@ -51,5 +57,29 @@ The hatchet and carrying logs (20). New rubble models: a building that leaves no
 - 20's notes file written, with its questions.
 - **Owner playtest:** listen, take down a street, watch a woodcutter.
 
-## Result
-(filled in at the end)
+## Result (2026-12-27)
+Built as answered. The sim is untouched, so saves are too. Pictures: `19-shots/falling.jpg`.
+- **Put down:** drops from 1.7 m in about a quarter of a second, a thud, a ring of dust. Every kind.
+- **Taken down:** shudders and sinks in about 2 seconds. **Destroyed or burnt:** breaks into its own parts, which fall outward and sink away. The main building too, when the town is lost; it leaves some rubble.
+- **Roads:** gravel or cobbles drop in, or hop out, with dust.
+- **Trees:** lie 5 seconds if cut, 1 second if cleared for something. A tree with no room for all of it shrinks as it falls; with none at all it sinks upright. Trees that burnt in a wildfire don't fall.
+- **Sounds:** new thuds and a longer knock-down, and new ones for gravel laid and taken up, a trunk cracking, a tree landing. Destroyed keeps 12's recording.
+- Clicks made while the game is paused still play their effect.
+- A gate put in a wall, or a lamp post making room for a house, doesn't count as knocked down.
+
+**Checked:** `npm test`, typecheck, build. `test/falling.test.ts`: all kinds with drop and both collapses, more than 400 felled trees on 3 seeds with none across a building or road, the same state hash drawn and undrawn. `sound-check` for the new sounds: at their levels, nothing shrill. One picture sheet, retaken once after making the dust stronger.
+
+**Frame time** (`tools/falling-bench.js`, 4x slowdown, 1280x800x2, Medium, no raid, worst frame in ms, two runs each):
+
+| | main | 19 |
+|---|---|---|
+| ten broken at once | 20, 26 | 20, 26 |
+| ten trees at once | 20, 20 | 20, 20 |
+| one taken down | 46, 45 | 45, 52 |
+| ten taken down in one frame | 59, 72 | 65, 66 |
+
+**Not met:** the 50 ms goal for ten taken down in the same frame. It was so before 19: the sim works out deer's and villagers' ways again (a profile: about 34 of 65 ms), and the ground's banks are rebuilt. Handed to 13b. With a raid on, raiders' path-finding adds more (up to 98 ms with ten at once).
+
+**Not checked:** how any of it sounds (nobody has listened yet), a collapse seen in first person and its small shake, winter's white dust, a real MacBook Neo.
+
+**Owner playtest:** listen to a house placed, a road laid and a building taken down; take down a street; watch a woodcutter. Report: too loud or too quiet, too much dust, a tree that falls oddly.

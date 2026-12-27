@@ -16,7 +16,7 @@ Build in this order, one at a time, each in a fresh session.
 | 16 ✅ | UI fixes: glitches, key letters, Food tab, homeless count, ruler stories, hidden weapons | ☁🖥 Either 📷 | Sonnet 5.6 medium |
 | 17 ✅ | Roads: two clicks, must reach the main building, nothing built on them, missing pieces laid, doors face them | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 18 ✅ | Placing and waiting: place now and pay later, gray for "will wait", resource spots marked | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 19 | Placing and destruction animations with dust and sound, roads too; falling trees | 🖥 PC | Opus 5.6 medium |
+| 19 ✅ | Placing and destruction animations with dust and sound, roads too; falling trees | 🖥 PC | Opus 5.6 medium |
 | 20 | The general's hatchet, carrying logs to a store | 🖥 PC | Opus 5.6 medium |
 | 21 | Look of the menus: font, flag maker, sliders, loading animation | 🖥 PC | Opus 5.6 medium |
 | 22 | More graphics settings: shadows, grass and trees, light effects | 🖥 PC | Sonnet 5.6 medium |
@@ -24,7 +24,7 @@ Build in this order, one at a time, each in a fresh session.
 | 23 | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**To start on the PC:** `Start Milestone 19 from milestones/19-placing-destroying.md`
+**To start on the PC:** `Start Milestone 20 from milestones/20-generals-hatchet.md`
 
 What is left of this list is for the PC only.
 

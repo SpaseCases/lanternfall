@@ -43,6 +43,7 @@ import { addCut, cutShadow, isSpan, pieceMatrix } from './city/wallCut.ts';
 import { modelGeometry } from './hidden.ts';
 import type { Kit } from './props.ts';
 import { groundAt, terrainHeight } from './city/terrain.ts';
+import type { Piece } from './fallingView.ts';
 import { createHoldView } from './holdView.ts';
 import { campCircles, campsOf, pileCircles, pilesOf } from './landSolids.ts';
 import { maxHp } from '../sim/walls.ts';
@@ -142,6 +143,13 @@ export interface TownView {
   readonly diggings: Float32Array;
   /** 7r: how high (world y) building `id`'s drawn model stands over (x, z), or -Infinity where it doesn't. */
   topAt(id: number, x: number, z: number): number;
+  /** 19: how high over its place (m) each building that is being put down is drawn, by id. */
+  setLifts(lifts: ReadonlyMap<number, number>): void;
+  /** 19: what these buildings were drawn with last frame, also once the sim has let go of them (ask before `update`). */
+  piecesOf(ids: ReadonlySet<number>): Piece[];
+  geometryOf(model: ModelName): THREE.BufferGeometry;
+  /** 19: the models the town is drawn with now. */
+  standing(): Iterable<ModelName>;
 }
 
 interface Placed {
@@ -150,6 +158,8 @@ interface Placed {
   building: Building;
   /** 7m: a wall span's end cuts (city/wallCut.ts). */
   cut?: [number, number];
+  /** 19: how high over its place it is drawn now. */
+  lift?: number;
 }
 
 /** 7m: where the drawn wall passes each wall tile (by tile index), as last laid out: who stands up there, and torches and braziers, go by it. */
@@ -199,6 +209,8 @@ function sourceOf(f: Fx, m: THREE.Matrix4): Source {
   const p = new THREE.Vector3(...f.p).applyMatrix4(m);
   return { k: f.k, x: p.x, y: p.y, z: p.z, size: f.size ?? 1, dark: !!f.dark, want: 1 };
 }
+
+const KEEP_RUBBLE = [['ruinStone', -2.4, -1.8], ['ruinTimber', 2.1, -2.2], ['ruinStone', 1.6, 2.3], ['ruinTimber', -2, 2]] as const;
 
 export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', groundMat: THREE.Material | THREE.Material[] = new THREE.MeshLambertMaterial({ color: 0x7a8647 })): TownView {
   let kit = startKit;
@@ -278,6 +290,10 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   scene.add(lanterns);
 
   let placed: Placed[] = [];
+  /** 19: buildings on their way down to their place: how high over it (m), by id; and whether any was drawn so last frame. */
+  let lifts: ReadonlyMap<number, number> = new Map();
+  let lifted = false;
+  const lm4 = new THREE.Matrix4();
   /** Smoke, fire and sparks of the buildings, then of the camps, and what each follows. */
   const sources: Source[] = [];
   let townFx: { s: Source; when: 'work' | 'hearth' | undefined; b: Building }[] = [];
@@ -366,6 +382,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       // A site (not a wall, gate or tower: those show as pale new timber) rises in three stages (9i).
       // 7f: the main building at its level; a raise shows the old level inside its scaffold.
       if (b.kind === 'keep') {
+        if (b.hp <= 0) continue; // 19: it has fallen (falling.ts), and left its rubble
         const lv = state.territory ? Math.max(0, Math.min(3, b.grade - (b.work > 0 ? 1 : 0))) : 3;
         put(SEAT_MODELS[lv]!, b, cx, cz, 0);
         if (b.work > 0) put('raiseScaffold', b, cx, cz, 0);
@@ -565,7 +582,8 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
   /** 7p: the rubble of what raiders knocked down, turned by its place. */
   let ruinKey = '';
   const layoutRuins = (state: SimState): void => {
-    const key = state.ruins.map((r) => `${r.kind}${r.grade}${r.burnt ? 'b' : ''}@${r.x},${r.y}`).join('|');
+    const fallen = state.outcome === 'lost' ? state.buildings.find((b) => b.kind === 'keep' && b.hp <= 0) : undefined;
+    const key = (fallen ? 'keep|' : '') + state.ruins.map((r) => `${r.kind}${r.grade}${r.burnt ? 'b' : ''}@${r.x},${r.y}`).join('|');
     if (key === ruinKey) return;
     ruinKey = key;
     const spots = new Map<ModelName, THREE.Matrix4[]>(RUIN_MODELS.map((k) => [k, []]));
@@ -574,6 +592,13 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       const [hi, lo] = footingSpan(r.x * TILE, r.y * TILE, size);
       const turn = r.burnt ? r.turn * (Math.PI / 2) : ((r.x * 7 + r.y * 13) % 16) * (Math.PI / 8);
       spots.get(ruinOf(state, r))!.push(new THREE.Matrix4().makeRotationY(turn).setPosition(r.x * TILE + size / 2, lo + (hi - lo) * 0.4, r.y * TILE + size / 2));
+    }
+    if (fallen) {
+      const half = (BUILDINGS.keep.size * TILE) / 2;
+      for (const [i, [model, dx, dz]] of KEEP_RUBBLE.entries()) {
+        const x = fallen.x * TILE + half + dx, z = fallen.y * TILE + half + dz;
+        spots.get(model)!.push(new THREE.Matrix4().makeRotationY(i * 1.9).setPosition(x, groundAt(x, z), z));
+      }
     }
     for (const [k, list] of spots) {
       const mesh = list.length > capacity.get(k)! ? makeMesh(k, list.length * 2) : meshes.get(k)!;
@@ -998,6 +1023,21 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
     brazierPoints,
     sources,
     setPuffs: (n) => fx.setPuffs(n),
+    setLifts: (l) => void (lifts = l),
+    geometryOf: geoFor,
+    standing: () => new Set(placed.map((p) => p.model)),
+    piecesOf(ids) {
+      const out: Piece[] = [], idx = new Map<ModelName, number>();
+      for (const p of placed) {
+        const i = idx.get(p.model) ?? 0;
+        idx.set(p.model, i + 1);
+        if (!ids.has(p.building.id)) continue;
+        const colour = new THREE.Color();
+        meshes.get(p.model)!.getColorAt(i, colour);
+        out.push({ id: p.building.id, model: p.model, matrix: p.matrix, colour, wear: wears.get(p.model)?.getX(i) ?? 0, cut: p.cut });
+      }
+      return out;
+    },
     campFires,
     get solids() {
       return solids;
@@ -1038,7 +1078,7 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
         const now = openStalls(state);
         if (now.join() !== stallsNow.join()) (stallsNow = now), (lastRev = -1);
       }
-      const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64);
+      const rev = ((state.gridRev * 4096 + finished) * 8192 + stone) * 64 + (state.lightRev % 64) + (state.outcome === 'lost' ? 0.5 : 0);
       if (state !== lastState || rev !== lastRev) layout(state);
       const fog = state.regions.map((r) => (r.revealed ? 1 : 0)).join('');
       if (state !== lastState || state.nodeRev !== depositRev || fog !== fogKey || depositsLate === 1) {
@@ -1092,9 +1132,20 @@ export function createTownView(scene: THREE.Scene, startKit: Kit = 'smooth', gro
       lastRev = rev;
       depositRev = state.nodeRev;
       const idx = new Map<ModelName, number>();
+      const lifting = lifted || lifts.size > 0;
+      lifted = lifts.size > 0;
       for (const p of placed) {
         const i = idx.get(p.model) ?? 0;
         idx.set(p.model, i + 1);
+        if (lifting) {
+          const up = lifts.get(p.building.id) ?? 0, mesh = meshes.get(p.model)!;
+          if (up !== (p.lift ?? 0)) {
+            p.lift = up;
+            lm4.copy(p.matrix).elements[13]! += up;
+            mesh.setMatrixAt(i, lm4);
+            mesh.instanceMatrix.needsUpdate = true;
+          }
+        }
         const hpFrac = p.building.hp / maxHp(p.building);
         c.setRGB(1, 1, 1);
         if (p.building.work > 0) c.lerp(UNBUILT, 0.75);

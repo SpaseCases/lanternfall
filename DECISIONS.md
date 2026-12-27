@@ -765,3 +765,11 @@ Question round: the owner answered "A for all four".
 - **Gray is darker for "will wait" than for "locked",** so the two aren't mixed up; the tool in hand stays red.
 - **The bot mayor doesn't wait:** it builds what it can pay for, as before, so its towns compare with older runs.
 - **The people numbers stay** (hall 8, manor 16, keep 30): 7 of 8 bot towns reached the keep within 4 years, with 15's, 17's and 18's rules together.
+
+## 2026-12-27 · 19: placing and destroying
+- **Owner, the recommended answer for all five:** a waiting site puffs when placed and drops when paid for; taken down it sinks, destroyed it breaks up; about 2 seconds; a cut tree lies 5 seconds and sinks; trees cleared for a building or road fall too.
+- **A tree doesn't lie there while the woodcutter works on it.** In the sim it goes at his last blow, when he already has his logs. Felling it earlier would show a tree down that a raid could still leave standing.
+- **What starts an effect is a difference between two looks at the state,** in one place (`falling.ts`) for both the picture and the sound, so a thud comes when the thing lands. No new events in the sim.
+- **Broken or taken down is read from the building's hp:** only what was beaten or burnt down has none left.
+- **A falling building is drawn in the pieces it stood in, moved by a shader.** Its copies are made ready ahead, one model every few frames: made as it fell they cost 30 to 50 ms.
+- **The fallen main building leaves rubble in the picture only.** The game is over by then.

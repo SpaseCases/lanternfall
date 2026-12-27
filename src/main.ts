@@ -23,7 +23,7 @@ import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
 import { createWeatherView } from './render/weatherView.ts';
-import { terrainHeight } from './render/city/terrain.ts';
+import { terrainHeight, groundAt } from './render/city/terrain.ts';
 import { skyAt, strike } from './sim/weather.ts';
 import { createFireView } from './render/fireView.ts';
 import { steerGeneral } from './render/motion.ts';
@@ -83,6 +83,8 @@ import { canDo, volleyRange } from './sim/tactics.ts';
 import { rangeIn } from './sim/weather.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
 import { createCutMarks } from './render/cutMarks.ts';
+import { Falling } from './render/falling.ts';
+import { createFallingView } from './render/fallingView.ts';
 import { createWaitingSites } from './render/waitingSites.ts';
 import { createSpotView } from './render/spotView.ts';
 import { OrderInput } from './game/orders.ts';
@@ -141,6 +143,8 @@ let quality: Quality = isQuality(params.get('quality')) ? (params.get('quality')
 let auto = settings.quality === 'auto' && !isQuality(params.get('quality')) ? new AutoQuality(quality) : null;
 /** What Auto was judging: from his eyes or above, and which town. */
 let autoOn = '';
+/** 19: share of the dust drawn. */
+let dustShare = 1;
 /** 22: the settings beside Detail; a level from the address is drawn whole until the player changes one. */
 let picks: Picks = isQuality(params.get('quality')) ? AS_DETAIL : settings;
 setQuality(quality);
@@ -151,6 +155,7 @@ function setQuality(q: Quality): void {
   town.setPuffs(def.puffs);
   fires.setPuffs(def.puffs);
   weather.setShare(def.drops);
+  dustShare = def.air ? Math.min(1, def.puffs / 8) : 0.45;
   nightLights.setCount(def.lights);
 }
 /** 22: shadows, grass and trees, or light effects changed. */
@@ -292,6 +297,11 @@ function unpick(): void {
 const marks = createSquadMarks(world.scene);
 const cutMarks = createCutMarks(world.scene); // 17
 const waitingSites = createWaitingSites(world.scene); // 18
+// 19: what is put down, brought down and felled.
+const falling = new Falling();
+const fallingView = createFallingView(world.scene, groundAt, (m) => town.geometryOf(m), (k) => world.treeLook(state, k));
+/** How near a collapse (m) shakes his view, a little. */
+const JOLT_NEAR = 22;
 const spotView = createSpotView(world.scene); // 18
 const orders = new OrderInput({
   canvas,
@@ -642,6 +652,14 @@ startLoop(
 
     // 7d: under always daylight the fires keep the real clock: lit at night, so you can see what's lit.
     const fireLight = dayOnly ? daylightAt(hourOf(state.tick)) : world.daylight;
+    falling.look(state, { dt, paused, speed, share: dustShare, tree: (k) => world.treeLook(state, k) });
+    town.setLifts(falling.lifts);
+    fallingView.update(falling, falling.gone.length ? town.piecesOf(new Set(falling.gone.map((f) => f.id))) : [], seasonOf(state.tick) === 'winter');
+    fallingView.prepare(town.standing);
+    if (fp.active) for (const j of falling.jolts) {
+      const d = Math.hypot(j.x - world.camera.position.x, j.z - world.camera.position.z);
+      if (d < JOLT_NEAR) fp.shake = Math.max(fp.shake, 0.22 * (1 - d / JOLT_NEAR) * Math.min(1, j.k / 2));
+    }
     town.update(state, fireLight, animTime, dt, viewHour ?? hourOf(state.tick), world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
@@ -690,7 +708,7 @@ startLoop(
       // M12: heard from the spot looked at, or from his own ears.
       const v = camera.view(), m = world.camera.matrixWorld.elements;
       const l = fp.active ? inHisEyes(world.camera.position.x, world.camera.position.z, m[0]!, m[2]!) : above(v.tx, v.tz, v.dist, m[0]!, m[2]!);
-      sound.frame(state, l, { time: animTime, body: (id) => units.motion.body(id), fallen: units.fallen }, sky, paused, dt);
+      sound.frame(state, l, { time: animTime, body: (id) => units.motion.body(id), fallen: units.fallen, falling: falling.cues }, sky, paused, dt);
     }
     gpu.begin();
     lastPixels = world.draw(look);

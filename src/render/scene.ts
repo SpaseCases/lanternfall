@@ -16,6 +16,7 @@ import { createGround } from './city/ground.ts';
 import { createPathView } from './city/pathView.ts';
 import { turf } from './city/turf.ts';
 import { createForest } from './city/forest.ts';
+import type { TreeLook } from './fallingView.ts';
 import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } from './city/terrain.ts';
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
@@ -55,6 +56,8 @@ export interface World {
   setTown(state: SimState): void;
   /** Round 4: graphics quality (grass, flowers, ferns, forest floor, far woods, yard clutter, wind, shadows). */
   setQuality(q: QualityDef): void;
+  /** 19: how a sim tree is drawn, for its fall. */
+  treeLook(state: SimState, k: number): TreeLook | null;
   /** Night glow points of the town's lantern posts (round 4 yard props). */
   propLights: THREE.Vector3[];
   /** Yard props standing (dev hook). */
@@ -509,6 +512,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // 13: the grass and the trees round the view aren't both laid out in one frame; the trees go in the next.
       if (!floor.setView(x, z, cx, cz, above)) forest.setView(cx, cz, above, fx, fz, half * 1.45);
     },
+    treeLook: (state, k) => forest.treeLook(state, k),
     obstacles: () => ({ key: `${landRev}|${forest.obstacleRev}|${props.obstacleRev}`, lists: [forest.obstacles, props.obstacles] }),
     setKit(kit) {
       kit_ = kit;

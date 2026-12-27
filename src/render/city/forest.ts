@@ -9,6 +9,7 @@
 // Render-only: placement is a stateless hash, never the sim's random; the sim knows no trees.
 
 import * as THREE from 'three';
+import type { TreeLook } from '../fallingView.ts';
 import { inSections } from '../lean.ts';
 import { DAY_TICKS, FORESTER, GRID, NODES, TILE, type Season } from '../../sim/config.ts';
 import { charredTrees } from '../../sim/fire.ts';
@@ -156,6 +157,7 @@ const WHITE = new THREE.Color(0xffffff);
 type Species = 'pine' | 'spruce' | 'oak' | 'birch' | 'snag';
 
 export interface Forest {
+  treeLook(state: SimState, k: number): TreeLook | null;
   setSeason(season: Season): void;
   setKit(kit: Kit): void;
   /** Round 4: ferns, forest floor and far woods by the quality setting. */
@@ -1004,7 +1006,31 @@ export function createForest(scene: THREE.Scene): Forest {
   layoutValley();
   for (const mesh of meshes) mesh.computeBoundingSphere();
 
+  const tops = new Map<THREE.BufferGeometry, THREE.Box3>();
+  /** 19: how a sim tree is drawn (falling.ts, also just after it was cut): its matrix, height and crown, and its parts. */
+  const treeLook = (state: SimState, k: number): TreeLook | null => {
+    const n = state.nodes[k]!;
+    const t = n.i >= 0 ? itemOf.get(n.i)?.lod : plantedTree(k, n.t);
+    if (!t) return null;
+    const out: TreeLook = { at: t.near, h: 0, r: 0, parts: [] };
+    drawTree(t, (kind, at, _, c) => {
+      const mesh = meshes[kind]!;
+      let box = tops.get(mesh.geometry);
+      if (!box) {
+        mesh.geometry.computeBoundingBox();
+        tops.set(mesh.geometry, (box = mesh.geometry.boundingBox!));
+      }
+      const e = at.elements;
+      out.at = at;
+      out.h = Math.max(out.h, box.max.y * Math.hypot(e[4]!, e[5]!, e[6]!));
+      out.r = Math.max(out.r, box.max.x * Math.hypot(e[0]!, e[1]!, e[2]!));
+      out.parts.push({ geometry: mesh.geometry, material: mesh.material as THREE.Material, colour: c >= 0 ? new THREE.Color(t.col[c]!, t.col[c + 1]!, t.col[c + 2]!) : null });
+    });
+    return out;
+  };
+
   return {
+    treeLook,
     counts: { near: nearCount, far: farCount, bushes: base[BUSH]!, valley: items.length },
     get obstacles() {
       return obstacles;

@@ -21,7 +21,8 @@ export type LoopId = DrawnLoop | RecordedLoop;
 /** The sounds drawn in code: loudness (dBA) close by, and takes. */
 export const SHOT: Record<DrawnId, readonly [level: number, takes: number]> = {
   hornCall: [-23, 1], muster: [-25, 1], sling: [-32, 3],
-  hammer: [-30, 5], axe: [-29, 4], pick: [-31, 4], anvil: [-31, 4], place: [-27, 3], placeStone: [-27, 3], knockDown: [-25, 2],
+  hammer: [-30, 5], axe: [-29, 4], pick: [-31, 4], anvil: [-31, 4], place: [-27, 3], placeStone: [-27, 3], knockDown: [-23, 3],
+  gravel: [-28, 3], gravelUp: [-29, 3], treeCrack: [-26, 3], treeDown: [-24, 3],
   strum: [-28, 1], low: [-29, 1], no: [-31, 1], click: [-36, 3], page: [-34, 2], coins: [-31, 1], bell: [-26, 1], alarm: [-21, 1],
   hoof: [-30, 4], step: [-36, 5], stepStone: [-35, 5], stepSnow: [-35, 4],
   thunder: [-20, 3], pigeon: [-40, 2], cuckoo: [-41, 1], owl: [-39, 2], crow: [-41, 3], frog: [-43, 3],
