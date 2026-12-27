@@ -997,6 +997,8 @@ window.__lanternfall = {
   },
   extras: units.extras,
   crowdShadows: (on: boolean) => units.setShadows(on),
+  shadowTally: world.shadowTally,
+  programs: () => world.renderer.info.programs ?? [],
   /** 13: the three.js scene, to count what is drawn and why. */
   scene: world.scene,
   /** 13: each frame drawn n times over; `stats().gpuMs` / n is then the card's time at full speed (a card with little to do slows itself down). */

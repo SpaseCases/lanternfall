@@ -25,6 +25,8 @@ const SNOW: Record<Season, number> = { spring: 0, summer: 0, autumn: 0, winter: 
 /** Half the width of a road (m), and the metres from its edge that the map's 0..1 covers each way. */
 const ROAD_HALF = 1.15;
 const ROAD_REACH = 2;
+/** Squared: past this from a road's strips there is none of it. */
+const FAR_2 = (ROAD_HALF + ROAD_REACH) ** 2;
 /** Tiles past its own that a road tile is drawn into. */
 const REACH_TILES = Math.ceil((TILE + ROAD_HALF + ROAD_REACH) / TILE);
 /** Bytes a cell of the map. */
@@ -76,12 +78,15 @@ export function roadField(state: SimState, want: number, only?: TileBox): Map<nu
       for (let x = Math.max(x0, Math.floor(cx - r)); x < Math.min(x1, cx + r); x++) {
         const px = x + 0.5 - cx;
         const pz = z + 0.5 - cz;
-        let d = Infinity;
+        let d2 = Infinity;
         for (const [ax, az] of arms) {
           const l = ax * ax + az * az;
           const u = l ? Math.max(0, Math.min(1, (px * ax + pz * az) / l)) : 0;
-          d = Math.min(d, Math.hypot(px - ax * u, pz - az * u));
+          const qx = px - ax * u, qz = pz - az * u;
+          d2 = Math.min(d2, qx * qx + qz * qz);
         }
+        if (d2 >= FAR_2) continue;
+        const d = Math.sqrt(d2);
         const v = Math.round(255 * Math.min(1, 0.5 + (ROAD_HALF - d) / (2 * ROAD_REACH)));
         const k = z * PATH_N + x;
         if (v > (out.get(k) ?? 0)) out.set(k, v);

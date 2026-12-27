@@ -19,7 +19,7 @@ import { valleyFor } from '../sim/valley.ts';
 import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
-import { createCrowd, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint, withCoat } from './crowd.ts';
+import { createCrowd, warmCrowds, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint, withCoat } from './crowd.ts';
 import { coatOf } from './crest.ts';
 import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
@@ -366,6 +366,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   let loading: Promise<void> | null = null;
   /** Loads every character file (4c: the same files in every look) and makes its crowd. */
   const wanted = new Set<string>();
+  let warmedUp = false;
   const loadCast = async (files: string[]): Promise<void> => {
     const base = import.meta.env.BASE_URL;
     const datas = await Promise.all(
@@ -395,6 +396,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       crowds.set(ch, createCrowd(scene, d, ch.startsWith('general') ? 64 : BODY_CAP, true, { smooth: !ch.endsWith('-far') }));
       crowds.get(ch)!.mesh.castShadow = shadows;
     });
+    const first = datas.find((d) => d);
+    if (first && !warmedUp) {
+      warmedUp = true;
+      warmCrowds(scene, first);
+    }
   };
   /** 7g: load a lazy body (an animal) and make its crowd. */
   const wantBody = async (ch: Char): Promise<void> => {

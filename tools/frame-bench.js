@@ -1,10 +1,10 @@
 // 13. Frame times on the production build (`npm run preview`, `?seed=1&house=frontier`): chrome-devtools
 // `evaluate_script` with `sourcePath: tools/frame-bench.js`, under `emulate` (4x CPU, 1280x800x2).
 // Returns at once and measures by itself (a tool waiting on the page makes long frames of its own): read `window.__res`
-// after about 85 s, and `window.__loaf` for every frame over 40 ms and what it was spent on (start, ms, what ran).
+// after about a minute, and `window.__loaf` for every frame over 40 ms and what it was spent on (start, ms, what ran).
 // Set first, if wanted: `window.__plan = ['siege','pan','eyes','wall','raze','edits','season']` (default the first four), `window.__q` (quality,
 // 'medium'), `window.__town` ('town45.json', from `tick-times --grow`, copied into dist/ after each build).
-// siege: 20 s of a Great Siege from above; pan: sliding over it; eyes: the general's view; wall: 40 raiders breaking a
+// siege: 12 s (20 before 13b) of a Great Siege from above; pan: sliding over it; eyes: the general's view; wall: 40 raiders breaking a
 // closed stone wall; raze: a building pulled down every 1.5 s; edits: the slowest frame after a road is laid, a house is placed,
 // finished and pulled down; season: the same as the season turns, its ground painted ahead as in play (110 s first: it needs that many frames).
 () => { window.__res = {}; window.__loaf=[]; if(!window.__po){window.__po=new PerformanceObserver(l=>{for(const e of l.getEntries()) if(e.duration>40) window.__loaf.push(`${Math.round(e.startTime-(window.__t0??0))}ms dur ${Math.round(e.duration)} toRender ${Math.round(e.renderStart-e.startTime)} style ${Math.round(e.styleAndLayoutStart-e.startTime)} `+e.scripts.map(x=>`${x.invokerType}/${x.invoker}/${Math.round(x.duration)}`).join(' '));}); window.__po.observe({type:'long-animation-frame'});} (async () => {
@@ -15,8 +15,9 @@
     return [`avg ${(s.reduce((a,b)=>a+b,0)/s.length).toFixed(1)} p95 ${q(.95)} p99 ${q(.99)} worst ${q(1)} over17 ${s.filter(x=>x>17.5).length}/${s.length} over33 ${s.filter(x=>x>33.4).length} over50 ${s.filter(x=>x>50).length}`, g.filter(x=>x[1]>40).map(x=>Math.round(x[0])+':'+Math.round(x[1])).join(' '), `js ${st.workMs} gpu ${st.gpuMs} draws ${st.drawCalls} tris ${(st.triangles/1e6).toFixed(2)}M raiders ${st.raiders}`]; };
   const plan = window.__plan ?? ['siege','pan','eyes','wall'];
   h.setQuality(window.__q ?? 'medium');
+  key('keydown','KeyA'); key('keyup','KeyA'); // the sound wakes on the first key, as it does at the title: 170 ms once
   if (plan.some(p=>p!=='wall')) { await h.openTown(window.__town ?? 'town45.json'); await wait(8000); }
-  if (plan.includes('siege')) R.siege = await run(20);
+  if (plan.includes('siege')) R.siege = await run(12);
   if (plan.includes('pan')) { key('keydown','KeyD'); setTimeout(()=>{key('keyup','KeyD');key('keydown','KeyA');},2500); setTimeout(()=>key('keyup','KeyA'),7500); R.pan = await run(8); }
   if (plan.includes('eyes')) { R.fp = h.firstPerson(true); await wait(4000); R.eyes = await run(8); h.firstPerson(false); await wait(1000); }
   if (plan.includes('wall')) { h.loadTown('closed'); h.camPose('overhead'); h.spawnRaid({size:40, edge:0, tactics:false}); await wait(500); { const sum=()=>h.state.buildings.filter(b=>/wall|gate/i.test(b.kind)).reduce((a,b)=>a+b.hp,0), s0=sum(); let n=0; while(sum()===s0&&n<8000){h.step(20);n+=20;} } await wait(3000); R.wall = await run(10); R.wallRaiders = h.stats().raiders; }

@@ -1,6 +1,47 @@
 # 13b: more optimization
 
+Branch `m13b-optimization`, from `main` at f5b8aeb. **Status: part 1 built 2026-12-27 (kept shadows, hitches when building). Part 2 next: "Part 2" below.**
+
+## The owner's answers (2026-12-27)
+- **No MacBook Neo yet:** measure on this PC with the CPU slowed 4x; the real Neo stays on the playtest list.
+- **Moving shadows every other frame:** "Do it in things that won't show, so maybe not slow runners, and only on low". Built as: Low only, never for runners or anything else where it could be seen. Medium and High redraw moving shadows every frame.
+- **Far people:** yes, those far from the camera may update their steps every other frame. Near ones, and everyone close to the general, stay as they are.
+- **At the end:** push the branch and open a PR with before and after numbers. The owner merges. No deploy.
+
 Asked for by the owner on 2026-12-24, at the end of 13: "make note of what you tried and what still could be done in a new milestone to optimize further later on". Scheduled 2026-12-27: after 22, with numbers from a real MacBook Neo if there is one by then, else the slowed-down PC. Results and causes of 13 are in `13-optimization.md`.
+
+## Part 1: built (2026-12-27)
+Town: `town45.json` grown anew (day 45, 90 raiders, 40 buildings). 4x slower CPU, 1280x800 at pixel ratio 2, Medium, same tool on both builds.
+
+| | Before | Now |
+|---|---|---|
+| Drawing one still frame: from above / general's view | 4.96 / 5.92 ms | 4.70 / 5.52 ms |
+| Draw calls: from above / general's view | 289 / 398 | 233 / 342 |
+| Triangles in the siege | 2.93M | 2.48M |
+| Laying a road, worst frame | 78 to 87 | 46 to 56 |
+| Placing a house, worst frame | 104 to 112 | 78 to 81 |
+| Average frame in play: siege / pan / general's view | 11.6 / 14.0 / 14.8 | 11.9 / 14.6 / 15.1: **no change** (within noise, and frames snap to the screen's 6 ms steps) |
+
+- **Draw calls are cheaper than 13 thought:** 56 fewer saved about 0.3 ms of a 12 to 15 ms frame. So batching people or buildings (item 1 below) would save only about as much again: **not worth it for the CPU.** All drawing together is about 5 ms; the rest is people, the sim and everything else.
+- **Kept shadows** (`src/render/stillShadows.ts`): still things are drawn into a map of their own, copied each frame, and only what moves is drawn on top. About 1 frame in 18 draws the kept map anew. The sun moves in steps of 0.005 rad, the shadow box in steps of 4 m. Flags' and hung signs' shadows move about five times a second instead of every frame.
+- **Shaders set up while loading, not in play:** banner bearers' (`warmCrowds` in `crowd.ts`) and damaged buildings' (the first empty mesh of each material, `visit` and `unwarm` in `lean.ts`). Each was a frame of 50 to 230 ms the first time.
+- **Placing and clearing:** only the plants on the new plot go (`clearTiles` in `forest.ts`); the ground, roads, town and banks each follow in a frame of their own (`setTown` in `scene.ts`, `held` and `bank` in `townView.ts`). `nearestWater` (`ears.ts`) and `roadField` (`pathView.ts`) do less work.
+- **Tried and taken out:** working out only the changed tiles in `walkBase` (`field.ts`): 13 ms before and after.
+
+### Tools
+- `node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze]` against `npm run preview` (`town45.json` in `dist/`); `--profile` lists the longest frames and what each did (build with `npx vite build --minify false --outDir <dir>` for names, serve with `npx vite preview --outDir <dir> --port 4182`), `--draw` times one still frame (steady: use it for drawing changes), `--calls` counts draw calls by mesh.
+- An untouched build of `main` (f5b8aeb) and the grown towns: `C:/Users/Casec/AppData/Local/Temp/claude/s/100767222463/scratchpad/` (`base/`, `town45.json`, `town36.json`). If gone, grow them with `tick-times --grow=<file> --day=45`.
+
+Checked: `npm test`, typecheck and build pass, nothing under `src/sim/` changed, and old and new pictures (8:00, 13:00, through the general's eyes) look the same. Not checked: a real Neo, a zoom or a sunset watched live, Low and High.
+
+## Part 2 (next session, same branch)
+1. **People and the sim first, since that is where the time is:** `unitView.ts` `update`, `motion.ts` `place`, `crowdPushes`, and `updateMatrixWorld` (4.7%: most meshes never move, so `matrixAutoUpdate` can be off). Far people's steps every other frame (owner's OK above).
+2. **Placing a house:** the sim's own tick is 51 ms: `placeSite` 16 (10 of it `missingPiece`'s search in `roadWay.ts`, which the building ghost has usually done already in play), `tileField` 17 (11 of it `walkBase`), `stepEconomy` 15. Same-seed hashes must hold.
+3. **The start of a pan:** one frame of 117 to 148 ms about 0.2 s in, not in the game's own frame code. The old build has it too. Perhaps the battle music being unpacked (`cut` in the sound code).
+4. **The season turn and changing graphics level:** not looked at yet (`season` in the bench).
+5. **Low only:** moving shadows every other frame where it can't be seen, never for runners.
+6. Simpler far buildings, frustum culling and mesh quantization: only if 1 to 5 leave it over budget.
+7. Then: before and after numbers here, `DECISIONS.md`, push and open the PR (owner's OK above). No deploy.
 
 ## Where a frame's time goes now
 Great Siege (`town45.json`), 4x slower CPU, from a profile taken in 13. Shares of the game's own time in a frame:

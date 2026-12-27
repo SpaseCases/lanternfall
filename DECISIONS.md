@@ -778,3 +778,8 @@ Question round: the owner answered "A for all four".
 - **Owner:** about 6 blows, 5 seconds; he carries the whole tree at once (9 to 16 wood); any tree he can walk to, on unclaimed land too; logs left lying are fetched by a woodcutter (not the recommended answer, which was that they wait for him).
 - **Felled logs always lie on the ground first,** the same pile whether he felled them or set them down, so wood is counted once and woodcutters need one rule.
 - **Woodcutters go 45 tiles for logs, against 12 for a tree,** and not into a bandit camp's land: far enough to be useful, near enough to be home by dark.
+
+## 2026-12-27 · 13b: more optimization, part 1
+- **Shadows of still things are kept, not drawn again** (owner's OK). Whatever hasn't changed for 40 frames counts as still, found by itself, so new models need no marking; only shapes moved by their shader with a shadow material of their own (people) always count as moving.
+- **Moving shadows every other frame: Low only, and never where it shows** (owner: "Do it in things that won't show, so maybe not slow runners, and only on low"). Far people may step every other frame (owner).
+- **No batching of people or buildings:** 56 fewer draw calls saved 0.3 ms a frame, so the time is in people and the sim, not in the number of draw calls.

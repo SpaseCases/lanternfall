@@ -21,7 +21,8 @@ import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } 
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { setRoofSnow } from './city/roofSnow.ts';
-import { leanScene, splitLand } from './lean.ts';
+import { leanScene, splitLand, unwarm } from './lean.ts';
+import { createCasters, keepStillShadows } from './stillShadows.ts';
 import { setGroundWeather } from './veil.ts';
 import type { Sky } from '../sim/weather.ts';
 
@@ -29,6 +30,8 @@ export const SPAN = GRID * TILE;
 /** 7c: the build grid is drawn fully within GRID_NEAR metres of the ghost and fades out by GRID_FAR. */
 export const GRID_NEAR = 5;
 export const GRID_FAR = 13;
+/** 13b: how far (radians) the sun goes before the shadows follow it: about 5 times a second at normal speed, a few centimetres each. */
+const SUN_STEP = 0.005;
 
 
 /** Exposure for the ACES filmic curve: keeps mid-tones about where M3b had them, rolls highlights off. */
@@ -42,6 +45,8 @@ export interface World {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  /** 13b, for the dev hook: frames that used the kept shadows again, and frames that drew them anew. */
+  readonly shadowTally: { kept: number; drawn: number };
   /** The valley floor's material: what rises from it to meet the buildings wears it too. */
   groundMat: THREE.Material;
   grid: THREE.LineSegments;
@@ -123,6 +128,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = EXPOSURE;
   const pixelPass = createPixelPass(renderer);
+  const casters = createCasters();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xb9c4c8);
@@ -150,6 +156,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   sun.target.position.set(SPAN / 2, 0, SPAN / 2);
   scene.add(sun, sun.target);
   sun.layers.enable(1);
+  const shadowTally = keepStillShadows(renderer, sun, casters);
+  /** 13b: the way to the light as the sky shows it. The shadows' own light moves in small steps (`SUN_STEP`). */
+  const skyLight = new THREE.Vector3();
   // First-person arms (M4): pass 1 pushes the depth under them back to the far plane (no colour),
   // pass 2 draws them normally, so they sort among themselves, sit over any wall the general
   // stands against, and leave their real depth for the pixel look's outlines.
@@ -366,6 +375,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     renderer, scene, camera, groundMat, grid, daylight: 1,
     viewModel: null,
     airOnly: null,
+    shadowTally,
     propLights: props.lights,
     propCount: () => props.count(),
     setQuality(q) {
@@ -404,12 +414,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const ang = ((hour - 6) / 12) * Math.PI;
       if (day > 0.02) {
         // Sun crosses east to west, well to the south and never very high: long, soft shadows.
-        sun.position.set(focus.x + Math.cos(ang) * 120, focus.y + 24 + Math.max(0, elev) * 96, focus.z + 85);
+        const stepped = Math.round(ang / SUN_STEP) * SUN_STEP;
+        sun.position.set(focus.x + Math.cos(stepped) * 120, focus.y + 24 + Math.max(0, Math.sin(stepped)) * 96, focus.z + 85);
+        skyLight.set(Math.cos(ang) * 120, 24 + Math.max(0, elev) * 96, 85).normalize();
         sun.color.copy(SUN_DAY).lerp(SUN_DUSK, gold * 0.85);
         // 11a: a low sun only grazes the ground, so it is stronger then, and fades out at the horizon.
         sun.intensity = (0.4 + 2.25 * day) * (1 + 1.1 * gold) * THREE.MathUtils.smoothstep(day, 0.02, 0.4);
       } else {
         sun.position.set(focus.x - 60, focus.y + 120, focus.z - 40);
+        skyLight.set(-60, 120, -40).normalize();
         sun.color.copy(MOON);
         // Lifted for the filmic curve, which darkens the deepest tones (M3c). 11a: rises after the last of the sun.
         sun.intensity = 1.3 * THREE.MathUtils.smoothstep(-elev, 0.1, 0.3);
@@ -443,7 +456,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyUniforms.cloudDark.value.copy(skyUniforms.cloudLit.value).multiplyScalar(0.82 - 0.35 * gloom);
       skyUniforms.zenith.value.copy(zen);
       skyUniforms.horizon.value.copy(hor);
-      skyUniforms.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
+      skyUniforms.sunDir.value.copy(skyLight);
       skyUniforms.glow.value.copy(day > 0.02 ? tmp.copy(sun.color).multiplyScalar(0.6 * day) : tmp.setRGB(0.05, 0.06, 0.1));
       (scene.background as THREE.Color).copy(hor);
       water.update(now, hor, day, skyUniforms.sunDir.value, season === 'winter' ? 1 : 0);
@@ -488,7 +501,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       // Nature look: clearer than before (0.6), so the range shows its woods and rock and isn't a flat pale wall.
       (scene.fog as THREE.FogExp2).density = Math.min(0.00125, 0.42 / (Math.max(dist, 5) + 220)) * (1 + 1.6 * sky_.rain + 3.2 * sky_.snow); // 9h: rain and snow thicken it
       // 11a: tighter close up, for crisp shadows at eye level: it reaches ahead of the eye, not behind it.
-      const half = Math.min(260, Math.max(Math.min(80, 48 + dist * 0.55), dist * 0.8));
+      // 13b: in steps of 4 m, so the kept shadows aren't drawn anew all through a zoom.
+      const half = Math.ceil(Math.min(260, Math.max(Math.min(80, 48 + dist * 0.55), dist * 0.8)) / 4) * 4;
       if (half !== shadowHalf) {
         shadowHalf = half;
         sc.left = -half;
@@ -534,12 +548,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const { next, due } = seasonAhead(state.tick);
         terrain.prepare(next, due);
       }
-      floor.update(state, season_, beat === 2);
+      // 13b: nor does the ground follow in the frame that changed them (the sim's own work is in that one), nor in the same frame as the roads on it.
+      const since = FOLLOW - follow;
+      if (follow === 0 || since === 2) floor.update(state, season_, beat === 2);
       if (edgeOpen) {
         edgeOpen = false;
         terrain.matchEdge(floor.colourAt);
       }
-      const worn = paths.update(state, season_);
+      const worn = follow === 0 || since === 4 ? paths.update(state, season_) : null;
       if (worn) floor.rewear(worn);
       if (follow > FOLLOW / 2) return;
       forest.update(state, floor.bare, floor.bareRev, paths.trodden, paths.troddenRev);
@@ -584,16 +600,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     draw(look) {
       renderer.info.reset();
       // 6d: the fog of war's veil on anything new in the scene; 13: and nothing sent or set up that isn't drawn.
-      leanScene(scene);
+      leanScene(scene, casters);
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
       // 11a: the air effects go over the finished picture. The smooth look only has High's: at full resolution they cost far more.
       const own = quality_.air;
       const fx = own && { def: world.airOnly ? { ...own, ...world.airOnly } : own, air };
-      if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass, fx ?? undefined);
-      if (fx && quality_.air === QUALITY.high.air) return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
-      renderer.render(scene, camera);
-      viewPass();
+      try {
+        if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass, fx ?? undefined);
+        if (fx && quality_.air === QUALITY.high.air) return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
+        renderer.render(scene, camera);
+        viewPass();
+      } finally {
+        unwarm();
+      }
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
       return s.x * s.y;
     },

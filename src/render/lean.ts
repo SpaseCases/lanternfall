@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Casters } from './stillShadows.ts';
 import { veil } from './veil.ts';
 
 // 13: one walk over the scene before each frame, for what three.js would otherwise do the long way:
@@ -10,7 +11,11 @@ import { veil } from './veil.ts';
 // It also puts the fog of war's veil on anything new. Nothing here changes the picture.
 
 /** The shared shadow materials: plain, instanced, instanced with colours. */
-const depths = [0, 1, 2].map(() => new THREE.MeshDepthMaterial());
+const depths = [0, 1, 2].map(() => {
+  const m = new THREE.MeshDepthMaterial();
+  m.userData.still = true;
+  return m;
+});
 /** Meshes that were taken off their layer for having no instances. */
 const emptied = new WeakMap<THREE.Object3D, number>();
 /** Per buffer: the version last looked at, and how many of its instances the card has as they are now. */
@@ -19,9 +24,11 @@ const seen = new WeakMap<THREE.InstancedBufferAttribute, { version: number; n: n
 const fresh = new WeakSet<THREE.Object3D>();
 let drawnOnce: THREE.Object3D[] = [];
 /** Empty meshes being drawn this frame with one instance of no size (`warm`). */
-let warmed: THREE.InstancedMesh[] = [];
+let warmed: { mesh: THREE.InstancedMesh; was: Float32Array }[] = [];
 /** Metres round a mesh's instances that parts moved by their shader (flags, sails) may reach. */
 const REACH = 4;
+/** 13b: the kinds of empty mesh (`visit`) that have been drawn once, or have shown by themselves. */
+const met = new WeakMap<THREE.Material, number>();
 
 /** Only the first `n` instances of a buffer waiting to be sent go to the graphics card. Exported for its test. */
 export function trim(a: THREE.InstancedBufferAttribute, n: number): void {
@@ -135,13 +142,30 @@ export function warm(mesh: THREE.InstancedMesh): void {
   mesh.instanceMatrix.array.fill(0, 0, 16);
 }
 
-export function leanScene(scene: THREE.Object3D): void {
-  // (A real first instance has a 1 in its matrix's corner.)
-  for (const m of warmed) if (m.count === 1 && m.instanceMatrix.array[15] === 0) m.count = 0;
+/** 13b: empties the meshes that were drawn unseen this frame again: right after the drawing, so no builder ever finds the one in them. */
+export function unwarm(): void {
+  for (const { mesh, was } of warmed) {
+    // (A real first instance has a 1 in its matrix's corner.)
+    if (mesh.instanceMatrix.array[15] !== 0) continue;
+    if (mesh.count === 1) mesh.count = 0;
+    mesh.instanceMatrix.array.set(was);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
   warmed = [];
+}
+
+/** 13b: where this frame's shadow throwers go (stillShadows.ts), if anyone asked. */
+let casting: Casters | undefined;
+
+export function leanScene(scene: THREE.Object3D, casters?: Casters): void {
+  unwarm();
   for (const o of drawnOnce) o.frustumCulled = true;
   drawnOnce = [];
+  casting = casters;
+  casters?.start();
   scene.traverseVisible(visit);
+  casters?.end();
+  casting = undefined;
 }
 
 function visit(o: THREE.Object3D): void {
@@ -163,9 +187,19 @@ function visit(o: THREE.Object3D): void {
       mesh.layers.mask = 0;
       return;
     }
-    if (mesh.count === 0 && mesh.userData.warm && warmed.length < 3 && mesh.instanceMatrix.array[15] === 0) {
+    // 13b: the first empty mesh of each material is drawn so too: otherwise its shader is set up when the first one shows
+    // (a damaged house in a siege), a frame of 50 to 200 ms.
+    if (mesh.count === 0 && mesh.userData.warm === undefined && !Array.isArray(mesh.material)) {
+      const as = 1 << ((mesh.instanceColor ? 2 : 0) + (mesh.castShadow ? 1 : 0)), had = met.get(mesh.material) ?? 0;
+      mesh.userData.warm = !(had & as);
+      met.set(mesh.material, had | as);
+    }
+    if (mesh.count === 0 && mesh.userData.warm && warmed.length < 3) {
+      const a = mesh.instanceMatrix;
+      warmed.push({ mesh, was: a.array.slice(0, 16) as Float32Array });
+      a.array.fill(0, 0, 16);
+      a.needsUpdate = true;
       mesh.count = 1;
-      warmed.push(mesh);
     }
     if (mesh.count > 0) mesh.userData.warm = false;
     if (mesh.count === 0) {
@@ -195,4 +229,6 @@ function visit(o: THREE.Object3D): void {
     drawnOnce.push(mesh);
   }
   if (mesh.castShadow && !mesh.customDepthMaterial) mesh.customDepthMaterial = depths[!mesh.isInstancedMesh ? 0 : mesh.instanceColor ? 2 : 1]!;
+  // Shadow materials of their own mean a shape that moves (people, sails), except those marked as still (cut walls, worn houses).
+  if (casting && mesh.castShadow && mesh.layers.mask & 1) casting.add(mesh, !(mesh.customDepthMaterial as THREE.Material).userData.still);
 }

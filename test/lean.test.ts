@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { inSections, keepInView, leanScene, splitLand, trim, warm } from '../src/render/lean.ts';
+import { inSections, keepInView, leanScene, splitLand, trim, unwarm, warm } from '../src/render/lean.ts';
 
 const mesh = (cap: number): THREE.InstancedMesh => new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), cap);
 
@@ -29,6 +29,14 @@ test('13: a mesh with no instances is not drawn until it has some; one kept in v
   keepInView(m);
   m.count = 0;
   scene.add(m);
+  // 13b: drawn once unseen, for its shader; then it is as it was.
+  const was = Array.from(m.instanceMatrix.array);
+  leanScene(scene);
+  assert.equal(m.count, 1);
+  assert.equal(m.instanceMatrix.array[15], 0);
+  unwarm();
+  assert.equal(m.count, 0);
+  assert.deepEqual(Array.from(m.instanceMatrix.array), was);
   leanScene(scene);
   assert.equal(m.layers.mask, 0);
   m.count = 1;
