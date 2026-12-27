@@ -2,11 +2,12 @@
 // `evaluate_script` with `sourcePath: tools/frame-bench.js`, under `emulate` (4x CPU, 1280x800x2).
 // Returns at once and measures by itself (a tool waiting on the page makes long frames of its own): read `window.__res`
 // after about a minute, and `window.__loaf` for every frame over 40 ms and what it was spent on (start, ms, what ran).
-// Set first, if wanted: `window.__plan = ['siege','pan','eyes','wall','raze','edits','season']` (default the first four), `window.__q` (quality,
+// Set first, if wanted: `window.__plan = ['siege','pan','eyes','wall','raze','edits','quality','season']` (default the first four), `window.__q` (quality,
 // 'medium'), `window.__town` ('town45.json', from `tick-times --grow`, copied into dist/ after each build).
 // siege: 12 s (20 before 13b) of a Great Siege from above; pan: sliding over it; eyes: the general's view; wall: 40 raiders breaking a
 // closed stone wall; raze: a building pulled down every 1.5 s; edits: the slowest frame after a road is laid, a house is placed,
-// finished and pulled down; season: the same as the season turns, its ground painted ahead as in play (110 s first: it needs that many frames).
+// finished and pulled down; quality: the slowest frames after each change of graphics level;
+// season: the same as the season turns, its ground painted ahead as in play (110 s first: it needs that many frames).
 () => { window.__res = {}; window.__loaf=[]; if(!window.__po){window.__po=new PerformanceObserver(l=>{for(const e of l.getEntries()) if(e.duration>40) window.__loaf.push(`${Math.round(e.startTime-(window.__t0??0))}ms dur ${Math.round(e.duration)} toRender ${Math.round(e.renderStart-e.startTime)} style ${Math.round(e.styleAndLayoutStart-e.startTime)} `+e.scripts.map(x=>`${x.invokerType}/${x.invoker}/${Math.round(x.duration)}`).join(' '));}); window.__po.observe({type:'long-animation-frame'});} (async () => {
   const h=window.__lanternfall, R=window.__res, wait=ms=>new Promise(r=>setTimeout(r,ms));
   const key=(t,code)=>window.dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(3).toLowerCase(),bubbles:true}));
@@ -31,6 +32,7 @@
     const b=mine(); await one('finished',()=>{ if(!b)return false; b.work=0; S.gridRev++; });
     await one('pulled down',()=>{ if(!b)return false; h.cmd({t:'demolish',x:b.x,y:b.y}); });
   }
-  if (plan.includes('season')) { await h.openTown('town45.json'); h.state.tick+=11000; await wait(110000); const g=[]; let on=true,last=0; const f=n=>{ if(last)g.push(Math.round(n-last)); last=n; if(on)requestAnimationFrame(f); }; requestAnimationFrame(f); await wait(300); h.viewSeason('spring'); await wait(1500); on=false; R.season=g.sort((a,b)=>b-a).slice(0,4).join(' '); h.viewSeason(null); }
+  if (plan.includes('quality')) { window.__ready=true; R.quality={}; for (const q of ['high','medium','low','medium']) { const g=[]; let on=true,last=0; const f=n=>{ if(last)g.push(Math.round(n-last)); last=n; if(on)requestAnimationFrame(f); }; requestAnimationFrame(f); await wait(400); g.length=0; window.__loaf.push('--'+q); h.setQuality(q); await wait(6000); on=false; R.quality[Object.keys(R.quality).length+' to '+q]=g.sort((a,b)=>b-a).slice(0,4).join(' '); } h.setQuality('medium'); }
+  if (plan.includes('season')) { await h.openTown('town45.json'); h.state.tick+=11000; if(window.__cpu){ await window.__cpu(1); await wait(42000); await window.__cpu(4); await wait(1000); } else await wait(110000); const g=[]; let on=true,last=0; const f=n=>{ if(last)g.push(Math.round(n-last)); last=n; if(on)requestAnimationFrame(f); }; requestAnimationFrame(f); await wait(300); window.__ready=true; await wait(300); g.length=0; window.__loaf.push('--season'); h.viewSeason('spring'); await wait(1500); on=false; R.season=g.sort((a,b)=>b-a).slice(0,4).join(' '); h.viewSeason(null); }
   R.done = true;
 })().catch(e=>{ window.__res.done="failed: "+e; }); return 'started'; }

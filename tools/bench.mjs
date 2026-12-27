@@ -1,5 +1,5 @@
 // 13b. Runs tools/frame-bench.js by itself in Chrome (4x CPU slowdown, 1280x800 at pixel ratio 2) against the preview build, `town45.json` in dist/.
-//   node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze] [--q=medium] [--port=4180] [--town=town45.json] [--calls | --draw | --profile [--under=name:line]]
+//   node tools/bench.mjs [siege,pan,eyes,wall,edits,quality,season,raze] [--q=medium] [--port=4180] [--town=town45.json] [--calls | --draw | --profile [--under=name:line]]
 // --profile: also what the frames' time went on, by function (build with `npx vite build --minify false` for names).
 // --draw: instead of timing play, the ms one draw of a still frame takes (sim paused), three times over, from above and through his eyes.
 // --calls: instead of timing, what the draw calls of one frame go on, by mesh, shadows apart (from above, then through the general's eyes).
@@ -33,11 +33,12 @@ function report(p) {
     busy += x.self; self[name(x)] = (self[name(x)] ?? 0) + x.self;
     const seen = new Set(); for (let u = x; u; u = u.up) if (!seen.has(name(u))) { seen.add(name(u)); whole[name(u)] = (whole[name(u)] ?? 0) + x.self; }
   }
-  // --under=placeUnits:123 what is called beneath one function (name, or name:line), as shares of everything.
+  // --under=update:123 what one function (name, or name:line) calls itself, whole time, then everything beneath it; as shares of everything.
   const under = process.argv.find((a) => a.startsWith('--under='))?.slice(8);
   if (under) {
-    const t = {};
-    for (const x of by.values()) { const seen = new Set(); for (let u = x; u; u = u.up) { if (name(u) === under || u.n.callFrame.functionName === under) { for (const k of seen) t[k] = (t[k] ?? 0) + x.self; break; } seen.add(name(u)); } }
+    const t = {}, own = {};
+    for (const x of by.values()) { const seen = new Set(); for (let u = x; u; u = u.up) { if (name(u) === under || u.n.callFrame.functionName === under) { for (const k of seen) t[k] = (t[k] ?? 0) + x.self; const k = [...seen].at(-1) ?? '(self)'; own[k] = (own[k] ?? 0) + x.self; break; } seen.add(name(u)); } }
+    console.log(`${under} calls`, Object.entries(own).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => `${k} ${((v / busy) * 100).toFixed(1)}`).join(' | '));
     console.log(`under ${under}`, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, v]) => `${k} ${((v / busy) * 100).toFixed(1)}`).join(' | '));
   }
   for (const [what, t] of [['self', self], ['whole', whole]]) console.log(what, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${((v / busy) * 100).toFixed(1)}`).join(' | '));
@@ -89,6 +90,7 @@ try {
   } else {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.exposeFunction('__cpu', (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate }).then(() => {}));
     const profile = process.argv.includes('--profile');
     if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); }
     await page.evaluate(([plan, q, town]) => { window.__plan = plan; window.__q = q; window.__town = town; }, [plan, q, town]);
@@ -100,6 +102,6 @@ try {
     if (profile) { await page.waitForFunction(() => window.__ready, null, { timeout: 60000, polling: 100 }); await cdp.send('Profiler.start'); }
     await page.waitForFunction(() => window.__res?.done, null, { timeout: 400000, polling: 1000 });
     if (profile) report((await cdp.send('Profiler.stop')).profile);
-    console.log(JSON.stringify(await page.evaluate(() => ({ gpu: window.__lanternfall.gpuName(), shaders: window.__shaders, ...window.__res, hash: undefined })), null, 1));
+    console.log(JSON.stringify(await page.evaluate(() => ({ gpu: window.__lanternfall.gpuName(), shaders: window.__shaders, ...window.__res, long: window.__loaf.slice(Math.max(0, window.__loaf.findIndex((l) => l.startsWith('--')))) })), null, 1));
   }
 } finally { await browser.close(); }

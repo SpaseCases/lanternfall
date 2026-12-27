@@ -59,7 +59,7 @@ export function mountStockTags(root: HTMLElement): { update(s: SimState, v: TagV
   const marks = new Map<string, Mark>();
   let spots: FoodSpot[] = [];
   let panels: DOMRect[] = [];
-  let counted = -Infinity;
+  let counted = -Infinity, w = 0, h = 0;
   let of: SimState | null = null;
   const p = new THREE.Vector3();
 
@@ -93,6 +93,19 @@ export function mountStockTags(root: HTMLElement): { update(s: SimState, v: TagV
     return t;
   };
 
+  // 13b: a browser that has never painted a mark's ring stops everything for 0.1 s at the first one (it did as a pan
+  // began): one is painted while the game loads, too faint to see.
+  const first = markOf({ key: 'first', kind: 'berries' } as FoodSpot);
+  marks.delete('first');
+  first.e.className = 'stock-tag';
+  first.bar.setAttribute('stroke-dasharray', '60 100');
+  const early = document.createElement('div');
+  early.className = 'stock-tags';
+  early.style.opacity = '0.01';
+  early.append(first.e);
+  root.prepend(early);
+  setTimeout(() => early.remove(), 4000);
+
   return {
     update(s, v) {
       const show = !v.hidden && (v.dist <= TAGS_TO || !!v.food?.size);
@@ -102,12 +115,12 @@ export function mountStockTags(root: HTMLElement): { update(s: SimState, v: TagV
       if (s !== of || now - counted > COUNT_EVERY) {
         spots = foodSpots(s);
         panels = panelsIn(root).filter((c) => c !== box).map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+        [w, h] = [box.clientWidth, box.clientHeight]; // (13b: not asked every frame: the browser lays the page out anew to answer)
         counted = now;
         of = s;
       }
       const shown: { spot: FoodSpot; mine: boolean; x: number; y: number; left: number; full: number }[] = [];
       const R = SIZE / 2;
-      const [w, h] = [box.clientWidth, box.clientHeight];
       v.camera.updateMatrixWorld();
       for (const spot of spots) {
         const mine = !!v.food?.has(spot.key);

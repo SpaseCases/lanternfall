@@ -22,6 +22,7 @@ import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { setRoofSnow } from './city/roofSnow.ts';
 import { leanScene, placeScene, splitLand, unwarm } from './lean.ts';
+import { createReadyLevel, shaderKey } from './readyLevel.ts';
 import { createCasters, keepStillShadows } from './stillShadows.ts';
 import { setGroundWeather } from './veil.ts';
 import type { Sky } from '../sim/weather.ts';
@@ -61,6 +62,8 @@ export interface World {
   setTown(state: SimState): void;
   /** Round 4: graphics quality (grass, flowers, ferns, forest floor, far woods, yard clutter, wind, shadows). */
   setQuality(q: QualityDef): void;
+  /** 13b: has the shaders of a level made beside the game (readyLevel.ts); change to it once this resolves. `wanted` false: no longer. */
+  readyFor(q: QualityDef, wanted: () => boolean): Promise<void>;
   /** 19: how a sim tree is drawn, for its fall. */
   treeLook(state: SimState, k: number): TreeLook | null;
   /** Night glow points of the town's lantern posts (round 4 yard props). */
@@ -122,6 +125,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
+  // 13b: asking whether each shader came out right makes the game wait for it; only while developing.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   // Filmic: soft highlight roll-off and gentler colour. The pixel looks render into a linear
   // target and tone map in their blit (src/render/look.ts); the full-resolution looks tone map
   // in the materials as they draw to the screen.
@@ -171,6 +176,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   });
   // 13: they are drawn from a scene of their own, borrowing the lights. Drawing the town's scene again for them walked all
   // of it twice more, and without its lanterns: every material in town was then set up anew for the other set of lights.
+  const levels = createReadyLevel(renderer, scene, camera, sun, hemi);
+  /** Whether the picture goes through the effects' pass before the screen. */
+  let look_: LookName = 'lowpoly';
+  const offscreen = (q: QualityDef): boolean => LOOKS[look_].pixel > 0 || q.air === QUALITY.high.air;
   const viewScene = new THREE.Scene();
   viewScene.matrixWorldAutoUpdate = false; // the town's pass has just placed them all
   let handsReady = false;
@@ -379,7 +388,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     shadowTally,
     propLights: props.lights,
     propCount: () => props.count(),
+    readyFor: (q, wanted) => levels.ready(q, offscreen(q), wanted, world.viewModel),
     setQuality(q) {
+      levels.has(shaderKey(q, offscreen(q)));
       // 22: laying the woods out again is a long frame: only when something about them changed.
       if (unset || PLANT_FIELDS.some((k) => q[k] !== quality_[k])) {
         floor.setQuality(q);
@@ -605,6 +616,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       skyDome.position.copy(camera.position);
       const all = scene.children, some = placeScene(scene, casters);
       const def = LOOKS[look];
+      look_ = look;
       // 11a: the air effects go over the finished picture. The smooth look only has High's: at full resolution they cost far more.
       const own = quality_.air;
       const fx = own && { def: world.airOnly ? { ...own, ...world.airOnly } : own, air };

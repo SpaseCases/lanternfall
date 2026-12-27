@@ -141,8 +141,12 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
     }
   };
 
+  let beat = 0, had: { s: SimState; selected: readonly number[]; pending: SquadCall | null } | null = null;
   return {
     update(s, ui) {
+      // 13b: every fourth frame is enough, unless something was picked.
+      if (beat++ % 4 && had && had.s === s && had.selected === ui.selected && had.pending === ui.pending) return;
+      had = { s, selected: ui.selected, pending: ui.pending };
       const stalls = horseRoom(s);
       const hall = seatLevel(s) >= 1;
       panel.hidden = !hall && !s.squads.length && !stalls;

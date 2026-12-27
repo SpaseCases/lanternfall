@@ -148,6 +148,18 @@ let dustShare = 1;
 /** 22: the settings beside Detail; a level from the address is drawn whole until the player changes one. */
 let picks: Picks = isQuality(params.get('quality')) ? AS_DETAIL : settings;
 setQuality(quality);
+/** 13b: a change of level in play waits until its shaders are made (`readyFor`); one asked for since takes its place. */
+let asked = 0;
+function changeQuality(q: Quality): void {
+  quality = q;
+  const mine = ++asked;
+  const go = (): void => {
+    if (mine !== asked) return;
+    setQuality(q);
+    auto?.hold();
+  };
+  void world.readyFor(mixQuality(q, picks), () => mine === asked).then(go, go);
+}
 function setQuality(q: Quality): void {
   quality = q;
   const def = mixQuality(q, picks);
@@ -161,15 +173,14 @@ function setQuality(q: Quality): void {
 /** 22: shadows, grass and trees, or light effects changed. */
 function pickParts(): void {
   picks = settings;
-  setQuality(quality);
-  auto?.hold();
+  changeQuality(quality);
 }
 /** The settings menu's pick. */
 function pickQuality(q: Quality | 'auto'): void {
   settings.quality = q;
   saveSettings(settings);
   auto = q === 'auto' ? new AutoQuality(quality) : null;
-  if (q !== 'auto') setQuality(q);
+  if (q !== 'auto') changeQuality(q);
 }
 function runAuto(dt: number): void {
   if (!auto) return;
@@ -180,7 +191,7 @@ function runAuto(dt: number): void {
   }
   const calm = !fp.active && !state.units.some((u) => (u.kind === 'raider' || u.kind === 'ram') && u.camp < 0);
   if (!auto.frame(dt, !paused && state.outcome === 'playing', calm)) return;
-  setQuality(auto.level);
+  changeQuality(auto.level);
   settings.autoAt = auto.level;
   saveSettings(settings);
 }
