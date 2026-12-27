@@ -1,6 +1,6 @@
 # 16: UI fixes
 
-Row in `GAME_DESIGN.md`. Branch `m16-ui-fixes`. Sonnet 5.6, medium effort. Either Duet or the PC. Planned 2026-12-27 while building 15; no code yet.
+Row in `GAME_DESIGN.md`. Branch `m16-ui-fixes`. Sonnet 5.6, medium effort. Either Duet or the PC. Built by Duet 2026-12-27 on `m16-ui-fixes-cda9zm` (the only branch its session could push to).
 
 ## The owner asked for
 - "There are some ui glitches as well": text overlaps or is cut off, panels cover each other, things flicker or stay stuck. Which screens: not said, 16 finds them.
@@ -11,20 +11,19 @@ Row in `GAME_DESIGN.md`. Branch `m16-ui-fixes`. Sonnet 5.6, medium effort. Eithe
 - "make it so the weapons you don't have aren't grayed out but instead aren't there at all"
 
 ## Where things are
-Read with `tools/outline.ts`; line numbers are from 2026-12-27.
-- **Build bar:** `src/ui/hud.ts`, `mountHud` (`rows`, `writeKeys`). `src/style.css`, `.build-tools .key` is laid over the button's top right corner and `.name` leaves it only 12 px, so a name that fills its button, or a longer key label (`keyLabel` in `src/game/binds.ts`), runs under it. Read from the code, not seen on screen.
-- **Tab names:** `TABS` in `src/data/tools.ts`. "from the Animals tab" is also written in `src/ui/hintWords.ts` (`food` hint).
-- **People line:** `hud.ts`, `people.n` and `people.of` ("12/14 · 3 free").
-- **Homes:** `housingCap` and `villagerCount` in `src/sim/economy.ts`. A villager with no house lives in the main building (`home` is its id or -1, `homesOf` in `src/sim/happiness.ts`), which has beds for `START.villagers`. More people than beds happens after a house is lost, or with refugees (`onFloor` in `src/sim/townEvents.ts`).
-- **Ruler stories:** `HOUSES` in `src/data/houses.ts` (`story`, `walls`); drawn in `pickHouse`, `src/ui/housePicker.ts`; `.house .story` and `.house .walls` in `housePicker.css`.
-- **Weapons:** `src/ui/generalHud.ts`: the slots are made once from `WEAPON_ORDER`, and `set('owned', …)` grays what `canHold` refuses. That is two things: not his (hide it), and his but not usable here, like the axe on horseback (still gray). The number keys: `src/game/firstPerson.ts`, `Digit`.
-- **Look here first for glitches:** the main building's line (`.seat`). Since 15 its button also gives the people needed ("Raise to keep: … wood, … stone, … gold, 30 people"), and nobody has seen it at 1280 wide.
+- **Build bar:** `src/ui/hud.ts` (`mountHud`: the key stands inside the name, `slips` holds the messages and `why`, `storesAt` holds the stores sheet), `src/style.css` (`.build-tools`, `.toasts`, `.stores-at`, `.side-panels`).
+- **Tab names:** `TABS` in `src/data/tools.ts`; "from the Food tab" in `src/ui/hintWords.ts`.
+- **Homeless:** `homeless` in `src/sim/economy.ts`, drawn by `hud.ts` (`noBed`).
+- **Ruler stories:** `HOUSES` in `src/data/houses.ts`; `pickHouse` in `src/ui/housePicker.ts`; `.house .walls` in `housePicker.css`.
+- **Weapons:** `slotOf` and `slotKeys` in `src/ui/handWords.ts`, used by `src/ui/generalHud.ts`.
+- **A start that fails:** `src/ui/startFailed.ts` (new), called by `src/start.ts`.
+- **Tests:** `test/hud-words.test.ts` (new).
 
-## Open questions (ask at the start, multiple choice; the first answer is the recommended one)
-1. **Where does the count of people without a home show?** In the people line at the top, in red, only when there are some · as its own mark in the top bar, always · only in the Stores sheet.
-2. **Who counts as without a home?** People there is no bed for, in the houses or the main building · everyone who doesn't live in a house, also those in the main building.
-3. **When a weapon isn't shown, what happens to the number keys?** Each weapon keeps its own number (the bow stays 4) · the ones you own close up, 1, 2, 3.
-4. **How short should a ruler's story be?** One sentence · no story, just the name, bonus and walls.
+## The owner's answers (2026-12-27: "A for all four")
+1. The count of homeless people stands **in the people line at the top, in red, only when there are some**.
+2. It counts **people there is no bed for**, in the houses or the main building.
+3. A weapon that isn't shown leaves its number free: **each keeps its own** (the bow stays 4).
+4. A ruler's story is **one sentence**.
 
 ## Notes
 - Nothing here changes the rules or the saved state: no new `SIM_VERSION`. The homeless count is worked out from the state, in one pure function with a test.
@@ -44,4 +43,40 @@ Roads (17), placing what you can't afford and graying it (18).
 - **Owner playtest:** do you still see any glitches?
 
 ## Result
-(filled in at the end)
+**What you asked for**
+- **Build bar:** the key has its own corner of the name, so a long name or a long key wraps beside it and can't run under it.
+- The Animals tab is **Food**.
+- **"3 homeless"** in red in the people line, only while there are some.
+- **Rulers:** one sentence each; under it a dotted line and a small WALLS label.
+- **Weapons he doesn't own have no slot.** What he owns but can't use where he is (the axe in the saddle) stays gray. The help line names only the keys he has ("1, 4 or Q weapons").
+
+**Glitches found, each fixed**
+
+| Where | What was wrong | Fix |
+|---|---|---|
+| House picker, 1204×660 | Back and Choose below the edge | shorter stories, less space in low windows |
+| Flag maker, 1204×660 | the raven alone on a second row, "Found the town" below the edge | narrower symbol buttons, less space |
+| Founding a town | if the game can't start (no 3D in the browser), "Founding your town…" stays for good | a page that says so, with a way back |
+| Town, build bar | "It has to stand beside a road" lay on top of the other messages | it is the lowest slip of the same stack |
+| Town, 1204 wide | the stores sheet lay over the raid warning and the raise button | it hangs right under the main building's line |
+| Town, under 1100 wide | the clock dropped onto the army panel | the goods bar folds in two instead |
+| Town, right side | an event's tag, and a warlord's, lay on the happiness, trade and building panels | the panels leave room for them |
+| Town, general captive | his card lay on the same panels | the panels move up |
+| Town, Walls tab | the wide bar touched the version in the corner | the bar stands 7 px higher |
+| General on horseback | the long help line ran over his health bars | it folds in two, clear of them |
+| Your towns | a very long name pushed the delete question out of its card | the name wraps |
+
+**How it was looked at**
+- **In a real browser** (the public site, so before the fixes): title, Settings and the house picker at 1280×800, 1204×660 and 1920×992; Controls, Help with two topics, Credits and the flag maker at 1204×660. That browser has no 3D, so no town opens in it.
+- **Not in a real browser:** the town and the general's view, and every fix. The game's own page code filled 81 screens (each build tab, 31 panels of buildings and fields, happiness, army, the event tags and cards, the general on foot, mounted and captive, the end pages), and a layout program outside the browser drew them at 1280×800, 1204×660, 1920×1080 and 1100×700 and looked for text out of its box and panels on each other. It follows most of the page's rules but not all, so small distances can be off. It can't fold the goods bar in two (a big town with homeless people, windows about 1200 wide or less) and doesn't show the picker's two buttons: look at those first.
+- **Flicker and things that stay stuck** show only in the running game. Only the founding page was found, from reading the code and seeing it.
+
+**For the PC:** run `tools/text-fit.js` at the three sizes. It now also reports panels lying on each other; that part was written without a browser and has not been run.
+
+**Checks:** typecheck and build pass. `npm test`: 753 of 754 pass. The one failure is `main`'s own, as in 15: `test/viewModel.test.ts` says `src/data/generalGear.ts` is out of date with its builder (that computer runs Node 22, not 24). No rule and no saved state changed.
+
+📷 `16-shots/`: `build-bar`, `people-line-homeless`, `general-weapons`, `house-picker`. All four are drawn by that layout program, not by a browser.
+
+## Seen, not changed
+- A warlord's spoken note (`.lord-note`) shows for a moment on the right, where a panel may be open.
+- The Food tab has the pastures and pens, but the farm, fields and bakery are still under Farming.

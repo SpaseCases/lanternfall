@@ -9,6 +9,7 @@ import type { TownCard } from './game/saves.ts';
 import { pickHouse } from './ui/housePicker.ts';
 import { dressPage } from './ui/paper.ts';
 import { showTitle } from './ui/title.ts';
+import { startFailed } from './ui/startFailed.ts';
 import { mountTooltips } from './ui/tooltip.ts';
 import { sceneUrl } from './ui/titleScene.ts';
 import { pickTown } from './ui/townList.ts';
@@ -42,6 +43,11 @@ async function ask(): Promise<Play> {
 
 const arms = chosenInAddress(address);
 choose(arms ? { town: { ...arms, ...rulesInAddress(address), name: '' }, slot: null, open: null } : await ask());
-await import('./main.ts');
+try {
+  await import('./main.ts');
+} catch (e) {
+  startFailed(document.body); // 16: it used to say "Founding…" for good
+  throw e;
+}
 document.querySelector('.newtown')?.remove();
 document.querySelector('.scene')?.remove();
