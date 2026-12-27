@@ -57,7 +57,7 @@ import { carriesTorch } from '../sim/lights.ts';
 import { rankOf } from '../sim/army.ts';
 import { isMelee, isShooter } from '../sim/raiderTactics.ts';
 import { createMissiles } from './missiles.ts';
-import { ATTACK, createMotion, ease, wrap, type Body, type Motion } from './motion.ts';
+import { ATTACK, createMotion, ease, unseen, wrap, type Eye, type Body, type Motion } from './motion.ts';
 
 export interface Extra {
   /** A body, or a role ('raider', 'knight', 'villager': a mix of its bodies picked by index) unless `exact`. */
@@ -356,6 +356,19 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     b.frame = c.frameAt(clip, b.start, b.loop, b.rate, t);
     put(body, m, clip, b.start, b.loop, b.rate, tints, b.fadeFrom, b.fadeAt);
   };
+  /** 13b: remembers a body drawn at `m`, for the frame he may be left as he is in. Only for those with nothing else drawn of them. */
+  const keep = (b: Body, body: string, clip: number, tints?: number[]): void => {
+    if (!b.far) return;
+    const a = (b.again ??= { ok: false, m: new THREE.Matrix4(), pos: new THREE.Vector3(), yaw: 0, body, clip, tints, torch: null });
+    a.ok = true;
+    a.torch = null;
+    a.m.copy(m);
+    a.pos.copy(pos);
+    a.yaw = Number.isNaN(b.yaw) ? 0 : b.yaw;
+    a.body = body;
+    a.clip = clip;
+    a.tints = tints;
+  };
   /** A torch's flame, for the night glow: where the baked torch's tip is in this clip, on a man placed by `pos` and `q`. */
   const torchGlow = (n: number, clip: number, k: number): void => {
     const at = TORCH_TIPS[clip];
@@ -553,7 +566,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       for (const ch of FILES) counts[ch] = 0;
       const torchesOn = daylight < 0.6;
       const gone = Math.max(0, animTime - lastAnim);
-      const dt = Math.min(0.1, gone);
+      const dt = Math.min(0.1, gone), frameDt = dt;
       lastAnim = animTime;
       byId.clear();
       for (const b of state.buildings) byId.set(b.id, b);
@@ -581,6 +594,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         } else if (o.kind === 'raider' || o.kind === 'ram') foes.push(o);
       }
       townFoes.push(...foes);
+      // 13b: far people are brought up to date every other frame (not in another town's first).
+      const from: Eye | undefined = eye && state === lastState ? { x: eye.x, y: eye.y, z: eye.z, general: genUnit } : undefined;
       if (state !== lastState) {
         lastState = state;
         looks.clear();
@@ -593,11 +608,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       // A beaten raid: the soldiers cheer for a few seconds.
       const won = state.events.some((ev) => ev.type === 'raidSurvived' && state.tick - ev.tick < CHEER_TICKS) && state.raids.some((r) => r.done && (!r.leaving || r.broke));
       life.move(state, Math.min(1, gone));
-      motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id));
+      motion.place(state, (u) => this.lerpPosition(u.id, u.x, u.z, alpha, true), dt, (id) => life.at(id), from);
       engines.update(state, alpha, dt);
       siege.begin(state, alpha, dt);
       banners.begin(state, (x, z, r) => motion.obstacles.clear(x, z, r), motion.obstacles.rev);
-      const turn = ease(dt, 0.09);
+      const turning = ease(dt, 0.09);
       /** A raider or soldier in his outfit, his size and his colours; returns the size. */
       const armed = (b: Body, u: Unit, clip: number): number => {
         const look = lookOf(u);
@@ -606,6 +621,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         b.near = body === full;
         m.compose(pos, q, size.set(look.size, look.size, look.size));
         drawBody(b, body, clip, animTime, look.tints);
+        keep(b, body, clip, look.tints);
         return look.size;
       };
       buckets.length = 0;
@@ -614,10 +630,18 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         if (own ? own.hidden : u.kind === 'villager' && indoors(u)) continue;
         const gen = u.kind === 'general' ? state.general : null;
         if (gen && this.hideGeneral && !gen.mounted) continue;
-        // 6d: a camp's bandits stay hidden while their region is unexplored (the camp is too).
-        if (u.camp >= 0 && state.regions[u.camp]?.revealed === false) continue;
+        if (unseen(state, u)) continue;
         const b = motion.body(u.id);
         if (!b) continue;
+        const again = b.again;
+        if (b.skip && again) {
+          put(again.body, again.m, again.clip, b.start, b.loop, b.rate, again.tints, b.fadeFrom, b.fadeAt);
+          if (u.kind === 'raider') banners.carried(u, again.pos, again.yaw);
+          if (again.torch) (torchPoints[nt++] ??= new THREE.Vector3()).copy(again.torch);
+          continue;
+        }
+        if (again) again.ok = false; // until he's drawn with nothing in his hands (`keep`)
+        const dt = b.step, turn = dt === frameDt ? turning : ease(dt, 0.09);
         // 7n: an engine's crew at their places: a step in to its windlass, back out to watch.
         const crew = u.task === 'crew' ? engines.crew(state, u) : null;
         const up = u.post >= 0 && u.kind === 'villager' ? towerPose(state, u, foes) : null; // 9l
@@ -850,9 +874,9 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         }
         if (!Number.isNaN(face)) b.yaw = Number.isNaN(b.yaw) ? face : b.yaw + wrap(face - b.yaw) * turn;
         const yaw = Number.isNaN(b.yaw) ? 0 : b.yaw;
-        q.setFromEuler(e.set(0, yaw, 0));
+        q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
         pos.set(x, bob, z);
-        m.compose(pos, q, one);
+        if (gen || u.role === 'rider' || u.kind === 'soldier') m.compose(pos, q, one);
         if (u.kind === 'raider') banners.carried(u, pos, yaw); // 8c
         if (gen) {
           // Another weapon is another body: nothing to fade from.
@@ -904,6 +928,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             buckets.push({ m: m.clone(), full: !!line && pailAt(state, line, line.men.indexOf(u.id)).full });
           }
           drawBody(b, body, b.clip, animTime, who.tints);
+          if (own && !hunts && own.load === 0 && !crew && !up && !own.step && u.task !== 'watch' && u.task !== 'bucket') keep(b, body, b.clip, who.tints);
         } else if (u.kind === 'scout') {
           const who = personFor(u.id);
           const full = have(who.body);
@@ -932,7 +957,10 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const bearer = carriesTorch(state, u) && b.clip !== ACLIP.climb; // (8a: both hands on a ladder)
           const clip = bearer ? withTorch(b.clip) : b.clip;
           const k = armed(b, u, clip);
-          if (bearer) torchGlow(nt++, clip, k);
+          if (bearer) {
+            torchGlow(nt++, clip, k);
+            if (b.far && b.again) b.again.torch = torchPoints[nt - 1]?.clone() ?? null;
+          }
         }
       }
       // 7k: the killed go down where they stood, lie there till the fight is over and sink away.

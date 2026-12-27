@@ -10,13 +10,13 @@
 () => { window.__res = {}; window.__loaf=[]; if(!window.__po){window.__po=new PerformanceObserver(l=>{for(const e of l.getEntries()) if(e.duration>40) window.__loaf.push(`${Math.round(e.startTime-(window.__t0??0))}ms dur ${Math.round(e.duration)} toRender ${Math.round(e.renderStart-e.startTime)} style ${Math.round(e.styleAndLayoutStart-e.startTime)} `+e.scripts.map(x=>`${x.invokerType}/${x.invoker}/${Math.round(x.duration)}`).join(' '));}); window.__po.observe({type:'long-animation-frame'});} (async () => {
   const h=window.__lanternfall, R=window.__res, wait=ms=>new Promise(r=>setTimeout(r,ms));
   const key=(t,code)=>window.dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(3).toLowerCase(),bubbles:true}));
-  const run = async (secs) => { const g=[]; let last=0,t0=0; await new Promise(done=>{ const f=n=>{ if(last) g.push([n-t0,n-last]); else {t0=n; window.__t0=n; window.__loaf.push('--run');} last=n; n-t0<secs*1000?requestAnimationFrame(f):done(); }; requestAnimationFrame(f); });
-    const s=g.map(x=>x[1]).sort((a,b)=>a-b), q=p=>+s[Math.min(s.length-1,Math.floor(p*s.length))].toFixed(1), st=h.stats();
-    return [`avg ${(s.reduce((a,b)=>a+b,0)/s.length).toFixed(1)} p95 ${q(.95)} p99 ${q(.99)} worst ${q(1)} over17 ${s.filter(x=>x>17.5).length}/${s.length} over33 ${s.filter(x=>x>33.4).length} over50 ${s.filter(x=>x>50).length}`, g.filter(x=>x[1]>40).map(x=>Math.round(x[0])+':'+Math.round(x[1])).join(' '), `js ${st.workMs} gpu ${st.gpuMs} draws ${st.drawCalls} tris ${(st.triangles/1e6).toFixed(2)}M raiders ${st.raiders}`]; };
+  const run = async (secs) => { window.__ready=true; if(window.__work) window.__work.length=0; const g=[]; let last=0,t0=0; await new Promise(done=>{ const f=n=>{ if(last) g.push([n-t0,n-last]); else {t0=n; window.__t0=n; window.__loaf.push('--run');} last=n; n-t0<secs*1000?requestAnimationFrame(f):done(); }; requestAnimationFrame(f); });
+    const s=g.map(x=>x[1]).sort((a,b)=>a-b), q=p=>+s[Math.min(s.length-1,Math.floor(p*s.length))].toFixed(1), st=h.stats(), w=window.__work?.filter(x=>x>1).sort((a,b)=>a-b);
+    return [`avg ${(s.reduce((a,b)=>a+b,0)/s.length).toFixed(1)} p95 ${q(.95)} p99 ${q(.99)} worst ${q(1)} over17 ${s.filter(x=>x>17.5).length}/${s.length} over33 ${s.filter(x=>x>33.4).length} over50 ${s.filter(x=>x>50).length}`, g.filter(x=>x[1]>40).map(x=>Math.round(x[0])+':'+Math.round(x[1])).join(' '), `js ${st.workMs} gpu ${st.gpuMs} draws ${st.drawCalls} tris ${(st.triangles/1e6).toFixed(2)}M raiders ${st.raiders}`, w?`work avg ${(w.reduce((a,b)=>a+b,0)/w.length).toFixed(2)} middle ${w[w.length>>1].toFixed(2)}`:'']; };
   const plan = window.__plan ?? ['siege','pan','eyes','wall'];
   h.setQuality(window.__q ?? 'medium');
   key('keydown','KeyA'); key('keyup','KeyA'); // the sound wakes on the first key, as it does at the title: 170 ms once
-  if (plan.some(p=>p!=='wall')) { await h.openTown(window.__town ?? 'town45.json'); await wait(8000); }
+  if (plan.some(p=>p!=='wall')) { await h.openTown(window.__town ?? 'town45.json'); await wait(8000); window.__ready = true; }
   if (plan.includes('siege')) R.siege = await run(12);
   if (plan.includes('pan')) { key('keydown','KeyD'); setTimeout(()=>{key('keyup','KeyD');key('keydown','KeyA');},2500); setTimeout(()=>key('keyup','KeyA'),7500); R.pan = await run(8); }
   if (plan.includes('eyes')) { R.fp = h.firstPerson(true); await wait(4000); R.eyes = await run(8); h.firstPerson(false); await wait(1000); }

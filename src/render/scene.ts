@@ -21,7 +21,7 @@ import { createTerrain, resetGroundTable, splitAD, seamNormals, terrainHeight } 
 import type { Kit } from './props.ts';
 import { createWater } from './city/water.ts';
 import { setRoofSnow } from './city/roofSnow.ts';
-import { leanScene, splitLand, unwarm } from './lean.ts';
+import { leanScene, placeScene, splitLand, unwarm } from './lean.ts';
 import { createCasters, keepStillShadows } from './stillShadows.ts';
 import { setGroundWeather } from './veil.ts';
 import type { Sky } from '../sim/weather.ts';
@@ -131,6 +131,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const casters = createCasters();
 
   const scene = new THREE.Scene();
+  scene.matrixWorldAutoUpdate = false; // 13b: `placeScene` does it
   scene.background = new THREE.Color(0xb9c4c8);
   scene.fog = new THREE.FogExp2(0xb9c4c8, HAZE);
 
@@ -600,18 +601,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     draw(look) {
       renderer.info.reset();
       // 6d: the fog of war's veil on anything new in the scene; 13: and nothing sent or set up that isn't drawn.
-      leanScene(scene, casters);
+      // 13b: it also places everything, and three.js is handed only the children with something to draw.
       skyDome.position.copy(camera.position);
+      const all = scene.children, some = placeScene(scene, casters);
       const def = LOOKS[look];
       // 11a: the air effects go over the finished picture. The smooth look only has High's: at full resolution they cost far more.
       const own = quality_.air;
       const fx = own && { def: world.airOnly ? { ...own, ...world.airOnly } : own, air };
       try {
+        scene.children = some;
         if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass, fx ?? undefined);
         if (fx && quality_.air === QUALITY.high.air) return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
         renderer.render(scene, camera);
         viewPass();
       } finally {
+        scene.children = all;
         unwarm();
       }
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());

@@ -754,6 +754,8 @@ window.__lanternfall = {
       const b = units.motion.body(u.id);
       return b ? [[u.id, u.kind, +b.x.toFixed(2), +b.z.toFixed(2), +b.ox.toFixed(2), +b.oz.toFixed(2), b.clip, +b.rate.toFixed(2)]] : [];
     }),
+  /** 13b: people drawn, those far enough off to wait, and those waiting in this frame. */
+  waits: () => { const all = state.units.flatMap((u) => units.motion.body(u.id) ?? []); return [all.length, all.filter((b) => b.far).length, all.filter((b) => b.skip).length]; },
   /** Round 5: how many units overlap a tree, prop, building or each other, as drawn and at the sim's own spot (before the fix). */
   clipCheck() {
     const out: [number, number] = [0, 0];

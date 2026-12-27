@@ -1,5 +1,5 @@
 // 13b. Runs tools/frame-bench.js by itself in Chrome (4x CPU slowdown, 1280x800 at pixel ratio 2) against the preview build, `town45.json` in dist/.
-//   node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze] [--q=medium] [--port=4180] [--town=town45.json] [--calls | --draw | --profile]
+//   node tools/bench.mjs [siege,pan,eyes,wall,edits,season,raze] [--q=medium] [--port=4180] [--town=town45.json] [--calls | --draw | --profile [--under=name:line]]
 // --profile: also what the frames' time went on, by function (build with `npx vite build --minify false` for names).
 // --draw: instead of timing play, the ms one draw of a still frame takes (sim paused), three times over, from above and through his eyes.
 // --calls: instead of timing, what the draw calls of one frame go on, by mesh, shadows apart (from above, then through the general's eyes).
@@ -22,17 +22,23 @@ function report(p) {
     if (inFrame.get(id)) { if (!run || gap) runs.push((run = { at, us: 0, t: {} })); gap = 0; run.us += dt; const seen = new Set(); for (let u = by.get(id); u; u = u.up) { const k = `${u.n.callFrame.functionName || '(anon)'}:${u.n.callFrame.lineNumber + 1}`; if (!seen.has(k)) { seen.add(k); run.t[k] = (run.t[k] ?? 0) + dt; } } }
     else if (!/garbage/.test(by.get(id).n.callFrame.functionName)) gap = 1;
   });
-  // (The first 8.3 s are the town opening and settling.)
-  for (const r of runs.filter((r) => r.at > 8.3e6).sort((a, b) => b.us - a.us).slice(0, 16)) console.log(`frame at ${(r.at / 1e6).toFixed(1)}s, ${(r.us / 1000).toFixed(0)} ms:`, Object.entries(r.t).sort((a, b) => b[1] - a[1]).filter(([k, v]) => v > r.us * 0.07).slice(2, 22).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(' | '));
+  for (const r of runs.sort((a, b) => b.us - a.us).slice(0, 16)) console.log(`frame at ${(r.at / 1e6).toFixed(1)}s, ${(r.us / 1000).toFixed(0)} ms:`, Object.entries(r.t).sort((a, b) => b[1] - a[1]).filter(([k, v]) => v > r.us * 0.07).slice(2, 22).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(' | '));
   // Long work outside them (key presses, sound, files arriving).
   let from = 0, t = {}, len = 0; at = 0;
-  const end = () => { if (len > 25000 && from > 8.3e6) console.log(`outside a frame at ${(from / 1e6).toFixed(1)}s, ${(len / 1000).toFixed(0)} ms:`, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(' | ')); t = {}; len = 0; };
+  const end = () => { if (len > 25000) console.log(`outside a frame at ${(from / 1e6).toFixed(1)}s, ${(len / 1000).toFixed(0)} ms:`, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(' | ')); t = {}; len = 0; };
   p.samples.forEach((id, i) => { at += p.timeDeltas[i]; const f = by.get(id).n.callFrame.functionName; if (inFrame.get(id) || f === '(idle)') return end(); if (!len) from = at; const dt = p.timeDeltas[i + 1] ?? 0; len += dt; for (let u = by.get(id); u; u = u.up) { const k = `${u.n.callFrame.functionName || '(anon)'}:${u.n.callFrame.lineNumber + 1}`; t[k] = (t[k] ?? 0) + dt; } });
   let busy = 0;
   for (const x of by.values()) {
     if (/^\((idle|program|root)\)/.test(name(x))) continue;
     busy += x.self; self[name(x)] = (self[name(x)] ?? 0) + x.self;
     const seen = new Set(); for (let u = x; u; u = u.up) if (!seen.has(name(u))) { seen.add(name(u)); whole[name(u)] = (whole[name(u)] ?? 0) + x.self; }
+  }
+  // --under=placeUnits:123 what is called beneath one function (name, or name:line), as shares of everything.
+  const under = process.argv.find((a) => a.startsWith('--under='))?.slice(8);
+  if (under) {
+    const t = {};
+    for (const x of by.values()) { const seen = new Set(); for (let u = x; u; u = u.up) { if (name(u) === under || u.n.callFrame.functionName === under) { for (const k of seen) t[k] = (t[k] ?? 0) + x.self; break; } seen.add(name(u)); } }
+    console.log(`under ${under}`, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, v]) => `${k} ${((v / busy) * 100).toFixed(1)}`).join(' | '));
   }
   for (const [what, t] of [['self', self], ['whole', whole]]) console.log(what, Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${((v / busy) * 100).toFixed(1)}`).join(' | '));
 }
@@ -49,6 +55,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: false, time
 say('browser open');
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })).newPage();
 page.on('pageerror', (e) => console.log('page error:', e.message));
+// What the game's own frame code takes, apart from the screen's rhythm: `work` in the results.
+await page.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window); window.__work = []; window.requestAnimationFrame = (f) => raf((t) => { const a = performance.now(); f(t); window.__work.push(performance.now() - a); }); });
 await page.goto(`http://localhost:${port}/?seed=1&house=frontier&quality=${q}`);
 await page.waitForFunction(() => !!window.__lanternfall, null, { timeout: 25000 });
 await page.waitForTimeout(5000); // the bodies and shaders still on their way
@@ -84,12 +92,12 @@ try {
     const profile = process.argv.includes('--profile');
     if (profile) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); }
     await page.evaluate(([plan, q, town]) => { window.__plan = plan; window.__q = q; window.__town = town; }, [plan, q, town]);
-    if (profile) await cdp.send('Profiler.start');
-    // Shaders set up while the game runs: each is a long frame.
+        // Shaders set up while the game runs: each is a long frame.
     await page.evaluate(() => { const h = window.__lanternfall, seen = new Set(), t0 = performance.now(); window.__shaders = [];
       const look = () => { for (const p of h.programs?.() ?? []) if (!seen.has(p.id)) { seen.add(p.id); if (performance.now() - t0 > 500) window.__shaders.push(`${((performance.now() - t0) / 1000).toFixed(1)}s ${p.name || p.type} ${p.cacheKey.replace(/[\s\S]*?(MeshLambert|MeshDepth|MeshBasic|physical|lambert|depth|basic)/, '$1').replace(/\s+/g, ' ').slice(-150)}`); } requestAnimationFrame(look); }; look(); });
     await page.evaluate(`(${readFileSync(new URL('./frame-bench.js', import.meta.url), 'utf8').replace(/^(\/\/.*\r?\n)+/, '')})()`);
-    
+    // (The town opening and settling isn't profiled.)
+    if (profile) { await page.waitForFunction(() => window.__ready, null, { timeout: 60000, polling: 100 }); await cdp.send('Profiler.start'); }
     await page.waitForFunction(() => window.__res?.done, null, { timeout: 400000, polling: 1000 });
     if (profile) report((await cdp.send('Profiler.stop')).profile);
     console.log(JSON.stringify(await page.evaluate(() => ({ gpu: window.__lanternfall.gpuName(), shaders: window.__shaders, ...window.__res, hash: undefined })), null, 1));

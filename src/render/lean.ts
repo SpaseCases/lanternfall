@@ -8,6 +8,7 @@ import { veil } from './veil.ts';
 // - shadows share one material, set up anew whenever instanced and plain meshes take turns: one of each kind instead;
 // - a mesh marked `keepInView` is skipped when none of its instances can be seen;
 // - land and far woods are cut in squares (`splitLand`, `inSections`), and only the squares in view are drawn.
+// - 13b: things are placed (`placeScene`) in the same walk, and only those that moved: three.js works every one out anew.
 // It also puts the fog of war's veil on anything new. Nothing here changes the picture.
 
 /** The shared shadow materials: plain, instanced, instanced with colours. */
@@ -168,9 +169,65 @@ export function leanScene(scene: THREE.Object3D, casters?: Casters): void {
   casting = undefined;
 }
 
+/** 13b: `leanScene` for the town's scene, placing everything on the way. Gives back the scene's children with anything to draw: most of the others are empty meshes. */
+export function placeScene(scene: THREE.Scene, casters?: Casters): THREE.Object3D[] {
+  unwarm();
+  for (const o of drawnOnce) o.frustumCulled = true;
+  drawnOnce = [];
+  casting = casters;
+  casters?.start();
+  place(scene, false);
+  casters?.end();
+  casting = undefined;
+  return scene.children.filter((o) => o.visible && (o.layers.mask !== 0 || o.children.length > 0));
+}
+
+/** Where a thing stood when it was last placed: position, turn and size. */
+type Placed = THREE.Object3D & { placedAt?: Float64Array; placedIn?: THREE.Object3D | null };
+const plain = THREE.Object3D.prototype.updateMatrixWorld;
+
+/** Empty, off its layer and with nothing left to make ready. */
+const settled = (o: THREE.Object3D): boolean => (o as THREE.InstancedMesh).count === 0 && o.layers.mask === 0 && o.userData.warm === false;
+
+function place(o: Placed, force: boolean): void {
+  if (o.children.length === 0 && settled(o)) {
+    if (force) o.matrixWorldNeedsUpdate = true;
+    return;
+  }
+  if (o.updateMatrixWorld !== plain) o.updateMatrixWorld(force); // (one that does more than be placed, such as a camera)
+  else {
+    if (!o.matrixAutoUpdate) force = true; // whoever sets its matrix by hand needn't say so
+    else if (moved(o)) o.updateMatrix();
+    if (o.matrixWorldNeedsUpdate || force) {
+      if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+      else o.matrixWorld.copy(o.matrix);
+      o.matrixWorldNeedsUpdate = false;
+      force = true;
+    }
+  }
+  visit(o);
+  const list = o.children;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i]!;
+    if (c.visible) place(c, force);
+    else if (force) c.matrixWorldNeedsUpdate = true; // for when it shows
+  }
+}
+
+function moved(o: Placed): boolean {
+  const p = o.position, q = o.quaternion, s = o.scale;
+  let a = o.placedAt;
+  if (!a) a = o.placedAt = new Float64Array(10).fill(NaN);
+  if (o.placedIn === o.parent && a[0] === p.x && a[1] === p.y && a[2] === p.z && a[3] === q.x && a[4] === q.y && a[5] === q.z && a[6] === q.w && a[7] === s.x && a[8] === s.y && a[9] === s.z) return false;
+  o.placedIn = o.parent;
+  a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = q.x; a[4] = q.y; a[5] = q.z; a[6] = q.w; a[7] = s.x; a[8] = s.y; a[9] = s.z;
+  return true;
+}
+
 function visit(o: THREE.Object3D): void {
   const mesh = o as THREE.InstancedMesh;
   if (!mesh.isMesh || !mesh.material) return;
+  if (settled(mesh)) return;
   if (Array.isArray(mesh.material)) for (const m of mesh.material) veil(m);
   else veil(mesh.material);
   if (mesh.isInstancedMesh) {
