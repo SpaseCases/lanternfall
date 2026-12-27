@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { DAY_TICKS } from '../src/sim/config.ts';
 import { seasonOf } from '../src/sim/clock.ts';
 import { useValley } from '../src/sim/land.ts';
-import { buildRoad } from '../src/sim/roads.ts';
+import { buildRoad } from '../src/sim/roadWay.ts';
 import { groundCase } from './groundCase.ts';
 
 test('13: the ground painted ahead of a season is as painted fresh', () => {

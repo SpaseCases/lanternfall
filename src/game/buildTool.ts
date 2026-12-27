@@ -7,6 +7,9 @@
 // 7c: the ghost is a see-through copy of the real model, turned with Z (the last turn is kept per
 // kind); a stone wall tool (V) beside the palisade; the gate tool on a timber gate builds it up
 // into a gatehouse; the road and wall ghosts show the gates their crossings will leave.
+// 17: a road goes from click to click: each click lays the piece shown and the next starts at its
+// end, until a right-click or Esc (a drag still lays one piece too). A building's ghost shows the
+// piece of road it will lay itself, and its door faces the road until Z turns it.
 
 import { PASTURE_SAY, pasturePlan } from '../sim/pastures.ts';
 import { pastureGhostSays } from '../ui/herdWords.ts';
@@ -17,13 +20,13 @@ import { homesOf, inArea } from '../sim/happiness.ts';
 import { groundSays } from '../ui/foodWords.ts';
 import { LAND_SAY } from '../sim/landWords.ts';
 import * as THREE from 'three';
-import { AREA, BUILDINGS, GRID, LIGHT, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
-import { buildProblem, PROBLEM_SAY, stepCost, wallPlan } from '../sim/build.ts';
+import { AREA, BUILDINGS, GRID, LIGHT, ROADLESS, ROAD, STONE_GRADE, TILE, type BuildableKind, type EngineKind } from '../sim/config.ts';
+import { buildProblem, PROBLEM_SAY, roadTrip, ROAD_SAY, stepCost, wallPlan } from '../sim/build.ts';
 import { ruinAt } from '../sim/repairs.ts';
 import { buildingAt, inGrid, tileIndex, tileOfMetres } from '../sim/grid.ts';
-import { isRoad, roadPlan } from '../sim/roads.ts';
-import { roadGateTiles, upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
-import { gateGround } from '../sim/territory.ts';
+import { isRoad } from '../sim/roads.ts';
+import { besideJoined, doorTurn, missingPiece, reachesTown, type Way } from '../sim/roadWay.ts';
+import { upgradeProblem, UPGRADE_SAY } from '../sim/walls.ts';
 import { laddersAt, planAt, planSlot } from '../sim/stairs.ts';
 import { enginePanels, ladderSpot, panelFor } from '../render/city/stairTower.ts';
 import { groundAt } from '../render/city/terrain.ts';
@@ -43,7 +46,11 @@ import { engineFloor } from '../render/engineView.ts';
 import { engineGeometry } from '../render/engineModels.ts';
 
 /** Tools you drag out as a line. */
-const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard']);
+const LINE_TOOLS = new Set<Tool>(['wall', 'stonewall', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard']);
+/** 17: tools laid from click to click. */
+const ROAD_TOOLS = new Set<Tool>(['road', 'cobble']);
+/** A right press that moves less than this (px) is a click, not a turn of the camera. */
+const CLICK_PX = 6;
 /** Tools Z doesn't turn: lines, the round tower, a gate and a stair tower (they line up with their walls). */
 const NO_TURN = new Set<Tool>(['wall', 'stonewall', 'road', 'cobble', 'field', 'wheat', 'barley', 'flax', 'sheep', 'cow', 'yard', 'demolish', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'torch', 'brazier', 'ballista', 'catapult']);
 /** 9u: land that has to lie near a building: what shows its reach while the land is dragged out. */
@@ -76,8 +83,19 @@ export class BuildTool {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private hit = new THREE.Vector3();
   private hover: [number, number] | null = null;
-  /** 7c: the last turn (0–3) given to each kind, kept for the next one. */
+  /** 7c: the last turn (0–3) given to each kind, kept for the next one (17: only for what needs no road). */
   private turns = new Map<Tool, number>();
+  /** 17: the turn Z gave the building in hand, until it's placed; null: its door faces the road. */
+  private turned: number | null = null;
+  /** 17: the turn that puts its door on the road where it's held. */
+  private facing = 0;
+  /** 17: where the next piece of road starts, or null before the first click. */
+  private node: [number, number] | null = null;
+  /** The first click of a road is still held down (dragged off it, letting go lays the piece). */
+  private nodeHeld = false;
+  private rightAt: [number, number] | null = null;
+  /** The last way worked out, and what it was worked out from. */
+  private trip: { key: string; of: SimState | null; way: Way | null } = { key: '', of: null, way: null };
   /** M6: the tile under the mouse (the HUD names its region), or null. */
   get hovered(): [number, number] | null {
     return this.hover;
@@ -110,7 +128,7 @@ export class BuildTool {
       const on = at && buildingAt(this.getState(), at[0], at[1]);
       return { ghost: on?.kind === 'enginetower' && !on.engine ? { kind: on.kind, x: on.x, y: on.y, engine: { kind: t } } : null, others: (b) => !!b.engine };
     }
-    if (LINE_TOOLS.has(t) || t === 'demolish') return null;
+    if (LINE_TOOLS.has(t) || ROAD_TOOLS.has(t) || t === 'demolish') return null;
     const kind = t as BuildableKind;
     if (!at) return { ghost: null, others: (b) => b.kind === kind };
     const [x, y] = this.anchor(at);
@@ -123,7 +141,22 @@ export class BuildTool {
   }
   /** 7c: the turn the next building of the picked kind will get. */
   get turn(): number {
-    return this.tool ? (this.turns.get(this.tool) ?? 0) : 0;
+    if (!this.tool) return 0;
+    return this.facesRoad ? (this.turned ?? this.facing) : (this.turns.get(this.tool) ?? 0);
+  }
+  /** 17: does the picked building's door turn to the road? (A jetty finds its water.) */
+  private get facesRoad(): boolean {
+    const t = this.tool;
+    return !!t && !NO_TURN.has(t) && t !== 'fisher' && !ROADLESS.has(t as BuildableKind);
+  }
+  /** 17: is a road being laid from click to click? */
+  get laying(): boolean {
+    return this.node !== null;
+  }
+  /** 17: ends the road being laid (Esc, a right-click); the tool stays in hand. */
+  endRoad(): void {
+    this.node = null;
+    this.nodeHeld = false;
   }
   private dragStart: [number, number] | null = null;
   /** The box ghost: demolish, and a road tile before a drag. */
@@ -167,9 +200,16 @@ export class BuildTool {
     });
     el.addEventListener('pointerleave', () => (this.mouseIn = false));
     el.addEventListener('pointerdown', (e) => {
+      // A right-click ends the road being laid; a right-drag turns the camera, as ever. (Ctrl and a click is a Mac's right-click.)
+      if (e.button === 2) this.rightAt = [e.clientX, e.clientY];
+      if (e.button === 0 && e.ctrlKey && this.laying) return this.endRoad();
       if (e.button !== 0 || !this.tool) return;
       this.pick();
       if (!this.hover) return;
+      if (ROAD_TOOLS.has(this.tool)) {
+        el.setPointerCapture(e.pointerId);
+        return this.roadClick(this.hover);
+      }
       if (LINE_TOOLS.has(this.tool)) {
         this.dragStart = this.hover;
         el.setPointerCapture(e.pointerId);
@@ -187,22 +227,38 @@ export class BuildTool {
         this.queue({ t: 'brazier', x: this.hover[0], y: this.hover[1], on: !b?.brazier });
       }
       else if (this.tool === 'gate' && this.timberGateAt(this.hover)) this.queue({ t: 'upgrade', x: this.hover[0], y: this.hover[1] });
-      else this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, turn: this.turn });
+      else {
+        this.queue({ t: 'build', kind: this.tool as BuildableKind, x, y, ...(this.facesRoad && this.turned === null ? {} : { turn: this.turn }) });
+        // 17: the next one faces its road again (kept if this one can't go there).
+        if (buildProblem(this.getState(), this.tool as BuildableKind, x, y) === null) this.turned = null;
+      }
     });
     el.addEventListener('pointerup', (e) => {
+      if (e.button === 2) {
+        const at = this.rightAt;
+        this.rightAt = null;
+        if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) <= CLICK_PX) this.endRoad();
+        return;
+      }
+      if (e.button === 0 && this.nodeHeld) {
+        // Dragged from its first spot: letting go is the second click.
+        this.nodeHeld = false;
+        this.pick();
+        const n = this.node;
+        if (n && this.hover && Math.abs(this.hover[0] - n[0]) + Math.abs(this.hover[1] - n[1]) > 1) this.roadClick(this.hover);
+        return;
+      }
       if (e.button !== 0 || !this.dragStart) return;
       this.pick();
       const end = this.hover ?? this.dragStart;
       const line = { x0: this.dragStart[0], y0: this.dragStart[1], x1: end[0], y1: end[1] };
-      if (this.tool === 'road') this.queue({ t: 'road', ...line });
-      else if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley' || this.tool === 'flax') {
+      if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley' || this.tool === 'flax') {
         // 9b: begun on a field, it changes that field's crop instead.
         const crop = this.tool === 'field' ? 'veg' : this.tool;
         const on = fieldAt(this.getState(), tileIndex(line.x0, line.y0));
         this.queue(on ? { t: 'crop', id: on.id, crop } : { t: 'field', ...line, crop });
       } else if (this.tool === 'sheep' || this.tool === 'cow') this.queue({ t: 'pasture', ...line, animal: this.tool }); // 9p
       else if (this.tool === 'yard') this.queue({ t: 'yard', ...line });
-      else if (this.tool === 'cobble') this.queue({ t: 'road', ...line, cobble: true });
       else this.queue({ t: 'wall', ...line, grade: this.tool === 'stonewall' ? 1 : 0 });
       this.dragStart = null;
     });
@@ -211,13 +267,42 @@ export class BuildTool {
   select(tool: Tool | null): void {
     this.tool = this.tool === tool ? null : tool;
     this.dragStart = null;
+    this.turned = null;
+    this.endRoad();
     this.onChange();
   }
 
-  /** 7c: Z: turns the next building of the picked kind by 90° (kept for the next one). */
+  /** 7c: Z: turns the next building of the picked kind by 90° (17: from the way it faces its road, for this one). */
   rotate(): void {
     if (!this.tool || NO_TURN.has(this.tool)) return;
-    this.turns.set(this.tool, (this.turn + 1) % 4);
+    const next = (this.turn + 1) % 4;
+    if (this.facesRoad) this.turned = next;
+    else this.turns.set(this.tool, next);
+  }
+
+  /** 17: the way a road would go between two tiles, worked out again only when something has changed. */
+  private wayTo(s: SimState, a: [number, number], b: [number, number]): Way | null {
+    const cobble = this.tool === 'cobble';
+    const key = [...a, ...b, cobble, s.roadRev, s.gridRev, s.ruins.length, Math.floor(s.wood / BUILDINGS.gate.wood), cobble && Math.floor(s.stone / ROAD.cobbleStone)].join();
+    if (this.trip.key !== key || this.trip.of !== s) this.trip = { key, of: s, way: roadTrip(s, a[0], a[1], b[0], b[1], cobble) };
+    return this.trip.way;
+  }
+
+  /** 17: a click with a road tool: the first sets where it starts; each after it lays the piece shown, and the next starts at its end. */
+  private roadClick(at: [number, number]): void {
+    const s = this.getState();
+    const from = this.node;
+    if (!from) {
+      if (this.wayTo(s, at, at) === null) return; // the ghost says why
+      this.node = at;
+      this.nodeHeld = true;
+      return;
+    }
+    const same = from[0] === at[0] && from[1] === at[1];
+    const way = this.wayTo(s, from, at);
+    this.queue({ t: 'road', x0: from[0], y0: from[1], x1: at[0], y1: at[1], ...(this.tool === 'cobble' ? { cobble: true } : {}) });
+    if (same) this.endRoad(); // twice on one spot: a single tile, or the end of the road
+    else if (way) this.node = way.end;
   }
 
   private timberGateAt([x, y]: [number, number]): boolean {
@@ -227,7 +312,7 @@ export class BuildTool {
 
   /** A footprint's corner tile, centred on the hovered tile. */
   private anchor([x, y]: [number, number]): [number, number] {
-    if (!this.tool || LINE_TOOLS.has(this.tool) || this.tool === 'demolish') return [x, y];
+    if (!this.tool || LINE_TOOLS.has(this.tool) || ROAD_TOOLS.has(this.tool) || this.tool === 'demolish') return [x, y];
     const s = BUILDINGS[this.tool as BuildableKind].size;
     const off = Math.floor((s - 1) / 2);
     return [x - off, y - off];
@@ -289,6 +374,7 @@ export class BuildTool {
       this.updateLine(s);
       return;
     }
+    if (ROAD_TOOLS.has(this.tool)) return this.updateRoad(s);
     if (this.tool === 'demolish') {
       const b = buildingAt(s, this.hover[0], this.hover[1]);
       if (!b && !ruinAt(s, this.hover[0], this.hover[1]) && isRoad(s, tileIndex(this.hover[0], this.hover[1]))) {
@@ -348,6 +434,12 @@ export class BuildTool {
     const size = BUILDINGS[kind].size;
     const problem = buildProblem(s, kind, x, y);
     this.problem = problem ? PROBLEM_SAY[problem] : this.reaches(s, x, y);
+    if (this.facesRoad) this.facing = doorTurn(s, x, y, size) ?? this.facing;
+    // 17: the piece of road it lays itself.
+    if (problem === null && s.territory && !ROADLESS.has(kind) && !besideJoined(s, x, y, size)) {
+      for (const [tx, ty] of missingPiece(s, x, y, size)?.lay ?? []) this.putTile('slab', tx, ty, 0, OK);
+      this.flushLines();
+    }
     const turn = kind === 'gate' ? this.gateTurn(s, this.hover) : kind === 'tower' ? 0 : kind === 'fisher' && problem !== 'noWater' ? Math.max(0, jettyTurn(s, x, y, this.turn)) : this.turn; // 9d: a jetty goes over the water
     // 7c round 3: a tower's ghost is the look it will have where it stands (lookout, log or stone).
     const look = kind === 'tower' ? towerLook((tx, ty) => (inGrid(tx, ty) ? buildingAt(s, tx, ty) ?? undefined : undefined), x, y) : null;
@@ -439,18 +531,47 @@ export class BuildTool {
     return !ew && ns ? 1 : 0;
   }
 
-  /** A line ghost: wall or stone wall (with the gates and upgrades it makes), or a road (with its gates). */
+  /** One tile of a line's ghost: a see-through model, or a slab of road or field. */
+  private putTile = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
+    const mesh = this.lineGhost(name);
+    if (mesh.count >= LINE_CAP) return;
+    this.m.makeRotationY(ry).setPosition((x + 0.5) * TILE, footingSpan(x * TILE, y * TILE, TILE)[0] + 0.02, (y + 0.5) * TILE);
+    mesh.setMatrixAt(mesh.count, this.m);
+    mesh.setColorAt(mesh.count++, col);
+  };
+  private m = new THREE.Matrix4();
+
+  /** 17: the road the next click would lay, from the last one (or the first tile, before any), with its gates. */
+  private updateRoad(s: SimState): void {
+    const hover = this.hover!;
+    const from = this.node ?? hover;
+    const way = this.wayTo(s, from, hover);
+    const cobble = this.tool === 'cobble';
+    if (this.node) this.placeBox(from[0], from[1], 1, 0.5, way ? OK : GATE_TINT, 0.55); // where it starts
+    if (!way) {
+      this.putTile('slab', hover[0], hover[1], 0, BAD);
+      this.problem = this.node ? ROAD_SAY.noWay : 'No road can lie there';
+      return this.flushLines();
+    }
+    for (const [x, y] of way.lay) this.putTile('slab', x, y, 0, OK);
+    // Each wall the road goes through becomes a timber gate, paid for in wood.
+    for (const [x, y] of way.gates) this.putTile('gateTimber', x, y, this.gateTurn(s, [x, y]) * (Math.PI / 2), GATE_TINT);
+    if (!way.lay.length && !way.gates.length) this.putTile('slab', hover[0], hover[1], 0, way.short ? BAD : OK);
+    if (way.short === 'wood') this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the road stops at the wall`;
+    else if (way.short) this.problem = way.lay.length ? `Stone for ${way.lay.length} of ${way.want} tiles` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile`;
+    else if (way.gates.length) this.problem = `${way.gates.length > 1 ? `${way.gates.length} gates` : 'A gate'} in the wall: ${way.gates.length * BUILDINGS.gate.wood} wood`;
+    else if (!this.node) this.problem = 'Click where the road starts';
+    else if (s.territory && !reachesTown(s, way.path)) this.problem = 'Not joined to your main building yet: nothing can be built on it until it is';
+    else this.problem = `Click to lay it${cobble && way.lay.length ? ` (${way.lay.length * ROAD.cobbleStone} stone)` : ''}; right-click or Esc to stop`;
+    this.flushLines();
+  }
+
+  /** A line ghost: wall or stone wall (with the gates and upgrades it makes), or land. */
   private updateLine(s: SimState): void {
     const hover = this.hover!;
     const from = this.dragStart ?? hover;
     const m = new THREE.Matrix4();
-    const put = (name: ModelName | 'slab', x: number, y: number, ry: number, col: THREE.Color): void => {
-      const mesh = this.lineGhost(name);
-      if (mesh.count >= LINE_CAP) return;
-      m.makeRotationY(ry).setPosition((x + 0.5) * TILE, footingSpan(x * TILE, y * TILE, TILE)[0] + 0.02, (y + 0.5) * TILE);
-      mesh.setMatrixAt(mesh.count, m);
-      mesh.setColorAt(mesh.count++, col);
-    };
+    const put = this.putTile;
     if (this.tool === 'field' || this.tool === 'wheat' || this.tool === 'barley' || this.tool === 'flax') {
       const on = fieldAt(s, tileIndex(from[0], from[1]));
       const plan = on ? { ...on, problem: null, wood: 0 } : fieldPlan(s, from[0], from[1], hover[0], hover[1]);
@@ -475,28 +596,6 @@ export class BuildTool {
       for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, plan.problem ? BAD : OK);
       if (!plan.problem) this.problem = yardGhostSays(s, plan);
       else this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a graveyard on free ground' : { ...LAND_SAY, ...YARD_SAY }[plan.problem];
-      this.flushLines();
-      return;
-    }
-    if (this.tool === 'road' || this.tool === 'cobble') {
-      const cobble = this.tool === 'cobble';
-      const plan = roadPlan(s, from[0], from[1], hover[0], hover[1], cobble);
-      // Cobblestone goes as far as the stone does.
-      const reach = cobble ? Math.floor(s.stone / ROAD.cobbleStone) : Infinity;
-      plan.forEach(([x, y], i) => put('slab', x, y, 0, i < reach ? OK : BAD));
-      // Each wall the road crosses becomes a timber gate, paid for in wood.
-      let wood = s.wood;
-      let short = false;
-      for (const [x, y] of roadGateTiles(s, from[0], from[1], hover[0], hover[1], (x, y) => gateGround(s, x, y))) {
-        const ok = wood >= BUILDINGS.gate.wood;
-        if (ok) wood -= BUILDINGS.gate.wood;
-        else short = true;
-        put('gateTimber', x, y, this.gateTurn(s, [x, y]) * (Math.PI / 2), ok ? GATE_TINT : BAD);
-      }
-      if (short) this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the wall stays there`;
-      else if (wood < s.wood) this.problem = `A gate in the wall costs ${BUILDINGS.gate.wood} wood`;
-      else if (plan.length > reach) this.problem = reach ? `Stone for ${reach} of ${plan.length} tiles` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile`;
-      if (!plan.length && wood === s.wood) put('slab', hover[0], hover[1], 0, BAD);
       this.flushLines();
       return;
     }

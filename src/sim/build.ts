@@ -5,7 +5,7 @@
 
 import { grandOf } from './grand.ts';
 import { refundEngine } from './engines.ts';
-import { BUILDINGS, LIGHT, REFUND, ROADLESS, STONE_GRADE, type BuildableKind, type Crop, type Grazer } from './config.ts';
+import { BUILDINGS, LIGHT, REFUND, ROAD, ROADLESS, STONE_GRADE, type BuildableKind, type Crop, type Grazer } from './config.ts';
 import { addToStores } from './stores.ts';
 import { bushesNear } from './berries.ts';
 import { herdsNear, jettyTurn } from './wildlife.ts';
@@ -17,17 +17,24 @@ import { plantInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { ruinAt } from './repairs.ts';
 import { nextStep, stepsPrice } from './upgrades.ts';
-import { besideRoad, buildRoad, removeRoad } from './roads.ts';
+import { besideRoad, isRoad, layRoad, removeRoad } from './roads.ts';
+import { besideJoined, doorTurn, missingPiece, roadWay, type Way } from './roadWay.ts';
 import { laddersAt, planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
 import type { SimState } from './types.ts';
 import { LAND_SAY, type LandProblem } from './landWords.ts';
 import { gateGround, landProblem, onPlaced } from './territory.ts';
-import { roadGateTiles, toStone, wallSteps, type WallStep } from './walls.ts';
+import { toStone, wallSteps, type WallStep } from './walls.ts';
 import { clearWalk } from './walks.ts';
 import { costOf, lockedBy, lockedSay, stoneLocked } from './seat.ts';
 
-export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'hasOne' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noPlant' | 'noRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'pasture' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
+export type BuildProblem = 'outside' | 'blocked' | 'locked' | 'hasOne' | 'wood' | 'stone' | 'deposit' | 'noStone' | 'noOre' | 'noPlant' | 'noRoad' | 'looseRoad' | 'onRoad' | 'onLog' | 'crowded' | 'noDoor' | 'noLadder' | 'yard' | 'field' | 'pasture' | 'noBerries' | 'noDeer' | 'noWater' | Exclude<LandProblem, null> | null;
+
+/** Does this kind need a road that reaches the main building? (Scripted test towns, territory off, don't ask.) */
+const asksRoad = (s: SimState, kind: BuildableKind): boolean => s.territory && !ROADLESS.has(kind);
+
+/** Is a road all that's wrong? */
+export const lacksRoad = (p: BuildProblem): boolean => p === 'noRoad' || p === 'looseRoad';
 
 /** Why a building can't go at (x, y), or null if it can. Gates and (7c round 3) towers may replace a wall segment. */
 export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: number): BuildProblem {
@@ -39,6 +46,7 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
       if (isField(s, tileIndex(x + dx, y + dy))) return 'field'; // 9b
       if (isYard(s, tileIndex(x + dx, y + dy))) return 'yard'; // 9m
       if (isPasture(s, tileIndex(x + dx, y + dy))) return 'pasture'; // 9p
+      if (kind !== 'wall' && kind !== 'gate' && isRoad(s, tileIndex(x + dx, y + dy))) return 'onRoad'; // 17
       // 7i: a lamp post gives way to anything but another lamp.
       if ((kind === 'stairtower' || kind === 'enginetower') && id) {
         // 7m, 7n: it takes the place of the stone wall's segments under it.
@@ -73,8 +81,8 @@ export function buildProblem(s: SimState, kind: BuildableKind, x: number, y: num
   const cost = costOf(s, kind, x, y);
   if (s.wood < cost.wood) return 'wood';
   if (s.stone < cost.stone) return 'stone';
-  // Last, so that 'noRoad' means a road is all it lacks (the bot lays one and builds).
-  if (s.territory && !ROADLESS.has(kind) && !besideRoad(s, x, y, def.size)) return 'noRoad';
+  // Last, so that these two mean a road is all it lacks (the bot lays one and builds). 17: a short missing piece it lays itself.
+  if (asksRoad(s, kind) && !besideJoined(s, x, y, def.size) && !missingPiece(s, x, y, def.size)) return besideRoad(s, x, y, def.size) ? 'looseRoad' : 'noRoad';
   return null;
 }
 
@@ -95,7 +103,9 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   noWater: 'A fishing hut has to stand right on the bank of a river or a pond, with deep water before it.',
   noPlant: 'No ground of yours in its reach can grow a tree.',
   hasOne: 'The town has one already, and needs no more.',
-  noRoad: 'It has to stand beside a road: drag one past here first (gravel is free).',
+  noRoad: `It needs a road to your main building, and there is none within ${ROAD.ownPiece} tiles: lay one closer first (gravel is free).`,
+  looseRoad: 'The road here does not reach your main building: join them up first (gravel is free).',
+  onRoad: 'A road is there: only walls and gates go over one.',
   onLog: 'That tower goes on a stone wall: turn these logs to stone first.',
   crowded: 'Too many walls meet there: the stairs need one corner clear of them.',
   noDoor: 'The tower would have no door: leave open ground on one side.',
@@ -103,9 +113,10 @@ export const PROBLEM_SAY: Record<Exclude<BuildProblem, null>, string> = {
   ...LAND_SAY,
 };
 
-export function build(s: SimState, kind: BuildableKind, x: number, y: number, turn?: number): boolean {
+/** Places a building and pays for it. `again` (7p): it goes up where it stood, whatever has become of its road. */
+export function build(s: SimState, kind: BuildableKind, x: number, y: number, turn?: number, again = false): boolean {
   const problem = buildProblem(s, kind, x, y);
-  if (problem) {
+  if (problem && !(again && lacksRoad(problem))) {
     const need = lockedBy(s, kind);
     emit(s, 'denied', problem === 'locked' && need !== null ? lockedSay(kind, need) : PROBLEM_SAY[problem]);
     return false;
@@ -141,6 +152,12 @@ export function build(s: SimState, kind: BuildableKind, x: number, y: number, tu
       const l = lampAt(s, x + dx, y + dy);
       if (l) removeBuilding(s, l);
     }
+  }
+  // 17: its door faces the road unless the player turned it, and it lays the piece of road it lacks.
+  if (!ROADLESS.has(kind)) {
+    const size = BUILDINGS[kind].size;
+    if (kind !== 'fisher') turn ??= doorTurn(s, x, y, size);
+    if (!again && asksRoad(s, kind) && !besideJoined(s, x, y, size)) layRoad(s, missingPiece(s, x, y, size)!.lay);
   }
   if (kind === 'fisher') turn = jettyTurn(s, x, y, turn); // 9d: its jetty over the water
   const cost = costOf(s, kind, x, y);
@@ -215,20 +232,32 @@ export function buildWall(s: SimState, x0: number, y0: number, x1: number, y1: n
   return placed;
 }
 
+/** 17: what a road between two clicks would do (its gates too), or null: no way there. The ghost and the command both read it. */
+export function roadTrip(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): Way | null {
+  const gates = lockedBy(s, 'gate') === null;
+  return roadWay(s, x0, y0, x1, y1, cobble, (x, y) => gates && gateGround(s, x, y));
+}
+
+export const ROAD_SAY = {
+  noWay: 'No way for a road there: water, cliffs or buildings are in between. Try a nearer spot.',
+  wood: 'Not enough wood for a gate where the road crosses the wall: it stops there.',
+};
+
 /**
- * 7c: a road drag. Each wall it crosses becomes a gate first (paying the gate's cost; with too
- * little wood that tile stays wall and says so), then the road is laid on the free tiles.
+ * The road command: the shortest way between two tiles. Each wall it goes through becomes a gate
+ * (paid for), and it goes as far as the wood for those and the stone for cobbles last.
  */
 export function buildRoadAcross(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): number {
-  let gates = 0;
-  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1, (x, y) => gateGround(s, x, y) && lockedBy(s, 'gate') === null)) {
-    if (s.wood < BUILDINGS.gate.wood) {
-      emit(s, 'denied', 'Not enough wood for a gate where the road crosses the wall: the wall stays.');
-      continue;
-    }
-    if (build(s, 'gate', x, y)) gates++;
+  const way = roadTrip(s, x0, y0, x1, y1, cobble);
+  if (!way) {
+    emit(s, 'denied', ROAD_SAY.noWay);
+    return 0;
   }
-  return buildRoad(s, x0, y0, x1, y1, cobble) + gates;
+  if (way.short === 'wood') emit(s, 'denied', ROAD_SAY.wood);
+  else if (way.short) emit(s, 'denied', way.lay.length ? `Stone ran out: ${way.lay.length} of ${way.want} tiles paved.` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile.`);
+  let gates = 0;
+  for (const [x, y] of way.gates) if (build(s, 'gate', x, y)) gates++;
+  return layRoad(s, way.lay, cobble) + gates;
 }
 
 
@@ -257,6 +286,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
     if (!r) return removeRoad(s, tileIndex(x, y));
     s.ruins = s.ruins.filter((o) => o !== r);
     s.gridRev++;
+    if (r.kind === 'gate') closeRoad(s, r.x, r.y);
     return true;
   }
   if (b.kind === 'keep') return false;
@@ -279,5 +309,12 @@ export function demolish(s: SimState, x: number, y: number): boolean {
 
   refundEngine(s, b);
   removeBuilding(s, b);
+  if (b.kind === 'gate') closeRoad(s, b.x, b.y);
   return true;
+}
+
+/** 17: the road goes on where a gate it went through was taken away, so that doesn't cut it. */
+function closeRoad(s: SimState, x: number, y: number): void {
+  const at = (tx: number, ty: number): boolean => inGrid(tx, ty) && isRoad(s, tileIndex(tx, ty));
+  if ((at(x - 1, y) && at(x + 1, y)) || (at(x, y - 1) && at(x, y + 1))) layRoad(s, [[x, y]]);
 }

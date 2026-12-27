@@ -1,17 +1,15 @@
-// Roads (M3c round 2, owner's ask): free tiles the player drags out like a wall. They block
+// Roads (M3c round 2, owner's ask): free tiles the player lays between two clicks (17: which way
+// they go, and which of them count, is `roadWay.ts`). They block
 // nothing; villagers walk faster on them and their paths prefer them (ROAD in config.ts).
 // Kept in the state as a sorted list of tile indices; a per-state mask (rebuilt when roadRev
 // changes) makes "is this tile a road" one array read. Two kinds (owner, 2026-12-21: "make more
 // road types"): gravel, free, and cobblestone, which costs stone, is faster, and paves over gravel
 // in place (`cobbles`: the paved ones among `roads`). The worn paths are not roads (render/paths.ts).
 
-import { walkable } from './landgen.ts';
-import { valleyFor } from './valley.ts';
 import { GRID, ROAD } from './config.ts';
-import { inGrid, lampAt, lineTiles, tileIndex } from './grid.ts';
-import { isLaid } from './yards.ts';
+import { inGrid, lampAt, tileIndex } from './grid.ts';
 import { ruinAt } from './repairs.ts';
-import { emit, removeBuilding } from './state.ts';
+import { removeBuilding } from './state.ts';
 import { clearTrees } from './nodes.ts';
 import { addToStores } from './stores.ts';
 import type { SimState } from './types.ts';
@@ -53,23 +51,12 @@ export function besideRoad(s: SimState, x: number, y: number, size: number): boo
 /** What a step onto a road of this kind costs a villager's path. */
 export const roadStep = (kind: number): number => (kind === COBBLE ? ROAD.cobbleStepCost : ROAD.stepCost);
 
-/** The tiles a road drag would lay: the line, minus buildings, fields (9b) and roads already there (cobblestone also paves the gravel). */
-export function roadPlan(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): Array<[number, number]> {
-  const mask = roadMask(s);
-  // 6c: roads go wherever one can walk: over fords and up steep ground, never into the river or a mountain core.
-  const land = s.territory ? valleyFor(s.seed) : null;
-  // 7i: a lamp post gives way to a road.
-  return lineTiles(x0, y0, x1, y1).filter(([x, y]) => inGrid(x, y) && (s.grid[tileIndex(x, y)] === 0 || lampAt(s, x, y) !== null) && (cobble ? mask[tileIndex(x, y)] !== COBBLE : !mask[tileIndex(x, y)]) && !isLaid(s, tileIndex(x, y)) && (!land || walkable(land, tileIndex(x, y))));
-}
-
 /**
- * Lays a dragged road (gravel is free; cobblestone takes its stone tile by tile, as far as the stone
- * goes). Returns how many tiles were laid or paved. M5: trees on it are cleared for their wood.
+ * Lays gravel or cobblestone on these tiles, which are free to take it (`roadWay.ts` finds them);
+ * the cobbles' stone is taken here. Lamp posts on them go, trees are cleared for their wood (M5).
+ * Returns how many were laid or paved.
  */
-export function buildRoad(s: SimState, x0: number, y0: number, x1: number, y1: number, cobble = false): number {
-  const all = roadPlan(s, x0, y0, x1, y1, cobble);
-  const plan = cobble ? all.slice(0, Math.floor(s.stone / ROAD.cobbleStone)) : all;
-  if (plan.length < all.length) emit(s, 'denied', plan.length ? `Stone ran out: ${plan.length} of ${all.length} tiles paved.` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile.`);
+export function layRoad(s: SimState, plan: ReadonlyArray<readonly [number, number]>, cobble = false): number {
   if (!plan.length) return 0;
   const set = new Set(s.roads);
   let wood = 0;
@@ -105,7 +92,7 @@ export function removeRoad(s: SimState, t: number): boolean {
   return true;
 }
 
-/** A building's footprint replaces the road under it. */
+/** What goes over a road takes its tiles (17: only walls and gates do; the rules refuse the rest). */
 export function clearRoads(s: SimState, x: number, y: number, size: number): void {
   if (!s.roads.length) return;
   const mask = roadMask(s);

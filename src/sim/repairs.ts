@@ -9,7 +9,7 @@
 //   again, at full price. An engine that stood on it is lost.
 // Repairs are paid from the stores as they go; parts of a wood or stone wait in `s.owed`.
 
-import { build, buildProblem } from './build.ts';
+import { build, buildProblem, lacksRoad } from './build.ts';
 import { BUILDINGS, FIRE, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE, UPGRADES, WEAR, type BuildingKind } from './config.ts';
 import { nextAt, tileField, villagerField } from './field.ts';
 import { buildingAt, buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
@@ -165,7 +165,7 @@ export function ruinPrice(s: SimState, r: Ruin): Price {
 /** Could it be put up again, money aside? (The land may be lost, or something built too close.) */
 function ruinBlocked(s: SimState, r: Ruin): boolean {
   const p = buildProblem(s, r.kind, r.x, r.y);
-  return p !== null && p !== 'wood' && p !== 'stone';
+  return p !== null && p !== 'wood' && p !== 'stone' && !lacksRoad(p); // 17: a road cut since is no reason
 }
 
 /** Makes a ruin a building site again and pays for it (the caller checked both). */
@@ -181,7 +181,7 @@ function rebuild(s: SimState, r: Ruin): Building | null {
     const p = shellPrice(s, r);
     s.wood += full.wood - p.wood;
     s.stone += full.stone - p.stone;
-    if (!build(s, r.kind, r.x, r.y, r.turn)) {
+    if (!build(s, r.kind, r.x, r.y, r.turn, true)) {
       s.wood -= full.wood - p.wood;
       s.stone -= full.stone - p.stone;
       return null;

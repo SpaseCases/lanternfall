@@ -56,7 +56,7 @@ export const TOPICS: readonly Topic[] = [
   {
     id: 'town', title: 'Your town',
     parts: () => [
-      { head: 'People', lines: [`Drag a road, then put a house beside it: each has room for more villagers. New people come while there is room and food. They take jobs at your workplaces; those with none build and haul. The Stores sheet sets how many to keep free.`] },
+      { head: 'People', lines: [`Put a house by a road that leads to your main building: each has room for more villagers. Near such a road, a building lays the last piece itself. New people come while there is room and food. They take jobs at your workplaces; those with none build and haul. The Stores sheet sets how many to keep free.`] },
       { head: 'Raising your main building', lines: ['A higher level lets you hold more regions and build more. The button by the top bar raises it.'], rows: ([1, 2, 3] as const).map((l): [string, string] => [`To a ${seatName(l)}`, `${price(SEAT.raise[l])}, with ${SEAT.raise[l].people} people in the town`]) },
       { head: 'Looking after it', lines: ['Buildings wear down and burn. A builder’s hut repairs them, and a well helps put fires out.'] },
     ],

@@ -12,6 +12,7 @@ import { tileIndex } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { buildable } from '../src/sim/landgen.ts';
 import { clearTrees, depositAt, fell, plantTree, treePos, treeStands, treesOn } from '../src/sim/nodes.ts';
+import { keepOf } from '../src/sim/grid.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
@@ -95,7 +96,15 @@ test('6e: the hut needs ground of yours in reach that a tree can grow on (the gh
   const [x, y] = hutSpot(s, r);
   assert.equal(buildProblem(s, 'forester', x, y), 'noRoad', 'all it lacks is a road');
   step(s, [{ t: 'road', x0: x - 1, y0: y, x1: x - 1, y1: y }]);
-  assert.equal(buildProblem(s, 'forester', x, y), null);
+  assert.equal(buildProblem(s, 'forester', x, y), 'looseRoad', '17: one that leads to the main building');
+  const k = keepOf(s)!;
+  // From whichever side of the hut the way doesn't cross its own ground.
+  const joinedUp = ([[x - 1, y], [x + 2, y], [x, y - 1], [x, y + 2]] as const).some(([x0, y0]) => {
+    const o = structuredClone(s);
+    step(o, [{ t: 'road', x0, y0, x1: k.x - 1, y1: k.y }]);
+    return buildProblem(o, 'forester', x, y) === null;
+  });
+  assert.ok(joinedUp, 'a road to the main building is all it lacked');
 });
 
 test('6e: workers plant saplings only on free ground of yours, in reach, spaced, never touching the hut', () => {
@@ -201,7 +210,8 @@ test("15: on seeds 1 to 20 a new camp's forester is built with what the camp has
     }
     assert.ok(at, `seed ${seed}: nowhere for the hut`);
     const [x, y] = at;
-    step(s, [{ t: 'road', x0: x - 1, y0: y, x1: x - 1, y1: y }]);
+    const k = keepOf(s)!;
+    step(s, [{ t: 'road', x0: x - 1, y0: y, x1: k.x - 1, y1: k.y }]);
     step(s, [{ t: 'build', kind: 'forester', x, y }]);
     assert.ok(s.buildings.some((b) => b.kind === 'forester'), `seed ${seed}: ${buildProblem(s, 'forester', x, y)}`);
     for (let i = 0; i < DAY_TICKS && !planted(s).length; i++) step(s);

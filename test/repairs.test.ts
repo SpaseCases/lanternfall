@@ -283,7 +283,7 @@ test('rubble: cleared with demolish, by a new building or a road; it waits witho
   assert.equal(s.ruins.length, 0, 'built over');
   damageBuilding(s, buildingAt(s, K + 5, K + 11)!, 1e6);
   down();
-  step(s, [{ t: 'road', x0: K + 6, y0: K + 10, x1: K + 6, y1: K + 14 }]);
+  step(s, [{ t: 'road', x0: K + 6, y0: K + 10, x1: K + 6, y1: K + 12 }]); // 17: a road past it goes round, one that ends on it clears it
   assert.equal(s.ruins.length, 0, 'a road over it');
   addBuilding(s, 'builder', K + 6, K, true);
   damageBuilding(s, put(s, 'wall', 9, 12), 1e6);

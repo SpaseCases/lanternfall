@@ -8,8 +8,10 @@ import { hashState } from '../src/sim/hash.ts';
 import { buildFlow, covers, distAt, nextAt, leaveField, NEIGHBOURS, raiderField, holdsTo, ramField, UNREACHABLE } from '../src/sim/field.ts';
 import { buildingAt, keepOf, tileIndex } from '../src/sim/grid.ts';
 import { migrate, OldSaveError } from '../src/sim/migrate.ts';
+import { PROBLEM_SAY } from '../src/sim/build.ts';
 import { step } from '../src/sim/sim.ts';
-import { isRoad, roadPlan } from '../src/sim/roads.ts';
+import { isRoad } from '../src/sim/roads.ts';
+import { roadPlan } from '../src/sim/roadWay.ts';
 import { villagerField } from '../src/sim/field.ts';
 import { addRaider, createState, freshGeneral } from '../src/sim/state.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
@@ -512,25 +514,27 @@ test('path costs: damage shows up at the next 0.5 s refresh; a breach rebuilds a
 
 // ---- Roads (M3c round 2) ----
 
-test('roads: drag lays free tiles round buildings; demolish and building over them take them up', () => {
+test('roads: free, shortest way round buildings; demolish takes them up and nothing goes on top', () => {
   const s = createState(3);
   const keep = keepOf(s)!;
   const wood = s.wood;
-  // A road straight through the keep skips the keep's tiles.
+  // 17: a road across the keep goes round it.
   step(s, [{ t: 'road', x0: keep.x - 5, y0: keep.y + 1, x1: keep.x + 8, y1: keep.y + 1 }]);
   assert.equal(s.wood, wood, 'roads are free');
-  assert.equal(s.roads.length, 14 - 3);
+  assert.equal(s.roads.length, 14 + 2 * 2);
   assert.deepEqual([...s.roads].sort((a, b) => a - b), s.roads, 'kept sorted');
   assert.ok(!s.roads.includes(tileIndex(keep.x + 1, keep.y + 1)));
-  assert.equal(roadPlan(s, keep.x - 5, keep.y + 1, keep.x - 3, keep.y + 1).length, 0, 'no double tiles');
+  assert.equal(roadPlan(s, keep.x - 5, keep.y + 1, keep.x + 8, keep.y + 1).length, 0, 'no double tiles');
   // Demolish on a bare road tile takes it up.
   step(s, [{ t: 'demolish', x: keep.x - 5, y: keep.y + 1 }]);
   assert.ok(!isRoad(s, tileIndex(keep.x - 5, keep.y + 1)));
-  // A house over the road replaces the two road tiles under it.
+  // 17: a house can't stand on the road.
   const before = s.roads.length;
-  step(s, [{ t: 'build', kind: 'house', x: keep.x - 3, y: keep.y + 1 }]);
-  assert.equal(s.roads.length, before - 2);
-  assert.ok(!isRoad(s, tileIndex(keep.x - 3, keep.y + 1)));
+  const on = s.roads.map((t) => [t % GRID, Math.floor(t / GRID)] as const).find(([x, y]) => x < keep.x - 2 && y > keep.y - 9)!;
+  step(s, [{ t: 'build', kind: 'house', x: on[0], y: on[1] }]);
+  assert.equal(s.roads.length, before);
+  assert.ok(!s.buildings.some((b) => b.kind === 'house'));
+  assert.ok(s.events.some((e) => e.msg === PROBLEM_SAY.onRoad));
   assert.equal(JSON.parse(JSON.stringify(s)).roads.length, s.roads.length, 'plain JSON');
 });
 

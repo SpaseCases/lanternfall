@@ -130,7 +130,7 @@ export function stepGates(s: SimState): void {
   }
 }
 
-const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
+export const DEFENCE = new Set(['wall', 'gate', 'tower', 'stairtower', 'enginetower']);
 
 /** One tile of a wall drag: a new wall, a gate where it crosses a road, or a palisade to upgrade. */
 export interface WallStep {
@@ -176,30 +176,6 @@ export function wallSteps(s: SimState, x0: number, y0: number, x1: number, y1: n
     }
     if (!ok(x, y, 'wall')) continue;
     out.push({ x, y, what: roadCrossed(mask, onLine, x, y) && ok(x, y, 'gate') ? 'gate' : 'wall' });
-  }
-  return out;
-}
-
-/**
- * The wall tiles a road drag along `line` crosses (not runs along): each becomes a gate. A tile
- * counts when the line comes from and goes on to tiles that aren't wall, gate or tower, so the
- * line's own ends never make one. `ok(x, y)` says where a gate may stand (7e: not on a creek).
- */
-export function roadGateTiles(s: SimState, x0: number, y0: number, x1: number, y1: number, ok: (x: number, y: number) => boolean = () => true): Array<[number, number]> {
-  const line = lineTiles(x0, y0, x1, y1);
-  const defence = (x: number, y: number): boolean => {
-    if (!inGrid(x, y)) return false;
-    const b = buildingAt(s, x, y);
-    return !!b && DEFENCE.has(b.kind);
-  };
-  const out: Array<[number, number]> = [];
-  for (let i = 1; i < line.length - 1; i++) {
-    const [x, y] = line[i]!;
-    const b = inGrid(x, y) ? buildingAt(s, x, y) : null;
-    if (!b || b.kind !== 'wall' || !ok(x, y)) continue;
-    const [px, py] = line[i - 1]!;
-    const [nx, ny] = line[i + 1]!;
-    if (!defence(px, py) && !defence(nx, ny)) out.push([x, y]);
   }
   return out;
 }

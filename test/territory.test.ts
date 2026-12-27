@@ -15,7 +15,7 @@ import { step } from '../src/sim/sim.ts';
 import { createState, removeBuilding } from '../src/sim/state.ts';
 import { campBandits, claimProblem, claimStartPair, frontierRegions, isFrontier, landProblem, townChecks, valleyOf } from '../src/sim/territory.ts';
 import { buildProblem, wallPlan } from '../src/sim/build.ts';
-import { roadPlan } from '../src/sim/roads.ts';
+import { roadPlan } from '../src/sim/roadWay.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';

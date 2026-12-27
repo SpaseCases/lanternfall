@@ -223,11 +223,17 @@ test('a road dragged across a wall leaves a gate there and pays 8 wood; with too
   // A road along the wall (not across it) makes no gate.
   step(s, [{ t: 'road', x0: MID - 4, y0: MID - 1, x1: MID + 4, y1: MID - 1 }]);
   assert.equal(s.buildings.filter((b) => b.kind === 'gate').length, 1);
-  // Too little wood: the wall stays.
-  s.wood = 3;
+  // 17: with a gate close by the next road goes through that one.
   step(s, [{ t: 'road', x0: MID + 2, y0: MID - 5, x1: MID + 2, y1: MID + 5 }]);
-  assert.equal(at(s, MID + 2, MID)!.kind, 'wall');
-  assert.ok(s.events.some((e) => /Not enough wood for a gate/.test(e.msg)));
+  assert.equal(s.buildings.filter((b) => b.kind === 'gate').length, 1);
+  // Too little wood: the wall stays.
+  const poor = plain();
+  step(poor, [{ t: 'wall', x0: MID - 12, y0: MID, x1: MID + 12, y1: MID }]);
+  finishAll(poor);
+  poor.wood = 3;
+  step(poor, [{ t: 'road', x0: MID + 2, y0: MID - 5, x1: MID + 2, y1: MID + 5 }]);
+  assert.equal(at(poor, MID + 2, MID)!.kind, 'wall');
+  assert.ok(poor.events.some((e) => /Not enough wood for a gate/.test(e.msg)));
 });
 
 test('a wall dragged across a road leaves a gate where they cross', () => {
