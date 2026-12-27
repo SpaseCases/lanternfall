@@ -1,12 +1,16 @@
-// 9n: what the general does with his hands: brings home a deer or fish to its own hut, fishes, and
-// helps build and repair. One key, E, does what lies in front of him (`reachOf`: the sim and the prompt
+// 9n: what the general does with his hands: brings home a deer or fish to its own hut, fishes, helps
+// build and repair, and (20) fells a tree and carries its logs to a store. One key, E, does what lies in front of him (`reachOf`: the sim and the prompt
 // on the screen both ask it); the mouse works the tool he has out.
 
 import { BUILDINGS, CATCH_SPOT, GENERAL, HANDWORK, TICK_HZ, TILE } from './config.ts';
 import { labour } from './economy.ts';
 import { landBlocked } from './field.ts';
-import { distToBuilding, inGrid, tileIndex } from './grid.ts';
+import { wildTiles } from './fire.ts';
+import { distToBuilding, inGrid, tileIndex, tileOfMetres } from './grid.ts';
 import { handsFull } from './gear.ts';
+import { fetchesFrom, layLogs, logsBy, takeLogs } from './logs.ts';
+import { fell, treePos, treesOn } from './nodes.ts';
+import { addToStores, full, isStore } from './stores.ts';
 import { condition, mendable, mendShort, repairOnce } from './repairs.ts';
 import { canMount } from './ride.ts';
 import { hash2 } from './rng.ts';
@@ -23,7 +27,11 @@ export type Reach =
   | { do: 'take'; id: number }
   | { do: 'put'; b: Building }
   | { do: 'down'; what: 'deer' | 'fish'; lacks: boolean; full: boolean }
-  | { do: 'stow'; tool: 'hammer' | 'rod' }
+  | { do: 'stow'; tool: 'hammer' | 'rod' | 'hatchet' }
+  | { do: 'chop'; tree: number }
+  | { do: 'shoulder'; id: number }
+  | { do: 'store'; b: Building }
+  | { do: 'unload'; full: boolean; fetched: 'yes' | 'far' | 'none' }
   | { do: 'build' | 'mend'; b: Building }
   | { do: 'fish'; x: number; z: number; w: number }
   | { do: 'no'; why: 'fishedOut' };
@@ -71,6 +79,38 @@ export function workBy(s: SimState, u: Unit, any = false): Building | null {
   return best;
 }
 
+/** 20: the tree in front of him (a node index), or -1: any that stands, on anyone's land, but for one in a wildfire. `held`: the one he's at already goes first. */
+export function treeBy(s: SimState, u: Unit, held = -1): number {
+  const g = s.general;
+  const hot = s.wild.length ? wildTiles(s) : null;
+  const [tx, ty] = [tileOfMetres(u.x), tileOfMetres(u.z)];
+  let best = -1;
+  let bestK = Infinity;
+  for (let y = ty - 1; y <= ty + 1; y++)
+    for (let x = tx - 1; x <= tx + 1; x++) {
+      if (!inGrid(x, y)) continue;
+      const t = tileIndex(x, y);
+      if (s.grid[t] || hot?.has(t)) continue;
+      for (const k of treesOn(s, t)) {
+        const n = s.nodes[k]!;
+        if (n.left <= 0) continue;
+        const p = treePos(n);
+        const dx = p.x - u.x, dz = p.z - u.z;
+        const d = Math.sqrt(dx * dx + dz * dz);
+        if (d > HANDWORK.reach || (d > 0.3 && dx * g.fx + dz * g.fz < HANDWORK.logs.cos * d)) continue;
+        if (k === held) return k;
+        if (d < bestK) (bestK = d), (best = k);
+      }
+    }
+  return best;
+}
+
+/** 20: where he can put logs down: a woodcutter's hut, or anything that stores wood. */
+function woodPlace(s: SimState, u: Unit): Building | null {
+  for (const b of s.buildings) if ((b.kind === 'woodcutter' ? b.work === 0 : isStore(b, 'wood')) && distToBuilding(b, u.x, u.z) <= HANDWORK.spot) return b;
+  return null;
+}
+
 /** Where his line would land: open water where he looks, or as near to it as there is; null with none ahead. */
 function castSpot(s: SimState, u: Unit): { x: number; z: number; w: number } | null {
   const g = s.general;
@@ -113,6 +153,16 @@ export function reachOf(s: SimState, u: Unit): Reach | null {
     }
     return { do: 'down', what, full, lacks: !s.buildings.some((b) => b.kind === kind && b.work === 0) };
   }
+  if (g.logs > 0) {
+    if (!ground) return null;
+    const b = woodPlace(s, u);
+    if (b && !full(s, 'wood')) return { do: 'store', b };
+    const huts = s.buildings.filter((o) => o.kind === 'woodcutter' && o.work === 0);
+    return { do: 'unload', full: !!b, fetched: !huts.length ? 'none' : huts.some((o) => fetchesFrom(s, o, u.x, u.z)) ? 'yes' : 'far' };
+  }
+  // 20: the tree he just felled, without putting the hatchet away first.
+  const pile = ground && (!g.tool || g.tool === 'hatchet') ? logsBy(s, u) : null;
+  if (pile && g.tool) return { do: 'shoulder', id: pile.id };
   if (g.tool) return { do: 'stow', tool: g.tool };
   if (!ground) return null;
   let near = HANDWORK.lift ** 2;
@@ -126,11 +176,14 @@ export function reachOf(s: SimState, u: Unit): Reach | null {
     if (k < near) (near = k), (found = { do: 'take', id: c.id });
   }
   if (found) return found;
+  if (pile) return { do: 'shoulder', id: pile.id };
   // His horse, when it's the horse he looks at.
   const h = g.horse;
   if (h && canMount(s, u) && (h.x - u.x) * g.fx + (h.z - u.z) * g.fz > 0.6 * Math.sqrt((h.x - u.x) ** 2 + (h.z - u.z) ** 2)) return null;
   const b = workBy(s, u);
   if (b) return { do: inHand(b) ? 'build' : 'mend', b };
+  const tree = treeBy(s, u);
+  if (tree >= 0) return { do: 'chop', tree };
   const c = castSpot(s, u);
   if (c) return s.waters[c.w]!.fish > 0 ? { do: 'fish', ...c } : canMount(s, u) ? null : { do: 'no', why: 'fishedOut' };
   return null;
@@ -167,6 +220,18 @@ export function useHands(s: SimState, u: Unit): boolean {
       }
       stowTool(g);
       return true;
+    case 'store':
+      // What there's no room for stays on his shoulder.
+      g.logs -= addToStores(s, 'wood', g.logs);
+      return true;
+    case 'shoulder':
+      g.logs = takeLogs(s, s.logs.find((l) => l.id === r.id)!);
+      stowTool(g);
+      break;
+    case 'chop':
+      g.tool = 'hatchet';
+      break;
+    case 'unload':
     case 'down':
       dropLoad(s, u);
       return true;
@@ -193,6 +258,8 @@ export function stowTool(g: General): void {
   g.tool = null;
   g.blow = -1;
   g.line = null;
+  g.tree = -1;
+  g.cuts = 0;
 }
 
 /** Sets down what he carries, where he stands. */
@@ -205,8 +272,10 @@ export function dropLoad(s: SimState, u: Unit): void {
     delete d.held;
   }
   if (g.fish > 0) s.catches.push({ id: s.nextId++, x: u.x, z: u.z, n: g.fish, at: g.fishAt });
+  if (g.logs > 0) layLogs(s, u.x, u.z, g.logs);
   g.deer = -1;
   g.fish = 0;
+  g.logs = 0;
 }
 
 /** The load goes where he goes, until it spoils. */
@@ -242,6 +311,30 @@ export function handsAct(s: SimState, u: Unit, inp: GeneralInput): void {
   const g = s.general;
   if (g.tool === 'hammer') hammer(s, u, g, inp.hold || inp.click);
   else if (g.tool === 'rod') fish(s, u, g, inp);
+  else if (g.tool === 'hatchet') chop(s, u, g, inp.hold || inp.click);
+}
+
+/** 20: blow after blow while the button is held. The cuts stay in the tree while he's at it; the last one fells it, whatever a woodcutter left of it. */
+function chop(s: SimState, u: Unit, g: General, on: boolean): void {
+  const k = offGround(u) ? -1 : treeBy(s, u, g.tree);
+  // A blow under way is finished, so a click is one blow.
+  const swinging = g.blow >= 0 && (g.blow + 1) % HANDWORK.blow !== 0;
+  if (k < 0 || (!on && !swinging)) {
+    g.blow = -1;
+    return;
+  }
+  if (k !== g.tree) (g.tree = k), (g.cuts = 0);
+  g.blow++;
+  if (g.blow % HANDWORK.blow !== Math.round(HANDWORK.blow * HANDWORK.logs.lands)) return;
+  if (++g.cuts < HANDWORK.logs.blows) return;
+  const n = s.nodes[k]!;
+  const p = treePos(n);
+  // Beside the stump, on his side: the tree goes over the other way.
+  const [dx, dz] = [u.x - p.x, u.z - p.z];
+  const d = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
+  layLogs(s, p.x + (dx / d) * 0.8, p.z + (dz / d) * 0.8, fell(s, k, n.left), s.tick + HANDWORK.logs.falls);
+  g.tree = -1;
+  g.cuts = 0;
 }
 
 function hammer(s: SimState, u: Unit, g: General, on: boolean): void {

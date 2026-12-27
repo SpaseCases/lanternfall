@@ -159,6 +159,14 @@ export interface Catch {
   n: number;
   at: number;
 }
+/** 20: logs on the ground at x, z (m): their wood, and the tick they can be lifted from (their tree is still falling before it). */
+export interface Logs {
+  id: number;
+  x: number;
+  z: number;
+  n: number;
+  from: number;
+}
 /** 9d: the fish in a pond or a stretch of river, round tile t (watersOf in wildlife.ts says which tiles). */
 export interface Water {
   t: number;
@@ -287,7 +295,7 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier' | '
  * `dest`, and in it; toBed/asleep (9a): on the way home to `dest`, and in bed; watch (9a): a night watchman on his round; bucket (7r): in a bucket line (`s.lines`);
  * 9m, a morgue's worker: toDead/lift: to the body `dest` and putting it on the cart; bier: with the cart to the morgue; toGrave/dig: to tile `plant` of a graveyard and burying.
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch' | 'toDead' | 'lift' | 'bier' | 'toGrave' | 'dig';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toLogs' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch' | 'toDead' | 'lift' | 'bier' | 'toGrave' | 'dig';
 
 export interface Unit {
   id: number;
@@ -460,13 +468,17 @@ export interface General {
   /** 8b: ticks the lance has been lowered. */
   couch: number;
   /** 9n: the tool he has out instead of his weapon. */
-  tool: 'hammer' | 'rod' | null;
+  tool: 'hammer' | 'rod' | 'hatchet' | null;
   /** 9n: the deer on his shoulders (its id) or -1; the fish on his line, and the tick the oldest was caught. */
   deer: number;
   fish: number;
   fishAt: number;
-  /** 9n: ticks he has hammered on end, or -1. */
+  /** 9n: ticks he has hammered (20: or chopped) on end, or -1. */
   blow: number;
+  /** 20: the wood on his shoulder; the tree he is felling (a node index) or -1, and the blows it has taken. */
+  logs: number;
+  tree: number;
+  cuts: number;
   /** 9n: his float at x, z on water `w` (an index): ticks since the cast, and when it dips; null while it's in. */
   line: { x: number; z: number; w: number; t: number; bite: number } | null;
 }
@@ -794,6 +806,8 @@ export interface SimState {
   waters: Water[];
   /** 9n: fish lying where the general set them down. */
   catches: Catch[];
+  /** 20: logs lying about. */
+  logs: Logs[];
   /** 9b: food lost at the last dawn, and the parts of one not yet taken off (0 to 1). */
   spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */

@@ -773,3 +773,8 @@ Question round: the owner answered "A for all four".
 - **Broken or taken down is read from the building's hp:** only what was beaten or burnt down has none left.
 - **A falling building is drawn in the pieces it stood in, moved by a shader.** Its copies are made ready ahead, one model every few frames: made as it fell they cost 30 to 50 ms.
 - **The fallen main building leaves rubble in the picture only.** The game is over by then.
+
+## 2026-12-27 · 20: the general's hatchet
+- **Owner:** about 6 blows, 5 seconds; he carries the whole tree at once (9 to 16 wood); any tree he can walk to, on unclaimed land too; logs left lying are fetched by a woodcutter (not the recommended answer, which was that they wait for him).
+- **Felled logs always lie on the ground first,** the same pile whether he felled them or set them down, so wood is counted once and woodcutters need one rule.
+- **Woodcutters go 45 tiles for logs, against 12 for a tree,** and not into a bandit camp's land: far enough to be useful, near enough to be home by dark.

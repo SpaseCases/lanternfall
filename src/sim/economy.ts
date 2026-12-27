@@ -30,6 +30,7 @@ import { stepParley } from './parley.ts';
 import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, camping, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
+import { pickLogs, stepLogs, takeLogs } from './logs.ts';
 import { roomFor } from './engines.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
 import { armsHint } from './army.ts';
@@ -76,6 +77,7 @@ export function stepEconomy(s: SimState): void {
   regrowTrees(s);
   ripenBushes(s); // 9b
   stepWildlife(s); // 9d
+  stepLogs(s); // 20
   stepTrade(s); // 9f
   settle(s);
   stepDead(s); // 9m
@@ -296,7 +298,7 @@ function release(s: SimState, b: Building, id: number): void {
   u.node = -1;
   u.plant = -1;
   u.prey = -1;
-  if (u.task === 'toWork' || u.task === 'work' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
+  if (u.task === 'toWork' || u.task === 'work' || u.task === 'toLogs' || u.task === 'crew' || u.task === 'toRepair' || u.task === 'repair') u.task = 'idle';
 }
 
 /** Sets why a building stands idle. Running out of trees, stone or ore is said once, as an event. */
@@ -390,6 +392,8 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
       return goToWork(s, u);
     case 'work':
       return doWork(s, u);
+    case 'toLogs':
+      return goToLogs(s, u); // 20
     case 'toKeep': {
       // 9l: picked once: between two stores the nearest changed at every step, and they paced there for good.
       const had = u.dest >= 0 ? findBuilding(s, u.dest) : null;
@@ -542,6 +546,14 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
   switch (b.kind) {
     case 'woodcutter': {
       if (full(s, 'wood')) return setNote(s, b, 'The stores are full of wood.'), false;
+      // 20: logs the general left lying come before another tree.
+      const logs = pickLogs(s, b, u, JOBS.woodcutter.amount);
+      if (logs) {
+        setNote(s, b, '');
+        u.dest = logs.id;
+        u.task = 'toLogs';
+        return true;
+      }
       const size = BUILDINGS.woodcutter.size;
       const k = pickTree(s, u, b.x + size / 2, b.y + size / 2, WOOD_REACH);
       if (k < 0) return setNote(s, b, 'No trees left in reach.', true), false;
@@ -855,6 +867,22 @@ function goToWork(s: SimState, u: Unit): UnitInput {
     return IDLE;
   }
   return walkTo(s, u, job);
+}
+
+/** 20: a woodcutter on his way to logs on the ground; there, he shoulders a load. */
+function goToLogs(s: SimState, u: Unit): UnitInput {
+  const l = s.logs.find((o) => o.id === u.dest);
+  if (!l) return idle(u);
+  const d = Math.sqrt((l.x - u.x) ** 2 + (l.z - u.z) ** 2);
+  if (d < 1) return carry(u, 'wood', takeLogs(s, l, JOBS.woodcutter.amount));
+  const to = tileIndex(tileOfMetres(l.x), tileOfMetres(l.z));
+  const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
+  if (here === to || d < TILE * 1.2) return towards(u, l.x, l.z);
+  const next = nextAt(tileField(s, to, here), here);
+  if (next < 0) return idle(u); // the way there was closed
+  const nx = next % GRID;
+  const ny = (next - nx) / GRID;
+  return towards(u, tileCentre(nx) + u.ox * 0.6, tileCentre(ny) + u.oz * 0.6);
 }
 
 /** 9d: a hunter on his way: to within a shot of his deer, or up to one that's down. */

@@ -98,7 +98,7 @@ export function crosses(a: THREE.Mesh, b: THREE.Mesh): boolean {
 export type VM = ReturnType<typeof createViewModel>;
 /** What the checks take: a weapon, or 8b's sword and mace with the torch in the other hand. */
 /** 9n: and his tools and loads. */
-export type Hold = WeaponName | 'sword+torch' | 'mace+torch' | 'hammer' | 'rod' | 'fish' | 'rod+fish' | 'deer';
+export type Hold = WeaponName | 'sword+torch' | 'mace+torch' | 'hammer' | 'rod' | 'fish' | 'rod+fish' | 'deer' | 'hatchet' | 'logs';
 const SHIELDED = (w: string): [string, string][] => [[w, 'arm-r'], [w, 'arm-l'], [w, 'upper-r'], [w, 'upper-l'], [w, 'elbow-r'], [w, 'elbow-l'], [w, 'fist-shield'], [w, 'shield'], [`fist-${w}`, 'shield'], ['arm-r', 'shield'], ['arm-r', 'arm-l'], ['shield', 'elbow-r'], ['arm-l', 'shield'], ['elbow-l', 'shield'], ['upper-l', 'shield']];
 const TORCHED = (w: string): [string, string][] => [[w, 'arm-r'], [w, 'arm-l'], [w, 'upper-r'], [w, 'upper-l'], [w, 'elbow-r'], [w, 'elbow-l'], [w, 'fist-torch'], [w, 'torch'], [`fist-${w}`, 'torch'], ['arm-r', 'torch'], ['arm-r', 'fist-torch'], ['arm-r', 'arm-l'], ['torch', 'arm-l'], ['torch', 'elbow-l'], ['torch', 'upper-l']];
 const TOOL = (w: string): [string, string][] => [[w, 'arm-r'], [w, 'upper-r'], [w, 'elbow-r']];
@@ -115,6 +115,8 @@ export const PAIRS: Record<Hold, [string, string][]> = {
   fish: FISH,
   'rod+fish': [...TOOL('rod'), ...FISH, ['arm-r', 'arm-l'], ...[0, 1, 2, 3, 4].map((k): [string, string] => ['rod', `fish-${k}`])],
   deer: DEER,
+  hatchet: TOOL('hatchet'),
+  logs: ['logs', 'log-rope'].flatMap((w) => [...TOOL(w), ...(w === 'logs' ? [[w, 'fist-mace'] as [string, string]] : [])]),
   'sword+torch': TORCHED('sword'),
   'mace+torch': TORCHED('mace'),
   lance: [['lance', 'arm-r'], ['lance', 'upper-r'], ['lance', 'elbow-r']],
@@ -137,7 +139,7 @@ export const PAIRS: Record<Hold, [string, string][]> = {
 };
 export const HANDS: Record<Hold, readonly [string, string | null]> = {
   sword: ['fist-sword', 'fist-shield'], mace: ['fist-mace', 'fist-shield'], axe: ['fist-axe', 'fist-axe-left'], bow: ['fist-draw', 'fist-bow'],
-  hammer: ['fist-mace', null], rod: ['fist-lance', null], fish: ['fist-mace', 'fist-torch'], 'rod+fish': ['fist-lance', 'fist-torch'], deer: ['fist-mace', 'fist-torch'],
+  hammer: ['fist-mace', null], rod: ['fist-lance', null], fish: ['fist-mace', 'fist-torch'], 'rod+fish': ['fist-lance', 'fist-torch'], deer: ['fist-mace', 'fist-torch'], hatchet: ['fist-mace', null], logs: ['fist-mace', null],
   crossbow: ['fist-crossbow', 'fist-crossbow-left'], lance: ['fist-lance', null], 'sword+torch': ['fist-sword', 'fist-torch'], 'mace+torch': ['fist-mace', 'fist-torch'],
 };
 
@@ -172,7 +174,7 @@ export function forearmTurn(vm: VM, side: 'r' | 'l', fist: string): { tw: number
 }
 /** Which arms the forearm-turn check covers (the axe's chop was approved as it is, so it is left out;
  * nor can a closed fist meet the rule round a lance level under the arm). */
-export const TURN_CHECKED: Record<Hold, readonly ('r' | 'l')[]> = { hammer: ['r'], rod: ['r'], fish: ['l'], 'rod+fish': ['r', 'l'], deer: ['r', 'l'], sword: ['r', 'l'], mace: ['r', 'l'], axe: [], bow: ['r', 'l'], crossbow: ['r', 'l'], lance: [], 'sword+torch': ['r', 'l'], 'mace+torch': ['r', 'l'] };
+export const TURN_CHECKED: Record<Hold, readonly ('r' | 'l')[]> = { hammer: ['r'], rod: ['r'], fish: ['l'], 'rod+fish': ['r', 'l'], deer: ['r', 'l'], hatchet: ['r'], logs: ['r'], sword: ['r', 'l'], mace: ['r', 'l'], axe: [], bow: ['r', 'l'], crossbow: ['r', 'l'], lance: [], 'sword+torch': ['r', 'l'], 'mace+torch': ['r', 'l'] };
 
 /** The camera's near plane and view (16:10, 72° tall): a piece cut by the near plane in view shows as a squashed stump. */
 export const NEAR = 0.3;

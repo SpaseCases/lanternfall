@@ -5,15 +5,15 @@ import type { General } from '../sim/types.ts';
 import type { ViewModel } from '../render/general/viewModel.ts';
 
 /** What the viewer lists: the weapons, the torch (held with the sword), and 9n's tools and loads. */
-export type FpId = WeaponName | 'torch' | 'hammer' | 'rod' | 'fish' | 'deer';
-export const FP_IDS: FpId[] = [...WEAPON_ORDER, 'torch', 'hammer', 'rod', 'fish', 'deer'];
+export type FpId = WeaponName | 'torch' | 'hammer' | 'rod' | 'fish' | 'deer' | 'hatchet' | 'logs';
+export const FP_IDS: FpId[] = [...WEAPON_ORDER, 'torch', 'hammer', 'rod', 'fish', 'deer', 'hatchet', 'logs'];
 
 /** A general as the view model reads it. */
 export function fakeGeneral(over: Partial<General>): General {
-  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, torch: false, load: 0, couch: 0, mounted: false, tool: null, deer: -1, fish: 0, blow: -1, line: null, ...over } as unknown as General;
+  return { weapon: 'sword', swing: -1, combo: 0, blocking: false, draw: 0, swingTick: -1, torch: false, load: 0, couch: 0, mounted: false, tool: null, deer: -1, fish: 0, logs: 0, blow: -1, line: null, ...over } as unknown as General;
 }
 /** The general at rest with it. */
-export const holding = (id: FpId): Partial<General> => (id === 'hammer' || id === 'rod' ? { tool: id } : id === 'fish' ? { fish: 5 } : id === 'deer' ? { deer: 1 } : id === 'torch' ? { weapon: 'sword', torch: true } : id === 'lance' ? { weapon: id, mounted: true } : { weapon: id });
+export const holding = (id: FpId): Partial<General> => (id === 'hammer' || id === 'rod' || id === 'hatchet' ? { tool: id } : id === 'logs' ? { logs: 12 } : id === 'fish' ? { fish: 5 } : id === 'deer' ? { deer: 1 } : id === 'torch' ? { weapon: 'sword', torch: true } : id === 'lance' ? { weapon: id, mounted: true } : { weapon: id });
 
 /** `t`: frozen that many ticks into a swing; else settled there. */
 type Moment = { g: Partial<General>; t?: number };
@@ -31,6 +31,8 @@ const MOMENTS: Record<FpId, Record<string, Moment>> = {
   rod: { back: { g: { line: { x: 0, z: 0, w: 0, t: 5, bite: 99 } }, t: 0 }, cast: { g: { line: { x: 0, z: 0, w: 0, t: 11, bite: 99 } }, t: 0 }, bite: { g: { line: { x: 0, z: 0, w: 0, t: 104, bite: 99 } }, t: 0 }, fish: { g: { fish: 3 } } },
   fish: { one: { g: { fish: 1 } } },
   deer: {},
+  hatchet: { up: { g: { blow: Math.round(HANDWORK.blow * 0.42) }, t: 0 }, hit: { g: { blow: Math.round(HANDWORK.blow * 0.6) }, t: 0 } },
+  logs: {},
 };
 export const posesOf = (id: FpId): string[] => ['rest', ...Object.keys(MOMENTS[id])];
 /** Puts a fresh view model in one of its poses (an unknown one is rest). */

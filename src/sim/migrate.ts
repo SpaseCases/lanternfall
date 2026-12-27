@@ -19,6 +19,7 @@ export const OLDEST = 45;
 /** STEPS[v] turns a version-v state into version v + 1 (from OLDEST on: see the git history of this file for the older ones). */
 const STEPS: Record<number, Step> = {
   45: (s) => ({ ...s, waiting: [] }), // 18: no site waits yet
+  46: (s) => ({ ...s, logs: [], general: { ...(s.general as Obj), logs: 0, tree: -1, cuts: 0 } }), // 20: no logs yet
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

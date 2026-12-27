@@ -1,6 +1,6 @@
 // 9n: what the general has in his hands when it isn't a weapon, for his own view: a hammer, a
-// fishing rod, a trout to hang on his line, and a deer over his shoulders (two pairs of legs and the
-// hanging head). Written with the rest of ownEyes.ts by tools/bake-general-gear.ts.
+// fishing rod, a trout to hang on his line, a deer over his shoulders (two pairs of legs and the
+// hanging head), and (20) a hatchet and a bundle of logs. Written with the rest of ownEyes.ts by tools/bake-general-gear.ts.
 //
 // In weapon space (weapons.ts): Y up the handle through the middle of the fist, X ahead (the way the
 // knuckles point). The deer's head is laid out as the view sees it: the poll at the origin, y up, -z ahead.
@@ -34,6 +34,59 @@ export function hammer(m: RigMesh): void {
     const c = Math.cos(a + Math.PI / 8), s = Math.sin(a + Math.PI / 8), q = lerp(1 / Math.max(Math.abs(c), Math.abs(s)), 1.05, k);
     return [x, 0.243 + c * h * q, s * w * q];
   })), (i) => rows[i]![4], { cap0: IRON_E, cap1: IRON_E });
+}
+
+/** 20: a hatchet, smaller than his axe: a swelling ash haft in cord, a little bearded head with its edge ahead. */
+export function hatchet(m: RigMesh): void {
+  m.part('haft', 50);
+  stick(m, [[-0.006, -0.125, 0], [-0.004, -0.11, 0], [0, -0.06, 0], [0, 0.07, 0], [0.003, 0.16, 0], [0, 0.262, 0], [0, 0.278, 0]], [0.0175, 0.021, 0.0155, 0.0155, 0.0135, 0.0145, 0.0125], 8, (i) => shade(ASH, [0.6, 0.8, 0.9, 1, 1.05, 0.9, 1.25][i]!), { cap0: shade(ASH, 0.7), cap1: shade(ASH, 1.3) });
+  wrap(m, -0.07, 0.07, 0.0183, ROPE, 8);
+  // The head along x: the poll, the eye round the haft, the neck, then the blade sweeping down to its edge.
+  m.part('head', 28);
+  const rows: [number, number, number, number, Col][] = [
+    [-0.034, 0.243, 0.015, 0.0125, IRON_E], [-0.03, 0.243, 0.0185, 0.0165, IRON_D], [0.006, 0.243, 0.0205, 0.0205, IRON_D], [0.026, 0.242, 0.0175, 0.0125, IRON],
+    [0.05, 0.238, 0.0205, 0.0085, IRON], [0.074, 0.23, 0.0325, 0.0055, IRON], [0.086, 0.226, 0.0395, 0.0035, IRON_E], [0.094, 0.225, 0.041, 0.0008, IRON_E],
+  ];
+  m.loft(rows.map(([x, y, h, w]) => loop(8, (_c, _s, a) => {
+    const c = Math.cos(a + Math.PI / 8), s = Math.sin(a + Math.PI / 8), q = lerp(1 / Math.max(Math.abs(c), Math.abs(s)), 1.05, 0.35);
+    return [x, y + c * h * q, s * w * q];
+  })), (i) => rows[i]![4], { cap0: IRON_E, cap1: IRON_E });
+}
+
+/** 20: where the logs on his shoulder are roped (m ahead of their middle), over his fist. */
+export const LOG_ROPE = -0.3;
+/** 20: three logs roped together for his right shoulder, as the view sees them (x right, y up, -z ahead), their middle at the origin. */
+export function logs(m: RigMesh): void {
+  const BARK = plain('#8d6c4c'), RING = plain('#c09a69'), HEART = plain('#dcbb8a');
+  const three: [number, number, number, number, number][] = [[-0.056, -0.046, 0.056, -0.52, 0.9], [0.058, -0.05, 0.058, -0.47, 1.06], [0.004, 0.05, 0.055, -0.56, 0.98]];
+  for (const [k, [x, y, r, z0, tone]] of three.entries()) {
+    m.part('log', 40);
+    const at = [z0, z0 + 0.012, z0 + 0.13, z0 + 0.29, z0 + 0.52, z0 + 0.78];
+    m.loft(at.map((z, i) => loop(10, (c, s, a) => {
+      const q = (i === 0 ? 0.93 : 1) * r * (1 + 0.035 * Math.sin(a * 3 + k * 2 + i) + 0.02 * Math.sin(a * 5 + i * 2));
+      return [x + c * q, y + s * q, z];
+    })), (i, j) => shade(BARK, tone * ((j * 7 + i * 3 + k) % 5 < 2 ? 0.8 : j % 2 ? 1.08 : 0.96)), { cap0: RING, cap1: RING });
+    // The paler heart of the cut end.
+    m.part('heart', 30);
+    m.loft([[z0 - 0.0035, 0.5], [z0 + 0.004, 0.56]].map(([z, q]) => loop(9, (c, s) => [x + c * r * q!, y + s * r * q!, z!])), () => HEART, { cap0: HEART, cap1: HEART });
+  }
+  // Two turns of rope round the lot.
+  m.part('wrap', 45);
+  for (const [z0, n] of [[LOG_ROPE, 3], [0.1, 2]] as const) for (let k = 0; k < n; k++) {
+    const z = z0 + (k - (n - 1) / 2) * 0.017;
+    m.loft([-0.008, 0, 0.008].map((d, i) => loop(16, (c, s) => {
+      // Tight round three circles: as far out that way as the farthest of them.
+      const q = Math.max(...three.map(([x, y, r]) => c * x + s * y + r)) + (i === 1 ? 0.012 : 0.003);
+      return [c * q, s * q, z + d];
+    })), (i) => (i === 1 ? ROPE : shade(ROPE, 0.65)));
+  }
+}
+/** 20: the rope's end he holds the logs by, up through his fist to the turns round them. */
+export function logRope(m: RigMesh): void {
+  m.part('haft', 50);
+  stick(m, [[0, -0.12, 0], [0, -0.1, 0], [0, -0.06, 0], [0, 0.06, 0], [0, 0.13, 0]], [0.008, 0.013, 0.0155, 0.0155, 0.013], 7, (i) => shade(ROPE, i % 2 ? 1.05 : 0.8), { cap0: ROPE, cap1: ROPE });
+  wrap(m, -0.062, 0.062, 0.0185, ROPE, 9);
+  m.part('knot', 40).ball([0, -0.082, 0], [0.023, 0.017, 0.023], shade(ROPE, 0.85), 4, 7);
 }
 
 /** A hazel rod, whipped with cord where the line runs up it, bending a little to its tip. */

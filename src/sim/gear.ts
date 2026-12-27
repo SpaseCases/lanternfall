@@ -44,7 +44,7 @@ export function giveGear(s: SimState, item: GearItem): void {
 export const canHold = (g: General, w: WeaponName): boolean => g.owned.includes(w) && (g.mounted ? SADDLE : ON_FOOT).has(w);
 
 /** 9n: a tool or a load is in his hands, and no weapon. */
-export const handsFull = (g: General): boolean => !!g.tool || g.deer >= 0 || g.fish > 0;
+export const handsFull = (g: General): boolean => !!g.tool || g.deer >= 0 || g.fish > 0 || g.logs > 0;
 
 /** The torch is in his hand (a two-handed weapon, a tool or a load leaves none for it). */
 export const torchLit = (g: General): boolean => g.torch && ONE_HANDED.has(g.weapon) && !handsFull(g);
