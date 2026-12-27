@@ -141,7 +141,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "maybe choose a new font that fits the theme better" | Owner: show 3 samples, today's font stays an option | 21 ✅ |
 | 2026-12-24 | Owner | "make the sliders in the settings fit the theme more" | | 21 ✅ |
 | 2026-12-24 | Owner | "updates don't have to preserve saves until version 1.0" | Replaces milestone 14's "saved towns must keep opening" | Rule, now (`CLAUDE.md`, "Hard limits") |
-| 2026-12-24 | Owner | "add more graphics settings" | Owner picked: shadows, grass and trees, light effects | 22 |
+| 2026-12-24 | Owner | "add more graphics settings" | Owner picked: shadows, grass and trees, light effects | 22 ✅ |
 | 2026-12-24 | Owner | "make the ruler descriptions shorter and differentiate the walls note" | Read as: the house picker's stories (`src/data/houses.ts`), and its "Walls: …" line looking different from the text around it (`src/ui/housePicker.ts`) | 16 ✅ |
 | 2026-12-24 | Owner | "make the flat maker pixilated (finely) to match the game style or paper" | Read as: the flag (crest) maker, either finely pixelated or cut paper. Owner: show both first | 21 ✅ |
 | 2026-12-24 | Owner | "add a loading animation when making a town" | | 21 ✅ |

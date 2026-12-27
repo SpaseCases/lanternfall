@@ -5,7 +5,7 @@ import { ways } from './helpWords.ts';
 import type { Settings } from '../core/settings.ts';
 import { ACTIONS, boundTo, keyLabel, keyTaken, rebind, useBinds, type Action } from '../game/binds.ts';
 import type { ScrollMode } from '../game/wheel.ts';
-import type { Quality } from '../render/quality.ts';
+import { LIGHT_PICKS, PLANT_PICKS, SHADOW_PICKS, type Picks, type Quality } from '../render/quality.ts';
 import { el } from './housePicker.ts';
 
 export interface SettingsHooks {
@@ -73,10 +73,36 @@ function slider(h: SettingsHooks, what: 'cameraSpeed' | 'music' | 'effects' | 'n
   return el('div', 'set', '', el('div', 'name', name), el('div', 'picks', '', bar, now), ...(why ? [el('div', 'why', why)] : []));
 }
 
+const SAME = 'Goes up and down with Detail.';
+const SHADOWS_SAY: Record<Picks['shadows'], string> = {
+  detail: SAME,
+  off: 'No shadows from sun or moon. The town looks flatter.',
+  low: 'Soft, rough edges.',
+  medium: 'Clearer edges.',
+  high: 'The sharpest edges.',
+};
+const PLANTS_SAY: Record<Picks['plants'], string> = {
+  detail: SAME,
+  low: 'No grass, flowers or forest floor; simpler trees; no breeze.',
+  medium: 'About half the grass and flowers; leaves and flags move.',
+  high: 'All the grass and flowers, and full trees further away.',
+};
+const LIGHTS_SAY: Record<Picks['lights'], string> = {
+  detail: SAME,
+  off: 'Lamps only glow on the ground. No mist, soft shading or glow round fires.',
+  low: '',
+  medium: 'Lamplight on walls, mist, soft shading and glow round fires.',
+  high: 'More lamplight, sun shafts and mirrored water.',
+};
+const PICK_NAMES = { detail: 'Same as Detail', off: 'Off', low: 'Low', medium: 'Medium', high: 'High' } as const;
+const named = <P extends keyof typeof PICK_NAMES>(all: P[]): [P, string][] => all.map((p) => [p, PICK_NAMES[p]]);
 export function settingsPage(h: SettingsHooks): HTMLElement {
   return el('div', 'scroll', '',
     el('h2', '', 'Graphics'),
     choice(h, 'quality', 'Detail', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (q) => QUALITY_SAYS[q]),
+    choice(h, 'shadows', 'Shadows', named(SHADOW_PICKS), (p) => SHADOWS_SAY[p]),
+    choice(h, 'plants', 'Grass and trees', named(PLANT_PICKS), (p) => PLANTS_SAY[p]),
+    choice(h, 'lights', 'Light effects', named(LIGHT_PICKS), (p) => LIGHTS_SAY[p]),
     choice(h, 'pixels', 'Pixel look', ON_OFF, (on) => (on ? 'The world is drawn in big pixels.' : 'The plain models, sharp. The graphics chip draws four times the pixels: turn this back on if the game stutters.')),
     choice(h, 'weather', 'Weather', ON_OFF, (on) => (on ? '' : 'Clear skies. Rain and snow still count; the sign by the clock tells you.')),
     choice(h, 'alwaysDay', 'Always daylight', ON_OFF, (on) => (on ? 'Night still counts: towers and archers need light.' : '')),

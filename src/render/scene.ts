@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GRID, TILE, type Season } from '../sim/config.ts';
 import { setBreeze, setWindStrength, tickWind, windOf } from './city/wind.ts';
 import { createTownProps } from './city/townProps.ts';
-import { QUALITY, type Quality } from './quality.ts';
+import { PLANT_FIELDS, QUALITY, type QualityDef } from './quality.ts';
 import { newAir, type AirDef } from './atmosphere.ts';
 import { createPixelPass, LOOKS, type LookName } from './look.ts';
 import { seasonOf } from '../sim/clock.ts';
@@ -54,7 +54,7 @@ export interface World {
   /** The valley floor follows the town: worn paths, tufts and rocks (repaints on a grid change). */
   setTown(state: SimState): void;
   /** Round 4: graphics quality (grass, flowers, ferns, forest floor, far woods, yard clutter, wind, shadows). */
-  setQuality(q: Quality): void;
+  setQuality(q: QualityDef): void;
   /** Night glow points of the town's lantern posts (round 4 yard props). */
   propLights: THREE.Vector3[];
   /** Yard props standing (dev hook). */
@@ -307,7 +307,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   /** Bumped by each land rebuild (the forest's obstacle count starts again). */
   let landRev = 0;
   let kit_: Kit = 'smooth';
-  let quality_: Quality = 'high';
+  let quality_: QualityDef = QUALITY.high;
+  /** 22: the woods and ground are new and haven't been given a quality. */
+  let unset = true;
   const props = createTownProps(scene);
 
   // Build grid lines, shown only while a build tool is picked, draped over the land.
@@ -363,14 +365,18 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     airOnly: null,
     propLights: props.lights,
     propCount: () => props.count(),
-    setQuality(name) {
-      quality_ = name;
-      const q = QUALITY[name];
-      floor.setQuality(q);
-      forest.setQuality(q);
+    setQuality(q) {
+      // 22: laying the woods out again is a long frame: only when something about them changed.
+      if (unset || PLANT_FIELDS.some((k) => q[k] !== quality_[k])) {
+        floor.setQuality(q);
+        forest.setQuality(q);
+      }
+      unset = false;
+      quality_ = q;
       props.setQuality(q);
       windy = q.wind;
-      if (sun.shadow.mapSize.x !== q.shadowMap) {
+      sun.castShadow = q.shadowMap > 0;
+      if (q.shadowMap > 0 && sun.shadow.mapSize.x !== q.shadowMap) {
         sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
@@ -567,6 +573,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         forest.setKit(kit_);
         floor.setKit(kit_);
       }
+      unset = true;
       world.setQuality(quality_);
       lastSeason = null;
     },
@@ -576,11 +583,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       leanScene(scene);
       skyDome.position.copy(camera.position);
       const def = LOOKS[look];
-      // 11a: the air effects go over the finished picture. The smooth look only has them on High: at full resolution they cost far more.
-      const own = QUALITY[quality_].air;
+      // 11a: the air effects go over the finished picture. The smooth look only has High's: at full resolution they cost far more.
+      const own = quality_.air;
       const fx = own && { def: world.airOnly ? { ...own, ...world.airOnly } : own, air };
       if (def.pixel > 0) return pixelPass.render(scene, camera, def.pixel, def.steps, viewPass, fx ?? undefined);
-      if (fx && quality_ === 'high') return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
+      if (fx && quality_.air === QUALITY.high.air) return pixelPass.render(scene, camera, 0, 0, viewPass, fx);
       renderer.render(scene, camera);
       viewPass();
       const s = renderer.getDrawingBufferSize(new THREE.Vector2());
