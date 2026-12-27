@@ -43,7 +43,7 @@ UI fixes (16), roads (17), the hatchet (20).
 - **Every rule has a test.** On seeds 1 to 20 a forester's hut at a new camp can be placed and plants a tree (`test/forester.test.ts`).
 - **Torches, the cause:** each glow was one flat disc at the height of its middle. On a slope the hill buried half of it and the rest hung in the air: from above a half moon, from eye level thin bright bars. Now the glow lies on the land's own tiles, and on the bank of earth under a building (`test/drape.test.ts`: within 1 cm of the ground).
 - The general's own torch has a real light, which already followed the ground. On Low, where no lamp has one, his glow was a disc too and washed over the whole view; that is fixed with the rest.
-- Checks: typecheck and build pass. `npm test`: @@TESTS@@
+- Checks: typecheck and build pass. `npm test`: 747 of 748 pass. The one failure is on `main` too, on the same computer: `test/viewModel.test.ts` says `src/data/generalGear.ts` is out of date with its builder. That computer runs Node 22, not 24, which may be why; look on the PC.
 - 📷 `15-shots/`: `torches-above`, `torches-general`, `torches-general-low`, each `-before` and `-after`. The game's own renderer and shaders, run in software with no browser, on seed 1's riverside slope with 30 torch-bearers and 4 lamp posts set out for the picture.
 
 ## Tests whose town changed
@@ -59,4 +59,4 @@ Five older tests watch a town the bot mayor grows, and it grows differently now 
 - Food balance with berries in winter, and the people numbers: the bot-town run at the end of 18.
 
 ## Seen, not changed
-- In the general's view with the torch, a dark slab with a yellow edge shows near his left arm in these pictures, before and after alike. Look at it in a real browser.
+- In the general's view with the torch, on Low, a dark slab with a yellow edge shows near his left arm in these pictures, before and after alike. Look at it in a real browser.
