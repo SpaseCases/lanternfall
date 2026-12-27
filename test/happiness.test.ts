@@ -14,7 +14,7 @@ import { hasWater, homesOf, moodNow, moodSpeed, smallTown, stepMood, taverns, wo
 import { hashState } from '../src/sim/hash.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
-import { buildRoad } from '../src/sim/roads.ts';
+import { buildRoad } from '../src/sim/roadWay.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
 import { maxHp } from '../src/sim/walls.ts';

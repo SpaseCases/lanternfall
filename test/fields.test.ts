@@ -13,7 +13,7 @@ import { hashState } from '../src/sim/hash.ts';
 import { eat, foodOf, inGranary, spoilFood, spoilRate } from '../src/sim/larder.ts';
 import { migrate } from '../src/sim/migrate.ts';
 import { clearTrees } from '../src/sim/nodes.ts';
-import { buildRoad } from '../src/sim/roads.ts';
+import { buildRoad } from '../src/sim/roadWay.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import { capacity, nearestStore } from '../src/sim/stores.ts';

@@ -259,9 +259,9 @@ export const BUILDABLE = ['house', 'farm', 'gatherer', 'hunter', 'fisher', 'smok
 export type BuildableKind = (typeof BUILDABLE)[number];
 
 /**
- * Roads (M3c round 2, owner's ask): free, dragged like a wall, never block anyone. Villagers
- * walk faster on them and their paths prefer them; raiders and rams ignore them. A building
- * placed over a road replaces those road tiles.
+ * Roads (M3c round 2, owner's ask): free, laid between two clicks (17), never block anyone.
+ * Villagers walk faster on them and their paths prefer them; raiders and rams ignore them. Only
+ * walls and gates go over one (17).
  */
 /** Roads: villagers walk faster on them, and a road step costs their pathing far less than open
  *  ground (3 vs STEP_COST 10), so they go out of their way to use one and leave it near the end. */
@@ -273,11 +273,13 @@ export const ROAD = {
   cobbleStone: 1,
   cobbleSpeed: 1.6,
   cobbleStepCost: 2.5,
+  /** 17: a building lays the road it lacks itself, up to this many tiles (owner, 2026-12-27). */
+  ownPiece: 6,
 };
 
 /**
  * What may stand without a road along one of its sides (owner, 2026-12-21: "houses and other
- * buildings have to be placed on roads"): the defences and lights, and the outpost, which goes up
+ * buildings have to be placed on roads"; 17: one that reaches the main building): the defences and lights, and the outpost, which goes up
  * in land that isn't yours yet. Scripted test towns (territory off) don't ask.
  */
 export const ROADLESS: ReadonlySet<BuildableKind> = new Set<BuildableKind>(['wall', 'gate', 'tower', 'stairtower', 'enginetower', 'lamp', 'outpost', 'well']);

@@ -82,6 +82,7 @@ import { isFoodHut, spotsOf } from './ui/foodSpots.ts';
 import { canDo, volleyRange } from './sim/tactics.ts';
 import { rangeIn } from './sim/weather.ts';
 import { createSquadMarks } from './render/squadMarks.ts';
+import { createCutMarks } from './render/cutMarks.ts';
 import { OrderInput } from './game/orders.ts';
 import { layLine, lineCommands, lineDots, lineSquad } from './game/lineOrder.ts';
 import { raidBands } from './game/raidBands.ts';
@@ -102,6 +103,7 @@ const { slot, open: opened } = play();
 const { level: LEVEL, townEvents } = newTown();
 let state: SimState = opened?.state ?? createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
 if (opened) unpackPaths(state, opened.paths);
+if (opened) useValley(valleyFor(state.seed)); // createState sets a new town's land; a saved one needs its own before the world is built
 /** The player's own town: the dev hook can swap `state` for another, which is never saved. */
 const home = state;
 
@@ -245,6 +247,7 @@ const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
     if (orders.laying) orders.cancel();
     else if (orders.pending) orders.pending = null;
     else if (selected !== null || selectedEngine !== null || reachOf !== null) unpick();
+    else if (tool.laying) tool.endRoad(); // 17: the road first, then the tool
     else if (tool.tool) tool.select(null);
     else if (orders.chosen.length) orders.chosen = [];
     else menu.show();
@@ -285,6 +288,7 @@ function unpick(): void {
   selected = selectedEngine = reachOf = null;
 }
 const marks = createSquadMarks(world.scene);
+const cutMarks = createCutMarks(world.scene); // 17
 const orders = new OrderInput({
   canvas,
   hud: hudEl,
@@ -637,6 +641,7 @@ startLoop(
     town.update(state, fireLight, animTime, dt, viewHour ?? hourOf(state.tick), world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
+    cutMarks.update(state, world.camera, fp.active);
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots, drawn: drawnAt }, dt);

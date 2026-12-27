@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { roadField } from '../src/render/city/pathView.ts';
 import { PATH_N } from '../src/render/paths.ts';
+import { PROBLEM_SAY } from '../src/sim/build.ts';
 import { GRID, ROAD } from '../src/sim/config.ts';
 import { tileIndex } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { migrate } from '../src/sim/migrate.ts';
-import { COBBLE, GRAVEL, isRoad, roadMask, roadPlan } from '../src/sim/roads.ts';
+import { COBBLE, GRAVEL, isRoad, roadMask } from '../src/sim/roads.ts';
+import { roadPlan } from '../src/sim/roadWay.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
 import { keepOf } from '../src/sim/grid.ts';
@@ -56,7 +58,7 @@ test('cobblestone: goes as far as the stone does and says so; none at all withou
   assert.match(s.events.at(-1)!.msg, /Not enough stone/);
 });
 
-test('cobblestone: demolish and a building over it take it up', () => {
+test('cobblestone: demolish takes it up; a building cannot go on it (17)', () => {
   const s = town();
   const { rx, ry } = s;
   s.wood = 500;
@@ -65,7 +67,8 @@ test('cobblestone: demolish and a building over it take it up', () => {
   assert.ok(!isRoad(s, tileIndex(rx, ry)));
   assert.equal(s.cobbles.length, 6);
   step(s, [{ t: 'build', kind: 'house', x: rx + 2, y: ry }]);
-  assert.equal(s.roads.length, 4);
+  assert.equal(s.events.at(-1)!.msg, PROBLEM_SAY.onRoad);
+  assert.equal(s.roads.length, 6);
   assert.deepEqual(s.cobbles, s.roads);
   // Gravel laid where cobblestone was taken up is gravel again.
   step(s, [{ t: 'road', x0: rx, y0: ry, x1: rx, y1: ry }]);

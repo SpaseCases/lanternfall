@@ -36,8 +36,7 @@ import { Canvas, drawObject, sheet, toBytes, writePng } from './weapon-preview.t
 import { wallPieces } from '../src/render/wallRuns.ts';
 import { cutGeometry, pieceMatrix } from '../src/render/city/wallCut.ts';
 import { wallPlan } from '../src/sim/build.ts';
-import { roadPlan } from '../src/sim/roads.ts';
-import { roadGateTiles } from '../src/sim/walls.ts';
+import { roadTrip } from '../src/sim/build.ts';
 
 const W = 640;
 const H = 420;
@@ -244,15 +243,16 @@ function wallDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: numb
   return g;
 }
 
-/** A road drag's ghost: flat slabs, and a timber gate on each wall it crosses (yellow: paid for). */
+/** A road's ghost: flat slabs, and a timber gate on each wall it crosses (yellow: paid for). */
 function roadDragGhost(s: SimState, x0: number, y0: number, x1: number, y1: number): THREE.Group {
   const g = new THREE.Group();
-  for (const [x, y] of roadPlan(s, x0, y0, x1, y1)) {
+  const way = roadTrip(s, x0, y0, x1, y1);
+  for (const [x, y] of way?.lay ?? []) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(TILE * 0.96, 0.12, TILE * 0.96), new THREE.MeshBasicMaterial({ color: 0x58e06a }));
     slab.position.set((x + 0.5) * TILE, terrainHeight((x + 0.5) * TILE, (y + 0.5) * TILE) + 0.06, (y + 0.5) * TILE);
     g.add(slab);
   }
-  for (const [x, y] of roadGateTiles(s, x0, y0, x1, y1)) g.add(ghostRad('gateTimber', x, y, 1, Math.PI / 2 * 0, 0xf2c14e));
+  for (const [x, y] of way?.gates ?? []) g.add(ghostRad('gateTimber', x, y, 1, Math.PI / 2 * 0, 0xf2c14e));
   return g;
 }
 

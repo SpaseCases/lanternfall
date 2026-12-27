@@ -69,8 +69,8 @@ export const TOOL_SAYS: Record<Tool, string> = {
   enginetower: 'A wide stone tower for one engine, built empty: put a ballista or a catapult on it once it stands. Its crew climb ladders on the town side. In a wall it cuts the walk along the top in two',
   ballista: `Two villagers work it when raiders come: a bolt goes through a whole line of men and hurts rams most. ${ENGINE.ballista.ammo.wood ?? 1} wood a bolt. Click the tower to see its crew or take it down`,
   catapult: `Two villagers work it when raiders come: a stone comes down on a crowd, slowly but far, but not close by. ${ENGINE.catapult.ammo.stone ?? 1} stone a shot. Click the tower to see its crew or take it down`,
-  road: 'Drag a line; houses and other buildings have to stand beside a road; villagers walk faster on it',
-  cobble: 'Drag a line, or over a gravel road to pave it; villagers walk faster still',
+  road: 'Click where it starts, then where it goes: it finds the way, and goes on from there until a right-click or Esc. Buildings stand beside a road that leads to your main building; villagers walk faster on it',
+  cobble: 'Click where it starts, then where it goes, or along a gravel road to pave it; villagers walk faster still',
   demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
 };
 
@@ -103,7 +103,7 @@ export function toolNeeds(t: Tool): string[] {
   const level = levelFor(t);
   if (level) needs.push(`a ${seatName(level)}`);
   if (WHERE[t]) needs.push(WHERE[t]!);
-  if ((BUILDABLE as readonly string[]).includes(t) && !ROADLESS.has(t as BuildableKind)) needs.push('a road beside it');
+  if ((BUILDABLE as readonly string[]).includes(t) && !ROADLESS.has(t as BuildableKind)) needs.push(`a road to your main building beside it, or within ${ROAD.ownPiece} tiles`);
   return needs;
 }
 

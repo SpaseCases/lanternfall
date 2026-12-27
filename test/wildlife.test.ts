@@ -8,7 +8,8 @@ import { spoilFood } from '../src/sim/larder.ts';
 import { CORE, CREEK, landFor, POND, STEEP, walkable, WATER } from '../src/sim/landgen.ts';
 import { migrate, OldSaveError } from '../src/sim/migrate.ts';
 import { clearTrees, placeNodes } from '../src/sim/nodes.ts';
-import { buildRoad } from '../src/sim/roads.ts';
+import { buildRoad } from '../src/sim/roadWay.ts';
+import { keepOf } from '../src/sim/grid.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, createState } from '../src/sim/state.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
@@ -254,6 +255,7 @@ test('a fisher works his hut, and one built by the player turns its jetty to the
   const [x, y] = bank(s, true);
   clearTrees(s, x - 1, y - 1, 4, 4);
   for (const [dx, dy] of [[0, -1], [0, 2], [-1, 0], [2, 0]] as const) buildRoad(s, x + dx, y + dy, x + dx, y + dy);
+  buildRoad(s, x - 1, y, keepOf(s)!.x - 1, keepOf(s)!.y); // 17: it has to reach the main building
   assert.equal(buildProblem(s, 'fisher', x, y), null);
   step(s, [{ t: 'build', kind: 'fisher', x, y, turn: 0 }]);
   const b = s.buildings.find((o) => o.kind === 'fisher')!;

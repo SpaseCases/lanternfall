@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { useValley } from '../src/sim/land.ts';
-import { buildRoad, removeRoad } from '../src/sim/roads.ts';
+import { removeRoad } from '../src/sim/roads.ts';
+import { buildRoad } from '../src/sim/roadWay.ts';
 import { createPathView } from '../src/render/city/pathView.ts';
 import { forestTown } from '../tools/forester-preview.ts';
 import { groundCase } from './groundCase.ts';

@@ -22,12 +22,12 @@
 // has no claim on, it claims the next region: clears its camp with the clearCamp command (the
 // squads' job from M7), then builds an outpost there. One claim at a time.
 
-import { STONE_GRADE, AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
-import { buildProblem } from './build.ts';
+import { STONE_GRADE, AREA, BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, ENGINE, FIELD, FIREWOOD_PER_DAY, FOOD_PER_DAY, GRID, GROUND, HORSE, MERCS, PASTURE, RAID_WARNING, REPAIR, RESERVE, ROADLESS, SEAT, SQUAD, TILE, VILLAGERS_PER_HOUSE, VOLLEY, WOOD_REACH, raidPlan, type BuildableKind, type Deposit, type Tradable } from './config.ts';
+import { buildProblem, lacksRoad } from './build.ts';
 import { seasonOf, tickAt } from './clock.ts';
 import { bushesNear } from './berries.ts';
 import { herdsNear, jettyTurn, waterAt } from './wildlife.ts';
-import { gravesLeft, isLaid, yardPlan } from './yards.ts';
+import { gravesLeft, yardPlan } from './yards.ts';
 import { pasturePlan, pasturesOf } from './pastures.ts';
 import { fieldPlan, fieldGround, groundOfField, tilesOf } from './fields.ts';
 import { homesOf, inArea } from './happiness.ts';
@@ -38,7 +38,7 @@ import { housingCap, villagerCount } from './economy.ts';
 import { inGrid, keepOf, lampAt, tileIndex } from './grid.ts';
 import { depositsAt, digTiles } from './nodes.ts';
 import { hutInReach } from './repairs.ts';
-import { roadMask, roadPlan } from './roads.ts';
+import { besideJoined, missingPiece } from './roadWay.ts';
 import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import { bardProblem, steelProblem } from './army.ts';
@@ -121,12 +121,8 @@ function place(s: SimState, kind: BuildableKind, score: (x: number, y: number, c
       const v = score(x, y, cx, cy, d);
       if (v <= bestScore || !hasLane(s, x, y, size)) continue;
       const problem = buildProblem(s, kind, x, y);
-      if (problem && problem !== 'noRoad') continue;
-      if (problem) {
-        // It lays the road itself, if the road can end there.
-        const [ex, ey] = roadEnd(keep, x, y, size);
-        if (landBlocked(s)[tileIndex(ex, ey)] || isLaid(s, tileIndex(ex, ey))) continue;
-      }
+      // It lays the road itself, if one can get there.
+      if (problem && (!lacksRoad(problem) || !missingPiece(s, x, y, size, true))) continue;
       bestScore = v;
       best = [x, y];
     }
@@ -138,51 +134,40 @@ function buildAt(s: SimState, kind: BuildableKind, score: Parameters<typeof plac
   const at = place(s, kind, score, anywhere);
   if (!at) return [];
   const [x, y] = at;
-  const road = buildProblem(s, kind, x, y) === 'noRoad' ? roadTo(s, x, y, BUILDINGS[kind].size) : [];
+  const road = lacksRoad(buildProblem(s, kind, x, y)) ? roadTo(s, x, y, BUILDINGS[kind].size) : [];
   return [...road, { t: 'build', kind, x, y }];
 }
 
 const near = (_x: number, _y: number, _cx: number, _cy: number, d: number): number => -d;
 
-/** Where the road from the keep's south door meets a footprint: the nearest tile along one of its sides (never a corner). */
-function roadEnd(keep: Building, x: number, y: number, size: number): [number, number] {
-  const tx = Math.max(x - 1, Math.min(x + size, keep.x + 1));
-  const beside = tx < x || tx >= x + size;
-  return [tx, beside ? Math.max(y, Math.min(y + size - 1, keep.y + 3)) : Math.max(y - 1, Math.min(y + size, keep.y + 3))];
-}
-
-/** A road from the keep's south door to a footprint's nearest side, as two straight drags. */
+/**
+ * The road a footprint lacks (17: from the nearest road that reaches the keep, any distance), as
+ * straight pieces, so that each is laid just where it was worked out.
+ */
 function roadTo(s: SimState, x: number, y: number, size: number): Command[] {
-  const keep = keepOf(s);
-  if (!keep) return [];
-  const doorX = keep.x + 1;
-  const doorY = keep.y + 3;
-  const [tx, ty] = roadEnd(keep, x, y, size);
-  const a = roadPlan(s, doorX, doorY, tx, doorY).length + roadPlan(s, tx, doorY, tx, ty).length;
-  if (!a) return [];
-  return [
-    { t: 'road', x0: doorX, y0: doorY, x1: tx, y1: doorY },
-    { t: 'road', x0: tx, y0: doorY, x1: tx, y1: ty },
-  ];
+  const piece = missingPiece(s, x, y, size, true);
+  if (!piece?.lay.length) return [];
+  const out: Command[] = [];
+  const path = [...piece.path].reverse(); // from the road's end, so that it's joined all along
+  let a = path[0]!;
+  for (let i = 1; i <= path.length; i++) {
+    const p = path[i - 1]!;
+    const q = path[i];
+    if (q && (q[0] === a[0] || q[1] === a[1])) continue;
+    out.push({ t: 'road', x0: a[0], y0: a[1], x1: p[0], y1: p[1] });
+    a = p;
+  }
+  return out;
 }
 
-/** A finished building whose road isn't laid yet (one a call). */
+/** A finished building whose road isn't laid yet, or was cut (one a call). */
 function nextRoad(s: SimState): Command[] {
-  const mask = roadMask(s);
   for (const b of s.buildings) {
-    if (b.work > 0 || b.kind === 'keep' || b.kind === 'wall' || b.kind === 'gate' || b.kind === 'tower' || b.kind === 'stairtower' || b.kind === 'enginetower') continue;
+    if (b.work > 0 || b.kind === 'keep' || ROADLESS.has(b.kind as BuildableKind)) continue;
     const size = BUILDINGS[b.kind].size;
-    // Already reached by a road on any side?
-    let touched = false;
-    for (let ty = b.y - 1; ty <= b.y + size && !touched; ty++) {
-      for (let tx = b.x - 1; tx <= b.x + size && !touched; tx++) {
-        if (inGrid(tx, ty) && mask[tileIndex(tx, ty)]) touched = true;
-      }
-    }
-    if (!touched) {
-      const cmds = roadTo(s, b.x, b.y, size);
-      if (cmds.length) return cmds;
-    }
+    if (besideJoined(s, b.x, b.y, size)) continue;
+    const cmds = roadTo(s, b.x, b.y, size);
+    if (cmds.length) return cmds;
   }
   return [];
 }

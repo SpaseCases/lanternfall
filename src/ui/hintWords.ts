@@ -48,7 +48,7 @@ export const HINTS: readonly Hint[] = [
     text: (pad) => (pad ? `Slide two fingers to move, pinch to zoom, and press ${key('turnLeft')} or ${key('turnRight')} to turn.` : `${key('up')}, ${key('left')}, ${key('down')} and ${key('right')} move the view, the wheel zooms, and dragging with the right button turns it.`),
     done: (_s, looked) => looked,
   },
-  { id: 'house', title: 'Homes for your people', text: () => 'Drag a road from the Roads tab, then put a house beside it from Homes. Each house has room for two more villagers.', done: has('house') },
+  { id: 'house', title: 'Homes for your people', text: () => 'Pick a house from Homes and put it near your main building: it lays its own short road there. For a longer one, click its two ends with a road from the Roads tab. Each house has room for two more villagers.', done: has('house') },
   { id: 'food', title: 'Something to eat', text: () => 'A gatherer’s hut near berry bushes, from the Food tab, feeds a few. A farmhouse, from Farming, brings in the harvest that lasts the winter.', done: has('gatherer', 'farm', 'hunter', 'fisher') },
   { id: 'wood', title: 'Wood for everything', text: () => 'Put a woodcutter from the Work tab beside trees. The storehouse, once you have one, gives it more room.', done: has('woodcutter') },
   { id: 'defend', title: 'Raiders will come', text: () => 'The horn blows a day before a raid. Villagers climb an archer tower and shoot, and a palisade slows raiders down. Both are under Walls.', done: has('tower', 'wall') },

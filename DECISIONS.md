@@ -744,3 +744,13 @@ Question round: the owner answered "A for all four".
 - **Shadows, Grass and trees, and Light effects sit beside Detail, each starting on "Same as Detail"** (owner). One the player sets stays put while Auto moves the rest. Adds to "One Low/Medium/High setting, not many sliders" (2026-12-14): the levels stay, the three are mixed over them (`mixQuality`).
 - **Shadows can be off** (owner). It is the one setting with a clear gain here: about a third less time a draw at 4x CPU slowdown.
 - **No Off for plants and no Low for light effects:** the woods are part of the game, and Low Detail has no light effects, so Low would be Off twice.
+
+## 2026-12-27 · 17: roads
+- **Owner, "A for all four":** a road takes the shortest way round buildings, water and cliffs; the second click lays it and the next piece starts there, until a right-click or Esc; a building lays its own missing piece up to 6 tiles, shown first; the door faces the road and Z turns it.
+- **Through a wall only where round it is more than 6 tiles longer.** A gate costs wood and is a hole in the defence. A gate already there costs nothing extra, so roads use it. A road can't go through a tower or a house.
+- **A corner joins two road tiles, but new roads are laid side to side.** Older towns have slanted roads that touch only at corners; without this every one of them would be cut.
+- **A gate carries the road, open, shut or fallen,** and taking a gate off a road puts the road back. Else a raid would cut a town's roads by breaking a gate.
+- **A fallen building may be rebuilt on a cut road.** The rule is for new buildings; rubble that can't be rebuilt would let a raid stop a town.
+- **Dragging still lays one piece of road:** on a trackpad press, drag and let go is one movement, and it costs nothing to keep.
+- **Z holds for one building.** The next faces its own road again. What needs no road (gates, lamps, wells) keeps its last turn, as before.
+- Replaces "Dropping a building onto a road still replaces those tiles" (2026-12-21).
