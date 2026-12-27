@@ -22,7 +22,7 @@ function out(seed = 5): { s: SimState; u: Unit } {
   const s = createState(seed, { territory: false });
   s.nextRaid = 1e9;
   s.units = s.units.filter((u) => u.kind !== 'villager');
-  step(s, [{ t: 'giveGear', items: ['bow'] }, { t: 'general', on: true }]);
+  step(s, [{ t: 'general', on: true }]);
   return { s, u: generalUnit(s)! };
 }
 const put = (u: Unit, x: number, z: number): void => { u.x = x; u.z = z; };

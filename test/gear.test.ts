@@ -14,7 +14,7 @@ import { addRaider, createState, addBuilding } from '../src/sim/state.ts';
 import type { Command, GeneralInput, SimState, Unit } from '../src/sim/types.ts';
 
 const gin = (p: Partial<GeneralInput> = {}): Command => ({ t: 'gen', input: { ...GEN_IDLE, fx: 0, fz: 1, ...p } });
-const ALL: GearItem[] = ['mace', 'axe', 'bow', 'crossbow', 'lance', 'horse'];
+const ALL: GearItem[] = ['mace', 'axe', 'crossbow', 'lance', 'horse'];
 /** In the open, facing south (+z), with everything unless told otherwise. */
 function out(items: GearItem[] = ALL, x = 40, z = 40): { s: SimState; u: Unit } {
   const s = createState(5, { territory: false });
@@ -39,14 +39,17 @@ const still = (s: SimState, x: number, z: number, hp = 30): Unit => {
 };
 const go = (s: SimState, n: number, p: Partial<GeneralInput> = {}): void => { for (let i = 0; i < n; i++) step(s, [gin(p)]); };
 
-test('gear: he starts with the sword; anything he does not own stays out of his hands', () => {
+test('gear: he starts with the sword and the bow (15); anything he does not own stays out of his hands', () => {
   const { s } = out([]);
-  assert.deepEqual(s.general.owned, ['sword']);
+  assert.deepEqual(s.general.owned, ['sword', 'bow']);
   assert.equal(s.general.horse, null);
-  for (const weapon of ['mace', 'axe', 'bow', 'crossbow', 'lance'] as const) {
+  for (const weapon of ['mace', 'axe', 'crossbow', 'lance'] as const) {
     step(s, [gin({ weapon })]);
     assert.equal(s.general.weapon, 'sword');
   }
+  step(s, [gin({ weapon: 'bow' })]);
+  assert.equal(s.general.weapon, 'bow');
+  assert.ok(!Object.hasOwn(GEAR, 'bow'), 'so nobody sells him one');
 });
 
 test('gear: each thing is bought once, at its own finished building, for its price', () => {
@@ -55,10 +58,10 @@ test('gear: each thing is bought once, at its own finished building, for its pri
   const smithy = addBuilding(s, 'smithy', 10, 10, true);
   smithy.work = 5;
   step(s, [{ t: 'gear', item: 'axe' }]);
-  assert.deepEqual(s.general.owned, ['sword'], 'a smithy still going up sells nothing');
+  assert.deepEqual(s.general.owned, ['sword', 'bow'], 'a smithy still going up sells nothing');
   smithy.work = 0;
   step(s, [{ t: 'gear', item: 'axe' }]);
-  assert.deepEqual(s.general.owned, ['sword', 'axe']);
+  assert.deepEqual(s.general.owned, ['sword', 'bow', 'axe']);
   assert.equal(s.gold, 1000 - GEAR.axe.gold);
   assert.equal(s.iron, 100 - GEAR.axe.iron);
   step(s, [{ t: 'gear', item: 'axe' }]);
@@ -68,9 +71,9 @@ test('gear: each thing is bought once, at its own finished building, for its pri
   step(s, [{ t: 'gear', item: 'horse' }]);
   assert.equal(s.gold, 1000 - GEAR.axe.gold - GEAR.horse.gold);
   assert.equal(s.general.horse!.out, false, 'in the stable until he comes out');
-  s.gold = GEAR.bow.gold - 1;
-  step(s, [{ t: 'gear', item: 'bow' }]);
-  assert.ok(!s.general.owned.includes('bow'), 'too dear');
+  s.gold = GEAR.mace.gold - 1;
+  step(s, [{ t: 'gear', item: 'mace' }]);
+  assert.ok(!s.general.owned.includes('mace'), 'too dear');
 });
 
 test('gear: he keeps what he bought when he falls', () => {
@@ -78,7 +81,7 @@ test('gear: he keeps what he bought when he falls', () => {
   u.hp = 0;
   step(s, []);
   assert.equal(generalUnit(s), null);
-  assert.deepEqual(s.general.owned, ['sword', 'axe']);
+  assert.deepEqual(s.general.owned, ['sword', 'bow', 'axe']);
   assert.equal(s.general.horse!.out, false, 'the horse is home');
 });
 

@@ -2,7 +2,7 @@
 // a pond or stretch of river, each with what's left of it now. A mark stands on the thing itself: a
 // bush of the patch, a living deer, the deepest water. Pure; reads the sim, never writes it.
 
-import { berrySeason, bushesNear } from '../sim/berries.ts';
+import { bushesNear } from '../sim/berries.ts';
 import { BERRY, GRID, TILE } from '../sim/config.ts';
 import type { Reacher } from '../sim/reach.ts';
 import type { SimState } from '../sim/types.ts';
@@ -10,7 +10,7 @@ import { valleyFor, type Valley } from '../sim/valley.ts';
 import { herdsNear, waterAt, watersOf } from '../sim/wildlife.ts';
 
 export type FoodKind = 'berries' | 'deer' | 'fish';
-/** key: which one it is, the same from frame to frame. (x, z): metres. left: berries, deer or fish, of `full` when nobody has touched it. ripe: false for bushes out of season. */
+/** key: which one it is, the same from frame to frame. (x, z): metres. left: berries, deer or fish, of `full` when nobody has touched it. */
 export interface FoodSpot {
   key: string;
   kind: FoodKind;
@@ -18,7 +18,6 @@ export interface FoodSpot {
   z: number;
   left: number;
   full: number;
-  ripe: boolean;
 }
 
 const xOf = (t: number): number => ((t % GRID) + 0.5) * TILE;
@@ -93,12 +92,11 @@ export function foodSpots(s: SimState): FoodSpot[] {
   const v = s.territory ? valleyFor(s.seed) : null;
   const known = (t: number): boolean => !v || s.regions[v.regionOf[t]!]?.revealed !== false;
   const out: FoodSpot[] = [];
-  const ripe = berrySeason(s.tick);
   patchesOf(s).forEach((patch, i) => {
     const seen = patch.filter((k) => known(s.bushes[k]!.t));
     if (!seen.length) return;
     const t = s.bushes[seen[0]!]!.t;
-    out.push({ key: `b${i}`, kind: 'berries', x: xOf(t), z: zOf(t), left: seen.reduce((a, k) => a + s.bushes[k]!.left, 0), full: seen.length * BERRY.berries, ripe });
+    out.push({ key: `b${i}`, kind: 'berries', x: xOf(t), z: zOf(t), left: seen.reduce((a, k) => a + s.bushes[k]!.left, 0), full: seen.length * BERRY.berries });
   });
   // The mark goes with one deer of the herd until it's shot, then with the next; with none left it stays where they grazed.
   const herds = s.herds.map(() => ({ n: 0, x: 0, z: 0 }));
@@ -110,12 +108,12 @@ export function foodSpots(s: SimState): FoodSpot[] {
   herds.forEach((h, i) => {
     const herd = s.herds[i]!;
     const [x, z] = h.n ? [h.x, h.z] : [xOf(herd.at), zOf(herd.at)];
-    if (known(Math.floor(z / TILE) * GRID + Math.floor(x / TILE))) out.push({ key: `d${i}`, kind: 'deer', x, z, left: h.n, full: herd.cap, ripe: true });
+    if (known(Math.floor(z / TILE) * GRID + Math.floor(x / TILE))) out.push({ key: `d${i}`, kind: 'deer', x, z, left: h.n, full: herd.cap });
   });
   const deep = deepOf(valleyFor(s.seed));
   s.waters.forEach((w, i) => {
     const t = deep[i] ?? w.t;
-    if (known(t)) out.push({ key: `f${i}`, kind: 'fish', x: xOf(t), z: zOf(t), left: w.fish, full: w.cap, ripe: true });
+    if (known(t)) out.push({ key: `f${i}`, kind: 'fish', x: xOf(t), z: zOf(t), left: w.fish, full: w.cap });
   });
   return out;
 }

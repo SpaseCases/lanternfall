@@ -716,6 +716,17 @@ The owner's list since 2026-12-24, sorted by the code it touches. Order (owner):
 - **The reviewers come after the fixes,** so they don't list what is already planned.
 - **One small bot-town run, at the end of 18,** is an exception to "no year-runner in ordinary milestones": three milestones change what a town needs to grow.
 
+## 2026-12-27 · 15: rules and bugs
+Question round: the owner answered "A for all three".
+- **A picked bush grows back each spring,** all at once. A bush nobody touched keeps its berries through the winter.
+- **An over-hunted herd moves to other woods nearby.** Over-hunted is below half its size, the share a hunting hut leaves by itself, so only "take all" and the general's bow can drive one off. It picks woods out of every hut's reach if there are any; with no woods it can walk to, it stays.
+- **Shot at, a herd bolts and then comes back to its place.** Herds no longer wander.
+- **The forester plants on any free ground you own.** His other rules stand: spacing, deposits, camps, roads.
+- **People are the last thing asked for** when raising the main building, after wood, stone and gold, so the button names what is missing first. The number stands in its price from the start.
+- **Saves from before 15 are dropped** (`OLDEST` 45): those towns have no bow and could no longer buy one. Allowed until 1.0.
+- **Glows are laid over the land, not tilted to it.** Each was one flat disc at the height of its middle, so a slope buried half and left half in the air. A tilted disc still cuts through a bend or a building's bank. A grid of the land's own tiles, lifted in the shader, lies on it everywhere.
+- **The questions come first, on Duet too** (owner). This replaces "Duet uses the recommended answers": multiple choice, the recommended answer first, wait, then build without stopping.
+
 ## 2026-12-27 · 21: the look of the menus
 - **Owner's picks, from pictures:** Grenze Gotisch with Grenze (over Almendra, IM Fell English with Alegreya, and the old Palatino), the crest in fine pixels (over cut paper), a lantern on an inked line for the sliders (over a wax seal and a shield on a sword), a paper town going up while the land is made (over the flag on its pole and a string of lanterns).
 - **The fonts are bundled** (three files, 121 KB, Open Font License, not CC0: the licence ships in `public/licenses/`). Before, the page used whatever the computer had, so a Mac and a PC showed different fonts and text widths.

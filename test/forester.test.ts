@@ -1,13 +1,13 @@
-// 6e: the forester. Its workers plant saplings only on free ground of forest regions you hold,
+// 6e: the forester. Its workers plant saplings only on free ground of regions you hold (15: of any kind),
 // in a circle round the hut; a sapling can't be felled and is a tree after one season; the
 // count in the circle is capped. The tests pick their spots from the land, so they don't depend
 // on exact tile numbers (7e changes the land).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILDINGS, FORESTER, GRID, TREE_REGROW } from '../src/sim/config.ts';
-import { buildProblem } from '../src/sim/build.ts';
-import { forestGround, plantCircle, plantProblem, standingIn } from '../src/sim/forester.ts';
+import { BUILDINGS, DAY_TICKS, FORESTER, GRID, TREE_REGROW } from '../src/sim/config.ts';
+import { buildProblem, PROBLEM_SAY } from '../src/sim/build.ts';
+import { plantGround, plantCircle, plantProblem, standingIn } from '../src/sim/forester.ts';
 import { tileIndex } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { buildable } from '../src/sim/landgen.ts';
@@ -33,7 +33,7 @@ function claimForest(s: SimState): number {
   return r.id;
 }
 
-/** A hut spot in region r whose circle holds both forest ground and ground of another region, nearest the region's heart. */
+/** A hut spot in region r whose circle holds both ground of yours and ground of another region, nearest the region's heart. */
 function hutSpot(s: SimState, r: number): [number, number] {
   const v = valleyFor(s.seed);
   const size = BUILDINGS.forester.size;
@@ -51,7 +51,7 @@ function hutSpot(s: SimState, r: number): [number, number] {
       const d = (x - reg.hx) ** 2 + (y - reg.hy) ** 2;
       if (d >= bd) continue;
       const circle = plantCircle(x, y);
-      const forest = circle.filter((t) => forestGround(s, t)).length;
+      const forest = circle.filter((t) => plantGround(s, t)).length;
       const other = circle.filter((t) => v.regionOf[t] !== r).length;
       if (forest < 150 || other < 20) continue;
       bd = d;
@@ -79,16 +79,18 @@ function forestTown(seed: number): { s: SimState; hut: Building; r: number } {
 
 const planted = (s: SimState): number[] => s.nodes.flatMap((n, k) => (n.kind === 'tree' && n.i < 0 && treeStands(n) ? [k] : []));
 
-test('6e: the hut needs forest ground of yours in reach (the ghost says why)', () => {
+test('6e: the hut needs ground of yours in reach that a tree can grow on (the ghost says why)', () => {
   const s = createState(1);
   s.wood = 500;
-  // The keep's region is home: a hut by the keep has no forest in reach.
+  // 15: home is never a forest region, and a hut by the camp is fine there.
+  const v = valleyFor(s.seed);
   const mid = GRID / 2;
-  let found = false;
-  for (let d = 4; d < 14 && !found; d++) {
-    if (buildProblem(s, 'forester', mid + d, mid) === 'noForest') found = true;
-  }
-  assert.ok(found, 'a hut by the keep should be refused for want of forest');
+  assert.notEqual(v.regions[0]!.kind, 'forest');
+  assert.ok(plantGround(s, tileIndex(mid + 8, mid)));
+  // On land that isn't yours there's nothing to plant.
+  const far = v.regions.find((g) => !s.regions[g.id]!.claimed)!;
+  assert.ok(!plantCircle(far.hx, far.hy).some((t) => v.regionOf[t] === far.id && plantGround(s, t)));
+  assert.equal(PROBLEM_SAY.noPlant, 'No ground of yours in its reach can grow a tree.');
   const r = claimForest(s);
   const [x, y] = hutSpot(s, r);
   assert.equal(buildProblem(s, 'forester', x, y), 'noRoad', 'all it lacks is a road');
@@ -96,7 +98,7 @@ test('6e: the hut needs forest ground of yours in reach (the ghost says why)', (
   assert.equal(buildProblem(s, 'forester', x, y), null);
 });
 
-test('6e: workers plant saplings only on free forest ground of yours, in reach, spaced, never touching the hut', () => {
+test('6e: workers plant saplings only on free ground of yours, in reach, spaced, never touching the hut', () => {
   for (const seed of [1, 2, 3]) {
     const { s, hut, r } = forestTown(seed);
     const v = valleyFor(seed);
@@ -107,7 +109,7 @@ test('6e: workers plant saplings only on free forest ground of yours, in reach, 
     for (const k of ks) {
       const n = s.nodes[k]!;
       assert.ok(circle.has(n.t), `seed ${seed}: planted out of reach`);
-      assert.equal(v.regions[v.regionOf[n.t]!]!.kind, 'forest', `seed ${seed}: planted outside a forest region`);
+      assert.ok(s.regions[v.regionOf[n.t]!]!.claimed, `seed ${seed}: planted on land that isn't yours`);
       assert.ok(s.regions[v.regionOf[n.t]!]!.claimed);
       assert.ok(buildable(v, n.t), `seed ${seed}: planted on water, a ford, a mountain or steep ground`);
       assert.equal(s.grid[n.t], 0);
@@ -171,7 +173,7 @@ test('6e: planting checks: water, roads, buildings, deposits and neighbours refu
   const x = free % GRID;
   const y = (free - x) / GRID;
   assert.equal(plantProblem(s, free), 'tree');
-  assert.equal(plantProblem(s, tileIndex(x + 1, y)), forestGround(s, tileIndex(x + 1, y)) ? 'tree' : 'notForest');
+  assert.equal(plantProblem(s, tileIndex(x + 1, y)), plantGround(s, tileIndex(x + 1, y)) ? 'tree' : 'notYours');
   // Built over, it's cleared; planted again, the same node comes back as a sapling.
   clearTrees(s, x, y, 1, 1);
   assert.equal(s.nodes[k]!.grow, -1);
@@ -179,9 +181,32 @@ test('6e: planting checks: water, roads, buildings, deposits and neighbours refu
   assert.equal(plantProblem(s, free), null);
   assert.equal(plantTree(s, free, FORESTER.growTicks), k);
   assert.equal(s.nodes.length, count + 1);
-  // Only forest ground: every tile of another kind of region refuses.
+  // Only ground of yours: every tile of a region you don't hold refuses.
   const v = valleyFor(s.seed);
-  for (const t of circle) if (v.regions[v.regionOf[t]!]?.kind !== 'forest') assert.equal(plantProblem(s, t), 'notForest');
+  for (const t of circle) if (!s.regions[v.regionOf[t]!]?.claimed) assert.equal(plantProblem(s, t), 'notYours');
+});
+
+test("15: on seeds 1 to 20 a new camp's forester is built with what the camp has, and plants a tree", () => {
+  const mid = GRID / 2;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = createState(seed);
+    s.reserve = 0;
+    // The place nearest the camp that lacks nothing but a road, and has free ground round it.
+    let at: [number, number] | null = null;
+    let bd = Infinity;
+    for (let y = mid - 24; y <= mid + 24; y++) for (let x = mid - 24; x <= mid + 24; x++) {
+      const d = (x - mid) ** 2 + (y - mid) ** 2;
+      if (d < 36 || d >= bd || buildProblem(s, 'forester', x, y) !== 'noRoad') continue;
+      (bd = d), (at = [x, y]);
+    }
+    assert.ok(at, `seed ${seed}: nowhere for the hut`);
+    const [x, y] = at;
+    step(s, [{ t: 'road', x0: x - 1, y0: y, x1: x - 1, y1: y }]);
+    step(s, [{ t: 'build', kind: 'forester', x, y }]);
+    assert.ok(s.buildings.some((b) => b.kind === 'forester'), `seed ${seed}: ${buildProblem(s, 'forester', x, y)}`);
+    for (let i = 0; i < DAY_TICKS && !planted(s).length; i++) step(s);
+    assert.ok(planted(s).length > 0, `seed ${seed}: nothing planted in a day (${s.buildings.find((b) => b.kind === 'forester')!.note})`);
+  }
 });
 
 test('6e: determinism: a forester town gives the same hash twice; a JSON copy steps the same', () => {

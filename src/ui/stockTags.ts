@@ -113,7 +113,6 @@ export function mountStockTags(root: HTMLElement): { update(s: SimState, v: TagV
         const mine = !!v.food?.has(spot.key);
         if (!mine) {
           if (v.dist > TAGS_TO) continue;
-          if (!spot.ripe) continue; // nothing to count until summer, unless a hut asks
           if ((spot.x - v.x) ** 2 + (spot.z - v.z) ** 2 > (v.dist * 1.6 + 20) ** 2) continue;
         }
         p.set(spot.x, groundAt(spot.x, spot.z) + OVER[spot.kind], spot.z).project(v.camera);

@@ -1,11 +1,11 @@
-// 8b: what the general owns. He starts with sword, shield and torch; the rest he buys one at a time and keeps
+// 8b: what the general owns. He starts with sword, shield, torch and bow (15); the rest he buys one at a time and keeps
 // for good: weapons at a smithy, his war horse at a stable (GEAR in config.ts). Riding is in ride.ts.
 
 import { GEAR, HORSEBACK, ON_FOOT, ONE_HANDED, SADDLE, type GearItem, type WeaponName } from './config.ts';
 import { emit } from './state.ts';
 import type { General, SimState } from './types.ts';
 
-export const GEAR_NAMES: Record<GearItem, string> = { mace: 'mace', axe: 'axe', bow: 'bow', crossbow: 'crossbow', lance: 'lance', horse: 'war horse' };
+export const GEAR_NAMES: Record<GearItem, string> = { mace: 'mace', axe: 'axe', crossbow: 'crossbow', lance: 'lance', horse: 'war horse' };
 
 export const owns = (g: General, item: GearItem): boolean => (item === 'horse' ? g.horse !== null : g.owned.includes(item));
 

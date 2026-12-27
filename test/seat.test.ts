@@ -7,11 +7,11 @@ import { BUILDINGS, DAYS_PER_SEASON, FIRST_RAID_DAY, FIRST_RAID_SIZE, LEVELS, SE
 import { buildProblem } from '../src/sim/build.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { damageBuilding } from '../src/sim/combat.ts';
-import { finishAll } from '../src/sim/economy.ts';
+import { finishAll, villagerCount } from '../src/sim/economy.ts';
 import { keepOf } from '../src/sim/grid.ts';
 import { campSpoils, costOf, lockedBy, raiseProblem, raidSpoils, regionCap, regionsHeld, seatLevel, stoneLocked } from '../src/sim/seat.ts';
 import { step } from '../src/sim/sim.ts';
-import { createState } from '../src/sim/state.ts';
+import { addVillager, createState } from '../src/sim/state.ts';
 import { landProblem, valleyOf } from '../src/sim/territory.ts';
 import { testTown } from '../src/sim/town.ts';
 import type { SimState } from '../src/sim/types.ts';
@@ -21,12 +21,13 @@ function run(s: SimState, ticks: number): SimState {
   return s;
 }
 
-/** A new town with raids far off and plenty of goods. */
+/** A new town with raids far off, plenty of goods, and the people for every level (15). */
 function richTown(seed: number): SimState {
   const s = createState(seed);
   s.nextRaid = 1e12;
   s.wood = s.stone = 5000;
   s.gold = 5000;
+  while (villagerCount(s) < SEAT.raise[3].people) addVillager(s);
   return s;
 }
 
@@ -125,6 +126,24 @@ test('7f raise: costs the next level, builds as a site round the old level, then
   assert.equal(raiseProblem(poor), 'wood');
 });
 
+test('15 raise: a hall also needs 8 people, a manor 16, a keep 30', () => {
+  assert.deepEqual(SEAT.raise.map((r) => r.people), [0, 8, 16, 30]);
+  const s = createState(4);
+  s.nextRaid = 1e12;
+  for (const next of [1, 2, 3] as const) {
+    s.wood = s.stone = s.gold = 5000;
+    while (villagerCount(s) < SEAT.raise[next].people - 1) addVillager(s);
+    assert.equal(raiseProblem(s), 'people', `one short of a ${SEAT.names[next]}`);
+    step(s, [{ t: 'raise' }]);
+    assert.equal(s.wood, 5000, 'nothing is paid');
+    assert.ok(s.events.some((e) => e.type === 'denied' && /people/.test(e.msg)));
+    addVillager(s);
+    assert.equal(raiseProblem(s), null);
+    raiseNow(s);
+    assert.equal(seatLevel(s), next);
+  }
+});
+
 test('7f unlocks: each building waits for its level; stone walls and gates for the hall', () => {
   const s = richTown(5);
   for (const kind of Object.keys(SEAT.unlock) as BuildableKind[]) {
@@ -134,9 +153,11 @@ test('7f unlocks: each building waits for its level; stone walls and gates for t
   assert.equal(stoneLocked(s), true);
   assert.equal(lockedBy(s, 'tower'), null, 'a camp can build a tower: a palisade and one tower hold the first raid');
   const at = spotIn(s, 0, 'house')!;
-  assert.equal(buildProblem(s, 'quarry', at[0], at[1]), 'locked');
+  assert.equal(lockedBy(s, 'quarry'), null, '15: a camp can dig for its stone');
+  assert.notEqual(buildProblem(s, 'quarry', at[0], at[1]), 'locked');
+  assert.equal(buildProblem(s, 'market', at[0], at[1]), 'locked');
   raiseNow(s);
-  assert.equal(lockedBy(s, 'quarry'), null);
+  assert.equal(lockedBy(s, 'market'), null);
   assert.equal(lockedBy(s, 'mine'), 2);
   assert.equal(stoneLocked(s), false);
   raiseNow(s);
@@ -252,6 +273,6 @@ test('7f raids: the first comes on the first day of the first autumn, small and 
   assert.equal(s.stone, raidSpoils(FIRST_RAID_SIZE).stone);
 });
 
-test('9l: every level starts with the stone for a hall (the quarry needs one)', () => {
+test('9l: every level starts with the stone for a hall ', () => {
   for (const level of Object.keys(LEVELS) as Level[]) assert.ok(createState(9, { level }).stone >= SEAT.raise[1].stone, level);
 });

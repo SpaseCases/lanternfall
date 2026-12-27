@@ -1,7 +1,7 @@
 // 9b: fields, the wheat chain, wild berries, food by kind and spoilage.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { berrySeason, bushesNear } from '../src/sim/berries.ts';
+import { bushesNear } from '../src/sim/berries.ts';
 import { layField } from '../src/sim/build.ts';
 import { seasonOf } from '../src/sim/clock.ts';
 import { BERRY, CROP, DAY_TICKS, DAYS_PER_SEASON, FIELD, GRID, SPOIL, START, STORE_KEEP } from '../src/sim/config.ts';
@@ -178,7 +178,7 @@ test('wheat becomes flour and flour bread, twice as much, and only as much as is
   assert.ok(s.flour > 0, 'the rest stays flour');
 });
 
-test('berries: ripe from mid-summer to autumn, picked by a hut, and back the next year', () => {
+test('15: berries are there from the first day, in winter too, until a hut picks them; every bush is full again in spring', () => {
   const s = createState(2, { territory: false });
   s.nextRaid = 1e9;
   s.veg = 400;
@@ -195,20 +195,31 @@ test('berries: ripe from mid-summer to autumn, picked by a hut, and back the nex
   const hut = addBuilding(s, 'gatherer', best[0], best[1], true);
   clearTrees(s, hut.x, hut.y, 2, 2);
   step(s, [{ t: 'reserve', n: 0 }]);
-  assert.ok(!berrySeason(0) && s.bushes.every((b) => b.left === 0));
-  runTo(s, () => berrySeason(s.tick), 6);
-  step(s);
   assert.ok(s.bushes.every((b) => b.left === BERRY.berries));
-  runTo(s, () => seasonOf(s.tick) === 'winter');
-  step(s);
-  assert.ok(s.stats.made.berries > 0);
-  assert.ok(s.bushes.every((b) => b.left === 0));
+  runTo(s, () => s.stats.made.berries > 0, 2);
+  assert.ok(s.stats.made.berries > 0, 'picked in the first spring');
+  // Picked bare, a bush stays bare; the ones out of reach keep theirs through the winter.
+  const reach = new Set(bushesNear(s, hut.x, hut.y).map((b) => b.t));
+  for (const b of s.bushes) if (reach.has(b.t)) b.left = 0;
   s.veg = 400;
   s.wood = 400;
-  runTo(s, () => berrySeason(s.tick));
+  runTo(s, () => seasonOf(s.tick) === 'winter');
+  runTo(s, () => hut.note !== '', 1);
+  assert.match(hut.note, /picked bare/);
+  assert.ok(s.bushes.every((b) => b.left === (reach.has(b.t) ? 0 : BERRY.berries)));
+  // One with fruit left is picked in the snow.
+  const made = s.stats.made.berries;
+  s.bushes.find((b) => reach.has(b.t))!.left = BERRY.berries;
+  s.veg = 400;
+  s.wood = 400;
+  runTo(s, () => s.stats.made.berries > made, 2);
+  assert.ok(s.stats.made.berries > made, 'picked in winter');
+  assert.equal(seasonOf(s.tick), 'winter');
+  hut.staff = 0; // nobody picks on the first morning
+  runTo(s, () => seasonOf(s.tick) === 'spring');
   step(s);
-  assert.ok(s.tick > DAY_TICKS * DAYS_PER_SEASON * 4);
-  assert.ok(s.bushes.every((b) => b.left === BERRY.berries), 'they bear again');
+  assert.ok(s.tick > DAY_TICKS * (DAYS_PER_SEASON * 4 - 1));
+  assert.deepEqual(s.bushes.filter((b) => b.left !== BERRY.berries), [], 'full again');
 });
 
 test('food by kind: everyone eats a bit of each, and a pantry is filled the same way', () => {

@@ -7,6 +7,7 @@ import { BUILDINGS, GRAND, SEAT, SPOILS, SQUAD, TICK_HZ, WALK, type BuildableKin
 import { ringsOf } from './valley.ts';
 import { keepOf } from './grid.ts';
 import { towerKind } from './walks.ts';
+import { villagerCount } from './economy.ts';
 import { emit } from './state.ts';
 import { addToStores } from './stores.ts';
 import { valleyOf } from './territory.ts';
@@ -66,7 +67,7 @@ export function costOf(s: SimState, kind: BuildableKind, x?: number, y?: number)
   return { wood: Math.round(def.wood * f), stone: Math.round(def.stone * f) };
 }
 
-export type RaiseProblem = 'top' | 'raising' | 'wood' | 'stone' | 'gold' | 'none' | null;
+export type RaiseProblem = 'top' | 'raising' | 'wood' | 'stone' | 'gold' | 'people' | 'none' | null;
 
 export const RAISE_SAY: Record<Exclude<RaiseProblem, null>, string> = {
   top: 'The keep is as high as it goes.',
@@ -74,6 +75,7 @@ export const RAISE_SAY: Record<Exclude<RaiseProblem, null>, string> = {
   wood: 'Not enough wood to raise it.',
   stone: 'Not enough stone to raise it.',
   gold: 'Not enough gold to raise it.',
+  people: 'Not enough people live here to raise it yet.',
   none: 'There is no main building.',
 };
 
@@ -87,6 +89,7 @@ export function raiseProblem(s: SimState): RaiseProblem {
   if (s.wood < c.wood) return 'wood';
   if (s.stone < c.stone) return 'stone';
   if (s.gold < c.gold) return 'gold';
+  if (villagerCount(s) < c.people) return 'people';
   return null;
 }
 

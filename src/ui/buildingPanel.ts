@@ -38,7 +38,6 @@ const HOLDS: { hold: number; label: string; tip: string }[] = [
 const GEAR_TIPS: Record<GearItem, string> = {
   mace: 'One hand, with the shield. Slower than the sword; staggers a man longest',
   axe: 'Both hands: the widest, hardest swing. No shield; not from the saddle',
-  bow: 'Hold to draw, let go to loose. From the saddle too',
   crossbow: 'One flat, heavy bolt, then three seconds to load it again. On foot only',
   lance: 'For the saddle: hold to lower it. The faster the horse, the harder it strikes',
   horse: 'His own horse: E to get on and off. It waits at the keep’s door when he comes out',

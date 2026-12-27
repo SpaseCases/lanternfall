@@ -146,7 +146,7 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-24 | Owner | "make the flat maker pixilated (finely) to match the game style or paper" | Read as: the flag (crest) maker, either finely pixelated or cut paper. Owner: show both first | 21 ✅ |
 | 2026-12-24 | Owner | "add a loading animation when making a town" | | 21 ✅ |
 | 2026-12-24 | Owner | "make it so the weapons you don't have aren't grayed out but instead aren't there at all" | | 16 |
-| 2026-12-24 | Owner | "have it so you start with the bow" | Changes 8b's starting kit (sword, shield and torch). Owner: added to the kit, not instead of the sword | 15 |
+| 2026-12-24 | Owner | "have it so you start with the bow" | Changes 8b's starting kit (sword, shield and torch). Owner: added to the kit, not instead of the sword | 15 ✅ |
 | 2026-12-24 | Owner | "when you have a building that has nodes, when you select it, all of those nodes in your screen show up so you know where to place it" | Read as: picking a building that needs a resource spot (ore, stone, fish and so on) in the build bar marks every such spot in view | 18 |
 | 2026-12-24 | Owner | "rename the animals tab to food" | | 16 |
 | 2026-12-24 | Owner | "have a independent clause agent review it and suggest its own changes" | Read as: a separate Claude agent, starting fresh, reviews Lanternfall and suggests changes of its own. Owner: after the fixes | 23 |
@@ -160,19 +160,20 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-25 | Owner | "there is a placement animation" | Buildings already rise in stages. Owner: "Add one when I click place, with dust and sound. Include this also for roads, also have a destruction animation and sound" | 19 |
 | 2026-12-25 | Owner | "There should also be a destruction animation for all buildings" | Owner: with sound, roads too | 19 |
 | 2026-12-25 | Owner | "fix the hot keys as they often overlap with the name of the building" | Read as: in the build bar, the key letter is drawn over the building's name (not checked on screen) | 16 |
-| 2026-12-25 | Owner | "put quary under something you can get as a camp" | Read as: the quarry can be built while the main building is still a camp | 15 |
-| 2026-12-25 | Owner | "fix the forest biomes" | Owner: only the forester problem (see that row, below) | 15 |
-| 2026-12-25 | Owner | "make it so you also need a certain population to upgrade to the next town level" | Owner: hall 8, manor 16, keep 30 people | 15 |
+| 2026-12-25 | Owner | "put quary under something you can get as a camp" | Read as: the quarry can be built while the main building is still a camp | 15 ✅ |
+| 2026-12-25 | Owner | "fix the forest biomes" | Owner: only the forester problem (see that row, below) | 15 ✅ |
+| 2026-12-25 | Owner | "make it so you also need a certain population to upgrade to the next town level" | Owner: hall 8, manor 16, keep 30 people | 15 ✅ |
 | 2026-12-25 | Owner | "an indicator of how many people are unhoused" | | 16 |
 | 2026-12-25 | Owner | "make it so you can't play stuff on top of roads" | Read as: buildings can't be placed on roads ("play" = place). Owner: only gates and walls may go over one | 17 |
-| 2026-12-25 | Owner | "make it so here's stay in one place unless over hunted" | Read as: herds (deer) stay where they are unless over-hunted | 15 |
-| 2026-12-25 | Owner | "The forester isn't working because it can't find any forest biome" | `forestGround` (`src/sim/forester.ts`) wants a claimed region of kind forest. A camp holds only its home region, which is never one: 0 of 20 seeds, and 6 of 20 have no forest next door either. Owner: let him plant on any land you own | 15 |
-| 2026-12-25 | Owner | "make berries year round as long as they are not depleted" | Bushes bear only from mid spring to the end of autumn (`berrySeason`) | 15 |
+| 2026-12-25 | Owner | "make it so here's stay in one place unless over hunted" | Read as: herds (deer) stay where they are unless over-hunted | 15 ✅ |
+| 2026-12-25 | Owner | "The forester isn't working because it can't find any forest biome" | `forestGround` (`src/sim/forester.ts`) wants a claimed region of kind forest. A camp holds only its home region, which is never one: 0 of 20 seeds, and 6 of 20 have no forest next door either. Owner: let him plant on any land you own | 15 ✅ |
+| 2026-12-25 | Owner | "make berries year round as long as they are not depleted" | Bushes bear only from mid spring to the end of autumn (`berrySeason`) | 15 ✅ |
 | 2026-12-25 | Owner | "Make it so you don't need the axe to help with the tree chopping, you get a small hatchet you can only use for that" | The general can't chop trees at all today, axe or not, so it is a new feature. Owner: he carries the logs to a store | 20 |
 | 2026-12-25 | Owner | "gray out buildings you can't afford" | Gray = "will have to wait", still selectable | 18 |
-| 2026-12-25 | Owner | "Fix touch lighting over uneven ground" | Read as: torch light looks wrong on uneven ground ("touch" = torch). Likely cause, not seen on screen yet: the glow on the ground is one flat disc at one height (`src/render/nightLights.ts`), so slopes cut through it | 15 (bug) |
+| 2026-12-25 | Owner | "Fix touch lighting over uneven ground" | Read as: torch light looks wrong on uneven ground ("touch" = torch). Likely cause, not seen on screen yet: the glow on the ground is one flat disc at one height (`src/render/nightLights.ts`), so slopes cut through it | 15 ✅ (bug) |
 | 2026-12-25 | Owner | "Auto orient buildings doors to face the road" | A new building's turn comes from its id (`defaultTurn`), not the road | 17 |
 | 2026-12-25 | Owner | "There are some ui glitches as well" | Owner: text overlaps or is cut off, panels cover each other, things flicker or stay stuck. Which screens: not said, 16 finds them | 16 (bug) |
 | 2026-12-25 | Owner | "Be able to build stuff you can't afford but you have to wait on the resources" | Read as: the site can be placed now and building waits until the resources arrive. Goes with "gray out buildings you can't afford": gray would mean "will have to wait", still selectable. Owner: oldest site first, each paid in full | 18 |
 | 2026-12-27 | Owner | "I got a list of optimizations from instagram, can we use any of these? If so add them to the optimization pass. Frustum culling deletes everything behind you. Light baking. Mesh quantization" | | 13b (all three added to its notes, with what fits) |
 | 2026-12-27 | Owner | "Make sure there are animations for falling trees" | A felled tree turns into a stump at once (`patchTrees` in `src/render/city/forest.ts`) | 19 |
+| 2026-12-27 | Owner | "Before writing any code, ask me its open questions as multiple choice, with the recommended answer first, and wait for my answers. This replaces the 'Duet uses the recommended answers' rule in GAME_DESIGN.md. After that, work without stopping." | For every milestone, on Duet and on the PC | 15 ✅ (`GAME_DESIGN.md`, "Who builds") |

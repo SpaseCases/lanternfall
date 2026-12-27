@@ -1,5 +1,5 @@
-// 6e: the forester. Its workers plant saplings on free ground round the hut, only in forest
-// regions of yours (the owner: "only in forest bioms"); a sapling is a tree after one season.
+// 6e: the forester. Its workers plant saplings on free ground round the hut, on any land of yours
+// (15: in forest regions only before, and a new town has none); a sapling is a tree after one season.
 // The rules on ground live here; the walking and planting is the villager brain's (economy.ts).
 
 import { bushAt } from './berries.ts';
@@ -34,23 +34,22 @@ export function plantCircle(x: number, y: number): number[] {
   return out.map(([, t]) => t);
 }
 
-/** Forest ground of yours: in a region of kind forest (claimed, while territory is on), dry, not a ford, mountain or steep slope, off a camp's ground. */
-export function forestGround(s: SimState, t: number): boolean {
+/** Ground of yours a tree can grow on: in a region of any kind (claimed, while territory is on), dry, not a ford, mountain or steep slope, off a camp's ground. */
+export function plantGround(s: SimState, t: number): boolean {
   const v = valleyFor(s.seed);
   const r = v.regionOf[t]!;
-  const reg = v.regions[r];
-  if (!reg || reg.kind !== 'forest') return false;
+  if (!v.regions[r]) return false;
   if (s.territory && !s.regions[r]?.claimed) return false;
   if (!buildable(v, t)) return false;
   const x = t % GRID;
   return !onCampGround(v, x, (t - x) / GRID);
 }
 
-export type PlantProblem = 'notForest' | 'taken' | 'tree' | 'deposit' | 'targeted' | null;
+export type PlantProblem = 'notYours' | 'taken' | 'tree' | 'deposit' | 'targeted' | null;
 
 /** Why a sapling can't go on tile t now, or null. `by`: the planter asking (its own target doesn't count). */
 export function plantProblem(s: SimState, t: number, by: Unit | null = null): PlantProblem {
-  if (!forestGround(s, t)) return 'notForest';
+  if (!plantGround(s, t)) return 'notYours';
   if (s.grid[t] || isRoad(s, t) || isLaid(s, t) || bushAt(s, t)) return 'taken';
   if (depositAt(s, t)) return 'deposit';
   const x = t % GRID;
@@ -66,13 +65,13 @@ export function standingIn(s: SimState, b: Building): number {
   return n;
 }
 
-/** Is any tile within reach of a hut at (x, y) forest ground of yours? (The build ghost's check.) */
-export function forestInReach(s: SimState, x: number, y: number): boolean {
-  return plantCircle(x, y).some((t) => forestGround(s, t));
+/** Can a tree grow on any tile of yours within reach of a hut at (x, y)? (The build ghost's check.) */
+export function plantInReach(s: SimState, x: number, y: number): boolean {
+  return plantCircle(x, y).some((t) => plantGround(s, t));
 }
 
 /**
- * Where a planter of hut b plants next: the free forest tile nearest the hut, or -1, and 'full'
+ * Where a planter of hut b plants next: the free tile nearest the hut, or -1, and 'full'
  * once FORESTER.cap trees stand in its circle. Tiles touching the hut stay clear for its door.
  */
 export function pickPlantTile(s: SimState, b: Building, u: Unit): number | 'full' {

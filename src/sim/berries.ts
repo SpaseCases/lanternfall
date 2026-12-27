@@ -1,9 +1,9 @@
 // Wild berries (9b): patches of bushes at the edge of the woods, placed from the seed when the town
-// is founded (never from the sim's rng, so the rest of the land stays as it was). They bear from
-// mid-summer to the end of autumn; a gatherer's hut has them picked, and next summer they bear again.
+// is founded (never from the sim's rng, so the rest of the land stays as it was). They keep
+// their berries all year until a gatherer's hut has them picked (15), and are full again every spring.
 
-import { BERRY, BUILDINGS, DAYS_PER_SEASON, DAY_TICKS, GRID } from './config.ts';
-import { dayIndex } from './clock.ts';
+import { BERRY, BUILDINGS, GRID } from './config.ts';
+import { seasonOf } from './clock.ts';
 import { inGrid, tileIndex } from './grid.ts';
 import { CORE, CREEK, STEEP, WATER } from './landgen.ts';
 import { onCampGround } from './nodes.ts';
@@ -40,24 +40,17 @@ export function placeBushes(seed: number, v: Valley, nodes: readonly ResourceNod
       const y = Math.floor(cy + (h(5 + k * 2) - 0.5) * 2 * BERRY.spread);
       if (!free(x, y)) continue;
       taken[tileIndex(x, y)] = 1;
-      out.push({ t: tileIndex(x, y), left: 0 });
+      out.push({ t: tileIndex(x, y), left: BERRY.berries });
       got++;
     }
   }
   return out;
 }
 
-/** Are berries ripe at this time of year? */
-export function berrySeason(tick: number): boolean {
-  const day = (dayIndex(tick) % (DAYS_PER_SEASON * 4)) + (tick % DAY_TICKS) / DAY_TICKS;
-  return day >= BERRY.from && day < BERRY.to;
-}
-
-/** Once a tick: the bushes come into fruit, and drop what's left when autumn ends. */
+/** Once a tick: on the first day of spring every bush is full again. */
 export function ripenBushes(s: SimState): void {
-  if (s.tick === 0 || berrySeason(s.tick) === berrySeason(s.tick - 1)) return;
-  const left = berrySeason(s.tick) ? BERRY.berries : 0;
-  for (const b of s.bushes) b.left = left;
+  if (s.tick === 0 || seasonOf(s.tick) !== 'spring' || seasonOf(s.tick - 1) === 'spring') return;
+  for (const b of s.bushes) b.left = BERRY.berries;
   s.bushRev++;
 }
 

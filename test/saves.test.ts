@@ -51,9 +51,11 @@ test('M10: an old, newer or damaged save is refused with its reason', () => {
   assert.equal(refusal(SIM_VERSION), null);
 });
 
-test('14: towns from the 0.9 beta (version 44) always open: a new version adds a step to migrate, never a later OLDEST', () => {
-  assert.ok(OLDEST <= 44);
-  assert.equal(refusal(44), null);
+test('15: towns from the 0.9 beta (version 44) are refused with their reason (allowed until 1.0): their general has no bow and nobody sells one now', () => {
+  assert.equal(OLDEST, 45);
+  assert.match(refusal(44)!, /older version/);
+  assert.equal(refusal(45), null);
+  assert.deepEqual(createState(1).general.owned, ['sword', 'bow']);
 });
 
 test('M10: a town’s card and name, and the address’s rules', () => {

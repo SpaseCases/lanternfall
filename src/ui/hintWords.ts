@@ -35,7 +35,7 @@ const levelHint = (level: number): Hint => ({
     const land = SEAT.regions[level]!;
     const now = level === 0 ? 'A camp holds one region.' : `It holds ${land === Infinity ? 'every region you can take' : `${land} regions`}.`;
     const fresh = level > 0 && opens(level).length ? ` New to build: ${opens(level).join(', ').toLowerCase()}.` : '';
-    const next = level < 3 ? ` Raise it to a ${seatName(level + 1)} for ${price(level + 1)}, with the button above.` : '';
+    const next = level < 3 ? ` Once ${SEAT.raise[level + 1]!.people} people live here, raise it to a ${seatName(level + 1)} for ${price(level + 1)}, with the button above.` : '';
     return now + fresh + next;
   },
   when: (s) => s.territory && seatLevel(s) === level && (level > 0 || has('tower', 'wall')(s)),

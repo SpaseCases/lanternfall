@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { BUILDINGS, DAY_TICKS, DAYS_PER_SEASON, FORESTER, GRID, TILE } from '../src/sim/config.ts';
-import { forestGround, plantCircle } from '../src/sim/forester.ts';
+import { plantGround, plantCircle } from '../src/sim/forester.ts';
 import { tileIndex } from '../src/sim/grid.ts';
 import { buildable } from '../src/sim/landgen.ts';
 import { clearTrees, depositAt, fell, plantSpot } from '../src/sim/nodes.ts';
@@ -78,7 +78,7 @@ export function forestTown(seed: number): { s: SimState; x: number; y: number; r
       const d = (x - reg.hx) ** 2 + (y - reg.hy) ** 2;
       if (!ok || d >= bd) continue;
       const circle = plantCircle(x, y);
-      if (circle.filter((t) => forestGround(s, t)).length < 150 || circle.filter((t) => v.regionOf[t] !== reg.id).length < 20) continue;
+      if (circle.filter((t) => plantGround(s, t)).length < 150 || circle.filter((t) => v.regionOf[t] !== reg.id).length < 20) continue;
       bd = d;
       best = [x, y];
     }
