@@ -10,6 +10,7 @@ import { LEVELS, type Level } from '../sim/config.ts';
 import { DYES, FLAG_CUTS, HOUSE_CREST, NOBLE_IDS, PATTERNS, SYMBOLS, type Crest, type Dye, type NobleId } from '../sim/noble.ts';
 import { flagPicture, shieldPicture } from './crestPicture.ts';
 import { foundingScene } from './foundingScene.ts';
+import { playOpening } from './opening.ts';
 import { faceUrl } from './paperFaces.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: Node[]): HTMLElementTagNameMap[K] {
@@ -28,9 +29,9 @@ const NAMES = ['Ashford', 'Bramblewick', 'Coldwater', 'Dunmere', 'Eastmarch', 'F
 /**
  * Shows the screen and answers with the player's choice, or null if they went back to their towns (`back`
  * offers that). After a choice the screen stays up (saying so) until the caller takes it down. `saves`: the
- * browser will keep this town.
+ * browser will keep this town. `story`: the opening plays before the town is made (27).
  */
-export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; saves: boolean }): Promise<NewTown | null> {
+export function pickHouse(root: HTMLElement, { back, saves, story }: { back: boolean; saves: boolean; story: boolean }): Promise<NewTown | null> {
   const before = lastChoice();
   let house: NobleId = before?.house ?? 'frontier';
   /** Each house keeps the crest being made for it while the player looks at the others. */
@@ -145,7 +146,8 @@ export function pickHouse(root: HTMLElement, { back, saves }: { back: boolean; s
       paints.push(() => view.replaceChildren(el('div', 'pole', '', flagPicture(mine(), 190)), shieldPicture(mine(), 210)));
       for (const p of paints) p();
       show(`The crest of ${HOUSES[house].name}`, 'It flies on your buildings and rides on your soldiers’ shields.', el('div', 'maker', '', view, tools),
-        button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', () => {
+        button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', async () => {
+          if (story) await playOpening(mine());
           const called = cleanName(name);
           const scene = foundingScene(mine());
           show(`Founding ${called}…`, HOUSES[house].bonus, scene.view);

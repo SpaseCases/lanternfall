@@ -801,3 +801,10 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **No after-battle report,** as on 2026-12-21. The town's story comes once, at the end.
 - **Warlords' bands will start outside held land** (28). This changes the 60-tile start from 7f and 8c, which was made for a camp with one region.
 - **Two small balance checks,** at the end of 29 and of 32, are exceptions to "no bot-town runs in ordinary milestones": 28 and 29 change what a raid costs, 31 and 32 how hard a siege is.
+
+## 2026-12-27 · 27: the opening
+- **Owner's picks, from six drawn pictures:** the story and look as drawn; it plays after the crest is chosen, so the general plants the player's own flag; one short line of words under each picture; only the first morning is drawn brighter (dawns after it keep 11a's gold).
+- **"First town" means no saved town and not seen in this browser.** A browser that keeps nothing would show it every time, so there it only plays from the title screen.
+- **The general is the one red figure in every picture,** so he is found at a glance.
+- **The first morning's light runs from 09:00 to 11:00 while the clock goes from 06:00 to 11:00,** so it meets the real hour without a jump. The sim's clock, work and sounds are untouched.
+- **The first view pulls back from 24 m to 40 m in 12 seconds,** and any touch of the camera ends it. With "reduce motion" on, the camera and the pictures stay still.

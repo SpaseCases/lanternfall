@@ -2,6 +2,7 @@
 // out to found a new town. Cut from the same crude paper as the title and the faces. Pure: text, no DOM.
 // Each picture is a stack of layers on a 1600 by 900 stage; opening.ts and opening.css move them.
 
+import type { LoopId, PieceId, ShotId } from '../audio/bank.ts';
 import { bit, cut, PAPER } from './paperFaces.ts';
 import { lantern, titleScene } from './titleScene.ts';
 
@@ -17,7 +18,18 @@ export interface Layer {
   /** Seconds before `move` begins, so that no two move in step. */
   after?: number;
 }
-export interface Picture { words: string; sky: string; layers: Layer[]; snow?: true; flag?: Box }
+export interface Picture {
+  words: string;
+  sky: string;
+  layers: Layer[];
+  snow?: true;
+  /** Where the player's flag flies, and where sparks rise. */
+  flag?: Box;
+  sparks?: readonly (readonly [number, number])[];
+  /** What goes on being heard, and the single sounds: seconds in, which, how loud. */
+  sound: { music?: PieceId; beds: Partial<Record<LoopId, number>> };
+  cues: readonly (readonly [number, ShotId, number])[];
+}
 
 const GLOWS = '<radialGradient id="glow"><stop offset="0" stop-color="#ffc95c" stop-opacity=".7"/><stop offset="1" stop-color="#ffc95c" stop-opacity="0"/></radialGradient>'
   + '<radialGradient id="blaze"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".75"/><stop offset=".5" stop-color="#d9481c" stop-opacity=".32"/><stop offset="1" stop-color="#b03010" stop-opacity="0"/></radialGradient>';
@@ -101,6 +113,9 @@ const STARS = [[90, 70], [230, 150], [380, 60], [540, 170], [690, 50], [1010, 90
 const CITY: Picture = {
   words: 'In the winter of the Great Siege, the old city burned.',
   sky: '#1a1424',
+  sound: { music: 'danger', beds: { fire: 0.7, melee: 0.35, wind: 0.6 } },
+  cues: [[0.9, 'catapult', 0.6], [2.7, 'boulder', 0.7], [3.3, 'bell', 0.7]],
+  sparks: [[570, 330], [930, 150], [1090, 300], [720, 420], [450, 400], [1210, 400]],
   layers: [
     { box: [0, 0, 1600, 640], draw: STARS + blaze(800, 480, 900, 430) + blaze(820, 470, 520, 330) },
     { box: [430, 0, 330, 420], draw: smoke(590, 400, 2, '#33222b'), move: 'drifts' },
@@ -119,7 +134,7 @@ const CITY: Picture = {
     { box: [250, 120, 90, 90], draw: '<circle cx="295" cy="165" r="44" fill="url(#blaze)"/>' + cut(ring(295, 165, 13, 8), '#ffb347'), move: 'flies', after: 1.2 },
     { box: [-20, 610, 1640, 300], draw: cut('-20,722 260,690 620,712 980,694 1340,716 1640,690 1640,920 -20,920', '#241a22') + tent(250, 760, 0.8) + tent(1330, 764, 0.85) + tent(1440, 742, 0.6) + tent(130, 744, 0.6)
       + [330, 372, 410, 452, 640, 676, 716, 760, 1010, 1046, 1090, 1130, 1172].map((x, i) => glued(x, 762 + (i % 3) * 7, 0.42, raider((['spear', 'axe', 'torch'] as const)[i % 3]!), i % 4 ? 1 : -1)).join('') + catapult(530, 800, 0.95) + catapult(1240, 806, 1) },
-    { box: [-20, 770, 1640, 150], draw: cut('-20,836 220,806 560,834 900,812 1260,838 1640,808 1640,920 -20,920', '#120d14') + [90, 180, 860, 960, 1480, 1550].map((x, i) => glued(x, 868 + (i % 2) * 14, 0.95, raider((['spear', 'torch', 'axe'] as const)[i % 3]!))).join(''), from: [-40, 0] },
+    { box: [-20, 770, 1640, 150], draw: cut('-20,836 220,806 560,834 900,812 1260,838 1640,808 1640,920 -20,920', '#120d14') + [90, 180, 860, 960, 1480, 1550].map((x, i) => glued(x, 868 + (i % 2) * 14, 0.95, raider((['spear', 'torch', 'axe'] as const)[i % 3]!))).join(''), from: [-14, 0] },
   ],
 };
 
@@ -127,6 +142,9 @@ const CITY: Picture = {
 const BREACH: Picture = {
   words: 'The gate fell before dawn.',
   sky: '#2a1418',
+  sound: { music: 'danger', beds: { fire: 1, melee: 0.8 } },
+  cues: [[0.2, 'ram', 0.8], [0.7, 'collapse', 0.7], [1.6, 'charge', 0.7], [3, 'hornRaid', 0.5]],
+  sparks: [[590, 560], [990, 520], [790, 640], [660, 600], [920, 600]],
   layers: [
     { box: [330, 60, 940, 820], draw: '<rect x="330" y="60" width="940" height="820" fill="#7a2412"/>' + blaze(800, 560, 520, 480) + blaze(800, 640, 380, 330) + roof(520, 720, 160, 200, '#4b2219', '#331813') + roof(900, 720, 180, 230, '#4b2219', '#331813') + tower(735, 120, 330, 720, '#54271c', '#3c1b16') },
     { box: [490, 330, 210, 330], draw: flame(594, 640, 2.4), move: 'burns' },
@@ -150,6 +168,9 @@ const BREACH: Picture = {
 const POSTERN: Picture = {
   words: 'One general found a way out, and did not go alone.',
   sky: '#1b1526',
+  sound: { beds: { fire: 0.35, melee: 0.12, wind: 0.8 } },
+  cues: [[0.6, 'step', 0.9], [1.3, 'step', 0.9], [2.1, 'step', 0.9], [2.9, 'step', 0.9], [3.6, 'step', 0.9]],
+  sparks: [[330, 160], [630, 180]],
   layers: [
     { box: [0, 0, 1600, 700], draw: STARS + blaze(420, 200, 760, 420) },
     { box: [380, -60, 420, 400], draw: smoke(600, 330, 2, '#33232c'), move: 'drifts' },
@@ -164,7 +185,7 @@ const POSTERN: Picture = {
     { box: [340, 560, 260, 240], draw: glued(440, 776, 1.6, woman('#5b6f86', '#43546a', '#b08d4a', true)) + glued(530, 786, 1.5, child('#8b5a33', '#6c4326', '#3f2618')), move: 'walks', from: [-70, 0] },
     { box: [580, 560, 330, 260], draw: glued(660, 794, 1.75, man('#6a7550', '#4f583b', '#54382a')) + glued(810, 800, 1.7, elder('#77604f', '#5a473b')), move: 'walks', after: 0.35, from: [-90, 0] },
     { box: [900, 480, 460, 400], draw: glued(1190, 836, 2.5, general(), -1), move: 'sways' },
-    { box: [-20, 780, 1640, 140], draw: cut('-20,872 240,846 640,872 1040,850 1640,876 1640,920 -20,920', '#0f1716') + [30, 80, 140, 1420, 1480, 1540, 1590].map((x, i) => cut(`${x - 12},900 ${x - 20 + (i % 3) * 8},${800 + (i % 2) * 18} ${x + 4},${840} ${x + 16},${792 + (i % 3) * 10} ${x + 20},900`, i % 2 ? '#14211d' : '#192a24')).join(''), from: [30, 0] },
+    { box: [-20, 780, 1640, 140], draw: cut('-20,872 240,846 640,872 1040,850 1640,876 1640,920 -20,920', '#0f1716') + [30, 80, 140, 1420, 1480, 1540, 1590].map((x, i) => cut(`${x - 12},900 ${x - 20 + (i % 3) * 8},${800 + (i % 2) * 18} ${x + 4},${840} ${x + 16},${792 + (i % 3) * 10} ${x + 20},900`, i % 2 ? '#14211d' : '#192a24')).join(''), from: [14, 0] },
   ],
 };
 
@@ -172,6 +193,8 @@ const POSTERN: Picture = {
 const NIGHT_WALK: Picture = {
   words: 'They walked by night, and hid by day.',
   sky: '#141d33',
+  sound: { beds: { crickets: 1, wind: 0.6 } },
+  cues: [[1, 'owl', 1.2], [3.4, 'owl', 0.8]],
   layers: [
     { box: [0, 0, 1600, 620], draw: STARS + cut('1330,84 1378,74 1420,98 1438,142 1424,190 1384,216 1336,212 1300,180 1290,132', '#e9dcb4') + blaze(240, 470, 420, 230) },
     { box: [120, 190, 240, 330], draw: smoke(236, 480, 1.5, '#2b2434'), move: 'drifts' },
@@ -191,6 +214,8 @@ const NIGHT_WALK: Picture = {
 const PASS: Picture = {
   words: 'Over the mountains, where no road goes.',
   sky: '#8fa3b3',
+  sound: { beds: { gale: 0.8, wind: 0.6 } },
+  cues: [[0.8, 'stepSnow', 1], [1.6, 'stepSnow', 1], [2.4, 'stepSnow', 1], [3.2, 'stepSnow', 1]],
   snow: true,
   layers: [
     { box: [0, 0, 1600, 700], draw: cut('1040,150 1092,136 1140,160 1160,206 1146,252 1104,276 1054,268 1022,232 1016,186', '#f3e6c0') + cut('-20,520 180,250 300,360 470,120 640,350 760,270 900,440 1080,230 1220,380 1390,170 1640,420 1640,700 -20,700', '#6f8496')
@@ -211,6 +236,8 @@ const valley = titleScene(false);
 const VALLEY: Picture = {
   words: 'And here, they began again.',
   sky: '#182238',
+  sound: { music: 'spring', beds: { crickets: 1 } },
+  cues: [[0.7, 'place', 0.9], [1.6, 'hornCall', 0.7]],
   flag: [832, 356, 150, 120],
   layers: [
     { box: [0, 0, 1600, 900], draw: valley.slice(valley.indexOf('</defs>') + 7, valley.lastIndexOf('</svg>')) },
@@ -223,4 +250,9 @@ const VALLEY: Picture = {
     { box: [840, 710, 180, 180], draw: lantern(930, 800, 1.3), move: 'comes', after: 3 },
   ],
 };
+/** Two sheets of falling snow, far and near; the lower half repeats the upper, so they can fall for ever. */
+export const SNOW: readonly string[] = [[70, 3.2, 0.75], [34, 6, 0.95]].map(([n, r, o], k) => {
+  const flakes = Array.from({ length: n! }, (_, i) => { const x = (i * 977 + k * 311) % 1600, y = (i * 613 + k * 97) % 900; return [y, y + 900].map((v) => `<circle cx="${x}" cy="${v}" r="${r! * (0.7 + (i % 4) * 0.2)}"/>`).join(''); }).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1800" viewBox="0 0 1600 1800"><g fill="#fff" opacity="${o}">${flakes}</g></svg>`;
+});
 export const PICTURES: readonly Picture[] = [CITY, BREACH, POSTERN, NIGHT_WALK, PASS, VALLEY];

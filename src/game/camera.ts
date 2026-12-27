@@ -26,6 +26,8 @@ export class OverheadCamera {
   private gy = 0;
   private gyReady = false;
   private goal = { tx: this.tx, tz: this.tz, yaw: this.yaw, pitch: this.pitch, dist: this.dist };
+  /** 27: the slow pull-back over a new town: how far along (s), and the goal it left; a goal moved by anyone else ends it. */
+  private pull: { from: number; to: number; seconds: number; t: number; goal: string } | null = null;
   private orbit = new PointerOrbit();
   /** 7d: has this visit shown a trackpad yet (a pinch or a sideways scroll)? */
   readonly seen: WheelSeen = { trackpad: false };
@@ -104,6 +106,12 @@ export class OverheadCamera {
     this.gyReady = false;
   }
 
+  /** 27: starts close over a place and draws slowly back, until the player touches the camera. */
+  pullBack(x: number, z: number, from: number, to: number, seconds: number): void {
+    this.setPose({ tx: x, tz: z, dist: from });
+    this.pull = { from, to, seconds, t: 0, goal: '' };
+  }
+
   /** Where the camera looks and how far out it is (6d: haze, far plane, shadows and tree detail follow it). */
   view(): { tx: number; tz: number; dist: number; yaw: number } {
     return { tx: this.tx, tz: this.tz, dist: this.dist, yaw: this.yaw };
@@ -119,6 +127,18 @@ export class OverheadCamera {
     this.goal.tx = x;
     this.goal.tz = z;
     this.goal.dist = Math.min(this.goal.dist, 60);
+  }
+
+  private stepPull(dt: number): void {
+    const p = this.pull, g = this.goal;
+    if (!p) return;
+    const now = (): string => Object.values(g).join();
+    if (p.goal && p.goal !== now()) return void (this.pull = null);
+    p.t = Math.min(p.seconds, p.t + dt);
+    const k = p.t / p.seconds;
+    g.dist = p.from + (p.to - p.from) * k * k * (3 - 2 * k);
+    p.goal = now();
+    if (k === 1) this.pull = null;
   }
 
   update(dt: number): void {
@@ -153,6 +173,7 @@ export class OverheadCamera {
     g.tx = Math.min(SPAN - inset, Math.max(inset, g.tx));
     g.tz = Math.min(SPAN - inset, Math.max(inset, g.tz));
 
+    this.stepPull(dt);
     const ease = 1 - Math.exp(-dt * 12);
     this.tx += (g.tx - this.tx) * ease;
     this.tz += (g.tz - this.tz) * ease;

@@ -19,6 +19,7 @@ import { Keys } from './game/keys.ts';
 import { createGlow, LOOK_NAMES, LOOKS, type LookName } from './render/look.ts';
 import type { AirDef } from './render/atmosphere.ts';
 import { createGpuTimer } from './render/gpuTimer.ts';
+import { lightHour } from './ui/openingPlan.ts';
 import { createWorld, daylightAt, SPAN } from './render/scene.ts';
 import { wearClan } from './render/city/clanWalls.ts';
 import { createTownView } from './render/townView.ts';
@@ -280,6 +281,11 @@ const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
   else if (code === 'Minus' || code === 'NumpadSubtract') setSpeed(Math.max(1, speed - 1));
 });
 const camera = new OverheadCamera(world.camera, canvas, keys, settings);
+// 27: a new town is first seen from close by.
+if (!opened && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const k = state.buildings.find((b) => b.kind === 'keep');
+  if (k) camera.pullBack((k.x + 1.5) * TILE, (k.y + 1.5) * TILE, 24, 40, 12);
+}
 const tool = new BuildTool(world.scene, world.camera, canvas, () => state, queue);
 tool.onChange = () => {
   world.grid.visible = tool.tool !== null;
@@ -648,7 +654,7 @@ startLoop(
     // 9h: the weather; the switch hides it here, in the drawing only.
     const sky = settings.weather ? skyAt(state, viewWeather ?? state.weather) : CLEAR_SKY;
     world.setWeather(sky, weather.flash, animTime);
-    world.setClock(viewHour ?? (dayOnly ? DAY_HOUR : hourOf(state.tick)), viewSeason ?? seasonOf(state.tick));
+    world.setClock(viewHour ?? (dayOnly ? DAY_HOUR : lightHour(state.tick)), viewSeason ?? seasonOf(state.tick));
     if (state.seed !== landSeed) {
       landSeed = state.seed;
       useValley(valleyFor(state.seed));
@@ -671,7 +677,7 @@ startLoop(
       const d = Math.hypot(j.x - world.camera.position.x, j.z - world.camera.position.z);
       if (d < JOLT_NEAR) fp.shake = Math.max(fp.shake, 0.22 * (1 - d / JOLT_NEAR) * Math.min(1, j.k / 2));
     }
-    town.update(state, fireLight, animTime, dt, viewHour ?? hourOf(state.tick), world.daylight);
+    town.update(state, fireLight, animTime, dt, viewHour ?? lightHour(state.tick), world.daylight);
     territory.update(state);
     territory.group.visible = !fp.active;
     cutMarks.update(state, world.camera, fp.active);

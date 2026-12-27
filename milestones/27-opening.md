@@ -21,7 +21,7 @@ Row in `GAME_DESIGN.md`. Branch `m27-opening`, on the PC, beside 24 on Duet (`GA
 
 Picture 6 is the same valley the founding animation starts from (`titleScene(false)`), so the town goes up out of the last picture, and the game opens at dawn.
 
-## Open questions (asked with the pictures, recommended answer first)
+## Open questions (answered 2026-12-27: A to all four)
 1. **The look:** are the pictures right? A: yes, build it. B: changes, in the owner's words.
 2. **When does it play?** A: after you choose your house and crest, so the refugees carry your flag. B: as soon as you press "Found a town".
 3. **Words under the pictures?** A: one short line each. B: none, only pictures and sound.
@@ -54,3 +54,13 @@ A playable siege at the start, the ending's pages (35, which reuses this style),
 - `npm test`, typecheck and build once at the end, the state-hash, save and purity tests among them.
 - `milestones/30-compass.md` written, with its questions.
 - **Owner playtest:** found a first town with the sound on. Does the story read, and is anything too loud or too long?
+
+## Result (2026-12-27)
+- **Built:** six moving paper pictures, 30.1 seconds, with music, fire, wind and single sounds; "Watch the opening" on the title screen; the first view pulls back from 24 m to 40 m in 12 seconds; the first morning is lit from 09:00 on and meets the clock at 11:00.
+- **Files:** `src/ui/opening.ts` (`playOpening`), `opening.css`, `openingArt.ts` (`PICTURES`), `openingPlan.ts` (`opensWithStory`, `lightHour`); small edits in `start.ts`, `title.ts`, `housePicker.ts`, `audio/index.ts` (`story`, `cue`), `camera.ts` (`pullBack`), `main.ts`. Nothing under `src/sim/`.
+- **Checked on the production build** (`tools/opening-check.ts`): a key and a click each end it at once; it doesn't come twice; the title plays it again; no errors. `npm test`, typecheck and build pass; the test files are unchanged but for the new `test/opening.test.ts`.
+- **Smoothness at 4x CPU slowdown, 1280 by 800, pixel ratio 2:** median 6.5 ms, 95% under 6.6 ms. The page's script pauses once as each picture is prepared (423 ms for the first two, 183 ms, then 60 to 80 ms); the movement is the browser's own and doesn't wait for the script.
+- **Not checked:** the sound (nobody has heard it), Safari and a real Mac, "reduce motion" by eye.
+- **Assumed:** 30 seconds as six times five; the general in a red hood; the wording of the six lines.
+- **For 35:** the ending's pages can reuse `openingArt.ts` (people, fire, walls) and `playOpening`'s way of showing pictures.
+- **When merging after 24:** both touch `src/main.ts` and maybe `camera.ts`. The one merged second merges `main` in and runs `npm test` again.

@@ -1,6 +1,7 @@
 // M12: the game's sound, one for the whole page: the title's music plays on while the town loads.
 // start.ts opens it, the settings turn it up and down, main.ts calls `frame` once a frame.
 
+import type { LoopId, PieceId, ShotId } from './bank.ts';
 import { loadSettings, type Settings } from '../core/settings.ts';
 import { hourOf, seasonOf } from '../sim/clock.ts';
 import type { SimState } from '../sim/types.ts';
@@ -21,6 +22,9 @@ document.addEventListener('click', (e) => { if (e.target instanceof Element && e
 
 export const sound = {
   title: (): void => mixer.music('menu'),
+  /** 27: what one picture of the opening goes on sounding like; without music, quiet. */
+  story({ music, beds }: { music?: PieceId; beds: Partial<Record<LoopId, number>> }): void { mixer.music(music ?? null); mixer.setBeds(beds); },
+  cue: (id: ShotId, gain: number): void => mixer.play({ id, gain }),
   volumes: (s: Settings): void => mixer.setVolumes(volumes(s)),
   /** `dt`: real seconds. */
   frame(s: SimState, l: Listener, seen: Seen, sky: Around['sky'], paused: boolean, dt: number): void {

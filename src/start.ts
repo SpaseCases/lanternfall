@@ -3,10 +3,12 @@
 
 import './style.css';
 import { sound } from './audio/index.ts';
+import { readStored } from './core/storage.ts';
 import { listTowns } from './core/saveStore.ts';
 import { choose, chosenInAddress, keepChoice, rulesInAddress, type Play } from './game/newTown.ts';
 import type { TownCard } from './game/saves.ts';
 import { pickHouse } from './ui/housePicker.ts';
+import { opensWithStory, SEEN } from './ui/openingPlan.ts';
 import { dressPage } from './ui/paper.ts';
 import { showTitle } from './ui/title.ts';
 import { startFailed } from './ui/startFailed.ts';
@@ -34,7 +36,7 @@ async function ask(): Promise<Play> {
     const pick = want.go === 'new' ? { slot: towns ? 0 : null, open: null } : await pickTown(document.body, towns ?? [], want.go === 'on' ? want.town : undefined);
     if (!pick) continue; // back to the title
     if (pick.open) return pick;
-    const town = await pickHouse(document.body, { back: true, saves: pick.slot !== null });
+    const town = await pickHouse(document.body, { back: true, saves: pick.slot !== null, story: opensWithStory(towns && towns.length, readStored(SEEN)) });
     if (!town) continue;
     keepChoice(town);
     return { town, slot: pick.slot, open: null };

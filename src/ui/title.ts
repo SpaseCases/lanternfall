@@ -4,8 +4,11 @@ import { sound } from '../audio/index.ts';
 import { loadSettings, saveSettings } from '../core/settings.ts';
 import { useBinds } from '../game/binds.ts';
 import { refusal, type TownCard } from '../game/saves.ts';
+import { lastChoice } from '../game/newTown.ts';
+import { HOUSE_CREST } from '../sim/noble.ts';
 import { creditsPage } from './credits.ts';
 import { showHelp } from './helpPage.ts';
+import { playOpening } from './opening.ts';
 import { mountSheet, type Entry } from './pauseMenu.ts';
 import { controlsPage, settingsPage, type SettingsHooks } from './settingsPages.ts';
 
@@ -26,6 +29,7 @@ export function showTitle(root: HTMLElement, towns: TownCard[]): Promise<TitlePi
         { label: 'Settings', go: () => sheet.page('Settings', settingsPage(h), first) },
         { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
         { label: 'Help', go: () => showHelp(sheet, h, first) },
+        { label: 'Watch the opening', go: () => void playOpening(lastChoice()?.crest ?? HOUSE_CREST.frontier).then(sound.title) },
         { label: 'Credits', go: () => sheet.page('Credits', creditsPage(), first) },
       ];
       sheet.list('Lanternfall', 'Hold the valley until the snow melts', entries);
