@@ -1,6 +1,7 @@
 // M10: the settings and the controls, as pages for a sheet of paper: the title screen and the pause menu
 // show the same two. They write the settings and say which one changed; the caller saves and applies it.
 
+import { eraseAll } from '../core/saveStore.ts';
 import { ways } from './helpWords.ts';
 import type { Settings } from '../core/settings.ts';
 import { ACTIONS, boundTo, keyLabel, keyTaken, rebind, useBinds, type Action } from '../game/binds.ts';
@@ -96,6 +97,27 @@ const LIGHTS_SAY: Record<Picks['lights'], string> = {
 };
 const PICK_NAMES = { detail: 'Same as Detail', off: 'Off', low: 'Low', medium: 'Medium', high: 'High' } as const;
 const named = <P extends keyof typeof PICK_NAMES>(all: P[]): [P, string][] => all.map((p) => [p, PICK_NAMES[p]]);
+/** 12b: wipes every town and setting, after asking, and starts the game as a first visit. */
+function startOver(): HTMLElement {
+  const picks = el('div', 'picks');
+  const note = el('div', 'why');
+  note.setAttribute('role', 'status');
+  const first = (): void => {
+    picks.replaceChildren(button('Erase everything', sure));
+    note.textContent = 'Every town and setting, and the opening plays again.';
+  };
+  const sure = (): void => {
+    const yes = button('Yes, erase it all', () => {
+      yes.disabled = true;
+      eraseAll().then(() => window.location.replace(window.location.pathname), () => { note.textContent = 'This browser wouldn’t erase it. Close the game’s other tabs and try again.'; });
+    });
+    picks.replaceChildren(yes, button('Keep it', first));
+    note.textContent = 'This can’t be undone. Your saved towns are gone for good.';
+  };
+  first();
+  return el('div', 'set', '', el('div', 'name', 'Start over'), picks, note);
+}
+
 export function settingsPage(h: SettingsHooks): HTMLElement {
   return el('div', 'scroll', '',
     el('h2', '', 'Graphics'),
@@ -116,7 +138,8 @@ export function settingsPage(h: SettingsHooks): HTMLElement {
     choice(h, 'invertOrbit', 'Turning the view', [[false, 'Usual'], [true, 'Reversed']]),
     choice(h, 'slowForRaids', 'Slow down for raids', ON_OFF, (on) => (on ? 'Drops to 1× when raiders are first seen, and when they reach your main building.' : 'The speed stays as you set it.')),
     choice(h, 'hints', 'Hints', ON_OFF, 'Turning them on again starts them from the first.'),
-    choice(h, 'showFps', 'Frame rate', ON_OFF, 'A small readout in the corner.'));
+    choice(h, 'showFps', 'Frame rate', ON_OFF, 'A small readout in the corner.'),
+    startOver());
 }
 
 export function controlsPage(h: SettingsHooks): HTMLElement {

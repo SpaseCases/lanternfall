@@ -148,11 +148,13 @@ export function pickHouse(root: HTMLElement, { back, saves, story }: { back: boo
       show(`The crest of ${HOUSES[house].name}`, 'It flies on your buildings and rides on your soldiers’ shields.', el('div', 'maker', '', view, tools),
         button('Back', houses), button('Use the house’s own', () => set(HOUSE_CREST[house])), button('Found the town', async () => {
           if (story) await playOpening(mine());
+          // 12b: the opening is still fading off; the game must not hold the page up before it has gone.
+          const gone = new Promise((r) => setTimeout(r, story ? 900 : 0));
           const called = cleanName(name);
           const scene = foundingScene(mine());
           show(`Founding ${called}…`, HOUSES[house].bonus, scene.view);
           // The scene is on the screen, and moving, before the game's own building holds the page up.
-          void scene.up.then(() => done({ house, crest: mine(), name: called, level, townEvents }));
+          void Promise.all([scene.up, gone]).then(() => done({ house, crest: mine(), name: called, level, townEvents }));
         }, 'main'));
     }
     houses();

@@ -22,3 +22,13 @@ export function writeStored(key: string, value: string): void {
     // Not saved; the setting still applies for this visit.
   }
 }
+
+/** 12b: forgets everything this game keeps here (the settings too); the site's other games keep theirs. */
+export function clearStored(): void {
+  try {
+    const all = (globalThis as unknown as { localStorage: Record<string, unknown> & { removeItem(key: string): void } }).localStorage;
+    for (const key of Object.keys(all)) if (key.startsWith(PREFIX)) all.removeItem(key);
+  } catch {
+    // Nothing could be kept, so nothing is left.
+  }
+}

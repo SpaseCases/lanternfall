@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import { GRID, TILE } from '../../sim/config.ts';
 import { groundAt } from './terrain.ts';
 
-/** The top of a bank over the ground a building's model stands on (m). */
-export const BANK_TOP = 0.03;
+/** The top of a bank over the ground a building's model stands on (m). Keep it under the 0.03 m of the models' floor
+    slabs: at the same height the two flicker (12b: the camp's soil). */
+export const BANK_TOP = 0.01;
 const SPAN = GRID * TILE;
 
 /** One plot: its middle, its side and the height its building stands at. */

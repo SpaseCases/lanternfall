@@ -3,7 +3,7 @@
 // blocked or wiped at any time; the caller says so and the game goes on without it.
 
 import { NewerTown, type Fits, type TownCard } from '../game/saves.ts';
-import { readStored, writeStored } from './storage.ts';
+import { clearStored, readStored, writeStored } from './storage.ts';
 
 const CARDS = 'cards';
 const TOWNS = 'towns';
@@ -15,16 +15,35 @@ function open(): Promise<IDBDatabase> {
       r.result.createObjectStore(CARDS, { keyPath: 'slot' });
       r.result.createObjectStore(TOWNS);
     };
-    r.onsuccess = () => done(r.result);
+    r.onsuccess = () => {
+      r.result.onversionchange = () => r.result.close(); // 12b: another tab is erasing everything
+      done(r.result);
+    };
     r.onerror = () => fail(r.error ?? new Error('storage refused'));
     r.onblocked = () => fail(new Error('storage busy'));
   });
 }
 
 let db: Promise<IDBDatabase> | null = null;
+/** 12b: everything is being erased; nothing may be saved again before the page is left. */
+let erased = false;
+
+/** Every town, setting and remembered choice, gone: as on a first visit. Load the page afresh after it. */
+export async function eraseAll(): Promise<void> {
+  erased = true; // or leaving the page would save the open town again
+  (await db?.catch(() => null))?.close();
+  await new Promise<void>((done, fail) => {
+    const r = indexedDB.deleteDatabase('lanternfall');
+    r.onsuccess = () => done();
+    r.onerror = () => fail(r.error ?? new Error('storage refused'));
+  });
+  clearStored();
+  sessionStorage.clear();
+}
 
 /** Runs `work` in one transaction: all of it is kept, or none. */
 async function run<T>(mode: IDBTransactionMode, work: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T | undefined> {
+  if (erased) throw new Error('storage erased');
   db ??= open();
   let d: IDBDatabase;
   try {

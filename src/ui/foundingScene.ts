@@ -4,6 +4,7 @@
 
 import './foundingScene.css';
 import type { Crest } from '../sim/noble.ts';
+import { bake } from './bake.ts';
 import { flagPicture } from './crestPicture.ts';
 import { el } from './housePicker.ts';
 import { bit, cut, PAPER } from './paperFaces.ts';
@@ -69,9 +70,9 @@ export function foundingScene(crest: Crest): { view: HTMLElement; up: Promise<vo
     ...SMOKE.map(([x, y], i) => put(el('i', 'smoke'), [x, y - 30, 26, 26], built + i * 0.9)));
   const view = el('div', 'founding', '', stage);
   view.setAttribute('aria-hidden', 'true');
-  const drawn = Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+  const drawn = Promise.all(imgs.map((i, n) => bake(i, n === 0 ? 1 : parseFloat(i.style.width) / 100)));
   // Two frames after the pictures are ready the browser has them all; and never wait long for them.
-  const up = Promise.race([drawn, new Promise((r) => setTimeout(r, 1500))])
+  const up = Promise.race([drawn, new Promise((r) => setTimeout(r, 6000))])
     .then(() => { stage.classList.add('on'); return new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))); });
   return { view, up };
 }

@@ -6,6 +6,7 @@ import './opening.css';
 import { sound } from '../audio/index.ts';
 import { writeStored } from '../core/storage.ts';
 import type { Crest } from '../sim/noble.ts';
+import { bake } from './bake.ts';
 import { flagPicture } from './crestPicture.ts';
 import { el } from './housePicker.ts';
 import { layerSvg, PICTURES, SNOW, type Box, type Picture } from './openingArt.ts';
@@ -28,10 +29,10 @@ function img(svg: string, cls = ''): HTMLImageElement {
 
 /** A picture, still and unseen, and when it has been read. */
 function build(p: Picture, crest: Crest, last: boolean): { view: HTMLElement; ready: Promise<unknown> } {
-  const imgs: HTMLImageElement[] = [];
-  const kept = (i: HTMLImageElement): HTMLImageElement => { imgs.push(i); return i; };
+  const imgs: [HTMLImageElement, number][] = []; // each with its share of the stage's width
+  const kept = (i: HTMLImageElement, w = 1600): HTMLImageElement => { imgs.push([i, w / 1600]); return i; };
   const layers = p.layers.map((l) => {
-    const box = put(el('div', `layer${l.from ? ' slides' : ''}`, '', kept(img(layerSvg(l), l.move ? `moves ${l.move}` : ''))), l.box, l.after);
+    const box = put(el('div', `layer${l.from ? ' slides' : ''}`, '', kept(img(layerSvg(l), l.move ? `moves ${l.move}` : ''), l.box[2])), l.box, l.after);
     // The way it slides, in shares of its own size, as CSS counts it.
     if (l.from) box.style.cssText += `;--dx:${(l.from[0] / l.box[2]) * 100}%;--dy:${(l.from[1] / l.box[3]) * 100}%`;
     return box;
@@ -51,7 +52,8 @@ function build(p: Picture, crest: Crest, last: boolean): { view: HTMLElement; re
   }
   const view = el('div', `pic${last ? ' last' : ''}`, '', stage, el('p', 'words', p.words));
   view.style.background = p.sky;
-  return { view, ready: Promise.all(imgs.map((i) => i.decode().catch(() => {}))) };
+  // Baked once the caller has the picture on the page: a canvas takes its picture's place in the tree.
+  return { view, ready: Promise.all(imgs.map(([i, share]) => bake(i, share))) };
 }
 
 /** Plays it over everything, and answers when it has ended or was skipped; it is still fading away then. */
@@ -81,7 +83,7 @@ export async function playOpening(crest: Crest): Promise<void> {
     for (let i = 0; i < PICTURES.length && !over; i++) {
       const p = PICTURES[i]!, now = next;
       if (!now.view.isConnected) view.append(now.view);
-      await Promise.race([now.ready, sleep(1.5), skipped]);
+      await Promise.race([now.ready, sleep(4), skipped]);
       if (over) break;
       now.view.offsetWidth; // so that it fades in from nothing
       now.view.classList.add('on');
