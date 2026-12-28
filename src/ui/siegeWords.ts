@@ -1,8 +1,8 @@
 // 8, 8a: the raid panel's line: what's coming, who's here, and where a siege stands. Pure, for the HUD and its tests.
 
-import { LORDS, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
+import { EDGES, LORDS, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
 import { comingFrom, comingLord, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
-import type { SimState, Unit } from '../sim/types.ts';
+import type { Raid, SimState, Unit } from '../sim/types.ts';
 import { campLord, nextPlan, standing } from '../sim/warlords.ts';
 
 const clock = (ticks: number): string => {
@@ -19,21 +19,26 @@ export interface RaidLine { text: string; more: string; on: boolean }
 
 export function raidLine(s: SimState): RaidLine {
   const live = s.raids.filter((r) => !r.done);
-  const siege = live.find((r) => r.siege > 0);
   const LOOK = 'Click to look at the raiders';
-  if (siege && !siege.leaving) {
-    const name = siege.great ? 'THE GREAT SIEGE' : 'SIEGE';
-    if (!siege.seen) return { text: `${name}! Not seen yet`, more: 'A siege army is out there. Someone has to see it before you know more.', on: true };
-    const engines = s.units.filter((u) => u.kind === 'ram' && u.raid === siege.id && u.hp > 0);
-    const men = count(siege.alive - engines.length, 'man', 'men');
-    if (siege.phase === 'march') return { text: `${name}: ${men} on the way`, more: `They will make camp out of your engines' reach. ${LOOK}`, on: true };
-    if (siege.phase === 'gather') {
+  // 32: a siege may have two camps: those that have been seen are added up.
+  const camps = live.filter((r) => r.siege > 0 && !r.leaving);
+  if (camps.length) {
+    const name = camps[0]!.great ? 'THE GREAT SIEGE' : 'SIEGE';
+    const seen = camps.filter((r) => r.seen);
+    if (!seen.length) return { text: `${name}! Not seen yet`, more: 'A siege army is out there. Someone has to see it before you know more.', on: true };
+    const at = (phase: Raid['phase']): boolean => camps.some((r) => r.phase === phase);
+    const engines = s.units.filter((u) => u.kind === 'ram' && u.hp > 0 && seen.some((r) => r.id === u.raid));
+    const men = count(seen.reduce((a, r) => a + r.alive, 0) - engines.length, 'man', 'men') + (seen.length > 1 ? ' on two sides' : '');
+    const sides = seen.length > 1 ? `They come from the ${seen.map((r) => EDGES[r.edge]!).join(' and the ')}. ` : seen.length < camps.length && !at('march') ? 'There is a second camp that nobody has seen. ' : '';
+    if (!at('assault') && !at('gather')) return { text: `${name}: ${men} on the way`, more: `${sides}They will make camp out of your engines' reach. ${LOOK}`, on: true };
+    if (!at('assault')) {
       const raw = engines.filter((u) => u.timer > 0);
       const doing = raw.length ? `building ${list(raw)}` : engines.length ? `${list(engines)} ready` : 'camped';
-      return { text: `${name}: ${men}, ${doing} · assault in ${clock(siege.until - s.tick)}`, more: `Their camp is out of your engines' reach: ride out and break what they build, or make ready. ${engines.length ? 'By night they sleep under a few guards: the general could creep in and burn one engine with his torch. ' : ''}${LOOK}`, on: true };
+      return { text: `${name}: ${men}, ${doing} · assault in ${clock(camps[0]!.until - s.tick)}`, more: `${sides}Their camp is out of your engines' reach: ride out and break what they build, or make ready. ${engines.length ? 'By night they sleep under a few guards: the general could creep in and burn one engine with his torch. ' : ''}${LOOK}`, on: true };
     }
     const left = list(engines);
-    return { text: `${name}, THE ASSAULT: ${men}${left ? `, ${left}` : ''} left`, more: `They give up in ${clock(siege.since + SIEGE.lasts - s.tick)}. ${LOOK}`, on: true };
+    const since = Math.max(...camps.filter((r) => r.phase === 'assault').map((r) => r.since));
+    return { text: `${name}, THE ASSAULT: ${men}${left ? `, ${left}` : ''} left`, more: `${sides}They give up in ${clock(since + SIEGE.lasts - s.tick)}. ${LOOK}`, on: true };
   }
   if (live.length) {
     // 8: a band nobody has seen yet isn't counted.

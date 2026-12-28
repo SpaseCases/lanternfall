@@ -7,6 +7,7 @@
 // siege: 12 s (20 before 13b) of a Great Siege from above; pan: sliding over it; eyes: the general's view; wall: 40 raiders breaking a
 // closed stone wall; raze: a building pulled down every 1.5 s; edits: the slowest frame after a road is laid, a house is placed,
 // finished and pulled down; quality: the slowest frames after each change of graphics level;
+// camps (32): both camps of a siege in view, on a town saved by `two-camps-check --save`;
 // season: the same as the season turns, its ground painted ahead as in play (110 s first: it needs that many frames).
 () => { window.__res = {}; window.__loaf=[]; if(!window.__po){window.__po=new PerformanceObserver(l=>{for(const e of l.getEntries()) if(e.duration>40) window.__loaf.push(`${Math.round(e.startTime-(window.__t0??0))}ms dur ${Math.round(e.duration)} toRender ${Math.round(e.renderStart-e.startTime)} style ${Math.round(e.styleAndLayoutStart-e.startTime)} `+e.scripts.map(x=>`${x.invokerType}/${x.invoker}/${Math.round(x.duration)}`).join(' '));}); window.__po.observe({type:'long-animation-frame'});} (async () => {
   const h=window.__lanternfall, R=window.__res, wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -19,6 +20,7 @@
   key('keydown','KeyA'); key('keyup','KeyA'); // the sound wakes on the first key, as it does at the title: 170 ms once
   if (plan.some(p=>p!=='wall')) { await h.openTown(window.__town ?? 'town45.json'); await wait(8000); window.__ready = true; }
   if (plan.includes('siege')) R.siege = await run(12);
+  if (plan.includes('camps')) { const r = h.state.raids.filter(r=>r.siege&&!r.done), k = h.state.buildings.find(b=>b.kind==='keep'), n=r.length+1; h.camPose({ tx:(r.reduce((a,b)=>a+b.gx,0)+k.x*2+3)/n, tz:(r.reduce((a,b)=>a+b.gz,0)+k.y*2+3)/n, dist:150, pitch:1, yaw:0.6 }); await wait(2000); R.camps = await run(10); }
   if (plan.includes('pan')) { key('keydown','KeyD'); setTimeout(()=>{key('keyup','KeyD');key('keydown','KeyA');},2500); setTimeout(()=>key('keyup','KeyA'),7500); R.pan = await run(8); }
   if (plan.includes('eyes')) { R.fp = h.firstPerson(true); await wait(4000); R.eyes = await run(8); h.firstPerson(false); await wait(1000); }
   if (plan.includes('wall')) { h.loadTown('closed'); h.camPose('overhead'); h.spawnRaid({size:40, edge:0, tactics:false}); await wait(500); { const sum=()=>h.state.buildings.filter(b=>/wall|gate/i.test(b.kind)).reduce((a,b)=>a+b.hp,0), s0=sum(); let n=0; while(sum()===s0&&n<8000){h.step(20);n+=20;} } await wait(3000); R.wall = await run(10); R.wallRaiders = h.stats().raiders; }

@@ -6,7 +6,7 @@
 // with `engine` saying which. raiderTactics.ts calls startCamp and planClimbs; sim.ts asks engineBrain
 // and topBrain for inputs and calls stepLadders once a tick.
 
-import { ENGINE, GRID, SIEGE, SIEGE_SHOT, TICK_HZ, TILE, type SiegeEngine } from './config.ts';
+import { EDGES, ENGINE, GRID, SIEGE, SIEGE_SHOT, TICK_HZ, TILE, type SiegeEngine } from './config.ts';
 import { buildingById, distAt, landBlocked, nextAt, raiderField, tileField, UNREACHABLE } from './field.ts';
 import { damageBuilding } from './combat.ts';
 import { burns, setAlight } from './fire.ts';
@@ -33,6 +33,9 @@ const dist = (ax: number, az: number, bx: number, bz: number): number => Math.sq
 export const ENGINE_SAY: Record<SiegeEngine, string> = { ram: 'a ram', tower: 'a siege tower', catapult: 'a catapult', trebuchet: 'a trebuchet' };
 
 // ---------- the camp ----------
+
+/** 32: the siege's other camp, beaten or not, or undefined when it has only the one. */
+export const twinOf = (s: SimState, raid: Raid): Raid | undefined => (raid.twin < 0 ? undefined : s.raids.find((r) => r.id === raid.twin));
 
 /** The army is at its camp: it starts on its engines, each on open ground of its own round the fires. */
 export function startCamp(s: SimState, raid: Raid): void {
@@ -67,7 +70,9 @@ export function startCamp(s: SimState, raid: Raid): void {
   const names = [...new Set(kit)].map((e) => ENGINE_SAY[e]);
   if (raid.ladders) names.push('ladders');
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}` : names[0];
-  emit(s, 'siege', list ? `The besiegers have made camp. They are building ${list}.` : 'The besiegers have made camp.');
+  const other = twinOf(s, raid); // 32
+  const made = other && other.phase !== 'march' ? `The besiegers have made a second camp${raid.seen ? `, to the ${EDGES[raid.edge]!}` : ', and nobody has seen where'}.` : 'The besiegers have made camp.';
+  emit(s, 'siege', list ? `${made} They are building ${list}.` : made);
 }
 /** Twelve directions round a camp (no trig in the sim). */
 const SPOT: readonly (readonly [number, number])[] = [

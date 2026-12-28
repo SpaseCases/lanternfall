@@ -794,7 +794,7 @@ startLoop(
     lastPixels = world.draw(look);
     for (let i = 1; i < drawTimes; i++) world.draw(look);
     gpu.end();
-    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
+    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, calm: tool.calm, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
     stuck.update(state, fp.active);

@@ -49,16 +49,17 @@ Message history and saves (26), upgrading walls in one go, hiring by name, prior
 - **Owner playtest:** staff a church while hands are short, then upgrade a street.
 
 ## Result
-Built as answered. Save version 51 (31 took 50); saves from 45 on still open.
+Built as answered. Save version 52 (31 took 50, 32 took 51); saves from 45 on still open.
 - **Workers:** − and + in every workplace's panel, and Automatic, which is lit while nothing is set. Under it, why a place is short: hands kept free, the numbers you set, or too few people. When your numbers leave the farms short, a message says so, and so do the farms' panels, the panels that hold the hands, and the stuck list.
 - **The stuck list** is a small button in the left column ("4 workplaces are stuck") that is only there when something is. It opens a line for each; a click goes there and opens the panel. A place you set to 0 isn't listed.
 - **Woodcutters** without trees or logs in reach let their workers go and hire again by themselves. While you place one, the trees in reach glow and are counted.
 - **Demolishing:** "Hut: back: 35 wood, 10 stone · 2 people lose their home. It takes two clicks", then "Click again to pull it down" for 4 seconds. Every finished building asks, walls and lamp posts too.
 - **Build up houses** is a tool on the Homes tab, without a key. Green: will be built up; gray: can't be paid for yet. A house too dear for what is left is passed over for the next.
+- **The words by the build bar** (owner: "Fix color, then merge") lie on plain paper when they are only good to know: a price, what is in reach, where to click. Problems stay red: a place that won't do, stores too short, nothing in reach, and all the demolish words. `BuildTool.calm` says which; whatever isn't marked calm is red.
 
 **Tried in a real browser** (headless Chromium on Duet's machine, the production build, software 3D, by mouse, in a bot town of 14 days): the workers' row, the stuck list and its glide, one click and two on a house (and one click after waiting too long), the box over a street, a woodcutter in hand. No errors in the browser's log. The pictures in `25-shots/` are the real game, at 1280×800, pixel ratio 1 and low graphics. For `stuck-list.jpg` the quarry's stone was taken away by hand and the three woodcutters put back on automatic; for `street-price.jpg` the stores were set to 130 wood and 60 stone.
 
-**Checked, with 31 merged in:** the whole test run, types and build. Three tests failed. Two of them expected the old rule and were changed: `townLife` watched a hut without trees work (it now watches the quarry in the morning), and `waiting-view` asked for a woodcutter's spots without a hut in hand. Both pass now, run again by themselves; nothing in the game changed after the whole run. The third, `viewModel` ("generalGear.ts is what its builder makes"), fails on `main` too on Duet's machine. For the same reason the building site test in `economy.test.ts` uses a farm instead of a treeless hut. New tests: `workers`, `pulldown`, and three in `upgrades`.
+**Checked:** the whole test run, types and build. With 31 merged in, three tests failed. Two of them expected the old rule and were changed: `townLife` watched a hut without trees work (it now watches the quarry in the morning), and `waiting-view` asked for a woodcutter's spots without a hut in hand. Then 32 was merged in too and the whole run was done again: only the third still fails. That one, `viewModel` ("generalGear.ts is what its builder makes"), fails on `main` too on Duet's machine. For the same reason the building site test in `economy.test.ts` uses a farm instead of a treeless hut. New tests: `workers`, `pulldown`, and three in `upgrades`.
 
 **Not checked:** frame time, a real graphics card, walls and lamp posts pulled down by mouse (the rule is the same one and is tested), how the 4 seconds feel.
 

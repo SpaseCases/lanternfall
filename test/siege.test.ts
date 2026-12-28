@@ -43,10 +43,11 @@ test('on the land: the army makes for the keep, camps out of range of everything
   s.nextRaid = 1e9;
   s.warlords = []; // the wild's own army
   spawnRaid(s, 1, { siege: 4 });
+  s.raids[1]!.engines = []; // 32: the smaller camp only waits
   const r = s.raids[0]!;
   r.engines = ['catapult', 'trebuchet']; // all of the Great Siege's would have the bare town down before the assault
   assert.equal(r.target, keepOf(s)!.id);
-  assert.equal(r.men, siegeForce(4).men);
+  assert.equal(r.men + s.raids[1]!.men, siegeForce(4).men);
   for (let i = 0; i < 100 * TICK_HZ && r.phase === 'march'; i++) step(s);
   assert.equal(r.phase, 'gather');
   const things = s.buildings.filter((b) => isDefence(b) || b.kind === 'keep');

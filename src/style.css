@@ -66,6 +66,8 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 16: it is the bottom slip of the toasts' stack; it used to lie on top of them. */
 .toast-list { display: contents; }
 .build-why { border-image-source: var(--paper-alarm); color: var(--light); padding: 6px 15px; }
+/* 25: words that are only good to know (a price, what is in reach) lie on plain paper. */
+.build-why.calm { border-image-source: var(--paper-panel); color: var(--ink); }
 .land { white-space: pre-line; font-size: 13px; padding: 6px 14px; max-width: 470px; }
 #hud.fp .land { display: none; }
 /* 16: the key floats in the name's corner, so a long name wraps beside it and never runs under it. */

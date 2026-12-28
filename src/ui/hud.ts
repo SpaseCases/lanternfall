@@ -53,7 +53,7 @@ export interface HudHandlers {
 }
 
 export interface Hud {
-  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null; hover?: [number, number] | null }): void;
+  update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null; calm?: boolean; hover?: [number, number] | null }): void;
   /** M10: a note of the page's own among the town's, for `seconds`. */
   say(msg: string, type?: string, seconds?: number): void;
   /** 24: shuts the stores' sheet; false if it wasn't open. */
@@ -290,7 +290,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     closeStores: () => !stores.hidden && (openStores(false), true),
     update(s, ui) {
       // 13: ten times a second, and at once when something was picked, paused or pointed at.
-      const now = performance.now(), asked = `${ui.paused}|${ui.speed}|${ui.tool}|${ui.problem}|${ui.hover}|${s.outcome}|${s.eventSeq}`;
+      const now = performance.now(), asked = `${ui.paused}|${ui.speed}|${ui.tool}|${ui.problem}|${ui.calm}|${ui.hover}|${s.outcome}|${s.eventSeq}`;
       if (s === lastState && asked === lastAsked && now - lastWrite < 100) return;
       lastAsked = asked;
       lastWrite = now;
@@ -378,6 +378,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       land.hidden = !s.territory;
       set(why, ui.problem ?? '');
       why.hidden = !ui.problem;
+      why.classList.toggle('calm', !!ui.calm);
       const words = clockWords(s.tick);
       set(time, `${words.hour} · ${words.date}`);
       const when = `${words.winter}\n${PANEL_SAYS.clock}`;

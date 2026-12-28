@@ -76,8 +76,8 @@ test('in the Great Siege each warlord left has a bearer and a banner in the camp
   claimStartPair(s);
   step(s);
   step(s, [{ t: 'raid', size: 1, siege: 4 }]);
-  const raid = s.raids.at(-1)!;
-  assert.equal(bearers(s).size, raid.hosts.length);
+  assert.equal(s.raids.reduce((n, r) => n + r.hosts.length, 0), 3); // 32: shared between its two camps
+  assert.equal(bearers(s).size, 3);
   const hosts = ['torch', 'widow', 'hammer'] as const;
   for (let pick = 0; pick < 4; pick++) {
     const o = { pick, x: 0, z: 0, toTown: 0.4, men: 80, free: () => true };

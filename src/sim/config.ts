@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 51;
+export const SIM_VERSION = 52;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1092,6 +1092,8 @@ export const GREAT_SIEGE_YEAR = 4;
 export const SIEGE = {
   day: 3 * DAYS_PER_SEASON, hour: 13, approach: 75, clear: 62, camp: Math.round(DAY_TICKS * 22 / 24), lasts: 225 * TICK_HZ,
   breaks: 0.3, greatBreaks: 0.2, guard: 14,
+  /** 32: from year `two` on, about every second winter (`often`) and always in the Great Siege, they camp on two sides, the smaller camp with `small` of the men. */
+  two: 3, often: 0.5, small: 0.4,
   men: [9, 23, 38, 60], more: 8,
   /** Ladders and engines by year (the last row for every later year). */
   kit: [
@@ -1117,6 +1119,9 @@ export const SIEGE = {
   /** Up top: how near a foe or a ladder a man on the walk goes for (m). */
   top: 5,
 } as const;
+
+/** The sides of the town, by a raid's `edge`. */
+export const EDGES = ['north', 'east', 'south', 'west'] as const;
 
 /**
  * 31: a siege camp's night. from, to: the hours they sleep. guards: how many stay up, walking a ring `ring` m round the

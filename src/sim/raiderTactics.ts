@@ -6,7 +6,7 @@
 // raids.ts spawns a band and calls stepBand once a tick; bandBrain is a raider's input, or null when
 // the plain march of units.ts (raiderBrain) will do.
 
-import { BAND, CROWD, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
+import { BAND, CROWD, EDGES, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
 import { indoors } from './home.ts';
 import { soldiersOut, squadOf, typeOf } from './army.ts';
@@ -18,7 +18,7 @@ import { isLit } from './lights.ts';
 import { stepCamp } from './nightCamp.ts';
 import { randRange } from './rng.ts';
 import { seatNow } from './seat.ts';
-import { climberBrain, goTile, isDefence, planClimbs, startCamp } from './siege.ts';
+import { climberBrain, goTile, isDefence, planClimbs, startCamp, twinOf } from './siege.ts';
 import { emit } from './state.ts';
 import { riddenShare } from './tactics.ts';
 import { regionAt } from './territory.ts';
@@ -39,8 +39,8 @@ export const isMelee = (r: RaiderRole | ''): boolean => r === 'axe' || r === '';
 const tileAt = (x: number, z: number): number => tileIndex(tileOfMetres(x), tileOfMetres(z));
 const mid = (t: number): [number, number] => [((t % GRID) + 0.5) * TILE, (Math.floor(t / GRID) + 0.5) * TILE];
 
-/** The tiles of a band's way from tile `from` to its target (or building `to`), that one's own left out. */
-function wayIn(s: SimState, raid: Raid, from: number, to = raid.target): number[] {
+/** The tiles of a band's way from tile `from` to building `to`, that one's own left out. */
+function wayIn(s: SimState, from: number, to: number): number[] {
   const f = raiderField(s, to, from);
   const path = [from];
   if (!f) return path;
@@ -54,18 +54,22 @@ function wayIn(s: SimState, raid: Raid, from: number, to = raid.target): number[
 
 /** Picks where a new band gathers: the last spot on its way in still BAND.clear from any wall or tower. No defences on the way: no gathering. 8a: a siege army always camps, out of every engine's range. */
 export function planBand(s: SimState, raid: Raid, from: number): void {
-  const walls = s.buildings.filter((b) => isDefence(b) || (raid.siege > 0 && b.kind === 'keep'));
-  if (!walls.length) return;
-  const clear = raid.siege ? SIEGE.clear : BAND.clear;
-  let last = raid.siege ? from : -1;
-  for (const t of wayIn(s, raid, from)) {
+  const t = campTile(s, from, raid.target, raid.siege > 0);
+  if (t >= 0) [raid.gx, raid.gz] = mid(t);
+}
+
+/** Where a band from tile `from` on its way to building `target` would gather (planBand), or -1. */
+export function campTile(s: SimState, from: number, target: number, siege: boolean): number {
+  const walls = s.buildings.filter((b) => isDefence(b) || (siege && b.kind === 'keep'));
+  if (!walls.length) return -1;
+  const clear = siege ? SIEGE.clear : BAND.clear;
+  let last = siege ? from : -1;
+  for (const t of wayIn(s, from, target)) {
     const [x, z] = mid(t);
-    if (walls.some((b) => distToBuilding(b, x, z) < clear)) {
-      if (last >= 0) [raid.gx, raid.gz] = mid(last);
-      return;
-    }
+    if (walls.some((b) => distToBuilding(b, x, z) < clear)) return last;
     last = t;
   }
+  return -1;
 }
 
 /** Never worth marching on: there's always more of them than of anything else. */
@@ -119,7 +123,7 @@ function planEntries(s: SimState, raid: Raid, axes: number): number[] {
   }
   if (axes < BAND.split[0] || raid.gx < 0) return [-1];
   let entry: Building | null = null;
-  for (const t of wayIn(s, raid, tileAt(raid.gx, raid.gz))) {
+  for (const t of wayIn(s, tileAt(raid.gx, raid.gz), raid.target)) {
     const b = s.grid[t] ? buildingById(s, s.grid[t]!) : null;
     if (b && ENTRY.has(b.kind)) {
       entry = b;
@@ -151,7 +155,7 @@ function planEntries(s: SimState, raid: Raid, axes: number): number[] {
 
 /** What riders bent on plunder go for: the nearest work building or house they can ride up to, or -1. 8c: the Red Rider never breaks a wall for it. */
 function pickLoot(s: SimState, raid: Raid, x: number, z: number): number {
-  const walled = (id: number): boolean => wayIn(s, raid, tileAt(x, z), id).some((t) => {
+  const walled = (id: number): boolean => wayIn(s, tileAt(x, z), id).some((t) => {
     const b = s.grid[t] ? buildingById(s, s.grid[t]!) : null;
     return b !== null && b.id !== id && ENTRY.has(b.kind) && !isOpenGate(b);
   });
@@ -176,7 +180,8 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
   if (!raid.tactics || raid.leaving || !men.length) return;
   if (raid.men >= 4 && men.length <= raid.men * (raid.great ? SIEGE.greatBreaks : raid.siege ? SIEGE.breaks : BAND.breaks)) {
     raid.leaving = raid.broke = true;
-    emit(s, 'raidBroken', raid.siege ? 'The siege is broken! The besiegers run.' : 'The raiders break and run!');
+    const other = twinOf(s, raid); // 32
+    emit(s, 'raidBroken', other && !other.done && !other.leaving ? `The camp to the ${EDGES[raid.edge]!} is broken, and its men run. The other fights on!` : raid.siege ? 'The siege is broken! The besiegers run.' : 'The raiders break and run!');
     return;
   }
   if (raid.phase !== 'assault') {
@@ -224,6 +229,7 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
   }
   if (s.tick - raid.since > (raid.siege ? SIEGE.lasts : raid.lord ? LORDS[raid.lord].assault : BAND.assault)) {
     raid.leaving = true;
+    if (twinOf(s, raid)?.leaving && !twinOf(s, raid)!.broke) return; // 32: said once for both camps
     emit(s, 'raidBroken', raid.siege ? 'The besiegers give up and break camp.' : 'The raiders give up and turn back for the wild.');
   }
 }
@@ -242,7 +248,9 @@ function attack(s: SimState, raid: Raid, men: Unit[]): void {
   axes.forEach((u, k) => (u.slot = k % raid.goals.length));
   if (raid.siege) {
     planClimbs(s, raid, axes, s.units.filter((u) => u.raid === raid.id && u.engine === 'tower' && u.hp > 0 && u.timer === 0));
-    emit(s, 'siege', 'The assault begins!');
+    // 32: both camps set off together, and it is said once.
+    const other = twinOf(s, raid);
+    if (!other || other.phase !== 'assault' || other.since !== s.tick) emit(s, 'siege', other && !other.done && !other.leaving ? 'The assault begins, from two sides!' : 'The assault begins!');
   }
   const rider = men.find((u) => u.role === 'rider');
   if (rider && (randRange(s, 0, 1) < RIDER.pillage || (raid.lord && LORDS[raid.lord].pillage))) raid.pillage = pickLoot(s, raid, rider.x, rider.z);

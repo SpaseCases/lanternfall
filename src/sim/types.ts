@@ -570,6 +570,8 @@ export interface Raid {
   /** 31: a siege camp's night (null until it camps, and once it attacks), and its engines burning: unit id and ticks left. */
   camp: NightCamp | null;
   alight: { id: number; left: number }[];
+  /** 32: the raid id of the siege's other camp, or -1 when it has only the one. */
+  twin: number;
 }
 
 /** 31 (nightCamp.ts): is it asleep, who stands guard (unit ids), the tick everyone is up after a guard's shout (-1: nobody has seen the general), the last tick there was trouble, the hp of all its men and engines, and where each man lies. */
@@ -605,6 +607,15 @@ export interface Coming {
   raid: number;
   /** 8c: whose band it is, or '' for one out of the wild. */
   lord: LordId | '';
+  region: number;
+  from: number;
+  edge: number;
+  /** 32: a siege's second camp comes from here too (null: only the one). */
+  second: Side | null;
+}
+
+/** 32: where a band comes from: the region it is after, the tile it sets out from, and the side of the town (0 north, 1 east, 2 south, 3 west). */
+export interface Side {
   region: number;
   from: number;
   edge: number;

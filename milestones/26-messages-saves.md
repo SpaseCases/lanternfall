@@ -30,7 +30,7 @@ Read with `tools/outline.ts`.
 
 ## Notes
 - **The place of a message:** an optional last argument of `emit`, `{ x, y }` in tiles, kept in the event. Give it to those that have an obvious one (built, burnt, destroyed, raid spotted, region lost, villager killed, squad messages); leave the rest. Keep the building's place, not its id: it may be gone when you click.
-- That changes the state's shape: `SIM_VERSION` is 50 after 25, so take 51, with a one-line step in `migrate.ts` so that saves from 45 on still open.
+- That changes the state's shape: `SIM_VERSION` is 52 after 25, so take 53, with a one-line step in `migrate.ts` so that saves from 45 on still open.
 - **The newer tab:** compare inside the write's own transaction (read the kept card, then write or refuse), or two tabs can still pass each other. Compare with the `saved` time this tab last wrote or opened, not with the town's day: someone may have gone back on purpose. A town deleted in another tab must not come back by itself either.
 - A tab that is being hidden or closed can't ask: it writes nothing, and asks when it is looked at again.
 - **Size:** a grown bot town (day 14, 52 buildings) is 1.0 MB as text and 0.1 MB packed with `CompressionStream('gzip')`, which every browser the game runs in has.

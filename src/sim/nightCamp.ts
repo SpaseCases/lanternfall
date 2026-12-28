@@ -143,7 +143,10 @@ export function sees(s: SimState, raid: Raid, u: Unit, gu: Unit, more = 1): bool
 
 /** The siege camp the general is near by night, or undefined. */
 const campNear = (s: SimState, gu: Unit): Raid | undefined =>
-  isNight(s.tick) ? s.raids.find((r) => !r.done && r.siege > 0 && r.phase === 'gather' && !!r.camp && d2(gu.x, gu.z, r.gx, r.gz) < N.eye ** 2) : undefined;
+  isNight(s.tick)
+    ? s.raids.filter((r) => !r.done && r.siege > 0 && r.phase === 'gather' && !!r.camp && d2(gu.x, gu.z, r.gx, r.gz) < N.eye ** 2)
+      .sort((a, b) => d2(gu.x, gu.z, a.gx, a.gz) - d2(gu.x, gu.z, b.gx, b.gz))[0] // 32: there may be two
+    : undefined;
 
 /** The eye on his screen: null away from a night camp, else 0 nobody can see him, 1 he's in light or nearly seen, 2 they know he's there. */
 export function watched(s: SimState): 0 | 1 | 2 | null {

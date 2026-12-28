@@ -18,7 +18,7 @@
 import { PASTURE_SAY, pasturePlan } from '../sim/pastures.ts';
 import { pastureGhostSays } from '../ui/herdWords.ts';
 import { yardPlan, YARD_SAY } from '../sim/yards.ts';
-import { yardGhostSays } from '../ui/burialWords.ts';
+import { morgueNear, yardGhostSays } from '../ui/burialWords.ts';
 import { FIELD_SAY, fieldAt, fieldPlan, fieldGround } from '../sim/fields.ts';
 import { homesOf, inArea } from '../sim/happiness.ts';
 import { groundSays } from '../ui/foodWords.ts';
@@ -87,6 +87,8 @@ export class BuildTool {
   tool: Tool | null = null;
   /** M5: why the hovered spot won't take the building (shown beside the build bar), or null. */
   problem: string | null = null;
+  /** 25: are those words only good to know? They get plain paper; anything not marked so is a problem, in red. */
+  calm = false;
   private mouse = new THREE.Vector2();
   private mouseIn = false;
   private ray = new THREE.Raycaster();
@@ -390,6 +392,7 @@ export class BuildTool {
     this.modelGhost.visible = false;
     for (const m of this.lineGhosts.values()) m.count = 0;
     this.problem = null;
+    this.calm = false;
     if (!this.tool || !this.hover) return;
     if (LINE_TOOLS.has(this.tool)) {
       this.updateLine(s);
@@ -463,14 +466,18 @@ export class BuildTool {
     if (kind === 'gate' && this.timberGateAt(this.hover)) {
       const problem = upgradeProblem(s, this.hover[0], this.hover[1]);
       this.problem = problem ? UPGRADE_SAY[problem] : `A gatehouse: ${STONE_GRADE.gate.stone} stone`;
+      this.calm = !problem;
       this.placeModel('gate', this.hover[0], this.hover[1], 1, gateTurn(s, ...this.hover), problem === null ? OK : BAD);
       return;
     }
     const [x, y] = this.anchor(this.hover);
     const size = BUILDINGS[kind].size;
     const problem = siteProblem(s, kind, x, y);
-    const colour = problem ? BAD : this.waits(s, kind, x, y) ? WAIT : OK;
-    this.problem = problem ? PROBLEM_SAY[problem] : [this.waits(s, kind, x, y), this.reaches(s, x, y)].filter(Boolean).join('. ') || null;
+    const waits = problem ? null : this.waits(s, kind, x, y);
+    const reaches = problem ? null : this.reaches(s, x, y);
+    this.problem = problem ? PROBLEM_SAY[problem] : [waits, reaches?.says].filter(Boolean).join('. ') || null;
+    this.calm = !problem && !waits && !reaches?.none;
+    const colour = problem ? BAD : waits ? WAIT : OK;
     if (this.facesRoad) this.facing = doorTurn(s, x, y, size) ?? this.facing;
     // 17: the piece of road it lays itself.
     if (problem === null && s.territory && !ROADLESS.has(kind) && !besideJoined(s, x, y, size)) {
@@ -525,18 +532,21 @@ export class BuildTool {
     this.modelGhost.visible = true;
   }
 
-  /** 9c: how many homes a well, church or tavern put here would serve (null for the rest). */
-  private reaches(s: SimState, x: number, y: number): string | null {
+  /** 9c: how many homes a well, church or tavern put here would serve (null for the rest). `none`: it would have nothing to do here. */
+  private reaches(s: SimState, x: number, y: number): { says: string; none: boolean } | null {
     const kind = this.tool;
-    if (kind === 'hunter' || kind === 'fisher') return gameSays(s, kind, x, y); // 9d
+    if (kind === 'hunter' || kind === 'fisher') {
+      const says = gameSays(s, kind, x, y); // 9d
+      return says ? { says, none: /: 0\b/.test(says) } : null;
+    }
     if (kind === 'woodcutter') {
       const n = treesInReach(s, x, y).length;
-      return n ? `${n} ${n === 1 ? 'tree' : 'trees'} in reach` : 'No trees in reach: nobody would work here';
+      return { says: n ? `${n} ${n === 1 ? 'tree' : 'trees'} in reach` : 'No trees in reach: nobody would work here', none: !n };
     }
     if (kind !== 'well' && kind !== 'church' && kind !== 'tavern') return null;
     const homes = homesOf(s);
     const n = homes.filter((h) => inArea({ kind, x, y }, h.b, AREA[kind])).length;
-    return `Reaches ${n} of ${homes.length} homes`;
+    return { says: `Reaches ${n} of ${homes.length} homes`, none: !n };
   }
 
   /** One tile of a line's ghost: a see-through model, or a slab of road or field. */
@@ -567,10 +577,10 @@ export class BuildTool {
     if (!way.lay.length && !way.gates.length) this.putTile('slab', hover[0], hover[1], 0, way.short ? BAD : OK);
     if (way.short === 'wood') this.problem = `Not enough wood for a gate (${BUILDINGS.gate.wood} wood): the road stops at the wall`;
     else if (way.short) this.problem = way.lay.length ? `Stone for ${way.lay.length} of ${way.want} tiles` : `Not enough stone: cobblestone takes ${ROAD.cobbleStone} stone a tile`;
-    else if (way.gates.length) this.problem = `${way.gates.length > 1 ? `${way.gates.length} gates` : 'A gate'} in the wall: ${way.gates.length * BUILDINGS.gate.wood} wood`;
-    else if (!this.node) this.problem = 'Click where the road starts';
+    else if (way.gates.length) this.problem = `${way.gates.length > 1 ? `${way.gates.length} gates` : 'A gate'} in the wall: ${way.gates.length * BUILDINGS.gate.wood} wood`, (this.calm = true);
+    else if (!this.node) this.problem = 'Click where the road starts', (this.calm = true);
     else if (s.territory && !reachesTown(s, way.path)) this.problem = 'Not joined to your main building yet: nothing can be built on it until it is';
-    else this.problem = `Click to lay it${cobble && way.lay.length ? ` (${way.lay.length * ROAD.cobbleStone} stone)` : ''}; right-click or Esc to stop`;
+    else this.problem = `Click to lay it${cobble && way.lay.length ? ` (${way.lay.length * ROAD.cobbleStone} stone)` : ''}; right-click or Esc to stop`, (this.calm = true);
     this.flushLines();
   }
 
@@ -586,6 +596,7 @@ export class BuildTool {
       const plan = on ? { ...on, problem: null, wood: 0 } : fieldPlan(s, from[0], from[1], hover[0], hover[1]);
       const ok = plan.problem === null;
       for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, ok ? OK : BAD);
+      this.calm = ok || (plan.problem === 'small' && !this.dragStart);
       if (on) this.problem = `Change this field to ${this.tool === 'field' ? 'vegetables' : this.tool}`;
       else if (plan.problem) this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a field near a farmhouse' : { ...LAND_SAY, ...FIELD_SAY }[plan.problem];
       else this.problem = `${plan.w} × ${plan.h} field: ${plan.wood ? `${plan.wood} wood` : 'free'}. ${groundSays(fieldGround(s, plan)) || 'Open ground: a full crop'}`;
@@ -595,6 +606,7 @@ export class BuildTool {
     if (this.tool === 'sheep' || this.tool === 'cow') {
       const plan = pasturePlan(s, from[0], from[1], hover[0], hover[1]);
       for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, plan.problem ? BAD : OK);
+      this.calm = !plan.problem || (plan.problem === 'small' && !this.dragStart);
       if (!plan.problem) this.problem = pastureGhostSays(plan, this.tool);
       else this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a pasture near a byre' : { ...LAND_SAY, ...PASTURE_SAY }[plan.problem];
       this.flushLines();
@@ -603,6 +615,7 @@ export class BuildTool {
     if (this.tool === 'yard') {
       const plan = yardPlan(s, from[0], from[1], hover[0], hover[1]);
       for (let y = plan.y; y < plan.y + plan.h; y++) for (let x = plan.x; x < plan.x + plan.w; x++) put('slab', x, y, 0, plan.problem ? BAD : OK);
+      this.calm = plan.problem ? plan.problem === 'small' && !this.dragStart : morgueNear(s, plan);
       if (!plan.problem) this.problem = yardGhostSays(s, plan);
       else this.problem = plan.problem === 'small' && !this.dragStart ? 'Drag a graveyard on free ground' : { ...LAND_SAY, ...YARD_SAY }[plan.problem];
       this.flushLines();
@@ -664,6 +677,7 @@ export class BuildTool {
     for (let x = x0; x <= x1; x++) this.putTile('slab', x, y0, 0, GATE_TINT), y1 > y0 && this.putTile('slab', x, y1, 0, GATE_TINT);
     for (let y = y0 + 1; y < y1; y++) this.putTile('slab', x0, y, 0, GATE_TINT), x1 > x0 && this.putTile('slab', x1, y, 0, GATE_TINT);
     this.problem = streetSays(plan, houses.length, !!this.dragStart);
+    this.calm = plan.now.length > 0 || (!houses.length && !this.dragStart);
     this.flushLines();
   }
 
