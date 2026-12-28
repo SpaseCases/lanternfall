@@ -190,3 +190,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-27 | Owner | 33's questions: half a year in the dungeon; his next raid is bigger after an escape; under the manor; about 24 raids | The warlords existed only as cards and banners | 33 (built) |
 | 2026-12-27 | Owner | 34's questions: looks "Set A: tools of terror"; two blows, one twist each; the Red Rider mounted in raids; bigger and in his colours | A warlord looked and fought like any axeman | 34 (built) |
 | 2026-12-27 | Owner | The dungeon page opens once, then a button; on the sample cell: "Do it, I like this" | A plain panel | 34 (built) |
+| 2026-12-28 | Owner | "the general is holding the sword with no handle on the victory screen" | The story's picture of the general: `HELD.sword` in `src/ui/storyArt.ts` is only a blade and a crossguard. There is no grip or pommel, so the hand holds the guard | Open (noted under 35) |
