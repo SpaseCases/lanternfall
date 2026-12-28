@@ -34,6 +34,8 @@ export interface ArmyHandlers {
   steel(squad: number): void;
   /** A card clicked: choose that squad (again: none), or with Shift add or take it away. */
   select(squad: number | null, add: boolean): void;
+  /** 24: a card double-clicked: the camera goes to that squad. */
+  look(squad: number): void;
 }
 
 export interface ArmyPanel {
@@ -184,9 +186,10 @@ export function mountArmyPanel(root: HTMLElement, h: ArmyHandlers): ArmyPanel {
         let c = cards.get(q.id);
         if (!c) {
           c = el('button', 'army-card', list);
-          c.title = 'Click to choose this squad; Shift + click chooses several';
+          c.title = 'Click to choose this squad, double-click to go to it; Shift + click chooses several';
           const id = q.id;
           c.addEventListener('click', (e) => h.select(id, e.shiftKey));
+          c.addEventListener('dblclick', () => h.look(id));
           cards.set(q.id, c);
         }
         const st = STATE_NAME[q.state];

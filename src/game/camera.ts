@@ -10,6 +10,7 @@ import type { Settings } from '../core/settings.ts';
 import { groundAt, terrainHeight } from '../render/city/terrain.ts';
 import { SPAN } from '../render/scene.ts';
 import { MAX_DIST, minPitchFor, panInsetFor } from './cameraLimits.ts';
+import type { Spot } from './homeKey.ts';
 import type { Keys } from './keys.ts';
 import { readWheel, type WheelSeen } from './wheel.ts';
 
@@ -127,6 +128,14 @@ export class OverheadCamera {
     this.goal.tx = x;
     this.goal.tz = z;
     this.goal.dist = Math.min(this.goal.dist, 60);
+  }
+
+  /** 24: where it is going (it eases there), and off to such a place. */
+  aim(): Spot {
+    return { tx: this.goal.tx, tz: this.goal.tz, dist: this.goal.dist };
+  }
+  glide(p: Spot): void {
+    Object.assign(this.goal, p);
   }
 
   private stepPull(dt: number): void {

@@ -27,6 +27,11 @@ export function seatName(level: number): string {
   return SEAT.names[Math.max(0, Math.min(3, level))]!;
 }
 
+/** What the main building is called now (whatever level it stands at; a scripted town has a keep). */
+export function seatNow(s: SimState): string {
+  return s.territory ? seatName(seatLevel(s)) : 'keep';
+}
+
 /** The main building's full hp at the level it stands at. */
 export function seatHp(b: Building): number {
   return SEAT.hp[Math.max(0, Math.min(3, b.grade - (b.work > 0 ? 1 : 0)))]!;

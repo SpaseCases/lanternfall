@@ -27,6 +27,17 @@ export function yearOf(tick: number): number {
   return Math.floor(dayIndex(tick) / (DAYS_PER_SEASON * SEASONS.length)) + 1;
 }
 
+/** 24: the day of its season, from 1. */
+export function dayOfSeason(tick: number): number {
+  return (dayIndex(tick) % DAYS_PER_SEASON) + 1;
+}
+
+/** 24: days until the next winter's first day (0 in winter; 1 on autumn's last day). */
+export function daysToWinter(tick: number): number {
+  const first = SEASONS.indexOf('winter') * DAYS_PER_SEASON;
+  return Math.max(0, first - (dayIndex(tick) % (DAYS_PER_SEASON * SEASONS.length)));
+}
+
 /** The tick at which `day` reaches `hour`. */
 export function tickAt(day: number, hour: number): number {
   return day * DAY_TICKS + Math.round((hour / 24) * DAY_TICKS) - START_TICKS;

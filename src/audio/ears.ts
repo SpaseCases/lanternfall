@@ -33,7 +33,7 @@ export function place(l: Listener, x: number, z: number): { gain: number; pan: n
 
 /** What the news sounds like. Those left out are silent: a line on the screen is enough. */
 const NEWS: Partial<Record<EventType, Cue>> = {
-  raidWarning: { id: 'hornTown' }, raidSpotted: { id: 'hornRaid' }, siege: { id: 'charge' }, raidBroken: { id: 'hornWin' }, raidSurvived: { id: 'cheer' }, won: { id: 'cheer' },
+  raidWarning: { id: 'hornTown' }, raidSpotted: { id: 'hornRaid' }, keepHit: { id: 'hornRaid' }, winter: { id: 'page' }, siege: { id: 'charge' }, raidBroken: { id: 'hornWin' }, raidSurvived: { id: 'cheer' }, won: { id: 'cheer' },
   strongholdTaken: { id: 'hornWin' }, campCleared: { id: 'hornWin', gain: 0.7 }, raidOff: { id: 'strum' }, generalFell: { id: 'low' }, generalTaken: { id: 'low' }, generalBack: { id: 'hornCall' },
   called: { id: 'hornCall' }, recruited: { id: 'muster' }, squadRallied: { id: 'hornCall', gain: 0.7 }, squadBroken: { id: 'low' }, horseLost: { id: 'low' },
   built: { id: 'strum' }, claimed: { id: 'strum' }, scouted: { id: 'strum', gain: 0.8 }, gear: { id: 'coins' }, caravan: { id: 'coins' }, caravanLost: { id: 'low' },
