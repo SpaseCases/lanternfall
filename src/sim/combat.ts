@@ -1,13 +1,14 @@
 // Damage to buildings, archer towers and their arrows.
 
-import { DT, SEAT, SHOT, TOWER, TOWER_CREW } from './config.ts';
+import { DT, KEEP_ALARM, SHOT, TOWER, TOWER_CREW } from './config.ts';
 import { isNight } from './clock.ts';
 import { canSee } from './lights.ts';
 import { buildingCentre, tileIndex } from './grid.ts';
 import { setAlight } from './fire.ts';
 import { shotAtGeneral } from './general.ts';
-import { shotSpeed } from './raiderTactics.ts';
+import { retarget, shotSpeed } from './raiderTactics.ts';
 import { addRuin } from './repairs.ts';
+import { seatNow } from './seat.ts';
 import { towerRange } from './upgrades.ts';
 import { chance } from './rng.ts';
 import { emit, removeBuilding } from './state.ts';
@@ -23,20 +24,28 @@ export const NAMES: Record<Building['kind'], string> = {
   farm: 'A farmhouse', windmill: 'A windmill', bakery: 'A bakery', granary: 'A granary', coop: 'A chicken coop', pigpen: 'A pigpen', byre: 'A byre', well: 'A well', church: 'The church', brewery: 'A brewery', tavern: 'A tavern', morgue: 'The morgue', forge: 'A forge', coppersmith: 'A coppersmith', mint: 'The mint', weaver: "A weaver's", market: 'The market square', tradepost: 'The trading post', gatherer: "A gatherer's hut", hunter: 'A hunting hut', fisher: 'A fishing hut', smokehouse: 'A smokehouse', storehouse: 'A storehouse', mine: 'A mine', smelter: 'A smelter', smithy: 'A smithy', outpost: 'An outpost', barracks: 'A barracks', stable: 'A stable', scoutpost: 'A scout post', lamp: 'A lamp post',
 };
 
+/** What a message calls a building: the main building by its level. */
+export const nameOf = (s: SimState, b: Building): string => (b.kind === 'keep' ? `The ${seatNow(s)}` : NAMES[b.kind]);
+
+/** An enemy's blow. */
 export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   if (b.hp <= 0) return;
+  // 24: the first blow on the main building in a while sounds the alarm.
+  if (b.kind === 'keep') {
+    if (s.keepHit < 0 || s.tick - s.keepHit > KEEP_ALARM.quiet) emit(s, 'keepHit', `They are at the ${seatNow(s)}!`);
+    s.keepHit = s.tick;
+  }
   b.hp -= dmg;
   if (b.hp > 0) return;
   b.hp = 0;
   s.stats.buildingsLost++;
   if (b.kind === 'keep') {
     s.outcome = 'lost';
-    // 7f: whatever level it stands at (a camp, a hall, a manor or the keep).
-    const name = s.territory ? SEAT.names[Math.max(0, b.grade - (b.work > 0 ? 1 : 0))] : 'keep';
-    emit(s, 'keepFallen', `The ${name} has fallen.`);
+    emit(s, 'keepFallen', `${nameOf(s, b)} has fallen.`);
     return;
   }
   removeBuilding(s, b);
+  retarget(s, b);
   addRuin(s, b); // 7p: a wall, gate or tower leaves rubble for the builders
   emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
 }

@@ -22,6 +22,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #131b2c; fon
 .clock { display: flex; align-items: center; gap: 12px; padding: 7px 13px 7px 16px; white-space: nowrap; }
 .raid { cursor: pointer; }
 .raid.on { border-image-source: var(--paper-alarm); color: var(--light); font-weight: 700; animation: pulse 1s ease-in-out infinite alternate; }
+/* 24: the main building is being hit. */
+#hud .keep-alarm { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); z-index: 2; border-image: var(--paper-alarm) 34 fill / 34px / 14px stretch; padding: 10px 20px 12px; color: var(--light); font-size: 21px; font-weight: 700; text-align: center; white-space: nowrap; animation: pulse 1s ease-in-out infinite alternate; }
+.keep-alarm i { display: block; width: 230px; height: 11px; margin-top: 6px; background: rgb(0 0 0 / 0.45); outline: 1.5px solid var(--light); }
+.keep-alarm b { display: block; height: 100%; background: #e8b23a; transition: width 0.2s; }
 @keyframes pulse { to { filter: brightness(1.25); } }
 .speed { display: flex; gap: 5px; }
 .speed button { min-width: 34px; padding: 3px 8px; font-weight: 700; }
@@ -32,12 +36,19 @@ button.on, button[aria-pressed='true'] { border-image-source: var(--paper-red); 
 button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 16: 19px up, clear of the version in the corner. */
 .buildbar { position: absolute; bottom: 19px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 11px 16px 12px; display: flex; flex-direction: column; gap: 9px; pointer-events: auto; }
-.build-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 24: the tabs keep their place on every tab. They sit in the middle of a bar that grows to both sides, and the shut rows
+   lie unseen under the open one: a row's height is the tallest row's. In a window too narrow for the longest row
+   every row wraps, so there the shut ones take their width too. */
+.build-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
+.build-drawer { display: grid; }
+.build-drawer .build-tools { grid-area: 1 / 1; justify-content: center; }
+.build-drawer .shut { visibility: hidden; }
+@media (min-width: 1211px) { .build-drawer .shut { contain: inline-size; flex-wrap: nowrap; overflow: hidden; } }
 .build-tabs button { padding: 4px 13px; font-weight: 700; }
 .build-tabs button[aria-expanded='true'] { border-image-source: var(--paper-gold); }
-.build-tabs .demolish { margin-left: auto; }
+.build-tabs .demolish { margin-left: 18px; }
 .build-tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.build-tools button { text-align: left; padding: 6px 10px; width: 109px; min-height: 58px; display: flex; flex-direction: column; font-size: 14px; line-height: 1.15; }
+.build-tools button { flex: none; text-align: left; padding: 6px 10px; width: 109px; min-height: 58px; display: flex; flex-direction: column; font-size: 14px; line-height: 1.15; }
 /* M5: the goods bar, and why the hovered spot won't take a building. */
 .res { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px; white-space: nowrap; padding: 7px 16px; }
 .res .good { display: flex; align-items: center; gap: 5px; font-size: 16px; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
@@ -77,6 +88,7 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 .toast { padding: 7px 16px; transition: opacity 1s; }
 .toast.fade { opacity: 0; }
 .toast.raidSpotted, .toast.raidWarning, .toast.villagerKilled, .toast.keepFallen, .toast.destroyed, .toast.fire, .toast.burnt { border-image-source: var(--paper-alarm); color: var(--light); }
+.toast.winter { border-image-source: var(--paper-picked); }
 .toast.raidSurvived, .toast.raidBroken { border-image-source: var(--paper-good); }
 .toast.denied { border-image-source: var(--paper-picked); }
 .fps { position: absolute; bottom: 1px; left: 6px; font: 10px ui-monospace, monospace; color: var(--light); text-shadow: 0 1px 2px #000; }

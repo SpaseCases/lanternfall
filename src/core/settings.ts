@@ -33,6 +33,8 @@ export interface Settings extends Picks {
   pixels: boolean;
   /** M10: what the player points with: the controls page and the hints speak of that one. */
   pointer: 'mouse' | 'trackpad';
+  /** 24: the game drops to 1× when a band is first seen and when the main building is first hit. */
+  slowForRaids: boolean;
   /** M10: the first-time hints. */
   hints: boolean;
   /** M12: how loud, 0..1: the music; battle, building and the town; wind, water, weather and birds. */
@@ -46,7 +48,7 @@ export interface Settings extends Picks {
 const KEY = 'settings.v1';
 
 export function defaultSettings(): Settings {
-  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: 'auto', autoAt: DEFAULT_QUALITY, ...AS_DETAIL, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
+  return { showFps: false, cameraSpeed: 1, invertOrbit: false, quality: 'auto', autoAt: DEFAULT_QUALITY, ...AS_DETAIL, scrollMode: 'auto', alwaysDay: false, weather: true, blood: true, pixels: true, pointer: 'mouse', slowForRaids: true, hints: true, music: 0.8, effects: 0.8, nature: 0.8, keys: {} };
 }
 
 export function loadSettings(): Settings {
@@ -76,6 +78,7 @@ export function loadSettings(): Settings {
   if (typeof saved.blood === 'boolean') out.blood = saved.blood;
   if (typeof saved.pixels === 'boolean') out.pixels = saved.pixels;
   if (saved.pointer === 'trackpad') out.pointer = 'trackpad';
+  if (typeof saved.slowForRaids === 'boolean') out.slowForRaids = saved.slowForRaids;
   if (typeof saved.hints === 'boolean') out.hints = saved.hints;
   for (const k of ['music', 'effects', 'nature'] as const) {
     const v = saved[k];

@@ -105,6 +105,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     waiting: [],
+    keepHit: -1,
     watch: [],
     owed: { wood: 0, stone: 0 },
     units: [],

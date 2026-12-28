@@ -7,12 +7,13 @@ import { FOOD_KINDS } from './config.ts';
 import { GOOD_WORD } from './larder.ts';
 import { AREA, BUILDINGS, ENGINE, FIRE, GRID, TICK_HZ, TILE, TREE_REGROW, VILLAGER, WEATHER, WELL } from './config.ts';
 import { dayIndex, seasonOf, tickAt, yearOf } from './clock.ts';
-import { NAMES } from './combat.ts';
+import { NAMES, nameOf } from './combat.ts';
 import { landBlocked, nextAt, tileField, villagerField } from './field.ts';
 import { buildingAt, buildingCentre, distToBuilding, findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { CREEK, FORD, WATER } from './landgen.ts';
 import { depositAt, treesOn } from './nodes.ts';
 import { addRuin } from './repairs.ts';
+import { retarget } from './raiderTactics.ts';
 import { chance, hash2, randInt } from './rng.ts';
 import { roadMask } from './roads.ts';
 import { seatLevel } from './seat.ts';
@@ -113,7 +114,7 @@ function catchFire(s: SimState, b: Building, level: number): boolean {
   if (at <= b.fire) return false;
   if (b.fire === 0) {
     // Said once a fire, not for each building it jumps to.
-    if (!s.buildings.some((o) => o.fire > 0)) emit(s, 'fire', `Fire! ${NAMES[b.kind]} is burning.`);
+    if (!s.buildings.some((o) => o.fire > 0)) emit(s, 'fire', `Fire! ${nameOf(s, b)} is burning.`);
     s.fireRev++;
   }
   b.fire = at;
@@ -216,6 +217,7 @@ function burnDown(s: SimState, b: Building): void {
     if (gone.length) lost = ` ${gone.join(', ')} went with it.`;
   }
   removeBuilding(s, b);
+  retarget(s, b);
   addRuin(s, b, true);
   emit(s, 'burnt', `${NAMES[b.kind]} has burnt down.${lost}`);
 }

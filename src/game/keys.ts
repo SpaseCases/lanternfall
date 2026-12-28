@@ -12,7 +12,7 @@ export class Keys {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey) return; // the browser's own shortcuts
       // Alt alone would open the browser's menu.
-      if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Alt')) e.preventDefault();
+      if (e.code === 'Space' || e.code === 'Tab' || e.code === 'Backspace' || e.code.startsWith('Alt')) e.preventDefault();
       const code = toGame(binds(), general(), e.code);
       if (!e.repeat) onPress(code, e);
       this.held.add(e.code);

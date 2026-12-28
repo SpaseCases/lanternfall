@@ -5,7 +5,7 @@
 import { HOUSES } from '../data/houses.ts';
 import type { NewTown } from '../game/newTown.ts';
 import { shieldPicture } from './crestPicture.ts';
-import { FOOD_KINDS, FOOD_PER_DAY, MOOD, SEAT, GRID, RESOURCES, type Forged, type Resource } from '../sim/config.ts';
+import { FOOD_KINDS, MOOD, SEAT, GRID, RESOURCES, type Forged, type Resource } from '../sim/config.ts';
 import { raiseProblem, regionCap, regionsHeld, seatLevel, seatName } from '../sim/seat.ts';
 import { foodFull, foodSays, foodTip, spoiledSays, spoiledTip } from './foodWords.ts';
 import { GOOD_NAME, goodTip, PANEL_SAYS, toolCost, toolTip } from './tipWords.ts';
@@ -14,7 +14,8 @@ import { keepOf } from '../sim/grid.ts';
 import { homeless, villagerCount } from '../sim/economy.ts';
 import { capacity } from '../sim/stores.ts';
 import { weatherSign } from './weatherWords.ts';
-import { dayIndex, hourOf, isNight, seasonOf, yearOf } from '../sim/clock.ts';
+import { dayIndex } from '../sim/clock.ts';
+import { clockWords, keepAlarm } from './warnWords.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
@@ -23,7 +24,7 @@ import { campWords } from './siegeWords.ts';
 import { CORE, CREEK, FORD, POND, STEEP, WATER } from '../sim/landgen.ts';
 import { TABS, tabOf, TOOL_NAMES, TOOLS, type Tool } from '../data/tools.ts';
 import { bindsRev, key } from '../game/binds.ts';
-import { eaters, foodOf, isFood } from '../sim/larder.ts';
+import { foodDays, foodOf, isFood } from '../sim/larder.ts';
 import { icon, type IconName } from './goodIcons.ts';
 import { raidLine, wonText } from './siegeWords.ts';
 
@@ -39,6 +40,8 @@ export interface HudHandlers {
   /** 8a: the Great Siege is won: carry on with this town. */
   playOn(): void;
   focusRaid(): void;
+  /** 24: the camera to the main building. */
+  goHome(): void;
   /** M10: the pause menu. */
   openMenu(): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
@@ -53,6 +56,8 @@ export interface Hud {
   update(s: SimState, ui: { paused: boolean; speed: number; tool: Tool | null; problem?: string | null; hover?: [number, number] | null }): void;
   /** M10: a note of the page's own among the town's, for `seconds`. */
   say(msg: string, type?: string, seconds?: number): void;
+  /** 24: shuts the stores' sheet; false if it wasn't open. */
+  closeStores(): boolean;
   root: HTMLElement;
   /** The column under the goods, for the hints. */
   left: HTMLElement;
@@ -105,7 +110,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const storesAt = div('stores-at', left);
   const stores = div('panel stores', storesAt);
   stores.hidden = true;
-  more.addEventListener('click', () => more.setAttribute('aria-pressed', String(!(stores.hidden = !stores.hidden))));
+  const openStores = (on: boolean): void => more.setAttribute('aria-pressed', String(!(stores.hidden = !on)));
+  more.addEventListener('click', () => openStores(stores.hidden !== false));
   // 7f: the main building's level, what it holds, and the button that raises it.
   const seat = div('panel seat', left);
   const seatText = document.createElement('span');
@@ -155,7 +161,6 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const right = div('hud-right', top);
   const clock = div('panel clock', right);
   const time = div('', clock);
-  time.title = PANEL_SAYS.clock;
   const signs = div('hud-row', right);
   const raid = div('panel raid', signs);
   const sign = div('panel weather', signs); // 9h
@@ -170,26 +175,41 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     speedBtns.push(b);
   }
 
+  // 24: the main building is being hit: what's left of it, and a click goes there.
+  const alarm = document.createElement('button');
+  alarm.className = 'keep-alarm';
+  alarm.hidden = true;
+  alarm.title = 'Click to go there';
+  alarm.setAttribute('role', 'alert');
+  const alarmText = document.createElement('span');
+  const alarmBar = document.createElement('b');
+  alarm.append(alarmText, document.createElement('i'));
+  alarm.lastElementChild!.append(alarmBar);
+  alarm.addEventListener('click', () => h.goHome());
+  root.append(alarm);
+
   // M10: the menu: settings, controls, saving and leaving.
   const menu = document.createElement('button');
   menu.textContent = 'Menu';
   menu.addEventListener('click', () => h.openMenu());
   speed.appendChild(menu);
 
-  // M10: the build bar: a tab for each kind of tool, one row of tools at a time.
+  // M10: the build bar: a tab for each kind of tool, one row of tools at a time. 24: the rows lie on one another and
+  // the shut ones still take their height (style.css), so the tabs above them never move.
   const bar = div('panel buildbar', root);
   // 7h: what sits above the bar (style.css) moves up with it. 7 px more than its height, since 16 set it higher.
   new ResizeObserver(() => root.style.setProperty('--bar-h', `${bar.offsetHeight && bar.offsetHeight + 7}px`)).observe(bar);
   const tabs = div('build-tabs', bar);
   const toolBtns = new Map<Tool, HTMLButtonElement>();
   const costCells = new Map<Tool, HTMLSpanElement>();
+  const drawer = div('build-drawer', bar);
   let openTab = 0;
   const rows = TABS.map(({ name, tools }, i) => {
     const b = document.createElement('button');
     b.textContent = name;
     b.addEventListener('click', () => showTab(openTab === i ? -1 : i)); // again: folded away
     tabs.append(b);
-    const row = div('build-tools', bar);
+    const row = div('build-tools', drawer);
     for (const t of tools) {
       const c = document.createElement('button');
       c.innerHTML = `<span class="name"><span class="key"></span>${TOOL_NAMES[t]}</span><span class="cost">&nbsp;</span>`;
@@ -208,7 +228,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   toolBtns.set('demolish', demolish);
   const showTab = (i: number): void => {
     openTab = i;
-    rows.forEach(({ b, row }, k) => (b.setAttribute('aria-expanded', String(k === i)), (row.hidden = k !== i)));
+    rows.forEach(({ b, row }, k) => (b.setAttribute('aria-expanded', String(k === i)), row.classList.toggle('shut', k !== i)));
+    drawer.hidden = i < 0;
   };
   showTab(0);
   /** The keys on the buttons, written again when the player changes one. */
@@ -266,6 +287,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     root,
     left,
     say,
+    closeStores: () => !stores.hidden && (openStores(false), true),
     update(s, ui) {
       // 13: ten times a second, and at once when something was picked, paused or pointed at.
       const now = performance.now(), asked = `${ui.paused}|${ui.speed}|${ui.tool}|${ui.problem}|${ui.hover}|${s.outcome}|${s.eventSeq}`;
@@ -286,7 +308,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         if (u.job < 0) free++;
       }
       const all = foodOf(s);
-      const days = Math.floor(all / Math.max(1, eaters(s) * FOOD_PER_DAY));
+      const days = foodDays(s);
       set(foodCell.n, `${Math.floor(all)}`);
       set(foodCell.of, `${days} ${days === 1 ? 'day' : 'days'}`);
       const bad = spoiledSays(s);
@@ -356,11 +378,17 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       land.hidden = !s.territory;
       set(why, ui.problem ?? '');
       why.hidden = !ui.problem;
-      const hour = hourOf(s.tick);
-      const hh = String(Math.floor(hour)).padStart(2, '0');
-      const mm = String(Math.floor((hour % 1) * 60 / 10) * 10).padStart(2, '0');
-      const season = seasonOf(s.tick);
-      set(time, `${isNight(s.tick) ? '☾' : '☀'} ${hh}:${mm} · ${season[0]!.toUpperCase()}${season.slice(1)}, year ${yearOf(s.tick)}`);
+      const now24 = clockWords(s.tick);
+      set(time, `${now24.hour} · ${now24.date}`);
+      const when = `${now24.winter}\n${PANEL_SAYS.clock}`;
+      if (time.title !== when) time.title = when;
+      const hit = s.outcome === 'playing' ? keepAlarm(s) : null;
+      alarm.hidden = !hit;
+      if (hit) {
+        set(alarmText, hit.text);
+        const wide = `${Math.round(hit.share * 100)}%`;
+        if (alarmBar.style.width !== wide) alarmBar.style.width = wide;
+      }
       const sky = weatherSign(s);
       sign.hidden = !sky;
       if (sky) {
@@ -381,8 +409,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       for (const e of s.events) {
         if (e.seq <= seenSeq) continue;
         seenSeq = e.seq;
-        if (e.type === 'villagerBorn') continue;
-        say(e.msg, e.type);
+        if (e.type === 'villagerBorn' || e.type === 'keepHit') continue; // (24: the red banner says the second)
+        say(e.msg, e.type, e.type === 'winter' ? 12 : 5);
       }
 
       if (s.outcome === 'won' && over.hidden) {

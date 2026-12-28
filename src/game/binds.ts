@@ -23,7 +23,7 @@ export const ACTIONS: readonly Action[] = [
   ]),
   ...act('Overhead', 'over', [
     ['turnLeft', 'Turn the view left', 'KeyQ'], ['turnRight', 'Turn the view right', 'KeyE'], ['turnDrag', 'Hold and left-drag to turn the view', 'AltLeft'],
-    ['order', 'Send squads: then left-click or left-drag', 'KeyM'], ['raiders', 'Look at the raiders', 'KeyN'], ['turnBuilding', 'Turn the building', 'KeyZ'],
+    ['order', 'Send squads: then left-click or left-drag', 'KeyM'], ['raiders', 'Look at the raiders', 'KeyN'], ['home', 'Go to the main building and back', 'Backspace'], ['turnBuilding', 'Turn the building', 'KeyZ'],
     ['faster', 'Faster', 'Equal'], ['slower', 'Slower', 'Minus'],
   ]),
   ...act('As the general', 'general', [
@@ -85,7 +85,7 @@ export function toKey(b: Binds, general: boolean, code: string): string {
 }
 
 const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
-const SIGNS: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=', AltLeft: mac ? 'Option' : 'Alt', AltRight: mac ? 'Right Option' : 'Right Alt' };
+const SIGNS: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=', AltLeft: mac ? 'Option' : 'Alt', AltRight: mac ? 'Right Option' : 'Right Alt', Backspace: mac ? 'Delete' : 'Backspace', Delete: mac ? 'Forward delete' : 'Delete' };
 export const keyLabel = (code: string): string => SIGNS[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 
 // ---- The live set ----

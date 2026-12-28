@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABS, TOOLS } from '../src/data/tools.ts';
 import { ACTIONS, boundTo, readBinds, rebind, toGame, toKey, toolForKey, type Binds } from '../src/game/binds.ts';
+import { HomeKey } from '../src/game/homeKey.ts';
 import { SEAT } from '../src/sim/config.ts';
 import { createState } from '../src/sim/state.ts';
 import { HINTS, nextHint, opens } from '../src/ui/hintWords.ts';
@@ -69,4 +70,27 @@ test('M10: hints come one at a time, go when done, and each level says what it o
   }
   const all = [0, 1, 2, 3].flatMap(opens);
   assert.equal(all.length, Object.keys(SEAT.unlock).length + 1);
+});
+
+test('24: Backspace goes home and back, and can be changed', () => {
+  assert.equal(of({}, 'home'), 'Backspace');
+  assert.equal(toGame({}, false, 'Backspace'), 'Backspace');
+  const b = rebind({}, 'home', 'Slash');
+  assert.deepEqual([toGame(b, false, 'Slash'), toGame(b, false, 'Backspace')], ['Backspace', '']);
+  assert.deepEqual(rebind(b, 'home', 'Backspace'), {}, 'its usual key again leaves nothing to save');
+  assert.deepEqual(readBinds({ home: 'Slash' }), { home: 'Slash' });
+});
+
+test('24: home, back to where you were, and from a new place home again', () => {
+  const k = new HomeKey(), home = [100, 100] as const, away = { tx: 300, tz: 40, dist: 90 };
+  const there = k.press(away, home);
+  assert.deepEqual(there, { tx: 100, tz: 100, dist: 60 });
+  assert.deepEqual(k.press(there, home), away);
+  const other = { tx: 20, tz: 20, dist: 30 };
+  assert.deepEqual(k.press(other, home), { tx: 100, tz: 100, dist: 30 });
+  assert.deepEqual(k.press({ tx: 50, tz: 60, dist: 30 }, home), { tx: 100, tz: 100, dist: 30 }, 'moved off by hand: the key goes home again');
+  // The banner always goes there, and the key brings you back.
+  const b = new HomeKey();
+  b.go(b.go(away, home), home);
+  assert.deepEqual(b.press(there, home), away);
 });
