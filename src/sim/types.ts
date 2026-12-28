@@ -695,7 +695,7 @@ export interface Squad {
 /** 9h: 'blizzard' is heavy snow. */
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'blizzard';
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -814,6 +814,8 @@ export interface SimState {
   ruins: Ruin[];
   /** 18: sites waiting to be paid for, oldest first (waiting.ts). */
   waiting: Waiting[];
+  /** 24: the tick of the last enemy blow on the main building, or -1. */
+  keepHit: number;
   /** 7p: parts of a wood and a stone used in repairs and not yet taken from the stores (0 to 1). */
   owed: { wood: number; stone: number };
   units: Unit[];

@@ -11,13 +11,16 @@ import { isNight } from './clock.ts';
 import { indoors } from './home.ts';
 import { soldiersOut, squadOf, typeOf } from './army.ts';
 import { burns } from './fire.ts';
-import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField } from './field.ts';
-import { buildingCentre, distToBuilding, tileIndex, tileOfMetres } from './grid.ts';
+import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField, UNREACHABLE } from './field.ts';
+import { NAMES } from './combat.ts';
+import { buildingCentre, distToBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { randRange } from './rng.ts';
+import { seatNow } from './seat.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp } from './siege.ts';
 import { emit } from './state.ts';
 import { riddenShare } from './tactics.ts';
+import { regionAt } from './territory.ts';
 import type { Building, Raid, SimState, Unit, UnitInput } from './types.ts';
 import { IDLE, pushed, raiderBrain, towards } from './units.ts';
 import { offGround, onTop } from './walks.ts';
@@ -63,6 +66,41 @@ export function planBand(s: SimState, raid: Raid, from: number): void {
     last = t;
   }
 }
+
+/** Never worth marching on: there's always more of them than of anything else. */
+const NOT_WORTH = new Set<Building['kind']>(['wall', 'gate', 'lamp', 'keep']);
+
+/**
+ * 24: building `b` is gone. A band that was marching on it goes home only if it brought it down itself
+ * (stepRaids sees to that); if the player took it down, or something else did before the band was there,
+ * the band makes for the nearest building in the same region instead, or else for the main building.
+ */
+export function retarget(s: SimState, b: Building, byPlayer = false): void {
+  for (const raid of s.raids) {
+    if (raid.done || raid.leaving || raid.target !== b.id) continue;
+    const band = s.units.filter((u) => u.raid === raid.id && u.hp > 0);
+    const first = band.find((u) => u.kind === 'raider');
+    if (!first || (!byPlayer && band.some((u) => u.engine === 'catapult' || distToBuilding(b, u.x, u.z) < BAND.brought))) continue;
+    const from = tileAt(first.x, first.z);
+    const near = s.buildings
+      .filter((o) => !NOT_WORTH.has(o.kind) && o.work <= 0 && raid.region >= 0 && regionAt(s, o.x, o.y) === raid.region)
+      .map((o) => ({ o, d: distToBuilding(o, first.x, first.z) }))
+      .sort((p, q) => p.d - q.d || p.o.id - q.o.id)
+      .slice(0, 4)
+      .find(({ o }) => { const f = raiderField(s, o.id, from); return f !== null && distAt(f, from) < UNREACHABLE; });
+    const to = near?.o ?? keepOf(s);
+    if (!to) continue;
+    raid.target = to.id;
+    raid.phase = 'march';
+    raid.since = s.tick;
+    raid.gx = raid.gz = raid.pillage = -1;
+    raid.goals = [-1];
+    for (const u of band) u.slot = 0;
+    if (raid.tactics) planBand(s, raid, from);
+    if (raid.seen) emit(s, 'raidSpotted', `The raiders make for ${to.kind === 'keep' ? `the ${seatNow(s)}` : lower(NAMES[to.kind])} instead!`);
+  }
+}
+const lower = (t: string): string => t[0]!.toLowerCase() + t.slice(1);
 
 /** The axes' ways in: the band's own (-1), then the nearest gate, then the weakest stretch, each apart from the others. */
 function planEntries(s: SimState, raid: Raid, axes: number): number[] {

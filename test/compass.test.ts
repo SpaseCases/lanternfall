@@ -134,6 +134,6 @@ test('out already, or a captive: the place changes nothing', () => {
 
 test('a save from before opens', () => {
   const s = JSON.parse(JSON.stringify(createState(3)));
-  s.version = 47;
+  s.version = 48;
   assert.equal(migrate(s).version, SIM_VERSION);
 });

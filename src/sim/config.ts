@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 48;
+export const SIM_VERSION = 49;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1184,8 +1184,12 @@ export function bandMix(size: number, year: number): RaiderRole[] {
  * this of its way in (m), and `apart` from it; `split`: axes needed for a second and a third way in.
  * breaks: it runs when this share of it is left; `fleeing`: how fast (× speed); `assault`: ticks before it gives up.
  * gone: men going home are off the map this far from every building (m); sight: how near a band is seen (m).
+ * brought: a man of the band this near its target when it goes (m): they brought it down themselves (24).
  */
-export const BAND = { clear: 34, muster: 45, ready: 0.8, wait: 30 * TICK_HZ, entries: 30, apart: 8, split: [6, 12] as const, breaks: 0.34, fleeing: 1.35, assault: 300 * TICK_HZ, gone: 90, sight: 55 };
+export const BAND = { clear: 34, muster: 45, ready: 0.8, wait: 30 * TICK_HZ, entries: 30, apart: 8, split: [6, 12] as const, breaks: 0.34, fleeing: 1.35, assault: 300 * TICK_HZ, gone: 90, sight: 55, brought: 20 };
+
+/** 24: the alarm at the main building: a blow after `quiet` ticks without one is a new attack; its health shows until `shows` ticks after the last. */
+export const KEEP_ALARM = { quiet: 60 * TICK_HZ, shows: 12 * TICK_HZ };
 
 /**
  * 8c: the warlords. Three of these four hold the far valley. mix: shares of his band (the rest are

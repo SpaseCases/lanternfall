@@ -67,6 +67,9 @@ export function eaters(s: SimState): number {
   return n;
 }
 
+/** Whole days the food in store will last. */
+export const foodDays = (s: SimState): number => Math.floor(foodOf(s) / Math.max(1, eaters(s) * FOOD_PER_DAY));
+
 /** Bread for the next few days is in hand: the bakery leaves the rest as flour, which keeps. */
 export const enoughBread = (s: SimState): boolean => s.bread >= eaters(s) * FOOD_PER_DAY * SPOIL.breadDays;
 

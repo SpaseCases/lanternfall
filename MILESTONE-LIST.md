@@ -22,7 +22,7 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 22 ✅ | More graphics settings: shadows, grass and trees, light effects | 🖥 PC | Sonnet 5.6 medium |
 | 13b ✅ | Aggressive optimization | 🖥 PC | Opus 5.6 medium |
 | 23 ✅ | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
-| 24 | Warnings and quick fixes: main building alarm, demolished outposts, day of the season, steady tabs, a key home | ☁🖥 Either 📷 | Opus 5.6 medium |
+| 24 ✅ | Warnings and quick fixes: main building alarm, demolished outposts, day of the season, steady tabs, a key home | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 25 | Workers per building, what is stuck, second click to demolish, upgrade many houses | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 26 | Message history, safer saves, towns as files | ☁🖥 Either 📷 | Sonnet 5.6 medium |
 | 27 | The opening: a cut-paper cutscene, a brighter first look | 🖥 PC 📷 | Opus 5.6 medium |
@@ -36,7 +36,7 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 35 | The town's story after the Great Siege | 🖥 PC 📷 | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**To start on the PC:** `Start Milestone 24 from milestones/24-warnings-quick-fixes.md` (Opus 5.6, medium effort)
+**To start on the PC:** `Start Milestone 30 from milestones/30-compass.md` (Opus 5.6, medium effort)
 
 27, 31, 34 and 35 are for the PC only. The rest can go to Duet.
 

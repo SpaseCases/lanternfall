@@ -32,7 +32,7 @@ Picked from the reviewers' lists on 2026-12-27: F5. The besiegers camp for 22 ho
 - Tested with squads too: a squad riding out at night must not find a camp that can't fight back. Decide what wakes it, and test it.
 - What a guard sees is the sim's: distance and light, no angles from the renderer.
 - Lying men need a pose; look at `src/render/` for the fallen before making a new one.
-- `SIM_VERSION` was 48 after 30. New state (asleep, alight, one a trip) bumps it.
+- `SIM_VERSION` was 49 after 30. New state (asleep, alight, one a trip) bumps it.
 - No `siege-check` here: 32 ends with one for both.
 
 ## Out of scope

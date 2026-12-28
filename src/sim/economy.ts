@@ -21,9 +21,9 @@ import { bushAt, pickBerries, pickBush, ripenBushes } from './berries.ts';
 import { fieldAt, isField, pickFieldTile, restFields, tend } from './fields.ts';
 import { doChore, herdings, pickHerd, restNote, stepHerds } from './livestock.ts';
 import { isPasture, pastureAt, pastureTile } from './pastures.ts';
-import { eat, enoughAle, enoughBread, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
+import { eat, enoughAle, enoughBread, foodDays, foodOf, GOOD_WORD, hiredSquads, isFood, makesOf, recipeOf, spoilFood } from './larder.ts';
 import { planRepair, repairOnce, wearDown, workTicksAt } from './repairs.ts';
-import { hourOf, seasonOf } from './clock.ts';
+import { daysToWinter, hourOf, seasonOf } from './clock.ts';
 import { moodSpeed, stepMood, taverns, workPace } from './happiness.ts';
 import { buildPace, withBonus } from './noble.ts';
 import { stepParley } from './parley.ts';
@@ -89,6 +89,7 @@ export function stepEconomy(s: SimState): void {
     spoilFood(s); // 9b
     restFields(s);
     wearDown(s); // 7p
+    if (daysToWinter(s.tick) === 1) emit(s, 'winter', `Winter tomorrow: food for ${foodDays(s)} ${foodDays(s) === 1 ? 'day' : 'days'}, wood ${Math.floor(s.wood)}.`); // 24
   }
   stepTown(s); // 9t: after the dawn's upkeep
   stepParley(s); // 9s

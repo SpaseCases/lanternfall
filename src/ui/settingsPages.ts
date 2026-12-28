@@ -114,6 +114,7 @@ export function settingsPage(h: SettingsHooks): HTMLElement {
     el('h2', '', 'View and help'),
     slider(h, 'cameraSpeed', 'Camera speed', 0.25, 3),
     choice(h, 'invertOrbit', 'Turning the view', [[false, 'Usual'], [true, 'Reversed']]),
+    choice(h, 'slowForRaids', 'Slow down for raids', ON_OFF, (on) => (on ? 'Drops to 1× when raiders are first seen, and when they reach your main building.' : 'The speed stays as you set it.')),
     choice(h, 'hints', 'Hints', ON_OFF, 'Turning them on again starts them from the first.'),
     choice(h, 'showFps', 'Frame rate', ON_OFF, 'A small readout in the corner.'));
 }
@@ -135,11 +136,12 @@ export function controlsPage(h: SettingsHooks): HTMLElement {
       stop();
       b.textContent = 'press a key';
       b.classList.add('waiting');
-      say.textContent = `A new key for “${a.name}”. Esc leaves it as it was, Backspace takes its key away.`;
+      const none = a.code === 'Backspace' ? 'Delete' : 'Backspace'; // 24: going home may have Backspace itself
+      say.textContent = `A new key for “${a.name}”. Esc leaves it as it was, ${keyLabel(none)} takes its key away.`;
       const got = (e: KeyboardEvent): void => {
         e.preventDefault();
         e.stopImmediatePropagation();
-        const code = e.code === 'Backspace' ? '' : e.code;
+        const code = e.code === none ? '' : e.code;
         if (e.code !== 'Escape') {
           const no = code && keyTaken(a, code);
           if (no) return void (say.textContent = no);

@@ -18,6 +18,7 @@ import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { plantInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
 import { ruinAt } from './repairs.ts';
+import { retarget } from './raiderTactics.ts';
 import { nextStep, stepsPrice } from './upgrades.ts';
 import { besideRoad, isRoad, layRoad, removeRoad, roadMask } from './roads.ts';
 import { besideJoined, doorTurn, missingPiece, roadWay, type Way } from './roadWay.ts';
@@ -420,6 +421,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
 
   refundEngine(s, b);
   removeBuilding(s, b);
+  retarget(s, b, true);
   if (b.kind === 'gate') closeRoad(s, b.x, b.y);
   return true;
 }

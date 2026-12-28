@@ -20,7 +20,8 @@ export const OLDEST = 45;
 const STEPS: Record<number, Step> = {
   45: (s) => ({ ...s, waiting: [] }), // 18: no site waits yet
   46: (s) => ({ ...s, logs: [], general: { ...(s.general as Obj), logs: 0, tree: -1, cuts: 0 } }), // 20: no logs yet
-  47: (s) => s, // 30: only the general's command grew
+  47: (s) => ({ ...s, keepHit: -1 }), // 24: nobody has struck the main building
+  48: (s) => s, // 30: only the general's command grew
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

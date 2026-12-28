@@ -44,7 +44,9 @@ import { newTown, play } from './game/newTown.ts';
 import { writeTown } from './core/saveStore.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
-import { buildingAt, inGrid } from './sim/grid.ts';
+import { buildingAt, inGrid, keepOf } from './sim/grid.ts';
+import { HomeKey } from './game/homeKey.ts';
+import { SlowDown } from './ui/warnWords.ts';
 import { ruinAt } from './sim/repairs.ts';
 import { BOT_EVERY, botCommands } from './sim/bot.ts';
 import { hourOf, seasonOf } from './sim/clock.ts';
@@ -270,6 +272,7 @@ const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
     else if (tool.laying) tool.endRoad(); // 17: the road first, then the tool
     else if (tool.tool) tool.select(null);
     else if (orders.chosen.length) orders.chosen = [];
+    else if ([hud.closeStores(), happiness.hide()].includes(true)) return; // 24: what is open goes first
     else menu.show();
   }
   // 7d: M lays the chosen squads' line with a drag (the trackpad's right-drag); N looks at raiders.
@@ -277,6 +280,7 @@ const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
     tool.select(null);
     orders.pending = orders.pending === 'move' ? null : 'move';
   } else if (code === 'KeyN') nextBand();
+  else if (code === 'Backspace') camera.glide(homeKey.press(camera.aim(), mainAt()));
   else if (code === 'Space') paused = !paused;
   else if (code === 'Equal' || code === 'NumpadAdd') setSpeed(Math.min(3, speed + 1));
   else if (code === 'Minus' || code === 'NumpadSubtract') setSpeed(Math.max(1, speed - 1));
@@ -452,6 +456,27 @@ function nextBand(first = false): void {
   camera.focus(bands[bandAt]!.x, bands[bandAt]!.z);
 }
 
+/** 24: the main building's middle (m), still known once it has fallen. */
+let keepAt: [number, number] = [SPAN / 2, SPAN / 2];
+function mainAt(): [number, number] {
+  const k = keepOf(state);
+  if (k) keepAt = [(k.x + 1.5) * TILE, (k.y + 1.5) * TILE];
+  return keepAt;
+}
+const homeKey = new HomeKey();
+const slowDown = new SlowDown();
+/** 24: the town as the last frame left it, to see the main building fall. */
+let wasPlaying: SimState | null = null;
+let watched: SimState | null = null;
+/** 24: each frame: 1× when a band is first seen or the main building first hit, and over to it when it falls. */
+function watchTown(): void {
+  const spot = mainAt();
+  if (watched !== state) (watched = state), homeKey.forget();
+  if (slowDown.look(state) && settings.slowForRaids && speed > 1) speed = 1;
+  if (state.outcome === 'lost' && wasPlaying === state) camera.glide(homeKey.go(camera.aim(), spot));
+  wasPlaying = state.outcome === 'playing' ? state : null;
+}
+
 const stockTags = mountStockTags(hudEl); // first, so every panel lies over the tags
 const reachKey = mountReachKey(hudEl);
 let leaving = false;
@@ -471,6 +496,7 @@ const hud = mountHud(hudEl, {
   leave: () => void leave(),
   playOn: () => queue({ t: 'playOn' }),
   focusRaid: () => nextBand(true),
+  goHome: () => fp.active || camera.glide(homeKey.go(camera.aim(), mainAt())),
   openMenu: () => menu.show(),
   openMood: () => (unpick(), happiness.toggle()), // one panel at a time in the side column
   setReserve: (n) => queue({ t: 'reserve', n }),
@@ -543,6 +569,13 @@ const army = mountArmyPanel(hudEl, {
     else if (!add) orders.chosen = orders.chosen.length === 1 && orders.chosen[0] === squad ? [] : [squad];
     else orders.chosen = orders.chosen.includes(squad) ? orders.chosen.filter((id) => id !== squad) : [...orders.chosen, squad];
     orders.pending = null;
+  },
+  // 24: the two clicks before it chose the squad and let it go again.
+  look: (squad) => {
+    const men = state.units.filter((u) => u.kind === 'soldier' && u.squad === squad && u.hp > 0);
+    if (!men.length) return;
+    if (!orders.chosen.includes(squad)) orders.chosen = [...orders.chosen, squad];
+    camera.focus(men.reduce((a, u) => a + u.x, 0) / men.length, men.reduce((a, u) => a + u.z, 0) / men.length);
   },
 });
 const genHud = mountGeneralHud(hudEl, {
@@ -648,6 +681,7 @@ startLoop(
       if (k < 0) leaveFirstPerson(false);
       else darkness = k;
     } else if (fp.active && ((!gu && !coming) || state.outcome !== 'playing')) leaveFirstPerson(false);
+    watchTown();
     if (!fp.active) darkness = Math.max(0, darkness - dt / 0.7);
     if (dark.style.opacity !== String(darkness)) dark.style.opacity = String(darkness);
     let move = 0;
