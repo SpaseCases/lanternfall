@@ -7,11 +7,11 @@ import { flockFor } from './livestock.ts';
 import { dropPastures } from './pastures.ts';
 import { emptyLarder, noSpoil } from './larder.ts';
 import { BUILDINGS, GENERAL, GRID, LEVELS, MOOD, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
-import { tileIndex } from './grid.ts';
+import { buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
 import { randRange } from './rng.ts';
-import type { Building, EventType, General, SimState, Unit } from './types.ts';
+import type { Building, EventType, General, SimEvent, SimState, Unit } from './types.ts';
 import { useValley } from './land.ts';
 import { freshRegions, onRemoved, spawnCamps } from './territory.ts';
 import { valleyFor } from './valley.ts';
@@ -269,7 +269,19 @@ export function addScout(s: SimState, x: number, z: number, job: number, node: n
   return u;
 }
 
-export function emit(s: SimState, type: EventType, msg: string): void {
-  s.events.push({ seq: ++s.eventSeq, tick: s.tick, type, msg });
+/** Where a message happened: a unit or point (metres), a region (its hold, in tiles) or a building. */
+export type Where = { x: number; z: number } | { hx: number; hy: number } | Pick<Building, 'kind' | 'x' | 'y'>;
+
+/** 26: `at` is kept as a tile, not an id: the thing may be gone when its line in the list is clicked. */
+export function emit(s: SimState, type: EventType, msg: string, at?: Where): void {
+  const e: SimEvent = { seq: ++s.eventSeq, tick: s.tick, type, msg };
+  if (at) e.at = tileAt(at);
+  s.events.push(e);
   if (s.events.length > EVENT_KEEP) s.events.shift();
+}
+
+function tileAt(at: Where): { x: number; y: number } {
+  if ('hx' in at) return { x: at.hx, y: at.hy };
+  const m = 'z' in at ? at : buildingCentre(at);
+  return { x: tileOfMetres(m.x), y: tileOfMetres(m.z) };
 }

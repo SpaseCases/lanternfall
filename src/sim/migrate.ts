@@ -32,6 +32,8 @@ const STEPS: Record<number, Step> = {
     ruins: (s.ruins as Obj[]).map((r) => ({ ...r, left: false })),
     raids: (s.raids as Obj[]).map((r) => ({ ...r, due: r.tick, near: true })),
   }),
+  // 26: the messages kept so far have no place. 26 was 53 too on its own branch: a town kept there still needs 28's step.
+  53: (s) => ('muster' in s ? s : STEPS[52]!(s)),
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

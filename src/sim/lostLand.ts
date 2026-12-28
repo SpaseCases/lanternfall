@@ -60,9 +60,10 @@ export function stepLost(s: SimState): void {
     const age = s.tick - st.lost;
     if (age !== LOST.ruin - LOST.warn && age < LOST.ruin) continue;
     const gone = stoppedIn(s, r);
-    const name = valleyOf(s).regions[r]!.name;
+    const land = valleyOf(s).regions[r]!; // 26: a click on the message goes there
+    const name = land.name;
     if (age < LOST.ruin) {
-      if (gone.length) emit(s, 'regionLost', `${name} has been lost for ${age / DAY_TICKS} days: ${places(gone.length)} there will be ${gone.length === 1 ? 'a ruin' : 'ruins'} by this time tomorrow. An outpost there would save ${gone.length === 1 ? 'it' : 'them'}.`);
+      if (gone.length) emit(s, 'regionLost', `${name} has been lost for ${age / DAY_TICKS} days: ${places(gone.length)} there will be ${gone.length === 1 ? 'a ruin' : 'ruins'} by this time tomorrow. An outpost there would save ${gone.length === 1 ? 'it' : 'them'}.`, land);
       continue;
     }
     st.lost = -1;
@@ -73,6 +74,6 @@ export function stepLost(s: SimState): void {
       retarget(s, b, true);
       addRuin(s, b, true, true);
     }
-    emit(s, 'regionLost', `${name} was lost for too long: ${places(gone.length)} there ${gone.length === 1 ? 'has' : 'have'} fallen to ruin. Take it back, and builders put ${gone.length === 1 ? 'it' : 'them'} up again for half the price.`);
+    emit(s, 'regionLost', `${name} was lost for too long: ${places(gone.length)} there ${gone.length === 1 ? 'has' : 'have'} fallen to ruin. Take it back, and builders put ${gone.length === 1 ? 'it' : 'them'} up again for half the price.`, land);
   }
 }

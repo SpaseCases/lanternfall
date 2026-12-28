@@ -242,7 +242,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         continue;
       }
       if (u.kind === 'scout') {
-        emit(s, 'scoutLost', 'A scout has been killed.');
+        emit(s, 'scoutLost', 'A scout has been killed.', u);
         continue;
       }
       if (u.raid === -2) continue; // M6: walked off home into the wild, not killed

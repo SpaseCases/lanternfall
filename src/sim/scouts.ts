@@ -136,7 +136,7 @@ export function scoutBrain(s: SimState, u: Unit): UnitInput {
   const b = u.job >= 0 ? findBuilding(s, u.job) : null;
   if (u.node >= 0 && s.regions[u.node]!.revealed) u.node = -1; // seen, by him or by someone else
   if (u.node >= 0 && threat(s, u, SCOUT.shy)) {
-    emit(s, 'scoutLost', `A scout was driven off on the way to ${valleyOf(s).regions[u.node]!.name}.`);
+    emit(s, 'scoutLost', `A scout was driven off on the way to ${valleyOf(s).regions[u.node]!.name}.`, u);
     u.node = -1;
   }
   if (u.node < 0) {

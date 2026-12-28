@@ -278,7 +278,7 @@ function release(s: SimState, b: Building, id: number): void {
 function setNote(s: SimState, b: Building, note: string, say = false): void {
   if (b.note === note) return;
   b.note = note;
-  if (say && note) emit(s, 'idle', `${NAME[b.kind]}: ${note}`);
+  if (say && note) emit(s, 'idle', `${NAME[b.kind]}: ${note}`, b);
 }
 
 // ---- The villager's brain ----
@@ -467,7 +467,7 @@ export function labour(s: SimState, b: Building, n: number): void {
   b.up = Math.max(0, b.up - n);
   if (b.up > 0) return;
   builtUp(s, b, maxHp);
-  emit(s, 'built', `${NAME[b.kind]} is now a ${stepOf(b)!.name.toLowerCase()}.`);
+  emit(s, 'built', `${NAME[b.kind]} is now a ${stepOf(b)!.name.toLowerCase()}.`, b);
 }
 
 /** A site's last tick of work is done. */
@@ -475,7 +475,7 @@ function finish(s: SimState, b: Building): void {
   b.work = 0;
   s.walkRev++;
   if (b.kind === 'keep') return onRaised(s, b); // 7f: a raise is done
-  if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`);
+  if (b.kind !== 'wall' && b.kind !== 'gate') emit(s, 'built', `${NAME[b.kind]} is finished.`, b);
   onFinished(s, b);
 }
 

@@ -34,7 +34,7 @@ export function captorsOf(s: SimState, x: number, z: number): number {
 /** Called when he's killed in the field: he lies there till a raider carries him off (stepCaptive). */
 export function capture(s: SimState, u: Unit): void {
   s.general.captive = { region: s.territory ? captorsOf(s, u.x, u.z) : -1, since: s.tick, way: { x: u.x, z: u.z, by: -1, mate: -1, up: false } };
-  emit(s, 'generalFell', 'The general is down! The raiders are coming to carry him off.');
+  emit(s, 'generalFell', 'The general is down! The raiders are coming to carry him off.', u);
 }
 
 /** They have him at the camp (or, with none left, somewhere in the wild): from now on he can be bought back or freed. */
@@ -50,7 +50,7 @@ function deliver(s: SimState): void {
     s.territoryRev++;
   }
   const where = c.region >= 0 ? `They hold him at the camp in ${valleyFor(s.seed).regions[c.region]!.name}: storm it, or pay the ransom once the raid is over.` : 'They hold him somewhere in the wild, for a ransom.';
-  emit(s, 'generalTaken', `The raiders have carried the general off! ${where}`);
+  emit(s, 'generalTaken', `The raiders have carried the general off! ${where}`, c.region >= 0 ? valleyFor(s.seed).regions[c.region] : undefined);
 }
 
 /** The living raider with this id, or undefined. */
@@ -69,7 +69,7 @@ function drop(s: SimState, way: CaptiveWay, left: Unit | undefined): void {
   way.up = false;
   way.by = left ? left.id : -1;
   way.mate = -1;
-  emit(s, 'called', 'A raider carrying the general is down! They have dropped him.');
+  emit(s, 'called', 'A raider carrying the general is down! They have dropped him.', way);
 }
 
 /**
@@ -187,5 +187,5 @@ export function freeFrom(s: SimState, r: number): void {
   const reg = valleyFor(s.seed).regions[r]!;
   s.general.captive = null;
   spawnGeneral(s, (reg.hx + 0.5) * TILE, (reg.hy + 0.5) * TILE + CAPTURE.spot, 'ai', Math.round(GENERAL.hp * CAPTURE.hurt));
-  emit(s, 'generalBack', `The general is free! He's at the camp in ${reg.name}, hurt but on his feet.`);
+  emit(s, 'generalBack', `The general is free! He's at the camp in ${reg.name}, hurt but on his feet.`, reg);
 }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAutosave } from '../src/game/autosave.ts';
 import { rulesInAddress } from '../src/game/newTown.ts';
-import { cardOf, cleanName, NAME_MAX, openTown, packTown, refusal, type TownCard } from '../src/game/saves.ts';
+import { cardOf, cleanName, fileName, NAME_MAX, NewerTown, openTown, packTown, readTownFile, refusal, TOWN_SHAPE, townFile, type Fits, type TownCard } from '../src/game/saves.ts';
 import { packPaths, pathsOf, treadPaths, unpackPaths } from '../src/render/paths.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { DAY_TICKS, DAYS_PER_SEASON, SIM_VERSION } from '../src/sim/config.ts';
@@ -121,4 +121,88 @@ test('17: an opened town stands on its own land, set before the world is built',
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const set = main.indexOf('if (opened) useValley(valleyFor(state.seed));');
   assert.ok(set > 0 && set < main.indexOf('createWorld(canvas)'), 'main.ts builds the world before an opened town\'s land is set');
+});
+
+/** A slot as two tabs share it: the same rule the store runs inside its transaction. */
+function slotStore() {
+  const kept: { card?: TownCard; text?: string; writes: number } = { writes: 0 };
+  return {
+    kept,
+    write: async (card: TownCard, text: string, fits: Fits): Promise<void> => {
+      if (!fits(kept.card)) throw new NewerTown(kept.card);
+      kept.card = card;
+      kept.text = text;
+      kept.writes++;
+    },
+    read: async (): Promise<TownCard | undefined> => kept.card,
+  };
+}
+
+test('26: an older tab is refused and writes nothing, and a town deleted elsewhere stays deleted', async (t) => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => ++now);
+  const store = slotStore();
+  const told: (TownCard | undefined)[] = [];
+  const tab = (town: SimState, saved?: number) => createAutosave({
+    slot: 0, name: 'A', opened: saved !== undefined, saved, town: () => town,
+    write: store.write, read: store.read, failed: () => assert.fail('not a storage failure'), newer: (k) => told.push(k),
+  });
+  const first = createState(1);
+  const a = tab(first);
+  assert.equal(await a.save(), true);
+  const second = openTown(store.kept.text!).state;
+  const b = tab(second, store.kept.card!.saved);
+  assert.equal(await b.save(true), true, 'a tab that changed nothing writes nothing');
+  assert.equal(store.kept.writes, 1);
+  second.tick = tickAt(4, 12);
+  assert.equal(await b.save(), true);
+  const text = store.kept.text;
+  await a.check();
+  assert.equal(told.length, 1, 'told when looked at again');
+  assert.equal(await a.save(), false);
+  a.frame();
+  assert.deepEqual([store.kept.text, store.kept.writes, told.at(-1)!.day], [text, 2, 5]);
+  store.kept.card = store.kept.text = undefined; // deleted in another tab
+  assert.equal(await b.save(), false);
+  assert.equal(store.kept.card, undefined);
+  assert.equal(told.at(-1), undefined);
+  assert.equal(await b.moveTo(1, 'A (copy)'), true, 'an empty place takes it');
+  assert.equal((store.kept.card as TownCard | undefined)?.slot, 1);
+});
+
+test('26: two saves under way in one tab do not refuse each other', async () => {
+  const store = slotStore();
+  const a = createAutosave({ slot: 0, name: 'A', opened: false, town: () => createState(1), write: store.write, failed: () => {}, newer: () => assert.fail('its own write') });
+  assert.deepEqual(await Promise.all([a.save(), a.save()]), [true, true]);
+});
+
+test('26: a town written to a file opens to the same state hash, paths and all', () => {
+  const a = createState(7, { noble: 'river' });
+  live(a, DAY_TICKS);
+  const file = readTownFile(townFile('Stone "bridge"', packTown(a)));
+  assert.equal(file.name, 'Stone "bridge"');
+  const { state, paths } = openTown(file.text);
+  unpackPaths(state, paths);
+  assert.equal(hashState(state), hashState(a));
+  assert.deepEqual(packPaths(pathsOf(state)), packPaths(pathsOf(a)));
+  assert.equal(fileName('Stone "bridge"'), 'Stone-bridge.json');
+  assert.equal(fileName('../..'), 'town.json');
+});
+
+test('26: a damaged, foreign, too old, too new or huge file is refused in plain words', () => {
+  const s = createState(1);
+  const good = townFile('A', packTown(s));
+  const as = (change: object): string => JSON.stringify({ ...JSON.parse(good), state: { ...s, ...change } });
+  assert.throws(() => readTownFile(good.slice(0, 5000)), /damaged/);
+  for (const not of ['', 'hello', '{}', '[1]', packTown(s), '{"game":"lanternfall"}']) assert.throws(() => readTownFile(not), /no Lanternfall town/);
+  assert.throws(() => readTownFile(as({ version: OLDEST - 1 })), /older version/);
+  assert.throws(() => readTownFile(as({ version: SIM_VERSION + 1 })), /newer version/);
+  for (const bad of [{ units: 3 }, { units: [null] }, { general: null }, { level: 'brutal' }, { noble: { id: '<b>', crest: {} } }, { wood: 'lots' }])
+    assert.throws(() => readTownFile(as(bad)), /damaged/);
+  assert.throws(() => readTownFile(' '.repeat(8_000_001)), /too big/);
+});
+
+test('26: the list of what a town is made of names every part of the state', () => {
+  const s = createState(1) as unknown as Record<string, unknown>;
+  assert.deepEqual(Object.values(TOWN_SHAPE).flat().sort(), Object.keys(s).sort());
 });

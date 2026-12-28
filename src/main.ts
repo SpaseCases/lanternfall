@@ -42,7 +42,10 @@ import { createUnitView, feetAt, isAnimal } from './render/unitView.ts';
 import { setCrest } from './render/crest.ts';
 import { createAutosave } from './game/autosave.ts';
 import { newTown, play } from './game/newTown.ts';
-import { writeTown } from './core/saveStore.ts';
+import { askToKeep, readCard, writeTown } from './core/saveStore.ts';
+import { packTown, REOPEN } from './game/saves.ts';
+import { downloadTown } from './ui/downloadTown.ts';
+import { mountNewerTown } from './ui/newerTown.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
 import { buildingAt, buildingCentre, inGrid, keepOf } from './sim/grid.ts';
@@ -108,7 +111,7 @@ useBinds(settings.keys);
 const params = new URLSearchParams(window.location.search);
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff;
 /** M10: a saved town to go on with, or a new one by the choices on the new-town screen. */
-const { slot, open: opened } = play();
+const { slot, open: opened, saved } = play();
 const { level: LEVEL, townEvents } = newTown();
 let state: SimState = opened?.state ?? createState(Number(params.get('seed')) || newSeed(), { level: LEVEL, townEvents, noble: newTown().house, crest: newTown().crest });
 if (opened) unpackPaths(state, opened.paths);
@@ -485,6 +488,10 @@ let leaving = false;
 async function leave(): Promise<void> {
   // Not kept: said once (`failed`), and a second press goes all the same.
   if (autosave && !(await autosave.save()) && !leaving) return void (leaving = true);
+  toTitle();
+}
+/** The page afresh, at the title, without saving. */
+function toTitle(): void {
   const q = new URLSearchParams(window.location.search);
   for (const k of ['house', 'clan', 'crest', 'seed', 'level', 'events']) q.delete(k);
   window.location.assign(`${window.location.pathname}${q.size ? `?${q}` : ''}`);
@@ -493,6 +500,7 @@ const hud = mountHud(hudEl, {
   pickTool: (t) => tool.select(t),
   setSpeed,
   togglePause: () => (paused = !paused),
+  goTo: (x, z) => fp.active || camera.glide({ tx: x, tz: z, dist: Math.min(camera.aim().dist, 60) }),
   house: newTown,
   leave: () => void leave(),
   playOn: () => queue({ t: 'playOn' }),
@@ -642,10 +650,31 @@ function syncObstacles(): void {
 
 /** M10: null when this town has no slot (the address chose it, or the browser keeps nothing). */
 const autosave = slot === null ? null : createAutosave({
-  slot, name: newTown().name, opened: opened !== null, town: () => (state === home ? state : null), write: writeTown,
+  slot, name: newTown().name, opened: opened !== null, saved, town: () => (state === home ? state : null), read: readCard,
+  write: async (card, text, fits) => {
+    await writeTown(card, text, fits, true);
+    askToKeep();
+  },
   failed: () => hud.say('This town could not be saved: the browser’s storage is full or blocked.'),
+  newer: (kept) => {
+    menu.hide();
+    paused = true;
+    document.exitPointerLock?.();
+    askNewer(kept);
+  },
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void autosave?.save(); });
+// 26: a hidden tab saves only what it has changed, so looking between two tabs is no newer town.
+document.addEventListener('visibilitychange', () => void (document.visibilityState === 'hidden' ? autosave?.save(true) : autosave?.check()));
+const toFile = (): string => downloadTown(newTown().name, packTown(home));
+const askNewer = mountNewerTown(document.body, {
+  openNewer: () => {
+    sessionStorage.setItem(REOPEN, String(slot));
+    toTitle();
+  },
+  keepOwn: (free) => autosave!.moveTo(free, `${newTown().name.slice(0, 17)} (copy)`),
+  toFile,
+  leave: toTitle,
+});
 if (opened) {
   if (state.general.driven) queue({ t: 'general', on: false }); // saved in his eyes: he walks home, the view is overhead
   if (state.outcome === 'playing') hud.say(`Welcome back to ${newTown().name}. The town is paused: press ${key('pause') || 'the II button'} to go on.`, '', 15);
@@ -657,6 +686,7 @@ const menu = mountPauseMenu(document.body, {
   paused: () => paused,
   setPaused: (on) => (paused = on),
   save: autosave && (() => autosave.save()),
+  toFile,
   leave: () => void leave(),
   settings,
   changed: (what) => {

@@ -247,7 +247,7 @@ export function stepEngines(s: SimState): void {
         b.note = '';
       } else if (!b.note) {
         b.note = `No ${SHOT_NAME[e.kind]}.`;
-        emit(s, 'idle', `${ENGINE_NAME[e.kind]} stands idle: no ${SHOT_NAME[e.kind]}.`);
+        emit(s, 'idle', `${ENGINE_NAME[e.kind]} stands idle: no ${SHOT_NAME[e.kind]}.`, b);
       }
     }
     if (byHand) {

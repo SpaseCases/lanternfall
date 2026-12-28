@@ -271,7 +271,7 @@ export function engineBrain(s: SimState, u: Unit): UnitInput {
     // Being built, as long as there's anyone to build it.
     if (raid && raid.men - raid.fled > 0 && --u.timer === 0) {
       u.hp += Math.round(SIEGE.hp[u.engine || 'ram'] * (1 - SIEGE.raw));
-      emit(s, 'siege', `The besiegers have finished ${ENGINE_SAY[u.engine || 'ram']}.`);
+      emit(s, 'siege', `The besiegers have finished ${ENGINE_SAY[u.engine || 'ram']}.`, u);
     }
     return IDLE;
   }
@@ -302,7 +302,7 @@ function towerBrain(s: SimState, u: Unit, raid: Raid): UnitInput {
   if (dist(u.x, u.z, midX(c.g), midZ(c.g)) > 0.25) return goTile(s, u, c.g);
   if (!ladderAt(s, c.t)) {
     s.ladders.push({ id: s.nextId++, raid: raid.id, t: c.t, g: c.g, tower: u.id, raising: 0, gap: 0, down: 0, shove: 0, falls: 0 });
-    emit(s, 'siege', 'A siege tower is at the wall!');
+    emit(s, 'siege', 'A siege tower is at the wall!', u);
   }
   return IDLE;
 }

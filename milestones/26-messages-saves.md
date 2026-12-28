@@ -18,6 +18,8 @@ Picked from the reviewers' lists on 2026-12-27: Q3 (a raid sends about 24 messag
 3. **Where do you save a town to a file?** A: on the page with your towns and in the pause menu. B: only on the page with your towns.
 4. **Do repeated messages also merge where they pop up on the screen?** A: yes, the one on the screen counts up ("×4") instead of filling all four places, which leaves room for others in a raid. B: no, only in the list.
 
+**Answered 2026-12-27:** 1A, 2A, 3A, 4A (all recommended). Built beside 28 on Duet, not alone; 28 merges first, and 28's notes are not written here.
+
 ## Where things are
 Read with `tools/outline.ts`.
 - **Sending a message:** `emit(s, type, msg)` in `src/sim/state.ts`: adds `{seq, tick, type, msg}` to `s.events`, which keeps the newest `EVENT_KEEP` (30, same file). `SimEvent` and `EventType` in `src/sim/types.ts`. Called about 130 times in some 34 files: `grep -rn "emit(s" src/sim`. The most are in `army.ts` (21), `economy.ts` and `build.ts` (9 each) and `raids.ts` (8).
@@ -49,3 +51,21 @@ Accounts, saving to a server, sharing by link, sorting or searching messages, a 
 - Tried in a real browser with two tabs of the same town.
 - 28's notes file written (`milestones/28-land-worth-holding.md`), with its questions.
 - **Owner playtest:** send a town to a classmate.
+
+## Result (built 2026-12-27, branch `m26-messages-saves`)
+**Built:** all five scope items. `emit` takes an optional place (kept as a tile); the News button by the clock; repeats count up in the list and on the slips; guarded writes and the question; town files from the towns' page and the pause menu (and from the title when there are no towns); `persist` asked once. `SIM_VERSION` 54 (53 is 28's; saves from 45 on open).
+
+**Chosen:**
+- The file is plain `<town>.json`, unpacked (about 1 MB): readable, and no packed format to refuse. Not tried on the school network.
+- Refused clicks ("Not enough wood") stay out of the list; the list and its button are hidden in the general's view.
+- A message merges only with the exact same words.
+- A hidden tab saves only if its town changed, so switching between two tabs doesn't raise the question by itself.
+- A rename in another tab is kept by the game's next save.
+
+**Checked:** `npm test`, typecheck, build. Headless Chrome: a raid and the list, a click gliding there, a foreign file refused, a file opened and saved, two tabs (the question, save to file, keep as own town, open the newer one).
+
+**Not checked:** a real download and file picker by hand, Firefox or Safari, a tab closed rather than hidden, the all-five-places-full screen.
+
+**28 merged in** (2026-12-27, by Duet): 28's three messages about lost land have their place, the region's hold. `SIM_VERSION` 54. A town kept by version 52 and one kept by 53 were opened, written to a file, read back with the same state hash, and played on for three days. In headless Chromium the loss of a region is in the News list and a click goes there (`26-shots/`). The whole test run, types and build pass, except `viewModel` ("generalGear.ts is what its builder makes"), which fails on `main` on Duet's machine too.
+
+**Owner playtest:** send a town to a classmate on the school network; report if the file is blocked or won't open.

@@ -6,7 +6,7 @@ import { sound } from './audio/index.ts';
 import { readStored } from './core/storage.ts';
 import { listTowns } from './core/saveStore.ts';
 import { choose, chosenInAddress, keepChoice, rulesInAddress, type Play } from './game/newTown.ts';
-import type { TownCard } from './game/saves.ts';
+import { REOPEN, type TownCard } from './game/saves.ts';
 import { pickHouse } from './ui/housePicker.ts';
 import { opensWithStory, SEEN } from './ui/openingPlan.ts';
 import { dressPage } from './ui/paper.ts';
@@ -32,7 +32,11 @@ async function ask(): Promise<Play> {
   for (;;) {
     let towns: TownCard[] | null;
     try { towns = await listTowns(); } catch { towns = null; }
-    const want = await showTitle(document.body, towns ?? []);
+    // 26: "Open the newer one" loads the page afresh and goes straight back into that place.
+    const slot = sessionStorage.getItem(REOPEN);
+    sessionStorage.removeItem(REOPEN);
+    const newer = slot === null ? undefined : towns?.find((t) => t.slot === Number(slot));
+    const want = newer ? { go: 'on' as const, town: newer } : await showTitle(document.body, towns ?? []);
     const pick = want.go === 'new' ? { slot: towns ? 0 : null, open: null } : await pickTown(document.body, towns ?? [], want.go === 'on' ? want.town : undefined);
     if (!pick) continue; // back to the title
     if (pick.open) return pick;

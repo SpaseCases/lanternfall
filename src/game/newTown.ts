@@ -10,8 +10,8 @@ import type { OpenTown } from './saves.ts';
 
 export interface Arms { house: NobleId; crest: Crest }
 export interface NewTown extends Arms { name: string; level: Level; townEvents: boolean }
-/** `slot`: where it's saved, or null; `open`: the saved town to go on with, or null for a new one. */
-export interface Play { town: NewTown; slot: number | null; open: OpenTown | null }
+/** `slot`: where it's saved, or null; `open`: the saved town to go on with, or null for a new one; `saved`: when that was saved. */
+export interface Play { town: NewTown; slot: number | null; open: OpenTown | null; saved?: number }
 
 export const crestText = (c: Crest): string => [c.pattern, c.symbol, c.cut, c.field, c.charge].join('.');
 /** A crest from its text; a house's name alone is that house's own. */

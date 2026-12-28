@@ -25,7 +25,9 @@ export function showTitle(root: HTMLElement, towns: TownCard[]): Promise<TitlePi
     const first = (): void => {
       const entries: Entry[] = [
         ...(newest ? [{ label: `Continue ${newest.name}`, go: pick({ go: 'on', town: newest }), main: true }] : []),
-        towns.length ? { label: 'Your towns', go: pick({ go: 'towns' }), main: !newest } : { label: 'Found a town', go: pick({ go: 'new' }), main: true },
+        ...(towns.length
+          ? [{ label: 'Your towns', go: pick({ go: 'towns' }), main: !newest }]
+          : [{ label: 'Found a town', go: pick({ go: 'new' }), main: true }, { label: 'Open a town from a file', go: pick({ go: 'towns' }) }]),
         { label: 'Settings', go: () => sheet.page('Settings', settingsPage(h), first) },
         { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
         { label: 'Help', go: () => showHelp(sheet, h, first) },

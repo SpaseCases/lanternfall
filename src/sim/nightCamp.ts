@@ -263,7 +263,7 @@ export function stepAlight(s: SimState, raid: Raid): void {
     }
     u.hp = a.left <= 1 ? 0 : (u.hp * (a.left - 1)) / a.left;
     a.left--;
-    if (u.hp <= 0) emit(s, 'siege', `The besiegers' ${u.engine === 'tower' ? 'siege tower' : u.engine || 'ram'} has burned down.`);
+    if (u.hp <= 0) emit(s, 'siege', `The besiegers' ${u.engine === 'tower' ? 'siege tower' : u.engine || 'ram'} has burned down.`, u);
   }
   raid.alight = raid.alight.filter((a) => a.left > 0);
 }

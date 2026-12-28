@@ -254,7 +254,7 @@ export function stepTrade(s: SimState): void {
     t.caravan = null;
     s.stats.trade.robbed++;
     if (post) t.next = s.tick + TRADE.every * TRADE.scared;
-    emit(s, 'caravanLost', 'Raiders have robbed the caravan! The next one will be a long time coming.');
+    emit(s, 'caravanLost', 'Raiders have robbed the caravan! The next one will be a long time coming.', c);
     return;
   }
   if (c.state === 'here') {
@@ -268,7 +268,7 @@ export function stepTrade(s: SimState): void {
       c.state = 'here';
       c.until = s.tick + TRADE.stays;
       s.stats.trade.came++;
-      emit(s, 'caravan', `A caravan is at the trading post.${runOrders(s)}`);
+      emit(s, 'caravan', `A caravan is at the trading post.${runOrders(s)}`, post);
     } else if (!post || s.tick >= c.until) turnBack(s, c); // the post is gone, or the gates stayed shut
   } else if (there || s.tick >= c.until) t.caravan = null;
 }

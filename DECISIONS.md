@@ -862,3 +862,9 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **While a band is still on its way the town goes on working;** people go indoors when it comes in sight or its hour has come. Otherwise a bigger town would lose half a day's work to every raid.
 - **A band with engines walks at their pace until its hour,** so it arrives together.
 - **Balance is left for 29's check.** Nothing was tuned here.
+
+## 2026-12-27 · 26: messages and safer saves
+- **Owner: 1A, 2A, 3A, 4A:** an older tab may open the newer town or keep its own in an empty place, never write over; a town file with all five places full asks which to replace, and asks again; files are saved from the towns' page and the pause menu; repeats count up on the screen too.
+- **Repeats are merged when shown, never in the state,** because the sounds and the slow-down read every message.
+- **A town file is plain, unpacked `.json`,** about 1 MB, so that there is no odd format for a school network to refuse. Not tried there yet.
+- **`SIM_VERSION` 54, not 53:** 28 was merged first and has 53. A town kept on 26's own branch is 53 without 28's fields, so 26's step gives it those as well.

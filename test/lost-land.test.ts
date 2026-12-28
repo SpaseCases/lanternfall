@@ -71,6 +71,7 @@ test('a lost region stops its workplaces and says why; houses and walls stay the
   assert.equal(isLost(s, mine), false);
   removeBuilding(s, buildingById(s, out.id)!);
   assert.ok(says(s, /is lost: its outpost is gone, and the workplace there stands still\. Take it back within 3 days/));
+  assert.ok(s.events.every((e) => e.type !== 'regionLost' || e.at), 'a click on it goes to the land (26)');
   assert.deepEqual(stoppedIn(s, r).map((b) => b.id), [mine.id]);
   assert.ok(isLost(s, mine) && !isLost(s, house));
   assert.equal(spent(s, mine), NOT_YOURS);
@@ -243,5 +244,7 @@ test('the same seed plays the same through a loss, a muster and a march; a town 
   assert.equal(s.version, SIM_VERSION);
   assert.equal(s.muster, null);
   assert.ok(s.regions.every((r) => typeof r.lost === 'number'));
+  const branch = migrate({ ...old, version: 53 } as never) as SimState; // kept by 26's own branch, before 28 was in it
+  assert.deepEqual([branch.version, branch.muster, branch.regions], [SIM_VERSION, null, s.regions]);
   run(s, 100);
 });

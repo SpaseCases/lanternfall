@@ -114,7 +114,7 @@ function catchFire(s: SimState, b: Building, level: number): boolean {
   if (at <= b.fire) return false;
   if (b.fire === 0) {
     // Said once a fire, not for each building it jumps to.
-    if (!s.buildings.some((o) => o.fire > 0)) emit(s, 'fire', `Fire! ${nameOf(s, b)} is burning.`);
+    if (!s.buildings.some((o) => o.fire > 0)) emit(s, 'fire', `Fire! ${nameOf(s, b)} is burning.`, b);
     s.fireRev++;
   }
   b.fire = at;
@@ -131,7 +131,7 @@ function catchWild(s: SimState, t: number, heat: number): boolean {
   const w: Wildfire = { id: s.nextId++, trees: 0, limit: lo + randInt(s, hi - lo + 1), tiles: 0, burning: [] };
   if (!light(s, w, t)) return false;
   s.wild.push(w);
-  emit(s, 'fire', standing(s, t) ? 'A wildfire has started in the woods.' : 'The dry grass is burning.');
+  emit(s, 'fire', standing(s, t) ? 'A wildfire has started in the woods.' : 'The dry grass is burning.', { x: tileCentre(t % GRID), z: tileCentre(Math.floor(t / GRID)) });
   return true;
 }
 
@@ -219,7 +219,7 @@ function burnDown(s: SimState, b: Building): void {
   removeBuilding(s, b);
   retarget(s, b);
   addRuin(s, b, true);
-  emit(s, 'burnt', `${NAMES[b.kind]} has burnt down.${lost}`);
+  emit(s, 'burnt', `${NAMES[b.kind]} has burnt down.${lost}`, b);
 }
 
 function burnWild(s: SimState): void {

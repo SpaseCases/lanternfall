@@ -743,6 +743,8 @@ export interface SimEvent {
   tick: number;
   type: EventType;
   msg: string;
+  /** 26: the tile it happened on, for those that happened somewhere. */
+  at?: { x: number; y: number };
 }
 
 /** 18: a building site that waits for its turn to be paid for. Nothing stands there yet. */
