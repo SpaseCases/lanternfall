@@ -37,7 +37,7 @@ const NEWS: Partial<Record<EventType, Cue>> = {
   strongholdTaken: { id: 'hornWin' }, campCleared: { id: 'hornWin', gain: 0.7 }, raidOff: { id: 'strum' }, generalFell: { id: 'low' }, generalTaken: { id: 'low' }, generalBack: { id: 'hornCall' },
   called: { id: 'hornCall' }, recruited: { id: 'muster' }, squadRallied: { id: 'hornCall', gain: 0.7 }, squadBroken: { id: 'low' }, horseLost: { id: 'low' },
   built: { id: 'strum' }, claimed: { id: 'strum' }, scouted: { id: 'strum', gain: 0.8 }, gear: { id: 'coins' }, caravan: { id: 'coins' }, caravanLost: { id: 'low' },
-  hunger: { id: 'low' }, villagerLeft: { id: 'low' }, deserted: { id: 'low' }, regionLost: { id: 'low' }, starved: { id: 'low' }, scoutLost: { id: 'low' }, keepFallen: { id: 'low' },
+  plundered: { id: 'low' }, villagerTaken: { id: 'low' }, villagerFreed: { id: 'strum' }, hunger: { id: 'low' }, villagerLeft: { id: 'low' }, deserted: { id: 'low' }, regionLost: { id: 'low' }, starved: { id: 'low' }, scoutLost: { id: 'low' }, keepFallen: { id: 'low' },
   fire: { id: 'alarm' }, buried: { id: 'bell' }, town: { id: 'page' }, denied: { id: 'no' },
 };
 /** The same news again within this long (s) keeps quiet. */
@@ -108,7 +108,7 @@ export class Ears {
     for (const e of s.events) {
       if (e.seq <= this.seq) continue;
       const cue = NEWS[e.type], last = this.news.get(e.type);
-      // The same word is used for a band going home with its plunder: no horn for that.
+      // The same word is used for a band going home with what it came for: no horn for that.
       if (e.type === 'raidSpotted' && !s.raids.some((r) => !r.done && !r.leaving)) continue;
       if (cue && (last === undefined || s.tick - last >= (HUSH[e.type] ?? 2) * TICK_HZ)) out.push(cue);
       this.news.set(e.type, s.tick);

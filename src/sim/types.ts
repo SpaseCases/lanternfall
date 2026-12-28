@@ -169,6 +169,31 @@ export interface Logs {
   n: number;
   from: number;
 }
+/** 29 (plunder.ts): a thief's sack on the ground at x, z (m). */
+export interface Sack {
+  id: number;
+  x: number;
+  z: number;
+  res: Resource;
+  n: number;
+}
+/** 29: a villager led away or held: out of `units` till they are free. by: the raider leading them, or -1; region: the camp that holds them, or -1. */
+export interface Captive {
+  u: Unit;
+  by: number;
+  region: number;
+}
+/** 29: what one band takes: grabbing till this tick (-1: not begun), what the stores held, what it took of each, people caught, the camp it makes for (-2: not settled, -1: none), what and who (villager ids) got there, and whether a dropped sack has been told of. */
+export interface Haul {
+  until: number;
+  had: Partial<Record<Resource, number>>;
+  took: Partial<Record<Resource, number>>;
+  people: number;
+  region: number;
+  home: Partial<Record<Resource, number>>;
+  gone: number[];
+  fell: boolean;
+}
 /** 9d: the fish in a pond or a stretch of river, round tile t (watersOf in wildlife.ts says which tiles). */
 export interface Water {
   t: number;
@@ -299,7 +324,7 @@ export type UnitKind = 'villager' | 'raider' | 'ram' | 'general' | 'soldier' | '
  * `dest`, and in it; toBed/asleep (9a): on the way home to `dest`, and in bed; watch (9a): a night watchman on his round; bucket (7r): in a bucket line (`s.lines`);
  * 9m, a morgue's worker: toDead/lift: to the body `dest` and putting it on the cart; bier: with the cart to the morgue; toGrave/dig: to tile `plant` of a graveyard and burying.
  */
-export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toLogs' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch' | 'toDead' | 'lift' | 'bier' | 'toGrave' | 'dig';
+export type VillagerTask = 'idle' | 'toWork' | 'work' | 'toLogs' | 'toSack' | 'toKeep' | 'shelter' | 'sheltered' | 'fetch' | 'deliver' | 'toSite' | 'build' | 'toRepair' | 'repair' | 'crew' | 'bucket' | 'toBed' | 'asleep' | 'watch' | 'toDead' | 'lift' | 'bier' | 'toGrave' | 'dig';
 
 export interface Unit {
   id: number;
@@ -347,6 +372,7 @@ export interface Unit {
   // (Raiders also use `timer` against the general, M4: > 0 winding up a hit, < 0 staggered. 8: `slot` is a man's way
   // in, `Raid.goals`; `dest` a shooter's or rider's mark, a unit id, or -2: a rider going home; a rider's `plant` is
   // his run-up in ticks and `node` the ticks he still rides off after a blow.)
+  // (29: a raider's sack is `carryRes` and `carry`; on the way out `job` is the storehouse he makes for and `prey` the villager he's after.)
   // Soldier (M7)
   /** The squad this soldier serves in, or -1. */
   squad: number;
@@ -577,6 +603,8 @@ export interface Raid {
   /** 28: the tick it was planned for: a band with far to walk is on its way before that; and whether it has come so near (or it is that hour) that the town takes shelter. */
   due: number;
   near: boolean;
+  /** 29: what it has taken, or null: nothing yet. */
+  haul: Haul | null;
 }
 
 /** 31 (nightCamp.ts): is it asleep, who stands guard (unit ids), the tick everyone is up after a guard's shout (-1: nobody has seen the general), the last tick there was trouble, the hp of all its men and engines, and where each man lies. */
@@ -735,7 +763,7 @@ export interface Squad {
 /** 9h: 'blizzard' is heavy snow. */
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'blizzard';
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'plundered' | 'villagerTaken' | 'villagerFreed' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -850,6 +878,8 @@ export interface SimState {
   catches: Catch[];
   /** 20: logs lying about. */
   logs: Logs[];
+  /** 29: people led away or held, thieves' sacks on the ground, and what the camps hold of the town's goods. */
+  plunder: { captives: Captive[]; sacks: Sack[]; hoards: { region: number; goods: Partial<Record<Resource, number>> }[] };
   /** 9b: food lost at the last dawn, and the parts of one not yet taken off (0 to 1). */
   spoil: { today: Record<Perishable, number>; part: Record<Perishable, number> };
   /** 7p: rubble of fallen walls, gates and towers (a change bumps gridRev). */
@@ -1065,6 +1095,8 @@ export type Command =
   | { t: 'call'; order: 'follow' | 'charge' | 'hold' }
   /** 9: pay for the captured general. */
   | { t: 'ransom' }
+  /** 29: buy one captive villager back from the camp in this region. */
+  | { t: 'buyBack'; region: number }
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 54;
+export const SIM_VERSION = 55;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -878,6 +878,20 @@ export const CAPTURE = { gold: 30, food: 15, goldMore: 5, foodMore: 3, beside: 4
  * `cos` of it. Following, the first squad keeps `gap` behind him and each other one `file` more; they look where he is every `every` ticks.
  */
 export const CALL = { r: 40, ahead: 60, cos: 0.82, gap: 5, file: 5, every: TICK_HZ };
+
+/**
+ * 29 (plunder.ts): a man of a leaving band takes one `sack` of one good (never under `least`), and a band never more than `share` of
+ * what the town had of it (owner, 2026-12-27). For `time` ticks they grab, looking round every `look`: a storehouse within `reach` (m) that they
+ * can walk into, loaded from `door` off it, or a villager outdoors within `chase`, caught at `arm`, at most `people` a raid. The runner goes at
+ * `dash` m/s after a villager; `pace`: his speed laden. A captive walks `rope` behind him and slips free past `lost`. Where a band's riders
+ * bring down a workplace, up to `work` men within `beside` of it take what it makes. fire: how far from the camp's fire captives sit.
+ * price: what one costs to buy back, as a share of the general's ransom. Villagers with a job fetch sacks within `near` (m), the others
+ * any they reach before dark, the way `bend` times the straight line.
+ */
+export const PLUNDER = {
+  sack: 10, least: 2, share: 0.5, time: 40 * TICK_HZ, look: 15, reach: 60, door: 1.4, chase: 25, arm: 1.2, people: 2, dash: 2.6, pace: 0.85,
+  rope: 1.1, lost: 9, work: 2, beside: 20, fire: 2.6, price: 1 / 3, near: 40, bend: 1.4,
+};
 
 export type WeaponName = 'sword' | 'mace' | 'axe' | 'bow' | 'crossbow' | 'lance';
 /** The weapons on their keys, 1 to 6. */

@@ -13,7 +13,13 @@ Picked from the reviewers' lists on 2026-12-27: F2. "The raiders turn back for t
 5. **Storm the camp and it is yours again:** the people walk home, the goods go to the stores.
 6. **One small check:** Normal towns are lost about as often as before 28 and 29; if not, the numbers go down.
 
-## Open questions (ask first, recommended answer first)
+## Answered (owner, 2026-12-27): "A, b, c, A"
+1. **A:** one saved town in each of 12 lands, each played on through the same raid before and after 28 and 29.
+2. **B:** 10 for each man who reaches a storehouse, **up to half** of any one good (not a fifth).
+3. **C:** captives wait as long as the camp stands, **and you can also buy them back**, as the general can be.
+4. **A:** they grab on their way out; a beaten band that runs takes nothing.
+
+## The questions as asked (recommended answer first)
 1. **How many games may the raid check play?** A: one saved town in each of 12 lands, each played on through the same raid before and after 28 and 29: about 24 raids, some minutes. B: 24 whole games of two years, half an hour or more. C: none: you play it and say.
 2. **How much can one raid carry off?** A: what the men who reach a storehouse can carry, 10 each, never more than a fifth of any one good. B: the same, up to half. C: only gold and weapons, never food or wood.
 3. **What happens to people nobody frees?** A: they wait in the camp for as long as it stands, and cost you nothing but their hands. B: they wait one year, then they are gone for good. C: you can also buy them back, as the general can be bought back now.

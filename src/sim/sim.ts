@@ -24,6 +24,7 @@ import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { chase, kipBrain } from './nightCamp.ts';
 import { stepLost } from './lostLand.ts';
 import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
+import { buyBack, dropSack, grabBrain, stepPlunder } from './plunder.ts';
 import { bandBrain } from './raiderTactics.ts';
 import { engineBrain, stepLadders, topBrain } from './siege.ts';
 import { emit } from './state.ts';
@@ -100,6 +101,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
       case 'call': callSquads(s, c.order); break;
       case 'ransom': payRansom(s); break;
+      case 'buyBack': buyBack(s, c.region); break;
       case 'hire': hire(s, c.type); break;
       case 'recruit': recruit(s, c.barracks, c.type, c.size); break;
       case 'order': orderSquad(s, c); break;
@@ -192,6 +194,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
       if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
+      if (!input && raid?.leaving) input = grabBrain(s, u, raid, push[i * 2]!, push[i * 2 + 1]!); // 29
       if (!input && raid && u.dest === -2) input = raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!, -2); // 9: sent home (he helped carry the general off)
       if (!input && raid && gen && !running) input = chase(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!); // 31
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
@@ -226,6 +229,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     for (const u of s.units) {
       if (u.hp > 0) continue;
       if (u.raid !== -2) layDead(s, u); // 9m
+      if (u.kind === 'raider') dropSack(s, u); // 29
       if (u.kind === 'villager') {
         // Killed in a fall: the job is free for another.
         const b = u.job >= 0 ? findBuilding(s, u.job) : null;
@@ -254,6 +258,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
     checkCamps(s);
   }
   stepCaptive(s); // 9
+  stepPlunder(s); // 29
   revealWalkers(s);
   s.tick++;
 }

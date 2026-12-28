@@ -16,6 +16,7 @@ import { NAMES } from './combat.ts';
 import { buildingCentre, distToBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { stepCamp } from './nightCamp.ts';
+import { sackWork } from './plunder.ts';
 import { randRange } from './rng.ts';
 import { seatNow } from './seat.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp, twinOf } from './siege.ts';
@@ -40,7 +41,7 @@ const tileAt = (x: number, z: number): number => tileIndex(tileOfMetres(x), tile
 const mid = (t: number): [number, number] => [((t % GRID) + 0.5) * TILE, (Math.floor(t / GRID) + 0.5) * TILE];
 
 /** The tiles of a band's way from tile `from` to building `to`, that one's own left out. */
-function wayIn(s: SimState, from: number, to: number): number[] {
+export function wayIn(s: SimState, from: number, to: number): number[] {
   const f = raiderField(s, to, from);
   const path = [from];
   if (!f) return path;
@@ -81,6 +82,7 @@ const NOT_WORTH = new Set<Building['kind']>(['wall', 'gate', 'lamp', 'keep']);
  * the band makes for the nearest building in the same region instead, or else for the main building.
  */
 export function retarget(s: SimState, b: Building, byPlayer = false): void {
+  if (!byPlayer) sackWork(s, b); // 29
   for (const raid of s.raids) {
     if (raid.done || raid.leaving || raid.target !== b.id) continue;
     const band = s.units.filter((u) => u.raid === raid.id && u.hp > 0);
@@ -292,7 +294,7 @@ function shut(s: SimState, u: Unit, raid: Raid, tiles: number): boolean {
 }
 
 /** Can a man or horse go straight from a to b? */
-function openLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
+export function openLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
   const land = landBlocked(s);
   const n = Math.ceil(Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2));
   for (let i = 1; i < n; i++) {

@@ -3,23 +3,10 @@
 // (grey for the old), then a pair of dyes that suit each other. The town is mostly fair, as a
 // medieval European village would be. No three here: the tools and tests read it too.
 
+import { bodyOf, unitRandom, VILLAGER_BODIES, weighted } from '../data/villagers.ts';
 import type { BuildingKind } from '../sim/config.ts';
 
-/** The villagers' bodies (public/units/villager-<name>.bin and -far.bin), and how often each is picked. */
-export const VILLAGER_BODIES: { name: string; woman: boolean; old: boolean; weight: number; size: number }[] = [
-  { name: 'farmer', woman: false, old: false, weight: 8, size: 0.99 },
-  { name: 'hooded', woman: false, old: false, weight: 5, size: 0.99 },
-  { name: 'smith', woman: false, old: false, weight: 3, size: 1.005 },
-  { name: 'labourer', woman: false, old: false, weight: 7, size: 0.98 },
-  { name: 'trader', woman: false, old: false, weight: 3, size: 0.99 },
-  { name: 'kirtle', woman: true, old: false, weight: 6, size: 0.93 },
-  { name: 'maid', woman: true, old: false, weight: 5, size: 0.92 },
-  { name: 'goodwife', woman: true, old: false, weight: 5, size: 0.93 },
-  { name: 'crownbraid', woman: true, old: false, weight: 5, size: 0.93 },
-  { name: 'widow', woman: true, old: true, weight: 3, size: 0.915 },
-  { name: 'loosehair', woman: true, old: false, weight: 4, size: 0.925 },
-  { name: 'elder', woman: false, old: true, weight: 4, size: 0.97 },
-];
+export { unitRandom, VILLAGER_BODIES };
 
 /** 9q: the trades with clothes of their own, the buildings whose workers wear them, and their two
  *  dyes: the same in every town, so a job reads by its colour from above. One body for men and one
@@ -95,25 +82,13 @@ export interface Person {
   tints: [number, number, number, number];
 }
 
-/** A steady random number (0 to 1) per villager and question, with no link between questions. */
-export function unitRandom(id: number, salt: number): number {
-  let h = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-}
 const unit = unitRandom;
-function weighted<T>(list: T[], weight: (x: T) => number, u: number): T {
-  let x = u * list.reduce((a, b) => a + weight(b), 0);
-  for (const v of list) if ((x -= weight(v)) < 0) return v;
-  return list[list.length - 1]!;
-}
 
 /** The villager with this id, in their own clothes; `body` fixes the body (line-ups and the asset viewer). */
 export function personOf(id: number, body?: string): Person {
   const work = body && WORK_BODIES.find((x) => `villager-${x.name}` === body);
   if (work) return inClothes(personOf(id, work.woman ? 'villager-kirtle' : 'villager-farmer'), WORK_LOOKS.find((w) => work.name.startsWith(`${w.name}-`))!);
-  const b = VILLAGER_BODIES.find((x) => `villager-${x.name}` === body) ?? weighted(VILLAGER_BODIES, (x) => x.weight, unit(id, 7));
+  const b = VILLAGER_BODIES.find((x) => `villager-${x.name}` === body) ?? bodyOf(id);
   const skin = weighted(SKINS, (s) => s.w, unit(id, 4));
   const shades = weighted(skin.hair, (h) => h[1], unit(id, 3))[0];
   const hair = b.old ? GREYS[Math.floor(unit(id, 5) * GREYS.length)]! : shades[Math.floor(unit(id, 5) * shades.length)]!;

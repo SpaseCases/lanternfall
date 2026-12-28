@@ -31,6 +31,7 @@ import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, camping, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
 import { pickLogs, stepLogs, takeLogs } from './logs.ts';
+import { pickSack, takeSack } from './plunder.ts';
 import { NOT_YOURS } from './landWords.ts';
 import { isLost } from './lostLand.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
@@ -105,7 +106,7 @@ export function stepEconomy(s: SimState): void {
 // ---- New villagers ----
 
 function settle(s: SimState): void {
-  const villagers = villagerCount(s);
+  const villagers = villagerCount(s) + s.plunder.captives.length; // 29: their beds are kept
   if (villagers < housingCap(s) && foodOf(s) >= SETTLE_FOOD * villagers) {
     if (++s.spawnTimer >= VILLAGER_SPAWN_TICKS * (s.mood.score > MOOD.high ? MOOD.sooner : 1)) {
       s.spawnTimer = 0;
@@ -123,7 +124,7 @@ function settle(s: SimState): void {
 export function homeFor(s: SimState, u: Unit): number {
   const folk = new Map<number, number>();
   let inKeep = 0;
-  for (const o of s.units) {
+  for (const o of [...s.units, ...s.plunder.captives.map((c) => c.u)]) {
     if (o.kind !== 'villager' || o === u) continue;
     if (o.home >= 0) folk.set(o.home, (folk.get(o.home) ?? 0) + 1);
     else inKeep++;
@@ -367,6 +368,8 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
       return doWork(s, u);
     case 'toLogs':
       return goToLogs(s, u); // 20
+    case 'toSack':
+      return goToSack(s, u); // 29
     case 'toKeep': {
       // 9l: picked once: between two stores the nearest changed at every step, and they paced there for good.
       const had = u.dest >= 0 ? findBuilding(s, u.dest) : null;
@@ -490,6 +493,12 @@ function decide(s: SimState, u: Unit): void {
     return;
   }
   u.carryRes = null;
+  const sack = pickSack(s, u); // 29
+  if (sack) {
+    u.task = 'toSack';
+    u.dest = sack.id;
+    return;
+  }
   const job = u.job >= 0 ? findBuilding(s, u.job) : null;
   if (job && planJob(s, u, job)) return;
   if (planBuild(s, u)) return;
@@ -846,8 +855,22 @@ function goToWork(s: SimState, u: Unit): UnitInput {
 function goToLogs(s: SimState, u: Unit): UnitInput {
   const l = s.logs.find((o) => o.id === u.dest);
   if (!l) return idle(u);
+  if ((l.x - u.x) ** 2 + (l.z - u.z) ** 2 < 1) return carry(u, 'wood', takeLogs(s, l, JOBS.woodcutter.amount));
+  return toGround(s, u, l);
+}
+
+/** 29: on his way to a thief's sack; there, he takes it to the stores. */
+function goToSack(s: SimState, u: Unit): UnitInput {
+  const k = s.plunder.sacks.find((o) => o.id === u.dest);
+  if (!k) return idle(u);
+  if ((k.x - u.x) ** 2 + (k.z - u.z) ** 2 >= 1) return toGround(s, u, k);
+  const { res, n } = takeSack(s, k);
+  return carry(u, res, n);
+}
+
+/** The way to something lying on the ground. */
+function toGround(s: SimState, u: Unit, l: { x: number; z: number }): UnitInput {
   const d = Math.sqrt((l.x - u.x) ** 2 + (l.z - u.z) ** 2);
-  if (d < 1) return carry(u, 'wood', takeLogs(s, l, JOBS.woodcutter.amount));
   const to = tileIndex(tileOfMetres(l.x), tileOfMetres(l.z));
   const here = tileIndex(tileOfMetres(u.x), tileOfMetres(u.z));
   if (here === to || d < TILE * 1.2) return towards(u, l.x, l.z);

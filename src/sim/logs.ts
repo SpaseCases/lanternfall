@@ -18,8 +18,8 @@ export function layLogs(s: SimState, x: number, z: number, n: number, from = s.t
   clearOf(s, l);
 }
 
-/** Moves logs off a tile something stands on, to the nearest open one. */
-function clearOf(s: SimState, l: Logs): void {
+/** Moves logs (29: or a sack) off a tile something stands on, to the nearest open one. */
+export function clearOf(s: SimState, l: { x: number; z: number }): void {
   const t = tileOf(l);
   const land = landBlocked(s);
   if (!s.grid[t] && !land[t]) return;

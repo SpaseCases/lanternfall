@@ -18,14 +18,13 @@ import { chance, hash2, randInt } from './rng.ts';
 import { roadMask } from './roads.ts';
 import { seatLevel } from './seat.ts';
 import { emit, removeBuilding } from './state.ts';
-import { capacity } from './stores.ts';
+import { heldIn } from './stores.ts';
 import { towerKindAt } from './towerKind.ts';
 import type { BucketLine, Building, SimState, Unit, UnitInput, Wildfire } from './types.ts';
 import { IDLE, towards } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { maxHp } from './walls.ts';
-import { storeRoom } from './upgrades.ts';
 import { raining, soaked } from './weather.ts';
 
 // ---- What burns ----
@@ -210,7 +209,7 @@ function burnDown(s: SimState, b: Building): void {
   let lost = '';
   if (b.kind === 'storehouse' && b.work === 0) {
     const gone = (['wood', ...FOOD_KINDS] as const).map((r) => {
-      const n = Math.floor(((s[r] * storeRoom(b)) / capacity(s, r)) * FIRE.goods);
+      const n = Math.floor(heldIn(s, b, r) * FIRE.goods);
       s[r] -= n;
       return n > 0 ? `${n} ${GOOD_WORD[r]}` : '';
     }).filter(Boolean);
