@@ -147,7 +147,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       else if (b) {
         const gate = b.kind === 'gate' && b.work === 0 ? `${b.open ? 'Open' : 'Shut'} · ` : '';
         text = [nameOf(s, b), gate + conditionSays(b), [b.kind === 'builder' ? hutSays(s, b) : '', seat ? 'Taxes, for each fed villager a day:' : '', b.work === 0 ? servesSays(s, b) : '', b.kind === 'tower' && b.work === 0 ? crewSays(s, b) : '', b.kind === 'house' && b.work === 0 ? homeSays(s, b) : '', morgueSays(s, b), keeperSays(s, b), tradeSays(s, b), cutOff(s, b) ? CUT_SAYS : '', b.note, repairSays(s, b)].filter(Boolean).join(' ')];
-      } else if (ruin) text = [`${ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
+      } else if (ruin) text = [`${ruin.left ? 'Ruined' : ruin.burnt ? 'Burnt' : 'Fallen'} ${low(nameOf(s, ruin))}`, ruin.left ? 'Left to ruin when the land was lost: half the price to put up again.' : ruin.burnt ? 'Only the shell is left: half the price to put up again.' : 'Raiders walk right through here.', ruinSays(s, ruin)];
       const game = b && b.work === 0 ? stockOf(s, b) : null;
       const herd = pasture ? herdingOf(s, pasture) : b?.flock ? herdingOf(s, b) : null; // 9p
       const stock = game ?? (herd && { now: herd.f.n, cap: herd.room });
@@ -232,7 +232,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
         el.title = field.crop === crop ? 'What grows here now' : el.disabled ? 'Bring the harvest in first' : field.grown > 0 ? 'What is growing now is dug in' : '';
       }
       clear.hidden = !ruin;
-      clear.textContent = ruin?.burnt ? 'Clear the shell' : 'Clear the rubble';
+      clear.textContent = ruin?.burnt && !ruin.left ? 'Clear the shell' : 'Clear the rubble';
     },
   };
 }

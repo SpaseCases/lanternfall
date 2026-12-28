@@ -19,6 +19,7 @@ import { clockWords, keepAlarm } from './warnWords.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
 import { scoutBound, scoutProblem } from '../sim/scouts.ts';
+import { daysLeft, stoppedIn } from '../sim/lostLand.ts';
 import { claimProblem, frontierRegions, regionAt, valleyOf } from '../sim/territory.ts';
 import { campWords } from './siegeWords.ts';
 import { CORE, CREEK, FORD, POND, STEEP, WATER } from '../sim/landgen.ts';
@@ -456,6 +457,10 @@ function landLine(s: SimState, hover: [number, number] | null): string {
   else {
     const why = claimProblem(s, r);
     what = why === 'pending' ? 'outpost going up' : why === 'camp' ? campWords(s, r) : why === 'far' ? 'not next to your land' : 'ready: build an outpost (O)';
+    // 28: what stands still there, and for how long.
+    const still = stoppedIn(s, r).length;
+    const days = Math.ceil(daysLeft(s, r));
+    if (still) what = `lost, ${still} ${still === 1 ? 'workplace stands' : 'workplaces stand'} still${days ? `, ${still === 1 ? 'a ruin' : 'ruins'} in ${days} ${days === 1 ? 'day' : 'days'}` : ''} · ${what}`;
   }
   const site = siteSays(s, hover); // 18
   out += `\n${vr.name} (${KIND_NAME[vr.kind] ?? vr.kind}): ${what}${ground}${site ? `\n${site}` : ''}`;

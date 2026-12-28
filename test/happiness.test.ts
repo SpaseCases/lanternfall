@@ -17,6 +17,7 @@ import { clearTrees } from '../src/sim/nodes.ts';
 import { buildRoad } from '../src/sim/roadWay.ts';
 import { step } from '../src/sim/sim.ts';
 import { addBuilding, addVillager, createState } from '../src/sim/state.ts';
+import { valleyOf } from '../src/sim/territory.ts';
 import { maxHp } from '../src/sim/walls.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
 import { fieldSays } from '../src/ui/foodWords.ts';
@@ -270,6 +271,7 @@ test('a manor turns a church or tavern into the grand one: further, sturdier, cl
   const { x, y } = church;
   s.wood = s.stone = 1000;
   s.territory = true;
+  s.regions = valleyOf(s).regions.map(() => ({ claimed: true, outpost: -1, camp: 'none', revealed: true, lost: -1 })); // 28: all of it the town's
   keepOf(s)!.grade = 1;
   assert.equal(grandProblem(s, church), 'locked');
   step(s, [{ t: 'upgrade', x, y }]);

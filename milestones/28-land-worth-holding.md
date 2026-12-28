@@ -12,7 +12,7 @@ Picked from the reviewers' lists on 2026-12-27: A3 (losing land costs nothing: a
 4. **The horn allows for the march (A4).** A band with further to walk gives more warning.
 5. **The bot mayor takes lost land back**, before it claims anything new.
 
-## Open questions (ask first, recommended answer first)
+## Open questions (answered 2026-12-27: "A for all")
 1. **You lose a region. What there stops, and falls to ruin after a season?** A: every place where people work (mines, farms, woodcutters, smithies); houses, storehouses, walls and towers stay yours and go on as before. B: everything but walls and towers, so the people living there also lose their homes. C: everything, walls and towers too.
 2. **What can you do with those ruins once the land is yours again?** A: your builders put them up again by themselves for half the price, as they do with burnt buildings now. B: the same, at the full price. C: nothing: they are gone, and you build new ones.
 3. **What does taking a region back cost?** A: a new outpost at the usual price. B: a new outpost at half price while the old buildings still stand (the first season).
@@ -24,7 +24,7 @@ Why A each time. 1: losing a mine hurts, but one lost outpost can't empty the to
 - **The season** is `DAYS_PER_SEASON` (3 days, 12 minutes at 1×) counted from the moment of the loss, not from the calendar's next season. Taking the region back clears it; losing it again starts a new count.
 - **Taking down your own outpost is losing the region too.** Otherwise it would be a way round the rule. The second click that 25 asks for on a finished outpost says so.
 - **Which land a building is on** goes by its middle, with the same `regionAt` as everything else.
-- **Sites** on lost land wait, as if they had no builder, and fall with the rest. What was in the building's own store goes with it; the town's stores are untouched.
+- **Sites of workplaces** on lost land wait, as if they had no builder, and vanish with the season (a half-finished site leaves no ruin). Sites of houses and walls go on. What was in the building's own store goes with it; the town's stores are untouched.
 - **You may still demolish on lost land** for the usual half back.
 - **Messages:** one at the loss, naming how many places stopped and how long you have; one the day before the ruin; one when it happens. Never one per building.
 - The places also stand in 25's list of stuck workplaces, since the player can put it right.
@@ -39,16 +39,14 @@ Why A each time. 1: losing a mine hurts, but one lost outpost can't empty the to
 
 ## Where things are
 Read with `tools/outline.ts`.
-- **Losing and claiming:** `src/sim/territory.ts`: `onRemoved` (outpost gone: `claimed` off, message `regionLost`; a demolished one comes here too), `onFinished` (claimed), `claimProblem`, `claimedAt`, `regionAt`, `frontierRegions`. `RegionState` in `types.ts` gets the tick of the loss.
-- **Stopping work:** `src/sim/work.ts`: `spent` (a reason, or '') and `slots` (no hands for what is spent, burning or a site): the new reason goes here. `assignJobs`, `setNote` and `SPENT_NOTES` in `economy.ts` release the workers and set `b.note`; `buildingPanel.ts` shows it. `stuckPlaces` in `work.ts` is 25's list.
-- **Places that make things without workers of their own** (fields, pastures, ponds) hang on a workplace; check each stops with it.
-- **Ruins:** `src/sim/repairs.ts`: `addRuin(s, b, burnt)`, `ruinPrice`, `ruinBlocked` (a ruin on lost land already waits), `rebuild`. `burnDown` in `fire.ts` is the pattern: `removeBuilding`, `retarget`, `addRuin`. Drawn by `ruinOf` in `src/render/townView.ts`.
-- **Where a band starts:** `src/sim/raids.ts`: `pickSide` and `lordSide` choose the side and the far tile, `approach` walks the raiders' path back from the target by `RAID_APPROACH` (60 tiles, `config.ts`; a siege 75), and `spawnFrontierRaid` uses it. It has to go on back until the tile is off held land and out of the ring.
-- **Inside a ring:** `walledIn(s)` in `src/sim/enclosed.ts`, kept until a building changes.
-- **The horn:** `stepSchedule` and `warn` in `raids.ts` (`RAID_WARNING`, a day), `s.coming` (`Coming` in `types.ts`), `ticksToNextRaid`. Also read by `quiet` in `townEvents.ts`, `BOT_AHEAD` in `bot.ts`, `raidLine` in `src/ui/siegeWords.ts` and the parley (`truceHolds`).
-- **The mayor:** `claimNext` in `src/sim/bot.ts`.
-- **Words:** `src/ui/helpWords.ts` ("Claiming a region"), `tipWords.ts` (the outpost's), the region card in `hud.ts`.
-- **Tests to extend:** `test/territory.test.ts`, `raids.test.ts`, `warlords.test.ts`, `warnings.test.ts`, `bot.test.ts`.
+- **Lost workplaces:** `src/sim/lostLand.ts` (new): `isLost`, `stoppedIn`, `daysLeft`, `worthBack` (for the mayor), `onLostLand` (a ruin), `lossSays`, and `stepLost`, once a tick from `sim.ts`: the warning a day before, then the ruins. `LOST` in `config.ts`, `RegionState.lost` and `Ruin.left` in `types.ts`. The words "Not your land any more." are `NOT_YOURS` in `landWords.ts`.
+- **Who stops:** `spent` in `work.ts` (no hands), `assignJobs` and `planBuild` in `economy.ts`, `hutBy` in `handwork.ts` (the general's own work), `pickRepair` in `repairs.ts`, the upgrade checks in `upgrades.ts` and `grand.ts`.
+- **Losing and claiming:** `onRemoved` and `onFinished` in `territory.ts`.
+- **Where a band sets out:** `setOut` in `raids.ts` (back along its path until it is `outside`), `freeEdge` and `edgesOutside` (the map's edge, off held land). `MARCH` in `config.ts`.
+- **When:** `stepSchedule` in `raids.ts`: `muster` chooses the side and works out the march once, two and a half days before the raid's hour (`SimState.muster`); the horn goes `Coming.early` sooner; `Raid.due` is the hour it should be there, `Raid.near` turns true then, or when it comes within sight of a building. Until then the town works on (`raidOn` in `sim.ts`).
+- **The mayor:** `claimNext` in `bot.ts`.
+- **Words:** `buildingPanel.ts`, `repairWords.ts` (`ruinSays`), `demolishWords.ts` (your own outpost), `hud.ts` (the region under the pointer), `siegeWords.ts` (`raidLine`), `helpWords.ts`, `tipWords.ts`. A ruin left by neglect doesn't glow or smoke: `fireView.ts`.
+- **Tests:** `test/lost-land.test.ts`.
 
 ## Notes
 - A raider walks 1.7 m/s, so today's 120 m take 70 seconds, about 7 hours of a day. A band from 300 m is on its way for 17. That is why question 4 matters.

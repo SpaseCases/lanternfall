@@ -9,6 +9,7 @@ import { wildTiles } from './fire.ts';
 import { distToBuilding, inGrid, tileIndex, tileOfMetres } from './grid.ts';
 import { handsFull } from './gear.ts';
 import { fetchesFrom, layLogs, logsBy, takeLogs } from './logs.ts';
+import { isLost } from './lostLand.ts';
 import { fell, treePos, treesOn } from './nodes.ts';
 import { addToStores, full, isStore } from './stores.ts';
 import { condition, mendable, mendShort, repairOnce } from './repairs.ts';
@@ -49,7 +50,7 @@ export function catchSpot(b: Pick<Building, 'kind' | 'x' | 'y' | 'turn'>): { x: 
 function hutBy(s: SimState, u: Unit, kind: Hut): Building | null {
   let best: Building | null = null;
   for (const b of s.buildings) {
-    if (b.kind !== kind || b.work > 0) continue;
+    if (b.kind !== kind || b.work > 0 || isLost(s, b)) continue;
     const p = catchSpot(b);
     if ((p.x - u.x) ** 2 + (p.z - u.z) ** 2 > HANDWORK.spot ** 2) continue;
     if (!best || (best.rack >= HANDWORK.rack[kind] && b.rack < HANDWORK.rack[kind])) best = b;

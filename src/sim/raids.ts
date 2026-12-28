@@ -7,9 +7,10 @@
 
 import { speak } from './lordWord.ts';
 import { truceHolds } from './parley.ts';
-import { BAND, EDGES, GRID, GREAT_SIEGE_YEAR, LORD, LORDS, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TILE, bandMix, lordMix, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { BAND, DAY_TICKS, EDGES, GRID, GREAT_SIEGE_YEAR, LORD, LORDS, MARCH, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TICK_HZ, TILE, bandMix, lordMix, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
 import { gotAway } from './capture.ts';
 import { isNight, tickAt, yearOf } from './clock.ts';
+import { walledIn } from './enclosed.ts';
 import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
 import { distToBuilding, keepOf } from './grid.ts';
 import { holdsOf } from './holds.ts';
@@ -20,7 +21,7 @@ import { raidSpoils } from './seat.ts';
 import { twinOf } from './siege.ts';
 import { addRaider, emit } from './state.ts';
 import { addToStores } from './stores.ts';
-import { frontierRegions, valleyOf } from './territory.ts';
+import { claimedAt, frontierRegions, valleyOf } from './territory.ts';
 import type { Coming, Raid, Side, SimState, Unit } from './types.ts';
 import { isWildEdge } from './valley.ts';
 import { lordEngines, nextPlan, siegeHosts, type Plan } from './warlords.ts';
@@ -33,20 +34,44 @@ export const NO_RAIDS = 1e12;
 export const OLD_GRID = 64;
 export const OLD_OFFSET = (GRID - OLD_GRID) / 2;
 
-/** Sounds the horn a day ahead, and spawns the scheduled raid when its time comes. */
+/**
+ * Sounds the horn and spawns the scheduled raid when its time comes. 28: a band with far to walk sets out before its
+ * hour, so that it's here at the same hour as ever, and the horn goes a day before it sets out. Its way is chosen once,
+ * early enough for the longest march (`s.muster`).
+ */
 export function stepSchedule(s: SimState): void {
   const p = nextPlan(s);
   const at = tickAt(p.day, p.hour);
-  if (!s.coming && s.tick >= at - RAID_WARNING && s.tick < at) {
-    if (truceHolds(s, p)) return stepRaids(s); // 9s
-    warn(s, p);
+  if (!s.coming && s.tick < at && s.tick >= at - MARCH.most - RAID_WARNING) {
+    let m = s.muster;
+    if (m?.raid !== s.nextRaid || m.lord !== p.lord) m = s.muster = muster(s, p);
+    if (s.tick >= at - m.early - RAID_WARNING) {
+      if (!isTarget(s, m.region)) m = muster(s, p); // the land it was after has changed hands since
+      s.muster = null;
+      if (truceHolds(s, p)) return stepRaids(s); // 9s
+      s.coming = m;
+      warn(s, p, m, at);
+    }
   }
-  if (s.tick >= at) {
+  if (s.tick >= at - (s.coming?.early ?? 0)) {
     s.nextRaid++;
+    s.muster = null;
     spawnRaid(s, p.size, { year: p.year, coming: s.coming, siege: p.siege ? p.year : 0, lord: p.lord || undefined });
     s.coming = null;
   }
   stepRaids(s);
+}
+
+/** Can a raid still go for region r: the main building's, or frontier? */
+const isTarget = (s: SimState, r: number): boolean => r <= 0 || frontierRegions(s).includes(r);
+
+/** 28: chooses where the next raid comes from, and works out how long before its hour it has to set out. */
+function muster(s: SimState, p: Plan): Coming {
+  const c = p.siege ? pickSides(s, p.year) : { ...pickSide(s, p.lord), second: null };
+  const slowest = Math.min(RAIDERS.axe.speed, ...(p.lord ? lordEngines(s, p.lord, p.year) : []).map((e) => SIEGE.speed[e]));
+  const early = (side: Side): number => Math.round(((setOut(s, side, !!p.siege, p.lord)?.more ?? 0) / slowest) * TICK_HZ);
+  // Two camps set out together: the one with less far to go is there first, and waits.
+  return { raid: s.nextRaid, lord: p.lord, ...c, early: Math.min(MARCH.most, Math.max(early(c), c.second ? early(c.second) : 0)) };
 }
 
 /** Ticks until the next scheduled raid. */
@@ -66,16 +91,18 @@ export const comingFrom = (s: SimState): string | null => (s.coming && scoutsKno
 /** 32: 'north', or 'north and the east' for a siege with two camps. */
 const sidesOf = (c: Side & { second: Side | null }): string => EDGES[c.edge]! + (c.second ? ` and the ${EDGES[c.second.edge]!}` : '');
 
-function warn(s: SimState, p: Plan): void {
-  const c = p.siege ? pickSides(s, p.year) : { ...pickSide(s, p.lord), second: null };
-  s.coming = { raid: s.nextRaid, lord: p.lord, ...c };
+function warn(s: SimState, p: Plan, c: Coming, at: number): void {
+  // 28: nights count from dawn to dawn, so one after midnight belongs to the day before.
+  const dawn = (t: number): number => Math.floor((t - tickAt(0, 5)) / DAY_TICKS);
+  const days = s.tick >= at - RAID_WARNING ? 1 : dawn(at) - dawn(s.tick);
   const yours = ` ${defenders(s)}`; // 9l
   if (p.siege) {
     const great = siegeForce(p.year, s.level).great;
-    emit(s, 'raidWarning', `The horn! ${great ? 'The Great Siege is coming: every raider in the wild' : 'A siege army'}${scoutsKnow(s) ? `, about ${p.size} men,` : ''} will be here within a day${scoutsKnow(s) ? `, from the ${sidesOf(c)}${c.second ? ', in two camps' : ''}` : ''}.${yours}${great ? ' Hold, and the valley is yours.' : ''}`);
+    emit(s, 'raidWarning', `The horn! ${great ? 'The Great Siege is coming: every raider in the wild' : 'A siege army'}${scoutsKnow(s) ? `, about ${p.size} men,` : ''} will be here within ${days > 1 ? `${COUNT[days] ?? days} days` : 'a day'}${scoutsKnow(s) ? `, from the ${sidesOf(c)}${c.second ? ', in two camps' : ''}` : ''}.${yours}${great ? ' Hold, and the valley is yours.' : ''}`);
     return;
   }
-  const when = p.hour >= 20 || p.hour < 5 ? 'tomorrow night' : 'this time tomorrow';
+  const night = p.hour >= 20 || p.hour < 5;
+  const when = days > 1 ? (days > 2 ? `in ${COUNT[days] ?? days} ${night ? 'nights' : 'days'}` : `the ${night ? 'night' : 'day'} after tomorrow`) : days < 1 ? (night ? 'tonight' : 'today') : night ? 'tomorrow night' : s.tick >= at - RAID_WARNING ? 'this time tomorrow' : 'tomorrow';
   const where = c.region >= 0 ? `, making for ${valleyOf(s).regions[c.region]!.name}` : '';
   const L = p.lord ? LORDS[p.lord] : null;
   emit(s, 'raidWarning', (scoutsKnow(s)
@@ -83,6 +110,8 @@ function warn(s: SimState, p: Plan): void {
     : `The horn! Scouts report about ${p.size} raiders coming ${when} from the ${EDGES[c.edge]!}${where}.`
     : `The horn! Raiders are coming ${when}. Nobody knows whose they are or from which side: a scout post would tell you.`) + yours);
 }
+
+const COUNT = ['no', 'one', 'two', 'three', 'four'];
 
 /** 9l: how many fight for the town, for the horn to set beside how many are coming. */
 function defenders(s: SimState): string {
@@ -128,9 +157,37 @@ function pickSide(s: SimState, lord: LordId | '' = ''): { region: number; from: 
       if (d < best) (best = d), (from = t);
     }
   }
+  from = freeEdge(s, from); // 28
   const fx = from % GRID;
   const fy = (from - fx) / GRID;
   return { region, from, edge: fy === 0 ? 0 : fx === GRID - 1 ? 1 : fy === GRID - 1 ? 2 : 3 };
+}
+
+/** 28: could a band come out of the wild on tile t: nothing the town holds within `clear` tiles, no ring of walls round it, and out of sight of every building? With `clear` 0, only the first two. */
+function outside(s: SimState, t: number, clear: number): boolean {
+  const x = t % GRID;
+  const y = (t - x) / GRID;
+  const ring = walledIn(s);
+  for (let ty = Math.max(0, y - clear); ty <= Math.min(GRID - 1, y + clear); ty++)
+    for (let tx = Math.max(0, x - clear); tx <= Math.min(GRID - 1, x + clear); tx++) if (ring[ty * GRID + tx] || claimedAt(s, tx, ty)) return false;
+  return clear === 0 || !s.buildings.some((b) => distToBuilding(b, (x + 0.5) * TILE, (y + 0.5) * TILE) < BAND.sight);
+}
+
+/** 28: the wild's edge where the town holds nothing (all of it, if the town holds land all round). */
+function edgesOutside(s: SimState): readonly number[] {
+  const all = valleyOf(s).wildEdge;
+  for (const clear of [MARCH.clear, 0]) {
+    const free = all.filter((t) => outside(s, t, clear));
+    if (free.length) return free;
+  }
+  return all;
+}
+
+/** 28: the edge tile nearest `from` that is off the town's land. */
+function freeEdge(s: SimState, from: number): number {
+  if (outside(s, from, MARCH.clear)) return from;
+  const d2 = (t: number): number => ((t % GRID) - (from % GRID)) ** 2 + (Math.floor(t / GRID) - Math.floor(from / GRID)) ** 2;
+  return edgesOutside(s).reduce((a, t) => (d2(t) < d2(a) ? t : a));
 }
 
 /** 32: does the siege of this year camp on two sides? By the town's seed, so the same town always meets the same sieges. */
@@ -144,7 +201,6 @@ function pickSides(s: SimState, year: number): Side & { second: Side | null } {
   const first = pickSide(s);
   const keep = keepOf(s);
   if (!s.territory || !keep || !twoCamps(s.seed, year)) return { ...first, second: null };
-  const v = valleyOf(s);
   /** From the keep to the camp of an army from edge tile `from`. */
   const camp = (from: number): [number, number] | null => {
     const t = campTile(s, from, keep.id, true);
@@ -158,7 +214,8 @@ function pickSides(s: SimState, year: number): Side & { second: Side | null } {
     const at = camp(from);
     return at ? [{ region, from, edge: side(at), at }] : [];
   };
-  const ways = Array.from({ length: WAYS }, (_, k) => way(0, v.wildEdge[Math.floor((k * v.wildEdge.length) / WAYS)]!)).flat();
+  const free = edgesOutside(s); // 28
+  const ways = Array.from({ length: WAYS }, (_, k) => way(0, free[Math.floor((k * free.length) / WAYS)]!)).flat();
   const other = (a: Way): Way[] => ways.filter((b) => apart(a, b));
   // The side it would have come from; if nothing lies across from that, any side that has one.
   let firsts = way(first.region, first.from).filter((a) => other(a).length);
@@ -218,7 +275,7 @@ export function spawnRaid(s: SimState, size: number, o: RaidOptions = {}): void 
 
 /** 8a: a siege army out of the wild; 32: some come as two, one to each side of the town. */
 function spawnSiege(s: SimState, men: Man[], o: RaidOptions & { siege: number }): void {
-  const told = o.coming && (o.coming.region === 0 || frontierRegions(s).includes(o.coming.region)) ? o.coming : null;
+  const told = o.coming && isTarget(s, o.coming.region) ? o.coming : null;
   const c = told ?? pickSides(s, o.siege);
   if (!c.second) {
     const raid = spawnFrontierRaid(s, men, [], { ...o, side: c });
@@ -274,7 +331,7 @@ const roll = (s: SimState, raid: Raid, e: SiegeEngine, x: number, z: number): vo
 
 /** 8a: makes a band the winter siege of a year. */
 function layRaid(s: SimState, raid: Raid, year: number, kit = siegeKit(s, year)): void {
-  Object.assign(raid, { siege: year, great: siegeForce(year, s.level).great, until: s.tick + SIEGE.camp, ...kit });
+  Object.assign(raid, { siege: year, great: siegeForce(year, s.level).great, until: Math.max(s.tick, raid.due) + SIEGE.camp, ...kit });
 }
 
 /** What a siege army builds, the warlords' share with it. */
@@ -289,7 +346,7 @@ export function newRaid(s: SimState, size: number, rams = 0, edge = 0, region = 
   const raid: Raid = {
     id: s.nextId++, size: size + rams, night: isNight(s.tick), edge, tick: s.tick, alive: size + rams, done: false, region, target, leaving: false,
     tactics, phase: 'march', gx: -1, gz: -1, since: s.tick, men: size, melee: size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: false,
-    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [], camp: null, alight: [], twin: -1,
+    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [], camp: null, alight: [], twin: -1, due: s.tick, near: true,
   };
   s.raids.push(raid);
   return raid;
@@ -363,16 +420,20 @@ function spawnFrontierRaid(s: SimState, men: Man[], engines: SiegeEngine[], o: R
   const lord = o.siege ? '' : (o.lord ?? '');
   const v = valleyOf(s);
   // 8: from where the horn said, unless that region isn't frontier any more.
-  const c = o.side ?? (o.coming && (o.coming.region === 0 || frontierRegions(s).includes(o.coming.region)) ? o.coming : pickSide(s, lord));
+  const c = o.side ?? (o.coming && isTarget(s, o.coming.region) ? o.coming : pickSide(s, lord));
   const { region: r, from, edge: e } = c;
   const fx = from % GRID;
   const fy = (from - fx) / GRID;
-  const out = o.siege ? -1 : s.regions[r]!.outpost; // 8a: a siege is for the keep
-  const target = out >= 0 && buildingById(s, out) ? out : (keepOf(s)?.id ?? -1);
+  const { target, near } = aimOf(s, r, !!o.siege, lord);
   const raid = newRaid(s, size, rams, e, r, target, o.tactics ?? true);
+  // 28: it's on its way before its hour, and the town goes on with its day until then (or until it comes near).
+  raid.due = s.tick + (o.coming?.early ?? 0);
+  raid.near = raid.due === s.tick;
+  raid.night = isNight(raid.due);
   if (o.siege) layRaid(s, raid, o.siege, o.kit);
   const span = GRID * TILE;
   const centre = (e === 0 || e === 2 ? fx + 0.5 : fy + 0.5) * TILE;
+  const home = !outside(s, from, 0); // 28
   // 6c: spread along the edge, but only on wild tiles (not into the mountains or the river);
   // a spot off them falls back to the edge tile the band comes from.
   const place = (k: number, n: number, gap: number, depth: number): [number, number] => {
@@ -381,22 +442,19 @@ function spawnFrontierRaid(s: SimState, men: Man[], engines: SiegeEngine[], o: R
     const z = e === 1 || e === 3 ? along : e === 0 ? depth : span - depth;
     const ex = e === 0 || e === 2 ? Math.floor(x / TILE) : fx;
     const ez = e === 1 || e === 3 ? Math.floor(z / TILE) : fy;
-    if (isWildEdge(v, Math.min(GRID - 1, ex), Math.min(GRID - 1, ez))) return [x, z];
+    const [tx, tz] = [Math.min(GRID - 1, ex), Math.min(GRID - 1, ez)];
+    if (isWildEdge(v, tx, tz) && (home || outside(s, tz * GRID + tx, 1))) return [x, z]; // 28: nor on the town's land, unless it holds the whole edge
     const dx = e === 1 ? -depth : e === 3 ? depth : 0;
     const dz = e === 0 ? depth : e === 2 ? -depth : 0;
     return [(e === 3 ? 0 : e === 1 ? span : (fx + 0.5) * TILE) + dx, (e === 0 ? 0 : e === 2 ? span : (fy + 0.5) * TILE) + dz];
   };
-  // 7f: a band making for the main building itself (no outpost on the way) would walk half the
-  // valley to reach it; it comes out of the wild nearer, along its own path in, RAID_APPROACH out.
-  // 8c: a warlord's band always does, on its way from his stronghold.
-  let near = (out < 0 || lord) && target >= 0 ? approach(s, from, target, o.siege ? SIEGE.approach : RAID_APPROACH) : -1;
-  if (near < 0 && lord) near = from;
+  const start = near ? (setOut(s, c, !!o.siege, lord)?.t ?? (lord ? from : -1)) : -1;
   for (let k = 0; k < size; k++) {
-    const [x, z] = near >= 0 ? scatter(s, near, 2.5) : place(k, size, 1.6, randRange(s, 0.5, 3.5));
+    const [x, z] = start >= 0 ? scatter(s, start, 2.5) : place(k, size, 1.6, randRange(s, 0.5, 3.5));
     enlist(s, raid, men[k]!, x, z);
   }
   for (let k = 0; k < rams; k++) {
-    const [x, z] = near >= 0 ? scatter(s, near, 1) : place(k, rams - 1, 4, 1);
+    const [x, z] = start >= 0 ? scatter(s, start, 1) : place(k, rams - 1, 4, 1);
     roll(s, raid, engines[k]!, x, z);
   }
   if (raid.tactics) planFrom(s, raid);
@@ -406,17 +464,49 @@ function spawnFrontierRaid(s: SimState, men: Man[], engines: SiegeEngine[], o: R
   return raid;
 }
 
-/** 7f: the tile on the band's path from edge tile `from` to building `target` that is `out` tiles from its end (or `from` if the path is shorter, -1 if there's none). */
-function approach(s: SimState, from: number, target: number, out: number): number {
-  const f = raiderField(s, target, from);
-  if (!f) return -1;
-  const path = [from];
+/**
+ * What a band after region r marches on: its outpost, or the main building. `near`: it comes out of the wild along its
+ * path in. 7f: a band making for the main building itself (no outpost on the way) would walk half the valley to reach
+ * it, so it does; 8c: a warlord's band always does, on its way from his stronghold; the wild's band for an outpost
+ * comes in at the edge of the map. 8a: a siege is for the main building.
+ */
+function aimOf(s: SimState, r: number, siege: boolean, lord: LordId | ''): { target: number; near: boolean } {
+  const out = siege || r < 0 ? -1 : s.regions[r]!.outpost;
+  const target = out >= 0 && buildingById(s, out) ? out : (keepOf(s)?.id ?? -1);
+  return { target, near: (out < 0 || !!lord) && target >= 0 };
+}
+
+/**
+ * 28: where a band from side `c` comes out of the wild, and how many metres `more` it has to walk than one that starts
+ * RAID_APPROACH tiles (SIEGE.approach for a siege) from the end of its path. It goes back along its path from there until
+ * it's outside the town's land and walls and out of sight. If no such tile is on the path, it starts at the far end:
+ * the map's edge or the stronghold's gate. Null if it has no way in.
+ */
+export function setOut(s: SimState, c: Side, siege: boolean, lord: LordId | ''): { t: number; more: number } | null {
+  if (c.from < 0) return null;
+  const { target, near } = aimOf(s, c.region, siege, lord);
+  const f = target >= 0 ? raiderField(s, target, c.from) : null;
+  if (!f) return null;
+  const path = [c.from];
   for (let i = 0; i < GRID * 4 && distAt(f, path[path.length - 1]!) > 0; i++) {
     const n = nextAt(f, path[path.length - 1]!);
     if (n < 0) break;
     path.push(n);
   }
-  return path[Math.max(0, path.length - 1 - out)]!;
+  const usual = Math.max(0, path.length - 1 - (siege ? SIEGE.approach : RAID_APPROACH));
+  let k = near ? usual : 0;
+  if (near) {
+    for (const clear of [MARCH.clear, 0]) {
+      for (k = usual; k > 0 && !outside(s, path[k]!, clear); k--);
+      if (k > 0 || outside(s, path[0]!, clear)) break;
+    }
+  }
+  let more = 0;
+  for (let i = k; i < usual; i++) {
+    const [a, b] = [path[i]!, path[i + 1]!];
+    more += a % GRID !== b % GRID && Math.floor(a / GRID) !== Math.floor(b / GRID) ? TILE * Math.SQRT2 : TILE;
+  }
+  return { t: path[k]!, more };
 }
 
 /** A raider's spot round tile t: within `r` m, on open ground. */
@@ -460,6 +550,7 @@ function stepRaids(s: SimState): void {
       spotted(s, raid);
     }
     const look = s.tick % 15 === 0;
+    if (!raid.near && (s.tick >= raid.due || (look && band.some((u) => s.buildings.some((b) => distToBuilding(b, u.x, u.z) < BAND.sight))))) raid.near = true; // 28
     for (const u of band) {
       if (!raid.leaving && u.dest !== -2) continue;
       const tx = Math.floor(u.x / TILE);

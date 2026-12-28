@@ -157,7 +157,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       q.setFromEuler(new THREE.Euler((hash2(k, 945) - 0.5) * 0.24, hash2(k, 946) * 6.28, (hash2(k, 947) - 0.5) * 0.24));
       trunks.setMatrixAt(trunks.count++, m.compose(p.set(at.x, groundAt(at.x, at.z) - 0.05, at.z), q, scale.set(w, w * (0.75 + hash2(k, 948) * 0.6), w)));
     }
-    for (const r of s.ruins) if (r.burnt) {
+    for (const r of s.ruins) if (r.burnt && !r.left) {
       const half = (BUILDINGS[r.kind].size * TILE) / 2;
       flat(ash, r.x * TILE + half, r.y * TILE + half, half * 3.4, r.id);
     }
@@ -248,7 +248,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       for (const r of s.ruins) {
         if (ruins.has(r.id)) continue;
         ruins.add(r.id);
-        if (r.burnt) ember(r.id, r.x, r.y, BUILDINGS[r.kind].size * TILE / 2, 0.5);
+        if (r.burnt && !r.left) ember(r.id, r.x, r.y, BUILDINGS[r.kind].size * TILE / 2, 0.5);
       }
       for (const [id, e] of embers) if ((e.left -= dt) <= 0) embers.delete(id);
       const next = `${[...level.keys()].join()}|${s.wild.map((w) => `${w.id}:${w.burning.map((c) => c.t).join()}`).join(';')}|${s.pools.map((o) => o.until + o.x).join()}|${[...embers.keys()].join()}|${s.raids.flatMap((r) => r.alight.map((a) => a.id)).join()}`;
@@ -258,7 +258,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       }
       for (const d of drive) d.s.want = d.on();
       fx.update(dt, daylight);
-      const g = `${s.ash.length}:${s.ash[0]?.tick}:${s.ash[s.ash.length - 1]?.t}:${s.ruins.filter((r) => r.burnt).map((r) => r.id).join()}:${s.ash.length ? s.nodeRev : 0}`;
+      const g = `${s.ash.length}:${s.ash[0]?.tick}:${s.ash[s.ash.length - 1]?.t}:${s.ruins.filter((r) => r.burnt && !r.left).map((r) => r.id).join()}:${s.ash.length ? s.nodeRev : 0}`;
       if (fresh || g !== groundKey) {
         groundKey = g;
         layGround(s);

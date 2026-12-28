@@ -47,6 +47,7 @@ import type { Building, Command, Raid, SimState, Squad, Unit } from './types.ts'
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
 import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
+import { worthBack } from './lostLand.ts';
 import { areaOf, canGrow, grandProblem, type GrandKind } from './grand.ts';
 import { lockedBy, raiseProblem, regionCap, regionsHeld, seatLevel } from './seat.ts';
 import type { RegionKind, SquadType } from './config.ts';
@@ -316,8 +317,8 @@ function claimedDeposit(s: SimState, res: Deposit): boolean {
   return false;
 }
 
-/** M6: the next step of claiming a region (a kind it needs first, else the nearest to the keep). */
-function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
+/** M6: the next step of claiming a region (28: one it lost with workplaces in it before any other; then a kind it needs, else the nearest to the keep). */
+export function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
   if (!s.territory || s.regions.some((r) => r.outpost >= 0 && !r.claimed)) return [];
   if (regionsHeld(s) >= regionCap(s)) return []; // 7f: raise the main building first
   const v = valleyOf(s);
@@ -331,7 +332,7 @@ function claimNext(s: SimState, want: RegionKind | Deposit | null): Command[] {
     const p = claimProblem(s, reg.id);
     if (p !== null && p !== 'camp' && p !== 'hidden') continue;
     if (standing(s, reg.id)) continue; // 8c: its camps are cleared for free, but a stronghold takes an army
-    const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && (reg.kind === want || has.has(reg.id)) ? 1e6 : 0);
+    const d = (reg.hx - keep.x) ** 2 + (reg.hy - keep.y) ** 2 - (want && (reg.kind === want || has.has(reg.id)) ? 1e6 : 0) - (worthBack(s, reg.id) ? 1e9 : 0);
     if (d < best) (best = d), (pick = reg.id);
   }
   if (pick < 0) return [];
@@ -769,6 +770,8 @@ function buildNext(s: SimState): Command[] {
     [raiseNow, () => [{ t: 'raise' }]],
     // 9k: the first quarry comes straight after the hall: towers, and everything after them, wait for its stone. (15: a camp digs only if it's short of the hall's.)
     [open('quarry') && (level > 0 || s.stone < next.stone) && farms > 0 && woodcutters.length > 0 && !working('quarry', 'stone'), () => quarry()],
+    // 28: lost land first, before its workplaces fall to ruin, once the raiders are gone.
+    [s.territory && !s.raids.some((r) => !r.done) && s.regions.some((r, i) => !r.claimed && worthBack(s, i)), () => claimNext(s, null)],
     // M6: claim land for ore and stone the town has no claim on.
     [open('mine') && villagers >= 8 && !claimedDeposit(s, 'ore'), () => claimNext(s, 'ore')],
     [!claimedDeposit(s, 'stone') && s.stone < 150, () => claimNext(s, 'hills')],

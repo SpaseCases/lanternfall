@@ -16,6 +16,7 @@ import { freeFrom } from './capture.ts';
 import type { LandProblem } from './landWords.ts';
 import { BUILDINGS, CAMP, CROWD, DT, GRID, HOLD, LAND, RAIDER, SEAT, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
+import { lossSays } from './lostLand.ts';
 import { CORE, CREEK, STEEP, WATER, walkable } from './landgen.ts';
 import { addBuilding, addRaider, emit } from './state.ts';
 import { clearUnder as clearUnderNodes } from './nodes.ts';
@@ -49,7 +50,7 @@ export function startRegions(_v: Valley): number[] {
 /** Fresh region records for a new town: the start land claimed (its outposts come in state.ts), camps held, only the start land revealed. */
 export function freshRegions(v: Valley): RegionState[] {
   const start = startRegions(v);
-  const out: RegionState[] = v.regions.map((r) => ({ claimed: start.includes(r.id), outpost: -1, camp: r.camp && !start.includes(r.id) ? 'held' : 'none', revealed: false }));
+  const out: RegionState[] = v.regions.map((r) => ({ claimed: start.includes(r.id), outpost: -1, camp: r.camp && !start.includes(r.id) ? 'held' : 'none', revealed: false, lost: -1 }));
   for (const r of start) out[r]!.revealed = true; // 7h: the neighbours have to be scouted
   return out;
 }
@@ -177,6 +178,7 @@ export function onFinished(s: SimState, b: Building): void {
   const st = s.regions[r]!;
   if (st.outpost !== b.id || st.claimed) return;
   st.claimed = true;
+  st.lost = -1; // 28: taken back in time
   st.revealed = true;
   s.territoryRev++;
   emit(s, 'claimed', `${valleyOf(s).regions[r]!.name} is yours.`);
@@ -191,8 +193,9 @@ export function onRemoved(s: SimState, b: Building): void {
   st.outpost = -1;
   if (st.claimed) {
     st.claimed = false;
+    st.lost = s.tick; // 28
     s.territoryRev++;
-    emit(s, 'regionLost', `${valleyOf(s).regions[r]!.name} is lost: its outpost fell.`);
+    emit(s, 'regionLost', lossSays(s, r));
   }
 }
 

@@ -256,9 +256,9 @@ test('7f raids: the first comes on the first day of the first autumn, small and 
   for (let i = 1; i < 6; i++) assert.ok(raidPlan(i).day > raidPlan(i - 1).day || raidPlan(i).hour > raidPlan(i - 1).hour);
   // Nothing comes before it in a new town; it makes for the camp.
   const s = createState(10);
-  run(s, tickAt(p0.day, p0.hour) - 1);
+  run(s, tickAt(p0.day, 0) - 1);
   assert.equal(s.raids.length, 0, 'spring and summer of year 1 are safe');
-  run(s, 2);
+  run(s, tickAt(p0.day, p0.hour) + 1 - s.tick); // 28: with far to walk it sets out before its hour
   assert.equal(s.raids.length, 1);
   assert.equal(s.raids[0]!.night, false);
   assert.equal(s.raids[0]!.size, FIRST_RAID_SIZE);

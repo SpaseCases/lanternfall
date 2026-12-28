@@ -45,6 +45,8 @@ export function raidLine(s: SimState): RaidLine {
     const left = live.reduce((a, r) => a + (r.seen ? r.alive : 0), 0);
     // 8c: whose band it is, once it's been seen.
     const lord = live.find((r) => r.seen && r.lord)?.lord;
+    // 28: on its way, with far to go: the clock runs on to the hour it was due.
+    if (!live.some((r) => r.near)) return { text: `${lord ? cap(LORDS[lord].name) : 'Raiders'} on the way${left ? `, ${count(left, 'raider')}` : ''}: here in ${clock(Math.max(...live.map((r) => r.due)) - s.tick)}`, more: `They have set out and are still far off. ${LOOK}`, on: false };
     return { text: left ? `RAID! ${count(left, 'raider')} left` : 'RAID! Not seen yet', more: lord ? `${cap(LORDS[lord].name)}'s band. ${LOOK}` : LOOK, on: true };
   }
   if (s.nextRaid >= NO_RAIDS) return { text: 'Raids off', more: LOOK, on: false };
