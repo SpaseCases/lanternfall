@@ -2,11 +2,12 @@
 // input. A brain only returns a UnitInput; the player's commands (the
 // general, M4) produce the same shape and go through the same applyInput.
 
-import { BAND, BREACH_SPREAD, CAPTURE, CROWD, DT, GENERAL, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
+import { BAND, BREACH_SPREAD, CAPTURE, CROWD, DT, GENERAL, PLUNDER, RAIDER, RAIDERS, RAM, ROAD, SCOUT, SIEGE, SOLDIER_SPEED, TILE, GRID, VILLAGER, type RaiderRole } from './config.ts';
 import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, leaveField, ramField, raiderField, villagerField, type FlowField } from './field.ts';
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { FLOOR } from './stairTower.ts';
+import { leads } from './plunder.ts';
 import { topSpeed } from './tactics.ts';
 import { paceIn } from './weather.ts';
 import { COBBLE, roadMask } from './roads.ts';
@@ -49,7 +50,7 @@ export function raiderBrain(s: SimState, u: Unit, px = 0, pz = 0, goal = -1): Un
   let raid = null;
   for (const r of s.raids) if (r.id === u.raid) raid = r;
   const t = tileOf(u);
-  const f = raid && (raid.leaving || goal === -2) ? leaveField(s, t) : goal >= 0 ? raiderField(s, goal, t) : raiderField(s, raid ? raid.target : -1, t);
+  const f = raid && ((raid.leaving && goal < 0) || goal === -2) ? leaveField(s, t) : goal >= 0 ? raiderField(s, goal, t) : raiderField(s, raid ? raid.target : -1, t);
   if (!f) return IDLE;
   let n = nextAt(f, t);
   let attack: Building | null = null;
@@ -152,6 +153,7 @@ const SPEED = { villager: VILLAGER.speed, raider: RAIDER.speed, ram: RAM.speed, 
 /** 8: raiders by role; a broken band runs. */
 function raiderSpeed(s: SimState, u: Unit): number {
   const v = RAIDERS[u.role as RaiderRole].speed;
+  if (u.prey >= 0) return Math.max(v, PLUNDER.dash); // 29: after a villager
   const way = s.general.captive?.way;
   if (way?.up && (way.by === u.id || way.mate === u.id)) {
     // 9: a man in armour between two of them, at the slower one's pace: the one behind closes up to `gap`, the one in front waits for him.
@@ -161,6 +163,8 @@ function raiderSpeed(s: SimState, u: Unit): number {
     const over = Math.sqrt((o.x - u.x) ** 2 + (o.z - u.z) ** 2) - CAPTURE.gap;
     return pace * (way.by === u.id ? Math.max(0.3, Math.min(1, 1 - (over - 0.4) / 1.5)) : Math.max(0, Math.min(1.35, 1 + over * 1.5)));
   }
+  if (u.dest === -2 && u.raid >= 0 && u.carry > 0) return v * PLUNDER.pace; // 29
+  if (u.dest === -2 && u.raid >= 0 && leads(s, u)) return Math.min(v * PLUNDER.pace, VILLAGER.speed * 0.9);
   return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
 }
 

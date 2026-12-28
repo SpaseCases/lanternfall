@@ -30,6 +30,12 @@ export function full(s: SimState, res: Resource): boolean {
   return s[res] >= capacity(s, res);
 }
 
+/** How much of a good lies in storehouse (or granary) b: its share of the room there is for it. */
+export function heldIn(s: SimState, b: Building, res: Resource): number {
+  if (b.work > 0 || !isStore(b, res) || b.kind === 'keep') return 0;
+  return Math.floor((s[res] * (b.kind === 'granary' ? SPOIL.holds : storeRoom(b))) / capacity(s, res));
+}
+
 /** Puts goods in the stores, up to their room. Returns how many went in (the rest is lost). */
 export function addToStores(s: SimState, res: Resource, n: number): number {
   if (n <= 0) return 0;

@@ -8,7 +8,6 @@
 
 import { BAND, CROWD, EDGES, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
-import { indoors } from './home.ts';
 import { soldiersOut, squadOf, typeOf } from './army.ts';
 import { burns } from './fire.ts';
 import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField, UNREACHABLE } from './field.ts';
@@ -16,6 +15,7 @@ import { NAMES } from './combat.ts';
 import { buildingCentre, distToBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { stepCamp } from './nightCamp.ts';
+import { dealWith, sackWork, tieUp } from './plunder.ts';
 import { randRange } from './rng.ts';
 import { seatNow } from './seat.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp, twinOf } from './siege.ts';
@@ -40,7 +40,7 @@ const tileAt = (x: number, z: number): number => tileIndex(tileOfMetres(x), tile
 const mid = (t: number): [number, number] => [((t % GRID) + 0.5) * TILE, (Math.floor(t / GRID) + 0.5) * TILE];
 
 /** The tiles of a band's way from tile `from` to building `to`, that one's own left out. */
-function wayIn(s: SimState, from: number, to: number): number[] {
+export function wayIn(s: SimState, from: number, to: number): number[] {
   const f = raiderField(s, to, from);
   const path = [from];
   if (!f) return path;
@@ -81,6 +81,7 @@ const NOT_WORTH = new Set<Building['kind']>(['wall', 'gate', 'lamp', 'keep']);
  * the band makes for the nearest building in the same region instead, or else for the main building.
  */
 export function retarget(s: SimState, b: Building, byPlayer = false): void {
+  if (!byPlayer) sackWork(s, b); // 29
   for (const raid of s.raids) {
     if (raid.done || raid.leaving || raid.target !== b.id) continue;
     const band = s.units.filter((u) => u.raid === raid.id && u.hp > 0);
@@ -292,7 +293,7 @@ function shut(s: SimState, u: Unit, raid: Raid, tiles: number): boolean {
 }
 
 /** Can a man or horse go straight from a to b? */
-function openLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
+export function openLine(s: SimState, ax: number, az: number, bx: number, bz: number): boolean {
   const land = landBlocked(s);
   const n = Math.ceil(Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2));
   for (let i = 1; i < n; i++) {
@@ -504,16 +505,20 @@ function ride(u: Unit, m: Unit, charge: boolean, px: number, pz: number): UnitIn
   return pushed(IDLE, px * CROWD.pushWhileAttacking, pz * CROWD.pushWhileAttacking);
 }
 
-/** Plunder: the workers caught outside, then a torch on the roof and blows till it falls. */
+/** Plunder: the workers caught outside (29: he cuts down the men and ties up the women), then a torch on the roof and blows till it falls. */
 function pillage(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput {
   let v: Unit | null = null;
   let bd = RIDER.chase ** 2;
   for (const m of s.units) {
-    if (m.kind !== 'villager' || m.hp <= 0 || indoors(m) || offGround(m)) continue;
+    if (m.kind !== 'villager') continue;
     const d = (m.x - u.x) ** 2 + (m.z - u.z) ** 2;
-    if (d < bd && openLine(s, u.x, u.z, m.x, m.z)) (bd = d), (v = m);
+    if (d < bd && dealWith(s, raid, u, m) && openLine(s, u.x, u.z, m.x, m.z)) (bd = d), (v = m);
   }
   if (v) {
+    if (dealWith(s, raid, u, v) === 'tie' && bd <= RIDER.reach ** 2) {
+      tieUp(s, raid, u, v);
+      return pushed(IDLE, px, pz);
+    }
     const was = v.hp;
     const input = ride(u, v, true, px, pz);
     if (was > 0 && v.hp <= 0) emit(s, 'villagerKilled', 'Raiders on horseback cut down a villager.', v);

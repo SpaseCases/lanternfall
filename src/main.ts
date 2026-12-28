@@ -78,6 +78,7 @@ import { pastureAt } from './sim/pastures.ts';
 import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
+import { mountPlunderPanel } from './ui/plunderPanel.ts';
 import { mountTradePanel } from './ui/tradePanel.ts';
 import { mountParleyCard } from './ui/parleyCard.ts';
 import { mountTownCard } from './ui/townCard.ts';
@@ -530,6 +531,11 @@ const stuck = mountStuckList(hud.left, (id) => {
 const sideEl = document.createElement('div');
 sideEl.className = 'side-panels';
 hudEl.appendChild(sideEl);
+const lookAtRegion = (region: number): void => {
+  const r = valleyFor(state.seed).regions[region];
+  if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
+};
+const heldPanel = mountPlunderPanel(sideEl, { buy: (region) => queue({ t: 'buyBack', region }), look: lookAtRegion }); // 29
 const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
@@ -607,8 +613,7 @@ const genHud = mountGeneralHud(hudEl, {
   look: () => {
     const way = state.general.captive?.way;
     if (way) return camera.setPose({ tx: way.x, tz: way.z, dist: 40, pitch: 0.85 });
-    const r = valleyFor(state.seed).regions[state.general.captive?.region ?? -1];
-    if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
+    lookAtRegion(state.general.captive?.region ?? -1);
   },
 });
 const fps = mountFpsMeter(hudEl);
@@ -832,6 +837,7 @@ startLoop(
     parleyCard.update(state, fp.active);
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
+    heldPanel.update(state, fp.active);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad', yaw: fp.yaw, place: fp.active ? '' : stepOutPick()?.say ?? '' });
     {

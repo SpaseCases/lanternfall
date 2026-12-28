@@ -178,6 +178,7 @@ test('taken down it pays back its steps, one under way in full; its ruin goes up
 
 test('the bot mayor builds up a full house once there is stone to spare', () => {
   const s = createState(3);
+  s.nextRaid = 1e6; // 29: raids cut people down now, and a town short of hands asks days later
   keepOf(s)!.grade = 2;
   let asked = false;
   for (let i = 0; i < DAY_TICKS * 16 && !asked; i++) { // 9k: its towers, quarry and stores come first; 9l: and a hunter and houses; 15: and a gatherer

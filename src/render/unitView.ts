@@ -39,6 +39,7 @@ import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LA
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
+import { createPlunderView, LED_PACE } from './plunderView.ts';
 import { benchDeer } from './catchView.ts';
 import { createDeerLife } from './deerLife.ts';
 import { createFlockLife } from './flockLife.ts';
@@ -209,6 +210,7 @@ function arrowMesh(scene: THREE.Scene, cap: number): THREE.InstancedMesh {
 export function createUnitView(scene: THREE.Scene): UnitView {
   const CAP = 4096;
   const carts = createCarts(scene); // M5
+  const plunder = createPlunderView(scene); // 29
   const hearth = createHearth(scene);
   const engines = createEngineView(scene, footingSpan); // 7n
   const crowds = new Map<string, Crowd>();
@@ -516,6 +518,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       shadows = on;
       for (const c of crowds.values()) c.mesh.castShadow = on;
       carts.setShadows(on);
+      plunder.setShadows(on);
       hearth.setShadows(on);
       engines.setShadows(on);
       siege.setShadows(on);
@@ -641,7 +644,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         const again = b.again;
         if (b.skip && again) {
           put(again.body, again.m, again.clip, b.start, b.loop, b.rate, again.tints, b.fadeFrom, b.fadeAt);
-          if (u.kind === 'raider') banners.carried(u, again.pos, again.yaw);
+          if (u.kind === 'raider') banners.carried(u, again.pos, again.yaw), plunder.man(u, again.pos, again.yaw, lookOf(u).size);
           if (again.torch) (torchPoints[nt++] ??= new THREE.Vector3()).copy(again.torch);
           continue;
         }
@@ -893,7 +896,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
         pos.set(x, bob, z);
         if (gen || u.role === 'rider' || u.kind === 'soldier') m.compose(pos, q, one);
-        if (u.kind === 'raider' && !bed) banners.carried(u, pos, yaw); // 8c
+        if (u.kind === 'raider' && !bed) banners.carried(u, pos, yaw), plunder.man(u, pos, yaw, u.role === 'rider' ? 0 : lookOf(u).size); // 8c, 29
         if (gen) {
           // Another weapon is another body: nothing to fade from.
           const as = gen.mounted ? `${gen.weapon === 'lance' ? GENERAL_RIDER.lance : GENERAL_RIDER.sword}${this.hideGeneral}` : gen.weapon;
@@ -1185,6 +1188,13 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         arrows.setMatrixAt(na++, m.compose(pos, q.setFromUnitVectors(Z, dir.normalize()), one));
         return true;
       });
+      // 29: the captives, on a rope or by a camp's fire, in their own bodies.
+      for (const c of plunder.update(state, dt)) {
+        const who = dressed(c.id, null), full = have(who.body);
+        pos.set(c.x, c.y, c.z);
+        m.compose(pos, q.setFromEuler(e.set(0, c.yaw, 0)), size.set(who.size, who.size, who.size));
+        put(lodOf(full, eye ? eye.distanceToSquared(pos) : 0, false), m, VCLIP[c.clip], -phase(c.id), true, c.clip === 'walk' ? LED_PACE / pacesOf(who.body).walk : 1, who.tints);
+      }
       for (const ch of FILES) {
         const c = crowds.get(ch);
         if (!c) continue;

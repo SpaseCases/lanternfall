@@ -102,6 +102,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     waters: placeFish(valley),
     catches: [],
     logs: [],
+    plunder: { captives: [], sacks: [], hoards: [] },
     spoil: { today: noSpoil(), part: noSpoil() },
     ruins: [],
     waiting: [],

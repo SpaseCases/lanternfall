@@ -13,6 +13,7 @@
 // it, and stays revealed. Mountain cores belong to no region (NO_REGION).
 
 import { freeFrom } from './capture.ts';
+import { freeHoard } from './plunder.ts';
 import type { LandProblem } from './landWords.ts';
 import { BUILDINGS, CAMP, CROWD, DT, GRID, HOLD, LAND, RAIDER, SEAT, TILE, type BuildableKind } from './config.ts';
 import { tileIndex, tileOfMetres } from './grid.ts';
@@ -298,6 +299,7 @@ export function checkCamps(s: SimState): void {
     s.territoryRev++;
     const won = holdFell(s, r);
     freeFrom(s, r); // 9
+    freeHoard(s, r); // 29
     if (won) {
       emit(s, 'strongholdTaken', won, valleyOf(s).regions[r]!);
       continue;

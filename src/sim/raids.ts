@@ -15,6 +15,7 @@ import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field
 import { distToBuilding, keepOf } from './grid.ts';
 import { holdsOf } from './holds.ts';
 import { stepAlight } from './nightCamp.ts';
+import { gotHome, haulWords } from './plunder.ts';
 import { campTile, planBand, stepBand } from './raiderTactics.ts';
 import { hash2, randInt, randRange } from './rng.ts';
 import { raidSpoils } from './seat.ts';
@@ -346,7 +347,7 @@ export function newRaid(s: SimState, size: number, rams = 0, edge = 0, region = 
   const raid: Raid = {
     id: s.nextId++, size: size + rams, night: isNight(s.tick), edge, tick: s.tick, alive: size + rams, done: false, region, target, leaving: false,
     tactics, phase: 'march', gx: -1, gz: -1, since: s.tick, men: size, melee: size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: false,
-    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [], camp: null, alight: [], twin: -1, due: s.tick, near: true,
+    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [], camp: null, alight: [], twin: -1, due: s.tick, near: true, haul: null,
   };
   s.raids.push(raid);
   return raid;
@@ -542,7 +543,7 @@ function stepRaids(s: SimState): void {
     if (!band.length && raid.men > 0) for (const u of rams.get(raid.id) ?? []) goHome(s, raid, u);
     if (raid.target >= 0 && !raid.leaving && !buildingById(s, raid.target)) {
       raid.leaving = true;
-      emit(s, 'raidSpotted', 'The raiders turn back for the wild with their plunder.');
+      emit(s, 'raidSpotted', 'The raiders have what they came for and turn back for the wild.');
     }
     stepBand(s, raid, band);
     if (!raid.seen && s.tick % 15 === 0 && band.some((u) => inSight(s, u, raid.lord === 'widow' ? BAND.sight * LORD.sight : BAND.sight))) {
@@ -567,6 +568,7 @@ function stepRaids(s: SimState): void {
 function goHome(s: SimState, raid: Raid, u: Unit): void {
   if (u.hp <= 0) return;
   gotAway(s, u); // 9
+  gotHome(s, raid, u); // 29
   u.hp = 0;
   u.raid = -2;
   raid.alive--;
@@ -597,7 +599,7 @@ export function endRaid(s: SimState, raid: Raid): void {
   const got = killed <= 0 || (raid.fled > 0 && raid.leaving && !raid.broke);
   if (raid.lord && s.warlords.some((w) => w.id === raid.lord && !w.beaten)) speak(s, raid.lord, got ? 'won' : 'lost'); // 9s
   if (got) {
-    emit(s, 'raidSurvived', half ? `The besiegers from the ${EDGES[raid.edge]!} are gone back into the wild. The others are still here.` : 'The raiders are gone back into the wild.');
+    emit(s, 'raidSurvived', half ? `The besiegers from the ${EDGES[raid.edge]!} are gone back into the wild. The others are still here.${haulWords(s, raid)}` : `The raiders are gone back into the wild.${haulWords(s, raid)}`);
     return;
   }
   const sp = raidSpoils(killed);
@@ -605,5 +607,5 @@ export function endRaid(s: SimState, raid: Raid): void {
   const stone = addToStores(s, 'stone', sp.stone);
   const weapons = addToStores(s, 'weapons', sp.weapons);
   const how = raid.siege ? `${half ? `The camp to the ${EDGES[raid.edge]!} is beaten, the other still stands` : 'The siege is beaten'}: ${killed} down${raid.fled ? `, ${raid.fled} ran` : ''}.` : raid.fled ? `Raid beaten off: ${killed} down, ${raid.fled} ran.` : `Raid survived: all ${raid.size} raiders are down.`;
-  emit(s, 'raidSurvived', `${how} Spoils: ${gold} gold${stone ? `, ${stone} stone` : ''}${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.`);
+  emit(s, 'raidSurvived', `${how} Spoils: ${gold} gold${stone ? `, ${stone} stone` : ''}${weapons ? `, ${weapons} weapon${weapons > 1 ? 's' : ''}` : ''}.${haulWords(s, raid)}`);
 }
