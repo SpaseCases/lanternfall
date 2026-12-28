@@ -2,7 +2,10 @@
 
 import { EDGES, LORDS, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
 import { comingFrom, comingLord, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
+import { buyBackProblem, freedomPrice, heldAt, listed } from '../sim/plunder.ts';
 import type { Raid, SimState, Unit } from '../sim/types.ts';
+import { valleyFor } from '../sim/valley.ts';
+import { villagerName } from '../data/villagers.ts';
 import { campLord, nextPlan, standing } from '../sim/warlords.ts';
 
 const clock = (ticks: number): string => {
@@ -68,14 +71,32 @@ export function campWords(s: SimState, r: number): string {
   const men = s.units.filter((u) => u.camp === r && u.hp > 0).length;
   // 9: the captured general is here.
   const general = s.general.captive?.region === r && !s.general.captive.way ? '. Your general is held here' : '';
+  // 29: and what raiders brought there.
+  const has = heldAt(s, r);
+  const held = general + (has ? `. Held here: ${listed(has.goods, has.people)}` : '');
   const own = s.warlords.find((w) => w.region === r);
-  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it, ${LORDS[own.id].their} raids end and ${LORDS[own.id].their} men stay away from the Great Siege${general}`;
+  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it, ${LORDS[own.id].their} raids end and ${LORDS[own.id].their} men stay away from the Great Siege${held}`;
   const lord = campLord(s, r);
-  return (lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first') + general;
+  return (lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first') + held;
 }
 
 /** The end screen's words once the Great Siege is survived. */
 export function wonText(s: SimState, days: number): string {
   const n = s.stats.raidsSurvived;
   return `You held out for ${count(days, 'day')} and beat off ${count(n, 'raid')}. Raiders slain: ${s.stats.raidersKilled}. The winters go on if you want them to, each siege bigger than the last.`;
+}
+
+/** 29: one camp's lines: its people, its goods, and the button that buys the first of them back. */
+export function heldLines(s: SimState, r: number): { who: string; goods: string; pay: string; why: string | null } | null {
+  const has = heldAt(s, r);
+  if (!has?.people.length) return null;
+  const p = freedomPrice(s);
+  const goods = listed(has.goods);
+  const n = has.people.length;
+  return {
+    who: `${listed({}, has.people)} ${n === 1 ? 'is' : 'are'} held at the camp in ${valleyFor(s.seed).regions[r]!.name}. Pay, or storm the camp to free ${n === 1 ? 'them' : 'them all'}.`,
+    goods: goods && `Your ${goods} ${Object.keys(has.goods).length === 1 && !/s$/.test(goods) ? 'lies' : 'lie'} there too.`,
+    pay: `Buy ${villagerName(has.people[0]!.u.id)} back: ${p.gold} gold, ${p.food} food`,
+    why: buyBackProblem(s, r),
+  };
 }

@@ -868,3 +868,11 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **Repeats are merged when shown, never in the state,** because the sounds and the slow-down read every message.
 - **A town file is plain, unpacked `.json`,** about 1 MB, so that there is no odd format for a school network to refuse. Not tried there yet.
 - **`SIM_VERSION` 54, not 53:** 28 was merged first and has 53. A town kept on 26's own branch is 53 without 28's fields, so 26's step gives it those as well.
+
+## 2026-12-28 · 29: plunder and captives
+- **Owner: 1A, 2B, 3C, 4A:** 24 raids in 12 lands for the check; 10 a man and up to half of any one good; captives wait while the camp stands and can also be bought back; they take on their way out, and a beaten band takes nothing.
+- **Half is counted from what the town had when the taking began,** for the whole raid, so ten men can't each take half of what is left.
+- **One person costs a third of the general's ransom,** one at a time and not during a raid, so storming the camp stays the better way when many are held.
+- **Gold and the main building's own store are safe.** A town that loses a raid can always buy, build and eat something the next day.
+- **A captive leaves the list of units,** so nothing in the town counts, feeds, hires or draws them by accident; only the beds know they are coming back.
+- **The check changed no number.** No town was lost either way. Nobody was led away in it, because everyone is indoors by then; making it more common would change the owner's answer 4, so it is his call.

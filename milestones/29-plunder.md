@@ -40,21 +40,20 @@ Why A each time. 1: the same town before and after shows a difference with few g
 
 ## Where things are
 Read with `tools/outline.ts`.
-- **Going home:** `src/sim/raids.ts`: `stepRaids` (target fallen: `leaving`, "turn back for the wild with their plunder"), `goHome` (off the map; calls `gotAway` in `capture.ts`), `endRaid` (spoils, and `got`: they left with what they came for). Since 28 a band is `near` or not, and `raid.due` is its hour.
-- **What they go for:** `src/sim/raiderTactics.ts`: `LOOT`, `pickLoot`, `pillage` (riders: workers caught outside, then the torch), `plunder` (the Red Rider), `stepBand` (when a band breaks), `retarget`.
-- **Two men carrying a man:** `src/sim/capture.ts`: `stepCaptive`, `bearerBrain`, `gotAway`, `deliver`, `drop`, `freeFrom` (the camp fell), `CAPTURE` in `config.ts`. One man leads a villager, so take its paths and its way of ending, not its pairs.
-- **What a storehouse holds:** `burnDown` in `src/sim/fire.ts` works out one storehouse's share of each good (`storeRoom(b) / capacity(s, r)`); split that off and use it here too. `addToStores` in `economy.ts` puts goods back.
-- **Goods on the ground:** `s.logs` and `fetchesFrom` (20) are the pattern: hauling them in is a villager's job already.
-- **Camps:** `src/sim/territory.ts` (`RegionState.camp`, cleared), `src/sim/warlords.ts` (`holdFell`, `campLord`); the card's words: `campWords` in `src/ui/siegeWords.ts`.
-- **Who is outdoors:** `indoors` in `src/sim/home.ts`; `raidOn` in `sim.ts` sends them in (since 28 only once a band is near or its hour has come).
-- **The check:** `tools/two-camps-check.ts` plays one town up to a raid, then goes on twice from the same state. For "before", 28 and 29 need a switch in the tool, not in the game: the old start is `RAID_APPROACH` from the end of the path.
+- **The rules:** `src/sim/plunder.ts`. `grabBrain` (what a man of a leaving band does before he turns for home: `pickPerson`, then `pickStore`), `sackWork` (a pillaged workplace), `stepPlunder` (captives walk behind their man, slip free when he falls), `dropSack`, `gotHome` (into the camp), `freeHoard` (the camp fell), `freedomPrice`, `buyBackProblem`, `buyBack`, `pickSack` and `takeSack` (villagers fetch it), `heldAt`, `listed`. Numbers: `PLUNDER` in `config.ts`.
+- **State:** `SimState.plunder` (`captives`, `sacks`, `hoards`) and `Raid.haul` (what the town had when they began, and what they took), in `types.ts`. A captive's unit is out of `s.units` and inside his `Captive`.
+- **Called from:** `units.ts` and `raiderTactics.ts` (the band), `raids.ts` (`goHome`, `endRaid`), `territory.ts` (camp cleared), `economy.ts` and `logs.ts` (beds kept, sacks fetched), `sim.ts` (`stepPlunder`, the `buyBack` command).
+- **Names:** `src/data/villagers.ts` (`villagerName`, from the unit's id); the bodies moved there from `villagerLooks.ts`, so the sim and the drawing agree.
+- **Drawn:** `src/render/plunderView.ts` (sacks, ropes, heaps), `lootParts` and `sackParts` in `haulModels.ts`; `unitView.ts` draws the captives' bodies.
+- **Words and buttons:** `campWords` and `heldLines` in `src/ui/siegeWords.ts`, `src/ui/plunderPanel.ts`, "Plunder" in `helpWords.ts`.
+- **The check:** `tools/plunder-check.ts`.
 
 ## Notes
 - **28 left its balance for this check.** What it changed: lost workplaces stop; bands of the wild and warlords start further out (on 20 lands up to 0.8 of a day's march earlier, half of them 0.3 or less), so towers and squads outside see them sooner; the horn blows earlier by the same time.
 - An outpost is not a storehouse: a band that only burns an outpost carries nothing. Its "plunder" message needs other words then.
 - Losing a villager to a camp must not end the game by the back door: check the rule for a town without people.
 - 32 lets two camps come from two sides: two raids tied by `Raid.twin`. Two captives a raid means two for the pair.
-- `SIM_VERSION` is 53 after 28 and 54 after 26.
+- `SIM_VERSION` went from 54 to 55; the step is in `migrate.ts`.
 - 33 has warlords in person next, in the same files: put new rules in a file of their own (`src/sim/plunder.ts`), as 28 did with `lostLand.ts`.
 
 ## Out of scope
@@ -67,3 +66,40 @@ Warlords in person (33), new camps, bandits living in lost land, raids aiming at
 - 📷 A raider with a sack, a villager led away, the camp's card.
 - `milestones/33-warlords-rules.md` brought up to date where this changed its files.
 - **Owner playtest:** chase down a thief, then free someone from a camp.
+
+## Result
+Built as answered. Save version 55; saves from 45 on still open.
+- **Sacks:** a band that has what it came for, or gives up unbeaten, loads up on its way out: 10 a man at a storehouse or granary he can walk into, up to half of any one good. It leaves your stores at once and shows on his back. Kill him and it lies there until a villager fetches it.
+- **People:** a man who sees a villager outdoors within reach ties them up and walks them off on a rope, two a raid at most. If he falls they run home.
+- **The camp:** what gets away waits at the warlord's stronghold, or at the camp nearest to where they left, and the raid's last message names it. The camp's hover says "Held here: 10 barley, 10 wheat, Ysolt and Osbert"; while people are held, a panel offers to buy the first one back and to show the camp. Storming it frees everyone and brings the goods home.
+
+**Settled while building (not asked):**
+- **The price for one person** is a third of the general's ransom: 10 gold and 5 food in year one, 15 and 8 in year two. One at a time, and not while a raid is on.
+- **"Up to half"** is counted per raid from what the town had when the taking began, and a siege's two camps share one count of goods and of people.
+- **Safe:** gold, what lies in the main building, and a storehouse behind a wall that still stands. Milk is never taken.
+- **A pillaged workplace** gives two of the men a sack of what it makes.
+- **Riders** carry goods, not people. The two men who carry the general carry nothing else.
+- **A town with only its first four people loses nobody.**
+- **No camp left:** it is all dropped at the edge of the valley. What has no room in your stores when a camp falls lies there to be fetched.
+- **Villagers have names now,** so a message can say who was taken.
+
+**The raid check** (`tools/plunder-check.ts`, Normal, 12 lands, the same town and raid before 28 and 29 and after):
+
+| Raid | | Towns lost | Buildings lost | Villagers killed | Carried off |
+|---|---|---|---|---|---|
+| Year 2, 17 men (the check asked for) | before | 0 of 12 | 35 | 20 | |
+| | after | 0 of 12 | 35 | 27 | 40 goods in one land (12% of its stores' worth), nobody led away |
+| Year 3, 21 men (a second look) | before | 0 of 12 | 60 | 76 | |
+| | after | 0 of 12 | 46 | 80 | 67 goods in one land (8%), nobody led away |
+
+- **No number was lowered:** no town was lost either way, and losses are close enough to be chance. The 7 villagers more in year 2 are not the plunder's doing: with it switched off the same four lands lost the same people. The likely reason is 28's changed march (not proven).
+- **Half of a good is not too harsh here,** because most bands break first, and a beaten band takes nothing. Larger hauls did happen in the raids before these: 165 goods once, 83 once.
+- **Nobody was ever led away in these games.** When a band is near everyone goes indoors, so by the time it leaves hardly anyone is outside. The rule works (tests, and the staged scene in the pictures), but it will be rare. If the owner wants it to happen more: a villager caught in the open during the raid could be tied up and led off when the band leaves, instead of being killed. Not built, because it changes answer 4.
+
+**Pictures** in `29-shots/`: the real game (headless Chromium, production build, software 3D, 1280×800, low graphics), in a bot town where the raid was set up by script. The look found one thing, fixed: the ropes ended in thin air. In the same browser one captive was bought back with the panel's button.
+
+**Checked:** the whole test run (899 of 900 pass), types and build. Only `viewModel` ("generalGear.ts is what its builder makes") fails, as it does on `main` on Duet's machine. 18 of the tests are new (`test/plunder.test.ts`).
+
+**Not checked:** frame time, a real graphics card, a whole raid from horn to end in the browser, storming a camp with captives in the browser (tests only).
+
+**Owner playtest:** chase down a thief, then free someone from a camp. Also: do raiders walking off with half a good feel fair, and is a third of the ransom the right price for one person?

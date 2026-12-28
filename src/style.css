@@ -227,6 +227,10 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 /* 7d */
 .select-box { position: absolute; border: 1px solid #ffe6a8; background: rgba(255, 230, 168, 0.12); pointer-events: none; }
 /* 9c: happiness */
+/* 29: the people a camp holds */
+.held-panel { width: 270px; pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13.5px; }
+.held-panel div { flex-basis: 100%; }
+.held-panel button { padding: 3px 9px; }
 .mood-panel { width: 300px; overflow-y: auto; }
 .mood-rows { display: flex; flex-direction: column; gap: 6px; }
 .mood-head { display: flex; justify-content: space-between; margin-bottom: 2px; }

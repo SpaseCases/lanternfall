@@ -34,6 +34,18 @@ const sack = (x: number, y: number, z: number, r: number, c: number, ry = 0): Pa
   { s: 'cyl', x, y: y + r * 2.24, z, w: r * 0.4, h: r * 0.34, d: r * 0.34, c, n: 6, t: 1.7, ry },
 ];
 
+/** 29: a thief's sack over his right shoulder, its neck in his fist before him; and one set down on the grass, half fallen over. */
+export function lootParts(): Part[] {
+  const neck = { n: 7, rx: 1.2 };
+  return [
+    lump(-0.16, 0.86, -0.3, 0.5, 0.56, 0.42, SACK, 0.4), lump(-0.16, 0.76, -0.31, 0.44, 0.4, 0.4, SACK_D, 1.1),
+    mid('cyl', -0.18, 1.45, -0.12, 0.2, 0.34, 0.17, SACK, neck),
+    mid('cyl', -0.19, 1.5, 0.05, 0.09, 0.05, 0.09, TIE, neck),
+    mid('cyl', -0.19, 1.5, 0.12, 0.14, 0.12, 0.12, SACK, neck),
+  ];
+}
+export const sackParts = (): Part[] => [...sack(0, 0, 0, 0.27, SACK, 0.4), lump(0.4, 0, 0.14, 0.58, 0.4, 0.42, SACK_D, 0.7), mid('cyl', 0.62, 0.24, 0.32, 0.12, 0.2, 0.12, TIE, { n: 6, rx: 1.3, ry: 0.9 })];
+
 /** The crate: corner posts, two slats a side with a gap between them, open at the top. */
 export function crateParts(): Part[] {
   const [x, y, z] = CRATE.at, [w, h, d] = CRATE.size, T = 0.018, P = 0.036;

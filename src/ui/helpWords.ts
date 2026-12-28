@@ -110,6 +110,7 @@ export const TOPICS: readonly Topic[] = [
     id: 'general', title: 'The general',
     parts: () => [
       { head: 'Fighting in person', lines: [`Press ${k('general')} to see through the general’s eyes and fight beside your men; press it again to go back. The town carries on either way.`, `He steps out of your main building. Choose a squad first, or click a gate with soldiers by it, and he steps out there.`, `The compass at the top shows your main building, your squads and the nearest raiders anyone has seen; ${k('face')} turns him to them.`, 'If he falls he is taken captive: pay the ransom or win him back.'] },
+      { head: 'Plunder', lines: ['Raiders who leave unbeaten carry off up to half of a good, 10 to a man, and lead away one or two people caught outdoors. Break the band or bring the man down and he lets go.', 'What gets away waits in a camp: point at it to see what it holds. Storm the camp to have it all back, or buy your people back.'] },
       { head: 'Calling your squads', rows: GENERAL_ORDERS.map((o): [string, string] => [`${o.label} (${k(o.id)})`, o.tip]) },
       { head: 'Gear', lines: ['Buy weapons at a smithy and a war horse at a stable.'], rows: Object.entries(GEAR).map(([item, g]): [string, string] => [item === 'horse' ? 'War horse' : item[0]!.toUpperCase() + item.slice(1), price(g)]) },
     ],

@@ -19,6 +19,7 @@ import { addRaider, addVillager, createState, removeBuilding } from '../src/sim/
 import { heldIn, stock } from '../src/sim/stores.ts';
 import { clearCamp, valleyOf } from '../src/sim/territory.ts';
 import type { Building, Command, Raid, SimState, Unit } from '../src/sim/types.ts';
+import { campWords, heldLines } from '../src/ui/siegeWords.ts';
 
 const run = (s: SimState, n: number, each?: () => void, c: Command[] = []): void => { for (let i = 0; i < n; i++) { step(s, i ? [] : c); each?.(); } };
 /** What nobody in this town makes or uses, so any change is the raiders' doing. */
@@ -270,6 +271,11 @@ test('one person is bought back at a time, for a third of the general’s ransom
   const p = freedomPrice(s);
   assert.deepEqual(p, { gold: 10, food: 5 });
   assert.equal(p.gold, Math.round(ransomPrice(s).gold / 3));
+  const name = villagerName(who.id);
+  const l = heldLines(s, r)!;
+  assert.equal(l.pay, `Buy ${name} back: 10 gold, 5 food`);
+  assert.match(l.who, new RegExp(`^${name} is held at the camp in `));
+  assert.match(campWords(s, r), new RegExp(`Held here: .*${name}$`));
   s.gold = 0;
   assert.match(buyBackProblem(s, r)!, /10 gold/);
   run(s, 1, undefined, [{ t: 'buyBack', region: r }]);
@@ -288,6 +294,8 @@ test('one person is bought back at a time, for a third of the general’s ransom
   assert.ok(s.units.some((u) => u.id === who.id));
   assert.equal(heldAt(s, r)?.people.length ?? 0, 0);
   assert.ok(heldAt(s, r), 'the goods stay there');
+  assert.equal(heldLines(s, r), null, 'the panel is for people');
+  assert.match(campWords(s, r), /Held here: \d/);
   assert.match(buyBackProblem(s, r)!, /none of your people/);
   s.tick += 24 * DAY_TICKS;
   assert.ok(freedomPrice(s).gold > 10, 'more in later years');

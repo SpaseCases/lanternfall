@@ -21,15 +21,18 @@ On 2026-12-27: "Do the full version, make sure it's not too easy, and have him i
 
 ## Where things are
 - **Who he is now:** `src/sim/warlords.ts`: `Warlord` (id, region, beaten), `lordOfRaid` (whose turn), `nextPlan`, `siegeHosts` (his men in the Great Siege), `holdFell` (his end), `addHoldMen`, `holdBrain`. `src/sim/config.ts`: `LORD`, `LORDS`, `lordMix`.
-- **His band:** `src/sim/raids.ts`: `spawnFrontierRaid`, `enlist` (a lord's own men: `Raid.hosts`, unit ids first to last), `endRaid`. `src/sim/raiderTactics.ts`: `stepBand` (when a band breaks), `bandBrain`.
+- **His band:** `src/sim/raids.ts`: `spawnFrontierRaid`, `enlist` (a lord's own men: `Raid.hosts`, unit ids first to last), `endRaid`. `src/sim/raiderTactics.ts`: `stepBand` (when a band breaks), `bandBrain`. Since 28 a band is `near` or not and sets out earlier (`raids.ts`); since 29 a leaving band's men go to `grabBrain` in `plunder.ts` first.
 - **In the Great Siege (32):** it has two camps, two raids tied by `Raid.twin`. `shareMen` in `raids.ts` puts each warlord's men whole into one of them; he belongs with them.
 - **Taken alive:** `src/sim/capture.ts` does this for the general (`capture`, `ransomPrice`, `payRansom`): look there before writing another.
 - **Talking:** `src/sim/parley.ts` (`nextLord`, `truceLord`, `truceHolds`), `src/sim/lordWord.ts` `speak`: none of them may speak for a man in your dungeon.
 
 ## Notes
-- A raid he leads must be lost at least as often as the same raid without him. `tools/two-camps-check.ts` shows how to compare fairly: play one town up to the raid, then go on twice from the same state.
+- A raid he leads must be lost at least as often as the same raid without him. `tools/plunder-check.ts` (29) and `tools/two-camps-check.ts` show how to compare fairly: play one town up to the raid, then go on twice from the same state.
 - He counts as a man of his band (`raid.men`, `raid.alive`), so check what a strong man does to the breaking point.
-- `SIM_VERSION` was 51 after 32 (25, 28 and 29 may have moved it).
+- `SIM_VERSION` is 55 after 29.
+- **29 gives you a pattern for a held man:** `src/sim/plunder.ts` keeps a captive's unit out of `s.units`, inside his own record, and `src/ui/plunderPanel.ts` has a small panel with a price and a button. A warlord's band brings what it takes to his stronghold (`lairOf`), and its fall gives it back (`freeHoard`), so his fall there must still call `clearCamp`.
+- **When he leads, he takes nothing himself** (29): leave him out of `grabBrain`, or he drops behind his men with a sack.
+- **What 29's check showed:** on Normal most bands of 17 to 21 men break before they get what they want, so his staying behind his men is what decides whether a raid he leads is harder.
 
 ## Out of scope
 His look, weapon and duel, the cut-paper dungeon (34), new warlords, tuning beyond the one check.
