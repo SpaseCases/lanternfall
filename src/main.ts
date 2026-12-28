@@ -452,9 +452,11 @@ const homeKey = new HomeKey();
 const slowDown = new SlowDown();
 /** 24: the town as the last frame left it, to see the main building fall. */
 let wasPlaying: SimState | null = null;
+let watched: SimState | null = null;
 /** 24: each frame: 1× when a band is first seen or the main building first hit, and over to it when it falls. */
 function watchTown(): void {
   const spot = mainAt();
+  if (watched !== state) (watched = state), homeKey.forget();
   if (slowDown.look(state) && settings.slowForRaids && speed > 1) speed = 1;
   if (state.outcome === 'lost' && wasPlaying === state) camera.glide(homeKey.go(camera.aim(), spot));
   wasPlaying = state.outcome === 'playing' ? state : null;

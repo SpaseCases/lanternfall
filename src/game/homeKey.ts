@@ -17,6 +17,11 @@ export class HomeKey {
     return { tx: home[0], tz: home[1], dist: Math.min(now.dist, NEAR) };
   }
 
+  /** Another town: nowhere to go back to. */
+  forget(): void {
+    this.back = null;
+  }
+
   /** The key: there, or back again. */
   press(now: Spot, home: readonly [number, number]): Spot {
     const back = this.back;

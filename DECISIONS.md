@@ -810,3 +810,10 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **The first view pulls back from 24 m to 40 m in 12 seconds,** and any touch of the camera ends it. With "reduce motion" on, the camera and the pictures stay still.
 - **No narrator** (owner, 2026-12-27): the words on the screen, music and sounds carry it.
 - **Warlords in person: the full version** (owner, after a smaller one was offered): "make sure it's not too easy, and have him in a dungeon with the paper art. If you hold them too long they escape." So beating him scatters only part of his band, a raid he leads must not be easier than one without him, and holding him buys time instead of ending him.
+
+## 2026-12-27 · 24: warnings and quick fixes
+- **Owner: "A for all five":** raiders whose target you demolish go for the nearest building in that region, else the main building; 1× when a band is spotted and when the main building is first hit, with a switch; Backspace goes home and back; no extra health for the main building; Duet may read the private skills repo.
+- **"They brought it down" means one of the band stood within 20 m, or they have a catapult.** Watching who struck the last blow would miss a building lost to a fire they lit.
+- **One alarm per attack:** it sounds again only after 60 seconds without a blow. The banner says it, so there is no message as well.
+- **The slowdown belongs to the player's speed, not the rules:** the same seed gives the same town with it on or off.
+- **The build tabs stay above the tools, in the middle.** The bar's width still follows the open tab; a bar as wide as the Walls tab everywhere would cover more of the land.

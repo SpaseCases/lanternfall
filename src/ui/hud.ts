@@ -378,9 +378,9 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       land.hidden = !s.territory;
       set(why, ui.problem ?? '');
       why.hidden = !ui.problem;
-      const now24 = clockWords(s.tick);
-      set(time, `${now24.hour} · ${now24.date}`);
-      const when = `${now24.winter}\n${PANEL_SAYS.clock}`;
+      const words = clockWords(s.tick);
+      set(time, `${words.hour} · ${words.date}`);
+      const when = `${words.winter}\n${PANEL_SAYS.clock}`;
       if (time.title !== when) time.title = when;
       const hit = s.outcome === 'playing' ? keepAlarm(s) : null;
       alarm.hidden = !hit;

@@ -93,4 +93,7 @@ test('24: home, back to where you were, and from a new place home again', () => 
   const b = new HomeKey();
   b.go(b.go(away, home), home);
   assert.deepEqual(b.press(there, home), away);
+  b.go(away, home);
+  b.forget();
+  assert.deepEqual(b.press(there, home), there, 'another town: nowhere to go back to');
 });
