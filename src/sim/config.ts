@@ -882,14 +882,14 @@ export const CALL = { r: 40, ahead: 60, cos: 0.82, gap: 5, file: 5, every: TICK_
 /**
  * 29 (plunder.ts): a man of a leaving band takes one `sack` of one good (never under `least`), and a band never more than `share` of
  * what the town had of it (owner, 2026-12-27). For `time` ticks they grab, looking round every `look`: a storehouse within `reach` (m) that they
- * can walk into, loaded from `door` off it, or a villager outdoors within `chase`, caught at `arm`, at most `people` a raid. The runner goes at
- * `dash` m/s after a villager; `pace`: his speed laden. A captive walks `rope` behind him and slips free past `lost`. Where a band's riders
+ * can walk into, loaded from `door` off it, or a woman outdoors within `chase`. In the fight and on the way out men on foot go for any villager in the open within `meet`; whoever they reach
+ * (`arm`) they kill, or tie up, at most `people` a raid; a soldier or the general within `untie` frees her. The runner goes at `dash` m/s after a villager; `pace`: his speed laden. A captive walks `rope` behind him and slips free past `lost`. Where a band's riders
  * bring down a workplace, up to `work` men within `beside` of it take what it makes. fire: how far from the camp's fire captives sit.
  * price: what one costs to buy back, as a share of the general's ransom. Villagers with a job fetch sacks within `near` (m), the others
  * any they reach before dark, the way `bend` times the straight line.
  */
 export const PLUNDER = {
-  sack: 10, least: 2, share: 0.5, time: 40 * TICK_HZ, look: 15, reach: 60, door: 1.4, chase: 25, arm: 1.2, people: 2, dash: 2.6, pace: 0.85,
+  sack: 10, least: 2, share: 0.5, time: 40 * TICK_HZ, look: 15, reach: 60, door: 1.4, chase: 25, meet: 8, arm: 1.2, untie: 1.8, people: 2, dash: 2.6, pace: 0.85,
   rope: 1.1, lost: 9, work: 2, beside: 20, fire: 2.6, price: 1 / 3, near: 40, bend: 1.4,
 };
 

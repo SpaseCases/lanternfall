@@ -46,6 +46,12 @@ export function lootParts(): Part[] {
 }
 export const sackParts = (): Part[] => [...sack(0, 0, 0, 0.27, SACK, 0.4), lump(0.4, 0, 0.14, 0.58, 0.4, 0.42, SACK_D, 0.7), mid('cyl', 0.62, 0.24, 0.32, 0.12, 0.2, 0.12, TIE, { n: 6, rx: 1.3, ry: 0.9 })];
 
+/** 29: the rope round somebody tied up and crouching (the clip 'cower'): three turns about the bent back, a knot on it. */
+export const coilParts = (): Part[] => [
+  ...[0.17, 0.24, 0.31].map((l, i): Part => mid('cyl', 0, 0.42 + l * 0.5, -0.12 + l * 0.86, 0.35, 0.034, 0.3, i % 2 ? 0x9a7d50 : 0x86693f, { n: 10, rx: 1.05 + (i - 1) * 0.07 })),
+  lump(0.03, 0.66, 0.0, 0.08, 0.08, 0.07, 0x86693f),
+];
+
 /** The crate: corner posts, two slats a side with a gap between them, open at the top. */
 export function crateParts(): Part[] {
   const [x, y, z] = CRATE.at, [w, h, d] = CRATE.size, T = 0.018, P = 0.036;

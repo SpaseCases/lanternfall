@@ -875,4 +875,6 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **One person costs a third of the general's ransom,** one at a time and not during a raid, so storming the camp stays the better way when many are held.
 - **Gold and the main building's own store are safe.** A town that loses a raid can always buy, build and eat something the next day.
 - **A captive leaves the list of units,** so nothing in the town counts, feeds, hires or draws them by accident; only the beds know they are coming back.
-- **The check changed no number.** No town was lost either way. Nobody was led away in it, because everyone is indoors by then; making it more common would change the owner's answer 4, so it is his call.
+- **Raiders kill the men they meet and tie up the women** (owner, 2026-12-28, after the first check showed nobody was ever caught): "Change then merge, they kill some and capture others", then "They kill the men and capture the women unless that’s unbalanced". It isn't: 24 villagers killed in 24 raids before 28 and 29, 24 after; the second winter's siege costs a little more, 31 before and 39 after in 12 towns; no town lost. An even random split was the fallback.
+- **A woman tied up stays where she was caught, unguarded, till the band leaves.** Her captor fights on. Bring him down, break the band or get to her, and she is free. Past two a raid the others are let go.
+- **The check changed no number.** No town was lost either way. 17 women were caught in 48 raids and sieges and all got free: a defended town shoots the captor first.

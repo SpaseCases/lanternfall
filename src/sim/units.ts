@@ -7,7 +7,7 @@ import { NEIGHBOURS, UNREACHABLE, buildingById, distAt, nextAt, landBlocked, lea
 import { distToBuilding, findBuilding, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { damageBuilding } from './combat.ts';
 import { FLOOR } from './stairTower.ts';
-import { laden } from './plunder.ts';
+import { leads } from './plunder.ts';
 import { topSpeed } from './tactics.ts';
 import { paceIn } from './weather.ts';
 import { COBBLE, roadMask } from './roads.ts';
@@ -163,7 +163,8 @@ function raiderSpeed(s: SimState, u: Unit): number {
     const over = Math.sqrt((o.x - u.x) ** 2 + (o.z - u.z) ** 2) - CAPTURE.gap;
     return pace * (way.by === u.id ? Math.max(0.3, Math.min(1, 1 - (over - 0.4) / 1.5)) : Math.max(0, Math.min(1.35, 1 + over * 1.5)));
   }
-  if (u.dest === -2 && u.raid >= 0 && laden(s, u)) return v * PLUNDER.pace; // 29
+  if (u.dest === -2 && u.raid >= 0 && u.carry > 0) return v * PLUNDER.pace; // 29
+  if (u.dest === -2 && u.raid >= 0 && leads(s, u)) return Math.min(v * PLUNDER.pace, VILLAGER.speed * 0.9);
   return u.role !== 'rider' && s.raids.some((r) => r.id === u.raid && r.broke) ? v * BAND.fleeing : v;
 }
 

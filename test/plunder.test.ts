@@ -1,10 +1,11 @@
 // 29: plunder and captives: what a leaving band takes, getting it back, the camp that holds it, and buying people back.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { villagerName } from '../src/data/villagers.ts';
+import { bodyOf, villagerName } from '../src/data/villagers.ts';
 import { ransomPrice } from '../src/sim/capture.ts';
 import { build } from '../src/sim/build.ts';
 import { DAY_TICKS, PLUNDER, RAIDER, SIM_VERSION, START, TICK_HZ, TILE, TRADABLES, type RaiderRole, type Tradable } from '../src/sim/config.ts';
+import { spawnGeneral } from '../src/sim/general.ts';
 import { finishAll, homeFor, villagerCount } from '../src/sim/economy.ts';
 import { buildingCentre, distToBuilding, findBuilding, keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
@@ -53,9 +54,9 @@ const total = (s: SimState, r: Tradable): number => s[r]
   + s.plunder.hoards.reduce((n, h) => n + (h.goods[r] ?? 0), 0);
 const folk = (s: SimState): number[] => [...s.units.filter((u) => u.kind === 'villager'), ...s.plunder.captives.map((c) => c.u)].map((u) => u.id).sort((a, b) => a - b);
 const seen = (s: SimState, type: string): boolean => s.events.some((e) => e.type === type);
-/** A villager out in the open beside man `u`, too busy to run. */
-function bystander(s: SimState, u: Unit, dx = 4): Unit {
-  const v = s.units.find((o) => o.kind === 'villager' && !indoors(o) && !s.units.some((b) => b.kind === 'raider' && Math.hypot(b.x - o.x, b.z - o.z) < 6))!;
+/** A woman (or a man) out in the open beside man `u`, too busy to run. */
+function bystander(s: SimState, u: Unit, dx = 4, woman = true): Unit {
+  const v = s.units.find((o) => o.kind === 'villager' && bodyOf(o.id).woman === woman && !indoors(o) && !s.units.some((b) => b.kind === 'raider' && Math.hypot(b.x - o.x, b.z - o.z) < 6))!;
   [v.x, v.z] = [u.x + dx, u.z + 2];
   return v;
 }
@@ -90,6 +91,7 @@ test('a siege with two camps shares one count, of goods and of people', () => {
   raid.twin = other.id;
   for (const u of band.slice(10)) u.raid = other.id;
   raid.alive = raid.men = raid.size = 10;
+  while (s.units.filter((u) => u.kind === 'villager' && bodyOf(u.id).woman).length < 4) addVillager(s);
   for (let i = 0; i < 4; i++) bystander(s, band[i * 5]!, 1);
   run(s, 20 * TICK_HZ);
   assert.ok((raid.haul?.took.cloth ?? 0) + (other.haul?.took.cloth ?? 0) <= 30);
@@ -154,8 +156,12 @@ test('a band that breaks lets go of everything and takes nothing', () => {
   assert.equal(b.raid.haul, null);
 });
 
-test('a villager caught outdoors is led away, never more than two a raid, and is counted once', () => {
-  const { s, raid, band } = town(6, { folk: 10 });
+test('a woman caught outdoors is led away, never more than two a raid, and is counted once', () => {
+  const { s, raid, band } = town(6, { folk: 14 });
+  while (s.units.filter((u) => u.kind === 'villager' && bodyOf(u.id).woman).length < 4) addVillager(s);
+  // The men are indoors.
+  const k = keepOf(s)!, in_ = buildingCentre(k);
+  for (const u of s.units) if (u.kind === 'villager' && !bodyOf(u.id).woman) Object.assign(u, { x: in_.x, z: in_.z, dest: k.id, task: 'sheltered' });
   s.buildings.filter((b) => b.kind === 'storehouse').forEach((b) => removeBuilding(s, b));
   const all = folk(s);
   for (let i = 0; i < 4; i++) bystander(s, band[i]!, 1);
@@ -177,7 +183,85 @@ test('a villager caught outdoors is led away, never more than two a raid, and is
   assert.equal(s.plunder.captives.length, 1);
 });
 
-test('people indoors are safe, riders take none, and a town of its first folk loses nobody', () => {
+/** A raid still on: a fighting band beside `n` women and `men` men in the open. */
+function fight(o: { women?: number; men?: number; folk?: number; role?: RaiderRole } = {}): { s: SimState; raid: Raid; band: Unit[]; women: Unit[]; men: Unit[] } {
+  const { s, raid, band } = town(6, { folk: o.folk ?? 14, leaving: false, role: o.role, dist: 20 });
+  if (!o.folk) while (s.units.filter((u) => u.kind === 'villager' && bodyOf(u.id).woman).length < 4) addVillager(s);
+  if (o.role === 'rider') raid.pillage = s.buildings.find((b) => b.kind === 'storehouse')!.id;
+  const women = Array.from({ length: o.women ?? 0 }, (_, i) => bystander(s, band[i]!, 1));
+  const men = Array.from({ length: o.men ?? 0 }, (_, i) => bystander(s, band[5 - i]!, 1, false));
+  return { s, raid, band, women, men };
+}
+
+test('in the fight raiders kill the men they meet and tie up the women, who stay where they are', () => {
+  for (const role of ['axe', 'rider'] as const) {
+    const { s, raid, band, women: [w], men: [m] } = fight({ women: 1, men: 1, role });
+    run(s, 8 * TICK_HZ);
+    assert.ok(!s.units.some((u) => u.id === m!.id), `${role}: the man is dead`);
+    assert.ok(seen(s, 'villagerKilled') || role === 'rider');
+    assert.ok(!folk(s).includes(m!.id));
+    const c = s.plunder.captives.find((o) => o.u.id === w!.id)!;
+    assert.ok(c, `${role}: the woman is tied up`);
+    assert.equal(c.tied, 1);
+    assert.equal(w!.job, -1);
+    assert.ok(band.some((u) => u.id === c.by && u.hp > 0));
+    const [x, z] = [c.u.x, c.u.z];
+    run(s, 5 * TICK_HZ, () => { if (s.plunder.captives.includes(c) && c.tied) assert.ok(Math.hypot(c.u.x - x, c.u.z - z) < 0.01); });
+    assert.ok(raid.haul!.people >= 1);
+  }
+});
+
+test('once two are tied up the raid lets the other women go, and nobody of the first folk is touched on foot', () => {
+  const { s, raid, women } = fight({ women: 4 });
+  run(s, 10 * TICK_HZ);
+  assert.equal(raid.haul!.people, PLUNDER.people);
+  assert.equal(women.filter((w) => s.units.some((u) => u.id === w.id && u.hp === w.hp)).length, 2);
+  const f = fight({ women: 1, men: 1, folk: START.villagers });
+  const all = folk(f.s);
+  run(f.s, 6 * TICK_HZ);
+  assert.deepEqual(folk(f.s), all);
+  assert.equal(f.s.plunder.captives.length, 0);
+});
+
+test('a tied woman is free when her captor falls, when the band breaks, or when a soldier or the general reaches her', () => {
+  const tied = (): { s: SimState; raid: Raid; w: Unit } => {
+    const f = fight({ women: 1 });
+    for (let i = 0; i < 8 * TICK_HZ && !f.s.plunder.captives.length; i++) step(f.s);
+    assert.equal(f.s.plunder.captives.length, 1);
+    return { s: f.s, raid: f.raid, w: f.s.plunder.captives[0]!.u };
+  };
+  const free = (s: SimState, w: Unit): void => {
+    run(s, 2);
+    assert.ok(s.units.some((u) => u.id === w.id), 'free');
+    assert.ok(seen(s, 'villagerFreed'));
+  };
+  const a = tied();
+  a.s.units.find((u) => u.id === a.s.plunder.captives[0]!.by)!.hp = 0;
+  free(a.s, a.w);
+  const b = tied();
+  b.raid.broke = b.raid.leaving = true;
+  free(b.s, b.w);
+  const c = tied();
+  spawnGeneral(c.s, c.w.x + 1, c.w.z, 'player', 100);
+  free(c.s, c.w);
+});
+
+test('when the band leaves, her captor comes back for her and leads her off', () => {
+  const { s, raid, band, women: [w] } = fight({ women: 1 });
+  for (let i = 0; i < 8 * TICK_HZ && !s.plunder.captives.length; i++) step(s);
+  const c = s.plunder.captives[0]!;
+  const man = band.find((u) => u.id === c.by)!;
+  man.x += 10;
+  raid.leaving = true;
+  run(s, 20 * TICK_HZ);
+  assert.equal(c.tied, 0);
+  assert.ok(Math.hypot(man.x - c.u.x, man.z - c.u.z) < 3, 'close behind him');
+  for (let i = 0; i < 400 * TICK_HZ && !raid.done; i++) step(s);
+  assert.ok(raid.done);
+  assert.ok(heldAt(s, raid.haul!.region)!.people.some((o) => o.u.id === w!.id));
+});
+
+test('people indoors are safe, riders on their way out take none, and a town of its first folk loses nobody', () => {
   const a = town(6);
   a.s.buildings.filter((b) => b.kind === 'storehouse').forEach((b) => removeBuilding(a.s, b));
   for (const u of a.s.units) if (u.kind === 'villager') u.task = 'sheltered';
@@ -188,6 +272,7 @@ test('people indoors are safe, riders take none, and a town of its first folk lo
   assert.equal(a.s.plunder.captives.length, 0);
   assert.ok(indoors(v));
   const b = town(4, { role: 'rider' });
+  b.raid.pillage = -1;
   bystander(b.s, b.band[0]!, 1);
   run(b.s, 3 * TICK_HZ);
   assert.equal(b.s.plunder.captives.length, 0);

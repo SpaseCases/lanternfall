@@ -7,15 +7,17 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DAY_TICKS, MARCH, PRICES, RAID_WARNING, TRADABLES, raidPlan } from '../src/sim/config.ts';
+import { bodyOf } from '../src/data/villagers.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { tickAt } from '../src/sim/clock.ts';
 import { step } from '../src/sim/sim.ts';
 import { createState } from '../src/sim/state.ts';
+import { tileOfMetres } from '../src/sim/grid.ts';
 import type { SimState } from '../src/sim/types.ts';
 
 const arg = (n: string, d = ''): string => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const RAID = Number(arg('raid', '5'));
-interface End { outcome: string; men: number; how: string; buildings: number; killed: number; taken: number; goods: number; share: number; soldiers: number }
+interface End { outcome: string; men: number; how: string; buildings: number; killed: number; other: number; caught: number; freed: number; taken: number; men0: number; women0: number; menLeft: number; womenLeft: number; goods: number; share: number; soldiers: number }
 interface Row { seed: number; folk: number; worth: number; before: End | null; after: End | null; early: string[]; secs: number }
 type Rules = { step: typeof step; botCommands: typeof botCommands };
 
@@ -26,15 +28,31 @@ const valued = (goods: object): number => Object.entries(goods).reduce((n, [r, k
 /** Plays the town through its next raid and a day more. */
 function through(s: SimState, { step, botCommands }: Rules): End {
   const from = s.raids.reduce((a, r) => Math.max(a, r.id), 0);
-  const [b0, v0, m0, w0] = [s.stats.buildingsLost, count(s, 'villager'), count(s, 'soldier'), worth(s)];
+  const [b0, m0, w0] = [s.stats.buildingsLost, count(s, 'soldier'), worth(s)];
   let over = -1;
-  let killed = 0;
-  let had = v0;
+  const lost = { killed: 0, other: 0, caught: 0, freed: 0 };
+  const sexes = (): [number, number] => {
+    const all = s.units.filter((u) => u.kind === 'villager');
+    const women = all.filter((u) => bodyOf(u.id).woman).length;
+    return [all.length - women, women];
+  };
+  const [men0, women0] = sexes();
+  let had = new Map<number, { x: number; z: number }>();
+  let held = new Set<number>();
   while (s.outcome === 'playing' && (over < 0 || s.tick < over + DAY_TICKS)) {
     step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
-    const v = count(s, 'villager') + (s.plunder?.captives.length ?? 0);
-    if (v < had) killed += had - v;
-    had = v;
+    // One by one: a villager gone from the town without being caught is among the dead, or enlisted, went scouting or left.
+    const now = new Map(s.units.filter((u) => u.kind === 'villager').map((u) => [u.id, { x: u.x, z: u.z }]));
+    const caught = new Set((s.plunder?.captives ?? []).map((c) => c.u.id));
+    for (const [id, u] of had) {
+      if (now.has(id) || caught.has(id)) continue;
+      const ill = s.events.some((e) => e.type === 'villagerKilled' && /fever/.test(e.msg) && e.tick >= s.tick - 1 && e.at?.x === tileOfMetres(u.x) && e.at.y === tileOfMetres(u.z));
+      if (!ill && s.dead.some((d) => d.id === id)) lost.killed++;
+      else lost.other++;
+    }
+    for (const id of caught) if (!held.has(id)) lost.caught++;
+    for (const id of held) if (!caught.has(id)) lost.freed++;
+    (had = now), (held = caught);
     const r = s.raids.find((o) => o.id > from);
     if (over < 0 && r?.done) over = s.tick;
     if (over < 0 && s.tick % DAY_TICKS === 0 && s.tick > tickAt(raidPlan(RAID).day + 3, 0)) break;
@@ -42,7 +60,7 @@ function through(s: SimState, { step, botCommands }: Rules): End {
   const r = s.raids.find((o) => o.id > from);
   const home = r?.haul?.home ?? {};
   return {
-    outcome: s.outcome, men: r?.men ?? 0, how: !r ? 'no raid' : r.fled === 0 ? 'all killed' : r.broke ? 'broke' : 'left', buildings: s.stats.buildingsLost - b0, killed, taken: r?.haul?.gone.length ?? 0,
+    outcome: s.outcome, men: r?.men ?? 0, how: !r ? 'no raid' : r.fled === 0 ? 'all killed' : r.broke ? 'broke' : 'left', buildings: s.stats.buildingsLost - b0, ...lost, men0, women0, menLeft: sexes()[0], womenLeft: sexes()[1], taken: r?.haul?.gone.length ?? 0,
     goods: Object.values(home).reduce((a, n) => a + n!, 0), share: w0 ? Math.round((valued(home) / w0) * 100) : 0, soldiers: m0 - count(s, 'soldier'),
   };
 }
@@ -77,7 +95,7 @@ async function play(seed: number): Promise<Row> {
   return row;
 }
 
-const say = (e: End | null): string => (e ? `${e.outcome}, ${e.men} men ${e.how}; ${e.buildings} buildings, ${e.killed} villagers, ${e.soldiers} soldiers lost${e.goods || e.taken ? `; carried off ${e.goods} goods (${e.share}% of the stores' worth) and ${e.taken} people` : ''}` : '-');
+const say = (e: End | null): string => (e ? `${e.outcome}, ${e.men} men ${e.how}; ${e.buildings} buildings, ${e.killed} villagers killed, ${e.caught} caught, ${e.freed} freed, ${e.other} enlisted, ill or left; ${e.men0} men and ${e.women0} women, a day later ${e.menLeft} and ${e.womenLeft}; ${e.soldiers} soldiers lost${e.goods || e.taken ? `; carried off ${e.goods} goods (${e.share}% of the stores' worth) and ${e.taken} people` : ''}` : '-');
 if (arg('one')) console.log(JSON.stringify(await play(Number(arg('one')))));
 else {
   const [from, to] = arg('seeds', '1-12').split('-').map(Number) as [number, number];
@@ -102,6 +120,6 @@ else {
   for (const k of ['before', 'after'] as const) {
     const list = rows.flatMap((r) => (r[k] ? [r[k]] : []));
     const sum = (f: (e: End) => number): number => list.reduce((a, e) => a + f(e), 0);
-    console.log(`${k}: ${list.length} towns, ${list.filter((e) => e.outcome === 'lost').length} lost; ${sum((e) => e.buildings)} buildings, ${sum((e) => e.killed)} villagers, ${sum((e) => e.soldiers)} soldiers lost; ${sum((e) => e.goods)} goods and ${sum((e) => e.taken)} people carried off`);
+    console.log(`${k}: ${list.length} towns, ${list.filter((e) => e.outcome === 'lost').length} lost; ${sum((e) => e.buildings)} buildings, ${sum((e) => e.killed)} villagers killed, ${sum((e) => e.caught)} caught, ${sum((e) => e.freed)} freed, ${sum((e) => e.other)} enlisted, ill or left, men ${sum((e) => e.men0)} to ${sum((e) => e.menLeft)}, women ${sum((e) => e.women0)} to ${sum((e) => e.womenLeft)}, ${sum((e) => e.soldiers)} soldiers lost; ${sum((e) => e.goods)} goods and ${sum((e) => e.taken)} people carried off`);
   }
 }

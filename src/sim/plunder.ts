@@ -1,16 +1,19 @@
-// 29: plunder and captives. A band that has what it came for, or gives up, grabs what it can on its way out: a
-// man who gets to a storehouse shoulders a sack, and one who catches a villager outdoors leads them away. A band
-// that breaks takes nothing (owner). Kill the man and it is yours again: a sack lies where he fell till a
-// villager brings it in, a captive runs home. What gets away waits at a named camp till that camp falls, and
-// people can be bought back.
+// 29: plunder and captives. Raiders who meet villagers in the open kill the men and tie up the women (owner,
+// 2026-12-28), at most PLUNDER.people a raid; past that they let a woman go. She sits where she was caught till the
+// band leaves, and the man who tied her comes back and leads her off. A band that has what it came for, or gives up,
+// also grabs what it can on its way out: a man who gets to a storehouse shoulders a sack. A band that breaks takes
+// nothing (owner). Kill the man and it is yours again: a sack lies where he fell till a villager brings it in, a
+// captive runs home; one still tied up is also freed by the general or a soldier who gets to her. What gets away
+// waits at a named camp till that camp falls, and people can be bought back.
 //
 // Goods and people are counted once, wherever they are: in the stores, on a man's back, on the ground, in a
 // camp. A captive is out of `s.units` (no food, no work, no part in the town's mood) and keeps their bed.
 //
-// sim.ts asks grabBrain for a leaving man and calls stepPlunder; raids.ts calls gotHome and endHaul,
+// sim.ts asks catchBrain for a man in the fight, grabBrain for one going home, and calls stepPlunder; raids.ts calls gotHome and endHaul,
 // raiderTactics.ts sackWork, territory.ts freeHoard, economy.ts pickSack and takeSack. No DOM, no clock.
 
-import { villagerName } from '../data/villagers.ts';
+import { bodyOf, villagerName } from '../data/villagers.ts';
+import { raiderVsSoldier } from './army.ts';
 import { captorsOf, ransomPrice } from './capture.ts';
 import { hourOf } from './clock.ts';
 import { DT, DUSK_HOUR, DAY_TICKS, JOBS, PLUNDER, PRICES, START, TILE, TRADABLES, VILLAGER, type JobKind, type Resource, type Tradable } from './config.ts';
@@ -21,12 +24,12 @@ import { indoors } from './home.ts';
 import { eat, foodOf, GOOD_WORD } from './larder.ts';
 import { clearOf } from './logs.ts';
 import { openLine, wayIn } from './raiderTactics.ts';
-import { twinOf } from './siege.ts';
+import { goTile, twinOf } from './siege.ts';
 import { emit } from './state.ts';
 import { addToStores, full, heldIn, stock, takeRecipe } from './stores.ts';
 import { regionAt } from './territory.ts';
 import type { Building, Captive, Haul, Raid, Sack, SimState, Unit, UnitInput } from './types.ts';
-import { moveBy, pushed, raiderBrain, towards } from './units.ts';
+import { IDLE, moveBy, pushed, raiderBrain, towards } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { isOpenGate } from './walls.ts';
@@ -94,7 +97,7 @@ export function sackWork(s: SimState, b: Building): void {
     let men = 0;
     for (const u of s.units) {
       if (men >= PLUNDER.work) break;
-      if (u.kind !== 'raider' || u.raid !== raid.id || u.hp <= 0 || u.carry > 0 || distToBuilding(b, u.x, u.z) > PLUNDER.beside) continue;
+      if (u.kind !== 'raider' || u.raid !== raid.id || u.hp <= 0 || laden(s, u) || distToBuilding(b, u.x, u.z) > PLUNDER.beside) continue;
       const made: readonly Resource[] = b.kind === 'farm' ? ['wheat', 'veg', 'barley', 'flax'] : b.kind in JOBS ? [JOBS[b.kind as JobKind].res] : [];
       const r = TRADABLES.filter((o) => made.includes(o)).sort((p, q) => s[q] - s[p])[0];
       const n = r ? Math.min(PLUNDER.sack, left(s, raid, r)) : 0;
@@ -107,9 +110,12 @@ export function sackWork(s: SimState, b: Building): void {
 
 // ---- On the way out ----
 
+/** Whom this raider has tied up or leads. */
 const captiveOf = (s: SimState, u: Unit): Captive | undefined => s.plunder.captives.find((c) => c.by === u.id);
 /** Has this raider his hands full? */
 export const laden = (s: SimState, u: Unit): boolean => u.carry > 0 || captiveOf(s, u) !== undefined;
+/** Has he somebody on the rope, going at their pace? */
+export const leads = (s: SimState, u: Unit): boolean => captiveOf(s, u)?.tied === 0;
 /** Is this raider after a villager (he runs then)? */
 export const chasing = (u: Unit): boolean => u.kind === 'raider' && u.prey >= 0;
 
@@ -129,37 +135,98 @@ function pickStore(s: SimState, raid: Raid, u: Unit): number {
   return -1;
 }
 
-/** The nearest villager outdoors he could run down, or -1. Never out of a town with only its first folk. */
-function pickPerson(s: SimState, raid: Raid, u: Unit): number {
-  if (u.role === 'rider' || both(s, raid, (h) => h.people) >= PLUNDER.people || villagerCount(s) <= START.villagers) return -1;
+/** What this raider does with villager v if he gets to them: a man he cuts down, a woman he ties up while the raid may take one more; null: he leaves them be. */
+export function dealWith(s: SimState, raid: Raid, u: Unit, v: Unit): 'kill' | 'tie' | null {
+  if (v.kind !== 'villager' || v.hp <= 0 || indoors(v) || offGround(v)) return null;
+  // Never on foot after a town's first folk; riders did cut them down before 29.
+  const few = villagerCount(s) <= START.villagers;
+  if (!bodyOf(v.id).woman) return few && u.role !== 'rider' ? null : 'kill';
+  return few || laden(s, u) || both(s, raid, (h) => h.people) >= PLUNDER.people ? null : 'tie';
+}
+
+/** The nearest villager in the open he goes after, or -1: a man within PLUNDER.meet, a woman within `far`. */
+function pickPerson(s: SimState, raid: Raid, u: Unit, far: number): number {
   let best = -1;
-  let bd: number = PLUNDER.chase;
+  let bd: number = Math.max(far, PLUNDER.meet);
   for (const v of s.units) {
-    if (v.kind !== 'villager' || v.hp <= 0 || indoors(v) || offGround(v)) continue;
+    if (v.kind !== 'villager') continue;
     const d = apart(u, v);
-    if (d < bd && openLine(s, u.x, u.z, v.x, v.z)) (bd = d), (best = v.id);
+    if (d >= bd) continue;
+    const how = dealWith(s, raid, u, v);
+    if (how && d < (how === 'tie' ? far : PLUNDER.meet) && openLine(s, u.x, u.z, v.x, v.z)) (bd = d), (best = v.id);
   }
   return best;
 }
 
-function seize(s: SimState, raid: Raid, u: Unit, v: Unit): void {
+/** After his man or woman; null when they got away or he has done with them. */
+function goFor(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput | null {
+  const v = s.units.find((o) => o.id === u.prey);
+  const how = v ? dealWith(s, raid, u, v) : null;
+  if (!v || !how) {
+    u.prey = -1;
+    return null;
+  }
+  if (how === 'tie') {
+    if (apart(u, v) > PLUNDER.arm) return pushed(towards(u, v.x, v.z), px, pz);
+    tieUp(s, raid, u, v);
+    return pushed(IDLE, px, pz);
+  }
+  const input = raiderVsSoldier(u, v, px, pz);
+  if (v.hp > 0) return input;
+  u.prey = -1;
+  emit(s, 'villagerKilled', `The raiders have cut down ${villagerName(v.id)}.`, v);
+  return input;
+}
+
+/** Villager v is his. In the fight she is left tied up where she is, on the way out he leads her straight off. */
+export function tieUp(s: SimState, raid: Raid, u: Unit, v: Unit): void {
   haulOf(s, raid).people++;
   if (v.carry > 0 && v.carryRes) layDown(s, v.carryRes, v.carry, v.x, v.z);
   const b = v.job >= 0 ? findBuilding(s, v.job) : null;
   if (b) b.workers = b.workers.filter((id) => id !== v.id);
   Object.assign(v, { job: -1, task: 'idle', timer: 0, carry: 0, carryRes: null, node: -1, plant: -1, prey: -1, dest: -1, post: -1, hunger: 0 });
   s.units = s.units.filter((o) => o !== v);
-  s.plunder.captives.push({ u: v, by: u.id, region: -1 });
-  emit(s, 'villagerTaken', `The raiders have caught ${villagerName(v.id)} and are leading them away! Bring the man down and they run home.`, v);
+  s.plunder.captives.push({ u: v, by: u.id, region: -1, tied: raid.leaving ? 0 : 1 });
+  u.prey = -1;
+  const name = villagerName(v.id);
+  emit(s, 'villagerTaken', raid.leaving ? `The raiders have caught ${name} and are leading her away! Bring the man down and she runs home.` : `The raiders have tied up ${name}! Get to her, or bring down the man who did it, before they leave.`, v);
+}
+
+/** A man on foot in the fight: after a villager he meets in the open, or null: on with the raid. */
+export function catchBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput | null {
+  if (raid.phase !== 'assault' || raid.leaving || !raid.tactics || (u.role !== 'axe' && u.role !== 'torch') || (raid.siege > 0 && u.node >= 0)) return null;
+  if ((s.tick + u.id) % PLUNDER.look === 0) u.prey = pickPerson(s, raid, u, PLUNDER.meet);
+  return u.prey >= 0 ? goFor(s, u, raid, px, pz) : null;
+}
+
+/** Back to the woman he tied up, to lead her off. If he can't get to her in time he leaves her, and she is free. */
+function fetchTied(s: SimState, u: Unit, c: Captive, px: number, pz: number): UnitInput | null {
+  if (c.tied === 1) c.tied = s.tick + PLUNDER.time;
+  if (s.tick > c.tied) {
+    release(s, c);
+    return null;
+  }
+  if (apart(u, c.u) > PLUNDER.arm) return pushed(openLine(s, u.x, u.z, c.u.x, c.u.z) ? towards(u, c.u.x, c.u.z) : goTile(s, u, tileAt(c.u.x, c.u.z)), px, pz);
+  c.tied = 0;
+  emit(s, 'villagerTaken', `The raiders are leading ${villagerName(c.u.id)} away! Bring the man down and she runs home.`, c.u);
+  return null;
 }
 
 /**
- * What a man of a leaving band does before he turns for home, or null: after a villager he could catch, else to a
- * storehouse he can get into. With his hands full he is on his way (`dest` -2: he runs, and doesn't stop to fight).
+ * What a man on his way home does before he turns for it, or null: back to whom he tied up; then, in a leaving band,
+ * after a villager he could catch, else to a storehouse he can get into. With his hands full he is on his way
+ * (`dest` -2: he runs, and doesn't stop to fight).
  */
 export function grabBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput | null {
-  if (!raid.leaving || raid.broke || !raid.tactics) return null;
-  if (laden(s, u)) u.dest = -2;
+  if (raid.broke || !raid.tactics) return null;
+  const mine = captiveOf(s, u);
+  if (mine) {
+    u.dest = -2;
+    u.prey = u.job = -1;
+    return mine.tied ? fetchTied(s, u, mine, px, pz) : null;
+  }
+  if (!raid.leaving) return null;
+  if (u.carry > 0) u.dest = -2;
   const h = haulOf(s, raid);
   if (h.until < 0) h.until = s.tick + PLUNDER.time;
   if (u.dest === -2 || s.tick > h.until) {
@@ -167,18 +234,12 @@ export function grabBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: numb
     return null;
   }
   if ((s.tick + u.id) % PLUNDER.look === 0) {
-    u.prey = pickPerson(s, raid, u);
+    u.prey = u.role === 'rider' ? -1 : pickPerson(s, raid, u, PLUNDER.chase);
     u.job = u.prey >= 0 ? -1 : pickStore(s, raid, u);
   }
   if (u.prey >= 0) {
-    const v = s.units.find((o) => o.id === u.prey && o.hp > 0 && !indoors(o));
-    if (v && apart(u, v) <= PLUNDER.arm && both(s, raid, (o) => o.people) < PLUNDER.people) {
-      seize(s, raid, u, v);
-      u.prey = -1;
-      return null;
-    }
-    if (v) return pushed(towards(u, v.x, v.z), px, pz);
-    u.prey = -1;
+    const i = goFor(s, u, raid, px, pz);
+    if (i) return i;
   }
   const b = u.job >= 0 ? findBuilding(s, u.job) : null;
   if (!b) return null;
@@ -216,7 +277,7 @@ function release(s: SimState, c: Captive): void {
   if (c.u.home >= 0 && !findBuilding(s, c.u.home)) c.u.home = homeFor(s, c.u);
 }
 
-/** Once a tick, after everyone moved: captives are led along or slip free, a broken band lets go of everything, sacks lie clear of buildings. */
+/** Once a tick, after everyone moved: captives are led along, untied or slip free, a broken band lets go of everything, sacks lie clear of buildings. */
 export function stepPlunder(s: SimState): void {
   for (const k of s.plunder.sacks) if (s.grid[tileAt(k.x, k.z)]) clearOf(s, k);
   for (const raid of s.raids) {
@@ -227,9 +288,16 @@ export function stepPlunder(s: SimState): void {
     if (c.by < 0) continue;
     const man = s.units.find((u) => u.id === c.by && u.hp > 0);
     const d = man ? apart(man, c.u) : 0;
-    if (!man || d > PLUNDER.lost || s.raids.some((r) => r.id === man.raid && r.broke)) {
+    if (!man || (d > PLUNDER.lost && !c.tied) || s.raids.some((r) => r.id === man.raid && r.broke)) {
       release(s, c);
       emit(s, 'villagerFreed', `${villagerName(c.u.id)} is free and runs for home.`, c.u);
+      continue;
+    }
+    if (c.tied) {
+      clearOf(s, c.u);
+      if (!s.units.some((u) => (u.kind === 'general' || u.kind === 'soldier') && u.hp > 0 && apart(u, c.u) < PLUNDER.untie)) continue;
+      release(s, c);
+      emit(s, 'villagerFreed', `${villagerName(c.u.id)} is untied and runs for home.`, c.u);
       continue;
     }
     const go = Math.min(d - PLUNDER.rope, VILLAGER.speed * DT);
@@ -253,7 +321,7 @@ function lairOf(s: SimState, raid: Raid, u: Unit): number {
 export function gotHome(s: SimState, raid: Raid, u: Unit): void {
   const c = captiveOf(s, u);
   if (u.carry <= 0 && !c) return;
-  const r = raid.broke ? -1 : lairOf(s, raid, u);
+  const r = raid.broke || c?.tied ? -1 : lairOf(s, raid, u);
   if (r < 0) {
     dropSack(s, u);
     if (c) release(s, c);

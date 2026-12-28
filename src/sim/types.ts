@@ -177,11 +177,12 @@ export interface Sack {
   res: Resource;
   n: number;
 }
-/** 29: a villager led away or held: out of `units` till they are free. by: the raider leading them, or -1; region: the camp that holds them, or -1. */
+/** 29: a villager tied up, led away or held: out of `units` till they are free. by: the raider who has them, or -1; region: the camp that holds them, or -1; tied: 1: left tied where they were caught, above 1: he is on his way back and gives up at this tick, 0: led or held. */
 export interface Captive {
   u: Unit;
   by: number;
   region: number;
+  tied: number;
 }
 /** 29: what one band takes: grabbing till this tick (-1: not begun), what the stores held, what it took of each, people caught, the camp it makes for (-2: not settled, -1: none), what and who (villager ids) got there, and whether a dropped sack has been told of. */
 export interface Haul {

@@ -7,11 +7,11 @@ import { PLUNDER, TILE } from '../sim/config.ts';
 import type { SimState, Unit } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { groundAt } from './city/terrain.ts';
-import { lootParts, sackParts } from './haulModels.ts';
+import { coilParts, lootParts, sackParts } from './haulModels.ts';
 import { smoothGeometry, type Part } from './props.ts';
 
 /** A captive as drawn: where, facing where, and doing what. */
-export interface Led { id: number; x: number; y: number; z: number; yaw: number; clip: 'walk' | 'idle' | 'sit' }
+export interface Led { id: number; x: number; y: number; z: number; yaw: number; clip: 'walk' | 'idle' | 'sit' | 'cower' }
 /** How fast a captive is led (m/s), as good as steady: their feet keep to it. */
 export const LED_PACE = 1.45;
 
@@ -44,7 +44,8 @@ export function createPlunderView(scene: THREE.Scene): PlunderView {
   const heap = mk(sackParts(), 160);
   // One metre along +y, scaled to the rope's length.
   const rope = mk([{ s: 'cyl', x: 0, y: 0, z: 0, w: 0.035, h: 1, d: 0.035, c: 0x9a7d50, n: 5 }], 8);
-  const all = [loot, heap, rope];
+  const coil = mk(coilParts(), 8);
+  const all = [loot, heap, rope, coil];
   const men = new Map<number, { x: number; y: number; z: number; yaw: number }>();
   const drawn = new Map<number, Led & { moving: number }>();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), k = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -83,7 +84,7 @@ export function createPlunderView(scene: THREE.Scene): PlunderView {
       const out: Led[] = [];
       for (const c of s.plunder.captives) {
         const was = drawn.get(c.u.id);
-        const man = c.by >= 0 ? men.get(c.by) : undefined;
+        const man = c.by >= 0 && !c.tied ? men.get(c.by) : undefined;
         const led = { id: c.u.id, x: c.u.x, y: 0, z: c.u.z, yaw: was?.yaw ?? 0, clip: 'idle' as Led['clip'], moving: 0 };
         if (man) {
           // Dragged behind him as he is drawn, never further back than the rope lets them.
@@ -102,6 +103,8 @@ export function createPlunderView(scene: THREE.Scene): PlunderView {
           const reg = c.region >= 0 ? valleyFor(s.seed).regions[c.region] : undefined;
           if (reg) (led.yaw = Math.atan2((reg.hx + 0.5) * TILE - led.x, (reg.hy + 0.5) * TILE - led.z)), (led.clip = 'sit');
           led.y = groundAt(led.x, led.z);
+          // Tied up where they were caught, till the band leaves.
+          if (c.tied) (led.clip = 'cower'), add(coil, led.x, led.y, led.z, led.yaw, 1);
         }
         drawn.set(led.id, led);
         out.push(led);

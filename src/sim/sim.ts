@@ -24,7 +24,7 @@ import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { chase, kipBrain } from './nightCamp.ts';
 import { stepLost } from './lostLand.ts';
 import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
-import { buyBack, dropSack, grabBrain, stepPlunder } from './plunder.ts';
+import { buyBack, catchBrain, dropSack, grabBrain, stepPlunder } from './plunder.ts';
 import { bandBrain } from './raiderTactics.ts';
 import { engineBrain, stepLadders, topBrain } from './siege.ts';
 import { emit } from './state.ts';
@@ -194,9 +194,10 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
       }
       if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
-      if (!input && raid?.leaving) input = grabBrain(s, u, raid, push[i * 2]!, push[i * 2 + 1]!); // 29
+      if (!input && raid && (raid.leaving || u.dest === -2)) input = grabBrain(s, u, raid, push[i * 2]!, push[i * 2 + 1]!); // 29
       if (!input && raid && u.dest === -2) input = raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!, -2); // 9: sent home (he helped carry the general off)
       if (!input && raid && gen && !running) input = chase(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!); // 31
+      if (!input && raid && !running) input = catchBrain(s, u, raid, push[i * 2]!, push[i * 2 + 1]!); // 29
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && hold) input = holdBrain(s, u, hold, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);

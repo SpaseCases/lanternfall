@@ -8,7 +8,6 @@
 
 import { BAND, CROWD, EDGES, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
-import { indoors } from './home.ts';
 import { soldiersOut, squadOf, typeOf } from './army.ts';
 import { burns } from './fire.ts';
 import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField, UNREACHABLE } from './field.ts';
@@ -16,7 +15,7 @@ import { NAMES } from './combat.ts';
 import { buildingCentre, distToBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
 import { stepCamp } from './nightCamp.ts';
-import { sackWork } from './plunder.ts';
+import { dealWith, sackWork, tieUp } from './plunder.ts';
 import { randRange } from './rng.ts';
 import { seatNow } from './seat.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp, twinOf } from './siege.ts';
@@ -506,16 +505,20 @@ function ride(u: Unit, m: Unit, charge: boolean, px: number, pz: number): UnitIn
   return pushed(IDLE, px * CROWD.pushWhileAttacking, pz * CROWD.pushWhileAttacking);
 }
 
-/** Plunder: the workers caught outside, then a torch on the roof and blows till it falls. */
+/** Plunder: the workers caught outside (29: he cuts down the men and ties up the women), then a torch on the roof and blows till it falls. */
 function pillage(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput {
   let v: Unit | null = null;
   let bd = RIDER.chase ** 2;
   for (const m of s.units) {
-    if (m.kind !== 'villager' || m.hp <= 0 || indoors(m) || offGround(m)) continue;
+    if (m.kind !== 'villager') continue;
     const d = (m.x - u.x) ** 2 + (m.z - u.z) ** 2;
-    if (d < bd && openLine(s, u.x, u.z, m.x, m.z)) (bd = d), (v = m);
+    if (d < bd && dealWith(s, raid, u, m) && openLine(s, u.x, u.z, m.x, m.z)) (bd = d), (v = m);
   }
   if (v) {
+    if (dealWith(s, raid, u, v) === 'tie' && bd <= RIDER.reach ** 2) {
+      tieUp(s, raid, u, v);
+      return pushed(IDLE, px, pz);
+    }
     const was = v.hp;
     const input = ride(u, v, true, px, pz);
     if (was > 0 && v.hp <= 0) emit(s, 'villagerKilled', 'Raiders on horseback cut down a villager.', v);
