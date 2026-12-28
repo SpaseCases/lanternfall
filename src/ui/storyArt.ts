@@ -157,15 +157,20 @@ function lordsPicture(s: SimState): string {
     + lordsOf(s).map((id, i, a) => hung(id, fateOf(s, id), frames(a.length)[i]!.x, 52, 240)).join('') + '</svg>';
 }
 
+/** The hand on the grip, over the sleeve. */
+const FIST = bit('19,-61 25,-64 29,-57 23,-53', '#c9946a');
 /** What the general holds, from the hand at (24, -58). */
 const HELD: Record<WeaponName, string> = {
-  sword: bit('21,-62 60,-150 68,-160 67,-147 28,-58', '#c3c9cf') + bit('14,-66 36,-56 34,-51 12,-61', '#d9b85a'),
+  sword: bit('26.5,-72 60,-150 68,-160 67,-147 33.5,-70', '#c3c9cf') + bit('27,-72 33,-70 22,-45 16,-47', '#4b2f1e')
+    + bit('20,-78 42,-68.5 40,-64 18,-73.5', '#d9b85a') + bit('18,-50 24,-43 18,-38 12,-45', '#d9b85a'),
   mace: bit('20,-54 48,-128 53,-126 26,-52', '#4b2f1e') + bit('40,-126 44,-148 60,-150 68,-134 58,-120', '#8d9299'),
   axe: bit('20,-52 50,-140 55,-138 26,-50', '#4b2f1e') + bit('48,-142 76,-150 82,-120 52,-124', '#a9b0b8'),
   bow: bit('30,-14 46,-36 50,-64 44,-92 26,-114 40,-94 44,-64 41,-38', '#6b4a2c') + bit('29,-16 27,-113 28,-113 31,-16', '#d8c8a2'),
   crossbow: bit('12,-64 62,-82 64,-76 14,-56', '#6b4a2c') + bit('54,-108 66,-92 68,-66 60,-48 60,-68 58,-90', '#8d9299'),
-  lance: bit('10,-20 40,-190 45,-190 18,-18', '#6b4a2c') + bit('38,-186 44,-216 50,-186', '#c3c9cf'),
+  lance: bit('10,-20 34,-153 39,-153 18,-18', '#6b4a2c') + bit('31,-149 39,-177 43,-149', '#c3c9cf'),
 };
+/** A bow is held out at arm's length: the sleeve on to the stave, and the fist round it. */
+const BOW_ARM = bit('18,-66 43,-68 43,-60 22,-55', '#a32f1e') + bit('41,-68 47,-69 49,-60 43,-58', '#c9946a');
 /** What the raiders left on the field: one for each he brought down, up to a score. */
 function left(n: number): string {
   seed = 41;
@@ -191,7 +196,7 @@ function generalPicture(s: SimState, crest: Crest): string {
     + cut('-20,440 260,424 420,396 550,384 690,396 860,426 1120,440 1120,540 -20,540', l.ground) + banners + (calm ? '' : left(s.general.kills))
     + (gone ? lantern(552, 420, 1.3) + glued(560, 452, 1.4, bit('-70,0 -52,-14 -10,-10 30,-18 66,-6 74,4 10,8', '#a32f1e') + bit('-10,-10 30,-18 66,-6 74,4 10,8', '#7b2217'))
       : calm ? glued(520, 448, 2.3, general()) + people(700, 452) + glued(330, 460, 1.3, elder('#77604f', '#5a473b'))
-        : glued(540, 452, 2.5, HELD[s.general.weapon] + general(false)))
+        : glued(540, 452, 2.5, (s.general.weapon === 'bow' ? general(false) + HELD.bow + BOW_ARM : HELD[s.general.weapon] + general(false) + FIST)))
     + flag(crest, 60, 250, 450, 2.2) + cut('-20,500 240,488 560,504 860,490 1120,502 1120,540 -20,540', l.front) + (l.white ? (seed = 11, flakes(90)) : '') + '</svg>';
 }
 

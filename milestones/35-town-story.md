@@ -32,7 +32,7 @@ Show a sample page before drawing the rest.
 - **Paper to start from:** `openingArt.ts` (`PICTURES`, `layerSvg`), `opening.ts` (`playOpening`), `paperFaces.ts` (`faceSvg`), `dungeonArt.ts` (`gateSvg`, `cellSvg`), `paper.ts` (`sheet`, `slip`), the crest: `crestPixels.ts`. `scene` in `dungeonCard.ts` draws an SVG once onto a canvas: the saved picture can go the same way.
 
 ## Notes
-- **To fix (owner, 2026-12-28):** on the general's page the sword has no handle. `HELD.sword` in `storyArt.ts` needs a grip and a pommel below the crossguard, with the hand on the grip. Look at the other five weapons in `HELD` at the same time (only the sword and the axe have been drawn on a sheet), then `tools/story-shots.ts`.
+- **To fix (owner, 2026-12-28):** on the general's page the sword has no handle. `HELD.sword` in `storyArt.ts` needs a grip and a pommel below the crossguard, with the hand on the grip. Look at the other five weapons in `HELD` at the same time (only the sword and the axe have been drawn on a sheet), then `tools/story-shots.ts`. **Done in 12a (2026-12-27).**
 - A new count in the state bumps the version; no migration is needed before 1.0.
 
 ## Out of scope

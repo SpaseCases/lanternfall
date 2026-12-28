@@ -61,3 +61,25 @@ Not checked: the windmill sails in a browser, a raid in a browser, load time on 
 
 ## Where things are
 - `public/units/`: `frames-*.bin` (29 MB, all used) and character `.bin` files (46 MB); writers in `tools/bake-*.ts`, `tools/bake/crowdFile.ts`; loader `src/render/crowd.ts`.
+
+## Second pass (2026-12-27), before 0.95 alpha
+Milestones 14 to 35 were built after the first pass, so the clean-up ran again and the owner's read-back was done (it wasn't the first time).
+
+**Owner's answers:** delete everything listed ("All of it"); small fix: the sword handle only; bigger adds: none, ship 0.95.
+
+**Done**
+- Backup of every ref first: `../lanternfall-before-12a-2.bundle`. Then 16 merged local branches, `m21-menu-look` and `m26-messages-saves` on GitHub, and the `plan-split` worktree deleted.
+- Pictures: **none deleted.** The question counted 67 as named nowhere; on a second look every one is in a folder a document links, or is named without its ending.
+- Dead code: one unused export (`chasing` in `src/sim/plunder.ts`). No unused source files.
+- The general on the story page: the sword has a grip and pommel with a fist round it; on looking at all six, the bow is now held by its wood (it was held by the string) and the lance's point is inside the picture (it was cut off) (`src/ui/storyArt.ts`).
+- Version 0.95 alpha. `npm test`, typecheck, build and `story-check` pass; a new town loads with no console errors.
+
+**Read-back: left out or promised, not added (the owner can pick one later)**
+- Fighting stances squat too low, and a few arm guards brush a strap mid swing (`army-raider-look.md`).
+- Gold ore is almost never dug and mints almost never built; steel is rare on Hard. The final Normal balance was never played, and whole games with parleys were never run (`9l-fix-and-balance.md`).
+- One special thing per region, and house bonuses that change a rule (`23-three-reviewers.md`).
+- Sieges differ only by one or two camps.
+- Shelved by the owner and not offered again until asked: dogs (9r), cats (9w).
+- **Owner playtests:** none of the six sittings in `9k-test-report.md` has been done, nor the later milestones' own. A real MacBook, Safari, a trackpad and a school computer are still untried.
+
+**Checked against the game, and done although an older note says otherwise:** doors on the main building and work huts (11), thunder (12), mace, crossbow and lance (8b), walls by stage of damage (11c), the code map in its own file.

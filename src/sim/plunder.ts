@@ -118,8 +118,6 @@ const captiveOf = (s: SimState, u: Unit): Captive | undefined => s.plunder.capti
 export const laden = (s: SimState, u: Unit): boolean => u.carry > 0 || captiveOf(s, u) !== undefined;
 /** Has he somebody on the rope, going at their pace? */
 export const leads = (s: SimState, u: Unit): boolean => captiveOf(s, u)?.tied === 0;
-/** Is this raider after a villager (he runs then)? */
-export const chasing = (u: Unit): boolean => u.kind === 'raider' && u.prey >= 0;
 
 /** The nearest storehouse worth it that he can walk into, or -1. */
 function pickStore(s: SimState, raid: Raid, u: Unit): number {
