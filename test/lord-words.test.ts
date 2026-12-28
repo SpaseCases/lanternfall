@@ -5,6 +5,7 @@ import { LORD_IDS } from '../src/sim/config.ts';
 import { NOBLE_IDS } from '../src/sim/noble.ts';
 import { PARLEY_KINDS } from '../src/sim/parley.ts';
 import { parleyWords, REPLIES, STANCE, VOICES } from '../src/ui/lordWords.ts';
+import { cellSvg, CELL_H, CELL_W, gateSvg } from '../src/ui/dungeonArt.ts';
 import { FACE_IDS, faceSvg } from '../src/ui/paperFaces.ts';
 
 test('9s: each parley names its price once, and no line is said twice', () => {
@@ -16,7 +17,7 @@ test('9s: each parley names its price once, and no line is said twice', () => {
       assert.ok(words.join(' ').length < 260 && !words.join(' ').includes('{'), `${l} ${k}`);
       said.push(...words);
     }
-    said.push(...Object.values(VOICES[l].said), ...Object.values(VOICES[l].back));
+    said.push(...VOICES[l].held, ...Object.values(VOICES[l].said), ...Object.values(VOICES[l].back));
     assert.ok(Object.values(VOICES[l].said).every((w) => w.length > 8 && w.length < 120), l);
   }
   for (const n of NOBLE_IDS) for (const k of PARLEY_KINDS) for (const st of STANCE[k]) assert.ok(REPLIES[n][st].length > 5);
@@ -34,6 +35,20 @@ test('9s: ten faces, each cut the same every time and inside its picture', () =>
         const [x, y] = p.split(',').map(Number) as [number, number];
         assert.ok(x >= -20 && x <= 320 && y >= -36 && y <= 384, `${FACE_IDS[i]} ${p}`);
       }
+    }
+  }
+});
+
+test('34: every warlord has his cell and his day at the gate, cut the same every time and inside the picture', () => {
+  const all = LORD_IDS.flatMap((l) => [gateSvg(l), ...([0, 1, 2] as const).map((signs) => cellSvg(l, 7, signs))]);
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(cellSvg('widow', 7, 1), cellSvg('widow', 7, 1));
+  for (const svg of all) {
+    assert.ok(!/NaN|undefined/.test(svg));
+    // His portrait inside it has its own coordinates, checked above.
+    for (const m of svg.replace(/<svg x=.*?<\/svg>/s, '').matchAll(/points="([^"]+)"/g)) for (const p of m[1]!.split(' ')) {
+      const [x, y] = p.split(',').map(Number) as [number, number];
+      assert.ok(x >= -20 && x <= CELL_W - 20 && y >= -14 && y <= CELL_H - 14, p);
     }
   }
 });

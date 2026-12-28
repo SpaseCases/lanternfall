@@ -10,7 +10,8 @@ import { herdingOf, herdSays, keeperSays, pastureSays } from './herdWords.ts';
 import { morgueSays, yardSays } from './burialWords.ts';
 import { servesSays, taxLabel } from './moodWords.ts';
 import { canGrow, grandProblem, GRAND_SAY } from '../sim/grand.ts';
-import { AREA, CROPS, GEAR, GRAND, TAXES, WEAR, type Crop, type GearItem } from '../sim/config.ts';
+import { prisoners } from '../sim/chiefs.ts';
+import { AREA, CROPS, GEAR, GRAND, LORD_IDS, LORDS, TAXES, WEAR, type Crop, type GearItem, type LordId } from '../sim/config.ts';
 import { gearProblem, GEAR_NAMES, owns } from '../sim/gear.ts';
 import { condition } from '../sim/repairs.ts';
 import { cutOff } from '../sim/roadWay.ts';
@@ -50,7 +51,7 @@ const GEAR_TIPS: Record<GearItem, string> = {
   horse: 'His own horse: E to get on and off. It waits at the keep’s door when he comes out',
 };
 
-export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTakeAll: (id: number, on: boolean) => void; setTax: (level: number) => void; /** 25: `set` false: back to automatic. */ setWorkers: (id: number, n: number, set: boolean) => void; enlarge: (x: number, y: number) => void; close: () => void }): BuildingPanel {
+export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTakeAll: (id: number, on: boolean) => void; setTax: (level: number) => void; /** 25: `set` false: back to automatic. */ setWorkers: (id: number, n: number, set: boolean) => void; enlarge: (x: number, y: number) => void; /** 34: a prisoner's page. */ visit: (lord: LordId) => void; close: () => void }): BuildingPanel {
   const panel = document.createElement('div');
   panel.className = 'panel gate-panel';
   panel.hidden = true;
@@ -124,6 +125,8 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   const takes = [false, true].map((on) => ({ on, el: button(on ? 'Take all' : 'Leave half', on ? 'Takes the last one: an emptied stock needs about a year to come back' : 'Stops at half the stock, which grows back fastest from there', () => b && h.setTakeAll(b.id, on)) }));
   // 9c: taxes, at the main building.
   const taxes = TAXES.map((_, level) => button(taxLabel(level), ['No taxes: people are happiest', 'A gold from each fed villager every morning', 'Twice the gold; people grumble'][level]!, () => h.setTax(level)));
+  // 34: the warlords in the dungeon under it.
+  const cells = LORD_IDS.map((lord) => ({ lord, el: button('', 'Ransom, free or just look', () => h.visit(lord)) }));
   // 9c: a church or tavern into the grand one.
   const grow = button('', '', () => b && h.enlarge(b.x, b.y));
   const better = button('', '', () => b && h.enlarge(b.x, b.y)); // 9g
@@ -154,7 +157,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       const stock = game ?? (herd && { now: herd.f.n, cap: herd.room });
       const work = b && hasWork(b) ? [workersSay(b), [shortSays(s, b), farmWarning(s, b)].filter(Boolean).join(' ')] : null; // 25
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field || yard || pasture ? [...text, ...(work ?? []), b?.set, b?.staff, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), stepProblem(s, b), b?.grade, b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field || yard || pasture ? [...text, ...(work ?? []), b?.set, b?.staff, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, seat && prisoners(s).map((w) => `${w.id}${w.dungeon}${w.signs}`).join(), b && canGrow(b.kind) && grandProblem(s, b), stepProblem(s, b), b?.grade, b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b && !ruin && !field && !yard && !pasture;
@@ -206,6 +209,11 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
         el.hidden = !seat;
         el.classList.toggle('on', s.tax === level);
       });
+      for (const { lord, el } of cells) {
+        const w = seat ? prisoners(s).find((o) => o.id === lord) : undefined;
+        el.hidden = !w;
+        if (w) el.textContent = `${w.dungeon ? 'The dungeon' : 'Tied up'}: ${LORDS[lord].name}${w.signs === 2 ? ' (bars loose)' : w.signs ? ' (scratches)' : ''}`;
+      }
       grow.hidden = !b || !canGrow(b.kind) || b.grade === 1 || b.work > 0;
       if (b && canGrow(b.kind) && !grow.hidden) {
         const g = GRAND[b.kind];

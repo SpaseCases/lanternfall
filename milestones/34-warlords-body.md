@@ -16,7 +16,8 @@ On 2026-12-27: "Do the full version, make sure it's not too easy, and have him i
 - **Duel:** "Two blows, one twist each": a quick one you block, a slow heavy one that breaks the guard, so you step aside and hit him while he recovers. Widow far reach, Hammer slow and brutal, Rider quick, the Torchman's fire burns through a block a little.
 - **Red Rider:** "Mounted in raids": on foot in his stronghold; at half health he is thrown and finishes on foot.
 - **Finding him:** "Bigger, in his colours": about 15% taller, his flag's colours, nothing drawn over the world.
-- **Left for session 2:** question 4 below.
+- **The dungeon page (4A):** the card opens by itself once, when he is taken; after that a button on the main building's panel while somebody is held.
+- **Sample page** (the Hammer in his cell): "Do it, I like this".
 
 ## Session 1: built 2026-12-27 (looks, weapons, duel)
 - **The four bodies** (4200 triangles near, 960 far) and the Rider in the saddle; 1.4 MB in all, loaded only once a warlord can be met. No downloads. Pictures: `34-shots/looks.jpg` (beside the portraits), `34-shots/duel.jpg` (in the game).
@@ -29,8 +30,13 @@ On 2026-12-27: "Do the full version, make sure it's not too easy, and have him i
 - **Not checked:** how it feels with a real mouse, the Rider's fight from the saddle beyond pictures, frame time (at most four more bodies on screen).
 - **Owner playtest:** find the Hammer in his own raid and take him down. Can you tell the two blows apart in time? Was it hard enough?
 
-## Session 2: what's left
-Scope 3 and 4: the paper card when he is taken, and the paper dungeon. Ask question 4 first, show one sample page, then draw all four. Then `milestones/35-*.md`.
+## Session 2: built 2026-12-27 (the card and the dungeon)
+- **The day he is taken:** a paper page opens by itself once: he stands bound before the gate, his weapon in the grass; ransom, keep him in the dungeon, or free him. It waits until the raid is over and you are out of first person, because nobody can come for him before that and it pauses the game. Without a manor it says you have a day.
+- **The dungeon:** a button on the main building's panel for each warlord you hold, with "(scratches)" or "(bars loose)". Behind bars: a stroke on the wall for each day, scratches and grit round a bar, then the bar bent out of its socket. Four lines of his own for each of the four.
+- 33's plain panel is gone. Nothing under `src/sim/` changed.
+- **Checked in the game (dev build):** opens once, not in first person; Escape and "Back to town"; ransom pays; both choices are off while a raid is on, and it says why; 1280x800, 1366x657, 900x800. `npm test`, typecheck and build pass. Pictures: `34-shots/dungeon.png` (`tools/dungeon-shots.ts`).
+- **Not checked:** a warlord really beaten in play and then the page (the test put him in the dungeon by hand); the slide-in of the picture (the browser pane doesn't run animations); a slow laptop, where the picture (0.4 s to draw here) shows a little after the words.
+- **A town just opened** doesn't show the page again for a warlord it already holds; the button is there.
 
 ## Open questions (1 to 3 are answered above)
 1. **How do the bodies get made?** A: from the cast the game has, with gear built in code (helmet, cloak, weapon), as the raiders are. B: new CC0 models (asks before any download).
@@ -43,7 +49,7 @@ Show a sample of the dungeon page with one warlord before drawing all four.
 ## Where things are
 - **The rules (33):** `src/sim/chiefs.ts`: `chiefOf` (is this unit a warlord), `prisoners`, `prisonerProblem`, `ransomLord`, `freeLord`, `freedRisk`, `stepChiefs`. State: `Warlord` in `types.ts` (`at`, `unit`, `guards`, `since`, `dungeon`, `signs` 0 to 2, `until`). Numbers: `CHIEF` in `config.ts`. Commands: `lordRansom`, `lordFree`.
 - **His fight with the general:** `src/sim/general.ts`: `raiderVsGeneral` (wind-up, reach), `hitGeneral` (`CHIEF.duel`), `hurt` (stagger). Numbers: `RAIDER_MELEE`. `tools/duel-check.ts` plays a scripted man against raiders.
-- **33's plain card:** `src/ui/prisonerPanel.ts`, words in `prisonerLines` (`src/ui/siegeWords.ts`).
+- **The pages (34):** `src/ui/dungeonCard.ts` (`mountDungeonCard`, `scene`), `dungeonArt.ts` (`gateSvg`, `cellSvg`), words in `prisonerLines` (`src/ui/siegeWords.ts`) and `VOICES[id].held` (`lordWords.ts`); the button: `cells` in `buildingPanel.ts`.
 - **The paper:** `src/ui/paperFaces.ts` (the four faces), `src/ui/parleyCard.ts` (his card), `src/ui/lordWords.ts` (`VOICES`), and the opening's paper pictures (27).
 - **His banner:** `bearers` in `src/render/bannerView.ts` puts it on his back.
 - **The duel (34):** `src/sim/duel.ts`: `pick`, `pastGuard`, `lordVsGeneral`; `hitGeneral` and `hurt` in `general.ts`; `unhorse` in `chiefs.ts`. State: `Warlord.blow`, `blows`, `ax`, `az`, `open`.

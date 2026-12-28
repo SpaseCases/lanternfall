@@ -1,6 +1,6 @@
 // 8, 8a: the raid panel's line: what's coming, who's here, and where a siege stands. Pure, for the HUD and its tests.
 
-import { CHIEF, DAY_TICKS, EDGES, LORDS, PARLEY, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
+import { DAY_TICKS, EDGES, LORDS, PARLEY, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
 import { comingFrom, comingLord, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
 import { freedRisk, hasDungeon, prisonerProblem } from '../sim/chiefs.ts';
 import { buyBackProblem, freedomPrice, heldAt, listed } from '../sim/plunder.ts';
@@ -87,18 +87,20 @@ const whereabouts = (w: Warlord): string => {
   return w.at === 'held' ? `${he} is ${w.dungeon ? 'in your dungeon' : 'tied up in your town'}` : w.at === 'raid' ? `${he} is away with ${LORDS[w.id].their} band` : w.at === 'hurt' ? `${he} is laid up, wounded` : `${he} is there`;
 };
 
-/** 33: a warlord you hold: the line, the two ways to let him go, and why not now. */
-export function prisonerLines(s: SimState, w: Warlord): { text: string; ransom: string; free: string; why: string | null; tip: string } {
+/** 33, 34: a warlord you hold: for how long, how it stands, what each choice does, and why he can't go now. */
+export function prisonerLines(s: SimState, w: Warlord): { since: string; text: string; why: string | null; ransom: string; free: string; keep: string; days: number } {
   const [he, him, their] = LORDS[w.id].their === 'her' ? ['she', 'her', 'her'] : ['he', 'him', 'his'];
   const days = Math.floor((s.tick - w.since) / DAY_TICKS);
-  const long = days < 1 ? 'since today' : `for ${count(days, 'day')}`;
-  const signs = ['', `There are scratches round a bar: ${he} is working on a way out.`, `The bars are loose. ${cap(he)} will be gone within a day.`][w.signs]!;
   return {
-    text: w.dungeon ? `${cap(LORDS[w.id].name)} has been in your dungeon ${long}. ${signs || `No raids of ${their} come while you hold ${him}.`}` : `${cap(LORDS[w.id].name)} is tied up in your town. ${hasDungeon(s) ? 'He was taken before you had a dungeon'.replace('He', cap(he)) : 'You have no dungeon before the manor'}: decide within a day, or ${he} slips away.`,
-    ransom: `Ransom: ${CHIEF.gold} gold`,
-    free: 'Free for a truce',
+    days,
+    since: `${w.dungeon ? 'in your dungeon' : 'tied up in your town'} ${days < 1 ? 'since today' : `for ${count(days, 'day')}`}`,
+    text: w.dungeon
+      ? [`No raids of ${their} come while you hold ${him}.`, `There are scratches round a bar: ${he} is working on a way out.`, `The bars are loose. ${cap(he)} will be gone within a day.`][w.signs]!
+      : `${hasDungeon(s) ? `${cap(he)} was taken before you had a dungeon` : 'You have no dungeon before the manor'}: decide within a day, or ${he} slips away.`,
     why: prisonerProblem(s, w.id),
-    tip: `${cap(he)} skips ${their} next ${PARLEY.raids} raids, with a ${Math.round(freedRisk(w.id) * 100)}% chance each time that ${he} comes anyway. It doesn’t stop the Great Siege.`,
+    ransom: `The gold is yours, and ${their} raids go on as before.`,
+    free: `${cap(he)} skips ${their} next ${PARLEY.raids} raids, but each time there is a chance of ${Math.round(freedRisk(w.id) * 100)}% that ${he} comes anyway. It doesn’t stop the Great Siege.`,
+    keep: `No raids of ${their} come while ${he} is there. Hold ${him} too long and ${he} will find a way out.`,
   };
 }
 

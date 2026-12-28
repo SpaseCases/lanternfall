@@ -182,7 +182,8 @@ test('held too long: signs from a season on, out within five to seven days, and 
   s.tick = w.since + CHIEF.sign;
   step(s);
   assert.equal(w.signs, 1);
-  assert.match(prisonerLines(s, w).text, /for 3 days.*scratches/);
+  assert.match(prisonerLines(s, w).since, /for 3 days/);
+  assert.match(prisonerLines(s, w).text, /scratches/);
   s.tick = w.until - CHIEF.last;
   step(s);
   assert.equal(w.signs, 2);

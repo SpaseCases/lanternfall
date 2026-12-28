@@ -896,3 +896,9 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **Mashing with a bought mace or axe still beats some of them.** The weapon was paid for; the Hammer can't be beaten that way.
 - **Thrown, the Red Rider's horse is killed,** as the general's is. A loose horse would need its own behaviour.
 - **His body loads only when he can be met,** so a player who never meets one doesn't download it.
+
+## 2026-12-27 · 34, session 2: the card and the dungeon
+- **Owner:** the page opens once when he is taken, then from a button on the main building's panel; the sample cell as shown.
+- **The page waits for the raid's end and for you to leave first person.** It pauses the game, and nobody can come for him before the raid is over.
+- **Bound before the gate on the first page, behind bars after:** the two pages look different, and it fits a town with no dungeon.
+- **The pictures are drawn once onto a canvas.** A hundred filtered papers take about 0.4 s, too slow to draw again while they move.

@@ -1,0 +1,17 @@
+/* 34: a prisoner's page: the parley card, wider, with the gate or the cell breaking out of its left edge. */
+.parley.dungeon { width: min(980px, calc(100% - 88px)); min-height: min(620px, calc(100% - 48px)); padding: 40px 52px 34px 540px; }
+.dungeon h2 { font-size: 44px; }
+.dungeon-scene { position: absolute; left: -34px; bottom: -6px; width: 556px; pointer-events: none; }
+.dungeon-sign { font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .dungeon-scene.drawn { animation: lord-up 0.3s ease-out; } }
+@media (max-height: 660px) {
+  .parley.dungeon { padding: 34px 46px 30px 470px; }
+  .dungeon h2 { font-size: 34px; }
+  .dungeon h3 { margin-bottom: 10px; }
+  .dungeon p { font-size: 17px; margin-bottom: 8px; }
+  .dungeon-scene { width: 484px; }
+}
+@media (max-width: 1000px) {
+  .parley.dungeon { padding: 34px 46px 30px; }
+  .dungeon-scene { position: static; order: -1; width: 230px; margin: -8px 0 4px; }
+}
