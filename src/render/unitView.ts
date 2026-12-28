@@ -55,7 +55,9 @@ import { torchLit } from '../sim/gear.ts';
 import { eyeOf } from '../sim/general.ts';
 import { carriesTorch } from '../sim/lights.ts';
 import { rankOf } from '../sim/army.ts';
+import { lies, unaware } from '../sim/nightCamp.ts';
 import { isMelee, isShooter } from '../sim/raiderTactics.ts';
+import { bedYaw } from './siegeCamp.ts';
 import { createMissiles } from './missiles.ts';
 import { ATTACK, createMotion, ease, unseen, wrap, type Eye, type Body, type Motion } from './motion.ts';
 
@@ -241,6 +243,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   /** An armed unit's outfit, size and colours (worked out once). */
   const looks = new Map<number, { body: string; size: number; tints: number[] }>();
+  /** 31: the horsemen lying asleep, drawn off their horses. */
+  const bedded = new Set<number>();
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
     if (u.kind === 'soldier' && bearers.get(u.squad) === u.id) return bearerLook(u.id, squadById.get(u.squad)!.type as keyof typeof STREAMER, coatOf(squadById.get(u.squad)));
     return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '', u.kind === 'soldier' ? coatOf(squadById.get(u.squad)) : 0);
@@ -599,6 +603,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       if (state !== lastState) {
         lastState = state;
         looks.clear();
+        bedded.clear();
         working.clear();
         rides.clear();
         aims.clear();
@@ -666,7 +671,18 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           if (g.moving) face = Math.atan2(b.vx, b.vz);
           return g.moving;
         };
-        if (gen?.mounted) {
+        // 31: asleep in the siege camp: on his back under a blanket (siegeView.ts), feet to the fire, a horseman's horse standing by.
+        const kip = u.kind === 'raider' ? raidById.get(u.raid) : undefined;
+        const bed = lies(kip, u);
+        if (u.role === 'rider' && bed !== bedded.has(u.id)) {
+          b.shown = -1; // another body: nothing to fade from
+          if (bed) bedded.add(u.id);
+          else bedded.delete(u.id);
+        }
+        if (bed) {
+          motion.play(b, ACLIP['fall-back'], 1, false, animTime, false, animTime - 30);
+          b.yaw = bedYaw(kip!, u);
+        } else if (gen?.mounted) {
           // 8b: man and horse in one movement, as the lancers'; the horse's heading is the sim's, smoothed over its ticks.
           const g = rideGait(speed, b.clip < 0 ? -1 : horseClip(b.clip), (slot) => crowds.get(GENERAL_COAT)?.data.clips[slot]?.speed || 1);
           const same = b.clip >= 0 && g.slot === horseClip(b.clip);
@@ -839,7 +855,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const goal = raid && !raid.leaving ? byId.get(raid.target) : undefined;
           // 9v: thrown back by a charge.
           const reeling = isMelee(u.role) && u.attackCd > RAIDER_MELEE.cooldown + RAIDER_MELEE.windup;
-          const near = d < 12 || (genUnit && Math.hypot(genUnit.x - u.x, genUnit.z - u.z) < 12) || (goal && Math.hypot((goal.x + 1) * TILE - u.x, (goal.y + 1) * TILE - u.z) < 20);
+          const near = d < 12 || (genUnit && !unaware(raid) && Math.hypot(genUnit.x - u.x, genUnit.z - u.z) < 12) || (goal && Math.hypot((goal.x + 1) * TILE - u.x, (goal.y + 1) * TILE - u.z) < 20);
           // 8: a band that broke runs for the wild.
           const mood: Mood = raid?.leaving && raid.broke ? 'flee' : near ? 'attack' : 'easy';
           // 8: a torch thrown at a roof: one swing, then he waits for the next.
@@ -877,7 +893,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
         pos.set(x, bob, z);
         if (gen || u.role === 'rider' || u.kind === 'soldier') m.compose(pos, q, one);
-        if (u.kind === 'raider') banners.carried(u, pos, yaw); // 8c
+        if (u.kind === 'raider' && !bed) banners.carried(u, pos, yaw); // 8c
         if (gen) {
           // Another weapon is another body: nothing to fade from.
           const as = gen.mounted ? `${gen.weapon === 'lance' ? GENERAL_RIDER.lance : GENERAL_RIDER.sword}${this.hideGeneral}` : gen.weapon;
@@ -936,6 +952,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           b.near = body === full;
           m.compose(pos, q, size.set(who.size, who.size, who.size));
           drawBody(b, body, b.clip, animTime, who.tints);
+        } else if (bed && u.role === 'rider') {
+          armed(b, u, b.clip);
+          const coat = rideOf(u.id, true).coat;
+          if (ready(coat)) {
+            const [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
+            pos.set(x + cz * 1.2 - sx * 0.8, 0, z - sx * 1.2 - cz * 0.8);
+            pos.y = groundAt(pos.x, pos.z);
+            put(coat, m.compose(pos, q, one), SLOT.idle, -phase(u.id), true, 1);
+          }
         } else if (u.role === 'rider' || (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry')) {
           const raider = u.role === 'rider';
           const look = rideOf(u.id, raider, coatOf(squadById.get(u.squad)));

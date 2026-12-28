@@ -22,6 +22,7 @@ const STEPS: Record<number, Step> = {
   46: (s) => ({ ...s, logs: [], general: { ...(s.general as Obj), logs: 0, tree: -1, cuts: 0 } }), // 20: no logs yet
   47: (s) => ({ ...s, keepHit: -1 }), // 24: nobody has struck the main building
   48: (s) => s, // 30: only the general's command grew
+  49: (s) => ({ ...s, raids: (s.raids as Obj[]).map((r) => ({ ...r, camp: null, alight: [] })), general: { ...(s.general as Obj), kindle: 0, burnt: false } }), // 31: no camp has slept yet
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

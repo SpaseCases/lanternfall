@@ -185,3 +185,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-27 | Owner | Picked from the reviewers' lists: Q1 to Q8, F1, F2, F5, A1 to A7 and two siege camps | `milestones/23-three-reviewers.md` | 24 to 34 |
 | 2026-12-27 | Owner | On warlords in person: "Do the full version, make sure it's not too easy, and have him in a dungeon with the paper art. If you hold them too long they escape" | New | 33 (rules), 34 (bodies, duel, dungeon) |
 | 2026-12-27 | Owner | 30's questions: he is at a squad or gate at once; only the nearest band marked; N turns his head; the inked paper strip | He stepped out only at the keep's door, facing south, with no compass | 30 (built) |
+| 2026-12-27 | Owner | 31's questions: his torch; E held about 3 seconds; the guard shouts and the camp wakes; a small eye | Nothing for one man to do while the besiegers camp | 31 (built) |

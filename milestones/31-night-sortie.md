@@ -12,7 +12,7 @@ Picked from the reviewers' lists on 2026-12-27: F5. The besiegers camp for 22 ho
 4. **One engine a trip.** To burn another he has to be home first.
 5. **Caught, he is a captive as now, and gone for the assault.**
 
-## Open questions (ask first, recommended answer first)
+## Open questions (answered 2026-12-27: A to all four; the eye as drawn, below the crosshair)
 1. **What does he need to set an engine alight?** A: his torch, which he may light at the engine itself: the light gives him away as he does it. B: nothing, E is enough. C: a pot of pitch bought at home first.
 2. **How long does it take?** A: hold E about 3 seconds, so there is a moment to be caught in. B: at once.
 3. **What if a guard sees him before that?** A: that guard shouts, and the whole camp wakes a few seconds later, so he can still run. B: only the guards come after him; the rest sleep on.
@@ -26,6 +26,12 @@ Picked from the reviewers' lists on 2026-12-27: F5. The besiegers camp for 22 ho
 - **Fire:** `src/sim/fire.ts` burns buildings, not units; engines are units of kind `ram` with `Unit.engine`.
 - **Caught:** `src/sim/capture.ts` `capture`.
 - **From 30:** `src/sim/stepOut.ts` (he can step out at a manned gate, much nearer the camp); `src/ui/compassStrip.ts` marks the camp as the nearest band.
+
+## Design (2026-12-27)
+- New `src/sim/nightCamp.ts` holds it all: `stepCamp` (falls asleep, wakes, settles again), `kipBrain` (beds, the guards' round), `sees` / `watched` (what a guard sees; the eye), `chase`, `kindleAt` / `kindle` / `stepAlight` (setting an engine alight).
+- State: `Raid.camp` (asleep, watch, shout, calm, hp, beds), `Raid.alight`, `General.kindle`, `General.burnt`; input `GeneralInput.held` (E held).
+- Hooks: `raiderTactics.ts` `stepBand` (camp), `raids.ts` `stepRaids` (burning), `sim.ts` raiders' branch, `siege.ts` `engineBrain`, `lights.ts` `carriesTorch` and `torches`, `general.ts` `generalAct` and `spawnGeneral`, `firstPerson.ts` `command`.
+- Drawn: `unitView.ts` (lying men), `siegeView.ts` (blankets, flames, tents off the guards' round), `generalHud.ts` (the eye, the bar), `handWords.ts`, `siegeWords.ts`.
 
 ## Notes
 - The army must not get weaker by itself: with nobody sneaking out, a siege goes exactly as before. Hold that with a test on the state hash or on who attacks and when.
@@ -44,3 +50,14 @@ Two camps (32), squads sneaking, killing sleepers silently as a system, new soun
 - 📷 The camp asleep from above and from his eyes; an engine burning.
 - `milestones/32-*.md` written, with its questions.
 - **Owner playtest:** burn a catapult and get home.
+
+## Result (2026-12-27)
+- **Built:** from 20:30 to 05:00 a siege army lies down round its fire, under blankets, but for a few guards who walk a ring 13 m out (2 to 5 by its size). Near the camp by night an eye below the crosshair shows whether he can be seen. Hold E at an engine for 3 seconds: his torch comes out by itself, the engine burns for 12 seconds and is gone. A guard who sees him shouts and everyone is up 3.5 seconds later (2 after an engine catches); they chase him to 45 m from their fire and lie down again once he has been away 12 seconds. One engine a trip: another won't catch until he has been within 8 m of the main building, or inside.
+- **What a guard sees** (`SIEGE_NIGHT` in `config.ts`): within 4 m always (9 m if he is mounted); within 12 m if he is in light and ahead of the guard; never through a building. Light is his torch, the town's lights, a guard's torch, a burning engine, or within 6 m of the camp's fire.
+- **What wakes them besides him:** soldiers within 26 m of the fire, any man or engine being hurt, dawn. So a squad never finds men who can't fight back.
+- **Files:** new `src/sim/nightCamp.ts`, `test/night-camp.test.ts`, `tools/sortie-shots.ts`, `tools/sortie-check.ts`. The hooks are in "Design" above. `SIM_VERSION` 50 (28 may take it first: the one merged second takes the next).
+- **Decided here:** only in the camp by night, not in the assault and not a warlord's rolling engines. He can't do it from the saddle. Beds keep clear of the engines, tents keep off the guards' round. Riders sleep beside their horses. The engines go on being built overnight, as before, and a trebuchet still throws by night. No ransom before the assault: that rule was there already (none while a raid is on).
+- **A careless sortie** (`sortie-check`: straight in, straight out, no waiting for guards; 12 tries a year): year 2, 9 of 12 burnt, all away alive, 105 of 150 health left; year 3, 11 burnt, all alive, 61 left; year 4, 11 burnt, 8 alive, 34 left.
+- **Checked:** `npm test` (one hand-made raid in `fire.test.ts` needed the new field, then passed), typecheck, build; the production build in headless Chrome, no errors; 2.0 ms of work a frame with the sleeping camp in view, not slowed down.
+- **Not checked:** how it feels with mouse and keys, the sounds (the raid horn when he is seen, the fire bell when an engine catches), a real winter's snow, how much easier sieges get (32's check).
+

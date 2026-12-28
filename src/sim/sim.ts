@@ -19,6 +19,7 @@ import { isNight } from './clock.ts';
 import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { setBrazier, setTorch, stepLights } from './lights.ts';
+import { chase, kipBrain } from './nightCamp.ts';
 import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
 import { bandBrain } from './raiderTactics.ts';
 import { engineBrain, stepLadders, topBrain } from './siege.ts';
@@ -166,6 +167,13 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         applyInput(s, u, bearerBrain(s, u, push[i * 2]!, push[i * 2 + 1]!)); // 9: he has the fallen general
         continue;
       }
+      // 31: a siege camp asleep: in their beds or on the guards' round.
+      const kip = raid?.camp?.asleep && u.dest !== -2 && !offGround(u) ? kipBrain(s, u, raid, push[i * 2]!, push[i * 2 + 1]!) : null;
+      if (kip) {
+        u.timer = 0;
+        applyInput(s, u, kip);
+        continue;
+      }
       const running = raid?.broke === true || u.dest === -2;
       const hold = u.camp >= 0 ? standing(s, u.camp) : null; // 8c
       const woke = gen !== null && u.camp >= 0 && (hold ? holdAware(hold, u, gen.x, gen.z) : banditsWake(s, u, gen));
@@ -183,6 +191,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       }
       if (!input && offGround(u)) input = topBrain(s, u, raid); // 8a
       if (!input && raid && u.dest === -2) input = raiderBrain(s, u, push[i * 2]!, push[i * 2 + 1]!, -2); // 9: sent home (he helped carry the general off)
+      if (!input && raid && gen && !running) input = chase(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!); // 31
       if (!input && raid) input = bandBrain(s, u, raid, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && hold) input = holdBrain(s, u, hold, gen, push[i * 2]!, push[i * 2 + 1]!);
       if (!input && u.camp >= 0) input = woke ? banditChase(u, gen!, push[i * 2]!, push[i * 2 + 1]!) : banditBrain(s, u);

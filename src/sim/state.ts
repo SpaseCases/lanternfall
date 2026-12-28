@@ -160,7 +160,7 @@ export function freshGeneral(): General {
     unit: -1, driven: false, captive: null, engine: -1, weapon: 'sword', fx: 0, fy: 0, fz: 1,
     stamina: GENERAL.stamina, rest: 0, swing: -1, combo: 0, queued: false, blocking: false,
     stagger: 0, draw: 0, calm: 0, swingTick: -1, hitTick: -1, blockTick: -1, hurtTick: -1, kills: 0,
-    owned: ['sword', 'bow'], torch: false, load: 0, horse: null, mounted: false, couch: 0,
+    owned: ['sword', 'bow'], torch: false, load: 0, horse: null, mounted: false, couch: 0, kindle: 0, burnt: false,
     tool: null, deer: -1, fish: 0, fishAt: 0, blow: -1, logs: 0, tree: -1, cuts: 0, line: null,
   };
 }

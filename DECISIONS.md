@@ -824,3 +824,11 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **N turns his head to the nearest band** (owner). It is a key of its own in the settings ("Turn to the raiders").
 - **A band nobody has seen is never marked, faced or cleared of fog;** a farther one that was seen is shown instead, which gives nothing away.
 - **The lifted fog is drawing only:** the land stays undiscovered.
+
+## 2026-12-27 · 31: the night before the assault
+- **Owner: A to all four:** his torch does it, E held 3 seconds, a guard who sees him shouts and the camp is up a few seconds later, and a small eye below the crosshair shows whether he can be seen.
+- **A guard sees light ahead of him, or anything very close.** With sight all round, some guard would always see a torch at any engine; with a back to him there is a moment to pick.
+- **The torch comes out by itself while E is held,** so there is one key to learn; its light still gives him away.
+- **They lie in real places, not only in the drawing,** so what he walks round is what the rules know. They get up at 05:00, six hours before the assault, and it goes as before.
+- **Soldiers near, or any blow, wake the camp at once:** the night helps one man, not an army.
+- **Only a camped siege's engines, by night:** burning rams in three seconds in the middle of an assault would undo the siege.

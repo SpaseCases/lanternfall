@@ -11,6 +11,7 @@ import { buildingById, distAt, landBlocked, nextAt, raiderField, tileField, UNRE
 import { damageBuilding } from './combat.ts';
 import { burns, setAlight } from './fire.ts';
 import { buildingAt, buildingCentre, distToBuilding, inGrid, keepOf, tileIndex, tileOfMetres } from './grid.ts';
+import { isAlight } from './nightCamp.ts';
 import { randRange } from './rng.ts';
 import { addRaider, emit } from './state.ts';
 import { openGround } from './stairs.ts';
@@ -260,6 +261,7 @@ export function topBrain(s: SimState, u: Unit, raid: Raid | undefined): UnitInpu
 /** What a siege engine does this tick. */
 export function engineBrain(s: SimState, u: Unit): UnitInput {
   const raid = s.raids.find((r) => r.id === u.raid);
+  if (raid?.alight.length && isAlight(raid, u)) return IDLE; // 31: burning
   if (u.timer > 0) {
     // Being built, as long as there's anyone to build it.
     if (raid && raid.men - raid.fled > 0 && --u.timer === 0) {
