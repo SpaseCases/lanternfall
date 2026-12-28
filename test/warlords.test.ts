@@ -152,15 +152,18 @@ test('the Great Siege: each warlord left brings his own men and engines; with no
     for (let k = 0; k < beaten; k++) take(s, k);
     step(s);
     step(s, [{ t: 'raid', size: 1, siege: 4 }]);
-    const raid = s.raids.at(-1)!;
-    assert.ok(raid.great);
+    // 32: the Great Siege comes as two camps, and each warlord's men stay together in one of them.
+    assert.equal(s.raids.length, 2);
+    assert.ok(s.raids.every((r) => r.great));
     const left = s.warlords.filter((w) => !w.beaten);
-    assert.deepEqual(raid.hosts.map((o) => o.lord), left.map((w) => w.id));
-    assert.equal(raid.men, siegeForce(4).men + left.length * LORD.siege);
-    for (const o of raid.hosts) assert.equal(s.units.filter((u) => u.raid === raid.id && u.id >= o.from && u.id <= o.to).length, LORD.siege);
-    assert.equal(raid.engines.length, siegeForce(4).engines.length + left.reduce((a, w) => a + LORDS[w.id].kit.engines.length, 0));
-    assert.ok(raid.men < last);
-    last = raid.men;
+    const hosts = s.raids.flatMap((r) => r.hosts.map((o) => ({ ...o, raid: r.id })));
+    assert.deepEqual(hosts.map((o) => o.lord).sort(), left.map((w) => w.id).sort());
+    const men = s.raids.reduce((n, r) => n + r.men, 0);
+    assert.equal(men, siegeForce(4).men + left.length * LORD.siege);
+    for (const o of hosts) assert.equal(s.units.filter((u) => u.raid === o.raid && u.id >= o.from && u.id <= o.to).length, LORD.siege);
+    assert.equal(s.raids.reduce((n, r) => n + r.engines.length, 0), siegeForce(4).engines.length + left.reduce((n, w) => n + LORDS[w.id].kit.engines.length, 0));
+    assert.ok(men < last);
+    last = men;
   }
   // Other winters are the wild's own.
   const s = createState(5);

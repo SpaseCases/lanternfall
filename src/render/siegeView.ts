@@ -150,7 +150,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
     const works = st.units.filter((u) => u.kind === 'ram' && u.raid === raid.id);
     const free = (x: number, z: number, R: number): boolean => openAt(st, land, x, z, R) && clear(x, z, R) && Math.abs(Math.hypot(x - raid.gx, z - raid.gz) - SIEGE_NIGHT.ring) > R + 0.6 && !works.some((u) => Math.hypot(u.x - x, u.z - z) < ENGINE_ROOM[u.engine || 'ram'] + R + 2.2);
     const toTown = goal ? Math.atan2((goal.x + 1.5) * TILE - raid.gx, (goal.y + 1.5) * TILE - raid.gz) : 0;
-    return { raid: raid.id, plan: campPlan({ pick: raid.siege + (st.seed % 97), x: raid.gx, z: raid.gz, toTown, men: raid.men, hosts: raid.hosts.map((h) => h.lord), free }), gone: 0 };
+    return { raid: raid.id, plan: campPlan({ pick: raid.siege + (st.seed % 97) + (raid.twin >= 0 && raid.twin < raid.id ? 1 : 0), x: raid.gx, z: raid.gz, toTown, men: raid.men, hosts: raid.hosts.map((h) => h.lord), free }), gone: 0 };
   };
   const puffs = (x: number, z: number, t: number, big: number): void => {
     if (t > 1.6) return;

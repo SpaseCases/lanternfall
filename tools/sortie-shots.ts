@@ -1,15 +1,17 @@
 // 31: pictures of the siege camp by night, in headless Chromes of its own on a running preview build (npm run preview).
 // node tools/sortie-shots.ts <out folder> [port 4180] [jobs: above,near,eyes,seen,burning] [--dpr=1] [--seed=1]
 //   above, near: the camp asleep from overhead.  eyes: through his eyes, creeping in.  seen: a guard has him.
+//   camps, asleep (32; need --town=<save>, from two-camps-check --save): both siege camps of a town from above, by day and by night, then each.
 //   burning: a catapult alight, from his eyes and from above.  Prints a line per job: errors, the prompt, the eye.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { hourOf } from '../src/sim/clock.ts';
 import { step } from '../src/sim/sim.ts';
 import { siegeFort } from '../src/sim/town.ts';
+import type { SimState } from '../src/sim/types.ts';
 import { besiege } from './siege-pieces.ts';
 
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -22,14 +24,18 @@ mkdirSync(out, { recursive: true });
 const sleep = (s: number): Promise<void> => new Promise((r) => setTimeout(r, s * 1000));
 
 // The town: a stone fort, a big army camped before it, and an hour of its sleep gone by.
-const s = siegeFort(Number(flag('seed', '1')));
-while (Math.abs(hourOf(s.tick) - 12) > 0.05) step(s);
-const raid = besiege(s, 0, ['catapult', 'catapult', 'ram', 'tower'], 3, 3, true);
-while (!raid.camp?.asleep) step(s);
-for (let i = 0; i < 450; i++) step(s);
+// 32: or a town of its own, as it was saved.
+const town = flag('town', '');
+const s = town ? (JSON.parse(readFileSync(town, 'utf8')) as SimState) : siegeFort(Number(flag('seed', '1')));
+if (!town) while (Math.abs(hourOf(s.tick) - 12) > 0.05) step(s);
+const raid = town ? s.raids.filter((r) => r.siege && !r.done)[0]! : besiege(s, 0, ['catapult', 'catapult', 'ram', 'tower'], 3, 3, true);
+if (!town || jobs.includes('asleep')) {
+  while (!raid.camp?.asleep) step(s);
+  for (let i = 0; i < 450; i++) step(s);
+} else while (Math.abs(hourOf(s.tick) - 9) > 0.05 && s.outcome === 'playing') step(s); // the morning, everything built
 const FILE = `sortie-${process.pid}.json`;
 writeFileSync(join('dist', FILE), JSON.stringify(s));
-const cat = s.units.find((u) => u.engine === 'catapult')!;
+const cat = s.units.find((u) => u.engine === 'catapult') ?? { x: raid.gx + 1, z: raid.gz };
 const [gx, gz] = [raid.gx, raid.gz];
 
 interface Page { js(code: string): Promise<any>; shot(name: string): Promise<void> }
@@ -45,7 +51,27 @@ const says = `({ prompt: document.querySelector('.gen-prompt')?.textContent, eye
 /** From the fire out through the catapult, `d` metres beyond it: he comes from the dark. */
 const out_ = (d: number): [number, number] => { const l = Math.hypot(cat.x - gx, cat.z - gz); return [cat.x + ((cat.x - gx) / l) * d, cat.z + ((cat.z - gz) / l) * d]; };
 
+/** 32: the town between its two camps, then each camp. */
+const both = (name: string) => async (p: Page): Promise<unknown> => {
+  const camps = s.raids.filter((r) => r.siege && !r.done);
+  const k = s.buildings.find((b) => b.kind === 'keep')!;
+  const mid = (f: (r: typeof raid) => number, own: number): number => (camps.reduce((a, r) => a + f(r), 0) + own) / (camps.length + 1);
+  // The panels would lie over the camps; the time stands still, or a slow page plays on past the hour.
+  await p.js(`document.getElementById('hud').style.display = 'none'; ${pose(mid((r) => r.gx, k.x * 2 + 3), mid((r) => r.gz, k.y * 2 + 3), 170, 1.1)}`);
+  await sleep(3);
+  await p.shot(`${name}-both`);
+  const stats = await p.js(`${H}.stats()`);
+  for (const [i, r] of camps.entries()) {
+    await p.js(pose(r.gx, r.gz, 44, 0.85));
+    await sleep(2);
+    await p.shot(`${name}-${i + 1}`);
+  }
+  return stats;
+};
+
 const ACTS: Record<string, (p: Page) => Promise<unknown>> = {
+  camps: both('day'),
+  asleep: both('night'),
   async above(p) { await p.js(pose(gx, gz, 46, 0.85)); await sleep(3); await p.shot('above'); return p.js(`${H}.stats()`); },
   async near(p) { await p.js(pose(gx, gz, 19, 0.6)); await sleep(3); await p.shot('near'); },
   async eyes(p) {
@@ -116,6 +142,7 @@ async function open(job: string, i: number): Promise<void> {
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: Number(flag('dpr', '1')), mobile: false });
     await send('Page.navigate', { url: `http://localhost:${port}/?seed=1&house=frontier` });
     for (let k = 0; k < 200 && !(await js(`!!${H}?.state`)); k++) await sleep(0.2);
+    if (town) await js(`${H}.pause(true)`);
     await js(`${H}.openTown('/${FILE}')`);
     await sleep(4); // the cast's files
     const got = await ACTS[job]!({ js, shot });

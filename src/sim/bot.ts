@@ -43,7 +43,7 @@ import { landBlocked } from './field.ts';
 import { capacity } from './stores.ts';
 import { bardProblem, steelProblem } from './army.ts';
 import { horseProblem } from './stable.ts';
-import type { Building, Command, SimState, Squad, Unit } from './types.ts';
+import type { Building, Command, Raid, SimState, Squad, Unit } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
 import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
@@ -581,16 +581,33 @@ function muster(s: SimState): Command[] {
     if (type) out.push({ t: 'hire', type });
   }
   const [kx, kz] = [(keep.x + 1.5) * TILE, (keep.y + 1.5) * TILE];
-  let foe: { x: number; z: number } | null = null;
-  let bd = 40 ** 2;
-  for (const u of s.units) {
-    if ((u.kind !== 'raider' && u.kind !== 'ram') || u.camp >= 0 || u.hp <= 0) continue;
-    const d = (u.x - kx) ** 2 + (u.z - kz) ** 2;
-    if (d < bd) (bd = d), (foe = u);
-  }
+  /** The raider nearest the main building within 40 m (32: of one camp's, with `raid`). */
+  const nearest = (raid = -1): Unit | null => {
+    let foe: Unit | null = null;
+    let bd = 40 ** 2;
+    for (const u of s.units) {
+      if ((u.kind !== 'raider' && u.kind !== 'ram') || u.camp >= 0 || u.hp <= 0 || (raid >= 0 && u.raid !== raid)) continue;
+      const d = (u.x - kx) ** 2 + (u.z - kz) ** 2;
+      if (d < bd) (bd = d), (foe = u);
+    }
+    return foe;
+  };
+  const any = nearest();
+  // 32: against two camps the squads are shared out by their men, each lot between the main building and its camp.
+  const camps = s.raids.filter((r) => !r.done && !r.leaving && r.siege > 0 && r.seen && r.gx >= 0);
+  const against = camps.length === 2 ? shareSquads(s, camps[0]!, camps[1]!) : null;
+  const foes = new Map(camps.map((r) => [r.id, against ? nearest(r.id) : null]));
   for (const q of s.squads) {
     if (q.state === 'broken') continue;
+    const camp = against?.get(q.id);
+    const foe = (camp && foes.get(camp.id)) || any; // nobody at his side yet: he helps at the other
     if (foe) out.push(...fightOrder(s, q, foe));
+    else if (camp) {
+      const far = Math.sqrt((camp.gx - kx) ** 2 + (camp.gz - kz) ** 2) || 1;
+      const [x, z] = [kx + ((camp.gx - kx) / far) * POST, kz + ((camp.gz - kz) / far) * POST];
+      if ((q.ax - x) ** 2 + (q.az - z) ** 2 > 6 ** 2) out.push({ t: 'order', squad: q.id, order: 'move', x, z });
+      else if (q.stance !== '' && !q.own) out.push({ t: 'order', squad: q.id, order: 'hold' });
+    }
     else if (q.order === 'attack' || q.order === 'charge' || (q.stay && q.stance === '')) out.push({ t: 'order', squad: q.id, order: 'move', x: kx, z: kz + 9 });
     else if (q.stance !== '' && !q.own) out.push({ t: 'order', squad: q.id, order: 'hold' });
   }
@@ -600,6 +617,20 @@ function muster(s: SimState): Command[] {
 /** The least crowd worth a volley, and how near raiders may be before archers shoot for themselves (m). */
 const CROWD_AT = 6;
 const TOO_NEAR = 9;
+/** 32: how far from the middle of the main building the squads wait for their camp (m). */
+const POST = 12;
+/** 32: which camp each squad stands against: archers, then pikemen and so on, each kind dealt out so that both sides get their share of men. */
+function shareSquads(s: SimState, a: Raid, b: Raid): Map<number, Raid> {
+  const out = new Map<number, Raid>();
+  const has = new Map([[a.id, 0], [b.id, 0]]);
+  for (const q of [...s.squads].sort((p, r) => (p.type < r.type ? -1 : p.type > r.type ? 1 : p.id - r.id))) {
+    const to = has.get(a.id)! * b.men <= has.get(b.id)! * a.men ? a : b;
+    out.set(q.id, to);
+    has.set(to.id, has.get(to.id)! + menIn(s, q));
+  }
+  return out;
+}
+
 /** 9v: what a squad should do about the raiders round it, or nothing to carry on: archers loose volleys at a crowd, pikemen brace for horsemen, knights walk up to bowmen behind their shields, and they and horsemen charge from a run-up; the rest attack. */
 function fightOrder(s: SimState, q: Squad, foe: { x: number; z: number }): Command[] {
   const tell = (order: Extract<Command, { t: 'order' }>['order'], x = foe.x, z = foe.z): Command[] => [{ t: 'order', squad: q.id, order, x, z }];
