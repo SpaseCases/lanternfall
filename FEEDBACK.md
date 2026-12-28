@@ -183,3 +183,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-27 | Owner | "maybe for F7 have the story idea" | Winning ends in a box with two sentences | 35 |
 | 2026-12-27 | Owner | "Q4 second click" | One click takes down a finished building (`demolish` in `src/sim/build.ts`) | 25 |
 | 2026-12-27 | Owner | Picked from the reviewers' lists: Q1 to Q8, F1, F2, F5, A1 to A7 and two siege camps | `milestones/23-three-reviewers.md` | 24 to 34 |
+| 2026-12-27 | Owner | On warlords in person: "Do the full version, make sure it's not too easy, and have him in a dungeon with the paper art. If you hold them too long they escape" | New | 33 (rules), 34 (bodies, duel, dungeon) |

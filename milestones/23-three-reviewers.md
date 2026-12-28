@@ -41,3 +41,12 @@ Sound; how fighting feels in the hand; a trackpad; a real Mac or Safari; frame r
 Q1 to Q8, F1, F2, F5, F7 with a cutscene, A1 to A7, and F4's two camps. Left out: F8, F3 as a playable fight, the rest of F4, and F6 for now. Q4 is a second click, no undo. The cutscene is in cut paper. An after-battle report was wanted by two reviewers, but the owner passed on one on 2026-12-21, so it stays out.
 
 Offered and not picked: squads that earn a name after a siege, and town events whose choice comes back a year later.
+
+## F1, the owner's answers (2026-12-27), for 33 and 34
+"Do the full version, make sure it's not too easy, and have him in a dungeon with the paper art. If you hold them too long they escape."
+
+Still to ask at the start of 33, recommended answer first:
+1. **How long can you hold him?** A: about a year, with signs from the third season on; the exact day comes from the seed. B: half a year.
+2. **What happens when he escapes?** A: his next raid is bigger. B: he only goes back to raiding as before.
+3. **Where is the dungeon?** A: under the main building from the manor on; before that you can only ransom or free him. B: a building of its own.
+4. **How many games for the raid check?**
