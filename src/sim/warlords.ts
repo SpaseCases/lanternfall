@@ -24,7 +24,7 @@ import { valleyFor, type Valley } from './valley.ts';
 
 /** The warlords of a new town, all standing. */
 export const freshWarlords = (v: Valley): Warlord[] => holdsOf(v).map((h) => ({
-  id: h.lord, region: h.region, beaten: false, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false,
+  id: h.lord, region: h.region, beaten: false, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false, blow: '', blows: 0, ax: 0, az: 0, open: -1,
 }));
 
 /** Does the stronghold in region r still stand? Its plan, or null. */

@@ -2,20 +2,22 @@
 // do with one the general put down: ransom, a truce, the dungeon and the way out of it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CHIEF, DAY_TICKS, GREAT_SIEGE_YEAR, PARLEY, TICK_HZ, TOWER, type LordId } from '../src/sim/config.ts';
+import { CHIEF, DAY_TICKS, DUEL, GENERAL, GREAT_SIEGE_YEAR, GRID, LORD_IDS, PARLEY, TICK_HZ, TOWER, type LordId } from '../src/sim/config.ts';
 import { chiefOf, leads, prisonerProblem } from '../src/sim/chiefs.ts';
 import { stepArrows } from '../src/sim/combat.ts';
-import { hurt } from '../src/sim/general.ts';
+import { pastGuard } from '../src/sim/duel.ts';
+import { GEN_IDLE, generalUnit, hurt } from '../src/sim/general.ts';
 import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
 import { migrate } from '../src/sim/migrate.ts';
+import { clearDeposits } from '../src/sim/nodes.ts';
 import { drawParley } from '../src/sim/parley.ts';
 import { NO_RAIDS } from '../src/sim/raids.ts';
 import { botCommands } from '../src/sim/bot.ts';
 import { step } from '../src/sim/sim.ts';
-import { createState } from '../src/sim/state.ts';
+import { addRaider, createState } from '../src/sim/state.ts';
 import { claimStartPair } from '../src/sim/territory.ts';
-import type { Command, Raid, SimState, Unit, Warlord } from '../src/sim/types.ts';
+import type { Command, GeneralInput, Raid, SimState, Unit, Warlord } from '../src/sim/types.ts';
 import { lordOfRaid, nextPlan } from '../src/sim/warlords.ts';
 import { campWords, prisonerLines } from '../src/ui/siegeWords.ts';
 
@@ -180,7 +182,8 @@ test('held too long: signs from a season on, out within five to seven days, and 
   s.tick = w.since + CHIEF.sign;
   step(s);
   assert.equal(w.signs, 1);
-  assert.match(prisonerLines(s, w).text, /for 3 days.*scratches/);
+  assert.match(prisonerLines(s, w).since, /for 3 days/);
+  assert.match(prisonerLines(s, w).text, /scratches/);
   s.tick = w.until - CHIEF.last;
   step(s);
   assert.equal(w.signs, 2);
@@ -288,4 +291,106 @@ test('an older town gets its warlords, and the same seed gives the same game thr
     return hashState(s);
   };
   assert.equal(play(false), play(true));
+});
+
+// ---- 34: the duel ----
+
+/** The general face to face with a warlord on foot, out in the open. */
+function duel(id: LordId, d = 1.1): { s: SimState; w: Warlord; u: Unit; g: Unit } {
+  const s = createState(5, { territory: false });
+  s.nextRaid = NO_RAIDS;
+  clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
+  step(s, [{ t: 'general', on: true }]);
+  const g = generalUnit(s)!;
+  [g.x, g.z] = [60, 60];
+  const w: Warlord = { ...structuredClone(town().w), id, at: 'raid', guards: [], unit: -1 };
+  s.warlords = [w];
+  const u = addRaider(s, 60, 60 + d, CHIEF.hp, -1);
+  w.unit = u.id;
+  return { s, w, u, g };
+}
+const face = { ...GEN_IDLE, fz: 1 };
+/** He starts this blow now; the general does as told until it has landed. */
+function blow(o: ReturnType<typeof duel>, kind: 'quick' | 'heavy', input: (left: number) => GeneralInput): void {
+  o.w.blow = kind;
+  o.w.ax = o.w.az = 0;
+  o.u.timer = DUEL.lords[o.w.id][kind].windup;
+  while (o.u.timer > 0) step(o.s, [{ t: 'gen', input: input(o.u.timer) }]);
+}
+
+test('a shield stops his quick blow, and only the Torchman burns past it', () => {
+  for (const id of LORD_IDS) {
+    const o = duel(id);
+    blow(o, 'quick', () => ({ ...face, block: true }));
+    const lost = GENERAL.hp - o.g.hp;
+    assert.ok(id === 'torch' ? lost > 0 && lost < 10 : lost === 0, `${id}: ${lost}`);
+    assert.equal(o.s.general.stagger, 0);
+  }
+});
+
+test('his heavy blow breaks a guard, and leaves him open when it is stepped round', () => {
+  for (const id of LORD_IDS) {
+    const o = duel(id);
+    blow(o, 'heavy', () => ({ ...face, block: true }));
+    assert.ok(o.g.hp < GENERAL.hp, `${id} hits through a shield`);
+    assert.ok(o.s.general.stagger > 0);
+    assert.ok(o.w.open <= o.s.tick, 'a blow that lands leaves him no opening');
+    const p = duel(id);
+    blow(p, 'heavy', (left) => (left < DUEL.lock ? { ...face, mx: 1, sprint: true } : face));
+    assert.equal(p.g.hp, GENERAL.hp, `${id} strikes where he was`);
+    assert.ok(p.w.open > p.s.tick);
+    const before = p.u.hp;
+    hurt(p.s, p.u, 10, 1);
+    assert.equal(before - p.u.hp, 10 * DUEL.bare);
+  }
+});
+
+test('his guard stops most of a blade, until he has struck', () => {
+  const { s, w, u } = duel('hammer');
+  assert.equal(pastGuard(s, u), DUEL.parry);
+  u.attackCd = DUEL.lords.hammer.cooldown;
+  assert.equal(pastGuard(s, u), 1);
+  u.attackCd = 0;
+  w.open = s.tick + 10;
+  assert.equal(pastGuard(s, u), 1);
+});
+
+test('no heavy blow comes first, and one always comes in the end', () => {
+  const { s, w, g } = duel('widow');
+  const blows: string[] = [];
+  let was = 0;
+  for (let i = 0; i < 40 * TICK_HZ; i++) {
+    g.hp = GENERAL.hp;
+    step(s, [{ t: 'gen', input: face }]);
+    const u = body(s, w)!;
+    if (u.timer > was) blows.push(w.blow);
+    was = u.timer;
+  }
+  assert.equal(blows[0], 'quick');
+  const runs = blows.join(' ').split('heavy').map((r) => r.trim().split(' ').filter(Boolean).length);
+  assert.ok(runs.length > 3 && runs.every((n) => n <= DUEL.most) && runs.slice(0, -1).every((n) => n > 0), blows.join(' '));
+});
+
+test('the Red Rider leads his raid mounted, is thrown at half his health, and stands on foot at home', () => {
+  let s!: SimState, w: Warlord | undefined;
+  for (let seed = 1; !w; seed++) {
+    s = createState(seed);
+    w = s.warlords.find((o) => o.id === 'rider');
+  }
+  claimStartPair(s);
+  s.nextRaid = NO_RAIDS;
+  s.tick = 14 * DAY_TICKS;
+  run(s, CHIEF.look);
+  assert.equal(body(s, w)!.role, 'axe');
+  step(s, [{ t: 'raid', size: 12, lord: 'rider' }]);
+  const u = body(s, w)!;
+  assert.equal(u.role, 'rider');
+  u.hp = CHIEF.hp * DUEL.thrown + 1;
+  step(s);
+  assert.equal(u.role, 'rider');
+  u.hp -= 2;
+  step(s);
+  assert.equal(u.role, 'axe');
+  assert.ok(u.timer < 0 && said(s, 'lordThrown'));
+  assert.equal(chiefOf(s, u), w);
 });

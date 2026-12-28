@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { ACLIP, ARMED, ARMY_CLIPS, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../src/data/armyClips.ts';
+import { ACLIP, ARMED, ARMY_CLIPS, clipsOf, LORD_BODIES, OUTFITS, TORCH_TIPS, withTorch, type ArmyClip } from '../src/data/armyClips.ts';
 import { armyGait, easyStand, swingLoop, type Mood } from '../src/render/armyActs.ts';
 import { ATTACK, type Body, createMotion } from '../src/render/motion.ts';
 import { TICK_HZ } from '../src/sim/config.ts';
@@ -17,14 +17,13 @@ declare global { var location: { href: string } }
 
 const UNITS = new URL('../public/units/', import.meta.url);
 const again = 'bake again (node tools/bake-army.ts)';
-const PLAIN = ARMY_CLIPS.filter((c) => !c.endsWith('-torch'));
 
 test('every armed body is baked, near and far, with the clips the game counts on', () => {
   const names = Object.values(ARMY_FILES).flat();
-  assert.deepEqual(names.filter((n) => !n.startsWith('general')).sort(), ARMED.flatMap((a) => OUTFITS.map((o) => a + o)).sort());
+  assert.deepEqual(names.filter((n) => !n.startsWith('general')).sort(), [...ARMED.flatMap((a) => OUTFITS.map((o) => a + o)), ...LORD_BODIES].sort());
   for (const n of names) for (const far of n.startsWith('general') ? [''] : ['', '-far']) {
-    const b = readArmy(n + far), torch = /^raider(-scout)?(-[bc])?$/.test(n);
-    assert.deepEqual(b.clips.map((c) => c.name), torch ? [...ARMY_CLIPS] : PLAIN, `${n}${far}: ${again}`);
+    const b = readArmy(n + far), lord = n.includes('-lord-');
+    assert.deepEqual(b.clips.map((c) => c.name), clipsOf(n + far), `${n}${far}: ${again}`);
     assert.ok(fs.existsSync(new URL(b.framesFile, UNITS)), `${n}${far}: its frames file`);
     assert.ok(b.triangles <= (far ? 960 : n.startsWith('general') ? 6600 : 4200), `${n}${far}: ${b.triangles} triangles`);
     // (8a: a clip this kind hasn't got points at its idle, so the last in the list needn't be the last in the file.)
@@ -35,7 +34,7 @@ test('every armed body is baked, near and far, with the clips the game counts on
     assert.equal(pace('walk'), 0.97);
     assert.equal(pace('run'), n.startsWith('general') ? 3.55 : 2.2, `${n}${far} runs at the pace the sim moves him`);
     assert.equal(pace('charge'), 2.2);
-    if (n.startsWith('general')) assert.ok(!b.slot.some((s) => s >= 1 && s <= 4), `${n}: one fixed look, no dyes`);
+    if (n.startsWith('general') || lord) assert.ok(!b.slot.some((s) => s >= 1 && s <= 4), `${n}: one fixed look, no dyes`);
     else assert.ok(b.slot.includes(4) && [1, 2, 5].some((s) => b.slot.includes(s)), `${n}${far}: skin, and cloth or the crest's cloth, take colours`);
   }
 });

@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 56;
+export const SIM_VERSION = 57;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1312,7 +1312,7 @@ export const LORD = {
 export const HOLD = { count: 3, far: 150, ring: 9, gate: 1.8, clearing: 12, men: [15, 25] as const, tough: 2.4, hard: 2, leash: 22, aggro: 20, close: 6, gold: 200, weapons: 12, keepOut: 11 };
 
 /**
- * 33 (chiefs.ts): a warlord in person, worth 4 or 5 raiders. hard, duel: × a raider's blow at a soldier and at the general; shot: the
+ * 33 (chiefs.ts): a warlord in person, worth 4 or 5 raiders. hard: × a raider's blow at a soldier (at the general: DUEL); shot: the
  * part of a shot's damage he takes. From `year` on he leads one raid a year; `men`: what he counts for among his men in the Great Siege.
  * He keeps `behind` (m) his men with `guards` (within `near` m) until `joins` of the band is left. Down, `runs` of the band goes home. He's the general's
  * if the general struck him in the last `claim` ticks, else laid up for `hurt`. grade: the main building a dungeon needs (a manor). held:
@@ -1321,10 +1321,30 @@ export const HOLD = { count: 3, far: 150, ring: 9, gate: 1.8, clearing: 12, men:
  * he was freed for. fire: how far from his fire he stands (m); look: ticks between checks that he's home.
  */
 export const CHIEF = {
-  hp: 150, hard: 2.5, duel: 1.6, shot: 0.4, year: 2, men: 4, behind: 10, guards: 2, near: 3, joins: 0.5, runs: 1 / 3, claim: 10 * TICK_HZ,
+  hp: 150, hard: 2.5, shot: 0.4, year: 2, men: 4, behind: 10, guards: 2, near: 3, joins: 0.5, runs: 1 / 3, claim: 10 * TICK_HZ,
   hurt: DAYS_PER_SEASON * DAY_TICKS, grade: 2, held: [5 * DAY_TICKS, 2 * DAY_TICKS] as const, sign: DAYS_PER_SEASON * DAY_TICKS, last: DAY_TICKS, tied: DAY_TICKS,
   angry: 1.25, gold: 100, risk: 0.5, fire: 1.6, look: 15,
 };
+
+/**
+ * 34: how each warlord fights the general (src/sim/duel.ts). A quick blow he can block, and now and then a heavy one that breaks
+ * any guard: step aside. windup, cooldown, open: ticks; reach (m); hits: times a raider's blow. A heavy one's place is fixed
+ * `lock` ticks before it lands, and it takes in what's within `cos` of that line; one that misses leaves him open for `open`
+ * ticks, when blows hurt him `bare` times as much. tires: what blocking his quick blow costs, times a raider's; burns: the part
+ * of it that comes through the shield; chance: of a heavy one after each quick one, and `most` quick ones in a row at the most.
+ * parry: the part of a blade's damage he takes with his guard up; it's down while he's open or staggers, and after each blow until `guard`
+ * of his cooldown is left. A mounted one strikes only quick blows, and is thrown at `thrown` of his health, down for `down` ticks.
+ */
+export const DUEL = {
+  lock: 11, cos: 0.82, bare: 1.5, parry: 0.25, guard: 0.5, tires: 1.5, chance: 0.35, most: 3, thrown: 0.5, down: 45,
+  lords: {
+    torch: { quick: { windup: 14, reach: 1.6, hits: 1.5 }, heavy: { windup: 33, reach: 2, hits: 2.8 }, cooldown: 24, open: 36, burns: 0.3 },
+    widow: { quick: { windup: 15, reach: 2.3, hits: 1.4 }, heavy: { windup: 32, reach: 2.9, hits: 2.6 }, cooldown: 25, open: 34, burns: 0 },
+    hammer: { quick: { windup: 18, reach: 1.7, hits: 2 }, heavy: { windup: 40, reach: 2.2, hits: 4 }, cooldown: 30, open: 45, burns: 0 },
+    rider: { quick: { windup: 11, reach: 1.5, hits: 1.25 }, heavy: { windup: 27, reach: 1.9, hits: 2.4 }, cooldown: 17, open: 30, burns: 0 },
+  } satisfies Record<LordId, { quick: LordBlow; heavy: LordBlow; cooldown: number; open: number; burns: number }>,
+};
+export interface LordBlow { windup: number; reach: number; hits: number }
 
 /** 8c: the men of a warlord's band: axes first, then his own kinds, at least one of each in a band of 4. */
 export function lordMix(size: number, lord: LordId): RaiderRole[] {

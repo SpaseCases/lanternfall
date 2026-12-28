@@ -207,7 +207,7 @@ export class Fig extends Body {
     m.loft(rows, (i, j) => col(i / R, j), { inner: shade(col(1, 0), 0.3), strip: o.strip ? (i, j) => col((i + 0.5) / R, j) : undefined });
   }
   /** A cloak that falls behind the arms, not round them, so nothing swings through it. */
-  drape(col: Col, hem: number, o: { fur?: boolean; lining?: Col; wide?: number; over?: number; low?: boolean } = {}): void {
+  drape(col: Col, hem: number, o: { fur?: boolean; lining?: Col; wide?: number; over?: number; low?: boolean; /** Its colour by row and column, for squares. */ paint?: (i: number, j: number) => Col } = {}): void {
     const m = this.on('cloak', o.low ? CLOAK_LOW : CLOAK);
     const N = 15, R = 8, k = o.wide ?? 1;
     const W = curve([[0.2, 0.28], [0.45, 0.26], [0.7, 0.24], [0.9, 0.22], [1.05, 0.2], [1.2, 0.178], [1.32, 0.172], [1.4, 0.2], [1.44, 0.185], [1.48, 0.12], [1.52, 0.09]]);
@@ -225,8 +225,8 @@ export class Fig extends Body {
     }));
     m.part('cloak', o.fur ? 20 : 45, true);
     const t = Array.from({ length: 31 }, () => this.r());
-    const paint = (i: number, j: number): Col => shade(col, o.fur ? 0.65 + 0.7 * t[(i * 7 + j * 3) % 31]! : 1 + 0.06 * f[j]!);
-    m.loft(rows, paint, { closed: false, out: [0, 0, -1], inner: o.lining ?? shade(col, 0.5), strip: o.fur ? paint : undefined });
+    const paint = o.paint ?? ((i: number, j: number): Col => shade(col, o.fur ? 0.65 + 0.7 * t[(i * 7 + j * 3) % 31]! : 1 + 0.06 * f[j]!));
+    m.loft(rows, paint, { closed: false, out: [0, 0, -1], inner: o.lining ?? shade(col, 0.5), strip: o.fur || o.paint ? paint : undefined });
   }
   /** Straps, plates and bags on the trunk. `a` degrees from the front (his left +). */
   strapOver(s: number, col: Col, o: { w?: number; off?: number; buckle?: Col } = {}): void {

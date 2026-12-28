@@ -18,7 +18,7 @@ import { MODELS, type Model } from '../render/city/buildings.ts';
 import { at } from '../render/city/kit.ts';
 import { PITCHES } from '../render/city/trading.ts';
 import * as N from '../render/city/nature.ts';
-import { ARMED, OUTFITS } from '../data/armyClips.ts';
+import { ARMED, LORD_BODIES, OUTFITS } from '../data/armyClips.ts';
 import { MODELS as YARD } from '../render/city/townProps.ts';
 import type { Part } from '../render/props.ts';
 import { bowParts, cartGoods, cartParts, crateGoods, crateParts, GOODS, hearthFlame, hearthParts, packParts, WHEEL, wheelParts } from '../render/haulModels.ts';
@@ -80,7 +80,7 @@ export function tintOf(p: Piece, season: Season): number {
 }
 
 /** The raiders, soldiers and the general (tools/bake-army.ts): three outfits a role, one general per weapon, and the soldiers' and raiders' light versions for far away. */
-export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMap((o) => [b + o, `${b}${o}-far`])), 'general', 'general-axe', 'general-bow', 'general-held'];
+export const PEOPLE: readonly string[] = [...ARMED.flatMap((b) => OUTFITS.flatMap((o) => [b + o, `${b}${o}-far`])), ...LORD_BODIES.flatMap((b) => [b, `${b}-far`]), 'general', 'general-axe', 'general-bow', 'general-held'];
 /** The villagers (tools/bake-villagers.ts): each body and its light version for far away. */
 export const VILLAGERS = ALL_BODIES.flatMap((b) => [b, `${b}-far`]);
 
@@ -96,6 +96,7 @@ export const ANIMAL_CLIPS = { idle: 'idle', walk: 'walk', gallop: 'run', graze: 
 export const GEAR_ON: Record<string, string> = {
   axe: 'raider', 'axe-broad': 'raider-c', 'axe-hook': 'raider-b', seax: 'raider-scout', cleaver: 'raider-scout-b', greataxe: 'raider-brute', torch: 'raider', sling: 'raider-slinger',
   'shield-round-chief': 'raider-chief',
+  firebrand: 'raider-lord-torch', glaive: 'raider-lord-widow', warhammer: 'raider-lord-hammer', sabre: 'raider-lord-rider', 'shield-round-rays': 'raider-lord-rider',
   sword: 'knight', 'shield-cross': 'knight', 'shield-pale': 'knight-sergeant', 'sword-fine': 'knight-captain', 'shield-fine': 'knight-captain',
   spear: 'knight-spear', 'shield-chevron': 'knight-spear', bow: 'knight-archer', arrow: 'knight-archer', quiver: 'knight-archer',
   'general-sword': 'general', 'shield-general': 'general', 'general-axe': 'general-axe', 'general-bow': 'general-bow',

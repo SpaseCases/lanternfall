@@ -7,6 +7,7 @@ import { clamp, dot, hex, lerp, mad, norm, plain, rng, shade, slot, smooth, sub,
 import { buildBeard, buildHair, Head, type BeardStyle, type Face, type HairStyle } from '../head.ts';
 import { dye } from '../villager.ts';
 import { brim, BRASS, BRIGHT, cowl, dome, Fig, GOLD, GOLD_D, IRON, IRON_D, LEATHER, LEATHER_D, MAIL, MAIL_D, mask, nasal, onDome, ringmail, STEEL, STEEL_D, warpaint, wolf, type Dome } from './figure.ts';
+import { dressLord, type LordName } from './lords.ts';
 import { buildHand, gripFrame, type HandLook } from './hand.ts';
 import { finishRig, HANG, HEAD, NECK, RIDE, RigMesh, TORSO, type Rigged, type SkinFn } from './skin.ts';
 import { arrowFrame, buildHeld, buildQuiver, buildShield, DRAWN, FAR, HOLD, quiverFrame, shieldFrame, STRING_X, type Held, type Shield } from './weapons.ts';
@@ -32,6 +33,8 @@ export interface Fighter {
   girth: number;
   height: number;
   face: Face;
+  /** 34: a warlord: his own clothes and head (lords.ts) on a chief's frame. */
+  lord?: LordName;
   /** Dressed for the saddle: his skirts are split over the thighs. */
   mounted?: boolean;
   /** His lance's pennon, radians back along the shaft (lowered in the charge). */
@@ -83,7 +86,7 @@ export function tintsOf(f: Fighter): V3[] {
 
 /** Radius of a loose empty hand's hold. */
 const LOOSE = 0.017;
-const TWO = new Set(['greataxe', 'general-axe', 'general-crossbow']);
+const TWO = new Set(['greataxe', 'glaive', 'warhammer', 'general-axe', 'general-crossbow']);
 export const GRIP = (f: Fighter, s: number): number => { const h = s < 0 ? f.right : f.shield ? 'sword' : f.right && TWO.has(f.right) ? f.right : f.left; return h ? HOLD[h] : LOOSE; };
 
 export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: boolean; /** His two-handed axe on the shoulder: the left hand is free. */ one?: boolean; /** For the game's files: torch, bowstring, limbs and arrow on bones of their own. */ rig?: boolean; /** Keep what clothes cover: the far body folds, and holes would show. */ whole?: boolean } = {}): Rigged {
@@ -98,7 +101,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   /** The game's axemen and scouts light a torch at night; bowmen, slingers and horsemen have their hands full. */
   const lights = !!o.rig && (role === 'reaver' || role === 'scout') && !f.quiver && f.right !== 'sling' && !f.mounted;
   const hem = { reaver: 0.62, scout: 0.76, brute: 0.6, chief: 0.55, knight: 0.55, sergeant: 0.62, captain: 0.53, spearman: 0.63, archer: 0.7, general: 0.6 }[role];
-  const fig = new Fig(m, { woman: false, girth: f.girth, belly: role === 'brute' ? 0.45 : 0, shoulders: { brute: 1.1, chief: 1.06, scout: 0.96, archer: 0.98, general: 1.05 }[role as 'brute'] ?? 1.02, stoop: 0, weight: 0 }, { hem, flare: role === 'scout' ? 0.7 : 0.85, folds: raider ? 0.6 : 0.75 }, r);
+  const fig = new Fig(m, { woman: f.lord === 'widow', girth: f.girth, belly: role === 'brute' ? 0.45 : 0, shoulders: { brute: 1.1, chief: 1.06, scout: 0.96, archer: 0.98, general: 1.05 }[role as 'brute'] ?? 1.02, stoop: 0, weight: 0 }, { hem, flare: role === 'scout' ? 0.7 : 0.85, folds: raider ? 0.6 : 0.75 }, r);
   const leather = plain(['#5b3a26', '#6b4a2f', '#4a3022'][Math.floor(r() * 3)]!), leatherD = plain('#33231a');
   const fur = plain(FUR[Math.floor(r() * 5)]!), linen = plain('#b9ab8c');
   const ragged = Array.from({ length: 24 }, () => r());
@@ -125,7 +128,8 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   const bare = (): HandLook => ({ skin: S, bare: true });
   const glove = (c: Col, plate?: Col): HandLook => ({ skin: c, bare: false, k: 1.08, plate });
 
-  if (raider) {
+  if (f.lord) dressLord(f.lord, { fig, m, h, r, skin: plain(f.skin), hair: plain(f.hair), mounted: !!f.mounted, inHead, hands, glove });
+  else if (raider) {
     const boots = kit !== 1 || role === 'chief';
     fig.dressLegs(shade(role === 'scout' ? A : B, role === 'scout' ? 0.8 : 0.5), { wraps: boots ? undefined : shade(linen, [0.66, 0.6, 0.52]), from: f.mounted ? 0.12 : 0.35, shoe: boots ? 'boot' : 'shoe', leather: shade(leatherD, 1.2) });
     if (role === 'reaver' && kit === 0) {
@@ -356,7 +360,7 @@ export function buildFighter(f: Fighter, o: { dirs?: number; nock?: V3; arrow?: 
   if (o.rig && f.right === 'sling') give('slingstone', gripFrame(-1, HOLD.sling), 'arrow', RIDE('stone'));
   if (lights) give('torch', gripFrame(1, HOLD.torch), 'torch', RIDE('torch'));
   if (o.arrow || (o.rig && f.quiver)) give('arrow', arrowFrame(), 'arrow', RIDE(o.rig ? 'arrow' : 'hand_r'));
-  if (f.shield) { m.skin = RIDE('lowerarm_l'); const rf = plain('#7a2f22'), rc = plain('#2f2c29'); buildShield(m, f.shield, f.role === 'general' ? { field: plain('#80141a'), charge: plain('#d6aa46') } : raider ? { field: rf, charge: rc } : { field: CR, charge: CH }, shieldFrame(0.8, role === 'general' ? 0.084 : 0.074)); }
+  if (f.shield) { m.skin = RIDE('lowerarm_l'); const rf = plain('#7a2f22'), rc = plain('#2f2c29'); buildShield(m, f.shield, f.role === 'general' ? { field: plain('#80141a'), charge: plain('#d6aa46') } : raider ? f.lord ? { field: plain('#ab2129'), charge: plain('#e6d9b8') } : { field: rf, charge: rc } : { field: CR, charge: CH }, shieldFrame(0.8, role === 'general' ? 0.084 : 0.074)); }
   if (f.quiver) { buildQuiver(m, quiverFrame(role === 'general' ? 0.28 : 0.236), { col: role === 'general' ? plain('#6e231e') : leather, trim: role === 'general' ? GOLD : leatherD }); m.kinds.forEach((k, i) => { if (k === 'gear') m.kinds[i] = 'quiver'; }); }
   return finishRig(m, tintsOf(f), { dirs: o.dirs ?? 48 });
 }

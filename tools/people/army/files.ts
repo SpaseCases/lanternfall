@@ -19,6 +19,10 @@ export const ARMY_FILES: Record<Kind, string[]> = {
   'general-axe': ['general-axe'],
   'general-bow': ['general-bow'],
   'general-held': ['general-held'],
+  'lord-torch': ['raider-lord-torch'],
+  'lord-widow': ['raider-lord-widow'],
+  'lord-hammer': ['raider-lord-hammer'],
+  'lord-rider': ['raider-lord-rider'],
 };
 
 /** A baked body as the game reads it, for the tests and tools. */

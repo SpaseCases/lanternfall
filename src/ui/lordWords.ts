@@ -14,6 +14,8 @@ interface Voice {
   /** The label of the answer that talks back to a demand or a threat. */
   back: { demand: string; threat: string };
   said: Record<LordMoment, string>;
+  /** 34: as your prisoner: the day he is taken, in the dungeon, when he's at work on a bar, and when it is loose. */
+  held: readonly [string, string, string, string];
 }
 
 export const VOICES: Record<LordId, Voice> = {
@@ -33,6 +35,12 @@ export const VOICES: Record<LordId, Voice> = {
       lost: 'All right, that’s enough, we’re going. You were quick with the water, I’ll give you that.',
       fell: 'You’ve got me. Let the fire burn down on its own, would you? I always liked that part.',
     },
+    held: [
+      'All right, you’ve got me. Mind the beard, that rope’s been near pitch.',
+      'It’s damp down here. I haven’t been this far from a fire in years.',
+      'Scratches? Those were there when I came. Could I have a candle?',
+      'You look worried. I’d keep that lantern where I can’t reach it.',
+    ],
   },
   widow: {
     parley: {
@@ -50,6 +58,12 @@ export const VOICES: Record<LordId, Voice> = {
       lost: 'You were ready for us. I didn’t expect that. We’re leaving now.',
       fell: 'So that’s that. Please see that my people get home. They only did what I asked.',
     },
+    held: [
+      'You fight well. I won’t be any trouble. Could somebody fetch my shawl?',
+      'Thank you for the blanket. Your guard has a cough, somebody should look at it.',
+      'I sleep badly, so I hear everything. The watch changes at midnight, doesn’t it?',
+      'I don’t think I’ll be staying much longer. You have been very kind.',
+    ],
   },
   hammer: {
     parley: {
@@ -67,6 +81,12 @@ export const VOICES: Record<LordId, Voice> = {
       lost: 'That’s a good wall. We’re done here. Leave the ram, it’s broken.',
       fell: 'Well, you did it properly. Not many people could have.',
     },
+    held: [
+      'You put me on my back. That hasn’t happened since I was a boy.',
+      'So this is your wall from the inside. It’s not bad.',
+      'Good stone, this. I’ve been leaning on it all morning.',
+      'That bar was never set right. I’d have sacked the man who did it.',
+    ],
   },
   rider: {
     parley: {
@@ -84,6 +104,12 @@ export const VOICES: Record<LordId, Voice> = {
       lost: 'Back, get back! Who told them to bring the long spears?',
       fell: 'Ah, well, I had a good run. Somebody look after my horse, please. She likes apples.',
     },
+    held: [
+      'Is my horse all right? Never mind me, somebody go and look at the horse.',
+      'Do you play dice? The guard does, and he owes me his boots.',
+      'That noise? It’s only me dancing. There’s nothing else to do all day.',
+      'I’ll bet you ten gold I’m home by tomorrow night. No? Shame.',
+    ],
   },
 };
 

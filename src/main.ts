@@ -79,7 +79,7 @@ import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountPlunderPanel } from './ui/plunderPanel.ts';
-import { mountPrisonerPanel } from './ui/prisonerPanel.ts';
+import { mountDungeonCard } from './ui/dungeonCard.ts';
 import { mountTradePanel } from './ui/tradePanel.ts';
 import { mountParleyCard } from './ui/parleyCard.ts';
 import { mountTownCard } from './ui/townCard.ts';
@@ -240,6 +240,10 @@ const keys: Keys = new Keys((): boolean => fp.active, (code, e) => {
   }
   if (parleyCard.open) {
     if (code === 'Escape') parleyCard.hide(); // 9s
+    return;
+  }
+  if (dungeon.open) {
+    if (code === 'Escape') dungeon.hide(); // 34
     return;
   }
   if (code === 'KeyB' && fp.active && (state.town.card || state.parley.card)) {
@@ -537,7 +541,6 @@ const lookAtRegion = (region: number): void => {
   if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
 };
 const heldPanel = mountPlunderPanel(sideEl, { buy: (region) => queue({ t: 'buyBack', region }), look: lookAtRegion }); // 29
-const prisonerPanel = mountPrisonerPanel(sideEl, { ransom: (lord) => queue({ t: 'lordRansom', lord }), free: (lord) => queue({ t: 'lordFree', lord }) }); // 33
 const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
@@ -548,6 +551,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setTakeAll: (id, on) => queue({ t: 'takeAll', id, on }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
   buyGear: (item) => queue({ t: 'gear', item }),
+  visit: (lord) => dungeon.visit(lord), // 34
   close: () => unpick(),
 });
 const trade = mountTradePanel(sideEl, {
@@ -566,6 +570,12 @@ const parleyCard = mountParleyCard(hudEl, {
   paused: () => paused,
   setPaused: (on) => (paused = on),
 }); // 9s
+const dungeon = mountDungeonCard(hudEl, {
+  ransom: (lord) => queue({ t: 'lordRansom', lord }),
+  free: (lord) => queue({ t: 'lordFree', lord }),
+  paused: () => paused,
+  setPaused: (on) => (paused = on),
+}); // 34
 const engines = mountEnginePanel(
   sideEl,
   (id, n) => queue({ t: 'staff', id, n }),
@@ -840,7 +850,7 @@ startLoop(
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     heldPanel.update(state, fp.active);
-    prisonerPanel.update(state, fp.active);
+    dungeon.update(state, fp.active || menu.open || townCard.open || parleyCard.open);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad', yaw: fp.yaw, place: fp.active ? '' : stepOutPick()?.say ?? '' });
     {

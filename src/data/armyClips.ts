@@ -14,7 +14,11 @@ export const ARMY_CLIPS = [
   'climb',
   // Reavers and scouts only: the same with a lit torch in the left hand.
   'idle-torch', 'walk-torch', 'run-torch', 'chop-torch', 'guard-torch', 'charge-torch', 'stagger-torch',
+  /** 34: a warlord's heavy blow, the warlords only. */
+  'heavy',
 ] as const;
+/** Its length and when it lands (s); then he is slow to come up again. */
+export const HEAVY = { seconds: 2.3, impact: 1.05 };
 export type ArmyClip = (typeof ARMY_CLIPS)[number];
 /** Each clip's number in an army file. */
 export const ACLIP = Object.fromEntries(ARMY_CLIPS.map((c, i) => [c, i])) as Record<ArmyClip, number>;
@@ -45,6 +49,10 @@ export const TORCH_TIPS: Partial<Record<number, readonly [number, number, number
 
 /** The armed roles, by file name (test/army-models.test.ts holds the raiders' to the sim's list), and the endings of each one's three outfits. */
 export const ARMED = ['raider', 'raider-brute', 'raider-scout', 'raider-chief', 'raider-archer', 'raider-slinger', 'knight', 'knight-sergeant', 'knight-captain', 'knight-spear', 'knight-archer', 'knight-bearer'] as const;
+/** 34: the warlords' bodies, one each: 'raider-lord-' and his id. */
+export const LORD_BODIES = ['raider-lord-torch', 'raider-lord-widow', 'raider-lord-hammer', 'raider-lord-rider'] as const;
+/** Which clips a body's file lists: only reavers and scouts carry torches, only a warlord has the heavy blow. */
+export const clipsOf = (body: string): ArmyClip[] => ARMY_CLIPS.filter((c) => (c === 'heavy' ? /lord/.test(body) : !c.endsWith('-torch') || /lord/.test(body) || /^raider(-scout)?(-[bc])?(-far)?$/.test(body)));
 /** The colour of the streamer over a squad's banner: what kind of men they are (horsemen fly their lances' pennons). */
 export const STREAMER = { pike: '#2f5d8a', knight: '#8c1e1e', archer: '#3d6b2f' } as const;
 export const OUTFITS = ['', '-b', '-c'] as const;

@@ -8,7 +8,7 @@ import { chosenInAddress, crestFromText, crestText } from '../src/game/newTown.t
 import { MODELS, type ModelName } from '../src/render/city/buildings.ts';
 import { ASPECT, drawCrest, symbolAt } from '../src/render/crestArt.ts';
 import { wallModels } from '../src/render/city/wallLooks.ts';
-import { readCrowdFile } from '../src/render/crowd.ts';
+import { readCrowdFile, townsOwn } from '../src/render/crowd.ts';
 import { gearGeometry } from '../src/render/general/gearMesh.ts';
 import { armsAttribute, armsGeometry, dyed, wearCrest, wornCrest } from '../src/render/heraldry.ts';
 import { smoothGeometry } from '../src/render/props.ts';
@@ -70,7 +70,7 @@ test('9j: the shield frame is the bake’s, and every shield-bearer (and nobody 
   const bones = new THREE.DataTexture();
   for (const file of readdirSync('public/units').filter((n) => /^(knight|raider|lancer|general|villager).*\.bin$/.test(n))) {
     const b = readUnit(`public/units/${file}`);
-    const n = shown(readCrowdFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, bones).geometry);
+    const n = shown(readCrowdFile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, bones, townsOwn(file)).geometry);
     const bears = /bearer/.test(file) || /^(knight|lancer)/.test(file) && !file.includes('archer') || /^general(-rider|-rider-lance)?\.bin$/.test(file); // 11: a bearer's flag shows it
     assert.equal(n > 15, bears, `${file}: ${n} corners`);
   }

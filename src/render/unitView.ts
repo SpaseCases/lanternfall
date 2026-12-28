@@ -14,16 +14,16 @@ import { footingSpan } from './townView.ts';
 import { doorstepAt, floorAt, onWalk } from './wallWalk.ts';
 import { climbTicks, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isHigh, onWall } from '../sim/walks.ts';
 import { buildingAt } from '../sim/grid.ts';
-import type { Dead, Building, SimState, Squad, Unit } from '../sim/types.ts';
+import type { Dead, Building, SimState, Squad, Unit, Warlord } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
-import { BUILDINGS, CAPTURE, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
+import { BUILDINGS, CAPTURE, DUEL, GRID, HORSE, MELEE, RAIDER_MELEE, SOLDIER, TICK_HZ, TILE, WALK } from '../sim/config.ts';
 
 const RAIDER_WINDUP = RAIDER_MELEE.windup;
 import { createCrowd, warmCrowds, loadCrowd, type ClipName, type Crowd, type CrowdData, packTint, withCoat } from './crowd.ts';
 import { coatOf } from './crest.ts';
 import { baseOf, BODY_SCALE, bodyFor, GENERAL_TINTS, outfitOf, raiderFor, sizeOf, tintFor, type Role } from './castLooks.ts';
 import { armyGait, easyStand, midSwing, swingLoop, type Mood } from './armyActs.ts';
-import { ACLIP, isFall, ARMED, OUTFITS, STREAMER, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
+import { ACLIP, isFall, ARMED, HEAVY, LORD_BODIES, OUTFITS, STREAMER, TORCH_TIPS, withTorch, type ArmyClip } from '../data/armyClips.ts';
 import { ALL_BODIES, dressed, personOf, unitRandom, VILLAGER_FALLBACK, type Person } from './villagerLooks.ts';
 import { actRate, panics, villagerGait, type Haul } from './villagerActs.ts';
 import { ARROW_SPEED, createLife, yardAt, type Life } from './villagerLife.ts';
@@ -33,9 +33,10 @@ import { towerPose } from './towerPeople.ts';
 import { climbOn } from './siegeClimb.ts';
 import { createSiegeView } from './siegeView.ts';
 import { createBannerView } from './bannerView.ts';
+import { LORD_LOOK } from './lordBanners.ts';
 import { VCLIP } from '../data/villagerClips.ts';
 import type { Kit } from './props.ts';
-import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LANCERS, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
+import { GENERAL_COAT, GENERAL_RIDER, GENERAL_RIDERS, HORSE_SLOTS, horseClip, LANCERS, LORD_COAT, LORD_RIDER, RAIDER_RIDERS, riderClip, RIDERS, WAR_LANCERS } from '../data/riders.ts';
 import { REAR_SECONDS, rideGait, SLOT } from './riderActs.ts';
 import { STALLS, YARD_FLOOR } from './city/horseYard.ts';
 import { createCarts } from './carts.ts';
@@ -131,9 +132,11 @@ export const isAnimal = (kind: string): boolean => LAZY.has(kind);
 const VILLAGERS = ALL_BODIES;
 /** The raiders and soldiers (castLooks.ts): three outfits a role, each with its light version. */
 const ARMY = ARMED.flatMap((b) => OUTFITS.map((o) => b + o));
-/** Loaded only when asked for (`wantBody`): the animals, and the captive general. */
-const LATE = new Set<string>([...LAZY, 'general-held']);
-const FILES: string[] = [...CHARS, ...COATS, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
+/** 34: the warlords, each with a light version. */
+const LORDS_CAST = LORD_BODIES.flatMap((b) => [b, `${b}-far`]);
+/** Loaded only when asked for (`wantBody`): the animals, the captive general and the warlords. */
+const LATE = new Set<string>([...LAZY, 'general-held', ...LORDS_CAST]);
+const FILES: string[] = [...CHARS, ...COATS, ...LORDS_CAST, ...ARMY, ...ARMY.map((v) => `${v}-far`), ...VILLAGERS, ...VILLAGERS.map((v) => `${v}-far`)];
 /** 12a: raiders and soldiers aren't needed to start playing: fetched behind the game once it's up. */
 const AFTER = new Set<string>([...ARMY, ...ARMY.map((v) => `${v}-far`)]);
 /** Bodies every kit must have; the others fall back to their role's first body until baked. */
@@ -150,6 +153,8 @@ const GENERAL_CHAR = { sword: 'general', mace: 'general', axe: 'general-axe', bo
 const SHOULDER = 1.42;
 /** 8b: how long his killed horse lies there (s), sinking away in the last few. */
 const HORSE_LIES = 14;
+/** 34: thrown from his horse, the Red Rider lies this long (s), then scrambles up till his `timer` is out. */
+const THROWN = 0.95;
 
 /** 9: a rough post with a rope round it at the height of a man's hands. */
 function heldPost(): THREE.Group {
@@ -245,10 +250,17 @@ export function createUnitView(scene: THREE.Scene): UnitView {
   };
   /** An armed unit's outfit, size and colours (worked out once). */
   const looks = new Map<number, { body: string; size: number; tints: number[] }>();
+  /** 34: the warlords on the map by unit, and how each looks: one look, no dyes. */
+  const lordOf = new Map<number, Warlord>();
+  const lordLooks = Object.fromEntries((['torch', 'widow', 'hammer', 'rider'] as const).map((id) => [id, { body: `raider-lord-${id}`, size: BODY_SCALE[`raider-lord-${id}`]!, tints: [packTint(LORD_LOOK[id].cloth), packTint(LORD_LOOK[id].trim), 0, 0] }]));
+  /** The horse the Red Rider was thrown from. */
+  let lordHorse: { x: number; y: number; z: number; yaw: number; at: number } | null = null;
   /** 31: the horsemen lying asleep, drawn off their horses. */
   const bedded = new Set<number>();
   const lookOf = (u: Unit): { body: string; size: number; tints: number[] } => {
     if (u.kind === 'soldier' && bearers.get(u.squad) === u.id) return bearerLook(u.id, squadById.get(u.squad)!.type as keyof typeof STREAMER, coatOf(squadById.get(u.squad)));
+    const lord = lordOf.get(u.id);
+    if (lord) return lordLooks[lord.id]!;
     return looks.get(u.id) ?? armedLook(u.id, u.kind === 'raider' ? u.role : null, u.kind === 'soldier' ? squadById.get(u.squad)?.type ?? 'knight' : '', u.kind === 'soldier' ? coatOf(squadById.get(u.squad)) : 0);
   };
   /** The same from a raider's role, or (null) a soldier's squad type. */
@@ -271,6 +283,12 @@ export function createUnitView(scene: THREE.Scene): UnitView {
       l.tints[3] = withCoat(l.tints[3]!, crest); // 9l
     }
     return l;
+  };
+  /** 34: the body a horseman wears and his horse's coat, the Red Rider's own; `size`: how big both are drawn. */
+  const riderLook = (u: Unit): { body: string; coat: string; tints: number[]; size: number } => {
+    if (lordOf.has(u.id)) return { body: LORD_RIDER, coat: LORD_COAT, tints: lordLooks.rider!.tints, size: BODY_SCALE[LORD_RIDER]! };
+    const raider = u.role === 'rider', sq = squadById.get(u.squad), l = rideOf(u.id, raider, coatOf(sq));
+    return { body: (raider ? RAIDER_RIDERS : sq?.barded ? WAR_LANCERS : LANCERS)[l.outfit]!, coat: l.coat, tints: l.tints, size: 1 };
   };
   /** 9: the post the captive general is tied to. */
   const post = heldPost();
@@ -430,7 +448,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     if (!d) cache.set(url, (d = await loadCrowd(url)));
     if (crowds.has(ch)) return;
     // 7h: horses and riders blend between frames and movements, both the same way, or they'd come apart.
-    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || ch.startsWith('lancer') || GENERAL_RIDERS.includes(ch) || ch === 'stag' || ch === 'doe' }));
+    crowds.set(ch, createCrowd(scene, d, BODY_CAP, true, { smooth: ch.startsWith('horse') || RIDERS.includes(ch) || (LORD_BODIES as readonly string[]).includes(ch) || ch === 'stag' || ch === 'doe' }));
     crowds.get(ch)!.mesh.castShadow = shadows;
   };
   const motion = createMotion();
@@ -465,8 +483,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
     const squad = squadById.get(u.squad);
     const raider = u.role === 'rider';
     if (raider || (u.kind === 'soldier' && squad?.type === 'cavalry')) {
-      const look = rideOf(u.id, raider, coatOf(squadById.get(u.squad)));
-      return { ...at, body: (raider ? RAIDER_RIDERS : squad!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!, coat: look.coat, size: 1, tints: look.tints, low: b.clip >= HORSE_SLOTS.length, horseFrame: b.horseFrame ?? -1 };
+      return { ...at, ...riderLook(u), low: b.clip >= HORSE_SLOTS.length, horseFrame: b.horseFrame ?? -1 };
     }
     return { ...at, ...lookOf(u) };
   };
@@ -610,6 +627,15 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         working.clear();
         rides.clear();
         aims.clear();
+        lordHorse = null;
+      }
+      lordOf.clear();
+      for (const w of state.warlords) if (w.unit >= 0) lordOf.set(w.unit, w);
+      const thrown = state.events.find((ev) => ev.type === 'lordThrown' && state.tick - ev.tick < DUEL.down);
+      if (thrown && !lordHorse) {
+        const id = state.warlords.find((w) => w.id === 'rider')?.unit ?? -1, b = motion.body(id);
+        if (b) lordHorse = { x: b.x, y: groundAt(b.x, b.z), z: b.z, yaw: Number.isNaN(b.yaw) ? 0 : b.yaw, at: animTime };
+        if (b) b.shown = -1; // from the rider's body to his own: nothing to fade from
       }
       raidById.clear();
       for (const r of state.raids) if (!r.done) raidById.set(r.id, r);
@@ -632,6 +658,43 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         keep(b, body, clip, look.tints);
         return look.size;
       };
+      /** 34: a warlord facing the general: plays his blow, his recovery or his guard; false: he's busy elsewhere, and moves as his men do. */
+      const duels = (b: Body, u: Unit, w: Warlord, speed: number, t: number): boolean => {
+        const land = (clip: number, impact: number, windup: number): void => {
+          const rate = impact / (windup / TICK_HZ), start = t + (u.timer - alpha) / TICK_HZ - impact / rate;
+          if (b.clip !== clip || b.rate !== rate || Math.abs(b.start - start) > 0.12) motion.play(b, clip, rate, false, t, true, start);
+        };
+        const k = DUEL.lords[w.id], since = (t - b.start) * b.rate;
+        b.cd = u.attackCd;
+        if (u.timer > 0 && w.blow) {
+          if (w.blow === 'heavy') land(ACLIP.heavy, HEAVY.impact, k.heavy.windup);
+          else land(ACLIP.chop, ATTACK.impact, k.quick.windup);
+          return true;
+        }
+        if (u.timer < 0) {
+          // Knocked back; or thrown from his horse: on his back, then up on his feet.
+          if (!lordHorse || t - lordHorse.at > DUEL.down / TICK_HZ) motion.play(b, ACLIP.stagger, 1, false, t, false);
+          else if (t - lordHorse.at < THROWN) motion.play(b, ACLIP['fall-back'], 1.3, false, t, false);
+          else motion.play(b, ACLIP.crouch, 1, true, t, false);
+          return true;
+        }
+        if (b.clip === ACLIP.heavy && since < HEAVY.seconds) {
+          // It met him: he comes up at his own pace. It missed: slower, for as long as he's open.
+          if (since > HEAVY.impact && state.tick >= w.open) motion.play(b, ACLIP.heavy, 1, false, t, false);
+          return true;
+        }
+        const g = genUnit && genUnit.hp > 0 ? Math.hypot(genUnit.x - u.x, genUnit.z - u.z) : Infinity;
+        if (g > RAIDER_MELEE.aggro || w.struck < 0 && u.attackCd === 0 && g > 4 || unaware(raidById.get(u.raid))) return false;
+        const foe = nearestOf(soldiers, u.x, u.z, 12);
+        if (foe && Math.hypot(foe.x - u.x, foe.z - u.z) < Math.min(g, RAIDER_MELEE.reach + 0.6)) return false;
+        if (!midSwing(b, t)) {
+          const step = armyGait(speed, b.clip, 'attack', paces.raider, lookOf(u).size, ACLIP.guard, false);
+          motion.play(b, step.clip, step.rate, true, t, false, t - phase(u.id));
+        }
+        return true;
+      };
+      // His body is sent for as soon as he can be met.
+      for (const w of state.warlords) if (w.unit >= 0 && (w.at === 'raid' || state.regions[w.region]?.revealed)) for (const n of [lordLooks[w.id]!.body, `${lordLooks[w.id]!.body}-far`, ...(w.id === 'rider' && w.at === 'raid' ? [LORD_RIDER, LORD_COAT] : [])]) ready(n);
       buckets.length = 0;
       for (const u of state.units) {
         const own = u.kind === 'villager' ? life.at(u.id) : undefined;
@@ -769,20 +832,22 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const d = foe ? Math.hypot(foe.x - u.x, foe.z - u.z) : Infinity;
           const now = b.clip < 0 ? -1 : horseClip(b.clip);
           // A raider's lance comes down as he spurs at his mark (`plant`: ticks at the gallop).
-          const low = !broken && ((sq ? u.timer > 0 : u.plant > 8) || d < 7);
+          const lord = lordOf.get(u.id);
+          const low = lord ? u.timer > 0 || u.plant > 8 : !broken && ((sq ? u.timer > 0 : u.plant > 8) || d < 7); // 34: the Red Rider's sabre goes down only for a blow
           const hit = u.attackCd > b.cd;
           b.cd = u.attackCd;
           const cheers = !foe && won && sq?.state === 'ready' && !sq.side;
           if (speed < 0.6 && now === SLOT.rear && animTime - b.start < REAR_SECONDS) motion.play(b, b.clip, 1, false, animTime, false);
           else if (speed < 0.6 && ((hit && hash2(u.id, state.tick) < 0.3) || (cheers && hash2(u.id, Math.floor(animTime)) < 0.15))) motion.play(b, riderClip(SLOT.rear, low), 1, false, animTime, true);
           else {
-            const g = rideGait(speed, now, (slot) => crowds.get(rideOf(u.id, !sq, coatOf(sq)).coat)?.data.clips[slot]?.speed || 1);
+            const g = rideGait(speed, now, (slot) => crowds.get(riderLook(u).coat)?.data.clips[slot]?.speed || 1);
             // Raising or lowering the lance keeps the horse in step.
             const step = g.slot === now ? animTime - ((animTime - b.start) * b.rate) / g.rate : animTime - phase(u.id);
             motion.play(b, riderClip(g.slot, low), g.rate, true, animTime, false, step);
             if (g.slot !== SLOT.idle) face = Math.atan2(b.vx, b.vz);
           }
-          if (foe && d < 4.5 && speed < 0.6) face = Math.atan2(foe.x - u.x, foe.z - u.z);
+          if (lord && u.timer > 0 && genUnit) face = Math.atan2(genUnit.x - u.x, genUnit.z - u.z);
+          else if (foe && d < 4.5 && speed < 0.6) face = Math.atan2(foe.x - u.x, foe.z - u.z);
           else if (sq && Number.isNaN(face) && !foe) face = Math.atan2(sq.fx, sq.fz);
           // A horse comes round slower than a man.
           if (!Number.isNaN(b.yaw) && !Number.isNaN(face)) b.yaw += wrap(face - b.yaw) * ease(dt, 0.22);
@@ -828,6 +893,11 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           const clip = way?.act === 'run' ? ACLIP.run : ACLIP.climb;
           motion.play(b, clip, clip === ACLIP.climb ? CLIMB_RATE : 1, true, animTime, false, animTime - phase(u.id));
           if (way) face = way.face;
+        } else if (lordOf.has(u.id) && duels(b, u, lordOf.get(u.id)!, speed, animTime)) {
+          // 34: his duel with the general: each blow lands when the sim's does; a heavy one falls where he aimed it, and he is slow up from it.
+          const w = lordOf.get(u.id)!;
+          if (u.timer > 0 && w.blow === 'heavy' && (w.ax || w.az)) face = Math.atan2(w.ax, w.az);
+          else if (genUnit && u.timer >= 0 && state.tick >= w.open) face = Math.atan2(genUnit.x - u.x, genUnit.z - u.z);
         } else if (u.timer < 0) {
           motion.play(b, ACLIP.stagger, 1, false, animTime, false); // knocked back
         } else if (u.timer > 0) {
@@ -957,7 +1027,7 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           drawBody(b, body, b.clip, animTime, who.tints);
         } else if (bed && u.role === 'rider') {
           armed(b, u, b.clip);
-          const coat = rideOf(u.id, true).coat;
+          const coat = riderLook(u).coat;
           if (ready(coat)) {
             const [sx, cz] = [Math.sin(yaw), Math.cos(yaw)];
             pos.set(x + cz * 1.2 - sx * 0.8, 0, z - sx * 1.2 - cz * 0.8);
@@ -965,9 +1035,8 @@ export function createUnitView(scene: THREE.Scene): UnitView {
             put(coat, m.compose(pos, q, one), SLOT.idle, -phase(u.id), true, 1);
           }
         } else if (u.role === 'rider' || (u.kind === 'soldier' && squadById.get(u.squad)?.type === 'cavalry')) {
-          const raider = u.role === 'rider';
-          const look = rideOf(u.id, raider, coatOf(squadById.get(u.squad)));
-          const body = (raider ? RAIDER_RIDERS : squadById.get(u.squad)!.barded ? WAR_LANCERS : LANCERS)[look.outfit]!;
+          const look = riderLook(u), body = look.body;
+          if (look.size !== 1) m.compose(pos, q, size.set(look.size, look.size, look.size));
           const both = [ready(body), ready(look.coat)];
           if (!both[0] || !both[1]) continue;
           // The horse fades from its own frame in the clip they're leaving.
@@ -982,13 +1051,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
           armed(b, u, b.clip); // M7: swordsmen wear the knights' bodies; spearmen and archers their own
         } else {
           // 7i: the sim's rule (`carriesTorch`: reavers and scouts), so what's lit on screen is what the towers can see.
-          const bearer = carriesTorch(state, u) && b.clip !== ACLIP.climb; // (8a: both hands on a ladder)
+          const lord = lordOf.get(u.id);
+          const bearer = !lord && carriesTorch(state, u) && b.clip !== ACLIP.climb; // (8a: both hands on a ladder)
           const clip = bearer ? withTorch(b.clip) : b.clip;
           const k = armed(b, u, clip);
           if (bearer) {
             torchGlow(nt++, clip, k);
             if (b.far && b.again) b.again.torch = torchPoints[nt - 1]?.clone() ?? null;
-          }
+          } else if (lord?.id === 'torch' && torchesOn && !bed) (torchPoints[nt++] ??= new THREE.Vector3()).copy(tip.set(-0.34, 1.55, 0.5).multiplyScalar(k).applyQuaternion(q)).add(pos); // 34: his fire-brand
         }
       }
       // 7k: the killed go down where they stood, lie there till the fight is over and sink away.
@@ -1064,6 +1134,14 @@ export function createUnitView(scene: THREE.Scene): UnitView {
         pos.set(gen.horse.x, groundAt(gen.horse.x, gen.horse.z), gen.horse.z);
         m.compose(pos, q.setFromEuler(e.set(0, horseYaw, 0)), one);
         tack(SLOT.idle, -1.3, true);
+      }
+      if (lordHorse) {
+        const t = animTime - lordHorse.at, k = BODY_SCALE[LORD_RIDER]!;
+        if (t > HORSE_LIES || t < 0) lordHorse = null;
+        else if (ready(LORD_COAT)) {
+          pos.set(lordHorse.x, lordHorse.y - Math.max(0, t - HORSE_LIES + 4) * 0.35, lordHorse.z);
+          put(LORD_COAT, m.compose(pos, q.setFromEuler(e.set(0, lordHorse.yaw, 0)), size.set(k, k, k)), SLOT.fall, lordHorse.at, false);
+        }
       }
       if (lostHorse) {
         const t = animTime - lostHorse.at;

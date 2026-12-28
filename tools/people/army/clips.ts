@@ -7,17 +7,20 @@
 import { add, clamp, cross, dot, len, lerp, mad, mul, norm, sub, type V3 } from '../mesh.ts';
 import { buildFighter, rollFighter, type Fighter, type Role } from './cast.ts';
 import { gripFrame, handFrame } from './hand.ts';
+import { PLAIN_FACE } from '../head.ts';
+import type { LordName } from './lords.ts';
 import { asBroadAs, bulk, chest, clearArm, dirs, forearmRoll, hold, kitOf, lean, moment, shieldTo, straight, twist, type Kit } from './moments.ts';
 import { base, carried, fwdOf, gripNow, reach, wristBend } from './pose.ts';
 import { bones, clip, minv, mm, mp, mv, nodeOf, org, qaxis, qfrom, rotOf, sample, setRot, shift, slerp, trs, turn, type Bones, type M, type Pose, type Q } from './rig.ts';
 import { bend, BIND, cloakAngle, cloakAt, type Rigged } from './skin.ts';
 import { arrowFrame, DRAWN, HOLD, quiverFrame, shieldFrame, SLING_LEN, STRING_X } from './weapons.ts';
 import { falls, groundArms } from './falls.ts';
-import { ARMY_CLIPS, isFall, type ArmyClip } from '../../../src/data/armyClips.ts';
+import { HEAVY, ARMY_CLIPS, isFall, type ArmyClip } from '../../../src/data/armyClips.ts';
 
 export const FPS = 30;
 const D = Math.PI / 180;
-export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow' | 'general-held' | 'bearer';
+export type Kind = 'raiders' | 'brute' | 'chief' | 'swords' | 'spear' | 'archer' | 'hunter' | 'slinger' | 'general' | 'general-axe' | 'general-bow' | 'general-held' | 'bearer' | `lord-${LordName}`;
+const LORD = { height: 1, left: null, shield: null, quiver: false } as const;
 /** Who shares each set of frames: [role, seed, outfit], the first outfit of each role is the plain-named file. */
 export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?: Partial<Fighter> }[]> = {
   raiders: [...[0, 1, 2].map((k) => ({ role: 'reaver' as Role, seed: [2, 3, 4][k]!, kit: k })), ...[0, 1, 2].map((k) => ({ role: 'scout' as Role, seed: [2, 3, 4][k]!, kit: k }))],
@@ -34,6 +37,11 @@ export const KINDS: Record<Kind, { role: Role; seed: number; kit: number; force?
   'general-bow': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: 'general-bow', shield: null, quiver: true } }],
   // The squad's standard-bearer (foot): the banner where his weapon was.
   bearer: [0, 1, 2].map((k) => ({ role: 'knight' as Role, seed: 2 + k, kit: k, force: { right: 'banner', shield: null, left: null } })),
+  // 34: the warlords, one of each, after their portraits.
+  'lord-torch': [{ role: 'chief', seed: 3, kit: 0, force: { ...LORD, lord: 'torch', right: 'firebrand', girth: 1.04, skin: '#c07d55', hair: '#7a2513', face: { ...PLAIN_FACE, brow: 1.7, nose: 1.1, noseW: 1.15, cheek: 1.2, gaunt: 0.5, eye: 1.08, soft: 0.05 } } }],
+  'lord-widow': [{ role: 'chief', seed: 4, kit: 0, force: { ...LORD, lord: 'widow', right: 'glaive', girth: 0.96, skin: '#ecd2c0', hair: '#55525c', face: { ...PLAIN_FACE, jaw: 0.86, chin: 0.92, nose: 1.0, noseW: 0.85, brow: 0.6, cheek: 1.3, gaunt: 0.75, eye: 1.1, lips: 1.15, soft: 0.35 } } }],
+  'lord-hammer': [{ role: 'chief', seed: 5, kit: 0, force: { ...LORD, lord: 'hammer', right: 'warhammer', girth: 1.2, skin: '#d39a72', hair: '#5d5954', face: { ...PLAIN_FACE, jaw: 1.22, chin: 1.3, nose: 1.15, noseW: 1.2, brow: 1.6, eye: 0.98, soft: 0 } } }],
+  'lord-rider': [{ role: 'chief', seed: 6, kit: 0, force: { ...LORD, lord: 'rider', right: 'sabre', shield: 'round-rays', girth: 1.0, skin: '#b47a52', hair: '#221813', face: { ...PLAIN_FACE, jaw: 0.98, chin: 1.1, nose: 1.12, hook: 1, brow: 1.4, cheek: 1.2, gaunt: 0.5, soft: 0.05 } } }],
   // 9: a captive, his weapons taken.
   'general-held': [{ role: 'general', seed: 2, kit: 0, force: { right: null, left: null, shield: null } }],
 };
@@ -42,7 +50,7 @@ export const fighterOf = (o: { role: Role; seed: number; kit: number; force?: Pa
 // ---- Bones -----------------------------------------------------------------------------------
 
 const BODY = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', ...['l', 'r'].flatMap((e) => ['clavicle', 'upperarm', 'lowerarm', 'hand', 'thigh', 'calf', 'foot', 'ball'].map((n) => `${n}_${e}`))];
-const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow', 'general-held', 'bearer'];
+const CLOAKED: Kind[] = ['brute', 'chief', 'swords', 'general', 'general-axe', 'general-bow', 'general-held', 'bearer', 'lord-torch', 'lord-widow', 'lord-hammer', 'lord-rider'];
 /** Who draws a bow: string, limbs and arrow on bones of their own. */
 const BOWS: Kind[] = ['archer', 'hunter', 'general-bow'];
 export const BONES_OF = (k: Kind): string[] => [...BODY, ...(CLOAKED.includes(k) ? ['cloak'] : []), ...(k === 'raiders' ? ['torch'] : []), ...(BOWS.includes(k) ? ['nock', 'limb_u', 'limb_d', 'arrow'] : []), ...(k === 'slinger' ? ['sling', 'stone'] : [])];
@@ -301,6 +309,21 @@ function specs(f: Fighter, kind: Kind, low: (p: Pose) => number): Spec[] {
     const r: Track = [[0, gR], [0.25, R1(up)], [0.47, R1(hit), 'in'], [0.62, R1(low), 'out'], [1.18, gR]];
     const l: Track = open ? [[0, gl], [0.25, forward!], [0.5, fling!], [0.7, fling!], [1.18, gl]] : [[0, gl], [0.25, lk(up)], [0.47, lk(hit), 'in'], [0.62, torch ? lk(hit) : lk(low), 'out'], [1.18, gl]];
     add1(id, LENGTH, true, (t) => { const p = swingBody(t); put(p, -1, at(r, t)); const k = at(l, t); put(p, 1, k); if (k.off) attach(p, k.off, R); return { p, x }; });
+    if (!f.lord) return;
+    // 34: the heavy blow: drawn right back and held there, brought down with all his weight, and slow to come up again.
+    const T = [[0, 0], [0.4, 0.25], [0.8, 0.25], [HEAVY.impact, 0.47], [1.22, 0.62], [1.8, 0.66], [HEAVY.seconds, LENGTH - 0.001]] as [number, number][];
+    const hr: Track = [[0, gR], [0.4, R1(up)], [0.82, R1(up)], [HEAVY.impact, R1(hit), 'in'], [1.2, R1(low), 'out'], [1.8, R1(low)], [HEAVY.seconds, gR]];
+    const hl: Track = open ? [[0, gl], [0.4, forward!], [0.82, forward!], [1.08, fling!], [1.8, fling!], [HEAVY.seconds, gl]] : [[0, gl], [0.4, lk(up)], [0.82, lk(up)], [HEAVY.impact, lk(hit), 'in'], [1.2, lk(low), 'out'], [1.8, lk(low)], [HEAVY.seconds, gl]];
+    add1('heavy', HEAVY.seconds, false, (t) => {
+      const p = swingBody(along(T, t));
+      lean(p, along([[0, 0], [0.4, -8], [0.8, -12], [HEAVY.impact, 6], [1.2, 8], [1.8, 7], [HEAVY.seconds, 0]], t));
+      step(p, [0, -along([[0, 0], [0.8, 0.01], [1.2, 0.03], [1.8, 0.03], [HEAVY.seconds, 0]], t), 0]);
+      put(p, -1, at(hr, t));
+      const k = at(hl, t);
+      put(p, 1, k);
+      if (k.off) attach(p, k.off, R);
+      return { p, x };
+    });
   };
   const guards = (torch: boolean): void => {
     const s = torch ? '-torch' : '', x: Extra = { torch };
