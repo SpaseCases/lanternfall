@@ -302,6 +302,6 @@ export function wildCall(a: Around, dice: number): ShotId | null {
 /** Which music fits: the raid's while men are coming at the town, otherwise the season's. */
 export function pieceFor(s: SimState, season: Season): PieceId {
   if (s.outcome === 'won') return 'menu';
-  const raid = s.raids.some((r) => !r.done && r.alive > 0 && r.seen && !r.broke && !r.leaving && (r.siege === 0 || r.phase === 'assault'));
+  const raid = s.raids.some((r) => !r.done && r.alive > 0 && r.seen && r.near && !r.broke && !r.leaving && (r.siege === 0 || r.phase === 'assault'));
   return raid && s.outcome === 'playing' ? 'danger' : season;
 }

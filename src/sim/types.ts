@@ -192,6 +192,8 @@ export interface Ruin {
   brazier: boolean;
   /** 7r: burnt down, not knocked down: cheaper to put up again. */
   burnt: boolean;
+  /** 28: a workplace on lost land that was left to fall down: a shell like a burnt one (`burnt` too), but cold. */
+  left: boolean;
 }
 
 /** 7r: men passing buckets to one fire. */
@@ -572,6 +574,9 @@ export interface Raid {
   alight: { id: number; left: number }[];
   /** 32: the raid id of the siege's other camp, or -1 when it has only the one. */
   twin: number;
+  /** 28: the tick it was planned for: a band with far to walk is on its way before that; and whether it has come so near (or it is that hour) that the town takes shelter. */
+  due: number;
+  near: boolean;
 }
 
 /** 31 (nightCamp.ts): is it asleep, who stands guard (unit ids), the tick everyone is up after a guard's shout (-1: nobody has seen the general), the last tick there was trouble, the hp of all its men and engines, and where each man lies. */
@@ -612,6 +617,8 @@ export interface Coming {
   edge: number;
   /** 32: a siege's second camp comes from here too (null: only the one). */
   second: Side | null;
+  /** 28: how many ticks before its hour it sets out, because it has further to walk than a band used to. */
+  early: number;
 }
 
 /** 32: where a band comes from: the region it is after, the tile it sets out from, and the side of the town (0 north, 1 east, 2 south, 3 west). */
@@ -637,6 +644,8 @@ export interface RegionState {
   camp: 'none' | 'held' | 'cleared';
   /** 6c: fog of war: seen once (claimed, next to claimed land, or the general or a squad was there); never hidden again. */
   revealed: boolean;
+  /** 28: the tick it was lost, while its workplaces stand still; -1 if it's held, was never held, or they have fallen to ruin. */
+  lost: number;
 }
 
 /** M7: a squad's standing order. */
@@ -883,6 +892,8 @@ export interface SimState {
   mercs: Record<SquadType, number>;
   /** 8: the raid the horn has warned of, or null; and how hard this town is. */
   coming: Coming | null;
+  /** 28: the same for the raid the horn hasn't told of yet, once its way is chosen: how far it has to come says when the horn goes. Never shown. */
+  muster: Coming | null;
   level: Level;
   spawnTimer: number;
   /** 9c: the tax level (TAXES), and happiness at the last dawn: the score and the dawns running it has been very low. */

@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
-import { DAY_TICKS, DAYS_PER_SEASON, GREAT_SIEGE_YEAR, RAID_WARNING, SIEGE, raidPlan, type Level } from '../src/sim/config.ts';
+import { DAY_TICKS, DAYS_PER_SEASON, GREAT_SIEGE_YEAR, MARCH, RAID_WARNING, SIEGE, raidPlan, type Level } from '../src/sim/config.ts';
 import { BOT_EVERY, botCommands } from '../src/sim/bot.ts';
 import { tickAt } from '../src/sim/clock.ts';
 import { villagerCount } from '../src/sim/economy.ts';
@@ -51,7 +51,7 @@ function play(seed: number, save: string): Row {
   const s = createState(seed, { level });
   const fork = twoCamps(seed, 3) ? 3 : GREAT_SIEGE_YEAR;
   const p = Array.from({ length: 60 }, (_, i) => raidPlan(i, level)).find((o) => o.siege && o.year === fork)!;
-  while (s.tick < tickAt(p.day, p.hour) - RAID_WARNING - 1 && s.outcome === 'playing') tick(s);
+  while (s.tick < tickAt(p.day, p.hour) - RAID_WARNING - MARCH.most - 1 && s.outcome === 'playing') tick(s);
   const row: Row = { seed, fork, two: null, one: null, secs: 0 };
   if (s.outcome === 'playing') {
     const text = JSON.stringify(s);

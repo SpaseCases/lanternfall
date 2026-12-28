@@ -7,6 +7,8 @@ import { seasonOf } from './clock.ts';
 import { roomFor } from './engines.ts';
 import { findBuilding, inGrid, tileIndex } from './grid.ts';
 import { fetchesFrom } from './logs.ts';
+import { NOT_YOURS } from './landWords.ts';
+import { isLost } from './lostLand.ts';
 import { canDig, treesOn } from './nodes.ts';
 import { cutOff } from './roadWay.ts';
 import { emit } from './state.ts';
@@ -64,6 +66,7 @@ export const NO_SEAM = 'The seam is worked out.';
 
 /** Why a finished workplace has nothing to work on until the land changes, or ''. It keeps no hands meanwhile. */
 export function spent(s: SimState, b: Building): string {
+  if (isLost(s, b)) return NOT_YOURS; // 28
   if (b.kind === 'quarry') return canDig(s, 'stone', b.x, b.y, BUILDINGS.quarry.size) ? '' : NO_STONE;
   if (b.kind === 'mine') return canDig(s, 'seam', b.x, b.y, BUILDINGS.mine.size) ? '' : NO_SEAM;
   if (b.kind === 'woodcutter') return hasTrees(s, b) || s.logs.some((l) => s.tick >= l.from && fetchesFrom(s, b, l.x, l.z)) ? '' : NO_TREES;

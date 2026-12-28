@@ -851,3 +851,14 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **A house too dear for what is left is passed over and the next one tried,** so stone running out doesn't stop the huts that need less of it.
 - **The stuck list also names a farm without a field, a byre without a pasture and a forester without free ground:** only the player can put those right. A place set to 0 is left out, because that was the player's wish.
 - **Red by the build bar is for problems only** (owner: "Fix color, then merge"). Red is the default there, so a new message can't lose its warning by being forgotten; the tool marks the harmless ones.
+
+## 2026-12-27 · 28: land worth holding
+- **Owner: "A for all":** in a lost region only the places where people work stop and fall to ruin, and houses, storehouses, walls and towers stay the town's; builders put the ruins up again for half the price; taking the region back costs a usual outpost; raiders come at the same hour as before and set out earlier, with the horn earlier by the same time.
+- **The season is three days from the loss, not the calendar's next season,** so losing land on the last day of autumn isn't a harder blow than on the first.
+- **Taking down your own outpost counts as losing the region.** Otherwise it would be the way round the rule. The pointer says so before the second click.
+- **A band comes out off held land, outside closed walls and out of sight of every building,** never nearer than before 28. If the town holds the whole edge of the map, it comes over the edge.
+- **The side is chosen once, about two and a half days ahead, and the march measured then.** The horn, the clock and the band use the same plan. If the town grows in between, the band still sets out from where it then has to, and may be a little late.
+- **A march is never planned longer than a day and a half.** The longest seen on 20 lands was 0.8 of a day.
+- **While a band is still on its way the town goes on working;** people go indoors when it comes in sight or its hour has come. Otherwise a bigger town would lose half a day's work to every raid.
+- **A band with engines walks at their pace until its hour,** so it arrives together.
+- **Balance is left for 29's check.** Nothing was tuned here.

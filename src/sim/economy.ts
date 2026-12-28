@@ -31,6 +31,8 @@ import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, camping, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
 import { pickLogs, stepLogs, takeLogs } from './logs.ts';
+import { NOT_YOURS } from './landWords.ts';
+import { isLost } from './lostLand.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
 import { armsHint } from './army.ts';
 import { payCompanies } from './mercs.ts';
@@ -240,9 +242,9 @@ export function assignJobs(s: SimState): void {
   for (const b of s.buildings) {
     const w = want.get(b.id) ?? 0;
     while (b.workers.length > w) release(s, b, b.workers[b.workers.length - 1]!);
-    if (b.work > 0 || !RUNS_OUT.has(b.kind)) continue;
+    if (b.work > 0) continue;
     const gone = spent(s, b);
-    if (gone) setNote(s, b, gone, true);
+    if (gone) setNote(s, b, gone, gone !== NOT_YOURS); // 28: lost land is told of once, not for every place on it
     else if (SPENT_NOTES.has(b.note) && !b.workers.length) setNote(s, b, ''); // a tree has grown, or logs lie near
   }
   let i = 0;
@@ -258,9 +260,8 @@ export function assignJobs(s: SimState): void {
   }
 }
 
-/** 25: workplaces that can run out of what they work on, and what they say then. */
-const RUNS_OUT = new Set<BuildingKind>(['woodcutter', 'quarry', 'mine']);
-const SPENT_NOTES = new Set([NO_TREES, NO_STONE, NO_SEAM]);
+/** 25: what `spent` says of a workplace. */
+const SPENT_NOTES = new Set([NO_TREES, NO_STONE, NO_SEAM, NOT_YOURS]);
 
 function release(s: SimState, b: Building, id: number): void {
   b.workers = b.workers.filter((w) => w !== id);
@@ -384,7 +385,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
       return doDeliver(s, u);
     case 'toSite': {
       const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
-      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0)) return idle(u);
+      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0) || isLost(s, site)) return idle(u);
       if (onFootprint(u, site)) {
         u.task = 'build';
         return IDLE;
@@ -393,7 +394,7 @@ export function villagerBrain(s: SimState, u: Unit, raidOn: boolean): UnitInput 
     }
     case 'build': {
       const site = u.dest >= 0 ? findBuilding(s, u.dest) : null;
-      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0)) return idle(u);
+      if (!site || !inHand(site) || (site.up > 0 && site.fire > 0) || isLost(s, site)) return idle(u);
       // 7p: a hut's builder works at twice the speed.
       labour(s, site, (jobOf(s, u)?.kind === 'builder' ? REPAIR.siteSpeed : 1) * moodSpeed(s));
       return IDLE;
@@ -718,7 +719,7 @@ export function pickTree(s: SimState, u: Unit, cx: number, cy: number, R: number
 function planBuild(s: SimState, u: Unit): boolean {
   for (const upgrades of [false, true]) {
     for (const b of s.buildings) {
-      if (upgrades ? b.up <= 0 || b.fire > 0 : b.work === 0) continue;
+      if ((upgrades ? b.up <= 0 || b.fire > 0 : b.work === 0) || isLost(s, b)) continue; // 28: nobody builds on at a workplace on lost land
       // 9l: whoever camps at a site keeps their place there overnight, or people from town take it at dawn.
       if (headedTo(s, b.id, upgrades ? ['toSite', 'build'] : ['toSite', 'build', 'toBed', 'asleep']) >= BUILDERS_PER_SITE) continue;
       u.task = 'toSite';

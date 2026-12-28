@@ -2,6 +2,7 @@
 
 import { handsIn } from '../sim/towerCrew.ts';
 import { REPAIR, type BuildingKind } from '../sim/config.ts';
+import { isLost, onLostLand } from '../sim/lostLand.ts';
 import { grandOf } from '../sim/grand.ts';
 import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
@@ -63,7 +64,7 @@ export function nameOf(s: SimState, b: Pick<Building, 'kind' | 'grade'>): string
   return grandOf(b)?.name ?? stepOf(b)?.name ?? BUILDING_NAMES[b.kind];
 }
 
-const raided = (s: SimState): boolean => s.raids.some((r) => !r.done);
+const raided = (s: SimState): boolean => s.raids.some((r) => !r.done && r.near);
 const coming = (s: SimState, b: Building): number => s.units.filter((u) => u.kind === 'villager' && u.dest === b.id && (u.task === 'toRepair' || u.task === 'repair')).length;
 export const low = (name: string): string => name[0]!.toLowerCase() + name.slice(1);
 
@@ -87,7 +88,7 @@ export function repairSays(s: SimState, b: Building): string {
     const men = s.lines.find((l) => l.b === b.id)?.men.length ?? 0;
     return men ? `${men} villager${men === 1 ? ' is' : 's are'} passing buckets.` : 'Nobody can get to it with water.';
   }
-  if (b.work > 0 || b.kind === 'lamp') return '';
+  if (b.work > 0 || b.kind === 'lamp' || isLost(s, b)) return ''; // 28: its note says whose land it is
   if (coming(s, b)) return 'A builder is on it.';
   if (!needsRepair(b)) return b.hp < maxHp(b) ? `Builders start on it below ${Math.round((['wall', 'gate', 'tower', 'stairtower', 'enginetower'].includes(b.kind) ? REPAIR.defenceBelow : REPAIR.below) * 100)}%.` : '';
   if (!hutInReach(s, b)) return "No builder's hut in reach: nobody repairs it.";
@@ -119,5 +120,5 @@ export function crewSays(s: SimState, b: Building): string {
 export function ruinSays(s: SimState, r: Ruin): string {
   const p = ruinPrice(s, r);
   const price = [p.wood && `${p.wood} wood`, p.stone && `${p.stone} stone`].filter(Boolean).join(', ');
-  return `Rebuilding costs ${price}. ${!hutInReach(s, r) ? "No builder's hut in reach: nobody rebuilds it." : raided(s) ? 'Builders wait for the raid to end.' : s.wood >= p.wood && s.stone >= p.stone ? 'Waiting for a builder.' : 'Builders wait until the stores have that.'}`;
+  return `Rebuilding costs ${price}. ${onLostLand(s, r) ? 'Nobody rebuilds it until an outpost makes the land yours again.' : !hutInReach(s, r) ? "No builder's hut in reach: nobody rebuilds it." : raided(s) ? 'Builders wait for the raid to end.' : s.wood >= p.wood && s.stone >= p.stone ? 'Waiting for a builder.' : 'Builders wait until the stores have that.'}`;
 }

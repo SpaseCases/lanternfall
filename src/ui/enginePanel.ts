@@ -20,7 +20,7 @@ export function engineSays(s: SimState, b: Building): string {
   if (b.staff === 0) return 'Nobody works it.';
   if (b.workers.length < ENGINE.crew) return `Needs ${ENGINE.crew} villagers, has ${b.workers.length}.`;
   const up = crewUp(s, b);
-  if (up < ENGINE.crew) return s.raids.some((r) => !r.done) ? `Its crew are on their way (${up} of ${ENGINE.crew} up).` : `Quiet. ${ENGINE.crew} villagers climb up when raiders come.`;
+  if (up < ENGINE.crew) return s.raids.some((r) => !r.done && r.near) ? `Its crew are on their way (${up} of ${ENGINE.crew} up).` : `Quiet. ${ENGINE.crew} villagers climb up when raiders come.`;
   if (e.release > 0 || (!e.loaded && e.load === 0)) return 'Loosed.';
   return e.loaded ? (e.target >= 0 ? 'Loaded, taking aim.' : 'Loaded, looking for a mark.') : 'Being loaded.';
 }

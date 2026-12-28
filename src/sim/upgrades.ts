@@ -4,6 +4,8 @@
 // `Building.up`, not `work`, and `grade` goes up when that's done. Numbers in UPGRADES, HOUSE and BETTER (config.ts).
 
 import { BETTER, BUILDINGS, GRID, HOUSE, SEAT, SQUAD, STORE_ADD, TICK_HZ, TOWER, UPGRADES, WORKSHOPS, type BuildingKind, type UpgradeStep } from './config.ts';
+import { NOT_YOURS } from './landWords.ts';
+import { isLost } from './lostLand.ts';
 import { keepOf } from './grid.ts';
 import { seatLevel } from './seat.ts';
 import { emit } from './state.ts';
@@ -50,13 +52,14 @@ export const towerRange = (b: Graded): number => (b.grade ? BETTER.range : TOWER
 /** How fast a workshop works for being a better one. */
 export const shopPace = (b: Graded): number => (b.grade && WORKSHOPS.includes(b.kind) ? BETTER.pace : 1);
 
-export type StepProblem = 'none' | 'building' | 'fire' | 'top' | 'locked' | 'wood' | 'stone' | null;
+export type StepProblem = 'none' | 'building' | 'fire' | 'lost' | 'top' | 'locked' | 'wood' | 'stone' | null;
 
 /** Why this building can't be built up now, or null if it can. */
 export function stepProblem(s: SimState, b: Building | null | undefined): StepProblem {
   if (!b || !UPGRADES[b.kind]) return 'none';
   if (inHand(b)) return 'building';
   if (b.fire > 0) return 'fire';
+  if (isLost(s, b)) return 'lost'; // 28
   const g = nextStep(b);
   if (!g) return 'top';
   if (seatLevel(s) < g.level) return 'locked';
@@ -70,6 +73,7 @@ export function stepSays(b: Graded, p: Exclude<StepProblem, null>): string {
     case 'none': return "That can't be built up.";
     case 'building': return 'The builders are still at it.';
     case 'fire': return 'It is on fire.';
+    case 'lost': return NOT_YOURS;
     case 'top': return 'It is as good as it gets.';
     case 'locked': return `That needs a ${SEAT.names[nextStep(b)?.level ?? 0]!.toLowerCase()}: raise your main building first.`;
     case 'wood': return 'Not enough wood.';

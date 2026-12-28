@@ -5,9 +5,11 @@ import { isSite, refundOf } from '../sim/build.ts';
 import type { Resource } from '../sim/config.ts';
 import { fieldAt, fieldRefund } from '../sim/fields.ts';
 import { buildingAt, tileIndex } from '../sim/grid.ts';
+import { workplacesIn } from '../sim/lostLand.ts';
 import { pastureAt, pastureRefund } from '../sim/pastures.ts';
 import { ruinAt } from '../sim/repairs.ts';
 import { isRoad } from '../sim/roads.ts';
+import { regionAt, valleyOf } from '../sim/territory.ts';
 import type { SimState } from '../sim/types.ts';
 import { waitingAt } from '../sim/waiting.ts';
 import { yardAt } from '../sim/yards.ts';
@@ -27,7 +29,11 @@ export function demolishSays(s: SimState, x: number, y: number, armed: boolean):
   if (b) {
     if (b.kind === 'keep') return "Your main building can't be pulled down";
     const home = s.units.filter((u) => u.kind === 'villager' && u.home === b.id).length;
-    const what = [`${nameOf(s, b)}: ${backSays(refundOf(s, b))}`, home && `${home} ${home === 1 ? 'person loses their' : 'people lose their'} home`].filter(Boolean).join(' · ');
+    // 28: his own outpost taken down loses the region like one that fell.
+    const land = s.territory && b.kind === 'outpost' && !isSite(b) ? regionAt(s, b.x, b.y) : -1;
+    const stops = land < 0 ? 0 : workplacesIn(s, land).length;
+    const loses = land >= 0 && s.regions[land]?.outpost === b.id && `you lose ${valleyOf(s).regions[land]!.name}${stops ? `, and ${stops === 1 ? 'the workplace' : `the ${stops} workplaces`} there ${stops === 1 ? 'stops' : 'stop'}` : ''}`;
+    const what = [`${nameOf(s, b)}: ${backSays(refundOf(s, b))}`, home && `${home} ${home === 1 ? 'person loses their' : 'people lose their'} home`, loses].filter(Boolean).join(' · ');
     return `${what}. ${isSite(b) ? 'Click to stop building it' : armed ? 'Click again to pull it down' : 'It takes two clicks'}`;
   }
   const t = tileIndex(x, y);

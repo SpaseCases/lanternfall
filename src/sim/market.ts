@@ -22,7 +22,7 @@ export const STALLS = [
 
 export const marketOf = (s: SimState): Building | null => s.buildings.find((b) => b.kind === 'market' && b.work === 0) ?? null;
 
-const raided = (s: SimState): boolean => s.raids.some((r) => !r.done);
+const raided = (s: SimState): boolean => s.raids.some((r) => !r.done && r.near);
 
 /** Which stalls have goods and custom now, as places in STALLS. */
 export function openStalls(s: SimState): number[] {

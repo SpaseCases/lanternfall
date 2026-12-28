@@ -26,7 +26,7 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 25 ✅ | Workers per building, what is stuck, second click to demolish, upgrade many houses | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 26 | Message history, safer saves, towns as files | ☁🖥 Either 📷 | Sonnet 5.6 medium |
 | 27 | The opening: a cut-paper cutscene, a brighter first look | 🖥 PC 📷 | Opus 5.6 medium |
-| 28 | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
+| 28 ✅ | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
 | 29 | Plunder and captives, then a small raid check | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 30 ✅ | The general's compass, stepping out at a squad | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 31 ✅ | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |

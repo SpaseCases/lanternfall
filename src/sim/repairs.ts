@@ -14,6 +14,7 @@ import { BUILDINGS, FIRE, GRID, LIGHT, REPAIR, SEAT, STONE_GRADE, TICK_HZ, TILE,
 import { nextAt, tileField, villagerField } from './field.ts';
 import { buildingAt, buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { clearUnder } from './nodes.ts';
+import { isLost } from './lostLand.ts';
 import { costOf, seatLevel } from './seat.ts';
 import { addBuilding } from './state.ts';
 import { addToStores } from './stores.ts';
@@ -134,10 +135,10 @@ const overlaps = (r: Ruin, x: number, y: number, size: number): boolean => {
   return r.x < x + size && x < r.x + n && r.y < y + size && y < r.y + n;
 };
 
-/** Raiders knocked `b` down (it's already gone): a defence leaves its rubble. 7r: burnt down, anything leaves its shell. */
-export function addRuin(s: SimState, b: Building, burnt = false): void {
+/** Raiders knocked `b` down (it's already gone): a defence leaves its rubble. 7r: burnt down, anything leaves its shell. 28: so does a workplace `left` on lost land. */
+export function addRuin(s: SimState, b: Building, burnt = false, left = false): void {
   if ((!burnt && !RUINS.has(b.kind)) || b.kind === 'keep' || b.kind === 'lamp' || b.work > 0) return;
-  s.ruins.push({ id: b.id, kind: b.kind, x: b.x, y: b.y, grade: b.grade, turn: b.turn, hold: b.hold, torch: b.torch, brazier: b.brazier, burnt });
+  s.ruins.push({ id: b.id, kind: b.kind, x: b.x, y: b.y, grade: b.grade, turn: b.turn, hold: b.hold, torch: b.torch, brazier: b.brazier, burnt, left });
 }
 
 /** The ruin whose rubble lies on tile (x, y). */
@@ -285,7 +286,7 @@ function pickRepair(s: SimState, u: Unit, hut: Building, cut: ReadonlySet<Buildi
   const taken = new Map<number, number>();
   for (const o of s.units) if (o.kind === 'villager' && (o.task === 'toRepair' || o.task === 'repair')) taken.set(o.dest, (taken.get(o.dest) ?? 0) + 1);
   for (const b of s.buildings) {
-    if (cut.has(b) || !needsRepair(b) || (taken.get(b.id) ?? 0) >= (b.first ? REPAIR.handsFirst : 1)) continue;
+    if (cut.has(b) || !needsRepair(b) || isLost(s, b) || (taken.get(b.id) ?? 0) >= (b.first ? REPAIR.handsFirst : 1)) continue;
     const d = far(b.x, b.y, BUILDINGS[b.kind].size);
     if (d < 0) continue;
     const p = fullPrice(s, b);

@@ -321,7 +321,7 @@ export function chooseTown(s: SimState, no: number, choice: number): void {
 }
 
 /** Nothing going on that a card would get in the way of: no raid, and none within the day it waits. */
-export const quiet = (s: SimState): boolean => !s.coming && s.raids.every((r) => r.done) && ticksToNextRaid(s) > Math.max(RAID_WARNING, TOWN.waits);
+export const quiet = (s: SimState): boolean => !s.coming && s.raids.every((r) => r.done) && ticksToNextRaid(s) > Math.max(RAID_WARNING + (s.muster?.early ?? 0), TOWN.waits);
 
 /** Puts an event's card up. False if it doesn't fit the town now (tests and the dev hook call it too). */
 export function drawEvent(s: SimState, id: TownEventId): boolean {
