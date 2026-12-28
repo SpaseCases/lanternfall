@@ -1,0 +1,18 @@
+/* 35: the town's story: one sheet of paper, as large as fits, its words measured by its own width. */
+.story-back { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(10 6 4 / 0.82); }
+.story { position: relative; isolation: isolate; container-type: inline-size; width: min(94vw, 139vh, 1240px); aspect-ratio: 1240 / 850; color: var(--ink); font-family: var(--serif); }
+.story::before { content: ''; position: absolute; inset: -24px; z-index: -1; background: var(--sheet) center / 100% 100% no-repeat; pointer-events: none; }
+.story-scene { position: absolute; left: 5.65%; top: 8%; width: 88.7%; aspect-ratio: 1100 / 520; background: #2b1d14; outline: 0.32cqw solid #1d130c; overflow: hidden; }
+.story-scene canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.25s; }
+.story-scene canvas.drawn { opacity: 1; }
+.story-lord { position: absolute; top: 75%; width: 26%; margin-left: -13%; text-align: center; color: #f6e8c4; text-shadow: 0 2px 4px #000; }
+.story-lord b { display: block; font-size: max(14px, 2.3cqw); line-height: 1.15; }
+.story-lord i { font-size: max(13px, 1.9cqw); }
+.story h2 { position: absolute; left: 6%; right: 6%; top: 70.6%; margin: 0; text-align: center; font-size: max(22px, 4cqw); line-height: 1; }
+.story h2:focus { outline: none; }
+.story-text { position: absolute; left: 7%; right: 7%; top: 77%; margin: 0; text-align: center; font-size: max(13px, 2.05cqw); line-height: 1.27; text-wrap: balance; }
+.story-foot { position: absolute; left: 5.65%; right: 5.65%; bottom: 5%; display: flex; align-items: center; gap: 1cqw; }
+.story-foot button { min-width: 11cqw; padding: 0.55cqw 1.6cqw; font-size: max(13px, 1.7cqw); font-weight: 700; border: 0; border-image: none; background: center / 100% 100% no-repeat; }
+.story-foot button:disabled { opacity: 0.4; cursor: default; }
+.story-said { flex: 1; text-align: center; color: var(--soft); font-size: max(12px, 1.6cqw); }
+@media (prefers-reduced-motion: reduce) { .story-scene canvas { transition: none; } }

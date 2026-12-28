@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { damageBuilding } from '../src/sim/combat.ts';
-import { DAY_TICKS, CHIEF, LORD_IDS, type LordId } from '../src/sim/config.ts';
+import { DAY_TICKS, CHIEF, type LordId } from '../src/sim/config.ts';
 import { hurt } from '../src/sim/general.ts';
 import { keepOf } from '../src/sim/grid.ts';
 import { hashState } from '../src/sim/hash.ts';
@@ -136,8 +136,9 @@ test('35: a town with little to tell still reads well', () => {
   claimStartPair(s);
   s.outcome = 'lost';
   reads(s, 'lost on the first day');
+  assert.ok(storyPages(s, '').every((p) => p.title && !/ (,|was lost)/.test(p.text.replace('the town was lost', ''))), 'a town without a name');
   assert.match(page(s, 'night'), /no raider|No raider/);
-  assert.match(page(s, 'lords'), /None of them/);
+  assert.match(page(s, 'lords'), /^Three warlords held.*None of them/);
   const calm = town();
   over(calm, raid(calm, 5));
   calm.outcome = 'won';
@@ -165,6 +166,6 @@ test('35: every kind of town reads well', () => {
     n++;
   }
   assert.equal(n, 120);
+  assert.match(costWords(nights[4]!), /soldiers died, and four were carried off\.$/);
   assert.equal(costWords(nights[2]!), 'Four buildings burned and eleven villagers died.');
-  assert.equal(LORD_IDS.length, 4);
 });

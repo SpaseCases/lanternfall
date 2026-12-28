@@ -42,6 +42,9 @@ export function ageWords(s: SimState): string {
 /** The worst night there was before the end: none if no raider ever came, or if only the last night is left to tell. */
 export const worstOf = (s: SimState): StoryNight | null => s.story.worst;
 
+/** The warlords of this valley (three of the four), in the order they are listed. */
+export const lordsOf = (s: SimState): LordId[] => s.story.lords.map((l) => l.id).filter((id) => s.warlords.some((w) => w.id === id));
+
 export function fateOf(s: SimState, id: LordId): Fate {
   const w = s.warlords.find((o) => o.id === id);
   if (w?.beaten) return 'beaten';
@@ -62,7 +65,9 @@ export function costWords(n: StoryNight): string {
   const dead = [...(n.people ? [n.people === 1 ? 'one villager' : `${num(n.people)} villagers`] : []), ...(n.soldiers ? [count(n.soldiers, 'soldier')] : [])];
   if (dead.length) lost.push(`${list(dead)} died`);
   if (n.taken) lost.push(`${num(n.taken)} ${n.taken === 1 ? 'was' : 'were'} carried off`);
-  return lost.length ? `${cap(list(lost))}.` : '';
+  if (!lost.length) return '';
+  const comma = lost.length > 2 || lost.some((l) => l.includes(' and '));
+  return `${cap(comma && lost.length > 1 ? `${lost.slice(0, -1).join(', ')}, and ${lost.at(-1)!}` : list(lost))}.`;
 }
 
 function nightPage(s: SimState): StoryPage {
@@ -80,7 +85,7 @@ function nightPage(s: SimState): StoryPage {
   };
   const many = !n.lord && !n.great && !n.siege; // raiders are many, an army and a warlord are one
   const came = n.gate >= 0 ? `broke the ${EDGES[n.gate]} gate` : `came with ${many ? `${num(n.size)} axes` : `${num(n.size)} men`}`;
-  const general = n.fell ? 'The general fell, and was carried off.' : n.kills > 0 ? `The general killed ${num(n.kills)} of them.` : '';
+  const general = n.fell ? 'The raiders brought the general down.' : n.kills > 0 ? `The general killed ${count(n.kills, 'raider')}.` : '';
   return { id: 'night', title, text: `${when} ${foe(n)} ${came}. ${[costWords(n), general].filter(Boolean).join(' ')} ${n.night ? 'In the morning the town still stood.' : 'By evening the town still stood.'}` };
 }
 
@@ -92,7 +97,7 @@ function crestPage(s: SimState, name: string): StoryPage {
   const stood = `It stood for ${count(d, 'day')}${w ? ` and ${count(w, 'winter')}` : ''}`;
   const grew = land > 1 ? `, and held ${count(land, 'region')} of the valley` : '';
   const now = s.outcome === 'lost' ? '' : ` ${n === 1 ? 'One villager lives' : `${cap(num(n))} villagers live`} there now.`;
-  return { id: 'crest', title: name, text: `${h ? `${cap(h)} founded it` : 'It was founded'} in the first spring, with a camp and a lantern. ${s.outcome === 'lost' ? stood : stood.replace('stood', 'has stood')}${grew}.${now}` };
+  return { id: 'crest', title: name || 'The town', text: `${h ? `${cap(h)} founded it` : 'It was founded'} in the first spring, with a camp and a lantern. ${s.outcome === 'lost' ? stood : stood.replace('stood', 'has stood')}${grew}.${now}` };
 }
 
 /** One warlord's lines. */
@@ -107,12 +112,14 @@ function lordLine(s: SimState, id: LordId): string {
   return `${name} came ${times(l.came)} and was never caught.`;
 }
 function lordsPage(s: SimState): StoryPage {
-  const met = s.story.lords.map((l) => l.id).filter((id) => fateOf(s, id) !== 'unmet');
-  if (!met.length) return { id: 'lords', title: 'The warlords', text: 'Four warlords held the hills round the valley. None of them ever came to this town, and nobody went to ask why.' };
+  const here = lordsOf(s);
+  const met = here.filter((id) => fateOf(s, id) !== 'unmet');
+  if (!here.length) return { id: 'lords', title: 'The warlords', text: 'No warlord held the hills round this valley. The raiders came on their own account.' };
+  if (!met.length) return { id: 'lords', title: 'The warlords', text: `${cap(count(here.length, 'warlord'))} held the hills round the valley. None of them ever came to this town, and nobody went to ask why.` };
   // What happened to them first: the beaten, the held, the taken, then who only came.
   const rank = (id: LordId): number => ({ beaten: 0, held: 1, free: s.story.lords.find((l) => l.id === id)!.taken ? 2 : 3, unmet: 4 })[fateOf(s, id)];
   const told = [...met].sort((a, b) => rank(a) - rank(b));
-  if (told.length === 4 && told.every((id) => fateOf(s, id) === 'beaten')) return { id: 'lords', title: 'The warlords', text: 'The Torchman, the Grey Widow, the Hammer and the Red Rider each held a stronghold above the valley. The town took all four. Their banners make good blankets.' };
+  if (told.length === here.length && told.every((id) => fateOf(s, id) === 'beaten')) return { id: 'lords', title: 'The warlords', text: `${cap(list(here.map((id) => LORDS[id].name)))} each held a stronghold above the valley. The town took all ${num(here.length)}. Their banners make good blankets.` };
   // Those who only came share a sentence.
   const only = told.filter((id) => rank(id) === 3);
   const lines = told.filter((id) => rank(id) < 3).map((id) => lordLine(s, id));
@@ -128,7 +135,7 @@ function generalPage(s: SimState): StoryPage {
   const did = !k ? '' : `The general killed ${count(k, 'raider')}${fights > 1 ? `, in ${num(fights)} raids` : ''}.`;
   const lords = took ? ` ${cap(count(took, 'warlord'))} went down in a duel.` : '';
   const back = s.general.captive ? 'and still hold their prisoner' : fell > 1 ? 'and each time the town got its general back' : 'and the town got its general back';
-  const down = fell ? ` The raiders carried the general off ${times(fell)}, ${back}.` : k ? ' The raiders never once brought the general down.' : '';
+  const down = fell ? ` The raiders brought the general down ${times(fell)}, ${back}.` : k ? ' The raiders never once brought the general down.' : '';
   if (!k && !fell && !took) return { id: 'general', title: 'The general', text: 'The general led the people here over the mountains, and after that left the fighting to others. Nobody held it against the general.' };
   return { id: 'general', title: 'The general', text: `${did}${lords}${down}`.trim() };
 }
@@ -138,10 +145,17 @@ function endPage(s: SimState, name: string): StoryPage {
     const n = s.story.now;
     const by = n ? cap(foe(n)) : 'The raiders';
     const held = s.story.won >= 0 ? ' It had beaten the Great Siege. It did not have to beat this one.' : '';
-    return { id: 'end', title: 'The road again', text: `In ${seasonAt(s.tick)} ${by[0]!.toLowerCase() + by.slice(1)} took the ${seat(s)}, and ${name} was lost.${held} Those who could took what they could carry. Someone lit a lantern and walked in front.` };
+    return { id: 'end', title: 'The road again', text: `In ${seasonAt(s.tick)} ${by[0]!.toLowerCase() + by.slice(1)} took the ${seat(s)}, and ${name || 'the town'} was lost.${held} Those who could took what they could carry. Someone lit a lantern and walked in front.` };
   }
   const n = s.stats.raidsSurvived;
   return { id: 'end', title: 'The Great Siege', text: `In ${seasonAt(s.story.won >= 0 ? s.story.won : s.tick)} every raider in the wild came at once. The ${seat(s)} held. It was the ${n <= 10 ? nth(n) : `${n}th`} raid the town had seen off, and in the morning people went back to work.` };
+}
+
+/** What stands under his portrait. */
+export function fateWords(s: SimState, id: LordId): string {
+  const l = s.story.lords.find((o) => o.id === id)!;
+  const fate = fateOf(s, id);
+  return fate === 'beaten' ? 'beaten' : fate === 'held' ? 'in the cells' : fate === 'unmet' ? 'never came' : l.escaped ? 'broke out' : l.taken ? 'taken, and let go' : 'never caught';
 }
 
 /** The whole story, in order. */
@@ -151,7 +165,7 @@ export const storyPages = (s: SimState, name: string): StoryPage[] => [crestPage
 export function sheetWords(s: SimState, name: string): { title: string; age: string; night: StoryPage; lords: string; end: string } {
   const beaten = s.story.lords.filter((l) => fateOf(s, l.id) === 'beaten' || l.taken).map((l) => LORDS[l.id].name);
   return {
-    title: name, age: ageWords(s), night: nightPage(s),
+    title: name || 'The town', age: ageWords(s), night: nightPage(s),
     lords: beaten.length ? `Warlords beaten: ${list(beaten)}` : 'No warlord beaten',
     end: s.outcome === 'lost' ? `Fell in ${seasonAt(s.tick)}` : 'Held against the Great Siege',
   };
