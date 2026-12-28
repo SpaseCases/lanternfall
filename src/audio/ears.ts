@@ -37,6 +37,7 @@ const NEWS: Partial<Record<EventType, Cue>> = {
   strongholdTaken: { id: 'hornWin' }, campCleared: { id: 'hornWin', gain: 0.7 }, raidOff: { id: 'strum' }, generalFell: { id: 'low' }, generalTaken: { id: 'low' }, generalBack: { id: 'hornCall' },
   called: { id: 'hornCall' }, recruited: { id: 'muster' }, squadRallied: { id: 'hornCall', gain: 0.7 }, squadBroken: { id: 'low' }, horseLost: { id: 'low' },
   built: { id: 'strum' }, claimed: { id: 'strum' }, scouted: { id: 'strum', gain: 0.8 }, gear: { id: 'coins' }, caravan: { id: 'coins' }, caravanLost: { id: 'low' },
+  lordDown: { id: 'hornWin', gain: 0.7 }, lordTaken: { id: 'hornWin' }, lordSign: { id: 'low' }, lordEscaped: { id: 'alarm' }, lordFreed: { id: 'strum' },
   plundered: { id: 'low' }, villagerTaken: { id: 'low' }, villagerFreed: { id: 'strum' }, hunger: { id: 'low' }, villagerLeft: { id: 'low' }, deserted: { id: 'low' }, regionLost: { id: 'low' }, starved: { id: 'low' }, scoutLost: { id: 'low' }, keepFallen: { id: 'low' },
   fire: { id: 'alarm' }, buried: { id: 'bell' }, town: { id: 'page' }, denied: { id: 'no' },
 };

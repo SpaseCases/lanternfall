@@ -13,11 +13,11 @@ On 2026-12-27: "Do the full version, make sure it's not too easy, and have him i
 5. **Only his stronghold's fall ends him for good.**
 6. Drawn as a plain chief until 34.
 
-## Open questions (ask first, recommended answer first)
-1. **How long can you hold him?** A: about a year, with signs from the third season on; the exact day comes from the seed. B: half a year.
-2. **What happens when he escapes?** A: his next raid is bigger. B: he only goes back to raiding as before.
-3. **Where is the dungeon?** A: under the main building from the manor on; before that you can only ransom or free him. B: a building of its own.
-4. **How many games may the raid check play?** (The same raid with him and without him.) A: about 24 raids on one saved town, a few minutes. B: 24 whole games, 10 minutes or more.
+## Answered (owner, 2026-12-27)
+1. **Half a year** in the dungeon (not the recommended year); signs first, the exact day from the seed.
+2. When he escapes, **his next raid is bigger**.
+3. The dungeon is **under the main building from the manor on**; before that he can only be ransomed or freed for a truce.
+4. The raid check: **about 24 raids** on saved towns, with him and without him.
 
 ## Where things are
 - **Who he is now:** `src/sim/warlords.ts`: `Warlord` (id, region, beaten), `lordOfRaid` (whose turn), `nextPlan`, `siegeHosts` (his men in the Great Siege), `holdFell` (his end), `addHoldMen`, `holdBrain`. `src/sim/config.ts`: `LORD`, `LORDS`, `lordMix`.
@@ -43,3 +43,32 @@ His look, weapon and duel, the cut-paper dungeon (34), new warlords, tuning beyo
 - `npm test`, typecheck and build once at the end.
 - `milestones/34-*.md` written, with its questions.
 - **Owner playtest:** beat a warlord's raid with the general in it, and hold him.
+
+## Result
+Built 2026-12-27 on the PC. Save version 56; saves from 45 on still open. The rules are in `src/sim/chiefs.ts`, the numbers in `CHIEF`.
+- **He is there:** by the fire of his stronghold, one more than its men, with his banner on his back. 150 health (five raiders), a blow 2.5 times a raider's at soldiers and 1.6 times at the general. Arrows, bolts, stones and the general's bow do 40% to him, and only heavy blows stagger him.
+- **He leads** one raid a year from the second on, and his men in the Great Siege. He keeps 10 m behind his men with two guards until half the band is down, then goes in. The horn says so if you have scouts.
+- **He falls:** a third of the band runs. If the general struck him in the last 10 seconds he is yours; otherwise his men drag him off and he is laid up for a season.
+- **Yours:** a ransom of 100 gold; or free, for a truce of two raids with half the usual chance to break it; or do nothing and he stays in the dungeon. Without a manor he is only tied up for a day, then slips away.
+- **Held:** his turn is a small band of the wild. A sign after 3 days, another a day before the end, and after 5 to 7 days (from the seed) he breaks out: his next raid is a quarter bigger, once. Nobody escapes or is let go while a raid is on.
+- **His stronghold's fall** ends him wherever he is; away with his band he fights on, and can then be killed.
+- The bot mayor frees one at the first sign.
+
+**The raid check** (`tools/chief-check.ts`, Normal, 12 lands, the last raid of year 2's autumn, once without him and once with him):
+
+| | Towns lost | Left with what they came for | Buildings | Villagers | Soldiers |
+|---|---|---|---|---|---|
+| without him | 0 of 12 | 2 | 24 | 6 | 3 |
+| with him | 0 of 12 | 2 | 29 | 8 | 11 |
+
+So a raid he leads is somewhat harder, not a different class of raid. No town was lost either way, so it says nothing about lost towns. He went down in 6 of the 12. No number was changed.
+
+**Tests:** 14 new in `test/chiefs.test.ts`. Older tests changed because the numbers did: `warlords.test.ts` (he isn't one of the stronghold's men; 7 instead of 10 a warlord in the Great Siege) and `hold-view.test.ts` (his own banner).
+
+Two more needed a nudge because the warlords take three unit ids on a town's first tick: `sim.test.ts` steps once before it counts ids, and the town-life test in `villagers.test.ts` moved from seed 3 to 6 (it needs somebody to sit down before the raid; `main` fails it on 4 of 5 other seeds too).
+
+**Checked:** all 918 tests, types, build, `lord-check` 4 of 4. In the browser (dev build): the prisoner panel, its words and the truce button, with his fall set up by script.
+
+**Not checked:** a whole raid of his in the browser, a fight with him as the general (feel), the Great Siege's balance with the three of them in it, frame time.
+
+**Owner playtest:** beat a warlord's raid with the general in it, and hold him. Was he easy to find? Was he too easy to bring down?

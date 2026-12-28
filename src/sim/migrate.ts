@@ -35,6 +35,7 @@ const STEPS: Record<number, Step> = {
   // 26: the messages kept so far have no place. 26 was 53 too on its own branch: a town kept there still needs 28's step.
   53: (s) => ('muster' in s ? s : STEPS[52]!(s)),
   54: (s) => ({ ...s, plunder: { captives: [], sacks: [], hoards: [] }, raids: (s.raids as Obj[]).map((r) => ({ ...r, haul: null })) }), // 29: nobody has carried anything off yet
+  55: (s) => ({ ...s, warlords: (s.warlords as Obj[]).map((w) => ({ ...w, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false })) }), // 33: each is by his fire a moment later
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

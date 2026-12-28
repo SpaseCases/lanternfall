@@ -2,7 +2,8 @@
 // grow, what taking a stronghold does, and the Great Siege with none to three of them left.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMP, DAYS_PER_SEASON, GRID, GREAT_SIEGE_YEAR, HOLD, LORD, LORD_IDS, LORDS, START_HOUR, TICK_HZ, TILE, raidPlan, siegeForce, type LordId } from '../src/sim/config.ts';
+import { chiefOf } from '../src/sim/chiefs.ts';
+import { CAMP, CHIEF, DAYS_PER_SEASON, GRID, GREAT_SIEGE_YEAR, HOLD, LORD, LORD_IDS, LORDS, START_HOUR, TICK_HZ, TILE, raidPlan, siegeForce, type LordId } from '../src/sim/config.ts';
 import { isNight, tickAt } from '../src/sim/clock.ts';
 import { landBlocked } from '../src/sim/field.ts';
 import { keepOf } from '../src/sim/grid.ts';
@@ -20,7 +21,7 @@ import { maxHp } from '../src/sim/walls.ts';
 import { campLord, lordOfRaid, lordStrength, nextPlan, standing } from '../src/sim/warlords.ts';
 import { campWords, raidLine } from '../src/ui/siegeWords.ts';
 
-const menIn = (s: SimState, r: number): Unit[] => s.units.filter((u) => u.camp === r && u.hp > 0);
+const menIn = (s: SimState, r: number): Unit[] => s.units.filter((u) => u.camp === r && u.hp > 0 && !chiefOf(s, u)); // 33: the warlord himself apart
 const smallCamps = (s: SimState, k: number): number[] => valleyOf(s).regions.filter((r) => campHold(valleyOf(s), r.id) === k && r.id !== s.warlords[k]!.region).map((r) => r.id);
 const take = (s: SimState, k: number): void => step(s, [{ t: 'clearCamp', region: s.warlords[k]!.region }]);
 /** The clock moved on to just before `day` and `hour` (nothing in between happens). */
@@ -159,8 +160,9 @@ test('the Great Siege: each warlord left brings his own men and engines; with no
     const hosts = s.raids.flatMap((r) => r.hosts.map((o) => ({ ...o, raid: r.id })));
     assert.deepEqual(hosts.map((o) => o.lord).sort(), left.map((w) => w.id).sort());
     const men = s.raids.reduce((n, r) => n + r.men, 0);
-    assert.equal(men, siegeForce(4).men + left.length * LORD.siege);
-    for (const o of hosts) assert.equal(s.units.filter((u) => u.raid === o.raid && u.id >= o.from && u.id <= o.to).length, LORD.siege);
+    const host = LORD.siege - CHIEF.men + 1; // 33: he comes himself, in the place of some of them
+    assert.equal(men, siegeForce(4).men + left.length * host);
+    for (const o of hosts) assert.equal(s.units.filter((u) => u.raid === o.raid && u.id >= o.from && u.id <= o.to).length, host);
     assert.equal(s.raids.reduce((n, r) => n + r.engines.length, 0), siegeForce(4).engines.length + left.reduce((n, w) => n + LORDS[w.id].kit.engines.length, 0));
     assert.ok(men < last);
     last = men;
@@ -180,8 +182,9 @@ test('9l: the spring before the Great Siege says how many come and which warlord
     step(s);
     return s.events.find((e) => /Great Siege/.test(e.msg))?.msg ?? '';
   };
-  assert.match(told(0), new RegExp(`about ${siegeForce(4).men} men, and ${3 * LORD.siege} more from .+, .+ and `));
-  assert.match(told(2), new RegExp(`and ${LORD.siege} more from the`));
+  const host = LORD.siege - CHIEF.men + 1;
+  assert.match(told(0), new RegExp(`about ${siegeForce(4).men} men, and ${3 * host} more from .+, .+ and `));
+  assert.match(told(2), new RegExp(`and ${host} more from the`));
   assert.match(told(3), new RegExp(`about ${siegeForce(4).men} men\\.$`));
 });
 

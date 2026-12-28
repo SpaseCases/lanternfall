@@ -6,8 +6,9 @@
 // raids.ts asks nextPlan and siegeHosts; territory.ts calls growCamps' men and holdFell; sim.ts asks
 // holdBrain for a stronghold's men.
 
-import { CAMP, DAY_TICKS, GRID, GREAT_SIEGE_YEAR, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
+import { CAMP, CHIEF, DAY_TICKS, GRID, GREAT_SIEGE_YEAR, HOLD, LEVELS, LORD, LORDS, RAIDERS, RAIDER, SHOT, DAYS_PER_SEASON, START_HOUR, TILE, lordMix, raidPlan, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
 import { tickAt } from './clock.ts';
+import { chiefOf, leads } from './chiefs.ts';
 import { clearLine, raiderVsSoldier, soldiersOut } from './army.ts';
 import { tileIndex } from './grid.ts';
 import { campHold, holdIn, holdsOf, type Hold } from './holds.ts';
@@ -22,7 +23,9 @@ import { IDLE, pushed, towards } from './units.ts';
 import { valleyFor, type Valley } from './valley.ts';
 
 /** The warlords of a new town, all standing. */
-export const freshWarlords = (v: Valley): Warlord[] => holdsOf(v).map((h) => ({ id: h.lord, region: h.region, beaten: false }));
+export const freshWarlords = (v: Valley): Warlord[] => holdsOf(v).map((h) => ({
+  id: h.lord, region: h.region, beaten: false, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false,
+}));
 
 /** Does the stronghold in region r still stand? Its plan, or null. */
 export function standing(s: SimState, r: number): Hold | null {
@@ -65,14 +68,14 @@ export interface Plan { day: number; hour: number; size: number; year: number; s
 /** The next raid: raidPlan's, as the warlord whose turn it is makes it. */
 export function nextPlan(s: SimState): Plan {
   const p = raidPlan(s.nextRaid, s.level);
-  if (p.siege) return { ...p, size: p.size + siegeHosts(s, p.year).reduce((a, h) => a + h.mix.length, 0), lord: '' };
+  if (p.siege) return { ...p, size: p.size + siegeHosts(s, p.year).reduce((a, h) => a + h.mix.length + (h.chief ? 1 : 0), 0), lord: '' };
   const w = lordOfRaid(s, s.nextRaid);
   if (!w) return { ...p, lord: '' };
-  if (w.beaten) return { ...p, size: Math.max(3, Math.round(p.size * LORD.wild)), lord: '' };
+  if (w.beaten || w.at === 'held') return { ...p, size: Math.max(3, Math.round(p.size * LORD.wild)), lord: '' };
   const L = LORDS[w.id];
   // The Grey Widow comes the night of the same day.
   const hour = L.night && p.hour > 5 && p.hour < 21 ? 23 : p.hour;
-  return { ...p, hour, size: Math.max(3, Math.round(p.size * L.men * lordStrength(s, w.id) * (s.parley.mark?.raid === s.nextRaid ? s.parley.mark.size : 1))), lord: w.id };
+  return { ...p, hour, size: Math.max(3, Math.round(p.size * L.men * lordStrength(s, w.id) * (s.parley.mark?.raid === s.nextRaid ? s.parley.mark.size : 1) * (w.angry ? CHIEF.angry : 1))), lord: w.id };
 }
 
 /** The engines that roll with a warlord's ordinary band in a year; no ram for a town without a gate. */
@@ -81,14 +84,17 @@ export function lordEngines(s: SimState, id: LordId, year: number): SiegeEngine[
   return LORDS[id].engines.filter((e) => year >= e.year && (e.engine !== 'ram' || gate)).map((e) => e.engine);
 }
 
-/** What each warlord still standing brings to the Great Siege (nobody to any other). */
-export function siegeHosts(s: SimState, year: number): { lord: LordId; mix: RaiderRole[]; engines: readonly SiegeEngine[]; ladders: number }[] {
+/** What each warlord still standing brings to the Great Siege (nobody to any other). 33: `chief`: he comes himself, in the place of some of his men; hurt or held, they come without him. */
+export function siegeHosts(s: SimState, year: number): { lord: LordId; mix: RaiderRole[]; engines: readonly SiegeEngine[]; ladders: number; chief: boolean }[] {
   if (!siegeForce(year, s.level).great) return [];
-  return s.warlords.filter((w) => !w.beaten).map((w) => ({
-    lord: w.id,
-    mix: lordMix(Math.max(3, Math.round(LORD.siege * LEVELS[s.level].raid * lordStrength(s, w.id))), w.id),
-    engines: LORDS[w.id].kit.engines, ladders: LORDS[w.id].kit.ladders,
-  }));
+  return s.warlords.filter((w) => !w.beaten).map((w) => {
+    const chief = leads(s, w.id, year, true);
+    return {
+      lord: w.id, chief,
+      mix: lordMix(Math.max(3, Math.round(LORD.siege * LEVELS[s.level].raid * lordStrength(s, w.id)) - (chief ? CHIEF.men : 0)), w.id),
+      engines: LORDS[w.id].kit.engines, ladders: LORDS[w.id].kit.ladders,
+    };
+  });
 }
 
 // ---- The camps' men ----
@@ -114,7 +120,7 @@ export function siegeNews(s: SimState): void {
   const names = hosts.map((h) => LORDS[h.lord].name);
   const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}` : names[0];
   const own = siegeForce(GREAT_SIEGE_YEAR, s.level).men;
-  emit(s, 'town', `This winter the Great Siege comes, with about ${own} men${who ? `, and ${hosts.reduce((a, h) => a + h.mix.length, 0)} more from ${who}. Take a warlord’s stronghold before then and their men stay away` : ''}.`);
+  emit(s, 'town', `This winter the Great Siege comes, with about ${own} men${who ? `, and ${hosts.reduce((a, h) => a + h.mix.length + (h.chief ? 1 : 0), 0)} more from ${who}. Take a warlord’s stronghold before then and their men stay away` : ''}.`);
 }
 
 /** At the start of each season every held camp gains a man, up to its limit; not while anyone of yours is near it. */
@@ -122,7 +128,7 @@ export function growCamps(s: SimState): void {
   if (!s.territory || s.tick === 0 || (s.tick + Math.round((START_HOUR / 24) * DAY_TICKS)) % (DAY_TICKS * DAYS_PER_SEASON) !== 0) return;
   const v = valleyFor(s.seed);
   const men = new Map<number, Unit[]>();
-  for (const u of s.units) if (u.camp >= 0 && u.hp > 0) men.set(u.camp, [...(men.get(u.camp) ?? []), u]);
+  for (const u of s.units) if (u.camp >= 0 && u.hp > 0 && !chiefOf(s, u)) men.set(u.camp, [...(men.get(u.camp) ?? []), u]);
   for (const reg of v.regions) {
     if (s.regions[reg.id]!.camp !== 'held') continue;
     const band = men.get(reg.id) ?? [];
@@ -140,22 +146,28 @@ export function growCamps(s: SimState): void {
   }
 }
 
+/** The raid of his that the horn has sounded for doesn't come. */
+export function callOff(s: SimState, id: LordId): void {
+  if (s.coming?.lord !== id) return;
+  s.coming = null;
+  s.nextRaid++;
+  emit(s, 'raidOff', `The raid is off: ${LORDS[id].name}'s band has scattered.`);
+}
+
 /** A stronghold's last man is down: its lord is beaten. Returns what the town is told. */
 export function holdFell(s: SimState, r: number): string | null {
   const w = s.warlords.find((o) => o.region === r && !o.beaten);
   if (!w) return null;
+  const held = w.at === 'held';
   w.beaten = true;
+  if (w.at !== 'raid') w.at = 'home';
   speak(s, w.id, 'fell');
   s.gridRev++; // the stakes are gone: paths change
   const L = LORDS[w.id];
   const gold = addToStores(s, 'gold', HOLD.gold);
   const weapons = addToStores(s, 'weapons', HOLD.weapons);
-  if (s.coming?.lord === w.id) {
-    s.coming = null;
-    s.nextRaid++;
-    emit(s, 'raidOff', `The raid is off: ${L.name}'s band has scattered.`);
-  }
-  return `${L.name[0]!.toUpperCase()}${L.name.slice(1)} is beaten! ${L.their === 'her' ? 'Her' : 'His'} raids are over, ${L.their} banner is yours, and ${valleyFor(s.seed).regions[r]!.name} can be claimed at once. Spoils: ${gold} gold, ${weapons} weapons.`;
+  callOff(s, w.id);
+  return `${L.name[0]!.toUpperCase()}${L.name.slice(1)} is beaten! ${L.their === 'her' ? 'Her' : 'His'} raids are over, ${L.their} banner is yours, and ${valleyFor(s.seed).regions[r]!.name} can be claimed at once. Spoils: ${gold} gold, ${weapons} weapons.${held ? ` With nothing left to go home to, ${L.their === 'her' ? 'she' : 'he'} is let out of your cells and leaves the valley.` : ''}`;
 }
 
 // ---- A stronghold's men ----
@@ -190,6 +202,13 @@ const stung = (s: SimState, h: Hold): boolean => s.units.some((o) => o.camp === 
  * shooting at them. With nobody about, back to his place.
  */
 export function holdBrain(s: SimState, u: Unit, h: Hold, gen: Unit | null, px: number, pz: number): UnitInput {
+  // 33: the warlord keeps by his fire till somebody is in the yard or on top of him.
+  if (chiefOf(s, u)) {
+    const foe = holdFoe(h, u, gen);
+    const near2 = foe ? (foe.x - u.x) ** 2 + (foe.z - u.z) ** 2 : Infinity;
+    if (foe && near2 < Math.max(HOLD.close, (HOLD.ring - 1) * TILE) ** 2 && clearLine(s, u.x, u.z, foe.x, foe.z)) return foe.kind === 'soldier' ? raiderVsSoldier(u, foe, px, pz, CHIEF.hard) : pushed(towards(u, foe.x, foe.z), px, pz);
+    return walkIn(s, u, h, mid(h.x) + CHIEF.fire, mid(h.y), 0.6, px, pz);
+  }
   if (isShooter(u.role)) {
     // Behind stakes there's nowhere to give ground to: he fights with a knife.
     const foe = holdFoe(h, u, null);

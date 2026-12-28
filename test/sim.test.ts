@@ -598,6 +598,7 @@ function withGeneral(seed: number, x = 40, z = 40): { s: SimState; g: Unit } {
 
 test('general: taking him steps him out of the keep; letting go walks him back in', () => {
   const s = createState(4);
+  step(s); // 33: the warlords take their places by their fires
   const ids = s.nextId;
   const rng = s.rng;
   step(s, [{ t: 'general', on: true }]);

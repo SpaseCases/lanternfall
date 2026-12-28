@@ -140,7 +140,7 @@ test('feet in a yard are on its floor, and only once it is built', () => {
 
 test('a town is seen walking, working and resting; a raid sends it running, then hiding, then back; the sim never notices', () => {
   const grow = (): SimState => {
-    const s = createState(3); // 15: on seed 4 nobody is free to sit down
+    const s = createState(6); // 15, 33: on most seeds nobody is free to sit down before the raid
     s.nextRaid = NO_RAIDS;
     while (s.tick < 6 * DAY_TICKS) step(s, s.tick % BOT_EVERY === 0 ? botCommands(s) : []);
     return s;

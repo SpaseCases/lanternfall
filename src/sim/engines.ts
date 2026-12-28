@@ -5,6 +5,7 @@
 // where it comes down. The engine is part of its tower and lost with it. Pure: no DOM, no clock, no trig.
 
 import { topOf } from './grand.ts';
+import { shotTakes, struckBy } from './chiefs.ts';
 import { BUILDINGS, DT, ENGINE, GRID, REFUND, TICK_HZ, TILE, TOWER, WALK, type EngineKind, type Resource } from './config.ts';
 import { isNight } from './clock.ts';
 import { setAlight } from './fire.ts';
@@ -392,9 +393,10 @@ function flyBolt(s: SimState, b: Shot): boolean {
   }
   for (const m of met) {
     if (m.k > end) break;
-    m.u.hp -= m.u.kind === 'ram' ? def.ramDamage * (b.lit ? ENGINE.fire.ram : 1) : def.damage;
+    m.u.hp -= m.u.kind === 'ram' ? def.ramDamage * (b.lit ? ENGINE.fire.ram : 1) : def.damage * shotTakes(s, m.u);
     b.hit.push(m.u.id);
     if (b.mine) {
+      struckBy(s, m.u);
       s.general.hitTick = s.tick;
       if (m.u.hp <= 0) s.general.kills++;
     }
@@ -423,7 +425,7 @@ function flyStone(s: SimState, b: Shot): boolean {
   }
   for (const u of s.units) {
     if (!foe(u) || (u.x - b.x) ** 2 + (u.z - b.z) ** 2 > def.radius ** 2) continue;
-    u.hp -= u.kind === 'ram' ? def.ramDamage : def.damage;
+    u.hp -= u.kind === 'ram' ? def.ramDamage : def.damage * shotTakes(s, u);
   }
   // 7r: pitch burns on where it lands, and sets what's there alight.
   if (b.lit) {

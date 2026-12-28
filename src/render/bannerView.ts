@@ -70,13 +70,15 @@ export function standingBanners(state: SimState, ground: Ground, clear?: Clear):
   return out;
 }
 
-/** Who carries each warlord's banner: in each of his bands the first man standing, one of the kind he favours if there is one. */
+/** Who carries each warlord's banner: he himself where he can be seen (33); else in each of his bands the first man standing, one of the kind he favours if there is one. */
 export function bearers(state: SimState): Map<number, LordId> {
   const out = new Map<number, LordId>();
+  for (const w of state.warlords) if (w.unit >= 0 && (w.at === 'raid' || state.regions[w.region]?.revealed)) out.set(w.unit, w.id);
   for (const raid of state.raids) {
     if (raid.done) continue;
     const parts = raid.hosts.length ? raid.hosts : raid.lord ? [{ lord: raid.lord, from: 0, to: Infinity }] : [];
     for (const p of parts) {
+      if (state.warlords.some((w) => w.id === p.lord && w.at === 'raid' && w.unit >= p.from && w.unit <= p.to)) continue;
       let best: Unit | null = null;
       for (const u of state.units) {
         if (u.kind !== 'raider' || u.raid !== raid.id || u.hp <= 0 || u.id < p.from || u.id > p.to) continue;

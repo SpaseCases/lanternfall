@@ -4,6 +4,7 @@
 // volley from a wall; the charge is an order. A stance ends with the next order (a shield wall lasts
 // through a move). Only pikemen ever take one by themselves: standing still, with horsemen riding at them.
 
+import { shotTakes } from './chiefs.ts';
 import { BRACE, CAVALRY, CHARGE, DT, SHIELDS, SOLDIER, SOLDIER_SPEED, TACTICS, TICK_HZ, VOLLEY, WALK, type SquadType, type Tactic } from './config.ts';
 import { randRange } from './rng.ts';
 import type { Arrow, SimState, Squad, Unit } from './types.ts';
@@ -143,13 +144,13 @@ export function flyVolley(s: SimState, a: Arrow): boolean {
     const d = (e.x - a.x) ** 2 + (e.z - a.z) ** 2;
     if (d < bd) (bd = d), (hit = e);
   }
-  if (hit) hit.hp -= a.dmg;
+  if (hit) hit.hp -= a.dmg * shotTakes(s, hit);
   return true;
 }
 
 /** The part of a shot's damage a man takes, by the way it flies (dx, dz): little through a shield wall's front. */
 export function shotShare(s: SimState, t: Unit, dx: number, dz: number): number {
-  if (t.kind !== 'soldier') return 1;
+  if (t.kind !== 'soldier') return shotTakes(s, t); // 33
   const q = s.squads.find((o) => o.id === t.squad);
   if (q?.stance !== 'shields') return 1;
   return dx * q.fx + dz * q.fz <= -SHIELDS.cos * Math.sqrt(dx * dx + dz * dz) ? SHIELDS.shot : 1;

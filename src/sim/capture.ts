@@ -6,6 +6,7 @@
 import { eat, foodOf } from './larder.ts';
 import { CAPTURE, DAY_TICKS, DAYS_PER_SEASON, GENERAL, TILE } from './config.ts';
 import { clearLine } from './army.ts';
+import { keepsBack } from './chiefs.ts';
 import { spawnGeneral } from './general.ts';
 import { laden } from './plunder.ts';
 import { emit } from './state.ts';
@@ -111,7 +112,7 @@ export function stepCaptive(s: SimState): void {
       const d = apart(u, way);
       if (u.camp >= 0 && d > CAPTURE.beside) continue; // another camp's men stay by their fire
       left = true;
-      if (u !== man && d < CAPTURE.fetch && u.role !== 'rider' && !laden(s, u) && !u.up && u.climb <= 0 && clearLine(s, u.x, u.z, way.x, way.z)) near.push(u);
+      if (u !== man && d < CAPTURE.fetch && u.role !== 'rider' && !laden(s, u) && !keepsBack(s, u) && !u.up && u.climb <= 0 && clearLine(s, u.x, u.z, way.x, way.z)) near.push(u);
     }
     if (!left) {
       deliver(s);

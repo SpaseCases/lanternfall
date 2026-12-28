@@ -9,6 +9,7 @@ import { speak } from './lordWord.ts';
 import { truceHolds } from './parley.ts';
 import { BAND, DAY_TICKS, EDGES, GRID, GREAT_SIEGE_YEAR, LORD, LORDS, MARCH, RAID_APPROACH, RAID_WARNING, RAIDERS, RAM, SIEGE, TICK_HZ, TILE, bandMix, lordMix, siegeForce, type LordId, type RaiderRole, type SiegeEngine } from './config.ts';
 import { gotAway } from './capture.ts';
+import { chiefOf, leads, rideOut, standGuard } from './chiefs.ts';
 import { isNight, tickAt, yearOf } from './clock.ts';
 import { walledIn } from './enclosed.ts';
 import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
@@ -107,7 +108,7 @@ function warn(s: SimState, p: Plan, c: Coming, at: number): void {
   const where = c.region >= 0 ? `, making for ${valleyOf(s).regions[c.region]!.name}` : '';
   const L = p.lord ? LORDS[p.lord] : null;
   emit(s, 'raidWarning', (scoutsKnow(s)
-    ? L ? `The horn! ${cap(L.name)} is coming ${when} from the ${EDGES[c.edge]!}${where}: about ${p.size} men, with ${L.brings}. ${L.against}`
+    ? L ? `The horn! ${cap(L.name)} is coming ${when} from the ${EDGES[c.edge]!}${where}: about ${p.size} men, with ${L.brings}.${leads(s, p.lord as LordId, p.year) ? ` ${L.their === 'her' ? 'She' : 'He'} leads them in person.` : ''} ${L.against}`
     : `The horn! Scouts report about ${p.size} raiders coming ${when} from the ${EDGES[c.edge]!}${where}.`
     : `The horn! Raiders are coming ${when}. Nobody knows whose they are or from which side: a scout post would tell you.`) + yours);
 }
@@ -252,7 +253,7 @@ export interface RaidOptions {
 }
 
 /** One man of a band: who he is and whose. */
-interface Man { role: RaiderRole; lord: LordId | '' }
+interface Man { role: RaiderRole; lord: LordId | ''; /** 33: the warlord himself. */ chief?: boolean }
 
 /** A band of `size` raiders (plus test rams behind it): at an edge with territory off, or at a frontier region. */
 export function spawnRaid(s: SimState, size: number, o: RaidOptions = {}): void {
@@ -265,8 +266,18 @@ export function spawnRaid(s: SimState, size: number, o: RaidOptions = {}): void 
   }
   const roles = o.mix ?? (lord ? lordMix(size, lord) : s.territory ? bandMix(size, year) : []);
   const men = Array.from({ length: size }, (_, k): Man => ({ role: roles[k] ?? 'axe', lord }));
+  // 33: once a year he comes himself, one more than the band would have.
+  const w = lord ? s.warlords.find((o) => o.id === lord) : undefined;
+  if (w && leads(s, w.id, year)) {
+    men.unshift({ role: 'axe', lord, chief: true });
+    w.led = year;
+  }
+  if (w) w.angry = false;
   // 8c: the warlords left join the Great Siege, each at the head of his own men.
-  if (o.siege) for (const h of siegeHosts(s, o.siege)) for (const role of h.mix) men.push({ role, lord: h.lord });
+  if (o.siege) for (const h of siegeHosts(s, o.siege)) {
+    if (h.chief) men.push({ role: 'axe', lord: h.lord, chief: true });
+    for (const role of h.mix) men.push({ role, lord: h.lord });
+  }
   const engines: SiegeEngine[] = [...new Array<SiegeEngine>(o.rams ?? 0).fill('ram'), ...(lord ? lordEngines(s, lord, year) : [])];
   o = { ...o, tactics: o.tactics ?? (lord ? true : undefined) };
   if (o.siege && s.territory) return spawnSiege(s, men, { ...o, siege: o.siege });
@@ -320,6 +331,8 @@ function shareEngines(all: readonly SiegeEngine[]): [SiegeEngine[], SiegeEngine[
 function enlist(s: SimState, raid: Raid, m: Man, x: number, z: number): void {
   const u = addRaider(s, x, z, RAIDERS[m.role].hp, raid.id, 'raider', m.role);
   if (!m.lord) return;
+  if (m.chief) rideOut(s, m.lord, u);
+  else standGuard(s, m.lord, u, m.role);
   const h = raid.hosts.find((o) => o.lord === m.lord);
   if (h) h.to = u.id;
   else raid.hosts.push({ lord: m.lord, from: u.id, to: u.id });
@@ -411,7 +424,7 @@ function spotted(s: SimState, raid: Raid): void {
   }
   const at = raid.region >= 0 ? `, making for ${valleyOf(s).regions[raid.region]!.name}` : '';
   emit(s, 'raidSpotted', raid.seen
-    ? `${raid.lord ? `${cap(LORDS[raid.lord].name)}'s band, ${raid.men} men` : `${raid.men} raiders`}${ramsSay}${raid.lord ? ',' : ''} spotted to the ${EDGES[raid.edge]!}${at}${raid.night ? (raid.lord === 'widow' ? ', without a light among them' : ', carrying torches in the dark') : ' in broad daylight'}!`
+    ? `${raid.lord ? `${cap(LORDS[raid.lord].name)}'s band, ${raid.men} men` : `${raid.men} raiders`}${ramsSay}${raid.lord ? ',' : ''} spotted to the ${EDGES[raid.edge]!}${at}${raid.night ? (raid.lord === 'widow' ? ', without a light among them' : ', carrying torches in the dark') : ' in broad daylight'}!${s.units.some((u) => u.raid === raid.id && chiefOf(s, u)) ? ` ${cap(LORDS[raid.lord as LordId].name)} is with them.` : ''}`
     : 'Raiders are in the valley! Nobody has seen them yet.', raid.seen ? s.units.find((u) => u.raid === raid.id) : undefined);
 }
 

@@ -62,13 +62,15 @@ test('one man of a warlord\'s band carries his banner, and another takes it up w
   claimStartPair(s);
   step(s);
   step(s, [{ t: 'raid', size: 12, lord: 'rider' }]);
-  const [id, lord] = [...bearers(s)][0]!;
-  assert.equal(bearers(s).size, 1);
+  // 33: the warlords seen by their own fires carry theirs too.
+  const inBand = (): [number, string][] => [...bearers(s)].filter(([k]) => s.units.some((o) => o.id === k && o.raid >= 0));
+  const [id, lord] = inBand()[0]!;
+  assert.equal(inBand().length, 1);
   assert.equal(lord, 'rider');
   const u = s.units.find((o) => o.id === id)!;
   assert.equal(u.role, 'rider');
   u.hp = 0;
-  assert.notEqual([...bearers(s)][0]![0], id);
+  assert.notEqual(inBand()[0]![0], id);
 });
 
 test('in the Great Siege each warlord left has a bearer and a banner in the camp', () => {
