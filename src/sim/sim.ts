@@ -22,6 +22,7 @@ import { findBuilding } from './grid.ts';
 import { stepArrows, stepTowers } from './combat.ts';
 import { setBrazier, setTorch, stepLights } from './lights.ts';
 import { chase, kipBrain } from './nightCamp.ts';
+import { stepLost } from './lostLand.ts';
 import { endRaid, spawnRaid, stepSchedule } from './raids.ts';
 import { bandBrain } from './raiderTactics.ts';
 import { engineBrain, stepLadders, topBrain } from './siege.ts';
@@ -128,6 +129,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   growCamps(s); // 8c
   siegeNews(s); // 9l
 
+  stepLost(s); // 28
+
   // M5: trees regrow, villagers move in, the dawn upkeep, jobs.
   stepEconomy(s);
   // 7i: lamps lit at dusk (paid in firewood), villagers' lamp posts.
@@ -142,8 +145,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepArmy(s);
   stepScouts(s); // 7h
   const army = armyOut();
-  // 8a: while a siege army sits in its camp, life in the town goes on.
-  const raidOn = s.raids.some((r) => !r.done && !(r.siege > 0 && r.phase !== 'assault'));
+  // 8a: while a siege army sits in its camp, life in the town goes on; 28: and while a band is still far off.
+  const raidOn = s.raids.some((r) => !r.done && r.near && !(r.siege > 0 && r.phase !== 'assault'));
   callUp(s, raidOn); // 9l: villagers up to the archer towers
   const push = crowdPushes(s);
   const units = s.units;

@@ -60,7 +60,7 @@ export const TOOL_SAYS: Record<Tool, string> = {
   gate: 'Open in peace, shuts when raiders come near; on a gate, builds it up into a stone gatehouse. Click a gate to hold it open or shut',
   tower: 'Shoots raiders in range while someone is up in it. When raiders come, villagers leave their work and climb it; archers sent up shoot faster and further. At night only those close by or in light. Carries its own torch',
   stairtower: 'The way up onto a stone wall: stairs inside, a doorway onto each wall that meets it, a roof for archers. It shoots nothing: the men on it do',
-  outpost: 'Claims the region next to your land; lose it and you lose the region',
+  outpost: 'Claims the region next to your land; lose it and the region’s workplaces stop, and fall to ruin after a season',
   scoutpost: 'Sends villagers out to scout: click a hidden region to send one. Land must be scouted before you can claim it',
   stable: 'Sells horses for your cavalry and armours them. Click it to buy the general a war horse',
   barracks: 'Trains squads of soldiers from your villagers; soldiers eat more than villagers',

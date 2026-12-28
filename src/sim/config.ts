@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 53;
+export const SIM_VERSION = 54;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1029,6 +1029,13 @@ export const FIRST_RAID_DAY = 2 * DAYS_PER_SEASON;
 export const FIRST_RAID_SIZE = 4;
 /** 7f: a band marching on the main building itself comes out of the wild this many tiles (along its path) from it: about 70 s of marching. */
 export const RAID_APPROACH = 60;
+/**
+ * 28: a band comes out of the wild on land the town doesn't hold, `clear` tiles from it and from any ring of walls,
+ * however far out that is. It sets out that much earlier, `most` ticks at the most, and the horn goes a day before it does.
+ */
+export const MARCH = { clear: 4, most: 1.5 * DAY_TICKS };
+/** 28: ticks after a region is lost until its workplaces fall to ruin (a season), and how long before that the town is warned. */
+export const LOST = { ruin: DAYS_PER_SEASON * DAY_TICKS, warn: DAY_TICKS };
 
 /**
  * 8: how hard a town is, chosen when it starts and saved with it. raid: raid size (first: in the first

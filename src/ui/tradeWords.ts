@@ -34,7 +34,7 @@ export function tradeSays(s: SimState, b: Building): string {
   if (b.kind === 'tradepost') return `A caravan comes every ${Math.round(TRADE.every / DAY_TICKS)} days or so.`;
   if (b.kind !== 'market') return '';
   const open = openStalls(s);
-  if (s.raids.some((r) => !r.done)) return 'Shut while there is a raid.';
+  if (s.raids.some((r) => !r.done && r.near)) return 'Shut while there is a raid.';
   const room = Math.ceil(homesOf(s).length / MARKET.homes);
   const next = STALLS.filter((_, i) => !open.includes(i)).map((t) => t.name);
   const why = open.length >= STALLS.length ? '' : open.length >= room ? ` More homes bring more stalls (one for every ${MARKET.homes}).` : ` More goods in store would bring: ${next.join(', ')}.`;

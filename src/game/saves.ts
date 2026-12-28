@@ -92,7 +92,7 @@ export const TOWN_SHAPE: Record<string, readonly string[]> = {
   string: ['level', 'outcome'],
   array: ['grid', 'roads', 'cobbles', 'nodes', 'regions', 'warlords', 'buildings', 'fields', 'dead', 'yards', 'pastures', 'bushes', 'herds', 'deer', 'waters', 'catches', 'logs', 'ruins', 'waiting', 'watch', 'units', 'arrows', 'bolts', 'shots', 'bursts', 'wild', 'ash', 'lines', 'pools', 'raids', 'ladders', 'squads', 'scouting', 'strikes', 'events'],
   object: ['spoil', 'owed', 'general', 'mercs', 'mood', 'trade', 'town', 'parley', 'noble', 'stats'],
-  any: ['coming', 'weather'],
+  any: ['coming', 'muster', 'weather'],
 };
 
 const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -386,8 +386,8 @@ test('M6 raids: a frontier raid marches on its region\'s outpost, and goes home 
     return us.reduce((a, u) => a + Math.hypot(u.x - ox, u.z - oz), 0) / Math.max(1, us.length);
   };
   const d0 = dist();
-  run(s, 10 * TICK_HZ);
-  assert.ok(dist() < d0 - 10, `the band closes on the outpost (${d0.toFixed(0)} → ${dist().toFixed(0)} m)`);
+  run(s, 30 * TICK_HZ); // 28: from the nearest edge the town doesn't hold, so not in a straight line
+  assert.ok(dist() < d0 - 20, `the band closes on the outpost (${d0.toFixed(0)} → ${dist().toFixed(0)} m)`);
   const survived = s.stats.raidsSurvived;
   removeBuilding(s, out);
   step(s, []);

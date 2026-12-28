@@ -324,7 +324,10 @@ export function bandBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px
       return slower(pushed(i, px, pz), rider ? RAIDERS.axe.speed / RAIDERS.rider.speed : 1);
     }
     // Riders keep the band's pace.
-    return rider ? slower(raiderBrain(s, u, px, pz), RAIDERS.axe.speed / RAIDERS.rider.speed) : null;
+    if (rider) return slower(raiderBrain(s, u, px, pz), RAIDERS.axe.speed / RAIDERS.rider.speed);
+    // 28: on a long way in, the Hammer's men keep the pace of his engines, or they'd be here long before their hour.
+    const pace = s.tick < raid.due ? Math.min(1, ...s.units.filter((e) => e.raid === raid.id && e.kind === 'ram' && e.hp > 0).map((e) => SIEGE.speed[e.engine || 'ram'] / RAIDER.speed)) : 1;
+    return pace < 1 ? slower(raiderBrain(s, u, px, pz), pace) : null;
   }
   if (rider) return riderBrain(s, u, raid, px, pz);
   if (isShooter(u.role)) return shooterBrain(s, u, raid, gen, px, pz);

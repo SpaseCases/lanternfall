@@ -1,7 +1,7 @@
 // M8: raids and raiders: the horn, the year's raids, difficulty, and how a band fights.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BAND, GRID, LEVELS, RAID_WARNING, RAIDERS, START, TICK_HZ, bandMix, raidPlan, type Level, type RaiderRole } from '../src/sim/config.ts';
+import { BAND, GRID, LEVELS, MARCH, RAID_WARNING, RAIDERS, START, TICK_HZ, bandMix, raidPlan, type Level, type RaiderRole } from '../src/sim/config.ts';
 import { seasonOf, tickAt } from '../src/sim/clock.ts';
 import { finishAll } from '../src/sim/economy.ts';
 import { distToBuilding, keepOf } from '../src/sim/grid.ts';
@@ -76,7 +76,11 @@ test('the horn goes a day ahead; only a scout post tells the side, and the raid 
   for (const post of [false, true]) {
     const s = createState(4);
     if (post) addBuilding(s, 'scoutpost', 204, 190, true);
-    s.tick = at - RAID_WARNING - 1;
+    // 28: a day before the band sets out, which is earlier than its hour when it has a longer way to come.
+    s.tick = at - RAID_WARNING - MARCH.most;
+    run(s, 1);
+    const early = s.muster!.early;
+    s.tick = at - early - RAID_WARNING - 1;
     run(s, 1);
     assert.equal(s.coming, null);
     run(s, 2);
@@ -86,9 +90,10 @@ test('the horn goes a day ahead; only a scout post tells the side, and the raid 
     assert.equal(comingFrom(s), post ? side : null);
     assert.equal(new RegExp(`from the ${side}`).test(horn.msg), post);
     const c = { ...(s.coming as Coming) };
-    s.tick = at;
+    s.tick = at - early;
     run(s, 1);
     assert.equal(s.raids.length, 1);
+    assert.equal(s.raids[0]!.due, at);
     assert.equal(s.raids[0]!.edge, c.edge);
     assert.equal(s.raids[0]!.region, c.region);
     assert.equal(s.coming, null);

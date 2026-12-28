@@ -128,6 +128,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     nextRaid: 0,
     mercs: { pike: 0, knight: 0, archer: 0, cavalry: 0 },
     coming: null,
+    muster: null,
     level,
     spawnTimer: 0,
     tax: 1,

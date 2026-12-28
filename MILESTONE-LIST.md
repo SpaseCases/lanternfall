@@ -24,9 +24,9 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 23 ✅ | Three Claude reviewers: quality of life, more fun, anything | 🖥 PC | Opus 5.6 high |
 | 24 ✅ | Warnings and quick fixes: main building alarm, demolished outposts, day of the season, steady tabs, a key home | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 25 ✅ | Workers per building, what is stuck, second click to demolish, upgrade many houses | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 26 | Message history, safer saves, towns as files | ☁🖥 Either 📷 | Sonnet 5.6 medium |
+| 26 ✅ | Message history, safer saves, towns as files | ☁🖥 Either 📷 | Sonnet 5.6 medium |
 | 27 | The opening: a cut-paper cutscene, a brighter first look | 🖥 PC 📷 | Opus 5.6 medium |
-| 28 | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
+| 28 ✅ | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
 | 29 | Plunder and captives, then a small raid check | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 30 ✅ | The general's compass, stepping out at a squad | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 31 ✅ | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |
@@ -36,7 +36,7 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 35 | The town's story after the Great Siege | 🖥 PC 📷 | Opus 5.6 medium |
 | Later | Conquest mode (needs its own planning) | Not set | Opus 5.6 high |
 
-**To start next:** `Start Milestone 26 from milestones/26-messages-saves.md` (Sonnet 5.6, medium effort), with nothing else beside it
+**To start next:** `Start Milestone 29 from milestones/29-plunder.md` (Opus 5.6, medium effort), with nothing else beside it
 
 27, 31, 34 and 35 are for the PC only. The rest can go to Duet.
 

@@ -17,3 +17,6 @@ export const LAND_SAY: Record<Exclude<LandProblem, null>, string> = {
   nearCamp: 'Too close to the bandit camp.',
   cap: 'Your main building can hold no more regions: raise it a level to hold more.',
 };
+
+/** 28: what a workplace on lost land says. */
+export const NOT_YOURS = 'Not your land any more.';

@@ -354,7 +354,7 @@ test('the schedule brings a day raid, then a night raid', () => {
   run(s, tickAt(p1.day, p1.hour) - s.tick + 1);
   assert.equal(s.raids.length, 2);
   assert.equal(s.raids[1]!.night, true);
-  assert.ok(isNight(s.raids[1]!.tick));
+  assert.ok(isNight(s.raids[1]!.due));
   assert.equal(s.raids[0]!.done, true);
 });
 

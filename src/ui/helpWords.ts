@@ -86,7 +86,7 @@ export const TOPICS: readonly Topic[] = [
   {
     id: 'land', title: 'Land',
     parts: () => [
-      { head: 'Claiming a region', lines: [`A ${TOOL_NAMES.scoutpost.toLowerCase()} sends scouts to hidden regions. Clear a region’s bandit camp, then put an ${TOOL_NAMES.outpost.toLowerCase()} on it. Lose the outpost and you lose the region.`, `You need a ${seatName(1)} or better to hold more than your home.`] },
+      { head: 'Claiming a region', lines: [`A ${TOOL_NAMES.scoutpost.toLowerCase()} sends scouts to hidden regions. Clear a region’s bandit camp, then put an ${TOOL_NAMES.outpost.toLowerCase()} on it. Lose the outpost and you lose the region: its workplaces stop, and after a season they fall to ruin. Take it back with a new outpost and they start again; builders put ruins up for half the price.`, `You need a ${seatName(1)} or better to hold more than your home.`] },
     ],
   },
   {
