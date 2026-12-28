@@ -4,7 +4,7 @@
 // No trig here: facing arrives as a direction and arcs are cosines.
 
 import { topOf } from './grand.ts';
-import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, SIEGE_NIGHT, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
@@ -12,6 +12,7 @@ import { distToBuilding, keepOf, tileIndex } from './grid.ts';
 import { canHold, handsFull, torchLit } from './gear.ts';
 import { carryLoad, dropLoad, handsAct, scareDeer, stowTool, useHands } from './handwork.ts';
 import { killDeer, spook } from './wildlife.ts';
+import { kindle, kindleAt } from './nightCamp.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
 import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
 import { stepOutAt, type StepOutPlace } from './stepOut.ts';
@@ -23,7 +24,7 @@ import { paceIn } from './weather.ts';
 /** The general's unit id: 0, outside the counted ids, so taking him uses up no id and no random draw. */
 export const GENERAL_ID = 0;
 
-export const GEN_IDLE: GeneralInput = { mx: 0, mz: 0, fx: 0, fy: 0, fz: 0, click: false, hold: false, block: false, sprint: false, weapon: null, use: false, torch: false, nx: 0, nz: 0 };
+export const GEN_IDLE: GeneralInput = { mx: 0, mz: 0, fx: 0, fy: 0, fz: 0, click: false, hold: false, block: false, sprint: false, weapon: null, use: false, torch: false, held: false, nx: 0, nz: 0 };
 
 /** His unit while he's alive in the field. */
 export function generalUnit(s: SimState): Unit | null {
@@ -78,6 +79,8 @@ export function spawnGeneral(s: SimState, x: number, z: number, ctrl: 'player' |
   g.stagger = 0;
   g.draw = 0;
   g.engine = -1;
+  g.kindle = 0; // 31
+  g.burnt = false;
   g.stamina = GENERAL.stamina;
   return u;
 }
@@ -113,6 +116,7 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
   if (++g.rest >= GENERAL.restTicks) g.stamina = Math.min(GENERAL.stamina, g.stamina + GENERAL.staminaRegen * DT);
 
   if (!g.driven) {
+    g.kindle = 0;
     g.swing = -1;
     g.blocking = false;
     g.draw = 0;
@@ -155,10 +159,17 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.fz = inp.fz / h;
     g.fy = inp.fy / l;
   }
+  // 31: home again, he may go and burn another; at an engine E held is his torch to it.
+  if (g.burnt) {
+    const keep = keepOf(s);
+    if (keep && distToBuilding(keep, u.x, u.z) <= SIEGE_NIGHT.home) g.burnt = false;
+  }
+  const mark = inp.held || inp.use ? kindleAt(s, u) : null;
+  const kindling = kindle(s, mark, inp);
   // 8b: on or off the horse; the torch for the shield.
   // 9: at a ballista he only aims and looses it, until E again (or it's gone).
   if (g.engine >= 0 && (inp.use || !handEngine(s, g))) g.engine = -1;
-  else if (inp.use && g.stagger === 0) {
+  else if (inp.use && g.stagger === 0 && (!mark || g.mounted || handsFull(g))) {
     const e = engineInReach(s, u);
     if (e) {
       stowTool(g);
@@ -169,9 +180,9 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     aimByHand(s, u, g, inp.click || inp.hold);
     return;
   }
-  if (inp.torch && g.swing < 0 && !handsFull(g) && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
+  if (inp.torch && !kindling && g.swing < 0 && !handsFull(g) && ONE_HANDED.has(g.weapon)) g.torch = !g.torch;
   // Weapon swap (not mid-swing), to one he has and can use here.
-  if (inp.weapon && (inp.weapon !== g.weapon || handsFull(g)) && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
+  if (inp.weapon && !kindling && (inp.weapon !== g.weapon || handsFull(g)) && g.swing < 0 && g.stagger === 0 && canHold(g, inp.weapon)) {
     stowTool(g);
     dropLoad(s, u); // 9n
     g.weapon = inp.weapon;
@@ -187,6 +198,8 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     g.couch = 0;
     g.blow = -1;
     g.line = null;
+  } else if (kindling) {
+    g.blocking = false; // 31: his hands are at it
   } else if (handsFull(g)) {
     g.blocking = false;
     handsAct(s, u, inp); // 9n
@@ -237,7 +250,7 @@ export function generalAct(s: SimState, u: Unit, input: GeneralInput | null): vo
     mx /= len;
     mz /= len;
   }
-  const busy = g.blocking || g.draw > 0 || g.swing >= 0 || g.stagger > 0;
+  const busy = kindling || g.blocking || g.draw > 0 || g.swing >= 0 || g.stagger > 0;
   let speed = busy ? (g.blocking || g.draw > 0 ? GENERAL.blockSpeed : GENERAL.busySpeed) : GENERAL.walk;
   if (g.weapon === 'crossbow' && g.load > 0) speed = Math.min(speed, CROSSBOW.pace);
   // 9n: a load slows him, and he can't run with it.

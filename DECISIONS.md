@@ -825,6 +825,14 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **A band nobody has seen is never marked, faced or cleared of fog;** a farther one that was seen is shown instead, which gives nothing away.
 - **The lifted fog is drawing only:** the land stays undiscovered.
 
+## 2026-12-27 · 31: the night before the assault
+- **Owner: A to all four:** his torch does it, E held 3 seconds, a guard who sees him shouts and the camp is up a few seconds later, and a small eye below the crosshair shows whether he can be seen.
+- **A guard sees light ahead of him, or anything very close.** With sight all round, some guard would always see a torch at any engine; with a back to him there is a moment to pick.
+- **The torch comes out by itself while E is held,** so there is one key to learn; its light still gives him away.
+- **They lie in real places, not only in the drawing,** so what he walks round is what the rules know. They get up at 05:00, six hours before the assault, and it goes as before.
+- **Soldiers near, or any blow, wake the camp at once:** the night helps one man, not an army.
+- **Only a camped siege's engines, by night:** burning rams in three seconds in the middle of an assault would undo the siege.
+
 ## 2026-12-27 · 25: workers, houses and demolishing
 - **Owner: "A for all four":** the numbers you set are filled first and the workplaces on automatic go short, with a warning when the farms do; houses are picked by dragging a box; an order builds up as many as the stores can pay for, nearest the main building first, and says how many are left; the stuck list holds only what you can put right.
 - **A number you set has a mark of its own (`Building.set`).** Without it, "2, as always" and "2, because I say so" look the same. The bot and the old `staff` order set no mark, so their towns fill as before.

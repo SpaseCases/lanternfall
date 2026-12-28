@@ -117,7 +117,7 @@ export const TOPICS: readonly Topic[] = [
   {
     id: 'winter', title: 'Winter and winning',
     parts: () => [
-      { head: 'Winter', lines: ['A siege army camps outside and builds rams, ladders and towers. The town eats its stores and burns firewood.'] },
+      { head: 'Winter', lines: ['A siege army camps outside and builds rams, ladders and towers. The town eats its stores and burns firewood.', `By night the besiegers sleep by their fire. The general can creep in and hold ${k('use')} at an engine to burn it with his torch, one each trip. A guard sees him in the light, or close by in the dark: an eye below the crosshair opens as he is nearly seen.`] },
       { head: 'Winning and losing', lines: [`Hold out through the Great Siege, in the winter of year ${GREAT_SIEGE_YEAR}, to win. If your main building falls, the town is lost.`] },
     ],
   },

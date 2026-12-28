@@ -9,7 +9,7 @@
 import { torchLit } from './gear.ts';
 import { ruinTiles } from './repairs.ts';
 import { fireLights } from './fire.ts';
-import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, TILE } from './config.ts';
+import { BUILDINGS, DAY_TICKS, DUSK_HOUR, GRID, LIGHT, SEAT, SIEGE_NIGHT, TILE } from './config.ts';
 import { isNight, seasonOf, tickAt } from './clock.ts';
 import { build, buildProblem } from './build.ts';
 import { buildingAt, inGrid, keepOf, tileIndex } from './grid.ts';
@@ -50,8 +50,14 @@ export function raiderBody(id: number, role: Unit['role'] = 'axe'): string {
   return RAIDER_BODIES[0]![0];
 }
 
+/** 31: has this axe a body baked with a torch? */
+export const hasTorch = (u: Unit): boolean => u.role === 'axe' && TORCH_BODIES.has(raiderBody(u.id));
+
 /** A raider carrying a torch: at night every third axe, of the bodies that have one (about 23%); 8: a torch-bearer always. */
 export function carriesTorch(s: SimState, u: Unit): boolean {
+  // 31: in a sleeping siege camp only the guards'.
+  const kip = u.kind === 'raider' && u.hp > 0 ? s.raids.find((r) => r.id === u.raid)?.camp : undefined;
+  if (kip?.asleep) return kip.watch.includes(u.id) && hasTorch(u);
   if (u.role === 'torch') return u.hp > 0;
   // 8c: the Grey Widow's come in the dark.
   return u.role === 'axe' && u.hp > 0 && isNight(s.tick) && u.id % 3 === 0 && !s.raids.some((r) => r.id === u.raid && r.lord === 'widow') && TORCH_BODIES.has(raiderBody(u.id));
@@ -159,6 +165,7 @@ function torches(s: SimState): number[] {
   if (isNight(s.tick)) for (const u of s.units) {
     if (carriesTorch(s, u)) xzr.push(u.x, u.z, LIGHT.raiderTorch * LIGHT.raiderTorch);
     else if (u.kind === 'general' && u.hp > 0 && torchLit(s.general)) xzr.push(u.x, u.z, LIGHT.generalTorch * LIGHT.generalTorch);
+    else if (u.kind === 'ram' && u.hp > 0 && s.raids.some((r) => r.id === u.raid && r.alight.some((a) => a.id === u.id))) xzr.push(u.x, u.z, SIEGE_NIGHT.glow * SIEGE_NIGHT.glow); // 31
   }
   torchCache.set(s, { tick: s.tick, xzr });
   return xzr;

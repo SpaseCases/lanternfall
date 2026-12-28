@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 50;
+export const SIM_VERSION = 51;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1117,6 +1117,23 @@ export const SIEGE = {
   /** Up top: how near a foe or a ladder a man on the walk goes for (m). */
   top: 5,
 } as const;
+
+/**
+ * 31: a siege camp's night. from, to: the hours they sleep. guards: how many stay up, walking a ring `ring` m round the
+ * fire, a twenty-fourth of it every `stride` ticks (about 1.1 m/s). beds: rings of sleeping places (m from the fire, every n-th of 24
+ * directions), none within `room` of an engine. A guard sees the general within `close` m anyhow (`hoofs` when he's
+ * mounted), and within `sight` in light (`fire`: how far the camp's own fire lights) if he's ahead (`ahead`: the cosine). shout: from
+ * seeing him to everyone up; blaze: from an engine catching to the same. hears: soldiers this near the fire wake them. leash: how far from it
+ * they chase him, and how far off he has to be, for `settle`, before they lie down again. home: this near his main building he's home. hold: E held to set an engine alight, within
+ * `reach` (a trebuchet: `reachBig`); burns: till it's gone, giving light `glow` m round. eye: how near the camp the eye shows; warn: it opens this much farther off than they see. easy: their pace to bed.
+ */
+export const SIEGE_NIGHT = {
+  from: DUSK_HOUR + 0.5, to: DAWN_HOUR, guards: (men: number): number => Math.min(5, 1 + Math.round(men / 20)),
+  ring: 13, stride: 3 * TICK_HZ, beds: [[3.4, 3], [5.2, 2], [9, 1], [10.8, 1], [15.5, 1], [17.4, 1]] as const, room: 3,
+  close: 4, hoofs: 9, sight: 12, fire: 6, ahead: 0.35,
+  shout: Math.round(3.5 * TICK_HZ), blaze: 2 * TICK_HZ, hears: 26, leash: 45, settle: 12 * TICK_HZ,
+  home: 8, hold: 3 * TICK_HZ, reach: 3, reachBig: 4.5, burns: 12 * TICK_HZ, glow: 8, eye: 55, warn: 1.6, easy: 0.7,
+};
 
 /** 8a: the stones they throw. range and min (m), reload and flight as in ENGINE; wall: harm to a building it hits, men: to men within `radius`; spread: how far off it may land (m); pitch: every n-th shot burns, from year `pitchYear`. */
 export const SIEGE_SHOT = {

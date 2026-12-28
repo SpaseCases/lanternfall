@@ -2,9 +2,10 @@
 // tents and fire. unitView.ts calls it with each engine as drawn. Reads the sim, never writes it.
 
 import * as THREE from 'three';
-import { GRID, RAM, SIEGE, SIEGE_SHOT, TICK_HZ, TILE, type SiegeEngine } from '../sim/config.ts';
+import { GRID, RAM, SIEGE, SIEGE_NIGHT, SIEGE_SHOT, TICK_HZ, TILE, type SiegeEngine } from '../sim/config.ts';
 import { landBlocked } from '../sim/field.ts';
 import { tileIndex } from '../sim/grid.ts';
+import { lies } from '../sim/nightCamp.ts';
 import type { Ladder, Raid, SimState, Unit } from '../sim/types.ts';
 import { groundAt } from './city/terrain.ts';
 import { hearthFlame, hearthParts } from './haulModels.ts';
@@ -12,7 +13,7 @@ import { warm } from './lean.ts';
 import { smoothGeometry } from './props.ts';
 import { dockAt, ladderFoot, ladderTilt } from './siegeClimb.ts';
 import type { BannerSpot } from './holdModels.ts';
-import { campPlan, type CampPlan } from './siegeCamp.ts';
+import { bedYaw, campPlan, type CampPlan } from './siegeCamp.ts';
 import { COCKED, ENGINE_ROOM, ramSwing, SIEGE_PARTS, siegePieces, throwLook, WHEEL, type SiegePiece } from './siegeModels.ts';
 
 export interface SiegeView {
@@ -28,10 +29,37 @@ export interface SiegeView {
   banners: BannerSpot[];
 }
 
-type Name = SiegePiece | 'fire' | 'flame' | 'dust';
-const CAP: Partial<Record<Name, number>> = { wheel: 64, ladder: 24, rope: 32, dust: 64, tentA: 32, tentB: 32, tentD: 32, tentE: 32, tentF: 32, stakes: 16 };
+type Name = SiegePiece | 'fire' | 'flame' | 'dust' | 'blanket';
+const CAP: Partial<Record<Name, number>> = { blanket: 128, wheel: 64, ladder: 24, rope: 32, dust: 64, tentA: 32, tentB: 32, tentD: 32, tentE: 32, tentF: 32, stakes: 16 };
 /** Seconds what's broken lies there, and takes to sink away; an engine takes to come down. */
 const LIES = 40, SINK = 3, CRASH = 0.7;
+/** 31: weathered wool, one colour a man. */
+const WOOL = [0xb98a5e, 0xa89a80, 0xc9ad78, 0x9a8f8c, 0xb5714e, 0xa3a074];
+/** 31: a blanket over a man lying on his back, his feet at the origin and his head toward -z: up over his feet, knees and chest, down to the ground at the sides. */
+function blanket(): THREE.BufferGeometry {
+  const [nx, nz] = [8, 9];
+  const at: number[] = [], col: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const [a, k] = [(i / nx) * 2 - 1, j / nz];
+    const over = 0.2 + 0.1 * Math.exp(-(((k - 0.06) / 0.08) ** 2)) + 0.05 * Math.sin(k * 9 + 0.6) * (1 - k) + 0.07 * Math.exp(-(((k - 0.9) / 0.2) ** 2));
+    const y = over * (1 - Math.abs(a) ** 2.6) * (j === 0 ? 0 : 1) + 0.03;
+    at.push(a * (0.44 + 0.04 * Math.sin(k * 7 + a)), y, 0.16 - k * 1.42);
+    // A pale stripe near the top edge, and folds in the shade.
+    const c = (k > 0.8 && k < 0.92 ? 1.35 : 1) * (0.82 + 0.18 * Math.cos(a * 5 + k * 4)) * (Math.abs(a) > 0.95 ? 0.75 : 1);
+    col.push(c, c, c);
+  }
+  const w = nx + 1;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const p = j * w + i;
+    idx.push(p, p + 1, p + w, p + 1, p + w + 1, p + w);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 interface Seen { u: Unit; engine: SiegeEngine; x: number; z: number; yaw: number; roll: number; draw: number; drum: number; bridge: number; built: number; node: number; raid: number; stamp: number }
@@ -57,6 +85,7 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
   const toBuild: (() => void)[] = [
     ...(Object.keys(SIEGE_PARTS) as SiegePiece[]).map((k) => () => mesh(k, smoothGeometry(SIEGE_PARTS[k]()), mat)),
     () => mesh('fire', smoothGeometry(hearthParts()), mat),
+    () => mesh('blanket', blanket(), mat),
     () => mesh('flame', smoothGeometry(hearthFlame()), new THREE.MeshBasicMaterial({ vertexColors: true }), false),
     () => mesh('dust', new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xc9b896, transparent: true, opacity: 0.6, depthWrite: false }), false),
   ];
@@ -116,9 +145,10 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
   const pitch = (st: SimState, raid: Raid, clear: (x: number, z: number, r: number) => boolean): Camp => {
     const goal = st.buildings.find((b) => b.id === raid.target) ?? st.buildings.find((b) => b.kind === 'keep');
     const land = landBlocked(st);
+    // 31: and off the guards' round.
     // (A builder's pile lies up to 4 m beside each engine.)
     const works = st.units.filter((u) => u.kind === 'ram' && u.raid === raid.id);
-    const free = (x: number, z: number, R: number): boolean => openAt(st, land, x, z, R) && clear(x, z, R) && !works.some((u) => Math.hypot(u.x - x, u.z - z) < ENGINE_ROOM[u.engine || 'ram'] + R + 2.2);
+    const free = (x: number, z: number, R: number): boolean => openAt(st, land, x, z, R) && clear(x, z, R) && Math.abs(Math.hypot(x - raid.gx, z - raid.gz) - SIEGE_NIGHT.ring) > R + 0.6 && !works.some((u) => Math.hypot(u.x - x, u.z - z) < ENGINE_ROOM[u.engine || 'ram'] + R + 2.2);
     const toTown = goal ? Math.atan2((goal.x + 1.5) * TILE - raid.gx, (goal.y + 1.5) * TILE - raid.gz) : 0;
     return { raid: raid.id, plan: campPlan({ pick: raid.siege + (st.seed % 97), x: raid.gx, z: raid.gz, toTown, men: raid.men, hosts: raid.hosts.map((h) => h.lord), free }), gone: 0 };
   };
@@ -283,6 +313,11 @@ export function createSiegeView(scene: THREE.Scene): SiegeView {
           put('flame', w.compose(pos.set(o.x, y + 0.1, o.z), q.setFromEuler(e.set(0, 0.25 * Math.sin(t * 2.3 + k), 0)), size.set(o.size * 1.1, o.size * 1.2 * f, o.size * 1.1)));
           lights.push(new THREE.Vector3(o.x, y + 0.8, o.z));
         }
+      }
+      // 31: the sleepers' blankets.
+      for (const r of raids.values()) if (r.camp?.asleep) {
+        const beds = new Set(r.camp.beds.map((b) => b.id));
+        for (const u of st.units) if (beds.has(u.id) && u.hp > 0 && lies(r, u)) put('blanket', w.compose(pos.set(u.x, groundAt(u.x, u.z), u.z), q.setFromEuler(e.set(0, bedYaw(r, u), 0)), size.setScalar(1)), WOOL[u.id % WOOL.length]!);
       }
       for (const o of meshes.values()) {
         if (!o.count) continue;

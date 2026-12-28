@@ -29,7 +29,7 @@ Each in a fresh session. **24 to 35 go in steps; "+" means at the same time (Due
 | 28 | Land worth holding: lost land stops working, warlords start outside it | ☁🖥 Either | Opus 5.6 medium |
 | 29 | Plunder and captives, then a small raid check | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 30 ✅ | The general's compass, stepping out at a squad | ☁🖥 Either 📷 | Opus 5.6 medium |
-| 31 | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |
+| 31 ✅ | The night sortie: burn an engine | 🖥 PC | Opus 5.6 medium |
 | 32 | Two siege camps, then a small siege check | ☁🖥 Either 📷 | Opus 5.6 medium |
 | 33 | Warlords in person: the rules, held warlords escape, then a small raid check | ☁🖥 Either | Opus 5.6 medium |
 | 34 | Warlords in person: bodies, the duel, the paper dungeon (likely two sessions) | 🖥 PC 📷 | Opus 5.6 medium |

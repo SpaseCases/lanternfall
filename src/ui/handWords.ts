@@ -1,6 +1,7 @@
 // 9n: what the prompt under the crosshair says of the general's hands (pure: no DOM).
 import { HANDWORK, WEAPON_ORDER, type WeaponName } from '../sim/config.ts';
-import { canHold } from '../sim/gear.ts';
+import { canHold, handsFull } from '../sim/gear.ts';
+import { kindleAt } from '../sim/nightCamp.ts';
 import { biting, reachOf, treeBy, workBy } from '../sim/handwork.ts';
 import { mendShort } from '../sim/repairs.ts';
 import type { Building, General, SimState, Unit } from '../sim/types.ts';
@@ -17,6 +18,14 @@ const fishes = (n: number): string => (n === 1 ? 'the fish' : `the ${n} fish`);
 /** The prompt, or '' when there's nothing for his hands here. */
 export function handSays(s: SimState, u: Unit): string {
   const g = s.general;
+  // 31: a siege engine in the sleeping camp.
+  const mark = kindleAt(s, u);
+  if (mark) {
+    const what = mark.engine === 'tower' ? 'siege tower' : mark.engine || 'ram';
+    if (g.burnt) return 'One engine a trip: get home first';
+    if (g.mounted) return `E · Get off, to set the ${what} alight`;
+    if (!handsFull(g)) return g.kindle > 0 ? 'Keep holding' : `Hold E · Set the ${what} alight with your torch`;
+  }
   const r = reachOf(s, u);
   const name = (b: Building): string => nameOf(s, b).toLowerCase();
   if (g.tool === 'rod' && r?.do !== 'put') {

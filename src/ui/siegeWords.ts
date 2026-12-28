@@ -30,7 +30,7 @@ export function raidLine(s: SimState): RaidLine {
     if (siege.phase === 'gather') {
       const raw = engines.filter((u) => u.timer > 0);
       const doing = raw.length ? `building ${list(raw)}` : engines.length ? `${list(engines)} ready` : 'camped';
-      return { text: `${name}: ${men}, ${doing} · assault in ${clock(siege.until - s.tick)}`, more: `Their camp is out of your engines' reach: ride out and break what they build, or make ready. ${LOOK}`, on: true };
+      return { text: `${name}: ${men}, ${doing} · assault in ${clock(siege.until - s.tick)}`, more: `Their camp is out of your engines' reach: ride out and break what they build, or make ready. ${engines.length ? 'By night they sleep under a few guards: the general could creep in and burn one engine with his torch. ' : ''}${LOOK}`, on: true };
     }
     const left = list(engines);
     return { text: `${name}, THE ASSAULT: ${men}${left ? `, ${left}` : ''} left`, more: `They give up in ${clock(siege.since + SIEGE.lasts - s.tick)}. ${LOOK}`, on: true };

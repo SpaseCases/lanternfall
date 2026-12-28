@@ -118,6 +118,16 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 .gen-cross i:first-child { left: 6px; top: 0; width: 2px; height: 14px; }
 .gen-cross i:last-child { top: 6px; left: 0; height: 2px; width: 14px; }
 .gen-draw { position: absolute; left: 50%; top: calc(50% + 18px); width: 60px; height: 4px; transform: translateX(-50%); background: rgb(0 0 0 / 0.45); }
+/* 31: the eye by night at the besiegers' camp. */
+.gen-eye { position: absolute; left: 50%; top: calc(50% + 25px); width: 34px; height: 20px; transform: translateX(-50%); filter: drop-shadow(0 0 2px #000); }
+.gen-eye svg { display: block; width: 100%; height: 100%; }
+.gen-eye path { fill: var(--light); stroke: var(--light); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.gen-eye path.shut { fill: none; stroke-width: 3; opacity: 0.8; }
+.gen-eye circle { fill: var(--ink); }
+/* The prompt gives way to it. */
+.gen-eye:not([hidden]) ~ .gen-prompt { top: calc(50% + 54px); }
+.gen-eye.seen { width: 40px; height: 23px; }
+.gen-eye.seen circle { fill: #b3261e; }
 .gen-draw b { display: block; height: 100%; background: #e8d6a0; }
 .gen-draw.full b { background: #fff3c8; box-shadow: 0 0 4px #fff3c8; }
 .gen-bars { position: absolute; left: 12px; bottom: 12px; width: 220px; display: flex; flex-direction: column; gap: 5px; }

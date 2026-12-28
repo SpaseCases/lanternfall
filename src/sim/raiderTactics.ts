@@ -15,6 +15,7 @@ import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField, UNRE
 import { NAMES } from './combat.ts';
 import { buildingCentre, distToBuilding, keepOf, tileIndex, tileOfMetres } from './grid.ts';
 import { isLit } from './lights.ts';
+import { stepCamp } from './nightCamp.ts';
 import { randRange } from './rng.ts';
 import { seatNow } from './seat.ts';
 import { climberBrain, goTile, isDefence, planClimbs, startCamp } from './siege.ts';
@@ -193,6 +194,7 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
     }
     if (raid.siege) {
       if (s.tick >= raid.until) attack(s, raid, men);
+      else stepCamp(s, raid, men); // 31
       return;
     }
     // 8c: the Hammer's engines go ahead; his men set off to arrive with them, unless they're being shot at.
@@ -234,6 +236,7 @@ function sendRidersHome(raid: Raid, men: Unit[]): void {
 function attack(s: SimState, raid: Raid, men: Unit[]): void {
   raid.phase = 'assault';
   raid.since = s.tick;
+  raid.camp = null; // 31
   const axes = men.filter((u) => u.role === 'axe');
   raid.goals = planEntries(s, raid, axes.length);
   axes.forEach((u, k) => (u.slot = k % raid.goals.length));

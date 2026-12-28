@@ -396,6 +396,8 @@ export interface GeneralInput {
   /** 8b: pressed since the last tick: use what's in front of him (E: on or off the horse, 9: to and from a ballista, 9n: handwork.ts), and swap shield and torch (T). */
   use: boolean;
   torch: boolean;
+  /** 31: E held down: his torch to a siege engine (nightCamp.ts). */
+  held: boolean;
   /** 8b: in the saddle, metres this tick the horse is held off trunks and props as they're drawn (the sim only lets it shorten or bend the step). */
   nx: number;
   nz: number;
@@ -469,6 +471,9 @@ export interface General {
   mounted: boolean;
   /** 8b: ticks the lance has been lowered. */
   couch: number;
+  /** 31: ticks he has held his torch to an engine; he has burnt one and hasn't been home since. */
+  kindle: number;
+  burnt: boolean;
   /** 9n: the tool he has out instead of his weapon. */
   tool: 'hammer' | 'rod' | 'hatchet' | null;
   /** 9n: the deer on his shoulders (its id) or -1; the fish on his line, and the tick the oldest was caught. */
@@ -562,6 +567,19 @@ export interface Raid {
   /** 8c: whose band it is ('' the wild's), and each warlord's own men in it (unit ids, first to last). */
   lord: LordId | '';
   hosts: { lord: LordId; from: number; to: number }[];
+  /** 31: a siege camp's night (null until it camps, and once it attacks), and its engines burning: unit id and ticks left. */
+  camp: NightCamp | null;
+  alight: { id: number; left: number }[];
+}
+
+/** 31 (nightCamp.ts): is it asleep, who stands guard (unit ids), the tick everyone is up after a guard's shout (-1: nobody has seen the general), the last tick there was trouble, the hp of all its men and engines, and where each man lies. */
+export interface NightCamp {
+  asleep: boolean;
+  watch: number[];
+  shout: number;
+  calm: number;
+  hp: number;
+  beds: { id: number; x: number; z: number }[];
 }
 
 /** 8a: a ladder against a wall, or a siege tower that has let down its bridge. */
@@ -697,7 +715,7 @@ export interface Squad {
 /** 9h: 'blizzard' is heavy snow. */
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'blizzard';
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
