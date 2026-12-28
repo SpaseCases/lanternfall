@@ -4,12 +4,12 @@
 import type { BuildableKind, EngineKind } from '../sim/config.ts';
 import { BUILDING_NAMES } from '../ui/repairWords.ts';
 
-export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'flax' | 'sheep' | 'cow' | 'yard' | 'demolish';
-export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'flax', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'market', 'tradepost', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'demolish'];
+export type Tool = BuildableKind | 'stonewall' | 'torch' | 'brazier' | EngineKind | 'road' | 'cobble' | 'field' | 'wheat' | 'barley' | 'flax' | 'sheep' | 'cow' | 'yard' | 'buildup' | 'demolish';
+export const TOOLS: Tool[] = ['house', 'farm', 'field', 'wheat', 'barley', 'flax', 'gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow', 'windmill', 'bakery', 'granary', 'well', 'church', 'brewery', 'tavern', 'morgue', 'yard', 'woodcutter', 'forester', 'builder', 'quarry', 'mine', 'storehouse', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'market', 'tradepost', 'wall', 'stonewall', 'gate', 'tower', 'stairtower', 'enginetower', 'ballista', 'catapult', 'lamp', 'torch', 'brazier', 'scoutpost', 'outpost', 'barracks', 'stable', 'road', 'cobble', 'buildup', 'demolish'];
 
 export const TOOL_NAMES: Record<Tool, string> = {
   ...BUILDING_NAMES,
-  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', flax: 'Flax field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', demolish: 'Demolish',
+  torch: 'Wall torch', brazier: 'Brazier', ballista: 'Ballista', catapult: 'Catapult', road: 'Gravel road', cobble: 'Cobblestone', field: 'Vegetable field', wheat: 'Wheat field', barley: 'Barley field', flax: 'Flax field', yard: 'Graveyard', sheep: 'Sheep pasture', cow: 'Cow pasture', buildup: 'Build up houses', demolish: 'Demolish',
 };
 
 /** The usual key of each tool that has one (key codes); the player can change them and give keys to the rest (src/game/binds.ts). */
@@ -19,7 +19,7 @@ export const TOOL_KEYS: Partial<Record<Tool, string>> = {
 
 /** M10: the build bar's tabs, one row of tools each. Demolish stands beside them. */
 export const TABS: { name: string; tools: Tool[] }[] = [
-  { name: 'Homes', tools: ['house', 'well', 'church', 'tavern', 'storehouse', 'morgue', 'yard'] },
+  { name: 'Homes', tools: ['house', 'buildup', 'well', 'church', 'tavern', 'storehouse', 'morgue', 'yard'] },
   { name: 'Farming', tools: ['farm', 'field', 'wheat', 'barley', 'flax', 'windmill', 'bakery', 'granary', 'brewery'] },
   { name: 'Food', tools: ['gatherer', 'hunter', 'fisher', 'smokehouse', 'coop', 'pigpen', 'byre', 'sheep', 'cow'] },
   { name: 'Work', tools: ['woodcutter', 'forester', 'quarry', 'mine', 'smelter', 'builder'] },

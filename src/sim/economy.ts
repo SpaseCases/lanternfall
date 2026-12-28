@@ -31,7 +31,6 @@ import { resting, stepTown } from './townEvents.ts';
 import { atRound, bedOf, bedtime, camping, indoors, mayFinish, nextRound, onWatch, pickShelter, pickWatch, shelters } from './home.ts';
 import { isDusk } from './lights.ts';
 import { pickLogs, stepLogs, takeLogs } from './logs.ts';
-import { roomFor } from './engines.ts';
 import { bucketBrain, wildTiles } from './fire.ts';
 import { armsHint } from './army.ts';
 import { payCompanies } from './mercs.ts';
@@ -39,7 +38,7 @@ import { onRaised } from './seat.ts';
 import { nextAt, tileField } from './field.ts';
 import { findBuilding, inGrid, keepOf, tileCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { pickPlantTile, plantProblem } from './forester.ts';
-import { depositsAt, dig, canDig, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
+import { depositsAt, dig, fell, plantSpot, plantTree, regrowTrees, treeDistance, treePos, treesOn } from './nodes.ts';
 import { addVillager, emit } from './state.ts';
 import { addToStores, capacity, full, isStore, nearestStore, takeRecipe } from './stores.ts';
 import type { Building, SimState, Unit, UnitInput } from './types.ts';
@@ -49,6 +48,7 @@ import { stepTrade } from './trade.ts';
 import { IDLE, onFootprint, towards, walkTo } from './units.ts';
 import { builtUp, inHand, roomIn, stepOf } from './upgrades.ts';
 import { maxHp } from './walls.ts';
+import { hasTrees, NO_SEAM, NO_STONE, NO_TREES, shareOut, spent } from './work.ts';
 
 const NAME: Record<BuildingKind, string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry', wall: 'A wall', gate: 'A gate', tower: 'An archer tower', stairtower: 'A stair tower', enginetower: 'An engine tower',
@@ -228,68 +228,39 @@ export function removeVillager(s: SimState, u: Unit): void {
 
 // ---- Jobs ----
 
-/** Jobs are filled in this order: food first, then the crews of engines on towers (7n), the first woodcutter, the bakery and mill (9b), the builders (7p), the morgue (9m: with nobody to bury they build and haul), the other woodcutters, then the rest (each kind in the order built). */
-export const JOB_ORDER: readonly (BuildingKind | 'engine' | 'firstWood')[] = ['farm', 'engine', 'firstWood', 'bakery', 'windmill', 'builder', 'morgue', 'woodcutter', 'hunter', 'fisher', 'smokehouse', 'byre', 'coop', 'pigpen', 'gatherer', 'forester', 'quarry', 'mine', 'smelter', 'smithy', 'forge', 'coppersmith', 'mint', 'weaver', 'brewery', 'tavern', 'church'];
-
-const JOB_PLACE = new Map(JOB_ORDER.map((k, i) => [k, i]));
-
-/** The place in JOB_ORDER of a building's jobs. `first`: the id of the oldest woodcutter with work for hands (7p: a hut never takes a small town's only woodcutters). */
-const jobAt = (b: Building, first: number): (typeof JOB_ORDER)[number] => (b.engine ? 'engine' : b.id === first ? 'firstWood' : b.kind);
-
 /**
- * Keeps `reserve` villagers free for building and hauling and gives the rest jobs, by JOB_ORDER,
- * up to each workplace's staff. When a farm opens and every hand is taken, the newest worker
- * of the lowest kind moves over; lowering a staff or raising the reserve lets workers go.
+ * Keeps `reserve` villagers free for building and hauling and gives the rest jobs as `shareOut` has it:
+ * the numbers the player set first (25), then by JOB_ORDER up to each workplace's staff. When a farm
+ * opens and every hand is taken, the newest worker of the lowest kind moves over; lowering a staff or
+ * raising the reserve lets workers go. 25: a place with nothing left to work on says so and keeps nobody.
  */
 export function assignJobs(s: SimState): void {
-  let villagers = 0;
-  for (const u of s.units) if (u.kind === 'villager') villagers++;
-  let left = Math.max(0, villagers - Math.min(s.reserve, villagers));
-  const want = new Map<number, number>();
-  const first = s.buildings.find((b) => b.kind === 'woodcutter' && slots(s, b) > 0)?.id ?? -1;
-  // 13: the workplaces in the order their jobs are filled (by kind, then as built), sorted once a tick.
-  const places: Building[][] = JOB_ORDER.map(() => []);
-  for (const b of s.buildings) {
-    const at = JOB_PLACE.get(jobAt(b, first));
-    if (at !== undefined) places[at]!.push(b);
-  }
-  for (const list of places) {
-    for (const b of list) {
-      const n = Math.min(slots(s, b), left);
-      want.set(b.id, n);
-      left -= n;
-    }
-  }
+  const places = shareOut(s);
+  const want = new Map(places.map((p) => [p.b.id, p.gets]));
   for (const b of s.buildings) {
     const w = want.get(b.id) ?? 0;
     while (b.workers.length > w) release(s, b, b.workers[b.workers.length - 1]!);
+    if (b.work > 0 || !RUNS_OUT.has(b.kind)) continue;
+    const gone = spent(s, b);
+    if (gone) setNote(s, b, gone, true);
+    else if (SPENT_NOTES.has(b.note) && !b.workers.length) setNote(s, b, ''); // a tree has grown, or logs lie near
   }
   let i = 0;
   const units = s.units;
-  for (const list of places) {
-    for (const b of list) {
-      const w = want.get(b.id)!;
-      while (b.workers.length < w) {
-        while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
-        if (i >= units.length) return;
-        const u = units[i]!;
-        b.workers.push(u.id);
-        u.job = b.id;
-      }
+  for (const { b, gets } of places) {
+    while (b.workers.length < gets) {
+      while (i < units.length && (units[i]!.kind !== 'villager' || units[i]!.job >= 0)) i++;
+      if (i >= units.length) return;
+      const u = units[i]!;
+      b.workers.push(u.id);
+      u.job = b.id;
     }
   }
 }
 
-/** Workers a building takes now: none while it's a site or once its stone or ore is dug out. */
-function slots(s: SimState, b: Building): number {
-  const def = BUILDINGS[b.kind];
-  const room = roomFor(b);
-  if (room === 0) return 0;
-  if (b.work > 0 || b.fire > 0) return 0; // 7r: nobody works in a burning building
-  if (b.kind === 'quarry' && !canDig(s, 'stone', b.x, b.y, def.size)) return 0;
-  if (b.kind === 'mine' && !canDig(s, 'seam', b.x, b.y, def.size)) return 0;
-  return Math.min(b.staff, room);
-}
+/** 25: workplaces that can run out of what they work on, and what they say then. */
+const RUNS_OUT = new Set<BuildingKind>(['woodcutter', 'quarry', 'mine']);
+const SPENT_NOTES = new Set([NO_TREES, NO_STONE, NO_SEAM]);
 
 function release(s: SimState, b: Building, id: number): void {
   b.workers = b.workers.filter((w) => w !== id);
@@ -557,7 +528,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
       }
       const size = BUILDINGS.woodcutter.size;
       const k = pickTree(s, u, b.x + size / 2, b.y + size / 2, WOOD_REACH);
-      if (k < 0) return setNote(s, b, 'No trees left in reach.', true), false;
+      if (k < 0) return setNote(s, b, hasTrees(s, b) ? '' : NO_TREES, true), false; // 25: a tree another man is felling isn't none
       setNote(s, b, '');
       u.node = k;
       u.task = 'toWork';
@@ -585,7 +556,7 @@ function planJob(s: SimState, u: Unit, b: Building): boolean {
     case 'quarry':
     case 'mine': {
       const there = depositsAt(s, b);
-      if (!there.length) return setNote(s, b, b.kind === 'quarry' ? 'Its stone has run out.' : 'The seam is worked out.', true), false;
+      if (!there.length) return setNote(s, b, b.kind === 'quarry' ? NO_STONE : NO_SEAM, true), false;
       if (there.every((r) => full(s, r))) return setNote(s, b, `The stores are full of ${GOOD_WORD[there[0]!]}.`), false;
       setNote(s, b, '');
       u.task = 'toWork';

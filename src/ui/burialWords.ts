@@ -18,10 +18,11 @@ export function morgueSays(s: SimState, b: Building): string {
 /** A graveyard's panel: its name, how full it is, and who lies in the pit. */
 export function yardSays(s: SimState, g: Graveyard): [string, string, string] {
   const left = gravesLeft(g);
-  return ['Graveyard', `${g.graves} of ${count(gravesIn(g), 'grave', 'graves')} dug`, `${g.pit ? `${count(g.pit, 'raider lies', 'raiders lie')} in the pit.` : 'The raiders\u2019 pit is empty.'}${left ? '' : ' It is full: drag out another.'}${near(s, g) ? '' : ' No morgue is near enough to use it.'}`];
+  return ['Graveyard', `${g.graves} of ${count(gravesIn(g), 'grave', 'graves')} dug`, `${g.pit ? `${count(g.pit, 'raider lies', 'raiders lie')} in the pit.` : 'The raiders\u2019 pit is empty.'}${left ? '' : ' It is full: drag out another.'}${morgueNear(s, g) ? '' : ' No morgue is near enough to use it.'}`];
 }
 
-const near = (s: SimState, g: Pick<Graveyard, 'x' | 'y'>): boolean => {
+/** Does a morgue's bier reach it? */
+export const morgueNear = (s: SimState, g: Pick<Graveyard, 'x' | 'y'>): boolean => {
   const p = pitSpot({ ...g, id: 0, w: 0, h: 0, graves: 0, pit: 0, arms: [] });
   return s.buildings.some((b) => {
     const c = buildingCentre(b);
@@ -30,4 +31,4 @@ const near = (s: SimState, g: Pick<Graveyard, 'x' | 'y'>): boolean => {
 };
 
 /** Beside the build bar while a graveyard is dragged. */
-export const yardGhostSays = (s: SimState, p: YardPlan): string => `${p.w} × ${p.h} graveyard: free, ${gravesIn(p)} graves and a pit.${near(s, p) ? '' : ` It needs a morgue within ${MORGUE.reach} tiles`}`;
+export const yardGhostSays = (s: SimState, p: YardPlan): string => `${p.w} × ${p.h} graveyard: free, ${gravesIn(p)} graves and a pit.${morgueNear(s, p) ? '' : ` It needs a morgue within ${MORGUE.reach} tiles`}`;

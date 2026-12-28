@@ -17,9 +17,11 @@ import { testTown } from '../src/sim/town.ts';
 
 test('working parts run only where somebody is at work, and a house smokes only when lived in', () => {
   const state = testTown(1);
-  for (let i = 0; i < DAY_TICKS * 0.25; i++) step(state, []);
+  // 25: the hut has no trees there and stays empty, so watch the quarry's men in the morning, before its few
+  // stones are gone; between loads both can be on the road.
+  for (let i = 0; i < DAY_TICKS * 0.1 || (i < DAY_TICKS * 0.2 && !townLife(state).busy.size); i++) step(state, []);
   const { busy, lived } = townLife(state);
-  assert.ok(busy.size > 0, 'nobody at work by midday');
+  assert.ok(busy.size > 0, 'nobody at work in the morning');
   for (const id of busy) assert.ok(state.units.some((u) => u.kind === 'villager' && u.task === 'work' && u.job === id));
   for (const id of lived) assert.ok(state.units.some((u) => u.kind === 'villager' && u.home === id));
   state.units = [];

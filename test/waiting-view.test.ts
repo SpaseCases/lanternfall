@@ -67,8 +67,12 @@ test('18: the spots are the places the sim takes, in explored land, and marked b
   const v = valleyFor(1);
   s.regions.forEach((r, i) => ((r.revealed = i !== 3), (r.claimed = false)));
   s.regions[0]!.claimed = true;
+  // 25: a woodcutter's spots are the trees round the hut in hand, so hold it by a tree on the player's land.
+  const tree = s.nodes.find((n) => n.kind === 'tree' && n.left > 0 && v.regionOf[n.t] === 0)!;
+  const held = { x: tree.t % GRID, y: Math.floor(tree.t / GRID) };
+  assert.equal(spotsFor(s, 'woodcutter').length, 0, 'none in hand, none shown');
   for (const kind of SPOT_TOOLS) {
-    const spots = spotsFor(s, kind);
+    const spots = spotsFor(s, kind, held);
     assert.ok(spots.length > 0, kind);
     assert.equal(new Set(spots.map((p) => p.t)).size, spots.length, `${kind}: each once`);
     for (const p of spots) assert.ok(v.regionOf[p.t] !== 3 && p.mine === (v.regionOf[p.t] === 0), kind);

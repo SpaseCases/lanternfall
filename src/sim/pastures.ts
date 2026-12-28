@@ -107,9 +107,12 @@ export function dragPasture(s: SimState, x0: number, y0: number, x1: number, y1:
   return o;
 }
 
+/** The wood that comes back for a pasture taken up. */
+export const pastureRefund = (p: Pasture): number => Math.floor(pasturePrice(p) * REFUND);
+
 /** Takes up a pasture; half its fence's wood comes back, and the herd is driven off. */
 export function removePasture(s: SimState, p: Pasture): void {
-  s.wood += Math.floor(pasturePrice(p) * REFUND);
+  s.wood += pastureRefund(p);
   s.pastures = s.pastures.filter((o) => o !== p);
   s.gridRev++;
 }

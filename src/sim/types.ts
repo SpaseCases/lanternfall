@@ -91,6 +91,8 @@ export interface Building {
   work: number;
   /** M5: workers wanted here (0 up to its slots), set by the player or the bot. */
   staff: number;
+  /** 25: the player picked `staff` himself: it is filled before the workplaces on automatic. */
+  set: boolean;
   /** M5: a workshop's batches of inputs waiting. */
   held: number;
   /** 9e: what the batch at a smithy is made of (steel, or iron). */
@@ -1031,8 +1033,10 @@ export type Command =
   | { t: 'alight'; x: number; z: number; heat?: number }
   /** M5: villagers to keep free for building and hauling. */
   | { t: 'reserve'; n: number }
-  /** M5: workers wanted at a building. */
-  | { t: 'staff'; id: number; n: number }
+  /** M5: workers wanted at a building. 25: `set`: the player's own number, filled before the rest; without it the place is on automatic, with `n` its limit. */
+  | { t: 'staff'; id: number; n: number; set?: boolean }
+  /** 25: builds up these houses a step each: as many as the stores pay for, nearest the main building first (upgrades.ts, `streetPlan`). */
+  | { t: 'upgradeHouses'; ids: number[] }
   /** 8: `mix`: who's in it (else by year; axes only in a test town); `tactics`: false for the plain march, true in a test town. */
   | { t: 'raid'; size: number; edge?: number; rams?: number; mix?: RaiderRole[]; tactics?: boolean; /** 8a: the winter siege of this year instead (size and the rest don't count). */ siege?: number; /** 8c: a warlord's band. */ lord?: LordId }
   /** 8a: play on after winning. */

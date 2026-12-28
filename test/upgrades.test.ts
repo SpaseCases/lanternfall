@@ -18,8 +18,9 @@ import { stepTowers } from '../src/sim/combat.ts';
 import { manned } from './crew.ts';
 import { capacity } from '../src/sim/stores.ts';
 import type { Building, SimState } from '../src/sim/types.ts';
-import { nextStep, roomIn, squadsAt, stepProblem, towerRange } from '../src/sim/upgrades.ts';
+import { nextStep, roomIn, squadsAt, stepProblem, streetPlan, towerRange } from '../src/sim/upgrades.ts';
 import { maxHp } from '../src/sim/walls.ts';
+import { streetSays } from '../src/ui/streetWords.ts';
 
 const MID = GRID / 2;
 
@@ -202,4 +203,58 @@ test('same seed, same town; a save in the middle of an upgrade goes on the same'
     return hashState(s);
   };
   assert.equal(run(true), run(false));
+});
+
+// ---- 25: a whole street with one order ----
+
+/** Houses at 6, 10, 14 … tiles to the right of the middle. */
+const street = (s: SimState, n: number): Building[] => Array.from({ length: n }, (_, i) => addBuilding(s, 'house', MID + 6 + i * 4, MID - 10, true));
+
+test('25: one order builds up many houses, stops at the stores, and charges what it said', () => {
+  const s = town();
+  const row = street(s, 6);
+  const g = UPGRADES.house![0]!;
+  s.wood = g.wood * 4 + 3;
+  s.stone = 300;
+  const ids = row.map((b) => b.id).reverse();
+  const p = streetPlan(s, ids);
+  assert.deepEqual(p.now.map((b) => b.id), row.slice(0, 4).map((b) => b.id), 'nearest the main building first');
+  assert.deepEqual([p.wood, p.stone, p.left, p.locked], [g.wood * 4, g.stone * 4, 2, 0]);
+  assert.equal(streetSays(p, 6, true), `4 houses: ${p.wood} wood, ${p.stone} stone. 2 houses more can't be paid for yet. Let go to order`);
+  const had = goods(s);
+  step(s, [{ t: 'upgradeHouses', ids }]);
+  assert.deepEqual([had.wood - s.wood, had.stone - s.stone], [p.wood, p.stone]);
+  assert.deepEqual(row.map((b) => b.up > 0), [true, true, true, true, false, false]);
+  assert.ok(s.events.some((e) => /4 houses are being built up.*other 2/.test(e.msg)));
+  // Asked again with nothing to pay: refused, and nothing is taken.
+  const left = goods(s);
+  step(s, [{ t: 'upgradeHouses', ids }]);
+  assert.deepEqual(goods(s), left);
+  assert.equal(s.events.at(-1)!.type, 'denied');
+});
+
+test('25: only houses that can be built up count; the ones that wait for a better main building are told apart', () => {
+  const s = town();
+  const row = street(s, 4);
+  const bakery = addBuilding(s, 'bakery', MID + 6, MID - 16, true);
+  row[0]!.grade = 1; // its next step needs a manor
+  row[1]!.fire = 1;
+  s.territory = true;
+  keepOf(s)!.grade = 1;
+  s.wood = s.stone = 300;
+  const p = streetPlan(s, [...row, bakery].map((b) => b.id));
+  assert.deepEqual([p.now.map((b) => b.id), p.locked, p.level, p.left], [[row[2]!.id, row[3]!.id], 1, 2, 0]);
+  assert.match(streetSays(p, 4, false), /1 house waits for a manor/i);
+  assert.deepEqual(streetPlan(s, [bakery.id, 99999]).now, []);
+  assert.equal(streetSays(streetPlan(s, []), 0, true), 'No houses in the box');
+});
+
+test('25: the order replays the same: same seed, same town', () => {
+  const play = (): string => {
+    const s = town();
+    const ids = street(s, 5).map((b) => b.id);
+    for (let i = 0; i < 1500; i++) step(s, i === 40 ? [{ t: 'upgradeHouses', ids }] : []);
+    return hashState(s);
+  };
+  assert.equal(play(), play());
 });

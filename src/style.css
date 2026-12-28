@@ -66,6 +66,8 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 16: it is the bottom slip of the toasts' stack; it used to lie on top of them. */
 .toast-list { display: contents; }
 .build-why { border-image-source: var(--paper-alarm); color: var(--light); padding: 6px 15px; }
+/* 25: words that are only good to know (a price, what is in reach) lie on plain paper. */
+.build-why.calm { border-image-source: var(--paper-panel); color: var(--ink); }
 .land { white-space: pre-line; font-size: 13px; padding: 6px 14px; max-width: 470px; }
 #hud.fp .land { display: none; }
 /* 16: the key floats in the name's corner, so a long name wraps beside it and never runs under it. */
@@ -80,6 +82,17 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 18: what would have to wait its turn: gray, darker than a locked one's pale, but as ready to be picked as the rest. */
 .build-tools .waits:not(.on) { filter: grayscale(1) brightness(0.84); }
 .build-tools .waits:not(.on) .name, .build-tools .waits:not(.on) .cost { opacity: 0.68; }
+/* 25: the workplaces that are stuck. */
+.stuck { max-width: 380px; padding: 7px 14px; display: flex; flex-direction: column; gap: 5px; pointer-events: auto; font-size: 13.5px; }
+.stuck > button { align-self: flex-start; font-weight: 700; padding: 3px 9px; }
+.stuck > button::after { content: '▸'; margin-left: 7px; }
+.stuck > button[aria-expanded='true']::after { content: '▾'; }
+.stuck .short { color: var(--warn); font-weight: 700; }
+.stuck .rows { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+.stuck .rows b { margin-right: 4px; }
+.stuck .rows button { text-align: left; padding: 3px 9px; }
+.work-row span { padding: 0 4px; font-weight: 700; }
+.work-row button:disabled { opacity: 0.5; cursor: default; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 6px 14px; }
 .seat button { font-size: 13px; padding: 3px 9px; }
 .seat button:disabled { opacity: 0.55; cursor: default; }

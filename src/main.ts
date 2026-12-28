@@ -12,6 +12,7 @@ import { createNightLights } from './render/nightLights.ts';
 import { treadPaths, unpackPaths } from './render/paths.ts';
 import { key, toolForKey, useBinds } from './game/binds.ts';
 import { mountHints } from './ui/hints.ts';
+import { mountStuckList } from './ui/stuckList.ts';
 import { mountPauseMenu } from './ui/pauseMenu.ts';
 import { BuildTool } from './game/buildTool.ts';
 import { OverheadCamera } from './game/camera.ts';
@@ -44,7 +45,7 @@ import { newTown, play } from './game/newTown.ts';
 import { writeTown } from './core/saveStore.ts';
 import { DAY_TICKS, GRID, TICK_HZ, TILE, VOLLEY } from './sim/config.ts';
 import { engineSpot, handEngine } from './sim/engines.ts';
-import { buildingAt, inGrid, keepOf } from './sim/grid.ts';
+import { buildingAt, buildingCentre, inGrid, keepOf } from './sim/grid.ts';
 import { HomeKey } from './game/homeKey.ts';
 import { SlowDown } from './ui/warnWords.ts';
 import { ruinAt } from './sim/repairs.ts';
@@ -506,6 +507,18 @@ const hints = mountHints(hud.left, () => {
   settings.hints = false;
   saveSettings(settings);
 });
+/** 25: goes to a workplace of the stuck list and opens its panel. */
+const stuck = mountStuckList(hud.left, (id) => {
+  const b = state.buildings.find((o) => o.id === id);
+  if (!b || fp.active) return;
+  tool.select(null);
+  const { x, z } = buildingCentre(b);
+  camera.glide({ tx: x, tz: z, dist: Math.min(camera.aim().dist, 60) });
+  selected = { id };
+  reachOf = id;
+  selectedEngine = null;
+  happiness.hide();
+});
 const sideEl = document.createElement('div');
 sideEl.className = 'side-panels';
 hudEl.appendChild(sideEl);
@@ -514,6 +527,7 @@ const buildingPanel = mountBuildingPanel(sideEl, {
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
   clear: (x, y) => queue({ t: 'demolish', x, y }),
   setTax: (level) => queue({ t: 'tax', level }),
+  setWorkers: (id, n, set) => queue({ t: 'staff', id, n, ...(set ? { set } : {}) }), // 25
   enlarge: (x, y) => queue({ t: 'upgrade', x, y }),
   setTakeAll: (id, on) => queue({ t: 'takeAll', id, on }),
   setCrop: (id, crop) => queue({ t: 'crop', id, crop }),
@@ -731,7 +745,7 @@ startLoop(
     territory.group.visible = !fp.active;
     cutMarks.update(state, world.camera, fp.active);
     waitingSites.update(state, world.camera, fp.active);
-    spotView.update(state, fp.active ? null : tool.tool);
+    spotView.update(state, fp.active ? null : tool.tool, tool.placing?.ghost ?? null);
     orders.prune(state);
     marks.group.visible = !fp.active;
     marks.update(state, { selected: orders.chosen, cursor: fp.active ? null : orders.cursor, dots: fp.active ? null : orders.dots, drawn: drawnAt }, dt);
@@ -780,9 +794,10 @@ startLoop(
     lastPixels = world.draw(look);
     for (let i = 1; i < drawTimes; i++) world.draw(look);
     gpu.end();
-    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, hover: tool.hovered });
+    hud.update(state, { paused, speed, tool: tool.tool, problem: tool.problem, calm: tool.calm, hover: tool.hovered });
     army.update(state, { selected: orders.chosen, pending: orders.pending });
     buildingPanel.update(state, fp.active ? null : selected);
+    stuck.update(state, fp.active);
     townCard.update(state, fp.active);
     parleyCard.update(state, fp.active);
     trade.update(state, fp.active ? null : selected);

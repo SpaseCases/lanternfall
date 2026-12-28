@@ -842,3 +842,12 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **An odd ram goes to the smaller camp,** so it always has a way in; siege towers and trebuchets stay with the bigger one. A warlord's men stay together in one camp.
 - **Without scouts the second camp is announced when it is pitched, but not where:** a surprise, not a trap.
 - **The siege check plays each town once and then branches,** with and without the second camp, because the same town compared with itself says more than loose games.
+
+## 2026-12-27 · 25: workers, houses and demolishing
+- **Owner: "A for all four":** the numbers you set are filled first and the workplaces on automatic go short, with a warning when the farms do; houses are picked by dragging a box; an order builds up as many as the stores can pay for, nearest the main building first, and says how many are left; the stuck list holds only what you can put right.
+- **A number you set has a mark of its own (`Building.set`).** Without it, "2, as always" and "2, because I say so" look the same. The bot and the old `staff` order set no mark, so their towns fill as before.
+- **The second click counts for every finished building,** walls and lamp posts too, within 4 seconds and on the same one. A building being built up or enlarged counts as finished.
+- **Farms go short only when hands you set elsewhere are why.** Too few people, or winter, is no reason for that warning.
+- **A house too dear for what is left is passed over and the next one tried,** so stone running out doesn't stop the huts that need less of it.
+- **The stuck list also names a farm without a field, a byre without a pasture and a forester without free ground:** only the player can put those right. A place set to 0 is left out, because that was the player's wish.
+- **Red by the build bar is for problems only** (owner: "Fix color, then merge"). Red is the default there, so a new message can't lose its warning by being forgotten; the tool marks the harmless ones.

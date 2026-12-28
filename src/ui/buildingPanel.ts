@@ -1,7 +1,7 @@
 // 7c: the gate panel; 7p: a panel for every building. Click one (no tool picked) to see what
 // condition it's in, whether a builder is coming, and to have it repaired first; a gate can be held
 // open or shut here too (owner, 2026-12-19). Click rubble to see what it takes to rebuild it, or
-// to clear it away.
+// to clear it away. 25: a workplace says how many work there, with − and + for a number of your own.
 
 import type { Grazer } from '../sim/config.ts';
 import { BUILDING_SAYS, TOOL_SAYS } from './tipWords.ts';
@@ -21,6 +21,8 @@ import { CROP_NAME, cropFixed, fieldSays } from './foodWords.ts';
 import { canFirst, conditionSays, crewSays, hutSays, low, nameOf, repairSays, ruinSays } from './repairWords.ts';
 import { nextStep, stepProblem, stepSays } from '../sim/upgrades.ts';
 import { betterSays, homeSays } from './upgradeWords.ts';
+import { roomFor } from '../sim/engines.ts';
+import { farmWarning, hasWork, pressed, shortSays, workersSay } from './workWords.ts';
 
 /** What the panel is about: a building by its id, the rubble at a place, (9b) a field, (9m) a graveyard or (9p) a pasture. */
 export type Picked = { id: number } | { field: number } | { yard: number } | { pasture: number } | { x: number; y: number } | null;
@@ -47,7 +49,7 @@ const GEAR_TIPS: Record<GearItem, string> = {
   horse: 'His own horse: E to get on and off. It waits at the keep’s door when he comes out',
 };
 
-export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTakeAll: (id: number, on: boolean) => void; setTax: (level: number) => void; enlarge: (x: number, y: number) => void; close: () => void }): BuildingPanel {
+export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number, hold: number) => void; setFirst: (id: number, on: boolean) => void; buyGear: (item: GearItem) => void; clear: (x: number, y: number) => void; setCrop: (id: number, crop: Crop) => void; setTakeAll: (id: number, on: boolean) => void; setTax: (level: number) => void; /** 25: `set` false: back to automatic. */ setWorkers: (id: number, n: number, set: boolean) => void; enlarge: (x: number, y: number) => void; close: () => void }): BuildingPanel {
   const panel = document.createElement('div');
   panel.className = 'panel gate-panel';
   panel.hidden = true;
@@ -81,7 +83,24 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
   stockBar.className = 'cond';
   const stockFill = document.createElement('div');
   stockBar.appendChild(stockFill);
-  panel.append(title, line, bar, stockLine, stockBar, who, gearNote, gearRow, row);
+  // 25: its workers.
+  const workRow = document.createElement('div');
+  workRow.className = 'army-orders work-row';
+  const workBtn = (label: string, act: () => void): HTMLButtonElement => {
+    const el = document.createElement('button');
+    el.textContent = label;
+    el.addEventListener('click', act);
+    return el;
+  };
+  const fewer = workBtn('−', () => b && h.setWorkers(b.id, pressed(b, -1), true));
+  const workText = document.createElement('span');
+  const more = workBtn('+', () => b && h.setWorkers(b.id, pressed(b, 1), true));
+  const auto = workBtn('Automatic', () => b && h.setWorkers(b.id, roomFor(b), false));
+  auto.title = 'Filled by itself, food first. Numbers you set anywhere are filled before the rest';
+  workRow.append(fewer, workText, more, auto);
+  const workNote = document.createElement('div');
+  workNote.className = 'army-note';
+  panel.append(title, line, bar, workRow, workNote, stockLine, stockBar, who, gearNote, gearRow, row);
   let b: Building | undefined;
   let ruin: Ruin | undefined;
   let field: Field | undefined;
@@ -132,8 +151,9 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       const game = b && b.work === 0 ? stockOf(s, b) : null;
       const herd = pasture ? herdingOf(s, pasture) : b?.flock ? herdingOf(s, b) : null; // 9p
       const stock = game ?? (herd && { now: herd.f.n, cap: herd.room });
+      const work = b && hasWork(b) ? [workersSay(b), [shortSays(s, b), farmWarning(s, b)].filter(Boolean).join(' ')] : null; // 25
       const pc = b && b.work === 0 ? Math.round(condition(b) * 100) : -1;
-      const key = b || ruin || field || yard || pasture ? [...text, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), stepProblem(s, b), b?.grade, b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
+      const key = b || ruin || field || yard || pasture ? [...text, ...(work ?? []), b?.set, b?.staff, yard?.id, pasture?.id, field?.id, field?.crop, field && cropFixed(s, field), pc, seat && s.tax, b && canGrow(b.kind) && grandProblem(s, b), stepProblem(s, b), b?.grade, b?.id, b?.takeAll, stock?.now, stock?.cap, b?.first, b?.hold, b && canFirst(b), ...(sells() ? gear.map(({ item }) => gearProblem(s, item)) : [])].join('|') : '';
       if (key === last) return;
       last = key;
       panel.hidden = !b && !ruin && !field && !yard && !pasture;
@@ -144,6 +164,16 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
       bar.hidden = pc < 0;
       fill.style.width = `${pc}%`;
       fill.className = pc < WEAR.floor * 100 ? 'bad' : pc < WEAR.slowBelow * 100 ? 'worn' : '';
+      workRow.hidden = !work;
+      workNote.hidden = !work?.[1];
+      if (b && work) {
+        [workText.textContent, workNote.textContent] = work as [string, string];
+        fewer.disabled = b.set && b.staff === 0;
+        more.disabled = b.set && b.staff >= roomFor(b);
+        fewer.title = `Set it to ${pressed(b, -1)}`;
+        more.title = `Set it to ${pressed(b, 1)}`;
+        auto.classList.toggle('on', !b.set);
+      }
       stockLine.hidden = stockBar.hidden = !stock;
       if (stock) {
         stockLine.textContent = herd ? herdSays(herd) : stockSays(s, b!);

@@ -1,8 +1,8 @@
 // M10a: the words of the tooltips: what each build tool and good is, what it costs and what it needs. The
 // numbers and recipes come from config.ts, so a balance change can't leave them stale. No DOM.
 
-import { BUILDABLE, ENGINE, FIELD, FORGE, JOBS, LIGHT, PASTURE, RECIPES, ROAD, ROADLESS, SEAT, STONE_GRADE, WALK, WEAVER, BUILDINGS, type BuildableKind, type BuildingKind, type JobKind, type Resource } from '../sim/config.ts';
-import { costOf, lockedBy, seatName, stoneLocked } from '../sim/seat.ts';
+import { BUILDABLE, ENGINE, FIELD, FORGE, JOBS, LIGHT, PASTURE, RECIPES, ROAD, ROADLESS, SEAT, STONE_GRADE, UPGRADES, WALK, WEAVER, BUILDINGS, type BuildableKind, type BuildingKind, type JobKind, type Resource } from '../sim/config.ts';
+import { costOf, lockedBy, seatLevel, seatName, stoneLocked } from '../sim/seat.ts';
 import type { SimState } from '../sim/types.ts';
 import { TOOL_NAMES, type Tool } from '../data/tools.ts';
 import { key } from '../game/binds.ts';
@@ -72,7 +72,8 @@ export const TOOL_SAYS: Record<Tool, string> = {
   catapult: `Two villagers work it when raiders come: a stone comes down on a crowd, slowly but far, but not close by. ${ENGINE.catapult.ammo.stone ?? 1} stone a shot. Click the tower to see its crew or take it down`,
   road: 'Click where it starts, then where it goes: it finds the way, and goes on from there until a right-click or Esc. Buildings stand beside a road that leads to your main building; villagers walk faster on it',
   cobble: 'Click where it starts, then where it goes, or along a gravel road to pave it; villagers walk faster still',
-  demolish: 'Half the cost back (all of it on an unfinished site; a road just goes)',
+  buildup: 'Drag a box over a street: every house in it is built up a step, as many as the stores pay for, those nearest your main building first. The price shows before you let go. People live on in them meanwhile',
+  demolish: 'Half the cost back (all of it on an unfinished site; a road just goes). Point at a thing to see what comes back; a finished building takes a second click',
 };
 
 /** Every building's text: the keep isn't a tool. */
@@ -93,6 +94,7 @@ const WHERE: Partial<Record<Tool, string>> = {
 
 /** The level of the main building a tool waits for, or 0. */
 const levelFor = (t: Tool): number => {
+  if (t === 'buildup') return UPGRADES.house![0]!.level;
   if (t === 'stonewall') return SEAT.stoneWall;
   if (t === 'sheep' || t === 'cow') return SEAT.unlock.byre;
   if (t === 'yard') return SEAT.unlock.morgue;
@@ -118,6 +120,7 @@ export function price(s: SimState, t: Tool): string {
   if (t === 'sheep' || t === 'cow') return `${PASTURE.fence} wood a tile of fence`;
   if (t === 'yard') return 'free';
   if (t === 'demolish') return '';
+  if (t === 'buildup') return UPGRADES.house!.map((g) => `${wood(g)} a ${g.name.toLowerCase()}`).join('; ');
   if (t === 'ballista' || t === 'catapult') return wood(ENGINE[t].cost);
   if (t === 'torch') return `${LIGHT.wallTorch} wood`;
   if (t === 'brazier') return wood(LIGHT.brazier);
@@ -129,11 +132,12 @@ export function price(s: SimState, t: Tool): string {
 
 /** 7f: the cost line on a tool's button, or the level it waits for. */
 export function toolCost(s: SimState, t: Tool): { text: string; locked: boolean } {
-  const locked = t === 'stonewall' ? stoneLocked(s) : t === 'sheep' || t === 'cow' ? lockedBy(s, 'byre') !== null
+  const locked = t === 'stonewall' ? stoneLocked(s) : t === 'buildup' ? s.territory && seatLevel(s) < levelFor(t) : t === 'sheep' || t === 'cow' ? lockedBy(s, 'byre') !== null
     : t === 'yard' ? lockedBy(s, 'morgue') !== null : (BUILDABLE as readonly string[]).includes(t) && lockedBy(s, t as BuildableKind) !== null;
   if (locked) return { text: `needs a ${seatName(levelFor(t))}`, locked };
   if (t === 'field' || t === 'wheat' || t === 'barley' || t === 'flax') return { text: 'free, then 1–2 wood a tile', locked };
   if (t === 'sheep' || t === 'cow') return { text: 'a wood each 2 tiles of fence', locked };
+  if (t === 'buildup') return { text: `${wood(UPGRADES.house![0]!)} a hut`, locked };
   return { text: price(s, t) || '\u00a0', locked };
 }
 
