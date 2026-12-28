@@ -1,9 +1,10 @@
 // 8, 8a: the raid panel's line: what's coming, who's here, and where a siege stands. Pure, for the HUD and its tests.
 
-import { EDGES, LORDS, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
+import { CHIEF, DAY_TICKS, EDGES, LORDS, PARLEY, SIEGE, siegeForce, TICK_HZ, type SiegeEngine } from '../sim/config.ts';
 import { comingFrom, comingLord, NO_RAIDS, ticksToNextRaid } from '../sim/raids.ts';
+import { freedRisk, hasDungeon, prisonerProblem } from '../sim/chiefs.ts';
 import { buyBackProblem, freedomPrice, heldAt, listed } from '../sim/plunder.ts';
-import type { Raid, SimState, Unit } from '../sim/types.ts';
+import type { Raid, SimState, Unit, Warlord } from '../sim/types.ts';
 import { valleyFor } from '../sim/valley.ts';
 import { villagerName } from '../data/villagers.ts';
 import { campLord, nextPlan, standing } from '../sim/warlords.ts';
@@ -75,9 +76,30 @@ export function campWords(s: SimState, r: number): string {
   const has = heldAt(s, r);
   const held = general + (has ? `. Held here: ${listed(has.goods, has.people)}` : '');
   const own = s.warlords.find((w) => w.region === r);
-  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it, ${LORDS[own.id].their} raids end and ${LORDS[own.id].their} men stay away from the Great Siege${held}`;
+  if (own && standing(s, r)) return `${LORDS[own.id].name}'s stronghold, ${count(men, 'man', 'men')}. Send an army: take it, ${LORDS[own.id].their} raids end and ${LORDS[own.id].their} men stay away from the Great Siege. ${whereabouts(own)}${held}`;
   const lord = campLord(s, r);
   return (lord ? `a camp of ${LORDS[lord.id].name}'s, ${count(men, 'man', 'men')}: clear it first. With all ${LORDS[lord.id].their} camps gone, ${LORDS[lord.id].their} raids are smaller` : 'bandit camp: clear it first') + held;
+}
+
+/** 33: where a warlord is, on his stronghold's hover. */
+const whereabouts = (w: Warlord): string => {
+  const he = LORDS[w.id].their === 'her' ? 'She' : 'He';
+  return w.at === 'held' ? `${he} is ${w.dungeon ? 'in your dungeon' : 'tied up in your town'}` : w.at === 'raid' ? `${he} is away with ${LORDS[w.id].their} band` : w.at === 'hurt' ? `${he} is laid up, wounded` : `${he} is there`;
+};
+
+/** 33: a warlord you hold: the line, the two ways to let him go, and why not now. */
+export function prisonerLines(s: SimState, w: Warlord): { text: string; ransom: string; free: string; why: string | null; tip: string } {
+  const [he, him, their] = LORDS[w.id].their === 'her' ? ['she', 'her', 'her'] : ['he', 'him', 'his'];
+  const days = Math.floor((s.tick - w.since) / DAY_TICKS);
+  const long = days < 1 ? 'since today' : `for ${count(days, 'day')}`;
+  const signs = ['', `There are scratches round a bar: ${he} is working on a way out.`, `The bars are loose. ${cap(he)} will be gone within a day.`][w.signs]!;
+  return {
+    text: w.dungeon ? `${cap(LORDS[w.id].name)} has been in your dungeon ${long}. ${signs || `No raids of ${their} come while you hold ${him}.`}` : `${cap(LORDS[w.id].name)} is tied up in your town. ${hasDungeon(s) ? 'He was taken before you had a dungeon'.replace('He', cap(he)) : 'You have no dungeon before the manor'}: decide within a day, or ${he} slips away.`,
+    ransom: `Ransom: ${CHIEF.gold} gold`,
+    free: 'Free for a truce',
+    why: prisonerProblem(s, w.id),
+    tip: `${cap(he)} skips ${their} next ${PARLEY.raids} raids, with a ${Math.round(freedRisk(w.id) * 100)}% chance each time that ${he} comes anyway. It doesn’t stop the Great Siege.`,
+  };
 }
 
 /** The end screen's words once the Great Siege is survived. */

@@ -5,7 +5,8 @@ import { setTakeAll } from './wildlife.ts';
 import { layDead } from './burials.ts';
 import { layField, layPasture, layYard } from './build.ts';
 import { setCrop } from './fields.ts';
-import { RAIDERS, SIEGE } from './config.ts';
+import { CHIEF, RAIDERS, SIEGE } from './config.ts';
+import { chiefDown, chiefOf, freeLord, ransomLord, stepChiefs } from './chiefs.ts';
 import { build, buildRoadAcross, buildWall, demolish, payLine, placeSite, placeWall } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
 import { upgradeHouses } from './upgrades.ts';
@@ -102,6 +103,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'call': callSquads(s, c.order); break;
       case 'ransom': payRansom(s); break;
       case 'buyBack': buyBack(s, c.region); break;
+      case 'lordRansom': ransomLord(s, c.lord); break; // 33
+      case 'lordFree': freeLord(s, c.lord); break;
       case 'hire': hire(s, c.type); break;
       case 'recruit': recruit(s, c.barracks, c.type, c.size); break;
       case 'order': orderSquad(s, c); break;
@@ -186,7 +189,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       // M7: a raider turns on a soldier in arm's reach with a clear line; bandits on soldiers near their camp.
       if (!input && army && !running && !hold) {
         const m = u.camp >= 0 ? campSoldier(s, u) : raiderFoe(s, u, u.up ? SIEGE.top : raid?.siege && raid.phase === 'gather' && u.role === 'axe' ? SIEGE.guard : RAIDERS[u.role || 'axe'].aggro);
-        if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!);
+        if (m) input = raiderVsSoldier(u, m, push[i * 2]!, push[i * 2 + 1]!, chiefOf(s, u) ? CHIEF.hard : 1);
       }
       // 7h: and on a scout who comes too near.
       if (!input) {
@@ -229,7 +232,8 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   if (s.units.some((u) => u.hp <= 0)) {
     for (const u of s.units) {
       if (u.hp > 0) continue;
-      if (u.raid !== -2) layDead(s, u); // 9m
+      const kept = u.raid !== -2 && u.kind === 'raider' && chiefDown(s, u); // 33
+      if (u.raid !== -2 && !kept) layDead(s, u); // 9m
       if (u.kind === 'raider') dropSack(s, u); // 29
       if (u.kind === 'villager') {
         // Killed in a fall: the job is free for another.
@@ -251,7 +255,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
         continue;
       }
       if (u.raid === -2) continue; // M6: walked off home into the wild, not killed
-      s.stats.raidersKilled++;
+      if (!kept) s.stats.raidersKilled++;
       const r = s.raids.find((q) => q.id === u.raid);
       if (r && --r.alive <= 0) endRaid(s, r);
     }
@@ -260,6 +264,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   }
   stepCaptive(s); // 9
   stepPlunder(s); // 29
+  stepChiefs(s); // 33
   revealWalkers(s);
   s.tick++;
 }

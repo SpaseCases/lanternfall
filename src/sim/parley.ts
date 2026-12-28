@@ -33,7 +33,7 @@ function nextLord(s: SimState): LordId | null {
 /** Who would offer a truce now: a warlord the town has met, still standing, with none yet. */
 function truceLord(s: SimState): LordId | null {
   if (s.nextRaid >= 1e5) return null;
-  const all = s.warlords.filter((w) => !w.beaten && s.parley.met.includes(w.id) && !truceOf(s, w.id));
+  const all = s.warlords.filter((w) => !w.beaten && w.at !== 'held' && s.parley.met.includes(w.id) && !truceOf(s, w.id));
   return all.length ? all[Math.floor(hash2(s.seed + (s.parley.count + 1) * 701, 4003) * all.length)]!.id : null;
 }
 

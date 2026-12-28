@@ -8,6 +8,7 @@
 
 import { BAND, CROWD, EDGES, FIRE, GRID, LORD, LORDS, RAIDER, RAIDERS, RIDER, SHOT, SIEGE, TILE, TOWER, DT, type RaiderRole } from './config.ts';
 import { isNight } from './clock.ts';
+import { chiefBrain, keepsBack } from './chiefs.ts';
 import { soldiersOut, squadOf, typeOf } from './army.ts';
 import { burns } from './fire.ts';
 import { breakCost, buildingById, distAt, landBlocked, nextAt, raiderField, UNREACHABLE } from './field.ts';
@@ -177,7 +178,7 @@ function pickLoot(s: SimState, raid: Raid, x: number, z: number): number {
 /** Once a tick for a band out on the field: when it gathers, attacks, breaks or gives up. `men`: its living men (no rams). */
 export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
   raid.melee = 0;
-  for (const u of men) if (isMelee(u.role)) raid.melee++;
+  for (const u of men) if (isMelee(u.role) && !keepsBack(s, u)) raid.melee++;
   if (!raid.tactics || raid.leaving || !men.length) return;
   if (raid.men >= 4 && men.length <= raid.men * (raid.great ? SIEGE.greatBreaks : raid.siege ? SIEGE.breaks : BAND.breaks)) {
     raid.leaving = raid.broke = true;
@@ -244,7 +245,7 @@ function attack(s: SimState, raid: Raid, men: Unit[]): void {
   raid.phase = 'assault';
   raid.since = s.tick;
   raid.camp = null; // 31
-  const axes = men.filter((u) => u.role === 'axe');
+  const axes = men.filter((u) => u.role === 'axe' && !keepsBack(s, u));
   raid.goals = planEntries(s, raid, axes.length);
   axes.forEach((u, k) => (u.slot = k % raid.goals.length));
   if (raid.siege) {
@@ -331,6 +332,8 @@ export function bandBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px
     return pace < 1 ? slower(raiderBrain(s, u, px, pz), pace) : null;
   }
   if (rider) return riderBrain(s, u, raid, px, pz);
+  const back = chiefBrain(s, u, raid, px, pz); // 33
+  if (back) return back;
   if (isShooter(u.role)) return shooterBrain(s, u, raid, gen, px, pz);
   if (u.role === 'torch') return torchBrain(s, u, raid, px, pz);
   if (raid.siege && u.node >= 0) {

@@ -354,7 +354,7 @@ export function stepTown(s: SimState): void {
   const c = t.card;
   if (c) {
     // The warlord it's about is beaten: there's nothing left to answer.
-    if (c.lord && s.warlords.some((w) => w.id === c.lord && w.beaten)) t.card = null;
+    if (c.lord && s.warlords.some((w) => w.id === c.lord && (w.beaten || w.at === 'held'))) t.card = null;
     else if (s.tick >= c.until || s.raids.some((r) => !r.done)) chooseTown(s, c.no, choicesOf(s, c).length - 1);
   }
   if (t.lifts.length && t.lifts.some((l) => l.until <= s.tick)) t.lifts = t.lifts.filter((l) => l.until > s.tick);

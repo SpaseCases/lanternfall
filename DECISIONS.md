@@ -878,3 +878,12 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **Raiders kill the men they meet and tie up the women** (owner, 2026-12-28, after the first check showed nobody was ever caught): "Change then merge, they kill some and capture others", then "They kill the men and capture the women unless that’s unbalanced". It isn't: 24 villagers killed in 24 raids before 28 and 29, 24 after; the second winter's siege costs a little more, 31 before and 39 after in 12 towns; no town lost. An even random split was the fallback.
 - **A woman tied up stays where she was caught, unguarded, till the band leaves.** Her captor fights on. Bring him down, break the band or get to her, and she is free. Past two a raid the others are let go.
 - **The check changed no number.** No town was lost either way. 17 women were caught in 48 raids and sieges and all got free: a defended town shoots the captor first.
+
+## 2026-12-27 · 33: warlords in person, the rules
+- **Owner: 1B, 2A, 3A, 4A:** held about half a year; his next raid after an escape is bigger; the dungeon is under the manor; about 24 raids for the check.
+- **He is one man more than his band would have had,** with two of its axes as guards. In the Great Siege he takes the place of four of his ten men, so that siege keeps its strength without a balance run.
+- **He leads from year 2 on.** The first year's bands are 4 to 7 men; he would double them.
+- **The general need not strike the last blow:** a blow in the last 10 seconds is enough, or his own squads would keep stealing the prize.
+- **Without the general he isn't killed or caught:** his men drag him off and he is laid up for a season. His raids still come, without him.
+- **While he is held his turn is a small band of the wild,** as when he is beaten, so the game never goes quiet. In the Great Siege his men come without him: only taking his stronghold keeps them away.
+- **Freed for a truce he keeps his word twice as well** as for a paid one: half the chance to break it.

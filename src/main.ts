@@ -79,6 +79,7 @@ import { yardAt } from './sim/yards.ts';
 import { mountHappinessPanel } from './ui/happinessPanel.ts';
 import { mountBuildingPanel, type Picked } from './ui/buildingPanel.ts';
 import { mountPlunderPanel } from './ui/plunderPanel.ts';
+import { mountPrisonerPanel } from './ui/prisonerPanel.ts';
 import { mountTradePanel } from './ui/tradePanel.ts';
 import { mountParleyCard } from './ui/parleyCard.ts';
 import { mountTownCard } from './ui/townCard.ts';
@@ -536,6 +537,7 @@ const lookAtRegion = (region: number): void => {
   if (r) camera.setPose({ tx: (r.hx + 0.5) * TILE, tz: (r.hy + 0.5) * TILE, dist: 45, pitch: 0.85 });
 };
 const heldPanel = mountPlunderPanel(sideEl, { buy: (region) => queue({ t: 'buyBack', region }), look: lookAtRegion }); // 29
+const prisonerPanel = mountPrisonerPanel(sideEl, { ransom: (lord) => queue({ t: 'lordRansom', lord }), free: (lord) => queue({ t: 'lordFree', lord }) }); // 33
 const buildingPanel = mountBuildingPanel(sideEl, {
   setHold: (id, hold) => queue({ t: 'gate', id, hold }),
   setFirst: (id, on) => queue({ t: 'repairFirst', id, on }),
@@ -838,6 +840,7 @@ startLoop(
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     heldPanel.update(state, fp.active);
+    prisonerPanel.update(state, fp.active);
     engines.update(state, fp.active ? null : selectedEngine);
     genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad', yaw: fp.yaw, place: fp.active ? '' : stepOutPick()?.say ?? '' });
     {

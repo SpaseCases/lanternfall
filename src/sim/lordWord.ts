@@ -13,5 +13,6 @@ export function meet(s: SimState, lord: LordId): boolean {
   return true;
 }
 export function speak(s: SimState, lord: LordId, moment: LordMoment): void {
+  if (s.warlords.some((w) => w.id === lord && w.at === 'held')) return; // 33: not from your dungeon
   s.parley.word = { no: ++s.parley.words, tick: s.tick, lord, moment, first: meet(s, lord) };
 }

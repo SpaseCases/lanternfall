@@ -4,7 +4,8 @@
 // No trig here: facing arrives as a direction and arcs are cosines.
 
 import { topOf } from './grand.ts';
-import { BOW, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, SIEGE_NIGHT, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { chiefOf, shotTakes, struckBy } from './chiefs.ts';
+import { BOW, CHIEF, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, SIEGE_NIGHT, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
@@ -360,10 +361,11 @@ function strike(s: SimState, u: Unit, g: General): void {
 /** Damage from the general to a raider or ram; a raider that lives staggers. */
 export function hurt(s: SimState, o: Unit, dmg: number, stagger: number): void {
   const g = s.general;
+  struckBy(s, o); // 33
   o.hp -= dmg;
   g.hitTick = s.tick;
   if (o.hp <= 0) g.kills++;
-  else if (o.kind === 'raider' && !(o.timer > 0 && o.timer <= RAIDER_MELEE.committed && stagger < RAIDER_MELEE.heavy)) o.timer = -stagger; // 9: a sword doesn't stop a blow already coming down
+  else if (o.kind === 'raider' && !(o.timer > 0 && o.timer <= RAIDER_MELEE.committed && stagger < RAIDER_MELEE.heavy) && !(stagger < RAIDER_MELEE.heavy && chiefOf(s, o))) o.timer = -stagger; // 9: a sword doesn't stop a blow already coming down
 }
 
 /** His eyes, bow and crossbow over the ground he stands or rides on (m). */
@@ -444,7 +446,7 @@ export function stepBolts(s: SimState): void {
         const dz = o.z - b.z;
         const foot = offGround(o) ? heightOf(s, o) : 0; // 8a: a raider on the wall or a ladder
         if (dx * dx + dz * dz > r * r || b.y < foot - 0.1 || b.y > foot + (o.kind === 'ram' ? 1.4 : 1.9)) continue;
-        hurt(s, o, b.damage, b.heavy ? CROSSBOW.stagger : BOW.stagger);
+        hurt(s, o, b.damage * shotTakes(s, o), b.heavy ? CROSSBOW.stagger : BOW.stagger);
         alive = false;
         break;
       }
@@ -542,7 +544,7 @@ export function shotAtGeneral(s: SimState, gu: Unit, dmg: number, dx: number, dz
 /** A raider's blow lands on the general: blocked from the front while he has the stamina. */
 function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number): void {
   const g = s.general;
-  let dmg: number = RAIDERS[r.role || 'axe'].damage * RAIDER_MELEE.hard;
+  let dmg: number = RAIDERS[r.role || 'axe'].damage * RAIDER_MELEE.hard * (chiefOf(s, r) ? CHIEF.duel : 1);
   const front = d < 1e-6 || (r.x - gu.x) * g.fx + (r.z - gu.z) * g.fz >= GENERAL.blockCos * d;
   if (g.blocking && front) {
     if (g.stamina >= GENERAL.blockCost) {

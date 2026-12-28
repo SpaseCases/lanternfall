@@ -16,6 +16,7 @@ import { bodyOf, villagerName } from '../data/villagers.ts';
 import { raiderVsSoldier } from './army.ts';
 import { captorsOf, ransomPrice } from './capture.ts';
 import { hourOf } from './clock.ts';
+import { keepsBack } from './chiefs.ts';
 import { DT, DUSK_HOUR, DAY_TICKS, JOBS, PLUNDER, PRICES, START, TILE, TRADABLES, VILLAGER, type JobKind, type Resource, type Tradable } from './config.ts';
 import { homeFor, villagerCount } from './economy.ts';
 import { buildingById, nextAt, tileField } from './field.ts';
@@ -194,7 +195,7 @@ export function tieUp(s: SimState, raid: Raid, u: Unit, v: Unit): void {
 
 /** A man on foot in the fight: after a villager he meets in the open, or null: on with the raid. */
 export function catchBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput | null {
-  if (raid.phase !== 'assault' || raid.leaving || !raid.tactics || (u.role !== 'axe' && u.role !== 'torch') || (raid.siege > 0 && u.node >= 0)) return null;
+  if (raid.phase !== 'assault' || raid.leaving || !raid.tactics || (u.role !== 'axe' && u.role !== 'torch') || (raid.siege > 0 && u.node >= 0) || keepsBack(s, u)) return null;
   if ((s.tick + u.id) % PLUNDER.look === 0) u.prey = pickPerson(s, raid, u, PLUNDER.meet);
   return u.prey >= 0 ? goFor(s, u, raid, px, pz) : null;
 }
@@ -218,7 +219,7 @@ function fetchTied(s: SimState, u: Unit, c: Captive, px: number, pz: number): Un
  * (`dest` -2: he runs, and doesn't stop to fight).
  */
 export function grabBrain(s: SimState, u: Unit, raid: Raid, px: number, pz: number): UnitInput | null {
-  if (raid.broke || !raid.tactics) return null;
+  if (raid.broke || !raid.tactics || keepsBack(s, u)) return null; // 33: a warlord carries nothing
   const mine = captiveOf(s, u);
   if (mine) {
     u.dest = -2;

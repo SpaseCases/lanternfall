@@ -662,6 +662,21 @@ export interface Warlord {
   id: LordId;
   region: number;
   beaten: boolean;
+  /** 33: by his fire, leading a band, laid up (hurt, not by the general), or the town's prisoner. */
+  at: 'home' | 'raid' | 'hurt' | 'held';
+  /** His body (a unit id, or -1), and in a band those of his guards. */
+  unit: number;
+  guards: number[];
+  /** The last year he led a raid in, and the tick the general last struck him (-1: hasn't). */
+  led: number;
+  struck: number;
+  /** Held: since when, whether in the dungeon (else tied up for a day), and how many signs of his escape were found. until: when he's out, or mended. */
+  since: number;
+  dungeon: boolean;
+  signs: number;
+  until: number;
+  /** He broke out: his next raid is bigger. */
+  angry: boolean;
 }
 
 /** M6: a region as the town holds it (the valley itself comes from the seed, src/sim/valley.ts). */
@@ -764,7 +779,7 @@ export interface Squad {
 /** 9h: 'blizzard' is heavy snow. */
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'blizzard';
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'plundered' | 'villagerTaken' | 'villagerFreed' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'plundered' | 'villagerTaken' | 'villagerFreed' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire' | 'lordDown' | 'lordTaken' | 'lordSign' | 'lordEscaped' | 'lordFreed';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */
@@ -1098,6 +1113,9 @@ export type Command =
   | { t: 'ransom' }
   /** 29: buy one captive villager back from the camp in this region. */
   | { t: 'buyBack'; region: number }
+  /** 33: a warlord you hold: gold for him, or a truce. */
+  | { t: 'lordRansom'; lord: LordId }
+  | { t: 'lordFree'; lord: LordId }
   /** M7: raise a new squad at a barracks (the first with room when `barracks` is -1). */
   | { t: 'recruit'; barracks: number; type: SquadType; size: number }
   /** M7: a squad's order. x, z: the point clicked (metres); fx, fz: a facing (optional). target: a gate or region id. */

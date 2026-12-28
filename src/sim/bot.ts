@@ -45,6 +45,7 @@ import { bardProblem, steelProblem } from './army.ts';
 import { horseProblem } from './stable.ts';
 import type { Building, Command, Raid, SimState, Squad, Unit } from './types.ts';
 import { claimProblem, regionAt, valleyOf } from './territory.ts';
+import { prisonerProblem, prisoners } from './chiefs.ts';
 import { standing } from './warlords.ts';
 import { scoutBound } from './scouts.ts';
 import { worthBack } from './lostLand.ts';
@@ -434,8 +435,11 @@ export function botCommands(s: SimState): Command[] {
   const hands: Command[] = s.reserve === free ? [] : [{ t: 'reserve', n: free }];
   // Four times a day is often enough (a man moved about all day only walks), or when a new workplace opens.
   if (s.tick % (DAY_TICKS / 4) < BOT_EVERY || s.buildings.some((b) => b.work <= 0 && b.staff > 0 && !b.workers.length)) hands.push(...staffing(s, free));
-  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...muster(s), ...spending(s), ...facing(s), ...buildNext(s)];
+  return [...hands, ...tillage(s), ...graveyard(s), ...herding(s), ...trading(s), ...choosing(s), ...jailer(s), ...muster(s), ...spending(s), ...facing(s), ...buildNext(s)];
 }
+
+/** 33: a warlord it holds: kept till the first sign that he's getting out (or, with no dungeon, not at all), then freed for a truce. */
+const jailer = (s: SimState): Command[] => prisoners(s).filter((w) => (w.signs > 0 || !w.dungeon) && !prisonerProblem(s, w.id)).slice(0, 1).map((w) => ({ t: 'lordFree', lord: w.id }));
 
 /** 9t: the first answer to a town event (9s: or to a warlord) that it can pay for and that leaves it a reserve; its last answer (the default) is free. */
 function choosing(s: SimState): Command[] {

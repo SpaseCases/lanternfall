@@ -1,7 +1,7 @@
 // Every tuning number the simulation uses. Pure data: no DOM, no clocks.
 
 /** Bump with any change to the state's shape, and add a migration (M10). 6c: 8 (the 768 m land; older saves start a new town for now). 6e: 9 (planted trees, the villager's `plant`). 7c: 10 (`Building.turn`, wall kinds, gate state). */
-export const SIM_VERSION = 55;
+export const SIM_VERSION = 56;
 
 /** Fixed simulation rate (M1 answer: 30 Hz; M3/M4 raise it if the Neo has headroom). */
 export const TICK_HZ = 30;
@@ -1310,6 +1310,21 @@ export const LORD = {
  * them gather inside the nearest opening; within `close` m of one of them, he's gone for. Beating one pays `gold` and `weapons`.
  */
 export const HOLD = { count: 3, far: 150, ring: 9, gate: 1.8, clearing: 12, men: [15, 25] as const, tough: 2.4, hard: 2, leash: 22, aggro: 20, close: 6, gold: 200, weapons: 12, keepOut: 11 };
+
+/**
+ * 33 (chiefs.ts): a warlord in person, worth 4 or 5 raiders. hard, duel: × a raider's blow at a soldier and at the general; shot: the
+ * part of a shot's damage he takes. From `year` on he leads one raid a year; `men`: what he counts for among his men in the Great Siege.
+ * He keeps `behind` (m) his men with `guards` (within `near` m) until `joins` of the band is left. Down, `runs` of the band goes home. He's the general's
+ * if the general struck him in the last `claim` ticks, else laid up for `hurt`. grade: the main building a dungeon needs (a manor). held:
+ * ticks till he breaks out (from, and up to so much more; owner, 2026-12-27: half a year), signs of it after `sign` and `last` before the end; tied:
+ * how long he's held with no dungeon. angry: × his next raid after he broke out. gold: his ransom; risk: × the chance he breaks a truce
+ * he was freed for. fire: how far from his fire he stands (m); look: ticks between checks that he's home.
+ */
+export const CHIEF = {
+  hp: 150, hard: 2.5, duel: 1.6, shot: 0.4, year: 2, men: 4, behind: 10, guards: 2, near: 3, joins: 0.5, runs: 1 / 3, claim: 10 * TICK_HZ,
+  hurt: DAYS_PER_SEASON * DAY_TICKS, grade: 2, held: [5 * DAY_TICKS, 2 * DAY_TICKS] as const, sign: DAYS_PER_SEASON * DAY_TICKS, last: DAY_TICKS, tied: DAY_TICKS,
+  angry: 1.25, gold: 100, risk: 0.5, fire: 1.6, look: 15,
+};
 
 /** 8c: the men of a warlord's band: axes first, then his own kinds, at least one of each in a band of 4. */
 export function lordMix(size: number, lord: LordId): RaiderRole[] {
