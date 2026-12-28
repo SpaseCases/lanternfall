@@ -28,7 +28,7 @@ export const ACTIONS: readonly Action[] = [
   ]),
   ...act('As the general', 'general', [
     ['strike', 'Strike or shoot', 'KeyG'], ['block', 'Hold to block', 'KeyR'], ['use', 'Use, pick up, mount', 'KeyE'], ['swap', 'Last weapon', 'KeyQ'], ['torch', 'Torch', 'KeyT'],
-    ['follow', 'Squads follow me', 'KeyC'], ['charge', 'Squads charge', 'KeyV'], ['hold', 'Squads hold', 'KeyX'], ['answer', 'Answer a waiting card', 'KeyB'],
+    ['follow', 'Squads follow me', 'KeyC'], ['charge', 'Squads charge', 'KeyV'], ['hold', 'Squads hold', 'KeyX'], ['answer', 'Answer a waiting card', 'KeyB'], ['face', 'Turn to the raiders', 'KeyN'],
   ]),
   ...TOOLS.map((t): Action => ({ id: `tool:${t}`, name: TOOL_NAMES[t], group: 'Building', place: 'over', code: TOOL_KEYS[t] ?? `tool:${t}` })),
 ];

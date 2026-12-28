@@ -14,6 +14,7 @@ import { carryLoad, dropLoad, handsAct, scareDeer, stowTool, useHands } from './
 import { killDeer, spook } from './wildlife.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
 import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
+import { stepOutAt, type StepOutPlace } from './stepOut.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
 import type { MeleeName } from './config.ts';
 import type { General, GeneralInput, SimState, Unit, UnitInput } from './types.ts';
@@ -31,8 +32,8 @@ export function generalUnit(s: SimState): Unit | null {
   return null;
 }
 
-/** The 'general' command: take him (he steps out of the keep's door if he's inside) or let him go. */
-export function commandGeneral(s: SimState, on: boolean): void {
+/** The 'general' command: take him (if he's inside, he steps out of the keep's door, 30: or at the squad or gate asked for) or let him go. */
+export function commandGeneral(s: SimState, on: boolean, place: StepOutPlace = {}): void {
   const g = s.general;
   let u = generalUnit(s);
   if (!on) {
@@ -52,7 +53,8 @@ export function commandGeneral(s: SimState, on: boolean): void {
     if (g.captive) return;
     const keep = keepOf(s);
     if (!keep) return;
-    u = spawnGeneral(s, (keep.x + 1.5) * TILE, (keep.y + 3.3) * TILE, 'player', GENERAL.hp);
+    const at = stepOutAt(s, place) ?? { x: (keep.x + 1.5) * TILE, z: (keep.y + 3.3) * TILE };
+    u = spawnGeneral(s, at.x, at.z, 'player', GENERAL.hp);
     bringHorse(s, u); // 8b
   }
   u.ctrl = 'player';

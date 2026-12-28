@@ -8,10 +8,14 @@ import { ENGINE, GENERAL, HORSEBACK, WEAPON_ORDER, type WeaponName } from '../si
 import { groundAt } from '../render/city/terrain.ts';
 import type { Command, GeneralInput, SimState } from '../sim/types.ts';
 import { canHold, handsFull } from '../sim/gear.ts';
+import type { StepOutPlace } from '../sim/stepOut.ts';
+import { yawTo } from './compass.ts';
 import type { Keys } from './keys.ts';
+import { raidBands } from './raidBands.ts';
 
 const SENSITIVITY = 0.0022;
 const FOV = 72;
+const TURN = 9; // 30: how fast N turns his head to the raiders.
 /** 9: his eye while he works a ballista: this far over its stock and behind its pivot (m), tilting with it. */
 const SIGHT = { up: ENGINE.hand.sight, back: 1.05 };
 /** 7k: how long the view takes to go down with him (s). */
@@ -40,6 +44,9 @@ export class FirstPerson {
   private use = false;
   private quick = false;
   private torch = false;
+  /** 30: N: look for the raiders at the next tick; then the way his head is turning, until the mouse moves. */
+  private face = false;
+  private turnTo: number | null = null;
   /** His eyes over his feet as drawn: they rise into the saddle and come down again (m); the hooves' beat (metres ridden). */
   private eye = GENERAL.eye;
   private tilt = 0;
@@ -57,6 +64,7 @@ export class FirstPerson {
     document.addEventListener('mousemove', (e) => {
       if (!this.active || document.pointerLockElement !== el) return;
       this.yaw -= e.movementX * SENSITIVITY;
+      this.turnTo = null;
       this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - e.movementY * SENSITIVITY));
     });
     el.addEventListener('mousedown', (e) => {
@@ -97,13 +105,17 @@ export class FirstPerson {
     return !s.general.captive && s.buildings.some((b) => b.kind === 'keep') && s.outcome === 'playing';
   }
 
-  enter(s: SimState, camera: THREE.PerspectiveCamera): void {
+  enter(s: SimState, camera: THREE.PerspectiveCamera, place: StepOutPlace = {}, from: { x: number; z: number } | null = null): void {
     if (this.active || !FirstPerson.ready(s)) return;
-    this.queue({ t: 'general', on: true });
+    this.queue({ t: 'general', on: true, ...place });
     this.active = true;
-    // Already out (walking home)? Pick up his facing; otherwise he steps out facing south.
+    // Already out (walking home)? Pick up his facing; otherwise he steps out (`from`: about where) facing the nearest
+    // raiders anybody has seen (30), or south.
     const g = s.general;
-    this.yaw = g.unit >= 0 ? Math.atan2(-g.fx, -g.fz) : Math.PI;
+    const band = g.unit < 0 && from ? raidBands(s.units, from.x, from.z, s.raids)[0] : undefined;
+    this.yaw = g.unit >= 0 ? Math.atan2(-g.fx, -g.fz) : band ? yawTo(from!.x, from!.z, band.x, band.z) : Math.PI;
+    this.face = false;
+    this.turnTo = null;
     this.pitch = 0;
     this.hold = this.block = this.click = this.use = this.torch = false;
     this.fovSaved = camera.fov;
@@ -164,6 +176,7 @@ export class FirstPerson {
       return true;
     }
     if (code === 'KeyT') return (this.torch = true);
+    if (code === 'KeyN') return (this.face = true);
     return false;
   }
 
@@ -179,6 +192,12 @@ export class FirstPerson {
     }
     // What he can't take up now (not his, or not in the saddle) isn't asked for again later.
     if ((this.want === s.general.weapon && !handsFull(s.general)) || (this.want && !canHold(s.general, this.want))) this.want = null;
+    if (this.face) {
+      this.face = false;
+      const u = s.units.find((o) => o.id === s.general.unit);
+      const band = u && raidBands(s.units, u.x, u.z, s.raids)[0];
+      if (band) this.turnTo = yawTo(u.x, u.z, band.x, band.z);
+    }
     let f = 0;
     let r = 0;
     if (k.down('KeyW') || k.down('ArrowUp')) f += 1;
@@ -222,6 +241,13 @@ export class FirstPerson {
    * with the horse. Returns metres moved (for the bob).
    */
   updateCamera(camera: THREE.PerspectiveCamera, x: number, z: number, dt: number, feet?: number, mounted = false, engine: { x: number; z: number; slope: number } | null = null): number {
+    if (this.turnTo !== null) {
+      const left = Math.atan2(Math.sin(this.turnTo - this.yaw), Math.cos(this.turnTo - this.yaw));
+      const k = Math.min(1, dt * TURN);
+      this.yaw += left * k;
+      this.pitch -= this.pitch * k;
+      if (Math.abs(left) < 0.005) this.turnTo = null;
+    }
     // 7j: `feet`: up on a wall walk or a tower's floor (or on its ladder), where he stands.
     const moved = Math.hypot(x - this.prev.x, z - this.prev.z);
     this.eye += ((mounted ? HORSEBACK.eye : GENERAL.eye) - this.eye) * Math.min(1, dt * 7);

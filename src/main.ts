@@ -56,6 +56,7 @@ import { applyCommands, step } from './sim/sim.ts';
 import { NO_RAIDS } from './sim/raids.ts';
 import { ROOF } from './sim/stairTower.ts';
 import { createState } from './sim/state.ts';
+import { mayStepOut, type StepOutPlace } from './sim/stepOut.ts';
 import { useValley } from './sim/land.ts';
 import { updateVeil } from './render/veil.ts';
 import { valleyFor } from './sim/valley.ts';
@@ -411,11 +412,25 @@ let lastHurt = -1;
 /** Dev: draw his body even in first person. */
 let showGen = false;
 
+/** 30: the picked gate or the first chosen squad, if he may step out there: what F says, and about where it is. */
+function stepOutPick(): { place: StepOutPlace; x: number; z: number; say: string } | null {
+  const gate = selected && 'id' in selected ? state.buildings.find((b) => b.id === (selected as { id: number }).id && b.kind === 'gate') : undefined;
+  if (gate && mayStepOut(state, { gate: gate.id })) return { place: { gate: gate.id }, x: (gate.x + 0.5) * TILE, z: (gate.y + 0.5) * TILE, say: 'at this gate' };
+  const squad = state.squads.find((q) => q.id === orders.chosen[0]);
+  if (squad && mayStepOut(state, { squad: squad.id })) return { place: { squad: squad.id }, x: squad.ax, z: squad.az, say: `at ${squad.name}` };
+  return null;
+}
+function doorOf(): { x: number; z: number } | null {
+  const k = state.buildings.find((b) => b.kind === 'keep');
+  return k ? { x: (k.x + 1.5) * TILE, z: (k.y + 3.3) * TILE } : null;
+}
+
 function enterFirstPerson(): void {
   if (!FirstPerson.ready(state)) return;
   tool.select(null);
   speed = 1;
-  fp.enter(state, world.camera);
+  const at = stepOutPick();
+  fp.enter(state, world.camera, at?.place, at ?? doorOf());
   hudEl.classList.add('fp');
 }
 
@@ -773,7 +788,7 @@ startLoop(
     trade.update(state, fp.active ? null : selected);
     happiness.update(state);
     engines.update(state, fp.active ? null : selectedEngine);
-    genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad' });
+    genHud.update(state, { firstPerson: fp.active, locked: fp.locked, alive: !!gu, trackpad: settings.pointer === 'trackpad', yaw: fp.yaw, place: fp.active ? '' : stepOutPick()?.say ?? '' });
     {
       const v = camera.view();
       hints.update(state, { on: settings.hints && !fp.active, trackpad: settings.pointer === 'trackpad', pose: `${Math.round(v.tx / 4)} ${Math.round(v.tz / 4)} ${Math.round(v.dist / 4)} ${v.yaw.toFixed(1)}` });

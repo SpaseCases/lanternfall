@@ -127,6 +127,24 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 .gen-held div { flex-basis: 100%; }
 .gen-take { position: absolute; bottom: calc(var(--bar-h, 0px) + 28px); right: 14px; padding: 7px 14px; font-weight: 700; pointer-events: auto; }
 #hud.fp .toasts { bottom: 100px; }
+/* 30: the general's compass takes the goods bar's place, between the edge and the clock. */
+#hud.fp .res { display: none; }
+.compass { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: clamp(260px, calc(100% - 750px), 620px); height: 46px; padding: 0 20px; border: 1px solid transparent; border-image: var(--paper-panel) 34 fill / 34px / 14px stretch; }
+.compass .strip { position: relative; height: 100%; }
+.compass .now { position: absolute; top: 0; left: 50%; border: 6px solid transparent; border-top: 8px solid var(--ink); transform: translateX(-50%); }
+.compass .at { position: absolute; inset: 0; pointer-events: none; }
+.compass .at > span { position: absolute; left: 0; top: 50%; transform: translate(-50%, -50%); font-weight: 700; font-size: 21px; line-height: 1; }
+.compass .half > span { font-size: 15px; }
+.compass .line > span { width: 1.6px; height: 10px; background: var(--ink); opacity: 0.65; }
+.compass .mark svg { display: block; width: 22px; height: 22px; }
+.compass .band { z-index: 1; }
+.compass .band svg { width: 26px; height: 26px; }
+.compass .band b { position: absolute; top: 39px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 17px; color: var(--light); text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+.compass .band[data-edge='-1'] > span::before, .compass .band[data-edge='1'] > span::after { content: ''; position: absolute; top: 5px; border: 8px solid transparent; }
+.compass .band[data-edge='-1'] > span { margin-left: 14px; }
+.compass .band[data-edge='1'] > span { margin-left: -14px; }
+.compass .band[data-edge='-1'] > span::before { right: 27px; border-right: 10px solid #b3261e; border-left: 0; }
+.compass .band[data-edge='1'] > span::after { left: 27px; border-left: 10px solid #b3261e; border-right: 0; }
 #hud.fp .buildbar, #hud.fp .speed, #hud.fp .hint, #hud.fp .stores, #hud.fp .more { display: none; }
 
 /* M7: the army panel */

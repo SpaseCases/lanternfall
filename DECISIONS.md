@@ -817,3 +817,10 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **One alarm per attack:** it sounds again only after 60 seconds without a blow. The banner says it, so there is no message as well.
 - **The slowdown belongs to the player's speed, not the rules:** the same seed gives the same town with it on or off.
 - **The build tabs stay above the tools, in the middle.** The bar's width still follows the open tab; a bar as wide as the Walls tab everywhere would cover more of the land.
+
+## 2026-12-27 · 30: the general finds the fight
+- **He steps out at once at a chosen squad or a manned gate** (owner), raiders near or not. Only when he was inside: walking home, he is taken up where he is, so F can't lift him out of a fight.
+- **The compass marks only the nearest band, with metres, and stands where the goods were** (owner): in first person the goods bar is hidden.
+- **N turns his head to the nearest band** (owner). It is a key of its own in the settings ("Turn to the raiders").
+- **A band nobody has seen is never marked, faced or cleared of fog;** a farther one that was seen is shown instead, which gives nothing away.
+- **The lifted fog is drawing only:** the land stays undiscovered.

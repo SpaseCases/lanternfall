@@ -90,7 +90,7 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
         break;
       }
       case 'unit': playerInputs.units.set(c.id, c.input); break;
-      case 'general': commandGeneral(s, c.on); break;
+      case 'general': commandGeneral(s, c.on, c); break;
       case 'clearCamp': clearCamp(s, c.region); break;
       case 'gen': playerInputs.general = c.input; break;
       case 'reserve': s.reserve = Math.max(0, Math.min(99, Math.floor(c.n))); break;
