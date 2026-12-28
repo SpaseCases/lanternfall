@@ -832,3 +832,13 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **They lie in real places, not only in the drawing,** so what he walks round is what the rules know. They get up at 05:00, six hours before the assault, and it goes as before.
 - **Soldiers near, or any blow, wake the camp at once:** the night helps one man, not an army.
 - **Only a camped siege's engines, by night:** burning rams in three seconds in the middle of an assault would undo the siege.
+
+## 2026-12-27 · 32: two camps
+- **Owner: A to all four:** some winters from year 3 (about every second, by the town's seed) and always the Great Siege; about 60 and 40; both attack at once; about 24 games on Normal.
+- **Built before 28 and 29, not after** (owner, 2026-12-27), beside 25 on Duet. 28 and 29 start from its `raids.ts`.
+- **Two raids tied together, not one raid with two places:** the camp, its night, its engines and its drawing already belonged to a raid. What counts a siege counts both: it is won, and adds one to the raids survived, when both are beaten. Each camp breaks on its own losses.
+- **The first side is drawn as before; if no way in lies a quarter turn from it, another pair is drawn.** On 60 seeds tried the land always had a pair. With none there is one camp.
+- **The sides are named as the camps lie round the main building,** not by the map edge the men set out from, so the horn points where the camp will be.
+- **An odd ram goes to the smaller camp,** so it always has a way in; siege towers and trebuchets stay with the bigger one. A warlord's men stay together in one camp.
+- **Without scouts the second camp is announced when it is pitched, but not where:** a surprise, not a trap.
+- **The siege check plays each town once and then branches,** with and without the second camp, because the same town compared with itself says more than loose games.
