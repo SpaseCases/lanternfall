@@ -1,9 +1,11 @@
 // 9: how many raiders the general is worth. He stands on open ground, on foot, and N axemen come at him from the half circle in front.
 // A scripted player fights: turns to the nearest, blocks a blow he has had `REACT` ticks to see (and misses some), strikes when
 // one is in reach, steps back when they get round him. Prints his wins per N and the most he beats at least half the time.
-// node tools/duel-check.ts [--trials=16] [--from=2] [--most=8] [--weapon=sword|mace|axe]
-import { GRID, RAIDER_MELEE, RAIDERS, TICK_HZ, type WeaponName } from '../src/sim/config.ts';
+// 34: --lords: each warlord alone against him, by three hands: one who blocks and steps aside, one who only blocks, one who only strikes.
+// node tools/duel-check.ts [--lords [--lord=widow] [--guards=2]] [--trials=16] [--from=2] [--most=8] [--weapon=sword|mace|axe]
+import { CHIEF, DUEL, GRID, LORD_IDS, RAIDER_MELEE, RAIDERS, TICK_HZ, type LordId, type WeaponName } from '../src/sim/config.ts';
 import { GEN_IDLE, generalUnit } from '../src/sim/general.ts';
+import { rideOut } from '../src/sim/chiefs.ts';
 import { clearDeposits } from '../src/sim/nodes.ts';
 import { step } from '../src/sim/sim.ts';
 import { addRaider, createState } from '../src/sim/state.ts';
@@ -81,7 +83,55 @@ function play(s: SimState, u: Unit, live: Unit[], misread: Map<Unit, boolean>, r
   return { ...GEN_IDLE, mx, mz, fx: Math.sin(to), fz: Math.cos(to), block: block || (!swing && by[0]!.d < 2), click: swing, weapon };
 }
 
-if (process.argv[1]?.endsWith('duel-check.ts')) {
+/** 34: how he fights a warlord. */
+export type Hand = 'sound' | 'blocks' | 'strikes';
+/** One fight against a warlord on foot (`guards`: with his two axemen). He leaves the general alone past 40 s of it: a draw. */
+export function lordDuel(seed: number, id: LordId, hand: Hand, weapon: WeaponName = 'sword', guards = 0): Duel {
+  const s = createState(seed, { territory: false });
+  clearDeposits(s, 0, 0, GRID - 1, GRID - 1);
+  s.nextRaid = 1e6;
+  step(s, [{ t: 'general', on: true }, ...(weapon === 'sword' || weapon === 'bow' ? [] : [{ t: 'giveGear' as const, items: [weapon] }])]);
+  const g = generalUnit(s)!;
+  [g.x, g.z] = [60, 60];
+  let dice = seed * 7919 + LORD_IDS.indexOf(id) * 104729 + 11;
+  const roll = (): number => ((dice = (Math.imul(dice, 1103515245) + 12345) >>> 0) / 2 ** 32);
+  const u = addRaider(s, 60, 65.5, CHIEF.hp, -1);
+  if (!s.warlords.some((o) => o.id === id)) s.warlords.push({ id, region: 0, beaten: false, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false, blow: '', blows: 0, ax: 0, az: 0, open: -1 });
+  rideOut(s, id, u);
+  u.role = 'axe';
+  const w = s.warlords.find((o) => o.id === id)!;
+  const men = Array.from({ length: guards }, (_, i) => addRaider(s, 58 + i * 4, 66, RAIDERS.axe.hp, -1));
+  const misread = new Map<Unit, boolean>();
+  let side = 1, wrong = false, was = 0;
+  for (let t = 0; t < LIMIT * TICK_HZ; t++) {
+    const me = generalUnit(s);
+    if (!me || u.hp <= 0) return { won: !!me, hp: me?.hp ?? 0, secs: t / TICK_HZ, killed: u.hp <= 0 ? 1 : 0 };
+    const heavy = u.timer > 0 && w.blow === 'heavy';
+    if (u.timer > was) (side = roll() < 0.5 ? 1 : -1), (wrong = roll() < MISREAD);
+    was = u.timer;
+    let input = play(s, me, [u, ...men].filter((m) => m.hp > 0), misread, roll, weapon);
+    if (hand === 'strikes') input = { ...input, block: false, click: s.general.stamina >= 12 };
+    const dx = u.x - me.x, dz = u.z - me.z, d = Math.hypot(dx, dz) || 1;
+    // He sees the big one coming, and goes once it's committed (and he has had his moment to see that).
+    if (hand === 'sound' && heavy && !wrong) {
+      input = { ...input, block: false, click: false };
+      if (u.timer <= DUEL.lock - 2) input = { ...input, mx: (dz / d) * side, mz: (-dx / d) * side, sprint: true };
+    } else if (d > 1.6 && u.timer <= 0) input = { ...input, mx: dx / d, mz: dz / d };
+    step(s, [{ t: 'gen', input }]);
+  }
+  return { won: false, hp: -1, secs: LIMIT, killed: 0 };
+}
+
+if (process.argv.includes('--lords')) {
+  const n = Number(process.argv.find((a) => a.startsWith('--trials='))?.slice(9) ?? 16);
+  const weapon = (process.argv.find((a) => a.startsWith('--weapon='))?.slice(9) ?? 'sword') as WeaponName;
+  const guards = Number(process.argv.find((a) => a.startsWith('--guards='))?.slice(9) ?? 0);
+  const one = process.argv.find((a) => a.startsWith('--lord='))?.slice(7);
+  for (const id of LORD_IDS.filter((o) => !one || o === one)) console.log(`${id.padEnd(7)}`, (['sound', 'blocks', 'strikes'] as Hand[]).map((hand) => {
+    const all = Array.from({ length: n }, (_, i) => lordDuel(i + 1, id, hand, weapon, guards)), won = all.filter((d) => d.won);
+    return `${hand}: ${won.length}/${n} won, ${won.length ? Math.round(won.reduce((a, d) => a + d.hp, 0) / won.length) : '-'} hp left, ${(all.reduce((a, d) => a + d.secs, 0) / n).toFixed(0)} s`;
+  }).join(' | '));
+} else if (process.argv[1]?.endsWith('duel-check.ts')) {
   const opt = (k: string, d: string): string => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
   const trials = Number(opt('trials', '16'));
   const weapon = opt('weapon', 'sword') as WeaponName;

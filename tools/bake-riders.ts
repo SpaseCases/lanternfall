@@ -6,11 +6,11 @@
 
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { GENERAL_RIDER, HORSE_SLOTS, LANCERS, RAIDER_RIDERS, WAR_LANCERS } from '../src/data/riders.ts';
+import { GENERAL_RIDER, HORSE_SLOTS, LANCERS, LORD_RIDER, RAIDER_RIDERS, WAR_LANCERS } from '../src/data/riders.ts';
 import { framesBytes, writeCrowdFile, type Baked } from './bake/crowdFile.ts';
 import { horse } from './people/army/mount.ts';
 import { boneList, figure, lancer, part, take, type RideClip } from './people/army/ridden.ts';
-import { generalRider, raiderRider, type Carry } from './people/army/rider.ts';
+import { generalRider, lordRider, raiderRider, type Carry } from './people/army/rider.ts';
 import { corners } from './people/army/trim.ts';
 import { pack } from './people/crowdBin.ts';
 import { writeFrames } from './unitFile.ts';
@@ -40,7 +40,7 @@ for (const war of [false, true]) {
     ? [...WAR_LANCERS.map((n, k) => [n, all_(lancer(k))] as [string, () => ReturnType<typeof part>]),
       [GENERAL_RIDER.sword, all_(generalRider('general-sword'))], [GENERAL_RIDER.lance, all_(generalRider('lance'))], [GENERAL_RIDER.eyes, () => eyes(true)], [GENERAL_RIDER.eyesFree, () => eyes(false)],
       [GENERAL_RIDER.tack, () => part(figure(generalRider('general-sword'), true), (seg) => seg === 'tack')]]
-    : [...LANCERS.map((n, k) => [n, all_(lancer(k))] as [string, () => ReturnType<typeof part>]), ...RAIDER_RIDERS.map((n, k) => [n, all_(raiderRider(k))] as [string, () => ReturnType<typeof part>])];
+    : [...LANCERS.map((n, k) => [n, all_(lancer(k))] as [string, () => ReturnType<typeof part>]), ...RAIDER_RIDERS.map((n, k) => [n, all_(raiderRider(k))] as [string, () => ReturnType<typeof part>]), [LORD_RIDER, all_(lordRider())]];
   who.forEach(([name, rigged]) => {
     const r = rigged(), p = pack(corners(r, bones));
     const size = writeCrowdFile(path.join(dir, `${name}.bin`), { ...p, index: Uint32Array.from(p.index), frames, boneCount: bones.length, clips, fps: h.fps }, { file, type: 'half' });

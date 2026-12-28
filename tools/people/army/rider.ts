@@ -6,6 +6,7 @@
 import { add, mad, norm, sub, type Soup, type V3 } from '../mesh.ts';
 import { barding } from './barding.ts';
 import { buildFighter, rollFighter, tintsOf, type Fighter } from './cast.ts';
+import { fighterOf, KINDS } from './clips.ts';
 import { chest, dirs, hold, lean, shieldTo } from './moments.ts';
 import { horse } from './mount.ts';
 import { carried, gripNow } from './pose.ts';
@@ -31,6 +32,9 @@ export const cavalry = (seed: number, kit: number, more: Partial<Fighter> = {}):
 export const generalRider = (right: 'general-sword' | 'lance'): Fighter => rollFighter('general', 1, { right, shield: 'general', mounted: true, height: 1, girth: 1.06, quiver: false });
 /** 8: a raider horseman: a reaver with a lance and a round board shield. */
 export const raiderRider = (kit: number): Fighter => rollFighter('reaver', 2 + kit, { kit, right: 'lance', left: null, shield: kit ? 'round-half' : 'round-rays', height: 1, girth: 1.0, mounted: true });
+
+/** 34: the Red Rider on his horse: the same man as on foot (clips.ts), his sabre where the lance was. */
+export const lordRider = (): Fighter => ({ ...fighterOf(KINDS['lord-rider'][0]!), mounted: true });
 
 /** Seated, in his own space (feet where a standing man's would be), then moved so that his hips are at the origin. */
 export function seated(carry: Carry): { pose: Pose; hips: V3 } {

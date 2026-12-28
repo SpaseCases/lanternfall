@@ -7,7 +7,7 @@
 // `Warlord.at` says where he is; his body is an ordinary raider, `Warlord.unit`. raids.ts puts him in a band, sim.ts calls
 // chiefDown when he falls and stepChiefs once a tick, raiderTactics.ts asks chiefBrain. Pure: no DOM, no clock.
 
-import { CHIEF, LORDS, PARLEY, TILE, type LordId, type RaiderRole } from './config.ts';
+import { CHIEF, DUEL, LORDS, PARLEY, TILE, type LordId, type RaiderRole } from './config.ts';
 import { buildingById } from './field.ts';
 import { buildingCentre, keepOf } from './grid.ts';
 import { holdIn } from './holds.ts';
@@ -60,6 +60,7 @@ export function rideOut(s: SimState, id: LordId, u: Unit): void {
   w.at = 'raid';
   w.struck = -1;
   u.hp = CHIEF.hp;
+  if (id === 'rider') u.role = 'rider'; // 34
 }
 
 /** A man of his band joins him: the first axes are his guards. */
@@ -182,6 +183,7 @@ function letGo(s: SimState, id: LordId): Warlord {
 /** Once a tick: whoever left the field alive is home again, the hurt mend, a prisoner works his way out. */
 export function stepChiefs(s: SimState): void {
   for (const w of s.warlords) {
+    if (w.id === 'rider' && w.at === 'raid') unhorse(s, w);
     if (w.at === 'held' && !w.beaten) stepHeld(s, w);
     if (w.at === 'hurt' && s.tick >= w.until) w.at = 'home';
     if (s.tick % CHIEF.look !== 0 || (w.at !== 'home' && w.at !== 'raid') || living(s, w.unit)) continue;
@@ -195,6 +197,18 @@ export function stepChiefs(s: SimState): void {
     w.unit = u.id;
     w.struck = -1;
   }
+}
+
+/** 34: hurt enough, the Red Rider is thrown, and fights on foot from then on. */
+function unhorse(s: SimState, w: Warlord): void {
+  const u = living(s, w.unit);
+  if (u?.role !== 'rider' || u.hp > CHIEF.hp * DUEL.thrown) return;
+  u.role = 'axe';
+  u.dest = u.dest === -2 ? -2 : -1;
+  u.node = u.plant = -1;
+  u.timer = -DUEL.down;
+  w.blow = '';
+  emit(s, 'lordThrown', `${cap(LORDS[w.id].name)} is thrown from ${LORDS[w.id].their} horse!`, u);
 }
 
 function stepHeld(s: SimState, w: Warlord): void {

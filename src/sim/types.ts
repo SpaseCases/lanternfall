@@ -677,6 +677,12 @@ export interface Warlord {
   until: number;
   /** He broke out: his next raid is bigger. */
   angry: boolean;
+  /** 34: his duel with the general: the blow he is winding up (his unit's `timer`) or struck last, quick ones since a heavy one, where a heavy one falls (a direction, 0 0 until it's fixed), and the tick until which he is open. */
+  blow: '' | 'quick' | 'heavy';
+  blows: number;
+  ax: number;
+  az: number;
+  open: number;
 }
 
 /** M6: a region as the town holds it (the valley itself comes from the seed, src/sim/valley.ts). */
@@ -779,7 +785,7 @@ export interface Squad {
 /** 9h: 'blizzard' is heavy snow. */
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'blizzard';
 
-export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'plundered' | 'villagerTaken' | 'villagerFreed' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire' | 'lordDown' | 'lordTaken' | 'lordSign' | 'lordEscaped' | 'lordFreed';
+export type EventType = 'raidWarning' | 'raidSpotted' | 'raidBroken' | 'raidSurvived' | 'villagerKilled' | 'destroyed' | 'keepFallen' | 'denied' | 'villagerBorn' | 'plundered' | 'villagerTaken' | 'villagerFreed' | 'generalFell' | 'generalTaken' | 'generalBack' | 'called' | 'built' | 'idle' | 'hunger' | 'villagerLeft' | 'claimed' | 'regionLost' | 'campCleared' | 'recruited' | 'squadBroken' | 'squadRallied' | 'deserted' | 'revealed' | 'raising' | 'raised' | 'spoils' | 'dark' | 'fire' | 'burnt' | 'fireOut' | 'scoutSent' | 'scouted' | 'scoutLost' | 'horses' | 'siege' | 'won' | 'gear' | 'horseLost' | 'strongholdTaken' | 'raidOff' | 'unburied' | 'buried' | 'starved' | 'caravan' | 'caravanLost' | 'town' | 'struck' | 'herd' | 'keepHit' | 'winter' | 'sortieSeen' | 'sortieFire' | 'lordDown' | 'lordThrown' | 'lordTaken' | 'lordSign' | 'lordEscaped' | 'lordFreed';
 
 export interface SimEvent {
   /** Counts up from 1, so a reader can tell which events it has already shown. */

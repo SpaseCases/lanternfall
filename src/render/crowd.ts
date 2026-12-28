@@ -62,11 +62,15 @@ export function crowdHeader(buf: ArrayBuffer): Header {
   return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hlen))) as Header;
 }
 
+/** 34: does this body wear the town's colours? A raider's reds are his own (the Red Rider's). */
+export const townsOwn = (file: string): boolean => !file.startsWith('raider');
+
 /**
  * Reads the layout written by writeCrowdFile in tools/bake/crowdFile.ts. 4c: a file whose
- * frames live in a shared frames file takes that file's bone texture as `bones`.
+ * frames live in a shared frames file takes that file's bone texture as `bones`. `ours`: `townsOwn`,
+ * whose crimson turns into the town's colour.
  */
-export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture): CrowdData {
+export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture, ours = true): CrowdData {
   const hlen = new DataView(buf).getUint32(0, true);
   const header = crowdHeader(buf);
   const at = (k: string): ArrayBufferView => {
@@ -94,7 +98,7 @@ export function readCrowdFile(buf: ArrayBuffer, bones?: THREE.DataTexture): Crow
   geo.setAttribute('tintSlot', new THREE.BufferAttribute(header.layout.slots ? (at('slots') as Uint8Array) : new Uint8Array(vcount), 1, false));
   geo.setIndex(new THREE.BufferAttribute(at('index') as Uint16Array, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.5);
-  if (!flyBanner(geo)) shieldArms(geo); // 9j; 11: a banner bearer has a flag and no shield
+  if (ours && !flyBanner(geo)) shieldArms(geo); // 9j; 11: a banner bearer has a flag and no shield
   let tex = bones;
   if (!tex) {
     if (!header.layout.frames) throw new Error(`crowd file: frames are in ${header.frames?.file ?? '(none)'}; pass its bone texture`);
@@ -128,7 +132,7 @@ export async function loadCrowd(url: string): Promise<CrowdData> {
     framesCache.set(furl, tex);
     tex.catch(() => framesCache.delete(furl));
   }
-  return readCrowdFile(buf, await tex);
+  return readCrowdFile(buf, await tex, townsOwn(url.slice(url.lastIndexOf('/') + 1)));
 }
 
 /** How long a smooth crowd's fade between two clips takes (s). */

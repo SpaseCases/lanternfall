@@ -102,7 +102,7 @@ export function twist(p: Pose, deg: number, head = 1): void {
 export const lean = (p: Pose, deg: number): void => { const f = fwdOf(bones(p)); turn(p, 'spine_01', qaxis(cross([0, 1, 0], f), deg * D)); turn(p, 'neck_01', qaxis(cross([0, 1, 0], f), -deg * 0.8 * D)); };
 
 export type Kit = 'sword' | 'spear' | 'greataxe' | 'bow' | 'crossbow' | 'onehand';
-export const kitOf = (f: Fighter): Kit => (f.right === 'general-crossbow' ? 'crossbow' : f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
+export const kitOf = (f: Fighter): Kit => (f.right === 'general-crossbow' ? 'crossbow' : f.left && f.left.includes('bow') ? 'bow' : f.right === 'spear' ? 'spear' : f.right === 'greataxe' || f.right === 'general-axe' || f.right === 'glaive' || f.right === 'warhammer' ? 'greataxe' : f.shield ? 'sword' : 'onehand');
 
 /** How far his body and clothes stand out from the spine's line at hand height (bind pose, metres). */
 const sizes = new WeakMap<Fighter, { front: number; side: number; hip: number }>();

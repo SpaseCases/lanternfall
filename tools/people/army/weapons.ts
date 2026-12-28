@@ -10,9 +10,9 @@ import { add, clamp, cross, dot, lerp, mix3, mul, norm, plain, put, shade, slot,
 import { gripFrame, handFrame } from './hand.ts';
 import { joint, RIDE, type RigMesh } from './skin.ts';
 
-export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow' | 'sling' | 'slingstone' | 'banner';
+export type Held = 'axe' | 'axe-broad' | 'axe-hook' | 'greataxe' | 'seax' | 'cleaver' | 'sword' | 'sword-fine' | 'spear' | 'bow' | 'bow-fine' | 'torch' | 'general-sword' | 'general-axe' | 'general-bow' | 'general-mace' | 'general-crossbow' | 'lance' | 'arrow' | 'sling' | 'slingstone' | 'banner' | 'firebrand' | 'glaive' | 'warhammer' | 'sabre';
 /** Handle radius under the hand (m). */
-export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004, sling: 0.0135, slingstone: 0.0135, banner: 0.0195 };
+export const HOLD: Record<Held, number> = { axe: 0.0165, 'axe-broad': 0.0165, 'axe-hook': 0.0165, greataxe: 0.0185, seax: 0.0155, cleaver: 0.016, sword: 0.0155, 'sword-fine': 0.0155, spear: 0.0165, bow: 0.019, 'bow-fine': 0.019, torch: 0.0175, 'general-sword': 0.0165, 'general-axe': 0.0175, 'general-bow': 0.0195, 'general-mace': 0.017, 'general-crossbow': 0.0175, lance: 0.0185, arrow: 0.004, sling: 0.0135, slingstone: 0.0135, banner: 0.0195, firebrand: 0.0175, glaive: 0.0175, warhammer: 0.0195, sabre: 0.0155 };
 /** Two-handed things whose far hand holds another thickness, and how far it lies aslant the handle (degrees). */
 export const FAR: Partial<Record<Held, { r: number; aslant: number }>> = { 'general-crossbow': { r: 0.012, aslant: 48 } };
 
@@ -278,6 +278,85 @@ function torch(m: RigMesh): void {
   for (const s of [-1, 1]) m.tube([[s * 0.018, 0.4, 0.008 * s], [s * 0.032, 0.44, 0.012 * s], [s * 0.026, 0.5, 0.008 * s]], [0.013, 0.012, 0.001], 4, (i) => [plain('#ffb52e', 1.5), plain('#ff7a18', 1.3), plain('#e8420f', 1.1)][i]!);
 }
 
+// ---- 34: the warlords' own
+
+/** A tongue of flame up Y from (x, y0, z). */
+function flame(m: RigMesh, x: number, y0: number, z: number, w: number, h: number, tw: number): void {
+  m.part('flame', 70, true, 0);
+  const c = [plain('#ffd257', 1.6), plain('#ffb52e', 1.5), plain('#ff7a18', 1.35), plain('#f0500f', 1.2), plain('#d8300c', 1.05)];
+  const rows = [[0, 0.62], [0.18, 1], [0.42, 0.82], [0.7, 0.42], [1, 0.03]] as P2[];
+  m.tube(rows.map(([t]) => [x + Math.sin(t * 3 + tw) * 0.03 * t, y0 + t * h, z + Math.cos(t * 4 + tw) * 0.022 * t] as V3), rows.map(([, k]) => k * w), 7, (i) => c[i]!, { bump: (i, a) => (i ? 0.17 * Math.sin(a * 3 + tw + i) : 0) });
+}
+/** The Torchman's brand: a long iron staff with a cage of fire. */
+function firebrand(m: RigMesh): void {
+  const r = HOLD.firebrand;
+  m.part('haft', 50);
+  stick(m, [[0, -0.2, 0], [0, -0.165, 0], [0, -0.07, 0], [0, 0.07, 0], [0, 0.4, 0]], [0.021, 0.0135, r * 0.86, r * 0.86, 0.0125], 7, (i) => shade(IRON_D, [1, 0.9, 1, 1, 1.15][i]!), { cap0: IRON_D });
+  wrap(m, -0.068, 0.068, r, REDLEATHER, 7);
+  for (const y of [-0.08, 0.08, 0.3]) band(m, y, 0.014, 0.0195, BRASS);
+  // The cage: a cup, six bent bars with hooked ends, a ring round them.
+  m.part('cage', 35);
+  m.tube([[0, 0.375, 0], [0, 0.4, 0], [0, 0.42, 0]], [0.014, 0.036, 0.046], 8, () => IRON, { cap0: IRON_D, cap1: plain('#ff9a2a', 1.5) });
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); m.part('cage', 35).tube([[c * 0.043, 0.405, s * 0.043], [c * 0.066, 0.46, s * 0.066], [c * 0.064, 0.53, s * 0.064], [c * 0.083, 0.58, s * 0.083]], [0.0065, 0.0065, 0.006, 0.002], 4, () => IRON); }
+  m.part('cage', 35).loft([[0.061, 0.492], [0.074, 0.492], [0.074, 0.508], [0.061, 0.508], [0.061, 0.492]].map(([q, y]) => Array.from({ length: 10 }, (_, i) => [Math.cos((i / 10) * 6.2832) * q!, y!, Math.sin((i / 10) * 6.2832) * q!] as V3)), () => IRON_D);
+  flame(m, 0, 0.415, 0, 0.06, 0.4, 0);
+  for (const [a, w, h] of [[0.6, 0.026, 0.27], [2.8, 0.03, 0.31], [4.7, 0.025, 0.24]] as const) flame(m, Math.cos(a) * 0.034, 0.43, Math.sin(a) * 0.034, w, h, a);
+}
+/** The Grey Widow's glaive: a crescent moon on a tall black staff. */
+function glaive(m: RigMesh): void {
+  const r = HOLD.glaive, black = plain('#2b2a33'), silver = plain('#c9ccd4');
+  m.part('haft', 50);
+  stick(m, [[0, -0.33, 0], [0, -0.3, 0], [0, -0.1, 0], [0, 0.35, 0], [0, 1.02, 0]], [0.012, r * 0.9, r * 0.86, r * 0.86, 0.0145], 7, (i) => shade(black, [0.8, 0.95, 1, 1.05, 1.15][i]!), { cap0: DARKSTEEL, cap1: silver });
+  wrap(m, -0.21, 0.075, r, plain('#5d6170'), 12);
+  for (const y of [-0.225, 0.09, 0.62]) band(m, y, 0.016, 0.0205, silver);
+  // The moon, its back to the staff: held there by an arm at its middle and its lower horn.
+  const cy = 0.86, at = (a: number, q: number): P2 => [0.025 + Math.cos(a) * q, cy + Math.sin(a) * q], N = 13;
+  m.part('blade', 25);
+  const S = Array.from({ length: N }, (_, i) => {
+    const u = (i / (N - 1)) * 2 - 1, a = u * 2.05, w = 0.082 * (1 - Math.abs(u) ** 2.2) + 0.004, o = 0.2 + 0.03 * Math.abs(u) ** 3;
+    const e = at(a, o), b = at(a, o - w * 0.34), k = at(a, o - w), t = 0.0085 * (1 - 0.7 * u * u);
+    return [[e[0], e[1], 0], [b[0], b[1], t], [k[0], k[1], t * 0.5], [k[0], k[1], -t * 0.5], [b[0], b[1], -t]] as V3[];
+  });
+  m.loft(S, (_, j) => (j === 0 ? BRIGHT : j === 1 || j === 4 ? STEEL : shade(STEEL, 0.8)), { cap0: BRIGHT, cap1: BRIGHT });
+  m.part('eye', 30);
+  const q = (x: number, h: number, t: number): V3[] => [[x, cy - h, -t], [x, cy - h, t], [x, cy + h, t], [x, cy + h, -t]];
+  m.loft([q(-0.026, 0.03, 0.02), q(0.02, 0.034, 0.02), q(0.09, 0.02, 0.008), q(0.158, 0.03, 0.005)], () => DARKSTEEL, { cap0: silver, cap1: silver });
+  // Two strips of mourning cloth below it.
+  m.part('rag', 60, true);
+  for (const [z, d, w] of [[0.019, 0.26, 0.03], [-0.019, 0.2, 0.026]] as const) m.loft([[[-0.012, 0.63, z], [0.012, 0.63, z]], [[-0.03 - w, 0.63 - d * 0.5, z * 1.3], [-0.03, 0.63 - d * 0.55, z * 1.3]], [[-0.035 - w, 0.63 - d, z * 1.1], [-0.04, 0.63 - d * 1.08, z * 1.1]]], () => plain('#3a3b48'), { closed: false, out: [0, 0, Math.sign(z)], inner: plain('#22222a') });
+}
+/** The Hammer's hammer: a block of iron as long as a forearm, a beak behind. */
+function warhammer(m: RigMesh): void {
+  const r = HOLD.warhammer, cream = plain('#e4dcc4'), blue = plain('#2a5596');
+  m.part('haft', 50);
+  stick(m, [[0, -0.27, 0], [0, -0.235, 0], [0, -0.1, 0], [0, 0.1, 0], [0, 0.7, 0]], [0.024, r * 0.95, r * 0.86, r * 0.86, 0.018], 8, (i) => shade(DARKWOOD, [0.8, 0.9, 1, 1.05, 1.15][i]!), { cap0: IRON_D });
+  wrap(m, -0.21, 0.08, r, LEATHER_D, 12);
+  band(m, -0.25, 0.034, 0.0275, IRON);
+  for (const s of [-1, 1]) { m.part('langet', 35, true); m.loft([[[-0.01, 0.38, s * 0.0205], [0.01, 0.38, s * 0.0205]], [[-0.012, 0.56, s * 0.021], [0.012, 0.56, s * 0.021]]], () => IRON, { closed: false, out: [0, 0, s] }); }
+  const y = 0.62, q = (x: number, h: number, c = 0.72): V3[] => ([[1, c], [c, 1], [-c, 1], [-1, c], [-1, -c], [-c, -1], [c, -1], [1, -c]] as P2[]).map(([a, b]) => [x, y + a * h, b * h * 0.9]);
+  m.part('hammer', 25);
+  m.loft([q(-0.052, 0.036), q(-0.046, 0.046), q(0.046, 0.046), q(0.054, 0.05), q(0.128, 0.05), q(0.136, 0.063), q(0.178, 0.063), q(0.186, 0.056)], (i) => [IRON_D, IRON, IRON, shade(IRON, 1.1), shade(IRON, 1.1), DARKSTEEL, DARKSTEEL, IRON_E][i]!, { cap0: IRON, cap1: IRON_E });
+  // The beak behind, a point on top, and his chequer painted round the neck.
+  m.part('hammer', 25);
+  const b = (x: number, h: number, t: number, d: number): V3[] => [[x, y + h - d, 0], [x, y - d, t], [x, y - h - d, 0], [x, y - d, -t]];
+  m.loft([b(-0.05, 0.032, 0.026, 0), b(-0.1, 0.024, 0.018, 0.006), b(-0.16, 0.003, 0.003, 0.03)], (i) => [IRON, DARKSTEEL, IRON_E][i]!, { cap1: IRON_E });
+  m.part('spike', 25).tube([[0, 0.66, 0], [0, 0.69, 0], [0, 0.77, 0]], [0.02, 0.017, 0.001], 6, (i) => [IRON, DARKSTEEL, IRON_E][i]!);
+  m.part('band', 35);
+  for (const [k, yy] of [[0, 0.5], [1, 0.525], [0, 0.55]] as const) m.tube([[0, yy - 0.0125, 0], [0, yy + 0.0125, 0]], [0.0225, 0.0225], 8, () => cream, { face: [1, 0, 0], strip: (_, j) => ((j + k) % 2 ? cream : blue), cap0: cream, cap1: cream });
+}
+/** The Red Rider's sabre: a long curve, brass at the hand. */
+function sabre(m: RigMesh): void {
+  const r = HOLD.sabre;
+  wrap(m, -0.06, 0.06, r, REDLEATHER, 7);
+  m.part('pommel', 30).ball([-0.006, -0.077, 0], [0.024, 0.019, 0.018], GOLD, 4, 7);
+  m.part('guard', 32);
+  const xs = [-0.075, -0.06, 0, 0.055, 0.072];
+  m.loft(xs.map((x) => { const h = 0.009, t = 0.013 - 0.05 * Math.abs(x) * 0.8, y = 0.074 - x * 0.18; return [[x, y - h, -t], [x, y - h, t], [x, y + h, t], [x, y + h, -t]] as V3[]; }), () => GOLD, { cap0: GOLD_D, cap1: GOLD_D });
+  // A bow of brass over the knuckles.
+  m.part('guard', 32).tube([[0.066, 0.064, 0], [0.074, 0.02, 0], [0.062, -0.04, 0], [0.012, -0.08, 0]], [0.0055, 0.0055, 0.0055, 0.005], 5, () => GOLD);
+  blade(m, [[0.082, -0.015, 0.018, 0.0055], [0.24, -0.012, 0.023, 0.0052], [0.42, -0.018, 0.02, 0.0048], [0.58, -0.038, 0.004, 0.0044], [0.7, -0.062, -0.012, 0.0042], [0.79, -0.092, -0.044, 0.0036]], 0.3, STEEL, BRIGHT, [-0.126, 0.875, 0]);
+}
+
 // ---- Second set: the general's mace and crossbow, the cavalry's lance
 
 /** A flanged mace, as long as the axes: steel haft in red leather, six flanges, gold where the general's things have it. */
@@ -460,6 +539,10 @@ export function buildHeld(m: RigMesh, kind: Held, f: Frame, o: { /** The lance's
     if (kind === 'greataxe') greataxe(m);
     else if (kind === 'seax' || kind === 'cleaver') seax(m, kind);
     else if (kind === 'sword' || kind === 'sword-fine' || kind === 'general-sword') sword(m, kind);
+    else if (kind === 'firebrand') firebrand(m);
+    else if (kind === 'glaive') glaive(m);
+    else if (kind === 'warhammer') warhammer(m);
+    else if (kind === 'sabre') sabre(m);
     else if (kind === 'spear') spear(m);
     else if (kind === 'bow' || kind === 'bow-fine' || kind === 'general-bow') bow(m, kind, o.nock, o.rigged);
     else if (kind === 'torch') torch(m);

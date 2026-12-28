@@ -67,7 +67,8 @@ export function figure(f: Fighter, war = false, dirs = 48): Figure {
   // 8: a raider's saddle cloth and pennon take his own cloth's colours (red and hide), not the town's crest.
   if (f.role === 'reaver') r.slot = r.slot.map((s) => (s === 5 ? 2 : s === 6 ? 1 : s));
   // 8b: the general's take his (crimson and gold, `GENERAL_TINTS` in src/render/castLooks.ts).
-  if (f.role === 'general') r.slot = r.slot.map((s) => (s === 5 ? 1 : s === 6 ? 2 : s));
+  // 34: the Red Rider's his flag's (`LORD_LOOK`, red and cream).
+  if (f.role === 'general' || f.role === 'chief') r.slot = r.slot.map((s) => (s === 5 ? 1 : s === 6 ? 2 : s));
   // A bone nothing hangs on is left out, whatever weight of nought names it.
   const used = new Set<string>();
   r.b0.forEach((b, i) => { if (Math.round((1 - r.w0[i]!) * 255) === 0) r.b1[i] = b; used.add(b); used.add(r.b1[i]!); });

@@ -331,9 +331,9 @@ export function bandBrain(s: SimState, u: Unit, raid: Raid, gen: Unit | null, px
     const pace = s.tick < raid.due ? Math.min(1, ...s.units.filter((e) => e.raid === raid.id && e.kind === 'ram' && e.hp > 0).map((e) => SIEGE.speed[e.engine || 'ram'] / RAIDER.speed)) : 1;
     return pace < 1 ? slower(raiderBrain(s, u, px, pz), pace) : null;
   }
-  if (rider) return riderBrain(s, u, raid, px, pz);
-  const back = chiefBrain(s, u, raid, px, pz); // 33
+  const back = chiefBrain(s, u, raid, px, pz); // 33 (34: before the riders: the Red Rider keeps back too)
   if (back) return back;
+  if (rider) return riderBrain(s, u, raid, px, pz);
   if (isShooter(u.role)) return shooterBrain(s, u, raid, gen, px, pz);
   if (u.role === 'torch') return torchBrain(s, u, raid, px, pz);
   if (raid.siege && u.node >= 0) {

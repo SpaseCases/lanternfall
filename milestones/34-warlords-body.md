@@ -11,7 +11,28 @@ On 2026-12-27: "Do the full version, make sure it's not too easy, and have him i
 3. **The card in cut paper** when he is taken: ransom, dungeon or truce.
 4. **The dungeon in cut paper:** him behind bars, how long he has been there, the signs that he will escape, and the choice to ransom or free him. It replaces 33's plain panel.
 
-## Open questions (ask first, recommended answer first)
+## Answered (owner, 2026-12-27)
+- **Looks:** "Set A: tools of terror": built in code from the cast. Torchman: wild red hair, soot mask, long iron fire-brand. Grey Widow: dark hood, white hair, moon-bladed glaive. Hammer: iron cap, nose bar, shoulder plates, two-handed hammer. Red Rider: red cap with a gold horsetail, long moustaches, sabre, round shield.
+- **Duel:** "Two blows, one twist each": a quick one you block, a slow heavy one that breaks the guard, so you step aside and hit him while he recovers. Widow far reach, Hammer slow and brutal, Rider quick, the Torchman's fire burns through a block a little.
+- **Red Rider:** "Mounted in raids": on foot in his stronghold; at half health he is thrown and finishes on foot.
+- **Finding him:** "Bigger, in his colours": about 15% taller, his flag's colours, nothing drawn over the world.
+- **Left for session 2:** question 4 below.
+
+## Session 1: built 2026-12-27 (looks, weapons, duel)
+- **The four bodies** (4200 triangles near, 960 far) and the Rider in the saddle; 1.4 MB in all, loaded only once a warlord can be met. No downloads. Pictures: `34-shots/looks.jpg` (beside the portraits), `34-shots/duel.jpg` (in the game).
+- **The duel** (`src/sim/duel.ts`, numbers in `DUEL`). His guard takes three quarters of a blade's damage; it is down just after his own blow, while he is open (a heavy blow that missed) and when he staggers. Light blows no longer hold him in a stagger.
+- **`duel-check --lords`, sword, 16 fights each.** A player who blocks the quick blow and steps round the heavy one wins 15 (Torchman), 16 (Widow), 14 (Hammer), 16 (Rider), with 90, 76, 56, 86 health left, in 10 to 12 s. Only blocking: 0 of 16. Only striking: 0 of 16. The Widow with two guards beside her: 6 of 8.
+- **With a bought weapon mashing can work:** the mace beats the Torchman and the Rider 7 of 8 by striking alone, the axe the Widow 6 of 8; the Hammer never. Left as it is.
+- Against ordinary axemen the general is still worth 5.
+- **Clipping, the four only:** no jumps; shafts and skirts cross 5 to 11 cm in some swings, long weapons dip 6 to 20 cm into the ground when he falls. Left.
+- **Found on the way:** the loader turned the Red Rider's red into the town's crest colour (it does that for the general's crimson). Raiders are now left out (`townsOwn` in `crowd.ts`).
+- **Not checked:** how it feels with a real mouse, the Rider's fight from the saddle beyond pictures, frame time (at most four more bodies on screen).
+- **Owner playtest:** find the Hammer in his own raid and take him down. Can you tell the two blows apart in time? Was it hard enough?
+
+## Session 2: what's left
+Scope 3 and 4: the paper card when he is taken, and the paper dungeon. Ask question 4 first, show one sample page, then draw all four. Then `milestones/35-*.md`.
+
+## Open questions (1 to 3 are answered above)
 1. **How do the bodies get made?** A: from the cast the game has, with gear built in code (helmet, cloak, weapon), as the raiders are. B: new CC0 models (asks before any download).
 2. **What makes the duel hard?** A: two attacks you can tell apart: a quick one to block and a heavy one that breaks a guard, so you must step aside. B: one attack, only faster and harder. C: a different way to fight for each of the four (the most work).
 3. **Does the Red Rider fight on horseback?** A: yes, in his raids; on foot in his stronghold. B: on foot everywhere.
@@ -25,7 +46,10 @@ Show a sample of the dungeon page with one warlord before drawing all four.
 - **33's plain card:** `src/ui/prisonerPanel.ts`, words in `prisonerLines` (`src/ui/siegeWords.ts`).
 - **The paper:** `src/ui/paperFaces.ts` (the four faces), `src/ui/parleyCard.ts` (his card), `src/ui/lordWords.ts` (`VOICES`), and the opening's paper pictures (27).
 - **His banner:** `bearers` in `src/render/bannerView.ts` puts it on his back.
-- He is a unit of kind `raider`, role `axe`: `src/render/unitView.ts` draws him as one.
+- **The duel (34):** `src/sim/duel.ts`: `pick`, `pastGuard`, `lordVsGeneral`; `hitGeneral` and `hurt` in `general.ts`; `unhorse` in `chiefs.ts`. State: `Warlord.blow`, `blows`, `ax`, `az`, `open`.
+- **His body (34):** `tools/people/army/lords.ts` (`dressLord`), weapons in `weapons.ts`, the `heavy` clip in `clips.ts` (`chop`), `LORD_BODIES`, `HEAVY`, `clipsOf` in `src/data/armyClips.ts`; the Rider in the saddle: `lordRider` in `rider.ts`, `LORD_RIDER` in `src/data/riders.ts`. Pictures: `tools/lord-shots.ts`.
+- **Drawn (34):** `src/render/unitView.ts`: `lordOf`, `lordLooks`, `riderLook`, `duels` (his blows, his fall, his guard), `lordHorse`.
+- He is a unit of kind `raider`, role `axe` (`rider` while the Red Rider is mounted).
 
 ## Notes
 - What he says when taken or let go has no words yet: `speak` keeps quiet for a man in the dungeon.

@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ARMY_CLIPS } from '../src/data/armyClips.ts';
+import { clipsOf } from '../src/data/armyClips.ts';
 import { ARMY_FILES } from './people/army/files.ts';
 import { buildFighter } from './people/army/cast.ts';
 import { bakeKind, BONES_OF, fighterOf, KINDS, type Kind } from './people/army/clips.ts';
@@ -29,7 +29,7 @@ for (const kind of (Object.keys(KINDS) as Kind[]).filter((k) => !only || only.in
   writeFrames(path.join(dir, file), bytes, bones.length * 12);
   // In the list's order; what this kind doesn't have (kneeling to work, a torch) shows its idle.
   const own = new Map(clipHeads(clips).map((h) => [h.name, h]));
-  const heads: ClipHead[] = ARMY_CLIPS.filter((c) => kind === 'raiders' || !c.endsWith('-torch')).map((c) => own.get(c) ?? { ...own.get('idle')!, name: c });
+  const heads: ClipHead[] = clipsOf(ARMY_FILES[kind][0]!).map((c) => own.get(c) ?? { ...own.get('idle')!, name: c });
   console.log(`${kind}: ${bones.length} bones, ${baked.reduce((n, c) => n + c.count, 0)} frames, ${bytes.length} bytes, ${file}`);
   who.forEach((f, i) => {
     const name = ARMY_FILES[kind][i]!;

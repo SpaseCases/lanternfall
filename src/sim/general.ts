@@ -5,7 +5,7 @@
 
 import { topOf } from './grand.ts';
 import { chiefOf, shotTakes, struckBy } from './chiefs.ts';
-import { BOW, CHIEF, CROSSBOW, CROWD, DT, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, SIEGE_NIGHT, STAGGER_SPEED, TILE, WALK } from './config.ts';
+import { BOW, CROSSBOW, CROWD, DT, DUEL, GENERAL, GRID, HORSEBACK, MELEE, HANDWORK, ONE_HANDED, RAIDER, RAIDER_MELEE, RAIDERS, SIEGE_NIGHT, STAGGER_SPEED, TILE, WALK } from './config.ts';
 import { deckAt, deckOf, deckTile, edgeOf, engineTowerAt, heightOf, isFoot, isHigh, offGround, sameFloor, startClimb, strandedDrop, walksOf, walkTop } from './walks.ts';
 import { hitsStone, laddersAt, SLOT_TILE } from './stairs.ts';
 import { buildingById, landBlocked } from './field.ts';
@@ -17,6 +17,7 @@ import { kindle, kindleAt } from './nightCamp.ts';
 import { bringHorse, horseTakes, lanceAct, mendHorse, rideAct, rideBlow, stableHorse, useHorse } from './ride.ts';
 import { aimByHand, engineInReach, handEngine, takeEngine } from './engines.ts';
 import { stepOutAt, type StepOutPlace } from './stepOut.ts';
+import { lordVsGeneral, pastGuard } from './duel.ts';
 import { IDLE, moveBy, walkTo } from './units.ts';
 import type { MeleeName } from './config.ts';
 import type { General, GeneralInput, SimState, Unit, UnitInput } from './types.ts';
@@ -355,17 +356,19 @@ function strike(s: SimState, u: Unit, g: General): void {
     met.push({ o, d });
   }
   met.sort((a, b) => a.d - b.d || a.o.id - b.o.id);
-  for (const { o } of met.slice(0, w.men)) hurt(s, o, Math.round(w.damage * rideBlow(g)), w.stagger);
+  for (const { o } of met.slice(0, w.men)) hurt(s, o, Math.round(w.damage * rideBlow(g) * pastGuard(s, o)), w.stagger);
 }
 
 /** Damage from the general to a raider or ram; a raider that lives staggers. */
 export function hurt(s: SimState, o: Unit, dmg: number, stagger: number): void {
   const g = s.general;
   struckBy(s, o); // 33
-  o.hp -= dmg;
+  const lord = o.kind === 'raider' ? chiefOf(s, o) : undefined;
+  const reels = !lord || (stagger >= RAIDER_MELEE.heavy && o.timer === 0 && pastGuard(s, o) === 1); // 34: only with his guard down, and not again while he reels
+  o.hp -= lord && s.tick < lord.open ? dmg * DUEL.bare : dmg; // 34
   g.hitTick = s.tick;
   if (o.hp <= 0) g.kills++;
-  else if (o.kind === 'raider' && !(o.timer > 0 && o.timer <= RAIDER_MELEE.committed && stagger < RAIDER_MELEE.heavy) && !(stagger < RAIDER_MELEE.heavy && chiefOf(s, o))) o.timer = -stagger; // 9: a sword doesn't stop a blow already coming down
+  else if (o.kind === 'raider' && !(o.timer > 0 && o.timer <= RAIDER_MELEE.committed && stagger < RAIDER_MELEE.heavy) && reels) o.timer = -stagger; // 9: a sword doesn't stop a blow already coming down
 }
 
 /** His eyes, bow and crossbow over the ground he stands or rides on (m). */
@@ -469,7 +472,7 @@ export function stepBolts(s: SimState): void {
 }
 
 /** Nothing built between two units (sampled every metre), nor (8c) water, rock or stakes. */
-function clearLine(s: SimState, a: Unit, b: Unit): boolean {
+export function clearLine(s: SimState, a: Unit, b: Unit): boolean {
   const land = landBlocked(s);
   const dx = b.x - a.x;
   const dz = b.z - a.z;
@@ -494,7 +497,9 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     const dx = r.x - gu.x;
     const dz = r.z - gu.z;
     const d = Math.sqrt(dx * dx + dz * dz);
-    if (d > 1e-6) moveBy(s, r, (dx / d) * STAGGER_SPEED * DT, (dz / d) * STAGGER_SPEED * DT);
+    // 34: thrown from his horse, he lands a step off and lies there.
+    const lies = chiefOf(s, r)?.blow === '' && r.timer > 10 - DUEL.down;
+    if (d > 1e-6 && !lies) moveBy(s, r, (dx / d) * STAGGER_SPEED * DT, (dz / d) * STAGGER_SPEED * DT);
     return IDLE;
   }
   // 7j: a raider's sword can't reach him up top (8a: but one who's up there too).
@@ -502,6 +507,8 @@ export function raiderVsGeneral(s: SimState, r: Unit, gu: Unit, px: number, pz: 
     r.timer = 0;
     return null;
   }
+  const lord = chiefOf(s, r);
+  if (lord) return lordVsGeneral(s, r, lord, gu, px, pz); // 34
   const dx = gu.x - r.x;
   const dz = gu.z - r.z;
   // 8b: measured from the horse's flank when he's mounted.
@@ -542,18 +549,20 @@ export function shotAtGeneral(s: SimState, gu: Unit, dmg: number, dx: number, dz
 }
 
 /** A raider's blow lands on the general: blocked from the front while he has the stamina. */
-function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number): void {
+export function hitGeneral(s: SimState, r: Unit, gu: Unit, d: number, lord?: { hits: number; heavy: boolean; burns: number }): void {
   const g = s.general;
-  let dmg: number = RAIDERS[r.role || 'axe'].damage * RAIDER_MELEE.hard * (chiefOf(s, r) ? CHIEF.duel : 1);
+  let dmg: number = (lord ? RAIDERS.axe.damage * lord.hits : RAIDERS[r.role || 'axe'].damage) * RAIDER_MELEE.hard;
   const front = d < 1e-6 || (r.x - gu.x) * g.fx + (r.z - gu.z) * g.fz >= GENERAL.blockCos * d;
   if (g.blocking && front) {
-    if (g.stamina >= GENERAL.blockCost) {
-      spend(g, GENERAL.blockCost);
+    const cost = GENERAL.blockCost * (lord ? DUEL.tires : 1);
+    if (g.stamina >= cost && !lord?.heavy) {
+      spend(g, cost);
       g.blockTick = s.tick;
-      r.timer = -6; // the blow glances off: the raider reels back a step
+      if (!lord) r.timer = -6; // the blow glances off: the raider reels back a step (34: a warlord doesn't)
+      else if (lord.burns) gu.hp -= horseTakes(s, gu, dmg * lord.burns); // the Torchman's fire comes over the rim
       return;
     }
-    // Guard broken: no stamina to take it.
+    // Guard broken: no stamina to take it, or (34) a warlord's heavy blow.
     spend(g, g.stamina);
     g.stagger = GENERAL.guardBreakTicks;
     g.blocking = false;

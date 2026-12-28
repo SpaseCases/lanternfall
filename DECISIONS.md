@@ -887,3 +887,12 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **Without the general he isn't killed or caught:** his men drag him off and he is laid up for a season. His raids still come, without him.
 - **While he is held his turn is a small band of the wild,** as when he is beaten, so the game never goes quiet. In the Great Siege his men come without him: only taking his stronghold keeps them away.
 - **Freed for a truce he keeps his word twice as well** as for a paid one: half the chance to break it.
+
+## 2026-12-27 · 34, session 1: the warlords' looks and the duel
+- **Owner:** tools of terror, built in code; two blows with one twist each; the Red Rider mounted in raids; bigger and in his flag's colours, with nothing drawn over the world.
+- **He keeps a guard.** With two blows alone he died in 5 seconds to a player who only swung. Now a blade does a quarter of its damage unless he has just struck, is open or staggers, so you have to wait for your moment.
+- **A heavy blow is aimed a third of a second before it lands** and doesn't turn after that: stepping round it always works, backing off in a line doesn't always.
+- **Light weapons can't hold him in a stagger.** The mace did, and he never got a blow in.
+- **Mashing with a bought mace or axe still beats some of them.** The weapon was paid for; the Hammer can't be beaten that way.
+- **Thrown, the Red Rider's horse is killed,** as the general's is. A loose horse would need its own behaviour.
+- **His body loads only when he can be met,** so a player who never meets one doesn't download it.

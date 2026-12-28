@@ -188,3 +188,4 @@ Owner and tester comments, newest at the bottom. Each one gets its root cause an
 | 2026-12-27 | Owner | 31's questions: his torch; E held about 3 seconds; the guard shouts and the camp wakes; a small eye | Nothing for one man to do while the besiegers camp | 31 (built) |
 | 2026-12-27 | Owner | 32's questions: some winters from year 3 and always the Great Siege; about 60 and 40; both attack at once; about 24 games on Normal. And: 32 no longer waits for 28 and 29 | Every siege was one camp on one side | 32 (built) |
 | 2026-12-27 | Owner | 33's questions: half a year in the dungeon; his next raid is bigger after an escape; under the manor; about 24 raids | The warlords existed only as cards and banners | 33 (built) |
+| 2026-12-27 | Owner | 34's questions: looks "Set A: tools of terror"; two blows, one twist each; the Red Rider mounted in raids; bigger and in his colours | A warlord looked and fought like any axeman | 34 (session 1 built; the dungeon next) |
