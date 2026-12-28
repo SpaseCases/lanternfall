@@ -1,5 +1,5 @@
 // 18: while a quarry, mine, gatherer's, hunting or fishing hut is in hand, every spot it can live off
-// glows on the ground, seen through trees and roofs; on land you don't own yet the glow is faint
+// glows on the ground (25: for a woodcutter, the trees in its reach), seen through trees and roofs; on land you don't own yet the glow is faint
 // (owner). One draw, made again only when the tool or the spots change.
 
 import * as THREE from 'three';
@@ -46,8 +46,8 @@ export function spotGeometry(spots: readonly Spot[]): THREE.BufferGeometry {
 }
 
 export interface SpotView {
-  /** `tool`: the building in hand, or null (and in first person). */
-  update(s: SimState, tool: string | null): void;
+  /** `tool`: the building in hand, or null (and in first person); `at`: where it's held. */
+  update(s: SimState, tool: string | null, at?: { x: number; y: number } | null): void;
 }
 
 export function createSpotView(scene: THREE.Scene): SpotView {
@@ -59,13 +59,13 @@ export function createSpotView(scene: THREE.Scene): SpotView {
   let looked = '';
   let drawn = '';
   return {
-    update(s, tool) {
+    update(s, tool, at = null) {
       mesh.visible = isSpotTool(tool);
       if (!isSpotTool(tool)) return;
       // What can change them: digging, scouting and claiming, a herd that moves to other woods.
-      const now = `${tool}|${s.nodeRev}|${s.regions.map((r) => (r.claimed ? 2 : r.revealed ? 1 : 0)).join('')}|${tool === 'hunter' ? s.herds.map((h) => h.home).join() : ''}`;
+      const now = `${tool}|${s.nodeRev}|${s.regions.map((r) => (r.claimed ? 2 : r.revealed ? 1 : 0)).join('')}|${tool === 'hunter' ? s.herds.map((h) => h.home).join() : tool === 'woodcutter' ? `${at?.x} ${at?.y} ${s.gridRev}` : ''}`;
       if (s === of && now === looked) return;
-      const spots = spotsFor(s, tool);
+      const spots = spotsFor(s, tool, at);
       const key = `${s.seed}|${spots.map((p) => (p.mine ? p.t : -p.t)).join()}`;
       of = s;
       looked = now;

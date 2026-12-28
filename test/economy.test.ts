@@ -127,7 +127,7 @@ test('M5: a building clears the trees under it for their wood, and they stay gon
 test('M5: a site does nothing until free villagers build it; then it takes workers', () => {
   const s = town(2);
   s.nextRaid = 1e9;
-  step(s, [{ t: 'build', kind: 'woodcutter', x: MID + 15, y: MID - 2 }, { t: 'reserve', n: 0 }]);
+  step(s, [{ t: 'build', kind: 'farm', x: MID + 15, y: MID - 2 }, { t: 'reserve', n: 0 }]);
   const site = s.buildings.at(-1)!;
   assert.ok(site.work > 0);
   run(s, 3 * TICK_HZ);
@@ -138,7 +138,7 @@ test('M5: a site does nothing until free villagers build it; then it takes worke
   assert.equal(site.work, 0, 'never finished');
   assert.ok(s.events.some((e) => e.type === 'built'));
   step(s);
-  assert.equal(site.workers.length, BUILDINGS.woodcutter.workers);
+  assert.equal(site.workers.length, BUILDINGS.farm.workers);
   // Demolishing a site gives its whole cost back.
   const wood = s.wood;
   step(s, [{ t: 'build', kind: 'house', x: MID - 6, y: MID - 6 }]);

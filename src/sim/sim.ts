@@ -8,10 +8,12 @@ import { setCrop } from './fields.ts';
 import { RAIDERS, SIEGE } from './config.ts';
 import { build, buildRoadAcross, buildWall, demolish, payLine, placeSite, placeWall } from './build.ts';
 import { offGround, stepWalks, walkTop } from './walks.ts';
+import { upgradeHouses } from './upgrades.ts';
 import { setGateHold, stepGates, upgrade } from './walls.ts';
+import { setStaff } from './work.ts';
 import { hire } from './mercs.ts';
 import { callUp, postBrain } from './towerCrew.ts';
-import { crewBrain, roomFor, setEngine, setEngineFire, stepEngines, stepShots } from './engines.ts';
+import { crewBrain, setEngine, setEngineFire, stepEngines, stepShots } from './engines.ts';
 import { setAlight, stepFire } from './fire.ts';
 import { setFirst } from './repairs.ts';
 import { stepEconomy, villagerBrain } from './economy.ts';
@@ -108,11 +110,8 @@ export function applyCommands(s: SimState, commands: readonly Command[]): Player
       case 'gear': buyGear(s, c.item); break;
       case 'giveGear': for (const item of c.items) giveGear(s, item); break;
       case 'scout': sendScout(s, c.region, c.on); break;
-      case 'staff': {
-        const b = findBuilding(s, c.id);
-        if (b) b.staff = Math.max(0, Math.min(roomFor(b), Math.floor(c.n)));
-        break;
-      }
+      case 'staff': setStaff(s, c.id, c.n, c.set === true); break;
+      case 'upgradeHouses': upgradeHouses(s, c.ids); break; // 25
     }
   }
   payLine(s); // 18

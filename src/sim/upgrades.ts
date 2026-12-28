@@ -3,7 +3,8 @@
 // squad, a tower more range and hp). It keeps working as it was while the builders are on it: what's left to do is in
 // `Building.up`, not `work`, and `grade` goes up when that's done. Numbers in UPGRADES, HOUSE and BETTER (config.ts).
 
-import { BETTER, HOUSE, SEAT, SQUAD, STORE_ADD, TICK_HZ, TOWER, UPGRADES, WORKSHOPS, type BuildingKind, type UpgradeStep } from './config.ts';
+import { BETTER, BUILDINGS, GRID, HOUSE, SEAT, SQUAD, STORE_ADD, TICK_HZ, TOWER, UPGRADES, WORKSHOPS, type BuildingKind, type UpgradeStep } from './config.ts';
+import { keepOf } from './grid.ts';
 import { seatLevel } from './seat.ts';
 import { emit } from './state.ts';
 import type { Building, SimState } from './types.ts';
@@ -88,6 +89,58 @@ export function buildUp(s: SimState, b: Building): boolean {
   s.stone -= g.stone;
   b.up = Math.max(1, Math.round(g.build * TICK_HZ));
   return true;
+}
+
+/** 25: what one order to build up a street would do now. */
+export interface StreetPlan {
+  /** The houses it builds up a step, nearest the main building first, and what they cost together. */
+  now: Building[];
+  wood: number;
+  stone: number;
+  /** Houses the stores can't pay for too. */
+  left: number;
+  /** Houses whose next step waits for a better main building, and that level. */
+  locked: number;
+  level: number;
+}
+
+/**
+ * 25: which of these houses can be built up a step, and the price: as many as the stores pay for,
+ * nearest the main building first (one that costs too much is passed over for the next). The tool
+ * shows it and the command pays it.
+ */
+export function streetPlan(s: SimState, ids: readonly number[]): StreetPlan {
+  const p: StreetPlan = { now: [], wood: 0, stone: 0, left: 0, locked: 0, level: 0 };
+  const asked = new Set(ids);
+  const k = keepOf(s);
+  const mid = (b: Building): [number, number] => [b.x + BUILDINGS[b.kind].size / 2, b.y + BUILDINGS[b.kind].size / 2];
+  const [kx, ky] = k ? mid(k) : [GRID / 2, GRID / 2];
+  const far = (b: Building): number => (mid(b)[0] - kx) ** 2 + (mid(b)[1] - ky) ** 2;
+  for (const b of s.buildings.filter((o) => o.kind === 'house' && asked.has(o.id)).sort((a, o) => far(a) - far(o) || a.id - o.id)) {
+    const why = stepProblem(s, b);
+    const g = nextStep(b);
+    if (why === 'locked') p.locked++, (p.level = Math.max(p.level, g!.level));
+    if (!g || (why && why !== 'wood' && why !== 'stone')) continue;
+    if (p.wood + g.wood > s.wood || p.stone + g.stone > s.stone) {
+      p.left++;
+      continue;
+    }
+    p.now.push(b);
+    p.wood += g.wood;
+    p.stone += g.stone;
+  }
+  return p;
+}
+
+/** 25: the 'upgradeHouses' command: a whole street a step up with one order. */
+export function upgradeHouses(s: SimState, ids: readonly number[]): void {
+  const p = streetPlan(s, ids);
+  if (!p.now.length) {
+    emit(s, 'denied', p.left ? "The stores can't pay for any of them." : 'No house there can be built up now.');
+    return;
+  }
+  for (const b of p.now) buildUp(s, b);
+  if (p.left) emit(s, 'idle', `${p.now.length} ${p.now.length === 1 ? 'house is' : 'houses are'} being built up. The stores can't pay for the other ${p.left} yet.`);
 }
 
 /** The builders are done: a step better. It keeps its damage and gains the difference in hp. */

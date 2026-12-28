@@ -224,10 +224,15 @@ export function setCrop(s: SimState, id: number, crop: Crop): void {
   f.grown = f.peak = 0;
 }
 
+/** The wood that comes back for a field taken up: half of what its tiles cost. */
+export function fieldRefund(s: SimState, f: Field): number {
+  const has = tilesOf(s, f.farm);
+  return Math.floor((fieldPrice(has) - fieldPrice(has - f.w * f.h)) * REFUND);
+}
+
 /** Takes up a field; half the wood its fence cost comes back. */
 export function removeField(s: SimState, f: Field): void {
-  const has = tilesOf(s, f.farm);
-  s.wood += Math.floor((fieldPrice(has) - fieldPrice(has - f.w * f.h)) * REFUND);
+  s.wood += fieldRefund(s, f);
   s.fields = s.fields.filter((o) => o !== f);
   s.gridRev++;
 }

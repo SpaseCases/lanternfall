@@ -6,14 +6,14 @@
 // Quarries must touch stone and mines ore; nothing else but walls and gates goes on a deposit.
 
 import { grandOf } from './grand.ts';
-import { refundEngine } from './engines.ts';
-import { BUILDINGS, GRID, LIGHT, REFUND, ROAD, ROADLESS, STONE_GRADE, type BuildableKind, type Crop, type Grazer } from './config.ts';
-import { addToStores } from './stores.ts';
+import { engineRefund } from './engines.ts';
+import { BUILDINGS, GRID, LIGHT, REFUND, ROAD, ROADLESS, STONE_GRADE, type BuildableKind, type Crop, type Grazer, type Resource } from './config.ts';
+import { addToStores, capacity } from './stores.ts';
 import { bushesNear } from './berries.ts';
 import { herdsNear, jettyTurn } from './wildlife.ts';
 import { dragYard, isLaid, isYard, removeYard, yardAt, YARD_SAY } from './yards.ts';
 import { dragField, fieldAt, fieldPrice, FIELD_SAY, isField, removeField, starterField, tilesOf } from './fields.ts';
-import { dragPasture, isPasture, PASTURE_SAY, pastureAt, pasturePrice, pasturesOf, removePasture } from './pastures.ts';
+import { dragPasture, isPasture, PASTURE_SAY, pastureAt, pastureRefund, pasturesOf, removePasture } from './pastures.ts';
 import { buildingAt, inGrid, lampAt, tileIndex } from './grid.ts';
 import { plantInReach } from './forester.ts';
 import { clearUnder, depositUnder, digTiles } from './nodes.ts';
@@ -24,7 +24,7 @@ import { besideRoad, isRoad, layRoad, removeRoad, roadMask } from './roads.ts';
 import { besideJoined, doorTurn, missingPiece, roadWay, type Way } from './roadWay.ts';
 import { laddersAt, planAt } from './stairs.ts';
 import { addBuilding, emit, removeBuilding } from './state.ts';
-import type { SimState, Waiting } from './types.ts';
+import type { Building, SimState, Waiting } from './types.ts';
 import { LAND_SAY, type LandProblem } from './landWords.ts';
 import { gateGround, landProblem, onPlaced, regionAt } from './territory.ts';
 import { isKept, joinLine, keptFrom, leaveLine, waitingAt } from './waiting.ts';
@@ -379,6 +379,37 @@ export const layPasture = (s: SimState, x0: number, y0: number, x1: number, y1: 
 export const layField = (s: SimState, x0: number, y0: number, x1: number, y1: number, crop: Crop): boolean =>
   dragField(s, x0, y0, x1, y1, crop, (p) => ({ ...LAND_SAY, ...FIELD_SAY })[p]) !== null;
 
+/**
+ * What demolishing building b gives back now: half its cost if it's finished, all of it for a site that
+ * isn't. 25: the pointer says it and `demolish` pays it, so they can't differ.
+ */
+export function refundOf(s: SimState, b: Building): Partial<Record<Resource, number>> {
+  if (b.kind === 'keep') return {};
+  const def = BUILDINGS[b.kind];
+  // 9c: a grand church or inn gives back both its prices (one still building: all of the second).
+  const grand = grandOf(b);
+  const back = b.work > 0 && !grand ? 1 : REFUND;
+  let wood = Math.floor(def.wood * back);
+  let stone = Math.floor(def.stone * back);
+  if (grand) (wood += Math.floor(grand.wood * (b.work > 0 ? 1 : REFUND))), (stone += Math.floor(grand.stone * (b.work > 0 ? 1 : REFUND)));
+  // 9g: its upgrades too, and all of one still being built.
+  const more = stepsPrice(b);
+  const next = b.up > 0 ? nextStep(b) : null;
+  wood += Math.floor(more.wood * back) + (next?.wood ?? 0);
+  stone += Math.floor(more.stone * back) + (next?.stone ?? 0);
+  if (b.kind === 'farm') wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);
+  if (b.kind === 'byre') for (const p of pasturesOf(s, b.id)) wood += pastureRefund(p); // 9p
+  // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).
+  if (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate')) stone += Math.floor(STONE_GRADE[b.kind].stone * back);
+  const out: Partial<Record<Resource, number>> = { wood, stone };
+  // 7n: half its engine, as far as the stores have room.
+  for (const [r, n] of engineRefund(b)) out[r] = (out[r] ?? 0) + Math.min(n, Math.max(0, capacity(s, r) - s[r] - (out[r] ?? 0)));
+  return out;
+}
+
+/** Is it still going up, so that it gives all its cost back? (A church being made grand is finished.) */
+export const isSite = (b: Building): boolean => b.work > 0 && !grandOf(b);
+
 /** Demolish: a finished building gives half its cost back; a site that isn't finished gives it all; one that waits has cost nothing and only leaves the line (18). */
 export function demolish(s: SimState, x: number, y: number): boolean {
   const w = waitingAt(s, x, y);
@@ -402,24 +433,7 @@ export function demolish(s: SimState, x: number, y: number): boolean {
     return true;
   }
   if (b.kind === 'keep') return false;
-  const def = BUILDINGS[b.kind];
-  // 9c: a grand church or inn gives back both its prices (one still building: all of the second).
-  const grand = grandOf(b);
-  const back = b.work > 0 && !grand ? 1 : REFUND;
-  if (grand) (s.wood += Math.floor(grand.wood * (b.work > 0 ? 1 : REFUND))), (s.stone += Math.floor(grand.stone * (b.work > 0 ? 1 : REFUND)));
-  s.wood += Math.floor(def.wood * back);
-  s.stone += Math.floor(def.stone * back);
-  // 9g: its upgrades too, and all of one still being built.
-  const more = stepsPrice(b);
-  const next = b.up > 0 ? nextStep(b) : null;
-  s.wood += Math.floor(more.wood * back) + (next?.wood ?? 0);
-  s.stone += Math.floor(more.stone * back) + (next?.stone ?? 0);
-  if (b.kind === 'farm') s.wood += Math.floor(fieldPrice(tilesOf(s, b.id)) * REFUND);
-  if (b.kind === 'byre') for (const p of pasturesOf(s, b.id)) s.wood += Math.floor(pasturePrice(p) * REFUND); // 9p
-  // 7c: a stone wall or gatehouse gives back its stone too (an upgrade still building: all of it).
-  if (b.grade === 1 && (b.kind === 'wall' || b.kind === 'gate')) s.stone += Math.floor(STONE_GRADE[b.kind].stone * back);
-
-  refundEngine(s, b);
+  for (const [r, n] of Object.entries(refundOf(s, b)) as [Resource, number][]) s[r] += n;
   removeBuilding(s, b);
   retarget(s, b, true);
   if (b.kind === 'gate') closeRoad(s, b.x, b.y);

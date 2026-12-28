@@ -50,9 +50,10 @@ export function setEngine(s: SimState, kind: EngineKind | null, x: number, y: nu
   if (kind === null) {
     const b = buildingAt(s, x, y);
     if (!b?.engine) return null;
-    refundEngine(s, b);
+    for (const [r, n] of engineRefund(b)) addToStores(s, r, n);
     b.engine = null;
     b.staff = BUILDINGS[b.kind].workers;
+    b.set = false;
     b.note = '';
     return b;
   }
@@ -102,11 +103,8 @@ export function setEngineFire(s: SimState, x: number, y: number, on: boolean): b
   return true;
 }
 
-/** Half an engine's cost back (its tower pulled down, or the engine alone). */
-export function refundEngine(s: SimState, b: Building): void {
-  if (!b.engine) return;
-  for (const [r, n] of Object.entries(ENGINE[b.engine.kind].cost) as [Resource, number][]) addToStores(s, r, Math.floor(n * REFUND));
-}
+/** Half an engine's cost (its tower pulled down, or the engine alone). */
+export const engineRefund = (b: Building): [Resource, number][] => (b.engine ? (Object.entries(ENGINE[b.engine.kind].cost) as [Resource, number][]).map(([r, n]) => [r, Math.floor(n * REFUND)]) : []);
 
 /** Workers a building has room for: an engine's crew on a tower that carries one. */
 export const roomFor = (b: Building): number => (b.engine ? ENGINE.crew : BUILDINGS[b.kind].workers);

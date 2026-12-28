@@ -80,6 +80,17 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 18: what would have to wait its turn: gray, darker than a locked one's pale, but as ready to be picked as the rest. */
 .build-tools .waits:not(.on) { filter: grayscale(1) brightness(0.84); }
 .build-tools .waits:not(.on) .name, .build-tools .waits:not(.on) .cost { opacity: 0.68; }
+/* 25: the workplaces that are stuck. */
+.stuck { max-width: 380px; padding: 7px 14px; display: flex; flex-direction: column; gap: 5px; pointer-events: auto; font-size: 13.5px; }
+.stuck > button { align-self: flex-start; font-weight: 700; padding: 3px 9px; }
+.stuck > button::after { content: '▸'; margin-left: 7px; }
+.stuck > button[aria-expanded='true']::after { content: '▾'; }
+.stuck .short { color: var(--warn); font-weight: 700; }
+.stuck .rows { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+.stuck .rows b { margin-right: 4px; }
+.stuck .rows button { text-align: left; padding: 3px 9px; }
+.work-row span { padding: 0 4px; font-weight: 700; }
+.work-row button:disabled { opacity: 0.5; cursor: default; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 6px 14px; }
 .seat button { font-size: 13px; padding: 3px 9px; }
 .seat button:disabled { opacity: 0.55; cursor: default; }

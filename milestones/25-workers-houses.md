@@ -12,7 +12,7 @@ Picked from the reviewers' lists on 2026-12-27: Q1, Q2, Q4 and Q5. On demolishin
 4. **Demolishing (Q4).** The pointer says what comes back ("back: 10 wood · 5 people lose their home"), and a finished building needs a second click. Sites, waiting sites, roads, fields and rubble still go with one.
 5. **Upgrade many houses (Q5).** One tool for a whole street, with the number of houses and the total price shown before anything is paid.
 
-## Open questions (ask first, recommended answer first)
+## Open questions (answered 2026-12-27: "A for all four")
 1. **You set a number and there are too few hands. Who goes short?** A: the workplaces on automatic; the numbers you set are filled first, and a line warns you when that leaves the farms short. B: nobody is moved; your number is only the most it may take, so + does little while hands are short.
 2. **How do you pick the houses to upgrade?** A: drag a box over them, see the count and the price, let go to order. B: a button in a house's panel, "Upgrade all huts", for the whole town.
 3. **The stores can't pay for all of them. What then?** A: it upgrades as many as they can pay for, nearest the main building first, and says how many are left. B: nothing happens until there is enough for all.
@@ -20,14 +20,12 @@ Picked from the reviewers' lists on 2026-12-27: Q1, Q2, Q4 and Q5. On demolishin
 
 ## Where things are
 Read with `tools/outline.ts`.
-- **Jobs:** `src/sim/economy.ts`: `assignJobs` (fills by `JOB_ORDER`, then as built), `slots` (none for a spent quarry or mine; a woodcutter is missing there), `jobAt` (the oldest woodcutter with work comes early: it must not be one without trees), `release`, `setNote`, `planJob` (its `woodcutter` case says "No trees left in reach."). `roomFor`: the most a workplace holds.
-- **The command:** `staff` in `src/sim/sim.ts` and `types.ts` sets `b.staff`. Today it is only an upper limit, and a new building starts at its full number, so "automatic" and "set to 2" look the same: a set number needs its own mark in the state. Used by the engine panel (`src/main.ts`, `enginePanel.ts`), `engines.ts` (`b.staff = …` when an engine is mounted or taken off) and the bot (`staffing` in `src/sim/bot.ts`): those three must keep working.
-- **Trees and logs in reach:** `pickTree` with `WOOD_REACH`, `pickLogs` (20), `treesOn` in `src/sim/nodes.ts`.
-- **The glow while placing (18):** `SPOT_TOOLS` and `spotsFor` in `src/render/nodeSpots.ts` (pure), drawn by `spotView.ts`.
-- **Demolishing:** `demolish` in `src/sim/build.ts` works out what comes back and pays it in one go: split the sum off, so the pointer and the sim say the same. The tool: `src/game/buildTool.ts` (its `demolish` branches in the click and in `update`). Since 24, `demolish` also calls `retarget`: raiders on their way to that building pick another.
-- **Upgrades:** `src/sim/upgrades.ts`: `nextStep`, `stepProblem`, `buildUp`. The `upgrade` command: `upgrade` in `walls.ts`. The panel's button: `better` in `src/ui/buildingPanel.ts`.
-- **Build bar:** tabs and tools in `mountHud` (`src/ui/hud.ts`). Since 24 every tab's tools share one place in `.build-drawer` and the bar grows with the open one; Walls, with 10 tools, is 1178 of the 1256 px there are at 1280 wide. An 11th tool on Walls would wrap; Homes has 7.
-- **Camera:** `camera.focus`, or `camera.glide` (24). Home and back: `src/game/homeKey.ts`.
+- **Jobs:** `src/sim/work.ts`: `JOB_ORDER`, `shareOut` (set numbers first, then automatic), `slots`, `hasTrees` and `treesInReach` (remembered per hut until `nodeRev` or `gridRev` changes), `spent`, `setStaff`, `farmsShort`, `stuckPlaces`. `src/sim/economy.ts`: `assignJobs` hands out what `shareOut` says.
+- **The command:** `staff` with `set: true` for the player's own number; without it, automatic. `Building.set` in `types.ts`.
+- **Pulling down:** `refundOf` and `isSite` in `src/sim/build.ts`, with `engineRefund`, `fieldRefund` and `pastureRefund` beside their own rules. The second click: `TwoClicks` in `src/game/twoClicks.ts`. The words: `src/ui/demolishWords.ts`.
+- **Many houses:** `streetPlan` and `upgradeHouses` in `src/sim/upgrades.ts`, the command `upgradeHouses` with the houses' ids. The tool is `buildup` in `src/data/tools.ts`; `boxed` and `updateStreet` in `src/game/buildTool.ts`; the words: `src/ui/streetWords.ts`.
+- **The panel's row and the stuck list:** `src/ui/workWords.ts` (words), `buildingPanel.ts` (`workRow`), `src/ui/stuckList.ts`, wired in `src/main.ts`.
+- **Trees in reach:** `spotsFor` in `src/render/nodeSpots.ts` takes the place where the hut is held.
 
 ## Notes
 - **Automatic must not change where nothing is set.** Test it against the old order: same seed, no set numbers, same workers.
@@ -49,3 +47,19 @@ Message history and saves (26), upgrading walls in one go, hiring by name, prior
 - 📷 A workplace's panel with − and +, the list of what is stuck, the trees in reach while placing a woodcutter, the demolish words, the upgrade box over a street with its price.
 - 26's notes file written (`milestones/26-messages-saves.md`), with its questions.
 - **Owner playtest:** staff a church while hands are short, then upgrade a street.
+
+## Result
+Built as answered. Save version 50; saves from 45 on still open.
+- **Workers:** − and + in every workplace's panel, and Automatic, which is lit while nothing is set. Under it, why a place is short: hands kept free, the numbers you set, or too few people. When your numbers leave the farms short, a message says so, and so do the farms' panels, the panels that hold the hands, and the stuck list.
+- **The stuck list** is a small button in the left column ("4 workplaces are stuck") that is only there when something is. It opens a line for each; a click goes there and opens the panel. A place you set to 0 isn't listed.
+- **Woodcutters** without trees or logs in reach let their workers go and hire again by themselves. While you place one, the trees in reach glow and are counted.
+- **Demolishing:** "Hut: back: 35 wood, 10 stone · 2 people lose their home. It takes two clicks", then "Click again to pull it down" for 4 seconds. Every finished building asks, walls and lamp posts too.
+- **Build up houses** is a tool on the Homes tab, without a key. Green: will be built up; gray: can't be paid for yet. A house too dear for what is left is passed over for the next.
+
+**Tried in a real browser** (headless Chromium on Duet's machine, the production build, software 3D, by mouse, in a bot town of 14 days): the workers' row, the stuck list and its glide, one click and two on a house (and one click after waiting too long), the box over a street, a woodcutter in hand. No errors in the browser's log. The pictures in `25-shots/` are the real game, at 1280×800, pixel ratio 1 and low graphics. For `stuck-list.jpg` the quarry's stone was taken away by hand and the three woodcutters put back on automatic; for `street-price.jpg` the stores were set to 130 wood and 60 stone.
+
+CHECKED
+
+**Not checked:** frame time, a real graphics card, walls and lamp posts pulled down by mouse (the rule is the same one and is tested), how the 4 seconds feel.
+
+**Owner playtest:** staff a church while hands are short, then upgrade a street. Also: does the second click annoy you on walls, and is 4 seconds enough?
