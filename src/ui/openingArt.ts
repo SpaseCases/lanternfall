@@ -31,42 +31,42 @@ export interface Picture {
   cues: readonly (readonly [number, ShotId, number])[];
 }
 
-const GLOWS = '<radialGradient id="glow"><stop offset="0" stop-color="#ffc95c" stop-opacity=".7"/><stop offset="1" stop-color="#ffc95c" stop-opacity="0"/></radialGradient>'
+export const GLOWS = '<radialGradient id="glow"><stop offset="0" stop-color="#ffc95c" stop-opacity=".7"/><stop offset="1" stop-color="#ffc95c" stop-opacity="0"/></radialGradient>'
   + '<radialGradient id="blaze"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".75"/><stop offset=".5" stop-color="#d9481c" stop-opacity=".32"/><stop offset="1" stop-color="#b03010" stop-opacity="0"/></radialGradient>';
 export const layerSvg = ({ box, draw }: Pick<Layer, 'box' | 'draw'>): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${box[2]}" height="${box[3]}" viewBox="${box.join(' ')}"><defs>${PAPER}${GLOWS}</defs>${draw}</svg>`;
 
 /** Small pieces glued into one, drawn with its foot at (x, y), `k` times as large; `s` −1 looks left. */
-const glued = (x: number, y: number, k: number, inner: string, s = 1): string =>
+export const glued = (x: number, y: number, k: number, inner: string, s = 1): string =>
   // The mirroring goes inside the filter: the paper's light turns black on a mirrored piece.
   `<g transform="translate(${x} ${y}) scale(${k})" filter="url(#p)"><g transform="scale(${s} 1)">${inner}</g></g>`;
-const blaze = (x: number, y: number, rx: number, ry: number): string => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#blaze)"/>`;
+export const blaze = (x: number, y: number, rx: number, ry: number): string => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#blaze)"/>`;
 const ring = (x: number, y: number, r: number, n: number): string => Array.from({ length: n }, (_, i) => `${Math.round(x + Math.cos((i / n) * 6.283) * r)},${Math.round(y + Math.sin((i / n) * 6.283) * r)}`).join(' ');
 
 // ---- People: about 100 high, feet at 0, looking right ----
 const SKIN = '#c9946a';
-const woman = (c: string, dark: string, scarf: string, baby = false): string =>
+export const woman = (c: string, dark: string, scarf: string, baby = false): string =>
   bit('-18,0 -13,-40 -11,-66 -3,-73 6,-72 12,-62 13,-38 20,0', c) + bit('3,-71 7,-72 12,-62 13,-38 20,0 5,0', dark)
   + bit('-10,-71 -12,-86 -3,-96 7,-95 12,-85 9,-71', scarf) + bit('3,-90 11,-86 10,-77 3,-75', SKIN)
   + (baby ? bit('4,-64 19,-68 24,-57 11,-49', '#d8c8a2') + bit('17,-67 23,-65 22,-59 17,-60', SKIN) + bit('-4,-62 18,-53 17,-46 -3,-52', dark) : bit('0,-62 15,-46 12,-40 -3,-52', dark));
-const man = (c: string, dark: string, hat: string, sack = true): string =>
+export const man = (c: string, dark: string, hat: string, sack = true): string =>
   (sack ? bit('-31,-44 -34,-65 -21,-79 -8,-71 -7,-46 -19,-39', '#8c7449') + bit('-31,-44 -33,-54 -10,-46 -19,-39', '#6d5937') : '')
   + bit('-13,0 -8,-34 0,-34 -5,0', '#33251d') + bit('5,0 0,-34 8,-34 14,0', '#271b16')
   + bit('-13,-27 -10,-68 -2,-73 8,-72 12,-62 14,-27', c) + bit('3,-72 8,-72 12,-62 14,-27 5,-27', dark)
   + bit('-6,-72 -7,-88 3,-94 11,-88 9,-74', SKIN) + bit('-10,-85 -7,-97 5,-100 14,-88 4,-88', hat) + bit('0,-62 16,-52 14,-45 -2,-52', dark);
-const elder = (c: string, dark: string): string =>
+export const elder = (c: string, dark: string): string =>
   bit('-17,0 -18,-34 -8,-60 6,-67 16,-56 11,-30 15,0', c) + bit('4,-65 16,-56 11,-30 15,0 5,0', dark)
   + bit('4,-64 4,-78 14,-84 23,-78 22,-66', SKIN) + bit('2,-70 4,-83 15,-88 17,-81 8,-76', '#cfc8b8') + bit('13,-68 23,-69 19,-52', '#d8d2c4')
   + bit('26,0 25,-60 28,-60 30,0', '#5d452c') + bit('8,-56 28,-50 27,-44 8,-47', dark);
-const child = (c: string, dark: string, hair: string): string =>
+export const child = (c: string, dark: string, hair: string): string =>
   bit('-8,0 -6,-16 0,-16 -2,0', '#33251d') + bit('3,0 0,-16 6,-16 9,0', '#271b16') + bit('-10,-12 -7,-40 6,-41 11,-12', c) + bit('2,-41 6,-41 11,-12 3,-12', dark)
   + bit('-7,-40 -8,-54 1,-60 9,-53 7,-40', SKIN) + bit('-10,-46 -8,-59 2,-63 9,-55 -2,-54', hair);
-const cart = (): string =>
+export const cart = (): string =>
   bit('-62,-40 -58,-66 -34,-80 -10,-70 8,-84 30,-70 38,-40', '#8c7449') + bit('-10,-70 8,-84 30,-70 38,-40 2,-40', '#6d5937') + bit('-50,-58 -40,-92 -22,-94 -18,-60', '#7a3527')
   + bit('-68,-22 -72,-46 48,-46 44,-22', '#6b4a2c') + bit('-70,-34 46,-34 44,-22 -68,-22', '#523820') + bit('44,-40 104,-52 104,-47 44,-32', '#523820')
   + bit(ring(-12, -20, 22, 11), '#33241a') + bit(ring(-12, -20, 15, 9), '#7d5c39') + bit(ring(-12, -20, 5, 6), '#33241a');
 /** The one red thing in every picture. `lit`: his lantern held out before him. */
-const general = (lit = true): string =>
+export const general = (lit = true): string =>
   (lit ? '<circle cx="42" cy="-66" r="62" fill="url(#glow)"/>' : '')
   + bit('-12,-52 -38,-10 -34,-7 -7,-48', '#a9afb7') + bit('-9,-6 -6,-34 2,-34 1,0 -10,0', '#241a17') + bit('5,0 4,-34 13,-34 17,0', '#1c1411')
   + bit('0,-97 15,-90 17,-24 2,-24', '#79818c') + bit('0,-58 17,-56 17,-50 0,-51', '#3c2a1c')
@@ -75,7 +75,7 @@ const general = (lit = true): string =>
   + (lit ? bit('5,-86 40,-94 42,-85 8,-73', '#8c281b') + bit('40,-93 43,-93 43,-80 40,-80', '#1c1410')
     + bit('33,-56 31,-76 52,-77 50,-56', '#f7c04a') + bit('29,-75 42,-86 55,-76', '#4a2417') + bit('38,-59 41,-73 45,-59', '#fff3c4') : bit('5,-86 26,-62 21,-55 4,-72', '#8c281b'));
 /** Against the fire: nearly black, one edge lit. */
-const raider = (arms: 'axe' | 'spear' | 'torch', c = '#1d1114', edge = '#8a3218'): string =>
+export const raider = (arms: 'axe' | 'spear' | 'torch', c = '#1d1114', edge = '#8a3218'): string =>
   bit('-18,0 -9,-33 -14,-66 -5,-79 8,-79 15,-64 11,-34 24,-2 13,0 1,-28 -7,0', c) + bit('-14,-66 -5,-79 -2,-79 -8,-62 -6,-34 -15,0 -18,0 -9,-33', edge)
   + bit('-7,-78 -9,-91 1,-101 11,-92 9,-78', c) + bit('-9,-91 1,-101 0,-96 -5,-88', edge) + bit('7,-74 27,-98 33,-93 14,-61', c)
   + (arms === 'axe' ? bit('21,-76 36,-128 41,-126 27,-74', '#2c1a14') + bit('33,-126 52,-134 56,-111 38,-113', '#7d3a22')
@@ -84,30 +84,30 @@ const raider = (arms: 'axe' | 'spear' | 'torch', c = '#1d1114', edge = '#8a3218'
   + bit(ring(-13, -52, 19, 9), '#3a1a14') + bit(ring(-13, -52, 6, 6), '#8a5a35');
 
 // ---- Fire, smoke, stone ----
-const flame = (x: number, y: number, k: number, s = 1): string => glued(x, y, k,
+export const flame = (x: number, y: number, k: number, s = 1): string => glued(x, y, k,
   bit('-30,0 -36,-32 -21,-56 -26,-86 -7,-66 2,-116 14,-70 28,-90 25,-48 38,-30 29,0', '#c43c16')
   + bit('-19,0 -23,-24 -11,-38 -13,-58 -2,-44 4,-78 11,-44 20,-54 16,-28 23,-14 18,0', '#ee8d25') + bit('-9,0 -11,-14 -3,-22 2,-44 7,-20 12,-10 9,0', '#ffd862'), s);
-const smoke = (x: number, y: number, k: number, c: string): string => glued(x, y, k,
+export const smoke = (x: number, y: number, k: number, c: string): string => glued(x, y, k,
   bit('-24,0 -34,-30 -22,-52 -46,-78 -30,-112 -50,-140 -18,-178 10,-166 30,-186 58,-150 40,-122 52,-92 26,-70 34,-40 16,-22 18,0', c));
 /** A wall with its battlements, from `a` to `b`, top at y. */
-const wall = (a: number, b: number, y: number, foot: number, w: number, c: string): string => {
+export const wall = (a: number, b: number, y: number, foot: number, w: number, c: string): string => {
   let s = `${a},${foot}`;
   for (let x = a, i = 0; x < b; x += w * 2, i++) s += ` ${x},${y - (i % 3)} ${x + w},${y + (i % 2) * 3} ${x + w},${y + w * 0.9} ${Math.min(b, x + w * 2)},${y + w * 0.85}`;
   return cut(`${s} ${b},${foot}`, c);
 };
-const tower = (x: number, w: number, y: number, foot: number, c: string, dark: string): string =>
+export const tower = (x: number, w: number, y: number, foot: number, c: string, dark: string): string =>
   cut(`${x},${foot} ${x + 5},${y + 30} ${x - 9},${y + 26} ${x - 8},${y} ${x + w * 0.2},${y + 1} ${x + w * 0.22},${y + 14} ${x + w * 0.4},${y + 13} ${x + w * 0.41},${y - 1} ${x + w * 0.62},${y} ${x + w * 0.63},${y + 13} ${x + w * 0.8},${y + 14} ${x + w * 0.81},${y} ${x + w + 9},${y + 1} ${x + w + 8},${y + 27} ${x + w - 4},${y + 31} ${x + w},${foot}`, c)
   + cut(`${x + w * 0.62},${foot} ${x + w * 0.63},${y + 13} ${x + w * 0.8},${y + 14} ${x + w * 0.81},${y} ${x + w + 9},${y + 1} ${x + w + 8},${y + 27} ${x + w - 4},${y + 31} ${x + w},${foot}`, dark);
-const slit = (x: number, y: number, k: number, c = '#f2a63a'): string => bit(`${x - 6 * k},${y} ${x - 6 * k},${y - 22 * k} ${x},${y - 31 * k} ${x + 6 * k},${y - 21 * k} ${x + 6 * k},${y}`, c);
-const roof = (x: number, y: number, w: number, h: number, wallC: string, roofC: string): string =>
+export const slit = (x: number, y: number, k: number, c = '#f2a63a'): string => bit(`${x - 6 * k},${y} ${x - 6 * k},${y - 22 * k} ${x},${y - 31 * k} ${x + 6 * k},${y - 21 * k} ${x + 6 * k},${y}`, c);
+export const roof = (x: number, y: number, w: number, h: number, wallC: string, roofC: string): string =>
   cut(`${x},${y} ${x + 2},${y - h} ${x + w},${y - h - 2} ${x + w},${y}`, wallC) + cut(`${x - 9},${y - h + 5} ${x + w * 0.3},${y - h - w * 0.62} ${x + w * 0.66},${y - h - w * 0.6} ${x + w + 10},${y - h + 4}`, roofC);
-const tent = (x: number, y: number, k: number): string => glued(x, y, k, bit('-46,0 -4,-58 6,-58 48,0', '#3b2622') + bit('0,-58 6,-58 48,0 12,0', '#291a1a') + bit('-12,0 -1,-34 9,0', '#c4541d'));
-const catapult = (x: number, y: number, k: number): string => glued(x, y, k,
+export const tent = (x: number, y: number, k: number): string => glued(x, y, k, bit('-46,0 -4,-58 6,-58 48,0', '#3b2622') + bit('0,-58 6,-58 48,0 12,0', '#291a1a') + bit('-12,0 -1,-34 9,0', '#c4541d'));
+export const catapult = (x: number, y: number, k: number): string => glued(x, y, k,
   bit('-70,0 -72,-14 72,-14 70,0', '#1b1113') + bit('-34,-12 -4,-92 6,-92 34,-12 22,-12 0,-70 -22,-12', '#1b1113') + bit('-62,-34 -56,-42 88,-160 94,-152', '#24161a') + bit('-80,-52 -54,-56 -46,-24 -74,-18', '#1b1113') + bit(ring(-50, -4, 15, 9), '#120b0d') + bit(ring(50, -4, 15, 9), '#120b0d'));
-const pine = (x: number, y: number, k: number, c: string, snow = false): string =>
+export const pine = (x: number, y: number, k: number, c: string, snow = false): string =>
   cut(`${x - 32 * k},${y} ${x},${y - 72 * k} ${x + 33 * k},${y}`, c) + cut(`${x - 24 * k},${y - 38 * k} ${x + 1},${y - 110 * k} ${x + 25 * k},${y - 37 * k}`, c)
   + (snow ? bit(`${x - 13 * k},${y - 74 * k} ${x + 1},${y - 110 * k} ${x + 12 * k},${y - 72 * k} ${x + 3 * k},${y - 80 * k}`, '#dfe6e8') + bit(`${x - 23 * k},${y - 20 * k} ${x - 13 * k},${y - 42 * k} ${x + 4 * k},${y - 28 * k}`, '#dfe6e8') : '');
-const STARS = [[90, 70], [230, 150], [380, 60], [540, 170], [690, 50], [1010, 90], [1180, 40], [1330, 160], [1500, 80]].map(([x, y]) => bit(`${x},${y! - 6} ${x! + 5},${y} ${x},${y! + 7} ${x! - 5},${y}`, '#c9bfa4')).join('');
+export const STARS = [[90, 70], [230, 150], [380, 60], [540, 170], [690, 50], [1010, 90], [1180, 40], [1330, 160], [1500, 80]].map(([x, y]) => bit(`${x},${y! - 6} ${x! + 5},${y} ${x},${y! + 7} ${x! - 5},${y}`, '#c9bfa4')).join('');
 
 // ---- 1: the old city, seen from the besiegers' camp ----
 const CITY: Picture = {

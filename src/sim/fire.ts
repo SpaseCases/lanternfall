@@ -26,6 +26,7 @@ import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { maxHp } from './walls.ts';
 import { raining, soaked } from './weather.ts';
+import { tollBuilding } from './story.ts';
 
 // ---- What burns ----
 
@@ -205,6 +206,7 @@ function burnDown(s: SimState, b: Building): void {
   b.fire = 0;
   s.stats.buildingsLost++;
   s.stats.burnt++;
+  tollBuilding(s, b, true);
   s.fireRev++;
   let lost = '';
   if (b.kind === 'storehouse' && b.work === 0) {

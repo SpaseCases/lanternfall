@@ -20,6 +20,7 @@ import { IDLE, pushed, raiderBrain, towards } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { callOff } from './warlords.ts';
 import { offGround } from './walks.ts';
+import { lordStory } from './story.ts';
 
 const cap = (w: string): string => w[0]!.toUpperCase() + w.slice(1);
 const him = (id: LordId): string => (LORDS[id].their === 'her' ? 'her' : 'him');
@@ -138,6 +139,9 @@ function seize(s: SimState, w: Warlord): void {
   w.struck = -1;
   w.dungeon = hasDungeon(s);
   w.since = s.tick;
+  const told = lordStory(s, w.id); // 35
+  told.taken++;
+  told.at = s.tick;
   w.signs = 0;
   w.until = s.tick + (w.dungeon ? CHIEF.held[0] + Math.round(CHIEF.held[1] * hash2(s.seed + s.tick, 3300)) : CHIEF.tied);
   s.parley.truces = s.parley.truces.filter((t) => t.lord !== w.id);
@@ -158,6 +162,7 @@ export function ransomLord(s: SimState, id: LordId): void {
   const why = prisonerProblem(s, id);
   if (why) return emit(s, 'denied', why);
   letGo(s, id);
+  lordStory(s, id).ransomed++;
   emit(s, 'lordFreed', `${cap(LORDS[id].name)} is ransomed for ${addToStores(s, 'gold', CHIEF.gold)} gold, and goes home.`);
 }
 
@@ -169,6 +174,7 @@ export function freeLord(s: SimState, id: LordId): void {
   const why = prisonerProblem(s, id);
   if (why) return emit(s, 'denied', why);
   letGo(s, id);
+  lordStory(s, id).freed++;
   s.parley.truces.push({ lord: id, raids: PARLEY.raids, risk: freedRisk(id) });
   emit(s, 'lordFreed', `${cap(LORDS[id].name)} goes free, and gives ${LORDS[id].their} word: a truce for ${LORDS[id].their} next ${PARLEY.raids} raids.`);
 }
@@ -222,6 +228,7 @@ function stepHeld(s: SimState, w: Warlord): void {
   }
   if (s.tick < w.until || s.raids.some((r) => !r.done)) return;
   letGo(s, w.id);
+  lordStory(s, w.id).escaped++;
   if (w.dungeon) w.angry = true;
   emit(s, 'lordEscaped', w.dungeon ? `${cap(name)} has broken out of the dungeon! ${cap(LORDS[w.id].their)} next raid will be a bigger one.` : `${cap(name)} has slipped ${LORDS[w.id].their} ropes and is gone.`);
 }

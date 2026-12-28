@@ -46,6 +46,7 @@ import { chooseParley } from './parley.ts';
 import { chooseTown } from './townEvents.ts';
 import { scoutBrain, scoutNear, sendScout, stepScouts } from './scouts.ts';
 import { stepWeather } from './weather.ts';
+import { stepStory, toll } from './story.ts';
 
 export { housingCap } from './economy.ts';
 
@@ -236,6 +237,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (u.raid !== -2 && !kept) layDead(s, u); // 9m
       if (u.kind === 'raider') dropSack(s, u); // 29
       if (u.kind === 'villager') {
+        toll(s, 'people'); // 35
         // Killed in a fall: the job is free for another.
         const b = u.job >= 0 ? findBuilding(s, u.job) : null;
         if (b) b.workers = b.workers.filter((id) => id !== u.id);
@@ -248,6 +250,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
       if (u.kind === 'soldier') {
         const q = s.squads.find((o) => o.id === u.squad);
         if (q) q.lost++;
+        toll(s, 'soldiers');
         continue;
       }
       if (u.kind === 'scout') {
@@ -265,6 +268,7 @@ export function step(s: SimState, commands: readonly Command[] = []): void {
   stepCaptive(s); // 9
   stepPlunder(s); // 29
   stepChiefs(s); // 33
+  stepStory(s); // 35
   revealWalkers(s);
   s.tick++;
 }

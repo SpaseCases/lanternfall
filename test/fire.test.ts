@@ -154,7 +154,7 @@ test('in a raid only those away from the raiders come', () => {
   for (const s of [far, near]) {
     const h = put(s, 'house', 8, 0);
     far.raids.length = 0;
-    s.raids.push({ ...JSON.parse('{}'), id: 99, size: 1, alive: 1, done: false, alight: [] } as SimState['raids'][number]);
+    s.raids.push({ ...JSON.parse('{}'), id: 99, size: 1, alive: 1, done: false, alight: [], lord: '', hosts: [], edge: 0, siege: 0, great: false } as SimState['raids'][number]);
     const p = buildingCentre(h);
     const r = addRaider(s, s === near ? p.x + 10 : p.x + 200, p.z, 30, 99);
     r.ctrl = 'player'; // he stands still

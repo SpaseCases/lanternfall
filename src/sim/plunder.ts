@@ -34,6 +34,7 @@ import { IDLE, moveBy, pushed, raiderBrain, towards } from './units.ts';
 import { valleyFor } from './valley.ts';
 import { offGround } from './walks.ts';
 import { isOpenGate } from './walls.ts';
+import { toll } from './story.ts';
 
 const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.sqrt((a.x - b.x) ** 2 + (a.z - b.z) ** 2);
 const tileAt = (x: number, z: number): number => tileIndex(tileOfMetres(x), tileOfMetres(z));
@@ -339,6 +340,7 @@ export function gotHome(s: SimState, raid: Raid, u: Unit): void {
   }
   if (c) {
     h.gone.push(c.u.id);
+    toll(s, 'taken'); // 35
     const reg = valleyFor(s.seed).regions[r]!;
     // By the fire, each a little further round it.
     const k = s.plunder.captives.filter((o) => o.region === r).length;

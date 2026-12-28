@@ -970,8 +970,41 @@ export interface SimState {
   eventSeq: number;
   /** 8a: 'won': the Great Siege is over and the keep stands (`playOn` goes on from there). */
   outcome: 'playing' | 'lost' | 'won';
+  /** 35: what the town's story is told from. */
+  story: Story;
   stats: { raidersKilled: number; raidsSurvived: number; buildingsLost: number; villagersLeft: number; hungryMornings: number; /** 7p */ repairWood: number; repairStone: number; rebuilt: number; /** 7r */ burnt: number; treesBurnt: number; /** 9b: food and grain made and spoiled, by kind. */ made: Record<Perishable | 'hay' | 'wool' | 'flax' | 'cloth', number>; spoiled: Record<Perishable, number>; /** 9m: the town's dead in graves, raiders in pits. */ buried: number; pitted: number; /** 9p: animals slaughtered. */ slaughtered: number; /** 9e: ores dug and goods forged, by kind, and wares and (9f) cloth the pedlars bought. */ forged: Record<Forged, number>; sold: number; /** 9f: gold paid to and earned from caravans, rent from the market, caravans that came and were robbed. */ trade: { spent: number; earned: number; rent: number; came: number; robbed: number }; /** 9t: how often each choice of each event was taken ('thief 2'). */ town: Record<string, number> };
 }
+
+/** 35: one time raiders were here (src/sim/story.ts), from the first band's coming to the last one's end. */
+export interface StoryNight {
+  /** When the first loss fell (`hit`), else when they came; and whether it was dark then. */
+  tick: number;
+  night: boolean;
+  hit: boolean;
+  /** Its biggest band: whose, from which side, how many; and everyone who came. */
+  lord: LordId | '';
+  edge: number;
+  band: number;
+  size: number;
+  /** The year of the siege it was (0: a raid), and whether the Great Siege. */
+  siege: number;
+  great: boolean;
+  /** The town's losses: dead, carried off, soldiers, buildings (burnt ones among them), walls and towers, and the side of a broken gate (EDGES, -1: none). */
+  people: number;
+  taken: number;
+  soldiers: number;
+  buildings: number;
+  burnt: number;
+  walls: number;
+  gate: number;
+  /** Raiders the general killed (once it's over), and whether they brought him down. */
+  kills: number;
+  fell: boolean;
+}
+/** 35: bands of his that came, how often the general took him, how he left each time, and when he was last taken (-1: never). */
+export interface StoryLord { id: LordId; came: number; taken: number; ransomed: number; freed: number; escaped: number; at: number }
+/** `last`: the newest raid counted. `won`: the tick the Great Siege was beaten (-1). `fights`: raids he killed in. */
+export interface Story { now: StoryNight | null; worst: StoryNight | null; last: number; won: number; lords: StoryLord[]; general: { fights: number; fell: number } }
 
 /** 9t: the town events (src/sim/townEvents.ts). */
 export type TownEventId = 'refugees' | 'festival' | 'merchant' | 'sickness' | 'wedding' | 'thief' | 'deserter' | 'frost' | 'child';

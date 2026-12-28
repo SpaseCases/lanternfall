@@ -902,3 +902,11 @@ The owner picked from the three reviewers' lists (`milestones/23-three-reviewers
 - **The page waits for the raid's end and for you to leave first person.** It pauses the game, and nobody can come for him before the raid is over.
 - **Bound before the gate on the first page, behind bars after:** the two pages look different, and it fits a town with no dungeon.
 - **The pictures are drawn once onto a canvas.** A hundred filtered papers take about 0.4 s, too slow to draw again while they move.
+
+## 2026-12-27 · 35: the town's story
+- **Owner:** pages you click through, from a button on the end screen, won or lost; the picture to save is a paper sheet; worded like a chronicle. The sample page as shown.
+- **Bands that are here at the same time make one night,** called after the biggest of them. Its hour is when the first loss fell, not when the band set out.
+- **The night the town falls isn't the "worst night".** The last page tells that one, so the second page keeps the worst before it.
+- **A death by fever during a raid isn't the raiders'.** Land lost for too long isn't either.
+- **The pictures follow the facts:** season, hour, whose men, how many fires, the general's weapon, timber walls for a camp or a hall. The gate is drawn broken whenever a building or wall was lost, also if the raiders got in another way.
+- **Only the valley's own three warlords** are on the wall, never the fourth.

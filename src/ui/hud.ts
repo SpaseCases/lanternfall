@@ -30,6 +30,7 @@ import { bindsRev, key } from '../game/binds.ts';
 import { foodDays, foodOf, isFood } from '../sim/larder.ts';
 import { icon, type IconName } from './goodIcons.ts';
 import { raidLine, wonText } from './siegeWords.ts';
+import { openStory } from './storyBook.ts';
 
 
 export interface HudHandlers {
@@ -277,6 +278,10 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const overBox = div('sheet', over);
   const overTitle = div('over-title', overBox);
   const overText = div('over-text', overBox);
+  const tale = document.createElement('button'); // 35
+  tale.textContent = 'Read the town’s story';
+  tale.addEventListener('click', () => lastState && openStory(lastState, h.house(), () => tale.focus()));
+  overBox.appendChild(tale);
   const on = document.createElement('button');
   on.textContent = 'Play on';
   on.addEventListener('click', () => h.playOn());

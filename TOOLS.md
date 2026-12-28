@@ -67,6 +67,8 @@ One line per tool. **Search it, don't read it whole:** `grep -n "clip-check" TOO
 - `tools/light-shots.js`: 11a: Playwright MCP snippet on the preview build: twelve fixed views by hour, season and weather of a bot town, as JPEGs, with stats and the state hash (options in its head: tag, out, only, quality, look, port). Dev hook `.air({ contact: false })` turns one air effect off, `.air(null)` puts it back. Browser tools need `&house=frontier` in the address, or they stop at the title.
 - `tools/text-fit.js`: 21: Playwright MCP snippet on the preview build: text cut off or out of its box on every menu page, build tab and building panel (window size, port and a picture folder in its head); 16: also panels lying on each other in the town (not run yet: look over its first results); about a minute.
 - `node tools/dungeon-shots.ts <out.png>`: 34: the four warlords at the gate and in the cell, one sheet, without the game (3 s).
+- `node tools/story-shots.ts <out.png> [won,lost,quiet,fled]`: 35: the town's story for made-up towns, words and pictures, one sheet, without the game (4 s).
+- `node tools/story-check.ts <out folder> [port] [1280x800]`: 35: on the preview build: every page by key and button, what fits, the saved picture, closing it (20 s).
 - `node tools/opening-shots.ts <out> [1,4]`: 27: the opening's pictures as stills, without the game (3 s).
 - `node tools/opening-check.ts <out> [port] [play,slow,key,click,again,look]`: 27: plays the opening on the preview build in headless Chromes of its own (no MCP browser needed): pictures, skipping, not twice, frame gaps at 4x CPU slowdown, the town's first look.
 - `tools/crowd-bench.js`: M3's look × crowd benchmark, run in the page with chrome-devtools `evaluate_script` `sourcePath` on the preview build.

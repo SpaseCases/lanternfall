@@ -17,6 +17,7 @@ import { towerHands, towerPace } from './towerCrew.ts';
 import type { Building, SimState, Unit } from './types.ts';
 import { heightOf } from './walks.ts';
 import { inPlainSight, rangeIn } from './weather.ts';
+import { tollBuilding } from './story.ts';
 
 export const NAMES: Record<Building['kind'], string> = {
   keep: 'The keep', house: 'A house', woodcutter: 'A woodcutter', forester: 'A forester', builder: "A builder's hut", quarry: 'A quarry',
@@ -39,6 +40,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   if (b.hp > 0) return;
   b.hp = 0;
   s.stats.buildingsLost++;
+  tollBuilding(s, b, false);
   if (b.kind === 'keep') {
     s.outcome = 'lost';
     emit(s, 'keepFallen', `${nameOf(s, b)} has fallen.`, b);
