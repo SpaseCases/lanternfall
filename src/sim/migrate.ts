@@ -8,6 +8,7 @@
 // here and a test.
 
 import { SIM_VERSION } from './config.ts';
+import { freshStory } from './story.ts';
 import type { SimState } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -37,6 +38,7 @@ const STEPS: Record<number, Step> = {
   54: (s) => ({ ...s, plunder: { captives: [], sacks: [], hoards: [] }, raids: (s.raids as Obj[]).map((r) => ({ ...r, haul: null })) }), // 29: nobody has carried anything off yet
   55: (s) => ({ ...s, warlords: (s.warlords as Obj[]).map((w) => ({ ...w, at: 'home', unit: -1, guards: [], led: 0, struck: -1, since: 0, dungeon: false, signs: 0, until: 0, angry: false })) }), // 33: each is by his fire a moment later
   56: (s) => ({ ...s, warlords: (s.warlords as Obj[]).map((w) => ({ ...w, blow: '', blows: 0, ax: 0, az: 0, open: -1 })) }), // 34: nobody is in a duel
+  57: (s) => ({ ...s, story: { ...freshStory(), last: Math.max(-1, ...(s.raids as { id: number }[]).map((r) => r.id)) } }), // 35: its story starts now
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

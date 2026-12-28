@@ -7,6 +7,7 @@ import { flockFor } from './livestock.ts';
 import { dropPastures } from './pastures.ts';
 import { emptyLarder, noSpoil } from './larder.ts';
 import { BUILDINGS, GENERAL, GRID, LEVELS, MOOD, RESERVE, SCOUT, SEAT, SIM_VERSION, START, TICK_HZ, TILE, type BuildingKind, type Level, type RaiderRole, type SiegeEngine } from './config.ts';
+import { freshStory } from './story.ts';
 import { buildingCentre, tileIndex, tileOfMetres } from './grid.ts';
 import { clearUnder, placeNodes } from './nodes.ts';
 import { clearRoads } from './roads.ts';
@@ -143,6 +144,7 @@ export function createState(seed: number, opts: FoundOptions = {}): SimState {
     events: [],
     eventSeq: 0,
     outcome: 'playing',
+    story: freshStory(),
     stats: { raidersKilled: 0, raidsSurvived: 0, buildingsLost: 0, villagersLeft: 0, hungryMornings: 0, repairWood: 0, repairStone: 0, rebuilt: 0, burnt: 0, treesBurnt: 0, made: { ...noSpoil(), hay: 0, wool: 0, flax: 0, cloth: 0 }, spoiled: noSpoil(), buried: 0, pitted: 0, slaughtered: 0, forged: { coal: 0, copper: 0, goldore: 0, steel: 0, steelarms: 0, wares: 0, gold: 0 }, sold: 0, trade: { spent: 0, earned: 0, rent: 0, came: 0, robbed: 0 }, town: {} },
   };
   const k = Math.floor(GRID / 2) - 1;
