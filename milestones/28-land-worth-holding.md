@@ -64,3 +64,18 @@ Raiders taking goods or people (29), bandits moving into lost land, raids aiming
 - 📷 A stopped workplace with its words, the stuck list, a ruined mine, the messages.
 - 29's notes file written (`milestones/29-plunder.md`), with its questions.
 - **Owner playtest:** lose an outpost and take it back.
+
+## Result
+Built as answered. Save version 53; saves from 45 on still open.
+- **Losing a region:** its workplaces let their people go and say "Not your land any more." The message counts them and gives you three days; the region under the pointer, the stuck list and each panel say the same. An outpost in time starts everything again. After three days they are ruins, and with the land back the builders put them up again for half the price. Houses, storehouses, walls and towers go on.
+- **Taking down your own outpost** counts as losing the region: the demolish words name the region and how many workplaces stop.
+- **Raiders** set out from outside your land, out of sight of your buildings and never inside a ring of walls. They still reach you at the hour they did before: they start earlier, and the horn blows earlier by the same time. Until they are near, the town works on.
+- **The bot mayor** takes lost land with workplaces on it back before it claims anything new.
+
+**Tried in a real browser** (headless Chromium on Duet's machine, the production build, software 3D, in a bot town of 12 days): the demolish words on the outpost, the loss, the panel of a stopped mine, the stuck list, the ruins after three days and their panel. No errors in the browser's log. The pictures in `28-shots/` are the real game, at 1280×800, pixel ratio 1 and low graphics; for them the outpost was taken down by command and the clock put forward to the third day. The look found one thing, fixed since: a stopped place still said when builders would come and offered "Repair this first".
+
+**Checked:** the whole test run, types and build. Only `viewModel` ("generalGear.ts is what its builder makes") fails, as it does on `main` on Duet's machine. Five older tests expected the horn or the raid at the old hour, or people working on land the town didn't hold, and were changed: `raids`, `sim`, `territory`, `seat`, `happiness`. New: `test/lost-land.test.ts`, with raids in 20 lands. A longer check by script (8 to 10 lands, several raids each, towns with 0 to 9 more regions): no band on held land, in a ring or in sight of a building; every band arrived, nearly always within about a minute of the hour. The horn blew earlier by up to 0.8 of a day, usually by 0.03 to 0.3. A few Riders came close to a town without extra land only after more than two days; Riders keep away from walls, and nothing there stood outside them (my reading, not checked further). Choosing where a band starts takes up to 62 ms, once a raid.
+
+**Not checked:** frame time, a real graphics card, how hard raids are now (29's small check), a raid from the horn to its end in the browser.
+
+**Owner playtest:** lose an outpost and take it back. Also: is three days long enough to get it back, and does an earlier horn feel like a warning or like waiting?

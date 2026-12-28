@@ -2,7 +2,7 @@
 
 import { handsIn } from '../sim/towerCrew.ts';
 import { REPAIR, type BuildingKind } from '../sim/config.ts';
-import { onLostLand } from '../sim/lostLand.ts';
+import { isLost, onLostLand } from '../sim/lostLand.ts';
 import { grandOf } from '../sim/grand.ts';
 import { condition, hutInReach, needsRepair, ruinPrice, workSpeed } from '../sim/repairs.ts';
 import type { Building, Ruin, SimState } from '../sim/types.ts';
@@ -88,7 +88,7 @@ export function repairSays(s: SimState, b: Building): string {
     const men = s.lines.find((l) => l.b === b.id)?.men.length ?? 0;
     return men ? `${men} villager${men === 1 ? ' is' : 's are'} passing buckets.` : 'Nobody can get to it with water.';
   }
-  if (b.work > 0 || b.kind === 'lamp') return '';
+  if (b.work > 0 || b.kind === 'lamp' || isLost(s, b)) return ''; // 28: its note says whose land it is
   if (coming(s, b)) return 'A builder is on it.';
   if (!needsRepair(b)) return b.hp < maxHp(b) ? `Builders start on it below ${Math.round((['wall', 'gate', 'tower', 'stairtower', 'enginetower'].includes(b.kind) ? REPAIR.defenceBelow : REPAIR.below) * 100)}%.` : '';
   if (!hutInReach(s, b)) return "No builder's hut in reach: nobody repairs it.";

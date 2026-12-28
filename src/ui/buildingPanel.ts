@@ -3,6 +3,7 @@
 // open or shut here too (owner, 2026-12-19). Click rubble to see what it takes to rebuild it, or
 // to clear it away. 25: a workplace says how many work there, with − and + for a number of your own.
 
+import { isLost } from '../sim/lostLand.ts';
 import type { Grazer } from '../sim/config.ts';
 import { BUILDING_SAYS, TOOL_SAYS } from './tipWords.ts';
 import { herdingOf, herdSays, keeperSays, pastureSays } from './herdWords.ts';
@@ -189,7 +190,7 @@ export function mountBuildingPanel(root: HTMLElement, h: { setHold: (id: number,
         el.hidden = b?.kind !== 'gate';
         el.classList.toggle('on', HOLDS[i]!.hold === b?.hold);
       });
-      first.hidden = !b || !canFirst(b);
+      first.hidden = !b || !canFirst(b) || isLost(s, b);
       first.classList.toggle('on', !!b?.first);
       gearNote.hidden = gearRow.hidden = !sells();
       if (sells())
