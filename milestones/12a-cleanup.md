@@ -73,6 +73,7 @@ Milestones 14 to 35 were built after the first pass, so the clean-up ran again a
 - Dead code: one unused export (`chasing` in `src/sim/plunder.ts`). No unused source files.
 - The general on the story page: the sword has a grip and pommel with a fist round it; on looking at all six, the bow is now held by its wood (it was held by the string) and the lance's point is inside the picture (it was cut off) (`src/ui/storyArt.ts`).
 - Version 0.95 alpha. `npm test`, typecheck, build and `story-check` pass; a new town loads with no console errors.
+- Released: pushed to `main`, deployed to Firebase (https://playlanternfall.web.app shows 0.95 alpha), Basecamp patch notes live. First load on the live site: about 7.5 MB compressed without sound (target under 8).
 
 **Read-back: left out or promised, not added (the owner can pick one later)**
 - Fighting stances squat too low, and a few arm guards brush a strap mid swing (`army-raider-look.md`).
