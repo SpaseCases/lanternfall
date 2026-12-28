@@ -2,7 +2,8 @@
 // edge when he's hurt and a flash when a block holds. Overhead, one button to take him (F),
 // or, when he's a captive (9), where he's held and what they ask for him. Writes the DOM only when something changes.
 
-import { BOW, CROSSBOW, ENGINE, GENERAL, HORSEBACK, LANCE, ONE_HANDED, WEAPON_ORDER } from '../sim/config.ts';
+import { BOW, CROSSBOW, ENGINE, GENERAL, HORSEBACK, LANCE, ONE_HANDED, SIEGE_NIGHT, WEAPON_ORDER } from '../sim/config.ts';
+import { watched } from '../sim/nightCamp.ts';
 import { ransomPrice, ransomProblem } from '../sim/capture.ts';
 import { engineInReach, handEngine } from '../sim/engines.ts';
 import { handsFull } from '../sim/gear.ts';
@@ -23,6 +24,14 @@ const useSays = (w: (typeof WEAPON_ORDER)[number], pad: boolean): string => {
   return `${hit} strikes · ${pad ? `hold ${key('block')}` : 'right button'} blocks`;
 };
 
+/** 31: the eye below the crosshair: shut, half open, wide open and red. */
+const lid = (h: number, iris: string): string => `<svg viewBox="-24 -14 48 28"><path d="M-21 0Q0 ${-h} 21 0Q0 ${h} -21 0Z"/>${iris}</svg>`;
+const EYES = [
+  '<svg viewBox="-24 -14 48 28"><path class="shut" d="M-21 -3Q0 9 21 -3M-14 3l-4 6M0 5v7M14 3l4 6"/></svg>',
+  lid(13, '<circle r="4.5"/>'),
+  lid(25, '<circle r="7.5"/>'),
+] as const;
+
 export interface GeneralHud {
   update(s: SimState, ui: { firstPerson: boolean; locked: boolean; alive: boolean; trackpad: boolean; /** Where he looks. */ yaw: number; /** 30: the squad or gate F puts him at, or ''. */ place: string }): void;
 }
@@ -35,6 +44,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
     <div class="gen-block"></div>
     <div class="gen-cross"><i></i><i></i></div>
     <div class="gen-draw"><b></b></div>
+    <div class="gen-eye" hidden></div>
     <div class="gen-bars panel"><div class="gen-bar hp"><b></b></div><div class="gen-bar st"><b></b></div><div class="gen-bar horse"><b></b></div></div>
     <div class="gen-prompt"></div>
     <div class="gen-slots">${WEAPON_ORDER.map((w, i) => `<span data-w="${w}">${i + 1} ${LABEL[w]}</span>`).join('')}<span data-t></span></div>
@@ -67,6 +77,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
   const draw = q('.gen-draw');
   const drawBar = q('.gen-draw b');
   const click = q('.gen-click');
+  const eye = q('.gen-eye');
   const slots = [...el.querySelectorAll<HTMLElement>('.gen-slots [data-w]')];
   const last: Record<string, string> = {};
   const set = (key: string, v: string, fn: () => void): void => {
@@ -135,7 +146,7 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       // 9: the ballista he has in hand, or could take.
       const engine = handEngine(s, g)?.engine;
       const hand = unit && !engine ? handSays(s, unit) : ''; // 9n
-      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^E ·/, `${key('use')} ·`)));
+      set('prompt', engine ? (engine.loaded || engine.load > 0 ? '' : 'No wood for bolts') : unit && engineInReach(s, unit) ? 'E · Take the ballista' : hand ? hand : unit && !g.mounted && canMount(s, unit) ? 'E · Get on' : '', () => (prompt.textContent = last.prompt!.replace(/^(Hold )?E ·/, (_, hold = '') => `${hold}${key('use')} ·`)));
       const load = g.deer >= 0 || g.fish > 0 || g.logs > 0;
       set('help', `${g.owned.join()}|${hands}|${load}|${g.weapon}|${g.mounted}|${!!engine}|${s.squads.length > 0}|${s.raids.some((r) => !r.done && r.seen)}|${bindsRev()}|${ui.trackpad}`, () => {
         const out = `${key('general')} overhead`;
@@ -151,11 +162,20 @@ export function mountGeneralHud(root: HTMLElement, h: { take: () => void; ransom
       });
       set('torchKey', key('torch'), () => (torch.textContent = `${key('torch')} Torch`.trim()));
       // The bow's draw, the crossbow's loading and the lance coming down share the bar under the crosshair.
-      const dk = hands ? 0 : engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
+      const dk = g.kindle > 0 ? g.kindle / SIEGE_NIGHT.hold : hands ? 0 : engine ? (engine.load > 0 ? 1 - engine.load / ENGINE.ballista.reloadTicks : 0) : g.weapon === 'bow' && g.draw > 0 ? Math.min(1, g.draw / BOW.fullDraw) : g.weapon === 'crossbow' && g.load > 0 ? 1 - g.load / CROSSBOW.reload : g.weapon === 'lance' && g.couch > 0 ? g.couch / LANCE.ready : 0;
       set('draw', dk.toFixed(2), () => {
         draw.style.display = dk > 0 ? '' : 'none';
         drawBar.style.width = `${dk * 100}%`;
         draw.classList.toggle('full', dk >= 1);
+      });
+      // 31: near the besiegers' camp by night: can anyone there see him?
+      const seen = watched(s);
+      set('eye', String(seen), () => {
+        eye.hidden = seen === null;
+        if (seen === null) return;
+        eye.innerHTML = EYES[seen];
+        eye.title = ['Nobody can see him', 'Nearly seen', 'Seen'][seen]!;
+        eye.classList.toggle('seen', seen === 2);
       });
       // Flashes: hurt (red edge, stronger when low) and a held block (pale flash).
       if (g.hurtTick !== hurtTick) {

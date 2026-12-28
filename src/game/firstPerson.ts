@@ -227,6 +227,7 @@ export class FirstPerson {
       weapon: this.want,
       use: this.use,
       torch: this.torch,
+      held: k.down('KeyE'),
       nx: 0,
       nz: 0,
     };

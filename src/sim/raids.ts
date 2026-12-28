@@ -13,6 +13,7 @@ import { isNight, tickAt, yearOf } from './clock.ts';
 import { buildingById, distAt, nextAt, raiderField, walkableNear } from './field.ts';
 import { distToBuilding, keepOf } from './grid.ts';
 import { holdsOf } from './holds.ts';
+import { stepAlight } from './nightCamp.ts';
 import { planBand, stepBand } from './raiderTactics.ts';
 import { randInt, randRange } from './rng.ts';
 import { raidSpoils } from './seat.ts';
@@ -199,7 +200,7 @@ export function newRaid(s: SimState, size: number, rams = 0, edge = 0, region = 
   const raid: Raid = {
     id: s.nextId++, size: size + rams, night: isNight(s.tick), edge, tick: s.tick, alive: size + rams, done: false, region, target, leaving: false,
     tactics, phase: 'march', gx: -1, gz: -1, since: s.tick, men: size, melee: size, goals: [-1], pillage: -1, broke: false, fled: 0, seen: false,
-    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [],
+    siege: 0, great: false, until: 0, engines: [], ladders: 0, climbs: [], lord: '', hosts: [], camp: null, alight: [],
   };
   s.raids.push(raid);
   return raid;
@@ -353,6 +354,7 @@ function stepRaids(s: SimState): void {
   }
   for (const raid of s.raids) {
     if (raid.done) continue;
+    stepAlight(s, raid); // 31
     const band = men.get(raid.id) ?? [];
     if (!band.length && raid.men > 0) for (const u of rams.get(raid.id) ?? []) goHome(s, raid, u);
     if (raid.target >= 0 && !raid.leaving && !buildingById(s, raid.target)) {

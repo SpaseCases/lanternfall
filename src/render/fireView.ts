@@ -4,12 +4,12 @@
 
 import { topOf } from '../sim/grand.ts';
 import * as THREE from 'three';
-import { ARROW_STOP_HEIGHT, BUILDINGS, GRID, TILE } from '../sim/config.ts';
+import { ARROW_STOP_HEIGHT, BUILDINGS, GRID, SIEGE_NIGHT, TILE } from '../sim/config.ts';
 import { charredTrees } from '../sim/fire.ts';
 import { tileCentre } from '../sim/grid.ts';
 import { treePos, treesOn } from '../sim/nodes.ts';
 import { hash2 } from '../sim/rng.ts';
-import type { Building, SimState } from '../sim/types.ts';
+import type { Building, SimState, Unit } from '../sim/types.ts';
 import { CRATE } from '../data/villagerHold.ts';
 import { createBuildingFx, type Source } from './city/buildingFx.ts';
 import { TREE_GROW } from './city/forest.ts';
@@ -69,6 +69,12 @@ function bucketParts(): Part[] {
     { s: 'cyl', x, y: b + 0.275, z, w: 0.25, h: 0.008, d: 0.25, c: 0x2c2119, n: 9 },
   ];
 }
+
+/** 31: the siege engines burning, and the ticks each has left (read afresh each frame). */
+const alight = (s: SimState): { u: Unit; left: () => number }[] => s.raids.flatMap((r) => r.alight.flatMap((a) => {
+  const u = s.units.find((o) => o.id === a.id);
+  return u ? [{ u, left: () => r.alight.find((o) => o.id === a.id)?.left ?? 0 }] : [];
+}));
 
 export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
   const fx = createBuildingFx(scene, 7, true);
@@ -201,6 +207,14 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
       const r = i ? 1.7 : 0;
       add('fire', o.x + Math.cos(a) * r, groundAt(o.x, o.z), o.z + Math.sin(a) * r, 2.4, false, () => 1);
     }
+    // 31: a siege engine the general set alight: low at first, then all of it.
+    for (const { u, left } of alight(s)) {
+      const [y, k] = [groundAt(u.x, u.z), u.engine === 'tower' || u.engine === 'trebuchet' ? 1.7 : 1];
+      const on = (at: number) => (): number => Math.max(0, Math.min(1, ((1 - left() / SIEGE_NIGHT.burns) - at) * 6));
+      for (const [i, [fx, fy, fz]] of ([[0, 0.3, 0.9], [0.5, 0.5, -0.2], [-0.5, 0.6, 0.3], [0.1, 1.4, 0], [-0.2, 1, -0.9], [0.1, 2.2, 0.2]] as const).entries()) add('fire', u.x + fx * k, y + fy * k, u.z + fz * k, (2.6 - fy * 0.4) * k, false, on(i * 0.07 - 0.12));
+      add('smoke', u.x, y + 2 * k, u.z, 3 * k, true, on(0));
+      add('sparks', u.x, y + 1.6 * k, u.z, 3 * k, false, on(0.2));
+    }
     for (const e of embers.values()) add('smoke', e.x, e.y, e.z, e.size, true, () => Math.min(0.5, (e.left / SMOULDER) * 0.8));
     fx.setSources(drive.map((d) => d.s));
   };
@@ -237,7 +251,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
         if (r.burnt) ember(r.id, r.x, r.y, BUILDINGS[r.kind].size * TILE / 2, 0.5);
       }
       for (const [id, e] of embers) if ((e.left -= dt) <= 0) embers.delete(id);
-      const next = `${[...level.keys()].join()}|${s.wild.map((w) => `${w.id}:${w.burning.map((c) => c.t).join()}`).join(';')}|${s.pools.map((o) => o.until + o.x).join()}|${[...embers.keys()].join()}`;
+      const next = `${[...level.keys()].join()}|${s.wild.map((w) => `${w.id}:${w.burning.map((c) => c.t).join()}`).join(';')}|${s.pools.map((o) => o.until + o.x).join()}|${[...embers.keys()].join()}|${s.raids.flatMap((r) => r.alight.map((a) => a.id)).join()}`;
       if (fresh || next !== key) {
         key = next;
         layFlames(s);
@@ -265,6 +279,7 @@ export function createFireView(scene: THREE.Scene, topAt: TopAt): FireView {
         lights.push(new THREE.Vector3(x, groundAt(x, z) + 1.6, z));
       }
       for (const o of s.pools) lights.push(new THREE.Vector3(o.x, groundAt(o.x, o.z) + 1, o.z));
+      for (const { u } of alight(s)) lights.push(new THREE.Vector3(u.x, groundAt(u.x, u.z) + 1.6, u.z));
       pails.count = water.count = 0;
       for (const b of buckets) {
         if (pails.count >= 256) break;

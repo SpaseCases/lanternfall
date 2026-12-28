@@ -22,6 +22,10 @@ const TENTS: Record<CampLayout, readonly CampPiece[]> = {
 /** Weathered cloths: brown, ash, rust, moss, bleached. */
 const TINTS = [[0xffffff, 0xe6d6c4, 0xcdbfb0], [0xd6dae2, 0xb9bec8, 0xf0f0f0], [0xf2c4a6, 0xffe6d2, 0xd8a68c], [0xd2dcb8, 0xf0f2da, 0xb4bf9c], [0xffffff, 0xf6ecd8, 0xc8b8a4]] as const;
 
+/** 31: how a man lies in the camp: his feet to the fire, never quite straight. */
+export const bedYaw = (raid: { gx: number; gz: number }, u: { id: number; x: number; z: number }): number =>
+  Math.atan2(raid.gx - u.x, raid.gz - u.z) + (((u.id * 7919) % 100) / 100 - 0.5) * 0.7;
+
 /** `pick`: which winter it is and whose town, so the layouts take turns; `toTown`: the way to the town; `free(x, z, r)`: open ground. */
 export function campPlan(o: { pick: number; x: number; z: number; toTown: number; men: number; /** 8c: the warlords who came. */ hosts?: readonly LordId[]; free: (x: number, z: number, r: number) => boolean }): CampPlan {
   const layout = CAMP_LAYOUTS[o.pick % CAMP_LAYOUTS.length]!;
