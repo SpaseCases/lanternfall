@@ -371,7 +371,7 @@ function stepSick(s: SimState): void {
     const u = q.dies ? s.units.find((o) => o.id === q.id && o.hp > 0) : undefined;
     if (!u) continue;
     u.hp = 0; // sim.ts lays him among the dead
-    emit(s, 'villagerKilled', 'A villager has died of the fever.');
+    emit(s, 'villagerKilled', 'A villager has died of the fever.', u);
   }
   if (!s.town.sick.length) emit(s, 'town', 'The fever has passed.');
 }

@@ -128,7 +128,7 @@ export function strike(s: SimState, no: number): void {
   if (roll(1) < Math.min(L.tall, L.each * tall.length)) {
     const b = tall[Math.floor(roll(2) * tall.length)]!;
     const at = buildingCentre(b);
-    emit(s, 'struck', `Lightning has struck the ${NAME[b.kind] ?? 'town'}.`);
+    emit(s, 'struck', `Lightning has struck the ${NAME[b.kind] ?? 'town'}.`, b);
     return hit(at.x, at.z, L.heat[0] + (L.heat[1] - L.heat[0]) * roll(3));
   }
   const a = roll(4) * Math.PI * 2;

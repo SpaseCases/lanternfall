@@ -102,7 +102,7 @@ export function retarget(s: SimState, b: Building, byPlayer = false): void {
     raid.goals = [-1];
     for (const u of band) u.slot = 0;
     if (raid.tactics) planBand(s, raid, from);
-    if (raid.seen) emit(s, 'raidSpotted', `The raiders make for ${to.kind === 'keep' ? `the ${seatNow(s)}` : lower(NAMES[to.kind])} instead!`);
+    if (raid.seen) emit(s, 'raidSpotted', `The raiders make for ${to.kind === 'keep' ? `the ${seatNow(s)}` : lower(NAMES[to.kind])} instead!`, to);
   }
 }
 const lower = (t: string): string => t[0]!.toLowerCase() + t.slice(1);
@@ -181,7 +181,7 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
   if (raid.men >= 4 && men.length <= raid.men * (raid.great ? SIEGE.greatBreaks : raid.siege ? SIEGE.breaks : BAND.breaks)) {
     raid.leaving = raid.broke = true;
     const other = twinOf(s, raid); // 32
-    emit(s, 'raidBroken', other && !other.done && !other.leaving ? `The camp to the ${EDGES[raid.edge]!} is broken, and its men run. The other fights on!` : raid.siege ? 'The siege is broken! The besiegers run.' : 'The raiders break and run!');
+    emit(s, 'raidBroken', other && !other.done && !other.leaving ? `The camp to the ${EDGES[raid.edge]!} is broken, and its men run. The other fights on!` : raid.siege ? 'The siege is broken! The besiegers run.' : 'The raiders break and run!', men[0]);
     return;
   }
   if (raid.phase !== 'assault') {
@@ -230,7 +230,7 @@ export function stepBand(s: SimState, raid: Raid, men: Unit[]): void {
   if (s.tick - raid.since > (raid.siege ? SIEGE.lasts : raid.lord ? LORDS[raid.lord].assault : BAND.assault)) {
     raid.leaving = true;
     if (twinOf(s, raid)?.leaving && !twinOf(s, raid)!.broke) return; // 32: said once for both camps
-    emit(s, 'raidBroken', raid.siege ? 'The besiegers give up and break camp.' : 'The raiders give up and turn back for the wild.');
+    emit(s, 'raidBroken', raid.siege ? 'The besiegers give up and break camp.' : 'The raiders give up and turn back for the wild.', men[0]);
   }
 }
 
@@ -250,7 +250,7 @@ function attack(s: SimState, raid: Raid, men: Unit[]): void {
     planClimbs(s, raid, axes, s.units.filter((u) => u.raid === raid.id && u.engine === 'tower' && u.hp > 0 && u.timer === 0));
     // 32: both camps set off together, and it is said once.
     const other = twinOf(s, raid);
-    if (!other || other.phase !== 'assault' || other.since !== s.tick) emit(s, 'siege', other && !other.done && !other.leaving ? 'The assault begins, from two sides!' : 'The assault begins!');
+    if (!other || other.phase !== 'assault' || other.since !== s.tick) emit(s, 'siege', other && !other.done && !other.leaving ? 'The assault begins, from two sides!' : 'The assault begins!', men[0]);
   }
   const rider = men.find((u) => u.role === 'rider');
   if (rider && (randRange(s, 0, 1) < RIDER.pillage || (raid.lord && LORDS[raid.lord].pillage))) raid.pillage = pickLoot(s, raid, rider.x, rider.z);
@@ -513,7 +513,7 @@ function pillage(s: SimState, u: Unit, raid: Raid, px: number, pz: number): Unit
   if (v) {
     const was = v.hp;
     const input = ride(u, v, true, px, pz);
-    if (was > 0 && v.hp <= 0) emit(s, 'villagerKilled', 'Raiders on horseback cut down a villager.');
+    if (was > 0 && v.hp <= 0) emit(s, 'villagerKilled', 'Raiders on horseback cut down a villager.', v);
     return input;
   }
   u.plant = 0;

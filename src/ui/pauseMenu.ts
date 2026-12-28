@@ -73,6 +73,8 @@ export function mountPauseMenu(root: HTMLElement, h: SettingsHooks & {
   setPaused(on: boolean): void;
   /** Saves now; null when this town is never saved. */
   save: (() => Promise<boolean>) | null;
+  /** 26: returns the file's name. */
+  toFile(): string;
   leave(): void;
 }): PauseMenu {
   const sheet = mountSheet(root);
@@ -87,6 +89,7 @@ export function mountPauseMenu(root: HTMLElement, h: SettingsHooks & {
   const first = (): void => sheet.list(h.name || 'Lanternfall', 'The town waits for you', [
     { label: 'Play on', go: hide, main: true },
     ...(h.save ? [{ label: 'Save now', go: () => void h.save!().then((ok) => sheet.say(ok ? 'Saved.' : 'This town could not be saved.')) }] : []),
+    { label: 'Save to a file', go: () => sheet.say(`Saved as ${h.toFile()}.`) },
     { label: 'Settings', go: () => sheet.page('Settings', settingsPage(h), first) },
     { label: 'Controls', go: () => sheet.page('Controls', controlsPage(h), first) },
     { label: 'Help', go: () => showHelp(sheet, h, first) },

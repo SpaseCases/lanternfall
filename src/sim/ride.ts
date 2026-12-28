@@ -90,7 +90,7 @@ export function horseTakes(s: SimState, u: Unit, dmg: number): number {
     dismount(s, u);
     g.horse = null;
     g.stagger = HORSEBACK.thrown;
-    emit(s, 'horseLost', 'The general’s war horse has been killed under him.');
+    emit(s, 'horseLost', 'The general’s war horse has been killed under him.', u);
   }
   return dmg * (1 - HORSEBACK.share);
 }

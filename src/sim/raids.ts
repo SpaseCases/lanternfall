@@ -344,7 +344,7 @@ function spotted(s: SimState, raid: Raid): void {
     const other = twinOf(s, raid);
     const late = !!other?.seen && s.tick > raid.tick;
     const from = (r: Raid): string => `${r.men} men from the ${EDGES[r.edge]!}`;
-    emit(s, 'raidSpotted', `${late ? 'The other besiegers are found' : raid.great ? 'The Great Siege is here' : 'A siege army is here'}: ${!raid.seen ? 'nobody has seen from where' : other?.seen && !late ? `${from(raid)} and ${from(other)}` : from(raid)}.`);
+    emit(s, 'raidSpotted', `${late ? 'The other besiegers are found' : raid.great ? 'The Great Siege is here' : 'A siege army is here'}: ${!raid.seen ? 'nobody has seen from where' : other?.seen && !late ? `${from(raid)} and ${from(other)}` : from(raid)}.`, raid.seen ? s.units.find((u) => u.raid === raid.id) : undefined);
     return;
   }
   if (raid.seen && raid.lord) {
@@ -354,7 +354,7 @@ function spotted(s: SimState, raid: Raid): void {
   const at = raid.region >= 0 ? `, making for ${valleyOf(s).regions[raid.region]!.name}` : '';
   emit(s, 'raidSpotted', raid.seen
     ? `${raid.lord ? `${cap(LORDS[raid.lord].name)}'s band, ${raid.men} men` : `${raid.men} raiders`}${ramsSay}${raid.lord ? ',' : ''} spotted to the ${EDGES[raid.edge]!}${at}${raid.night ? (raid.lord === 'widow' ? ', without a light among them' : ', carrying torches in the dark') : ' in broad daylight'}!`
-    : 'Raiders are in the valley! Nobody has seen them yet.');
+    : 'Raiders are in the valley! Nobody has seen them yet.', raid.seen ? s.units.find((u) => u.raid === raid.id) : undefined);
 }
 
 /** M6: a band out of the wild beside a frontier region, marching on its outpost (or the keep). */

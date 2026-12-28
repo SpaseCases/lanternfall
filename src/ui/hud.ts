@@ -15,6 +15,8 @@ import { homeless, villagerCount } from '../sim/economy.ts';
 import { capacity } from '../sim/stores.ts';
 import { weatherSign } from './weatherWords.ts';
 import { dayIndex } from '../sim/clock.ts';
+import { counted } from './messageLog.ts';
+import { mountMessageList } from './messageList.ts';
 import { clockWords, keepAlarm } from './warnWords.ts';
 import { housingCap } from '../sim/sim.ts';
 import type { SimState } from '../sim/types.ts';
@@ -44,6 +46,8 @@ export interface HudHandlers {
   goHome(): void;
   /** M10: the pause menu. */
   openMenu(): void;
+  /** 26: the camera to where a message happened (metres). */
+  goTo(x: number, z: number): void;
   /** M5: how many villagers to keep free of jobs, for building and hauling. */
   /** 9c: open or shut the happiness panel. */
   openMood(): void;
@@ -174,6 +178,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     speed.appendChild(b);
     speedBtns.push(b);
   }
+  const news = mountMessageList(clock, clock, (x, z) => h.goTo(x, z)); // 26
 
   // 24: the main building is being hit: what's left of it, and a click goes there.
   const alarm = document.createElement('button');
@@ -250,10 +255,19 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
   const slips = div('toasts', root);
   const toasts = div('toast-list', slips);
   const why = div('build-why', slips); // under the toasts, never on them (16)
+  /** 26: each slip's words, count and timers: the same words again count up on it. */
+  const up = new Map<HTMLElement, { key: string; count: number; timers: ReturnType<typeof setTimeout>[] }>();
   const say = (msg: string, type = '', seconds = 5): void => {
-    const t = div(`toast ${type}`, toasts, msg);
-    setTimeout(() => t.classList.add('fade'), seconds * 1000);
-    setTimeout(() => t.remove(), seconds * 1000 + 1000);
+    const key = `${type}|${msg}`;
+    for (const t of up.keys()) if (!t.isConnected) up.delete(t);
+    const had = [...up].find(([, v]) => v.key === key);
+    const t = had ? had[0] : div(`toast ${type}`, toasts);
+    const v = had ? had[1] : { key, count: 0, timers: [] };
+    up.set(t, v);
+    v.timers.forEach(clearTimeout);
+    t.textContent = counted(msg, ++v.count);
+    t.classList.remove('fade');
+    v.timers = [setTimeout(() => t.classList.add('fade'), seconds * 1000), setTimeout(() => t.remove(), seconds * 1000 + 1000)];
     while (toasts.children.length > 4) toasts.firstChild!.remove();
   };
 
@@ -287,7 +301,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
     root,
     left,
     say,
-    closeStores: () => !stores.hidden && (openStores(false), true),
+    closeStores: () => (!stores.hidden && (openStores(false), true)) || news.close(),
     update(s, ui) {
       // 13: ten times a second, and at once when something was picked, paused or pointed at.
       const now = performance.now(), asked = `${ui.paused}|${ui.speed}|${ui.tool}|${ui.problem}|${ui.calm}|${ui.hover}|${s.outcome}|${s.eventSeq}`;
@@ -298,6 +312,8 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
         if (lastState) toasts.replaceChildren();
         lastState = s;
         seenSeq = s.eventSeq;
+        news.clear();
+        for (const e of s.events) news.add(e); // 26: what a loaded town still remembers
       }
       writeKeys();
       let villagers = 0;
@@ -410,6 +426,7 @@ export function mountHud(root: HTMLElement, h: HudHandlers): Hud {
       for (const e of s.events) {
         if (e.seq <= seenSeq) continue;
         seenSeq = e.seq;
+        news.add(e);
         if (e.type === 'villagerBorn' || e.type === 'keepHit') continue; // (24: the red banner says the second)
         say(e.msg, e.type, e.type === 'winter' ? 12 : 5);
       }

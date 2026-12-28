@@ -25,6 +25,7 @@ const STEPS: Record<number, Step> = {
   49: (s) => ({ ...s, raids: (s.raids as Obj[]).map((r) => ({ ...r, camp: null, alight: [] })), general: { ...(s.general as Obj), kindle: 0, burnt: false } }), // 31: no camp has slept yet
   50: (s) => ({ ...s, raids: (s.raids as Obj[]).map((r) => ({ ...r, twin: -1 })), coming: s.coming ? { ...(s.coming as Obj), second: null } : null }), // 32: every siege so far has one camp
   51: (s) => ({ ...s, buildings: (s.buildings as Obj[]).map((b) => ({ ...b, set: false })) }), // 25: every workplace is on automatic
+  52: (s) => s, // 26: the messages kept so far have no place
 };
 
 /** Thrown for a save from before OLDEST: the caller starts a new town and says why. */

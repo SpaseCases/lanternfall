@@ -201,7 +201,7 @@ export function recruit(s: SimState, barracks: number, type: SquadType, size: nu
   }
   const [x, z] = musterOf(b);
   const q = newSquad(s, type, x, z, b.kind === 'keep' ? Math.min(size, SQUAD.hall) : size, b.id);
-  emit(s, 'recruited', `${q.name} is being raised at the ${b.kind === 'keep' ? 'hall' : 'barracks'} (${q.want} men).`);
+  emit(s, 'recruited', `${q.name} is being raised at the ${b.kind === 'keep' ? 'hall' : 'barracks'} (${q.want} men).`, b);
   return q;
 }
 
@@ -730,7 +730,7 @@ function train(s: SimState, c: Ctx): void {
     const u = addSoldier(s, clampMetres(mx), clampMetres(mz - 1.5), fullHp(s, q), q.id);
     men.push(u);
     c.soldiers.push(u);
-    if (men.length === q.want) emit(s, 'recruited', `${q.name} is ready: ${q.want} men.`);
+    if (men.length === q.want) emit(s, 'recruited', `${q.name} is ready: ${q.want} men.`, u);
   }
 }
 
@@ -793,7 +793,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       q.state = 'ready';
       q.timer = 0;
       q.peak = 0;
-      emit(s, 'squadRallied', `${q.name} has rallied at the keep.`);
+      emit(s, 'squadRallied', `${q.name} has rallied at the keep.`, men[0]);
     }
   } else {
     if (contact <= SQUAD.fightR) {
@@ -813,7 +813,7 @@ function stepSquad(s: SimState, q: Squad, men: Unit[], c: Ctx): void {
       q.flanking = false;
       q.placed = false;
       q.group = 0;
-      emit(s, 'squadBroken', `${q.name} broke and is falling back to the keep.`);
+      emit(s, 'squadBroken', `${q.name} broke and is falling back to the keep.`, men[0]);
       return;
     }
   }

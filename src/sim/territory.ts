@@ -77,7 +77,7 @@ export function revealWalkers(s: SimState): void {
     if (st && !st.revealed) {
       st.revealed = true;
       s.territoryRev++;
-      emit(s, 'revealed', `${v.regions[r]!.name} comes into view.`);
+      emit(s, 'revealed', `${v.regions[r]!.name} comes into view.`, v.regions[r]);
     }
   };
   if (s.general.unit >= 0) {
@@ -179,7 +179,7 @@ export function onFinished(s: SimState, b: Building): void {
   st.claimed = true;
   st.revealed = true;
   s.territoryRev++;
-  emit(s, 'claimed', `${valleyOf(s).regions[r]!.name} is yours.`);
+  emit(s, 'claimed', `${valleyOf(s).regions[r]!.name} is yours.`, valleyOf(s).regions[r]!);
 }
 
 /** An outpost is gone (destroyed or demolished): its region is lost (or its claim dropped). */
@@ -192,7 +192,7 @@ export function onRemoved(s: SimState, b: Building): void {
   if (st.claimed) {
     st.claimed = false;
     s.territoryRev++;
-    emit(s, 'regionLost', `${valleyOf(s).regions[r]!.name} is lost: its outpost fell.`);
+    emit(s, 'regionLost', `${valleyOf(s).regions[r]!.name} is lost: its outpost fell.`, valleyOf(s).regions[r]!);
   }
 }
 
@@ -296,14 +296,14 @@ export function checkCamps(s: SimState): void {
     const won = holdFell(s, r);
     freeFrom(s, r); // 9
     if (won) {
-      emit(s, 'strongholdTaken', won);
+      emit(s, 'strongholdTaken', won, valleyOf(s).regions[r]!);
       continue;
     }
     // 7f: the camp's spoils.
     const sp = campSpoils(s, r);
     const gold = addToStores(s, 'gold', sp.gold);
     const food = addToStores(s, 'veg', sp.food);
-    emit(s, 'campCleared', `The bandit camp in ${valleyOf(s).regions[r]!.name} is cleared: an outpost can claim it. Spoils: ${gold} gold, ${food} food.`);
+    emit(s, 'campCleared', `The bandit camp in ${valleyOf(s).regions[r]!.name} is cleared: an outpost can claim it. Spoils: ${gold} gold, ${food} food.`, valleyOf(s).regions[r]!);
   }
 }
 

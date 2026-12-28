@@ -32,7 +32,7 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   if (b.hp <= 0) return;
   // 24: the first blow on the main building in a while sounds the alarm.
   if (b.kind === 'keep') {
-    if (s.keepHit < 0 || s.tick - s.keepHit > KEEP_ALARM.quiet) emit(s, 'keepHit', `They are at the ${seatNow(s)}!`);
+    if (s.keepHit < 0 || s.tick - s.keepHit > KEEP_ALARM.quiet) emit(s, 'keepHit', `They are at the ${seatNow(s)}!`, b);
     s.keepHit = s.tick;
   }
   b.hp -= dmg;
@@ -41,13 +41,13 @@ export function damageBuilding(s: SimState, b: Building, dmg: number): void {
   s.stats.buildingsLost++;
   if (b.kind === 'keep') {
     s.outcome = 'lost';
-    emit(s, 'keepFallen', `${nameOf(s, b)} has fallen.`);
+    emit(s, 'keepFallen', `${nameOf(s, b)} has fallen.`, b);
     return;
   }
   removeBuilding(s, b);
   retarget(s, b);
   addRuin(s, b); // 7p: a wall, gate or tower leaves rubble for the builders
-  emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`);
+  emit(s, 'destroyed', `${NAMES[b.kind]} was destroyed.`, b);
 }
 
 /**

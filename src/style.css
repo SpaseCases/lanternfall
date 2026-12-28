@@ -82,6 +82,15 @@ button.main { border-image-source: var(--paper-gold); font-weight: 700; }
 /* 18: what would have to wait its turn: gray, darker than a locked one's pale, but as ready to be picked as the rest. */
 .build-tools .waits:not(.on) { filter: grayscale(1) brightness(0.84); }
 .build-tools .waits:not(.on) .name, .build-tools .waits:not(.on) .cost { opacity: 0.68; }
+/* 26: the messages, under the clock. */
+.clock .news { font-size: 13px; padding: 3px 9px; }
+.messages { width: 360px; max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; pointer-events: auto; font-size: 13.5px; text-align: left; }
+.messages[hidden] { display: none; }
+.messages .line { flex: none; text-align: left; padding: 3px 9px; font: inherit; }
+.messages div.line { border: 1px solid transparent; }
+.messages .line small { display: block; font-size: 11.5px; color: var(--soft); }
+.messages p { margin: 2px 0; }
+#hud.fp .messages, #hud.fp .clock .news { display: none; }
 /* 25: the workplaces that are stuck. */
 .stuck { max-width: 380px; padding: 7px 14px; display: flex; flex-direction: column; gap: 5px; pointer-events: auto; font-size: 13.5px; }
 .stuck > button { align-self: flex-start; font-weight: 700; padding: 3px 9px; }
@@ -257,7 +266,7 @@ button:disabled { filter: grayscale(0.7); color: rgb(33 22 12 / 0.72); cursor: d
 .menu { max-height: calc(100vh - 36px); display: flex; flex-direction: column; }
 .menu h1 { margin: 0; font-size: 38px; line-height: 1; text-align: center; outline: none; }
 .menu .sub { margin: 6px 0 14px; text-align: center; font-style: italic; font-size: 16px; }
-.menu .stack { display: flex; flex-direction: column; gap: 10px; width: 270px; }
+.menu .stack { display: flex; flex-direction: column; gap: 10px; width: 270px; align-self: center; }
 .menu .stack button { padding: 10px 16px; font-size: 19px; font-weight: 700; }
 .menu.wide { width: min(780px, calc(100vw - 36px)); }
 .menu.wide h1 { font-size: 31px; margin-bottom: 14px; }

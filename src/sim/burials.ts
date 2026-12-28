@@ -47,7 +47,7 @@ export function stepDead(s: SimState): void {
   s.dead = s.dead.filter((d) => !lying(d) || (s.tick - d.at < MORGUE.lies && onOurLand(s, d.x, d.z)));
   // Said once for each fight: on the morning they begin to weigh on people.
   const n = s.dead.filter((d) => lying(d) && s.tick - d.at >= DAY_TICKS && s.tick - d.at < 2 * DAY_TICKS).length;
-  if (n) emit(s, 'unburied', `${n === 1 ? 'A body lies' : `${n} bodies lie`} unburied. ${s.buildings.some((b) => b.kind === 'morgue') ? '' : 'A morgue would see to the dead.'}`.trim());
+  if (n) emit(s, 'unburied', `${n === 1 ? 'A body lies' : `${n} bodies lie`} unburied. ${s.buildings.some((b) => b.kind === 'morgue') ? '' : 'A morgue would see to the dead.'}`.trim(), s.dead.find((d) => lying(d)));
 }
 
 /** How much the unburied weigh on the town, 0 to 1: each lying near a home, from its second day, fading in its last. */

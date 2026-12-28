@@ -124,7 +124,7 @@ export function onRaised(s: SimState, k: Building): void {
   k.pathHp = k.hp;
   // 9l: the hall can raise a small squad, and has old weapons for it.
   const arms = k.grade === 1 ? addToStores(s, 'weapons', SQUAD.hallArms) : 0;
-  emit(s, 'raised', `The ${seatName(k.grade)} is raised: you may hold ${k.grade >= 3 ? 'every region' : `${SEAT.regions[k.grade]} regions`}${unlockedAt(k.grade)}.${arms ? ` ${arms} old weapons hang in it, enough for a squad: raise one in the Army panel.` : ''}`);
+  emit(s, 'raised', `The ${seatName(k.grade)} is raised: you may hold ${k.grade >= 3 ? 'every region' : `${SEAT.regions[k.grade]} regions`}${unlockedAt(k.grade)}.${arms ? ` ${arms} old weapons hang in it, enough for a squad: raise one in the Army panel.` : ''}`, k);
 }
 
 function unlockedAt(level: number): string {
